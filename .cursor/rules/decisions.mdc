@@ -29,3 +29,31 @@ One entry per choice. Dialectic failure notes stay in the domain or file spoke t
 - Why: T02 implements `serve` in this file, T07 implements `migrate`, and T09 implements `push`. A CLI library or a global flag parse would make those tasks redo the entrypoint.
 - Rejected: cobra or urfave/cli (T01 has no third-party dependencies); calling `flag.Parse` on `os.Args` before the subcommand is known (it would consume `serve`'s flags); exit 0 for a command that is not implemented.
 - Binds tasks: T02, T07, T09. Each replaces only its own command branch. T02 may extend the usage text when `serve` gains `--config`. No-arg and `version` stay exit 0. An unknown command stays exit 2.
+
+### 2026-12-01 — Process configuration file
+
+- Choice: `go.yaml.in/yaml/v4` v4.0.0 decodes `tributary.yaml` (`yaml.Load` with `WithKnownFields` and `WithUniqueKeys`). Non-secret keys are `http.listen` (default `127.0.0.1:8080`), `http.shutdown_timeout` (default `10s`, parsed with `time.ParseDuration`), and `log.level` (default `info`; `debug`, `info`, `warn`, `error`). Top-level YAML mappings `db` and `auth` are secret namespaces: if either is present, startup fails and names the key. Their values come only from `TRIBUTARY_DB__URL` and `TRIBUTARY_AUTH__DEV_TOKEN`. Any other YAML key, and any `TRIBUTARY_*` variable outside the allow-list (`TRIBUTARY_CONFIG` plus the five keys above), fails startup and names the key. The returned error never contains the value. `TRIBUTARY_CONFIG` is only the file path.
+- Why: F01 D3 requires env-only secrets, `__` nesting, and unknown keys failing. Loopback port 8080 stays off Astro's 4321 and is not a public bind. v4.0.0 is the maintained YAML module (pkg.go.dev, opened 2026-12-01); `gopkg.in/yaml.v3` is unmaintained.
+- Rejected: ignoring a secret found in YAML (a tracked file would look configured while the process used something else, or would keep a secret on disk); default listen `0.0.0.0` or `:8080` (binds every interface); a second config library for env parsing.
+- Binds tasks: T07, T08, T15, T22, T26. Later tasks add a non-secret key by extending this file and the allow-list. A new secret is a new env variable and a rejected YAML namespace, not a `yaml` struct field. T22's dev proxy targets `http://127.0.0.1:8080` unless the operator overrides `http.listen`.
+
+### 2026-12-01 — Readiness body
+
+- Choice: `GET /healthz` returns 200 `{"status":"ok"}`. `GET /readyz` returns `{"checks":[{"name":"...","status":"..."}]}` in registration order. HTTP 200 only when every check status is `ok`; any other status, including `not_configured`, is 503. T02 registers one check, `db` / `not_configured`, and does not dial a database even if `TRIBUTARY_DB__URL` is set.
+- Why: F01 D5 says ready means the database is reachable and migrations are applied. `not_configured` is not that. A list keeps T07 from inventing a second response shape.
+- Rejected: 200 while the body says `not_configured` (callers would treat the process as ready to take work); a one-off `{"db":"not_configured"}` object (T07 would break every client when it adds a check).
+- Binds tasks: T07. Replace the `db` check in this list. Use status `ok` when the database is reachable and migrations are applied, and a status other than `ok` with HTTP 503 when it is not. Keep the `checks` array and the `name`/`status` fields.
+
+### 2026-12-01 — Development-token authentication
+
+- Choice: The middleware reads `Authorization: Bearer <token>` (scheme case-insensitive, one space, token without spaces). The configured token and the presented token are compared with SHA-256 digests and `crypto/subtle.ConstantTimeCompare`. An empty `TRIBUTARY_AUTH__DEV_TOKEN` does not fail startup and never matches. Missing, malformed, and wrong tokens all return 401 `{"error":"unauthorized","message":"missing or invalid token"}` plus `WWW-Authenticate: Bearer`, with the same body. The matching token stores identity `subject` `dev`, `name` `Development` in the request context. `GET /v1/whoami` is the authenticated probe and returns that identity. Health routes stay public. Adding this middleware is not the irreversible auth change: no pause in T02. The pause stays on T26 (wire JWT as the runtime authenticator and remove the dev token from the running server), T28, and T29.
+- Why: F02 D10, T17, T26, and T28 already require a bearer token. F01 D9 and the confirmed intent put the dev token in this task; `accounts.mdc` and `zeroauthy.mdc` say any auth change pauses, and the intent wins. `git revert` removes the middleware. No auth server, credential store, or deployed identity is touched. A distinct 401 body for "unset" would tell callers whether a token is configured.
+- Rejected: failing startup when the token is unset (health checks could not run); treating an unset token as authentication disabled; a custom header; pausing T02 for a human yes that the confirmed intent already settled.
+- Binds tasks: T09, T16, T17, T21, T26. Those tasks wrap routes with this middleware and do not pause again for the dev token. T16's route-to-spec test includes `GET /v1/whoami`. T26 attaches a permission to that route through the route helper. T02 does not declare permissions.
+
+### 2026-12-01 — HTTP error body
+
+- Choice: Handler and mux failures use `{"error":"<code>","message":"<human text>"}`. Codes: `unauthorized`, `not_found`, `method_not_allowed`, `internal`. An unmatched path is 404. A method mismatch on the shell mux is 405, the mux's `Allow` header is kept, and the body is that JSON. A handler whose pattern matched writes its own response; the shell does not replace it. `http.Server` sets `ReadHeaderTimeout` and does not set `WriteTimeout` or `ReadTimeout`.
+- Why: F01 D5 and T16 lock `error` plus `message`. F04's HTTP 429 body uses `code` and is a different status; T02 does not unify them. T21 forbids `WriteTimeout` because it kills streams. The MCP SDK returns its own 405 only when the request reaches it.
+- Rejected: plain-text 404/405 from `net/http`; rewriting every handler body to JSON (that would hide the SDK's 405); `WriteTimeout` on the server.
+- Binds tasks: T09, T16, T17, T21. T17 mounts the MCP handler on a method-less pattern `/mcp` so GET and DELETE reach the SDK. Later HTTP APIs reuse these four codes for 401, 404, 405, and 500. Limit responses stay on the F04 shape.
