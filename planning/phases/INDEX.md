@@ -26,7 +26,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | -- | ------- | ----- | ------ | ---------- | ---- | ----- | ----- |
 | T01 | F01 | [Skeleton entrypoint](./T01-skeleton.md) | ✅ | — | T02 | L0 | `go mod init`, `cmd/tributary`, verify passes |
 | T02 | F01 | [Runtime configuration](./T02-runtime-config.md) | ✅ | T01 | T03 | L1 | YAML + env config, slog, HTTP shell, health |
-| T03 | F01 | [Continuous integration](./T03-ci-pipeline.md) | Pending | T02 | T04 | L1 | GitHub Actions, Dependabot |
+| T03 | F01 | [Continuous integration](./T03-ci-pipeline.md) | Planned | T02 | T04 | L1 | GitHub Actions, Dependabot |
 | T04 | F01 | [Docs site skeleton](./T04-docs-skeleton.md) | Pending | T03 | T05 | L1 | Starlight + Pages workflow, ADRs from intents |
 | T05 | F01 | [Document contract](./T05-document-contract.md) | Pending | T04 | T06 | L3 | Types, JSON Schema, validation, normalization |
 | T06 | F01 | [Structure-aware chunkers](./T06-chunkers.md) | Pending | T05 | T07 | L3 | Article/book sections, transcript windows, headers, hashes |
