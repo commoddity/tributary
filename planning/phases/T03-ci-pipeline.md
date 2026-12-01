@@ -23,13 +23,13 @@ Adds GitHub Actions CI (`ci.yml`: golangci-lint, unit tests, build, and an integ
 
 ## Requirements
 
-- [ ] `.github/workflows/ci.yml` on push and pull request: golangci-lint (v2, `.golangci.yml`, version 2.15.0 to match the host), `go test ./...`, `go build ./...` plus a `CGO_ENABLED=0` build of `./cmd/tributary` (F01 D17, Constraint). Separate jobs vs one `make verify` job chosen during /task-1-plan.
-- [ ] Go version comes from `go.mod` (1.27), not a second hard-coded value.
-- [ ] Integration job present and running `make test-integration`. Until T07 there are no `integration`-tagged tests, so it runs the unit suite. T07 adds the ParadeDB service container (F01 D17).
-- [ ] `.github/dependabot.yml` for `gomod` and `github-actions` (F01 D17). Schedule chosen during /task-1-plan.
-- [ ] Third-party actions pinned; pin style (full SHA vs version tag) chosen during /task-1-plan.
-- [ ] CI uses no secrets and calls no paid API (F01 D17, hub quality bar). If CI runs `scripts/check-private-terms.sh`, it prints a notice and exits 0 because the term list is absent there (private-material.mdc 5). Whether to run it is chosen during /task-1-plan.
-- [ ] `docs.yml` is T04; `release.yml` is later (out of scope).
+- [x] `.github/workflows/ci.yml` on push and pull request: golangci-lint (v2, `.golangci.yml`, version 2.15.0 to match the host), `go test ./...`, `go build ./...` plus a `CGO_ENABLED=0` build of `./cmd/tributary` (F01 D17, Constraint). Separate jobs vs one `make verify` job chosen during /task-1-plan.
+- [x] Go version comes from `go.mod` (1.27), not a second hard-coded value.
+- [x] Integration job present and running `make test-integration`. Until T07 there are no `integration`-tagged tests, so it runs the unit suite. T07 adds the ParadeDB service container (F01 D17).
+- [x] `.github/dependabot.yml` for `gomod` and `github-actions` (F01 D17). Schedule chosen during /task-1-plan.
+- [x] Third-party actions pinned; pin style (full SHA vs version tag) chosen during /task-1-plan.
+- [x] CI uses no secrets and calls no paid API (F01 D17, hub quality bar). If CI runs `scripts/check-private-terms.sh`, it prints a notice and exits 0 because the term list is absent there (private-material.mdc 5). Whether to run it is chosen during /task-1-plan.
+- [x] `docs.yml` is T04; `release.yml` is later (out of scope).
 
 ## Implementation Plan
 
@@ -318,16 +318,16 @@ None. This task does not change product behavior. Do not add a Go test. Local pr
 
 ## Acceptance Criteria
 
-- [ ] `ci.yml` runs lint, unit tests and build, with Go from `go.mod` and golangci-lint 2.15.0
-- [ ] The integration job exists, runs `make test-integration`, and is marked to gain a ParadeDB service in T07
-- [ ] `dependabot.yml` covers `gomod` and `github-actions`
-- [ ] Workflows pass `actionlint`, or the YAML review is recorded; no workflow references a secret or a paid API
-- [ ] README has a CI section (what runs, that it goes green on first push)
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `ci.yml` runs lint, unit tests and build, with Go from `go.mod` and golangci-lint 2.15.0
+- [x] The integration job exists, runs `make test-integration`, and is marked to gain a ParadeDB service in T07
+- [x] `dependabot.yml` covers `gomod` and `github-actions`
+- [x] Workflows pass `actionlint`, or the YAML review is recorded; no workflow references a secret or a paid API
+- [x] README has a CI section (what runs, that it goes green on first push)
+- [x] Tests added or updated for new behavior (none: no behavior change; the plan adds no test)
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -340,9 +340,25 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+Run 2026-12-01 on branch `T03-ci-pipeline`, host golangci-lint 2.15.0, Go 1.27.
+
+- `make verify` — exit 0; log contains `web-build: web/package.json not present, skipping`.
+- `make lint`, `make test`, `make build` — each exit 0.
+- `make build-binary` — exit 0; `file dist/tributary`: `ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked`. `git check-ignore -q dist/tributary` exit 0; no repo-root `tributary` binary.
+- `make test-integration` — exit 0 with no database (no integration-tagged tests yet).
+- `tmp/actionlint-bin/actionlint .github/workflows/ci.yml` (actionlint v1.7.12, installed into gitignored `tmp/` via `GOTOOLCHAIN=local go install`) — exit 0, no output.
+- `PRIVATE_TERMS_FILE="$PWD/tmp/no-such-banned-terms.txt" make check-private-terms` — prints `private-term scan: term list not found (…); skipping`, exit 0.
+- `make check-private-terms` — `private-term scan: clean (--all)`, exit 0.
+- Workflow greps: no `secrets.`, `github.token`, `pull_request_target`, `go-version:`, `services:` or `1.27`; job ids `lint`, `test`, `build`, `integration`, `private-terms` present. Dependabot grep for `npm|docs|web|registries|secret` prints nothing.
+- Reviewer pass (review.mdc): no bugs; files match the plan exactly.
+
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `Makefile` — `build-binary` target (`CGO_ENABLED=0`, `dist/tributary`); not part of `verify`.
+- `.github/workflows/ci.yml` — new: five jobs on push and pull request, SHA-pinned actions.
+- `.github/dependabot.yml` — new: weekly `gomod` and `github-actions` at `/`.
+- `README.md` — table-of-contents line and the Continuous integration section.
+- `planning/phases/T03-ci-pipeline.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc` — plan record (S1); task file updated each slice.
 
 ## Commits
 
@@ -352,6 +368,7 @@ the task requires them.
 | S2 | F01 T03 S2 Add the static command binary target. | — |
 | S3 | F01 T03 S3 Add the continuous integration workflow. | — |
 | S4 | F01 T03 S4 Add weekly Dependabot updates. | — |
+| S5 | F01 T03 S5 Document the continuous integration gate. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
