@@ -1,0 +1,14 @@
+# Tributary process configuration.
+# Copy to tributary.yaml. Secrets are environment variables, never keys in this file.
+#
+#   TRIBUTARY_DB__URL          database URL (no default; empty means the DB is not configured)
+#   TRIBUTARY_AUTH__DEV_TOKEN  development token (no default; empty rejects protected routes)
+#
+# Override a key below with TRIBUTARY_<SECTION>__<KEY>, for example TRIBUTARY_HTTP__LISTEN.
+# Unknown keys and unknown TRIBUTARY_* variables fail startup.
+
+http:
+  listen: 127.0.0.1:8080
+  shutdown_timeout: 10s
+log:
+  level: info

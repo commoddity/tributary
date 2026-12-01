@@ -97,6 +97,7 @@ only when its skill says so. A new spoke is added here in the same edit.
 | Paths | Spoke |
 | --- | --- |
 | `**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`, `Makefile` | `go.mdc` |
+| `internal/config/**`, `tributary.example.yaml` | `yaml.mdc`, `go.mdc` |
 | `migrations/**`, `queries/**`, `sqlc.yaml`, `internal/store/**` | `database.mdc`, `paradedb.mdc` |
 | `internal/contract/**`, `internal/chunk/**`, `internal/ingest/**`, `samples/**`, `schemas/**` | `ingest.mdc` |
 | `internal/embed/**` | `embeddings.mdc`, `ingest.mdc` |

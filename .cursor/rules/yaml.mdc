@@ -1,0 +1,18 @@
+---
+description: YAML process configuration
+globs:
+  - "internal/config/**"
+  - "tributary.example.yaml"
+---
+
+# YAML config
+
+Docs: https://pkg.go.dev/go.yaml.in/yaml/v4
+
+- Module `go.yaml.in/yaml/v4` v4.0.0. Pure Go. `CGO_ENABLED=0` stays valid.
+- Decode with `yaml.Load(data, &dst, yaml.WithKnownFields(), yaml.WithUniqueKeys())`. Unknown fields and duplicate keys fail startup.
+- Decoding into `yaml.Node` does not reject duplicate keys even with `WithUniqueKeys` (checked 2026-12-01); the config walker rejects them itself. `yaml.Load` errors on zero documents (comments-only input); `WithAllDocuments` returns an empty slice instead.
+- Durations are strings in YAML (`10s`) parsed with `time.ParseDuration`. Do not rely on the library to decode `time.Duration`.
+- Secret namespaces (`db`, `auth`) are rejected before the values are kept. Do not add a secret as a struct field with a yaml tag.
+
+<!-- last-verified: 2026-12 -->
