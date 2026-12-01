@@ -57,3 +57,17 @@ One entry per choice. Dialectic failure notes stay in the domain or file spoke t
 - Why: F01 D5 and T16 lock `error` plus `message`. F04's HTTP 429 body uses `code` and is a different status; T02 does not unify them. T21 forbids `WriteTimeout` because it kills streams. The MCP SDK returns its own 405 only when the request reaches it.
 - Rejected: plain-text 404/405 from `net/http`; rewriting every handler body to JSON (that would hide the SDK's 405); `WriteTimeout` on the server.
 - Binds tasks: T09, T16, T17, T21. T17 mounts the MCP handler on a method-less pattern `/mcp` so GET and DELETE reach the SDK. Later HTTP APIs reuse these four codes for 401, 404, 405, and 500. Limit responses stay on the F04 shape.
+
+### 2026-12-01 — Continuous integration jobs
+
+- Choice: `.github/workflows/ci.yml` has five jobs, `lint`, `test`, `build`, `integration`, and `private-terms`, on every `push` and every `pull_request`. Workflow permissions are `contents: read` and no job widens them. `lint` uses `golangci/golangci-lint-action` at commit `ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a` (`v9.3.0`) with `version: v2.15.0` and `args: ./...`. `test` runs `make test`. `build` runs `make build` and `make build-binary`. `integration` runs `make test-integration` and has no `services` key. `private-terms` checks out with `fetch-depth: 0` and runs `make check-private-terms`. Every third-party action is a full commit SHA with the tag in a same-line comment. Checkout sets `persist-credentials: false`. Go is `go-version-file: go.mod` with no `go-version`. The workflow sets no repository secret.
+- Why: T07 has to attach ParadeDB to the job that already runs `make test-integration`. One `make verify` job would either skip the pinned lint action or run lint twice, and it would put the database on the unit tests. F01 D17's service container waits until integration tests exist. `ci.mdc` requires SHA pins, Makefile targets for every non-lint step, the private-term scan, and no secrets.
+- Rejected: one `make verify` job; a ParadeDB service in T03; a version tag instead of a SHA; a workflow dependency lockfile in place of SHA pins (the security guide calls lockfiles stronger, and `ci.mdc` still requires SHA pins plus weekly Dependabot, because SHA pins get no alerts); `pull_request_target`; a `github-token` or `secrets` input.
+- Binds tasks: T04, T07, and the later release workflow. T04 adds `docs.yml` and does not rename these jobs. T07 adds the ParadeDB service container on `jobs.integration` only and does not add a second workflow for the same tests. Any new action is a full commit SHA with a same-line tag comment.
+
+### 2026-12-01 — Dependabot ecosystems
+
+- Choice: `.github/dependabot.yml` is `version: 2` with two weekly updates at directory `/`: `gomod` and `github-actions`. The `npm` ecosystem is added only when its directory exists. T04 adds `/docs` in the same task as `docs/package.json`. The task that adds `web/package.json` (INDEX T22) adds `/web`. Once both exist, the `npm` block uses `directories: ["/docs", "/web"]` as in `ci.mdc`. A block must not name a directory that has no manifest.
+- Why: F01 D17 names Go modules and GitHub Actions. Dependabot fails when a configured directory has no manifest. `ci.mdc` describes the npm lines as the shape after `docs/` and `web/` exist. Weekly `github-actions` updates are what move the SHA pins.
+- Rejected: an `npm` entry for `/docs` or `/web` in T03; a daily schedule; omitting `github-actions`.
+- Binds tasks: T04 and T22. T04 does not add `/web`.
