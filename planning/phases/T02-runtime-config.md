@@ -1,6 +1,6 @@
 # T02 — Runtime configuration
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T01
@@ -20,18 +20,19 @@ Delivers the runtime every later endpoint stands on: YAML + environment configur
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-01 | planned | Pending | Planned | execution plan filled; config, readiness, dev token, and HTTP errors recorded in decisions.mdc | task-1-plan |
 | 2026-12-01 | started | Planned | InProgress | execution began on T02-runtime-config | task-2-execute |
+| 2026-12-01 | completed | InProgress | Done | verify green, definition of done applied, branch pushed | task-3-complete |
 
 ## Requirements
 
-- [ ] `internal/config`: one YAML file `tributary.yaml`, path from `--config` or `TRIBUTARY_CONFIG`; env overrides with prefix `TRIBUTARY_` and `__` nesting (e.g. `TRIBUTARY_DB__URL`); unknown keys fail startup (F01 D3). Only `internal/config` reads the environment (go.mdc).
-- [ ] Secrets (DB URL, API keys, tokens) come from the environment only and are never logged (F01 D3). Whether a secret set in YAML fails startup or is ignored is chosen during /task-1-plan.
-- [ ] `tributary.example.yaml` committed at the repo root, documenting every key and its default (F01 D3).
-- [ ] `internal/logx`: `log/slog` JSON handler; every line has `component`; request logs carry a request id; level from config; no document text, tokens or keys (F01 D4).
-- [ ] `internal/server`: `net/http` with Go 1.22+ routing patterns; graceful shutdown on SIGINT/SIGTERM with a configured timeout; request-id and access-log middleware (F01 D5).
-- [ ] `GET /healthz` = process up. `GET /readyz` = DB reachable and migrations applied (F01 D5). Until T07 no DB check exists: readiness is a list of named checks, and with no DB configured `/readyz` reports `db: "not_configured"`. Status code for that case chosen during /task-1-plan (503 fits D5's definition of ready). T07 registers the real check.
-- [ ] JSON errors `{"error": "<code>", "message": "<human text>"}` for 401, 404, 405 and 500 (F01 D5).
-- [ ] `tributary serve` starts the server; listen-address key chosen during /task-1-plan (F01 D2).
-- [ ] `internal/auth`: a middleware interface that protects every non-health endpoint, plus the dev-token implementation: token from `TRIBUTARY_AUTH__DEV_TOKEN`, compared in constant time (`crypto/subtle`), fixed development identity put in the request context (F01 D9). Header format and behavior when the token is unset chosen during /task-1-plan.
+- [x] `internal/config`: one YAML file `tributary.yaml`, path from `--config` or `TRIBUTARY_CONFIG`; env overrides with prefix `TRIBUTARY_` and `__` nesting (e.g. `TRIBUTARY_DB__URL`); unknown keys fail startup (F01 D3). Only `internal/config` reads the environment (go.mdc).
+- [x] Secrets (DB URL, API keys, tokens) come from the environment only and are never logged (F01 D3). Whether a secret set in YAML fails startup or is ignored is chosen during /task-1-plan.
+- [x] `tributary.example.yaml` committed at the repo root, documenting every key and its default (F01 D3).
+- [x] `internal/logx`: `log/slog` JSON handler; every line has `component`; request logs carry a request id; level from config; no document text, tokens or keys (F01 D4).
+- [x] `internal/server`: `net/http` with Go 1.22+ routing patterns; graceful shutdown on SIGINT/SIGTERM with a configured timeout; request-id and access-log middleware (F01 D5).
+- [x] `GET /healthz` = process up. `GET /readyz` = DB reachable and migrations applied (F01 D5). Until T07 no DB check exists: readiness is a list of named checks, and with no DB configured `/readyz` reports `db: "not_configured"`. Status code for that case chosen during /task-1-plan (503 fits D5's definition of ready). T07 registers the real check.
+- [x] JSON errors `{"error": "<code>", "message": "<human text>"}` for 401, 404, 405 and 500 (F01 D5).
+- [x] `tributary serve` starts the server; listen-address key chosen during /task-1-plan (F01 D2).
+- [x] `internal/auth`: a middleware interface that protects every non-health endpoint, plus the dev-token implementation: token from `TRIBUTARY_AUTH__DEV_TOKEN`, compared in constant time (`crypto/subtle`), fixed development identity put in the request context (F01 D9). Header format and behavior when the token is unset chosen during /task-1-plan.
 
 ## Implementation Plan
 
@@ -525,17 +526,17 @@ Do not call `run` with a config file that exists. That path blocks in `Run`.
 
 ## Acceptance Criteria
 
-- [ ] An unknown key in YAML or in `TRIBUTARY_*` env fails startup and names the key; env overrides YAML; secret values never appear in log output
-- [ ] `tributary serve`: `/healthz` 200; `/readyz` reports `db: "not_configured"`; SIGTERM drains in-flight requests and exits 0 within the timeout
-- [ ] Every log line is JSON with `component`; request log lines carry the request id, method, route, status and duration
-- [ ] A protected route without a token or with a wrong token returns 401 in the JSON error shape; the correct dev token reaches the handler with the development identity
-- [ ] Unknown routes and methods return the JSON error shape
-- [ ] README documents `serve`, the config file, the env override convention and `tributary.example.yaml` (T04 turns this into the configuration reference page)
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] An unknown key in YAML or in `TRIBUTARY_*` env fails startup and names the key; env overrides YAML; secret values never appear in log output
+- [x] `tributary serve`: `/healthz` 200; `/readyz` reports `db: "not_configured"`; SIGTERM drains in-flight requests and exits 0 within the timeout
+- [x] Every log line is JSON with `component`; request log lines carry the request id, method, route, status and duration
+- [x] A protected route without a token or with a wrong token returns 401 in the JSON error shape; the correct dev token reaches the handler with the development identity
+- [x] Unknown routes and methods return the JSON error shape
+- [x] README documents `serve`, the config file, the env override convention and `tributary.example.yaml` (T04 turns this into the configuration reference page)
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -558,6 +559,14 @@ Run 2026-12-01 on `T02-runtime-config`:
 - Reviewer pass (review.mdc, security.mdc, security checklist): no blocking findings. Optional nits left for close-out: re-panic `http.ErrAbortHandler`, `srv.Close()` after a shutdown timeout, an access-log line when request-id generation fails, the route logged on mux redirects, rejecting tabs in the token.
 - Graph: the post-commit `graphify update .` hook succeeded on every commit (graph built).
 
+Close-out re-check 2026-12-01 (`/task-3-complete`):
+
+- Toolchain present: `Makefile` `verify`, `lefthook.yml`, `.golangci.yml`. `make verify`: golangci-lint `0 issues.`, `go test ./...` ok for all six packages, `web-build` skipped (no `web/package.json`), `go build ./...` ok.
+- Runtime re-run on `127.0.0.1:18080` with `tributary.example.yaml`: same results as step 19 (`/healthz` 200, `/readyz` 503 `not_configured`, `/v1/whoami` 401 then 200 with the token, `/missing` 404, `POST /healthz` 405 `Allow: GET, HEAD`). Stderr has no `canary-token`; SIGTERM logged `shutdown` `success`.
+- Definition of done: all items checked. The five reviewer nits are optional hardening, not DoD failures, and stay unapplied.
+- Security checklist (untrusted HTTP input, auth middleware, env secrets): `.env` and variants are gitignored; secrets come only from the environment and never reach logs or errors (canary tests); config, header, and route input are validated before use; `/healthz` and `/readyz` are public by decision, every other route goes through `Handle` and the middleware; no shell, eval, or query; new dependency `go.yaml.in/yaml/v4` has `yaml.mdc` with its Docs URL; nothing destructive; `git revert` undoes every slice.
+- Observability checklist (long-running server): `listen`, `serve`, and `shutdown` log `outcome` `success` or `error`; failures carry `operation` and `error_class`; the access log carries `request_id`, `method`, `route`, `status`, `duration_ms`, and `outcome`; no token, URL, body, or panic value is logged.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
@@ -576,12 +585,13 @@ Run 2026-12-01 on `T02-runtime-config`:
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T02 S1 Record the runtime configuration plan. | — |
-| S2 | F01 T02 S2 Add YAML and environment configuration. | — |
-| S3 | F01 T02 S3 Add structured JSON logging. | — |
-| S4 | F01 T02 S4 Add development-token authentication. | — |
-| S5 | F01 T02 S5 Add the HTTP server shell. | — |
-| S6 | F01 T02 S6 Start the server from the serve command. | — |
+| S1 | F01 T02 S1 Record the runtime configuration plan. | `6d5b893` |
+| S2 | F01 T02 S2 Add YAML and environment configuration. | `ad7940f` |
+| S3 | F01 T02 S3 Add structured JSON logging. | `a6f8983` |
+| S4 | F01 T02 S4 Add development-token authentication. | `7e489d6` |
+| S5 | F01 T02 S5 Add the HTTP server shell. | `eb3c3a6` |
+| S6 | F01 T02 S6 Start the server from the serve command. | `3227c9c` |
+| S7 | F01 T02 S7 Record close-out for the runtime configuration. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -598,9 +608,35 @@ Subject machine check:
 *(Filled by `/task-3-complete` — runnable commands and what to look for, or
 `Nothing to test — <why>`)*
 
+From the repo root on branch `T02-runtime-config`, terminal 1:
+
+```bash
+cp tributary.example.yaml tributary.yaml
+TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
+# stderr: JSON lines with "component":"server", "msg":"listen", "outcome":"success"
+```
+
+Terminal 2:
+
+```bash
+curl -i http://127.0.0.1:8080/healthz                                  # 200 {"status":"ok"}
+curl -i http://127.0.0.1:8080/readyz                                   # 503 {"checks":[{"name":"db","status":"not_configured"}]}
+curl -i http://127.0.0.1:8080/v1/whoami                                # 401 {"error":"unauthorized",...}, WWW-Authenticate: Bearer
+curl -i -H 'Authorization: Bearer dev' http://127.0.0.1:8080/v1/whoami # 200 {"name":"Development","subject":"dev"}
+curl -i http://127.0.0.1:8080/missing                                  # 404 {"error":"not_found",...}
+curl -i -X POST http://127.0.0.1:8080/healthz                          # 405, Allow: GET, HEAD
+TRIBUTARY_NOPE=x go run ./cmd/tributary serve --config tributary.yaml  # exit 1: config: unknown environment variable "TRIBUTARY_NOPE"
+```
+
+Back in terminal 1, press Ctrl-C: a `shutdown` `success` line, exit 0. Each request logged one `component` `http` line with a `request_id` and no token. Delete `tributary.yaml` afterwards.
+
 ## Learnings
 
 *(Filled by `/task-3-complete` / dialectic — link rule entries)*
+
+- Execute consulted the yaml/v4 docs and found that decoding into `yaml.Node` ignores `WithUniqueKeys` and that `yaml.Load` rejects comments-only input. Both are already in [`yaml.mdc`](../../.cursor/rules/yaml.mdc), and the duplicate-key and comments-only cases in `TestLoad` refuse a regression, so the destination is the verify gate and no new rule was added.
+- Dialectic: Nothing to capture — session was routine (graph fresh; `yaml.Node` has only `EXTRACTED` edges inside `config.go`; no new problem class beyond the existing spoke bullet).
+- Downstream: no stale stubs. T07, T09, T16, T17, T21, and T26 already match the bindings in `decisions.mdc`. Feature sweep: not last task.
 
 ## Reality notes
 
