@@ -16,7 +16,7 @@ COMPOSE ?= docker compose -f deploy/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint vet fmt test test-integration build build-all web-build verify clean \
+.PHONY: help lint vet fmt test test-integration build build-binary build-all web-build verify clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down
 
 help:
@@ -28,6 +28,7 @@ help:
 	@echo "  make test               - unit tests: go test ./..."
 	@echo "  make test-integration   - DB-backed tests (-tags integration) against the local stack"
 	@echo "  make build              - web build (when web/ exists) + go build ./..."
+	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop this project's local Compose stack"
@@ -64,6 +65,10 @@ web-build:
 
 build: web-build
 	$(GO) build ./...
+
+build-binary:
+	@mkdir -p "$(DIST)"
+	CGO_ENABLED=0 $(GO) build -o "$(DIST)/$(BINARY)" $(MAIN_PKG)
 
 # Multi-platform binaries (not part of `verify` — run explicitly for releases).
 build-all: web-build
