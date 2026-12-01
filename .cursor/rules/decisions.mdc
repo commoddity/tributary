@@ -22,3 +22,10 @@ Write the entry in this file. Do not copy the intent file. Do not record a detai
 ```
 
 One entry per choice. Dialectic failure notes stay in the domain or file spoke they belong to, not here.
+
+### 2026-12-01 — Tributary command dispatch
+
+- Choice: `cmd/tributary` dispatches the first argument with the standard library only. There is no third-party CLI package and no top-level `flag.Parse`. No arguments, `help`, `-h`, and `--help` print the version and usage to stdout and exit 0. `version` prints `internal/buildinfo.Version` (`dev`) and exits 0; extra arguments exit 2. `serve`, `migrate`, and `push` exit 1 with `tributary: <command> is not implemented` on stderr until the task that implements that command replaces that branch. Any other first argument exits 2. `internal/buildinfo` stays; later tasks do not delete it to make room for a command framework.
+- Why: T02 implements `serve` in this file, T07 implements `migrate`, and T09 implements `push`. A CLI library or a global flag parse would make those tasks redo the entrypoint.
+- Rejected: cobra or urfave/cli (T01 has no third-party dependencies); calling `flag.Parse` on `os.Args` before the subcommand is known (it would consume `serve`'s flags); exit 0 for a command that is not implemented.
+- Binds tasks: T02, T07, T09. Each replaces only its own command branch. T02 may extend the usage text when `serve` gains `--config`. No-arg and `version` stay exit 0. An unknown command stays exit 2.
