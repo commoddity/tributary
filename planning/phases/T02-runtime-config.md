@@ -548,9 +548,29 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+Run 2026-12-01 on `T02-runtime-config`:
+
+- Red runs seen before each implementation: `go test ./internal/config` (undefined `Config`, `load`), `./internal/logx` (undefined `NewHandler`), `./internal/auth` (undefined `NewDevToken`), `./internal/server` (undefined `New`), `./cmd/tributary` (usage and stub `serve` output).
+- `make verify` green on every slice commit (pre-commit hook); `go test -race -count=1 -timeout 30s ./internal/server ./internal/auth ./internal/logx` passes, including the shutdown drain test.
+- `go test ./internal/config ./internal/logx ./internal/auth ./internal/server ./cmd/tributary` passes; `gofmt -l internal cmd` prints nothing; `go.mod` keeps `go 1.27` with no `toolchain` line.
+- Runtime check (step 19) on `127.0.0.1:18080` with `tributary.example.yaml`: `/healthz` 200 `{"status":"ok"}`; `/readyz` 503 `db` `not_configured`; `/v1/whoami` 401 `unauthorized` without a token and 200 `subject` `dev` with `Bearer canary-token`; `/missing` 404 `not_found`; `POST /healthz` 405 with `Allow: GET, HEAD`. Stderr is JSON lines with `component`, contains no `canary-token`; `SIGTERM` exit 0 after a `shutdown` `success` line.
+- Library check: decoding into `yaml.Node` does not reject duplicate keys even with `WithUniqueKeys`, and `yaml.Load` rejects zero documents; `config.go` loads with `WithAllDocuments` and checks duplicates itself (recorded in `yaml.mdc`).
+- Reviewer pass (review.mdc, security.mdc, security checklist): no blocking findings. Optional nits left for close-out: re-panic `http.ErrAbortHandler`, `srv.Close()` after a shutdown timeout, an access-log line when request-id generation fails, the route logged on mux redirects, rejecting tabs in the token.
+- Graph: the post-commit `graphify update .` hook succeeded on every commit (graph built).
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
+
+- `internal/config/config.go`, `internal/config/config_test.go` — new
+- `internal/logx/logx.go`, `internal/logx/logx_test.go` — new
+- `internal/auth/auth.go`, `internal/auth/auth_test.go` — new
+- `internal/server/server.go`, `internal/server/server_test.go` — new
+- `cmd/tributary/main.go`, `cmd/tributary/main_test.go` — `serve` wired, usage extended
+- `tributary.example.yaml`, `go.mod`, `go.sum` — new example config; `go.yaml.in/yaml/v4` v4.0.0
+- `.cursor/rules/yaml.mdc` — new dependency spoke; `.cursor/rules/general.mdc` — routing row
+- `README.md` — dependency row, getting-started `serve` section, product-code status
+- `planning/phases/T02-runtime-config.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc` — plan, status, decisions
 
 ## Commits
 
@@ -561,6 +581,7 @@ the task requires them.
 | S3 | F01 T02 S3 Add structured JSON logging. | — |
 | S4 | F01 T02 S4 Add development-token authentication. | — |
 | S5 | F01 T02 S5 Add the HTTP server shell. | — |
+| S6 | F01 T02 S6 Start the server from the serve command. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

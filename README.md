@@ -78,7 +78,7 @@ MCP client ──POST /mcp──▶ search · fetch · expand · list_facets
 | ---- | ----- |
 | 🧭 Agent rules (`.cursor/rules/`) | Lean: one short always-on hub plus small per-area files |
 | 📋 Plan (`planning/phases/`) | 42 tasks across F01–F06, all stubbed — see [INDEX](planning/phases/INDEX.md) |
-| 🛠️ Product code | Skeleton builds — `make verify` is green |
+| 🛠️ Product code | HTTP shell — `tributary serve` loads config and listens |
 
 | Feature | Name | State |
 | ------- | ---- | ----- |
@@ -99,6 +99,17 @@ make install-hooks     # lefthook: private-term scan + make verify on commit
 make help              # all targets
 make verify            # lint + unit tests + build — the gate on every commit
 ```
+
+Run the HTTP service (no database until `T07`):
+
+```bash
+cp tributary.example.yaml tributary.yaml
+TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
+```
+
+`--config` sets the YAML path. `TRIBUTARY_CONFIG` is the same path when `--config` is absent. The default path is `tributary.yaml` in the working directory. Override a non-secret key with `TRIBUTARY_<SECTION>__<KEY>` (`TRIBUTARY_HTTP__LISTEN`). `TRIBUTARY_DB__URL` and `TRIBUTARY_AUTH__DEV_TOKEN` are environment only; putting `db` or `auth` in YAML fails startup. `tributary.example.yaml` lists every key and its default.
+
+`GET /healthz` is 200 when the process is up. `GET /readyz` is 503 with check `db` set to `not_configured` until the database task. `GET /v1/whoami` with header `Authorization: Bearer` and the dev token returns the development identity; a missing or wrong token is 401.
 
 The commands below work once the tasks that build them are complete
 (`T07`, `T09`, `T10` and `T04`):
