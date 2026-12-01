@@ -26,6 +26,7 @@ one Postgres database, and runs locally in v1.
 - [🛠️ The fix](#️-the-fix)
 - [📊 Status](#-status)
 - [🚦 Getting started](#-getting-started)
+- [✅ Continuous integration](#-continuous-integration)
 - [📂 Repo layout](#-repo-layout)
 - [📚 Dependencies & docs](#-dependencies--docs)
 - [🔁 Building with Turboplan](#-building-with-turboplan)
@@ -120,6 +121,22 @@ make test-integration  # DB-backed tests against the local stack
 make samples-push      # push the public-domain sample corpus
 make docs              # build the Starlight docs site
 ```
+
+## ✅ Continuous integration
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and every pull request. It uses no repository secrets and calls no paid API. The Go version comes from `go.mod`. golangci-lint is 2.15.0, the same version as the local gate.
+
+| Job | What it runs |
+| --- | --- |
+| `lint` | golangci-lint 2.15.0 with `.golangci.yml` |
+| `test` | `make test` |
+| `build` | `make build`, then `make build-binary` (`CGO_ENABLED=0`, output `dist/tributary`) |
+| `integration` | `make test-integration`. No database service until `T07`, so this currently runs the unit suite. `T07` adds a ParadeDB service container to this job. |
+| `private-terms` | `make check-private-terms` on the full git history. A missing term list prints a notice and the job passes. The list is never stored as a secret. |
+
+The workflow is proven locally. There is no GitHub remote yet, so the first push is the first live run, and that run is expected to be green.
+
+[`.github/dependabot.yml`](.github/dependabot.yml) checks Go modules and GitHub Actions once a week. Yarn directories are added when `docs/` and `web/` exist.
 
 ## 📂 Repo layout
 
