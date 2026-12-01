@@ -24,7 +24,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 
 | ID | Feature | Title | Status | Depends-on | Next | Layer | Notes |
 | -- | ------- | ----- | ------ | ---------- | ---- | ----- | ----- |
-| T01 | F01 | [Skeleton entrypoint](./T01-skeleton.md) | InProgress | — | T02 | L0 | `go mod init`, `cmd/tributary`, verify passes |
+| T01 | F01 | [Skeleton entrypoint](./T01-skeleton.md) | ✅ | — | T02 | L0 | `go mod init`, `cmd/tributary`, verify passes |
 | T02 | F01 | [Runtime configuration](./T02-runtime-config.md) | Pending | T01 | T03 | L1 | YAML + env config, slog, HTTP shell, health |
 | T03 | F01 | [Continuous integration](./T03-ci-pipeline.md) | Pending | T02 | T04 | L1 | GitHub Actions, Dependabot |
 | T04 | F01 | [Docs site skeleton](./T04-docs-skeleton.md) | Pending | T03 | T05 | L1 | Starlight + Pages workflow, ADRs from intents |

@@ -1,6 +1,6 @@
 # T01 — Skeleton entrypoint
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: —
@@ -20,19 +20,20 @@ Creates the Go module, a minimal `tributary` entrypoint and one tiny `internal/`
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-01 | planned | Pending | Planned | execution plan filled; CLI dispatch recorded in decisions.mdc | task-1-plan |
 | 2026-12-01 | started | Planned | InProgress | execute began on `T01-skeleton` | task-2-execute |
+| 2026-12-01 | completed | InProgress | Done | verify green, definition of done applied, branch pushed | task-3-complete |
 
 ## Requirements
 
-- [ ] Branch `T01-skeleton` already exists off `main` at `71de5eb`. Do not create it again. Do not commit on `main`. Do not rewrite, amend, or reset `71de5eb` (F01 D22). The stub's "unborn main" line is superseded by Reality notes.
-- [ ] Module path stays `github.com/commoddity/tributary`. Change the `go` directive from `1.27.3` to `1.27`. Do not run `go mod init` again. No third-party dependencies and no `go.sum` (F01 D1, Constraint).
-- [ ] `cmd/tributary/main.go` prints version and usage. Subcommands `serve`, `migrate`, and `push` are stubs. Exit codes are the 2026-12-01 command-dispatch decision.
-- [ ] Keep `internal/buildinfo` and its table-driven test. Do not delete it and do not add `internal/config`, `internal/logx`, `internal/server`, or `internal/auth` (those are T02).
-- [ ] `make verify` green (web-build and docs skip because `web/` and `docs/` do not exist) (F01 D20).
-- [ ] `make install-hooks` → `.git/hooks/pre-commit` exists (plus `commit-msg`, `pre-push`, `post-commit` from `lefthook.yml`).
-- [ ] `scripts/check-private-terms.sh --all` passes before the first commit (F01 D21).
-- [ ] S1 stages only named paths that this task changed: `README.md`, `planning/phases/T01-skeleton.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc`. Subject `F01 T01 S1 Record the skeleton plan and README status.` S2 stages only `go.mod`, `cmd/tributary/main.go`, `cmd/tributary/main_test.go`. Subject `F01 T01 S2 Add the skeleton entrypoint.` Never `git add -A`, never `--no-verify`. Never stage `.private/`, `tmp/`, or `graphify-out/`.
-- [ ] `README.md` is part of the S1 commit. Change only the Status table's product-code cell so it says the skeleton builds.
-- [ ] Run `GRAPHIFY_BACKEND=none graphify update .` once (graphify is on PATH). If it fails, record "graph absent". No other graphify subcommand.
+- [x] Branch `T01-skeleton` already exists off `main` at `71de5eb`. Do not create it again. Do not commit on `main`. Do not rewrite, amend, or reset `71de5eb` (F01 D22). The stub's "unborn main" line is superseded by Reality notes.
+- [x] Module path stays `github.com/commoddity/tributary`. Change the `go` directive from `1.27.3` to `1.27`. Do not run `go mod init` again. No third-party dependencies and no `go.sum` (F01 D1, Constraint).
+- [x] `cmd/tributary/main.go` prints version and usage. Subcommands `serve`, `migrate`, and `push` are stubs. Exit codes are the 2026-12-01 command-dispatch decision.
+- [x] Keep `internal/buildinfo` and its table-driven test. Do not delete it and do not add `internal/config`, `internal/logx`, `internal/server`, or `internal/auth` (those are T02).
+- [x] `make verify` green (web-build and docs skip because `web/` and `docs/` do not exist) (F01 D20).
+- [x] `make install-hooks` → `.git/hooks/pre-commit` exists (plus `commit-msg`, `pre-push`, `post-commit` from `lefthook.yml`).
+- [x] `scripts/check-private-terms.sh --all` passes before the first commit (F01 D21).
+- [x] S1 stages only named paths that this task changed: `README.md`, `planning/phases/T01-skeleton.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc`. Subject `F01 T01 S1 Record the skeleton plan and README status.` S2 stages only `go.mod`, `cmd/tributary/main.go`, `cmd/tributary/main_test.go`. Subject `F01 T01 S2 Add the skeleton entrypoint.` Never `git add -A`, never `--no-verify`. Never stage `.private/`, `tmp/`, or `graphify-out/`.
+- [x] `README.md` is part of the S1 commit. Change only the Status table's product-code cell so it says the skeleton builds.
+- [x] Run `GRAPHIFY_BACKEND=none graphify update .` once (graphify is on PATH). If it fails, record "graph absent". No other graphify subcommand.
 
 ## Implementation Plan
 
@@ -320,17 +321,17 @@ No args: stdout is `dev`, a blank line, then the usage text, exit 0. `version`: 
 
 ## Acceptance Criteria
 
-- [ ] `go run ./cmd/tributary` prints `dev` and the usage text and exits 0; `version` exits 0; `serve` exits 1; an unknown command exits 2
-- [ ] `make verify` is green on branch `T01-skeleton`
-- [ ] `.git/hooks/pre-commit` exists; S1 and S2 were committed with hooks active (no `--no-verify`)
-- [ ] `git log` on `T01-skeleton` shows `71de5eb`, then S1 (plan, decision, README status), then S2 (skeleton). `main` is still `71de5eb`. No `.private/` or `tmp/` path is tracked
-- [ ] `scripts/check-private-terms.sh --all` passes; the graphify result is recorded (graph built or "graph absent")
-- [ ] README describes the layout and `make verify` / `make install-hooks` (docs site arrives in T04)
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `go run ./cmd/tributary` prints `dev` and the usage text and exits 0; `version` exits 0; `serve` exits 1; an unknown command exits 2
+- [x] `make verify` is green on branch `T01-skeleton`
+- [x] `.git/hooks/pre-commit` exists; S1 and S2 were committed with hooks active (no `--no-verify`)
+- [x] `git log` on `T01-skeleton` shows `71de5eb`, then S1 (plan, decision, README status), then S2 (skeleton). `main` is still `71de5eb`. No `.private/` or `tmp/` path is tracked
+- [x] `scripts/check-private-terms.sh --all` passes; the graphify result is recorded (graph built or "graph absent")
+- [x] README describes the layout and `make verify` / `make install-hooks` (docs site arrives in T04)
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -343,16 +344,35 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+- Branch `T01-skeleton`; `git rev-parse main` and `git merge-base HEAD main` = `71de5eb24e90c6faee749ddb7cd32da426495262` before and after both commits.
+- `go.mod` is exactly `module github.com/commoddity/tributary` / `go 1.27`; no `go.sum`, no `require`, no `toolchain`.
+- `gofmt -l cmd/` empty; `go test ./cmd/tributary ./internal/buildinfo` ok.
+- First `make verify` failed: errcheck flagged the five unchecked `fmt.Fprint*` returns in the planned `main.go`. Fix: discard them explicitly with `_, _ =`. Output, exit codes, and `TestRun` are unchanged. `.golangci.yml` was not edited.
+- `make verify` exit 0 (`0 issues.`, tests ok, `web-build: web/package.json not present, skipping`, `go build ./...` ok), before S1, in the S2 pre-commit hook, and after S2.
+- `make install-hooks` ok; `.git/hooks/{pre-commit,commit-msg,pre-push,post-commit}` exist. S1 and S2 were committed with hooks active (no `--no-verify`).
+- `scripts/check-private-terms.sh --all`: clean.
+- Entrypoint: no args prints `dev`, blank line, usage, exit 0; `version` prints `dev`, exit 0; `serve` stderr `tributary: serve is not implemented`, exit 1; `nosuch` stderr `tributary: unknown command "nosuch"`, exit 2.
+- `git log --oneline`: `71de5eb`, then S1, then S2. `git ls-files | rg '^(\.private|tmp)/'` prints nothing.
+- `GRAPHIFY_BACKEND=none graphify update .` exit 0: graph built.
+- Close-out (`/task-3-complete`): `Makefile` `verify`, `lefthook.yml`, and `.golangci.yml` present. `make verify` exit 0 (`0 issues.`, `cmd/tributary` and `internal/buildinfo` tests ok, web-build skipped, `go build ./...` ok), and again immediately before the close-out commit.
+- Definition of done: all items pass. Security: not applicable (no untrusted network input, auth, or secrets; CLI args only select a fixed message). Observability: Nothing to observe — a one-shot CLI that prints and exits, with no long-running path.
+- Downstream sync: no later stub is stale; README already updated in S1.
+- Feature sweep: not last task.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
+
+- S1: `README.md` (Status product-code cell), `planning/phases/T01-skeleton.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc` (written by `/task-1-plan`)
+- S2: `go.mod`, `cmd/tributary/main.go`, `cmd/tributary/main_test.go` (new)
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | `F01 T01 S1 Record the skeleton plan and README status.` | — |
-| S2 | `F01 T01 S2 Add the skeleton entrypoint.` | — |
+| S1 | `F01 T01 S1 Record the skeleton plan and README status.` | `534ceda` |
+| S2 | `F01 T01 S2 Add the skeleton entrypoint.` | `3e77559` |
+| S3 | `F01 T01 S3 Record close-out for the skeleton entrypoint.` | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -369,9 +389,22 @@ Subject machine check:
 *(Filled by `/task-3-complete` — runnable commands and what to look for, or
 `Nothing to test — <why>`)*
 
+From the repo root on branch `T01-skeleton`:
+
+```bash
+make verify                                   # ends with go build ./... and exit 0; lint prints "0 issues."
+go run ./cmd/tributary; echo "exit:$?"         # "dev", blank line, usage listing serve/migrate/push/version; exit:0
+go run ./cmd/tributary version; echo "exit:$?" # "dev"; exit:0
+go run ./cmd/tributary serve; echo "exit:$?"   # stderr "tributary: serve is not implemented"; exit:1
+go run ./cmd/tributary nosuch; echo "exit:$?"  # stderr 'tributary: unknown command "nosuch"' then usage; exit:2
+```
+
 ## Learnings
 
 *(Filled by `/task-3-complete` / dialectic — link rule entries)*
+
+- The planned `main.go` failed errcheck on unchecked `fmt.Fprint*` returns; execute discarded them with `_, _ =`. `make verify` already refuses this, so the destination is the verify gate and no rule was added.
+- Dialectic: Nothing to capture — session was routine (one corrective attempt, cause named by the lint message; graph fresh, no `errcheck` node).
 
 ## Reality notes
 
