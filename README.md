@@ -132,6 +132,7 @@ This is a short summary for humans. The detail agents need is in the matching
 | Dependency | Role | Docs | Agent rules |
 | ---------- | ---- | ---- | ----------- |
 | Go 1.27 + golangci-lint v2 | Language, tests, lint | https://go.dev/doc/ | [go.mdc](.cursor/rules/go.mdc) |
+| go.yaml.in/yaml/v4 | YAML process configuration | https://pkg.go.dev/go.yaml.in/yaml/v4 | [yaml.mdc](.cursor/rules/yaml.mdc) |
 | pgx v5 · sqlc · goose | Postgres driver, typed queries, embedded migrations | https://docs.sqlc.dev/ | [database.mdc](.cursor/rules/database.mdc) |
 | ParadeDB (pg_search + pgvector) | BM25 and HNSW vector search inside Postgres | https://docs.paradedb.com/ | [paradedb.mdc](.cursor/rules/paradedb.mdc) |
 | Docker Compose | Local stack (database + service) | https://docs.docker.com/compose/ | [local-stack.mdc](.cursor/rules/local-stack.mdc) |
