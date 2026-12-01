@@ -1,0 +1,40 @@
+---
+description: Read when writing migrations, sqlc queries or search code that touch the ParadeDB image, pg_search BM25 indexes/queries, pgvector halfvec HNSW, filtered vector scans or RRF SQL
+globs:
+  - "migrations/**"
+  - "queries/**"
+  - "internal/search/**"
+alwaysApply: false
+---
+
+# ParadeDB (pg_search BM25 + pgvector)
+
+Docs: https://www.paradedb.com/docs/llms.txt · https://github.com/pgvector/pgvector · https://hub.docker.com/r/paradedb/paradedb/tags
+
+- Pin `paradedb/paradedb:0.27.1-pg18@sha256:5b4acb9de782433c2c990d2285dcc66db7bf85a1f3b2bc2025ac4660408193e3` in Compose and CI (CI digest = Compose digest). Never `latest`/`pg18`/`latest-pg18`; the docs' CI sample uses `:latest` — ignore it.
+- Migrations run `CREATE EXTENSION IF NOT EXISTS vector;` then `pg_search`. The image's bootstrap is an initdb script (fresh volume only); don't rely on it.
+- Index DDL: `USING paradedb`. `USING bm25` is a legacy alias and `key_field` is deprecated/ignored — older examples use both.
+- Index `search_text::pdb.simple('stemmer=english')` (default unicode tokenizer doesn't stem). Check tokens with `'text'::pdb.simple('stemmer=english')::text[]`.
+- The index is covering and fixed at creation: every filter, `ORDER BY` and tiebreaker column (`id`) must be in it. Text filter/sort columns need `::pdb.literal`; text sort columns also `COLLATE "C"`.
+- User text reaches BM25 only via `|||` (any term), `&&&` (all), `###` (phrase, `::pdb.slop(n)`). `===` exact token, `@@@` general, `pdb.all()` forces the index.
+- Score with `pdb.score(id)`; debug with `pdb.explain_score(id)`.
+- BM25 top-K is `ORDER BY pdb.score(id) DESC, id LIMIT $k` at the same query level as the operator, no sort expressions. Confirm `TopKScanExecState` in `EXPLAIN` per query shape.
+- Top K needs an indexed sort column, no sort expression, a `LIMIT`, and the search at the top query level (not a subquery). Multi-field search is `OR` in one query, not `UNION`.
+- BM25 filters must be index columns so they push down below the `LIMIT`.
+- ParadeDB's own vector index accepts only `vector(N)`, not `halfvec`. Keep pgvector `hnsw (embedding halfvec_cosine_ops)` and `<=>`; copy only the RRF arithmetic from ParadeDB hybrid docs.
+- pgvector `hnsw.ef_search` defaults to 40 and caps results: `LIMIT 100` returns ≤40 rows. Every vector query runs in a transaction with `SET LOCAL hnsw.ef_search` ≥ LIMIT; filtered queries also `SET LOCAL hnsw.iterative_scan`. Further knobs: `hnsw.max_scan_tuples` (20000), then `hnsw.scan_mem_multiplier`.
+- `iterative_scan = relaxed_order` returns rows slightly out of order; re-sort in a `MATERIALIZED` CTE before ranking:
+
+```sql
+WITH r AS MATERIALIZED (SELECT chunk_id, embedding <=> $1::halfvec(1024) AS distance
+  FROM chunk_embeddings WHERE embedding_set_id = $2 ORDER BY distance LIMIT 100)
+SELECT * FROM r ORDER BY distance + 0, chunk_id;  -- "+ 0" required on PG17+
+```
+
+- RRF: one CTE per branch with `RANK() OVER (<order>, id)`, `UNION ALL` of `weight / (60 + rank)`, `GROUP BY id`, `ORDER BY score DESC, id`; same filters on both branches. Only the BM25 branch can use Top K.
+- Bulk load rows first, then build HNSW with raised session `maintenance_work_mem`; Compose `shm_size` ≥ that value.
+- Tokenizer/schema change → `CREATE INDEX CONCURRENTLY` new, check `indisvalid`, drop old. A failed concurrent build leaves an `INVALID` index to drop.
+- Upgrade: bump tag + digest, read Breaking Changes (0.27.1 removed `paradedb.aggregate()`), run `ALTER EXTENSION pg_search UPDATE TO '<ver>'` and `ALTER EXTENSION vector UPDATE` in every DB; `extversion` must equal `paradedb.version_info()`, else restart.
+- Unverified: pgvector version in the image (README 0.8.7, Dockerfile pins 0.8.6 — check `extversion`).
+
+<!-- last-verified: 2026-12 -->

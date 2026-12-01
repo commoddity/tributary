@@ -1,0 +1,24 @@
+---
+description: Goose migrations, sqlc queries, pgx store, transactions, DB integration tests
+globs:
+  - "migrations/**"
+  - "queries/**"
+  - "sqlc.yaml"
+  - "internal/store/**"
+alwaysApply: false
+---
+
+# Database
+
+Docs: https://pkg.go.dev/github.com/jackc/pgx/v5 · https://docs.sqlc.dev/ · https://pressly.github.io/goose/
+BM25/vector specifics: `paradedb.mdc`.
+
+- Migrations are goose SQL (`-- +goose Up` / `Down` when reversible; PL/pgSQL inside `StatementBegin`/`StatementEnd`), embedded with `go:embed`, applied by `tributary migrate`.
+- Prefer plain `CREATE … IF NOT EXISTS`: sqlc parses migrations statically and cannot see tables created inside `DO $$` blocks.
+- sqlc (pgx v5, `emit_interface: true`) output is committed, never hand-edited, and lands in the same commit as the SQL change.
+- All access goes through pgx and the generated querier; no ad-hoc SQL in handlers.
+- One document write (sections/segments + chunks) is one transaction. Deleting a document cascades to everything below it. `(provider, external_id)` is unique.
+- Integration tests use `//go:build integration` and the local Compose DB only, and clean up after themselves.
+- Destructive migrations (drop/truncate live data) are irreversible: pause for a human yes.
+
+<!-- last-verified: 2026-12 -->

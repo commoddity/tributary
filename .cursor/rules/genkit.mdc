@@ -1,0 +1,34 @@
+---
+description: Read when writing model-layer or prompt code with Genkit for Go, the compat_oai provider plugins (DeepSeek, Kimi, Z.ai, Thaura, optional Anthropic/Gemini), Dotprompt files, the raw openai-go v3 fallback, or fake models in tests
+globs:
+  - "internal/model/**"
+  - "prompts/**"
+alwaysApply: false
+---
+
+# Genkit for Go and model providers
+
+Docs: https://genkit.dev/llms-go.txt · https://genkit.dev/docs/go/integrations/openai-compatible/ · https://github.com/firebase/genkit/releases
+
+- Pin Genkit Go v1.14.0 (module needs Go ≥ 1.25). Stable packages only: never import `.../exp` or `.../x/...` (incl. `plugins/middleware/exp` `Budget`/`ContextCompression`, `core/x/streaming`), never `genkit.WithExperimental()`.
+- Callers use the `Model` interface in `internal/model`; only that package imports `genkit` or a plugin.
+- `genkit.Init` panics on a `compat_oai` plugin with an empty key (except `compat_oai/anthropic`): register a plugin only when its key is configured.
+- Anthropic: use native `plugins/anthropic`; registering it alongside `compat_oai/anthropic` panics (both claim `anthropic`).
+- Plugins: `deepseek.DeepSeek`, `kimi.Kimi`, `zai.ZAI` (prefixes `deepseek/`, `kimi/`, `zai/`); Thaura via `compat_oai.OpenAICompatible{Provider: "thaura", BaseURL: "https://backend.thaura.ai/v1"}`.
+- Genkit plugins take `github.com/openai/openai-go/option` (v1) in `Opts`; the raw fallback uses `.../openai-go/v3/option`. The types don't mix.
+- `ChatConfig.Extra` sends undeclared body fields but rejects `messages`, `tools`, `tool_choice`, `response_format`. Drop to raw openai-go v3 (`option.WithJSONSet`) only when Genkit blocks a step; same `Model` interface and usage contract.
+- Bill from `resp.TotalUsage` (whole tool loop), not `resp.Usage` (last call). Both may be nil; zero means "not reported". `ThoughtsTokens` is disjoint from `OutputTokens`.
+- `GenerateData[T]` can return nil value and nil error — check it.
+- Thinking-model tool loops: replay `resp.History()` unchanged (hand-rebuilt messages drop `reasoning_content`, and turn 2 fails with 400); keep provider tool-call IDs. Z.ai: also set `Thinking.ClearThinking=false` (Genkit and docs disagree on the default).
+- Tools return structs: string tool outputs get JSON-escaped twice (issue #5310).
+- A non-nil `err`, or `FinishReason` `Failed`/`Other`, is a failure even after tokens streamed (a partial `resp` comes with `err`). Silent fallback only before the first token.
+- One retry layer only: openai-go retries twice by default, so set `option.WithMaxRetries(0)` in plugin `Opts` when another layer retries. Set `ClassifyError` so 402 falls over; `middleware.Fallback` ignores unclassified errors.
+- Dotprompt: prompt version goes in front-matter `metadata.version`; `config.version` is the model checkpoint. Embed with `//go:embed all:prompts` (without `all:`, `_partials` vanish). `genkit.Init` only logs parse failures, so look up every prompt at startup and refuse to start on nil.
+- Tracing: `otel.SetTracerProvider(tp)` before `genkit.Init`; no env var enables it. Never set `GENKIT_ENV=dev` (starts reflection server on :3100).
+- Tests: `genkit.Init(ctx)` with no plugins + fake model, or `httptest.Server` behind `OpenAICompatible{BaseURL: srv.URL}`.
+- DeepSeek: thinking on by default; temperature/penalties ignored in thinking mode; no `json_schema` → validate typed output in code.
+- Kimi: `max_tokens` ≥ 16000 for tool loops; K2 rejects forced `tool_choice` with thinking; no temperature on K-series.
+- Z.ai: `tool_choice` auto only; no `json_schema`; streamed tool calls need `Extra{"tool_stream": true}`.
+- Thaura: 60 req/min and 8 concurrent per key (429 with `Retry-After`), so use a limiter of 8. `max_tokens` defaults to 32000 and returns 402 `insufficient_balance` when the balance can't cover it: always set `max_tokens`, and treat 402 as fall-over with no retry; errors after first token arrive as `data: {"error":…}` then `[DONE]`; model id `thaura` only.
+
+<!-- last-verified: 2026-12 -->

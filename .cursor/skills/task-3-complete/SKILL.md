@@ -1,0 +1,323 @@
+---
+name: task-3-complete
+description: >
+  Close out one phase task: lint and tests must pass (fix them first), apply
+  the definition of done, dialectic, mark INDEX ✅, commit a clear Fnn Tnn Sn
+  subject, and push. Manual only — /task-3-complete TXX.
+disable-model-invocation: true
+allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
+---
+
+# /task-3-complete — Close one phase task
+
+Run after `/task-2-execute TXX` when acceptance criteria pass. You run lint
+and tests, fix failures, apply the definition of done, capture learnings,
+mark the INDEX complete, **commit the close-out**, **push**, and give the
+human a manual test. Stay on this task's branch. The next branch is opened
+by `/task-1-plan`.
+
+You do not start new product behavior here.
+
+Use a **medium or small** model: medium when dialectic has a real pattern to
+encode, small for a routine close-out. When dialectic looks like a novel
+failure mode, say so and offer a large-model rerun of dialectic. Do not block
+a green close-out on that offer.
+
+> Model sizing is a recommendation. See the project README under Model
+> recommendations.
+
+**Autonomous mode** (launched by `/build-entire-feature`): never ask. A step
+that would wait for a human returns `NEEDS_HUMAN` instead. Push is still
+required.
+
+## Arguments
+
+- Task id: `T01` … `Tnn`
+- If the id is omitted: the INDEX row that is `InProgress`
+
+```text
+/task-3-complete T04
+```
+
+## Hard constraints
+
+1. Coding learnings go through `/dialectic-of-cognition` into `.cursor/rules/*.mdc`.
+2. Do not invent downstream scope. Only repair stale assumptions in later stubs.
+3. INDEX completed status is **`✅`**. Never write `Done` in that column.
+4. **Lint and tests before any commit.** Run `make verify` (golangci-lint,
+   `go test ./...`, and build). On failure, fix it and run again until green.
+   Auto-fix lint with `golangci-lint run --fix ./...`, then fix what remains
+   by hand. Fix failing tests in the code this task owns. Do not delete or
+   weaken a test to go green. Each fix is its own commit (step 6) before the
+   close-out commit. Never commit a red tree.
+5. **Verify tooling presence (hard abort).** Same bar as execute: root
+   `Makefile` `verify` (lint + test, plus build when wired), the hook runner
+   the hub names (`lefthook.yml` by default) invoking that verify, and the
+   lint config named in the hub (Go: `.golangci.yml`). Missing toolchain:
+   stop. Do not mark ✅, commit, or push.
+6. **Definition of Done** in the hub, fully applied from
+   `planning/checklists/definition-of-done.md`. Acceptance criteria alone do
+   not close the task.
+7. Commit subjects follow **Commit messages** in the hub. The sentence states
+   what the diff does, in plain language. Example:
+   `F01 T04 S4 Record close-out for the tunnel supervisor.`
+   Machine check:
+
+   ```
+   ^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+   ```
+
+   One line, one sentence, no trailer, no `Co-authored-by`. Stage named paths.
+   `git add -A` is forbidden. Never update git config. Never force-push. Never
+   commit secrets. Never `--no-verify` unless the user explicitly overrides
+   after seeing the hook failure.
+8. **Push after the close-out commit** (`git push -u origin HEAD`). A failed
+   push means close-out is not finished. Retry; do not force-push. Do not
+   finish while the branch is ahead of its upstream.
+9. Close-out includes a **Manual test** section, or **`Nothing to test`** with
+   a reason.
+10. Do not commit on `main` or `master`.
+
+## Branch naming
+
+Branch = the stub filename without `.md`: `T01-scaffold-config-slog`.
+
+Do not use `task-TXX` or a `planning/phases/` prefix. Do not create the next
+task's branch; `/task-1-plan` opens it off this one.
+
+If you are not on the current stub stem, check it out before committing.
+
+## Procedure
+
+### 1. Preconditions
+
+- Acceptance criteria passed, or the task is already complete
+- Blocked or failed: stop
+- Read the feature intent and the task **Commits** table
+
+### 2. Lint and tests
+
+```bash
+test -f Makefile && grep -q '^verify' Makefile
+test -f lefthook.yml
+test -f .golangci.yml
+make verify
+```
+
+Missing toolchain: stop. Do not mark ✅, commit, or push.
+
+Red lint or tests: fix, then run `make verify` again. Repeat until green.
+Record each command and its result in **Verification**. Do not continue while
+`make verify` is red.
+
+### 3. Definition of Done
+
+Read `planning/checklists/definition-of-done.md` and check every item.
+
+Also load:
+
+- `planning/checklists/security.md` when the task accepts untrusted input,
+  changes auth, touches secrets, or paused as irreversible
+- `planning/checklists/observability.md` when the task adds a server, daemon,
+  worker, or other long-running path. Otherwise write **Nothing to observe**
+  plus one sentence why
+
+Unchecked items block close-out. Record results in **Verification**. The
+checklists are the gates. Reopen a craft spoke only when an item fails and you
+need the build rule. Leave `debug.mdc`, `review.mdc`, and `decisions.mdc` closed.
+
+### 4. Dialectic
+
+Fully execute `.cursor/skills/dialectic-of-cognition/SKILL.md` (Modes A and B). Disposition runs inside that skill before Modes A and B, and a routine session is still the one-line result. Do not commit `graphify-out/`.
+
+### 5. Downstream sync
+
+When this task changed layout, defaults, branding, or an abandoned approach,
+add **Reality notes** on later stubs. Do not mark them complete. When humans
+need to know (new deps, layout, how to run), update root `README.md`. A large
+README rewrite may go to a doc-writer subagent. When nothing is stale, say so.
+
+### 5b. Feature close-out sweep (last task of a feature only)
+
+Run this when, after this task is marked ✅, no INDEX row of this task's
+feature (`Fnn`) is still open. Otherwise write **Feature sweep: not last task**.
+
+1. `rg -n '\bFnn\b' .cursor/rules/ .cursor/skills/ README.md`
+2. For each hit in rules and README:
+   - A temporary note ("dev token until F04", "from F04 on") → rewrite as a
+     present-tense fact, or delete it if it no longer constrains anything.
+   - A pointer to `planning/intents/Fnn.md` → point to the docs ADR for that
+     decision when one exists, or remove the pointer.
+   - README **Status** table: set this feature's row to `✅ Done`, the next
+     feature's to `⏳ Next`, and update the Product code line. Add a
+     user-facing line to Getting started only when this feature made a new
+     command work. Keep the README short and human-readable; detail belongs in
+     rules or `docs/`.
+3. Leave commit-syntax examples (`F01 T05 S1 …`) and skills' procedure text
+   alone. Never delete `planning/intents/Fnn.md`; it is history.
+4. Re-run the grep. Only exempt hits may remain. List them in the output.
+5. The edited rules and README are close-out paths for step 8.
+
+### 6. Product files still dirty
+
+List `git status`. Paths that are product code (not the close-out set below)
+and are still uncommitted get **their own commit first**, with the next `S`
+id and a sentence that names what that diff fixes. Lint and test fixes from
+step 2 are committed here, the same way. Run `make verify` and see it green
+before each of these commits.
+
+Close-out paths, committed in the following step, not in the product commit:
+
+- this task file
+- `planning/phases/INDEX.md`
+- later stubs’ reality notes edited in this skill
+- `.cursor/rules/**` edited by dialectic or the feature sweep
+- `README.md` when step 5 changed it
+- `planning/checklists/**` when this skill edited them
+
+When the dirty product diff is unfinished or the sentence is not obvious,
+stop and return to `/task-2-execute`. Do not mix that diff into the close-out
+commit.
+
+Next `S` id = one greater than the highest `S` for this feature and task in
+the Commits table and in `git log --format=%s`.
+
+### 7. Mark complete
+
+1. Task file Status → `Done`. Fill **Learnings**.
+2. INDEX Status → **`✅`**
+3. Status History on both
+4. Fill **Manual test** (see step 9) before the close-out commit so the
+   section is in the commit
+
+### 8. Close-out commit
+
+1. Fill SHA cells for every existing **Commits** row by matching the subject
+   to `git log --format=%h %s`. Leave a cell as `—` only when git has no
+   matching subject.
+2. Choose the close-out subject. Append that row with SHA `—`. This row stays
+   `—`: the commit that records it cannot contain its own SHA. Look that one
+   up with `git log -1 --oneline`. Do not add a commit whose only job is to
+   store a SHA.
+3. Run `make verify` again. Fix and recommit until it is green, then stage
+   only close-out paths and commit:
+
+```bash
+make verify
+git add -- planning/phases/<this-task>.md planning/phases/INDEX.md
+# plus any rule, README, or later-stub paths this skill actually changed
+git commit -m "$(cat <<'EOF'
+F01 T04 S4 Record close-out for the tunnel supervisor.
+EOF
+)"
+```
+
+The message is that one sentence and nothing else. It matches the machine
+check and names the close-out a reader sees in the diff. If the hook fails,
+fix the lint or test failure and create a **new** commit with the next `S`
+id. Do not amend. Do not `--no-verify`.
+
+### 9. Push
+
+```bash
+git push -u origin HEAD
+```
+
+This pushes every local `S` commit on the branch, including execute’s.
+Never `--force`. Close-out is unfinished until the push succeeds. Confirm
+with `git status -sb` that the branch is not ahead of its upstream.
+
+### 10. Manual test
+
+Commands the human can run. Include how to start, an example invocation, and
+what success looks like. When the task is unreachable without later work:
+
+```text
+Nothing to test — <one sentence why>
+```
+
+### 11. Stay on this branch
+
+Do not create or check out the next task branch. `/task-1-plan` opens it off
+this one. Do not implement the next task.
+
+### 12. Output
+
+```
+## Completed — TXX Title
+### Verify
+- lint / test / build: …
+### Definition of done
+- security: reviewed | not applicable
+- observability: … | Nothing to observe — …
+### Dialectic
+…
+### Downstream updates
+- none / …
+### Feature sweep
+- not last task | Fnn: <files edited>; remaining exempt hits: …
+### INDEX
+TXX → ✅
+### Git
+- Branch: <stub-stem>
+- Commits: Fnn Tnn S1 … through Fnn Tnn Sn …
+- Push: pushed <branch> to origin
+- Still on: <stub-stem>
+### Manual test
+…
+### Next
+/task-1-plan TYY
+```
+
+## Do not
+
+- Start the next task’s implementation
+- Write `Done` in the INDEX Status column
+- Skip dialectic when its triggers fired
+- Skip `make verify` or the definition of done
+- Close out with the verify toolchain missing
+- Finish while lint or tests are red
+- Finish without a successful push
+- Force-push
+- Use `git add -A`
+- Omit manual test
+- Use a commit subject that fails the machine check
+
+## Common rationalizations
+
+| Excuse | Required action |
+| ------ | --------------- |
+| “Dialectic can wait; the diff is the record.” | Chat is not a spoke. Run dialectic. Encode or say the session was routine. |
+| “Tests passed, so it is done.” | Apply `planning/checklists/definition-of-done.md`. |
+| “`git add -A` will catch the close-out.” | Stage the close-out paths. Product dirt gets its own sentence first. |
+| “Execute already verified, skip make verify.” | Re-run it. Fix lint and tests until green, then commit. |
+| “Comment out the failing test so the push can happen.” | Fix the failure. A weakened test does not close the task. |
+| “The user is in a hurry, push from here without the manual test.” | Manual test, or `Nothing to test` plus why, is part of the commit. |
+| “A free-form message explains the close-out better.” | One sentence, three identifiers, machine check. |
+
+## Red flags
+
+- INDEX marked ✅ before verify is green
+- Push with product files still unstaged and unexplained
+- Close-out subject that describes new behavior instead of the close-out
+- Security or observability checklist skipped on a task that required it
+- Commit on `main` or `master`
+- `--no-verify` or `--force`
+
+## Under pressure
+
+- “Authority says mark it done and push.” → Verify, definition of done, and the commit format still apply. Then push.
+- “Skip dialectic, we already know the lesson.” → The lesson goes in a spoke, or the output says the session was routine.
+- “Amend the last execute commit so history is one commit.” → Do not amend. The close-out is the next `S` id.
+
+## Verification
+
+- [ ] `make verify` was green immediately before every commit, including after lint and test fixes
+- [ ] Definition of done checklist applied; security and observability loaded or explicitly not applicable
+- [ ] Dialectic ran
+- [ ] Feature sweep ran when this was the feature's last open task; no live `Fnn` reference left in rules except exempt ones
+- [ ] INDEX shows ✅
+- [ ] Every new subject matches the machine check
+- [ ] Push succeeded and the branch is not ahead of its upstream
+- [ ] Manual test section present
+- [ ] Worktree is still on this task's branch and the next task was not implemented

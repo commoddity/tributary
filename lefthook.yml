@@ -1,0 +1,30 @@
+# https://lefthook.dev/
+# Install once: make install-hooks (or: lefthook install)
+# pre-commit runs the private-term scan and the full verify gate (lint + test + build).
+# commit-msg and pre-push run the private-term scan on messages and outgoing commits.
+# post-commit refreshes the local code graph. Do not install Graphify's own git hooks.
+# A missing graphify binary makes the post-commit hook red and does not undo the commit.
+
+pre-commit:
+  parallel: false
+  commands:
+    private-terms:
+      run: scripts/check-private-terms.sh --staged
+    verify:
+      run: make verify
+
+commit-msg:
+  commands:
+    private-terms:
+      run: scripts/check-private-terms.sh --message {1}
+
+pre-push:
+  commands:
+    private-terms:
+      run: scripts/check-private-terms.sh --push
+      use_stdin: true
+
+post-commit:
+  commands:
+    graphify-update:
+      run: GRAPHIFY_BACKEND=none graphify update .

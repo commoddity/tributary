@@ -1,0 +1,25 @@
+---
+description: Read when writing the embedding client (Qwen3-Embedding-0.6B over OpenAI-compatible /embeddings on local Ollama or the bulk host), embedding sets, the local/bulk compatibility check, or the fake embedder
+globs:
+  - "internal/embed/**"
+alwaysApply: false
+---
+
+# Embeddings
+
+Docs: https://huggingface.co/Qwen/Qwen3-Embedding-0.6B · https://docs.ollama.com/api/openai-compatibility · https://docs.deepinfra.com/apis/embeddings
+
+- Native 1024 dims → `halfvec(1024)`. Omit `dimensions` in requests; assert `len(vec) == 1024` per vector, mismatch fails the batch.
+- Documents: header + text, no instruction. Queries: `Instruct: <task>\nQuery: <q>`, built client-side from one config constant; never use a host-side instruction parameter.
+- Request `{"model", "input": []string, "encoding_format": "float"}`. Map results by `data[i].index`, never array order; missing index → batch error.
+- L2-normalize every vector before storing or comparing.
+- Config `base_url` stops at the version prefix; the client appends only `/embeddings`. Local Ollama `http://<host>:11434/v1`; DeepInfra `https://api.deepinfra.com/v1/openai` (404 if you hard-code `/v1/embeddings`). Table-test joining with and without trailing slash.
+- Model ids: Ollama `qwen3-embedding:0.6b` is Q8_0 (use `qwen3-embedding:0.6b-fp16` for compatibility); DeepInfra `Qwen/Qwen3-Embedding-0.6B`.
+- Ollama context defaults to 4096 (VRAM-based) and silently truncates, and `/v1/embeddings` takes no `num_ctx`: enforce a client-side max-token guard below the server context (the operator may raise `OLLAMA_CONTEXT_LENGTH`).
+- Compatibility check: same documents and instructed queries through both endpoints, every pair cosine ≥ 0.99, including a near-limit text. Use fp16, identical inputs and normalized vectors on both sides. Below 0.99 means a separate `embedding_set`.
+- Ollama `OLLAMA_NUM_PARALLEL` defaults to 1, queue 512 then 503. DeepInfra 200 concurrent per model, 429 on excess.
+- Retry 429/503/5xx with backoff + jitter and `Retry-After`; never retry 400. Plain `net/http`, no SDK.
+- Agents never start, stop or reconfigure the embedding server; tests use the deterministic fake embedder.
+- Unverified: Cloudflare Workers AI alternative (`@cf/qwen/qwen3-embedding-0.6b`, 8,192 max input) rate limits.
+
+<!-- last-verified: 2026-12 -->

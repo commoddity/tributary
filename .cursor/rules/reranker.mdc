@@ -1,0 +1,25 @@
+---
+description: Read when writing the reranker client (Voyage, Cohere or Jina rerank APIs, the none provider, the fake) or choosing the reranker vendor during planning
+globs:
+  - "internal/rerank/**"
+alwaysApply: false
+---
+
+# Reranker
+
+Docs: https://docs.voyageai.com/reference/reranker-api · https://docs.cohere.com/reference/rerank · https://jina.ai/reranker/
+
+- Candidates (choose and record here during /task-1-plan):
+  - Voyage `rerank-3` / `rerank-3-lite`, `POST https://api.voyageai.com/v1/rerank`, `top_k`, `truncation` default true; ≤1,000 docs, query+doc ≤32K tokens; $0.05 / $0.02 per 1M tokens (billed = q×docs + Σdocs), 200M free; Tier 1 2M TPM / 2,000 RPM.
+  - Cohere `rerank-v5.0-pro/fast`, `POST https://api.cohere.com/v2/rerank`, `top_n`, `max_tokens_per_doc` default 4096; billed per search unit (1 query + ≤100 docs; docs > 500 tokens incl. query split into extra docs); unit price unverified; production 1,000 req/min.
+  - Jina `jina-reranker-v3.5` (131K ctx), `POST https://api.jina.ai/v1/rerank`, `return_documents` default **true**, `max_doc_length` ≤8192; per-token price unverified; weights CC-BY-NC (hosted use is billed).
+- Recommendation: Voyage `rerank-3-lite` for the 3 s budget (≈ $29/month at 1,000 searches/day × 100 passages × ~480 tokens; `rerank-3` ≈ $72); recompute with real chunk sizes.
+- Send the model id from config: Voyage's guide says `rerank-3`, its API reference still says `rerank-2.5`.
+- Results come back sorted by score with an `index` field: map by `index` into the request slice, never by position; reject out-of-range or duplicate indexes.
+- Vendors truncate or split silently (Voyage `truncation`, Cohere 4096 and 500-token split, Jina `max_doc_length`): cap passages client-side to a configured token budget, set the vendor truncation flag explicitly, log billed units.
+- Jina returns full documents unless `return_documents: false` — set it.
+- Timeout, 429, 5xx or malformed response degrade to fused order (`rerank_degraded`, a `warnings` entry); search never fails on rerank. No retry loop inside the 3 s budget.
+- One shared limiter sized to the vendor tier (research fans out).
+- Unverified: Cohere unit price; Jina price and TPM (reranker page says 2M, OpenAPI spec 10M).
+
+<!-- last-verified: 2026-12 -->

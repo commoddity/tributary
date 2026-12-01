@@ -1,0 +1,21 @@
+---
+description: Docs site content, ADRs, README and FUTURE.md conventions
+globs:
+  - "docs/**"
+  - "README.md"
+  - "FUTURE.md"
+alwaysApply: false
+---
+
+# Documentation
+
+Tooling: `astro.mdc`, `ci.mdc`. This file is about content.
+
+- Docs change in the same task as the behavior they describe (endpoint, config key, CLI flag, SSE event → matching reference page).
+- Site sections: Overview · Getting started · Architecture · Concepts · Reference (ingest, search, MCP, SSE, config, CLI) · Evaluation · Decisions (ADRs) · Roadmap.
+- An ADR is context, decision, consequences and a link to the intent. A changed decision gets a new ADR that supersedes the old one.
+- Neutral and generic only. Examples use the sample corpus (`private-material.mdc`).
+- Each `FUTURE.md` item says what it is, why it was deferred, what it depends on and how to start.
+- The README's Dependencies & docs table lists every dependency spoke.
+
+<!-- last-verified: 2026-12 -->

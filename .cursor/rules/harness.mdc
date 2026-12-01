@@ -1,0 +1,34 @@
+---
+description: Model interface, provider chain, quick-chat engine, citation verification, SSE protocol, research state machine, method documents, reports and exports
+globs:
+  - "internal/model/**"
+  - "internal/chat/**"
+  - "internal/research/**"
+  - "internal/skills/**"
+  - "internal/report/**"
+  - "prompts/**"
+alwaysApply: false
+---
+
+# Harness
+
+Provider/Genkit specifics: `genkit.mdc`. EPUB: `epub.mdc`.
+
+- The harness reads the corpus only through the internal retrieval interface (`Search`, `Fetch`, `Expand`, `ListFacets`).
+- Use Genkit stable APIs only: no `exp` packages, no Genkit MCP plugin. Fall back to raw `openai-go`.
+- Every model call reports input, output, reasoning and cached tokens, plus provider, model and prompt version, to the usage ledger.
+- Fall back to the next provider on network errors, 5xx, 402/429 after backoff, and empty or refused answers. A mid-stream provider error is an error, never a finished answer.
+- Citations are checked in code:
+  - only passage numbers that were supplied count;
+  - each quoted span must be a substring of the cited passage after normalizing case, whitespace and quotes;
+  - invalid citations are dropped and logged;
+  - a factual answer with no valid citation becomes "the corpus does not cover this".
+- Claims are attributed to sources, general knowledge is labelled, and disagreements are shown with both sides cited.
+- Prompts are versioned Dotprompt files in `prompts/` (`go:embed`). Changing a default prompt needs an eval run.
+- SSE events: `meta`, `status`, `token`, `citation`, `warning`, `error`, `done` (with usage). Heartbeat every 15 s. No resume.
+- Research state lives in Postgres (`research_jobs`, `research_events`). Workers claim with `FOR UPDATE SKIP LOCKED`. Each step commits its results and its transition in one transaction, and evidence is keyed `(job, sub_question, chunk_id)`. Self-review loops back at most 2 times. Budgets are per job.
+- Fan-out respects per-provider concurrency limits.
+- Method documents are Markdown with front matter (`name`, `description`, `when_to_use`). The repo ships neutral examples; operator methods load from configured directories.
+- Tests use scripted fake models only.
+
+<!-- last-verified: 2026-12 -->

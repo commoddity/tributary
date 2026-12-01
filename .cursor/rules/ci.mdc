@@ -1,0 +1,25 @@
+---
+description: Read when editing GitHub Actions workflows (lint, test, build, integration on a ParadeDB service container), the GitHub Pages docs deploy, container releases to GHCR, or Dependabot config
+globs:
+  - ".github/**"
+alwaysApply: false
+---
+
+# GitHub Actions, Pages and releases
+
+Docs: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax · https://docs.astro.build/en/guides/deploy/github/ · https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions
+
+- CI calls Makefile targets (`make test`, `make build`, `make test-integration`); new gate steps go into the Makefile first. Only lint uses an action.
+- `actions/setup-go` with `go-version-file: go.mod`; never hard-code `go-version`.
+- `golangci/golangci-lint-action` v9 (v7+ is golangci-lint v2 only) with `version: v2.15.0` = hub toolchain; bump both in one commit. `version: latest` causes CI-only findings. v2.13.1 cannot typecheck Go 1.27 (export data v5). Install with `GOTOOLCHAIN=local go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0` so the binary is built by the local Go.
+- Pin actions to a full commit SHA with the tag in a same-line comment (`@<sha> # v6`). SHA pins get no Dependabot alerts → weekly Dependabot version updates are mandatory.
+- Dependabot weekly: `gomod` and `github-actions` at `/`, `npm` with `directories: ["/docs", "/web"]` (the `npm` ecosystem covers Yarn 4).
+- Workflow-level `permissions: contents: read`; widen per job only: deploy `pages: write` + `id-token: write`; release `packages: write` + `attestations: write` + `id-token: write`.
+- No repository secrets; `GITHUB_TOKEN` only. The private-term scan runs in CI and passes with a "term list not found" notice — never add the list as a secret.
+- Integration: service image `paradedb/paradedb@sha256:<digest from compose.yaml>`, Ubuntu runner, `ports: ["5432:5432"]`, host `localhost`, health options `--health-cmd "pg_isready -U tributary"` with retries (without them tests race the DB). Extensions come from migrations, not a step.
+- Docs deploy on push to `main` + `workflow_dispatch` only; PRs build without deploying. Deploy job declares `environment: github-pages` and uses `actions/deploy-pages`; Pages source must be "GitHub Actions" (operator step).
+- Custom domain with Actions-deployed Pages: set it in repository Settings; GitHub ignores a `CNAME` file. Never use wildcard DNS.
+- Release on `v*` tags only: `docker/login-action` (ghcr.io, `GITHUB_TOKEN`) → `docker/metadata-action` → `docker/build-push-action` → `actions/attest` with the pushed digest; image stays `CGO_ENABLED=0`.
+- Creating the remote, Pages source, custom domain and DNS are human steps.
+
+<!-- last-verified: 2026-12 -->

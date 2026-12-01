@@ -1,0 +1,29 @@
+---
+description: Hybrid search, RRF fusion, rerank orchestration, reading units, locators, deep links, display policy, search HTTP API and OpenAPI
+globs:
+  - "internal/search/**"
+  - "internal/rerank/**"
+  - "internal/reading/**"
+  - "internal/policy/**"
+  - "internal/api/**"
+  - "openapi/**"
+alwaysApply: false
+---
+
+# Retrieval
+
+Index/query syntax: `paradedb.mdc`. Reranker API: `reranker.mdc`. MCP: `mcp-go-sdk.mdc`.
+
+- Pipeline: (BM25 top-K ∥ vector top-K) → RRF k=60 → sort (score desc, chunk id asc) → rerank top N → keep M → diversity → assembly. K, N and M are config.
+- Queries with fewer than 3 letters/digits skip vector search. Query embeddings use the Qwen3 instruction format; documents get none.
+- A selective filter must still fill the page (pgvector iterative scan); an integration test asserts page size.
+- When the reranker fails or times out, keep fused order, log `rerank_degraded` and add a `warnings` entry. Never fail the request.
+- Every hit carries a locator: `document_id` + section path or `start_ms`/`end_ms` + char offsets.
+- The display-policy helper is the only code that trims verbatim output, with one table test per endpoint × policy. Harness-internal reads are untrimmed.
+  - `quotes_only` (default): quote ≤ 60 words + deep link.
+  - `no_external_original`: full text if no `canonical_url`.
+  - `all`: full text.
+- Deep links never target deny-listed hosts.
+- The OpenAPI document matches the router (test). Log timings and counts; query text only at debug.
+
+<!-- last-verified: 2026-12 -->

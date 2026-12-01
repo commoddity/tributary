@@ -1,0 +1,26 @@
+---
+description: Go conventions, tests, lint and logging for Tributary
+globs:
+  - "**/*.go"
+  - "go.mod"
+  - "go.sum"
+  - ".golangci.yml"
+  - "Makefile"
+alwaysApply: false
+---
+
+# Go
+
+Docs: https://go.dev/doc/ · https://golangci-lint.run/docs/
+
+- Tests are table-driven (`tests := []struct{…}` + `t.Run(tt.name, …)`); use `t.Setenv`, `t.TempDir`, `t.Context()`. Unit tests need no DB, network or paid API.
+- Everything lives in `internal/`. Export only what crosses packages.
+- Wrap errors with context: `fmt.Errorf("embed batch: %w", err)`. Use sentinel or typed errors only where a caller branches on them.
+- `ctx context.Context` comes first on any I/O function. Bound concurrency with `errgroup.SetLimit`.
+- Standard library first (`net/http` patterns, `log/slog`, `encoding/json`, `embed`). Stay buildable with `CGO_ENABLED=0`.
+- Only `internal/config` reads the environment; config flows into constructors. Durations are `time.Duration` (`"3s"`); times are UTC.
+- Consumers declare small role-named interfaces (`Embedder`, `Reranker`, `Model`, `Retriever`).
+- Never iterate a map for ordered output: sort by a total order (score desc, id asc).
+- Logging: `log/slog` JSON with a `component` attribute. Success and failure are distinct outcomes, and a failure names the operation and error class. Never log secrets, tokens, or document text at info level. A new long-running path gets its log line in the same slice.
+
+<!-- last-verified: 2026-12 -->

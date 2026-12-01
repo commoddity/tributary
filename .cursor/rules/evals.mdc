@@ -1,0 +1,19 @@
+---
+description: Evaluation question sets, retrieval metrics, LLM judge, baselines, cost-capped eval runs and reports
+globs:
+  - "internal/evals/**"
+  - "evals/**"
+alwaysApply: false
+---
+
+# Evaluation
+
+- Never in CI, never without an explicit cost cap; `--dry-run` prints the estimate first.
+- `evals/sample/` covers only the public-domain sample corpus.
+- Private sets load from configured paths outside the tree. Their reports go only to gitignored `evals/out/`, and the runner refuses any other output path for them.
+- Metric functions (recall@k, nDCG@10, MRR) are pure and table-tested against hand-computed values.
+- Reports record model, provider, prompt versions, reranker and config. Ordering and rounding are deterministic.
+- Every judged run reports judge agreement with the human-labelled subset.
+- Question kinds: `lookup`, `multi_hop`, `temporal`, `comparative`, `theory`, `attribution`, `unanswerable`. Unanswerable questions score abstention, not recall.
+
+<!-- last-verified: 2026-12 -->

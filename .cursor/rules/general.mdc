@@ -1,0 +1,115 @@
+---
+description: Always-on project facts, delivery rules and safety rails for Tributary
+alwaysApply: true
+---
+
+<!-- turboplan-methodology: 2 -->
+
+# Tributary
+
+Provider-agnostic RAG chat and research service over a mixed-media corpus
+(articles, books, podcast/video transcripts) with passage-level citations. One Go
+1.27 binary (`tributary`, module `github.com/commoddity/tributary`,
+`CGO_ENABLED=0`) + one Postgres (ParadeDB image: `pg_search` BM25 + `pgvector`) +
+external OpenAI-compatible model/embedding APIs. Astro web app embedded via
+`go:embed`; Starlight docs site in `docs/`. Local only in v1.
+
+Layout: `cmd/tributary` (serve | migrate | push | eval) · `internal/<pkg>` ·
+`migrations/` (goose) · `queries/` + `sqlc.yaml` · `schemas/` · `prompts/`
+(Dotprompt) · `openapi/` · `web/` · `docs/` · `samples/` · `evals/` ·
+`deploy/compose/` · `scripts/`.
+
+Decisions live in `planning/intents/Fnn.md`; the task sequence in
+`planning/phases/INDEX.md`. Intent beats stub beats spoke. If a rule contradicts
+the intent, follow the intent and fix the rule.
+
+## Behavior (Karpathy)
+
+1. **Think before coding** — state assumptions; if unclear or ambiguous, ask.
+2. **Simplicity first** — minimum code; no speculative features, options or abstractions.
+3. **Surgical changes** — touch only what the task needs; match existing style; remove only what you made unused.
+4. **Goal-driven** — define the check first (`step → verify:`), loop until it passes.
+
+## Gate and tooling
+
+- `make verify` = golangci-lint (`.golangci.yml`) + `go test ./...` + build (web build once `web/` exists). Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit with the private-term scan.
+- DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
+- Behavior change → write the test, see it fail for the right reason, then fix.
+- Yarn 4 via corepack only (never npm/npx/pnpm). Images pinned by digest.
+- No test, lint or CI step calls a paid API (fakes only). Evals are manual with an explicit cost cap.
+- Code search: when `graphify-out/graph.json` exists, `GRAPHIFY_BACKEND=none graphify query` first; only `update .` and `query` subcommands are allowed.
+
+## Commits
+
+Subject = one line: `F01 T05 S1 Add the document contract types.`
+Must match `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`. One slice, one
+sentence; no body, trailer, prefix or emoji. Next `S` = highest used for that task
++ 1. Stage named paths (never `git add -A`). `/task-1-plan` opens the task
+branch off the current branch. Commits only from `/task-2-execute` and
+`/task-3-complete`, on that branch, never `main`. `/task-3-complete` runs
+lint and tests, fixes failures, commits, and pushes. `/build-entire-feature`
+opens the feature's pull request into `main`. Do not start the next feature
+until that pull request is merged.
+
+## Stop and ask (irreversible)
+
+Pause for an explicit human yes before: auth/authorization changes, destructive
+migrations or deletions, secrets/credentials, payments, paid API runs, anything
+`git revert` can't undo. `/build-entire-feature` asks via the question UI; it
+never waives this.
+
+## Never
+
+- Rewrite git history, force-push, `--no-verify`, or commit secrets.
+- Copy anything from the gitignored `.private/` into tracked files, or name the
+  operator's corpus, sources or other projects (`private-material.mdc`).
+- Touch containers of other projects (shared embedding server, auth server) or
+  any deployed instance; this project's Compose services and local DB are fine.
+- Edit `.cursor/rules/` outside `/dialectic-of-cognition`, `/task-3-complete`,
+  or a new dependency spoke whose docs you opened this session.
+
+## Rules hygiene
+
+- Rules hold only non-obvious, project-specific facts an agent would otherwise get
+  wrong. Add a rule when an agent actually fails (via `/dialectic-of-cognition`),
+  not in advance. Keep each spoke under ~50 lines; past ~60, compress or propose a split.
+- Dependency claims cite the spoke's `Docs:` URL, opened in this session; else mark
+  them unverified.
+- Feature ids (`F01`…) appear in rules only for something not yet true ("dev
+  token until F04"). When a feature's last task closes, `/task-3-complete` rewrites
+  those references as present-tense fact or deletes them. Commit-syntax examples
+  are exempt.
+
+## Skills
+
+`/build-entire-feature Fnn` (whole feature, autonomous) · `/task-1-plan` ·
+`/task-2-execute` · `/task-3-complete` · `/dialectic-of-cognition` ·
+`/audit-rules` · `/grill-me` · `/setup-tasks`. Done = acceptance criteria +
+`planning/checklists/definition-of-done.md`.
+
+## Spoke routing
+
+Read every spoke whose paths match the files you will touch. `/dialectic-of-cognition`
+writes a problem class into that spoke, never into this file. Moment spokes
+(`debug.mdc`, `review.mdc`, `decisions.mdc`) are not in this table; open one
+only when its skill says so. A new spoke is added here in the same edit.
+
+| Paths | Spoke |
+| --- | --- |
+| `**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`, `Makefile` | `go.mdc` |
+| `migrations/**`, `queries/**`, `sqlc.yaml`, `internal/store/**` | `database.mdc`, `paradedb.mdc` |
+| `internal/contract/**`, `internal/chunk/**`, `internal/ingest/**`, `samples/**`, `schemas/**` | `ingest.mdc` |
+| `internal/embed/**` | `embeddings.mdc`, `ingest.mdc` |
+| `internal/search/**`, `internal/reading/**`, `internal/policy/**`, `internal/api/**`, `openapi/**` | `retrieval.mdc`, `paradedb.mdc` |
+| `internal/rerank/**` | `reranker.mdc`, `retrieval.mdc` |
+| `internal/mcp/**` | `mcp-go-sdk.mdc`, `retrieval.mdc`, `security.mdc` |
+| `internal/model/**`, `prompts/**` | `genkit.mdc`, `harness.mdc` |
+| `internal/chat/**`, `internal/research/**`, `internal/skills/**` | `harness.mdc` |
+| `internal/report/**` | `harness.mdc`, `epub.mdc` |
+| `internal/auth/**`, `internal/identity/**`, `internal/usage/**`, `internal/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `security.mdc` |
+| `internal/server/**`, `web/src/**` | `security.mdc` |
+| `web/**`, `docs/**`, `README.md`, `FUTURE.md` | `astro.mdc`, `docs.mdc` |
+| `.github/**` | `ci.mdc` |
+| `deploy/**`, `Dockerfile`, `Dockerfile.*` | `local-stack.mdc` |
+| `internal/evals/**`, `evals/**` | `evals.mdc`, `private-material.mdc` |
+| `scripts/check-private-terms.sh`, `lefthook.yml`, `.gitignore` | `private-material.mdc` |

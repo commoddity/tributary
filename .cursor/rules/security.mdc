@@ -1,0 +1,27 @@
+---
+description: Trust boundaries — request handlers, ingest, MCP tools, auth, credentials, web client
+globs:
+  - "internal/server/**"
+  - "internal/auth/**"
+  - "internal/ingest/**"
+  - "internal/api/**"
+  - "internal/mcp/**"
+  - "internal/identity/**"
+  - "internal/usage/**"
+  - "internal/admin/**"
+  - "web/src/**"
+alwaysApply: false
+---
+
+# Trust boundaries
+
+Close-out list: `planning/checklists/security.md`.
+
+- Validate ingest payloads, search params, chat messages, MCP tool args and tokens at the boundary, before use. Code behind the boundary trusts the validated type.
+- Every non-health endpoint is authenticated (`accounts.mdc`). A deliberately open path says why in code.
+- External strings enter SQL and process calls as parameters, never as query or command text.
+- Exported shapes, HTTP routes, MCP tools and the OpenAPI contract are commitments. Breaking one needs a recorded decision.
+- Keep one error shape per surface.
+- Credentials stay out of source, logs, commit messages and tracked config.
+
+<!-- last-verified: 2026-12 -->

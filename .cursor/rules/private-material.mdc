@@ -1,0 +1,22 @@
+---
+description: The gitignored .private folder, neutral wording in tracked files, and the private-term scan
+globs:
+  - "scripts/check-private-terms.sh"
+  - "lefthook.yml"
+  - ".gitignore"
+  - "samples/**"
+  - "evals/**"
+  - "docs/**"
+alwaysApply: false
+---
+
+# Private material
+
+- `.private/` (operator notes, private question sets and methods, instance notes, the term list) is gitignored. Tracked files may say it exists and what kinds of things it holds, nothing more.
+- Never copy from `.private/`. Public examples are written fresh about neutral, public-domain material.
+- Never name the deployment's corpus, website or sources, or the operator's other projects. Say "the operator's corpus" or "a provider".
+- Term list: `.private/banned-terms.txt` (case-insensitive fixed strings). The terms never appear in tracked files, including the script, hooks, rules and tests.
+- `scripts/check-private-terms.sh` supports `--staged` (pre-commit), `--message` (commit-msg), `--push` (pre-push) and `--all` (tree + history; run before the first push). A missing list means a notice and exit 0, so restore `.private/` before committing in a fresh clone.
+- Fix a hit by rewording in a new commit; never add an exception. A hit in history: stop and ask; never rewrite.
+
+<!-- last-verified: 2026-12 -->

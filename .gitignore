@@ -1,0 +1,63 @@
+# --- private operator material (never tracked) ---
+.private/
+
+# --- secrets / env ---
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# --- local scratch ---
+tmp/
+temp/
+*.tmp
+*.swp
+*~
+
+# --- local code graph ---
+graphify-out/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- editors / IDE ---
+.idea/
+.vscode/
+*.code-workspace
+
+# --- logs / coverage ---
+*.log
+coverage/
+*.out
+*.cover
+*.coverprofile
+
+# --- Go ---
+/bin/
+/dist/
+*.exe
+*.test
+*.prof
+
+# --- Node / Astro (web/ and docs/) ---
+node_modules/
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+.pnp.*
+.astro/
+web/dist/
+docs/dist/
+
+# --- embedded web build copied into the Go tree at build time ---
+internal/webui/dist/
+
+# --- local stack overrides and data ---
+deploy/compose/compose.override.yaml
+deploy/compose/data/
+
+# --- evaluation outputs (private sets write here) ---
+evals/out/

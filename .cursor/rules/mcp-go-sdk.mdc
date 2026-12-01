@@ -1,0 +1,25 @@
+---
+description: Read when writing the MCP server with the official Go SDK — stateless streamable HTTP handler at POST /mcp, tool registration (search, fetch, expand, list_facets), tool errors, and MCP tests
+globs:
+  - "internal/mcp/**"
+alwaysApply: false
+---
+
+# MCP Go SDK
+
+Docs: https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp · https://github.com/modelcontextprotocol/go-sdk/blob/main/docs/server.md · https://modelcontextprotocol.io/specification/2026-07-28/changelog
+
+- Pin `github.com/modelcontextprotocol/go-sdk` ≥ v1.9.0, import `.../mcp`. Never hand-roll JSON-RPC. Protocol `2026-07-28` is newest.
+- Register only via generic `mcp.AddTool[In, Out](srv, &mcp.Tool{...}, h)`. `In` must be a struct; describe fields with `jsonschema` tags. `AddTool` panics on a bad schema → register at startup.
+- Every tool sets `Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}`. Annotations are hints; authorization stays in code.
+- Return typed `Out`; the SDK fills `StructuredContent` and a JSON text copy. Don't build both. `search` → `{results: [{id, title, url, ...}]}`; `fetch` → `{id, title, text, url, metadata}` (deep-research shape).
+- Handler: `mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return srv }, &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true})`. `Stateless: true` is required for `2026-07-28`.
+- Stateless = no `Mcp-Session-Id`, temporary session per request, server→client requests (sampling, elicitation) rejected, GET/DELETE → 405. Keep tools pure (no session state); pass explicit handles (`next_offset`).
+- Typed handler returning a plain `error` → tool error (`IsError: true`), which the model sees. Returning `*jsonrpc.Error` or using a raw `ToolHandler` → protocol error the model never sees. Use those only for real protocol faults; assert `res.IsError` in tests.
+- Mount `POST /mcp` through the shared permission-declaring route helper (`mcp:read`); don't rely on the SDK's `auth.RequireBearerToken` alone. Test 401 and 403.
+- Keep `DisableLocalhostProtection` false and `MaxRequestBodyBytes` ≤ 4 MiB default. For cross-origin, wrap with `http.NewCrossOriginProtection()` (the option field is deprecated).
+- `fetch`/`expand` output goes through the retrieval interface and display policy, never straight from the store.
+- `ServerOptions.SupportedProtocolVersions` can only narrow; an unknown version panics.
+- Tests: `t1, t2 := mcp.NewInMemoryTransports()` for tools; `httptest` + `mcp.StreamableClientTransport{Endpoint, HTTPClient}` for the mounted route.
+
+<!-- last-verified: 2026-12 -->

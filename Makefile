@@ -1,0 +1,106 @@
+# Tributary verify gate and developer targets.
+# Gate: make verify  (lint + test + build; the web app is built first once web/ exists)
+# Install hooks once: make install-hooks
+
+GO ?= go
+GOLANGCI_LINT ?= golangci-lint
+BINARY ?= tributary
+DIST ?= dist
+MAIN_PKG ?= ./cmd/tributary
+WEB_DIR ?= web
+WEB_EMBED_DIR ?= internal/webui/dist
+DOCS_DIR ?= docs
+COMPOSE ?= docker compose -f deploy/compose/compose.yaml
+
+# Cross-compile matrix (override as needed)
+GOOS_LIST ?= linux darwin
+GOARCH_LIST ?= amd64 arm64
+
+.PHONY: help lint vet fmt test test-integration build build-all web-build verify clean \
+	install-hooks docs samples-push check-private-terms stack-up stack-down
+
+help:
+	@echo "Targets:"
+	@echo "  make verify             - lint + test + build (default gate; CI / lefthook)"
+	@echo "  make lint               - golangci-lint run (.golangci.yml)"
+	@echo "  make vet                - go vet ./..."
+	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
+	@echo "  make test               - unit tests: go test ./..."
+	@echo "  make test-integration   - DB-backed tests (-tags integration) against the local stack"
+	@echo "  make build              - web build (when web/ exists) + go build ./..."
+	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
+	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
+	@echo "  make stack-up/down      - start/stop this project's local Compose stack"
+	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
+	@echo "  make check-private-terms - full private-term scan (tree + history)"
+	@echo "  make clean              - remove $(DIST)/"
+	@echo "  make install-hooks      - lefthook install"
+
+lint:
+	$(GOLANGCI_LINT) run ./...
+
+vet:
+	$(GO) vet ./...
+
+fmt:
+	$(GO) fmt ./...
+	@command -v goimports >/dev/null 2>&1 && goimports -w . || true
+
+test:
+	$(GO) test ./...
+
+test-integration:
+	$(GO) test -tags integration ./...
+
+# Builds the Astro web app and copies it into the Go embed directory.
+# Skipped until web/package.json exists (F03).
+web-build:
+	@if [ -f "$(WEB_DIR)/package.json" ]; then \
+	  cd "$(WEB_DIR)" && yarn install --immutable && yarn build && cd - >/dev/null && \
+	  rm -rf "$(WEB_EMBED_DIR)" && mkdir -p "$(dir $(WEB_EMBED_DIR))" && cp -R "$(WEB_DIR)/dist" "$(WEB_EMBED_DIR)"; \
+	else \
+	  echo "web-build: $(WEB_DIR)/package.json not present, skipping"; \
+	fi
+
+build: web-build
+	$(GO) build ./...
+
+# Multi-platform binaries (not part of `verify` — run explicitly for releases).
+build-all: web-build
+	@mkdir -p "$(DIST)"
+	@set -e; \
+	for goos in $(GOOS_LIST); do \
+	  for goarch in $(GOARCH_LIST); do \
+	    out="$(DIST)/$(BINARY)-$${goos}-$${goarch}"; \
+	    echo "→ $$out"; \
+	    GOOS=$${goos} GOARCH=$${goarch} CGO_ENABLED=0 \
+	      $(GO) build -trimpath -ldflags="-s -w" -o "$$out" $(MAIN_PKG); \
+	  done; \
+	done
+
+verify: lint test build
+
+docs:
+	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
+	  cd "$(DOCS_DIR)" && yarn install --immutable && yarn build; \
+	else \
+	  echo "docs: $(DOCS_DIR)/package.json not present yet (T04)"; \
+	fi
+
+stack-up:
+	$(COMPOSE) up -d
+
+stack-down:
+	$(COMPOSE) down
+
+samples-push:
+	$(GO) run $(MAIN_PKG) push samples/
+
+check-private-terms:
+	scripts/check-private-terms.sh --all
+
+clean:
+	rm -rf "$(DIST)"
+
+install-hooks:
+	lefthook install

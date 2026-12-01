@@ -1,0 +1,13 @@
+# Code graph only. Rules, skills, plans, private material and markdown stay out.
+# Do not map .mdc in .graphifyrc. That mapping takes Graphify's model path.
+
+.cursor/
+.private/
+planning/
+graphify-out/
+node_modules/
+web/dist/
+docs/dist/
+internal/webui/dist/
+*.md
+*.mdc
