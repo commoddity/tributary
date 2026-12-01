@@ -1,6 +1,6 @@
 # T03 — Continuous integration
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T02
@@ -20,6 +20,7 @@ Adds GitHub Actions CI (`ci.yml`: golangci-lint, unit tests, build, and an integ
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-01 | planned | Pending | Planned | execution plan filled; CI jobs and Dependabot ecosystems recorded in decisions.mdc | task-1-plan |
 | 2026-12-01 | started | Planned | InProgress | execution started; INDEX left Planned per the execution plan (S1 is the last INDEX edit) | task-2-execute |
+| 2026-12-01 | completed | InProgress | Done | verify green, definition of done applied, INDEX set to ✅, branch pushed | task-3-complete |
 
 ## Requirements
 
@@ -352,6 +353,12 @@ Run 2026-12-01 on branch `T03-ci-pipeline`, host golangci-lint 2.15.0, Go 1.27.
 - Workflow greps: no `secrets.`, `github.token`, `pull_request_target`, `go-version:`, `services:` or `1.27`; job ids `lint`, `test`, `build`, `integration`, `private-terms` present. Dependabot grep for `npm|docs|web|registries|secret` prints nothing.
 - Reviewer pass (review.mdc): no bugs; files match the plan exactly.
 
+Close-out re-run 2026-12-01 (`/task-3-complete`):
+
+- Tooling present: `Makefile` `verify`, `lefthook.yml` pre-commit runs `make verify`, `.golangci.yml`.
+- `make verify` — exit 0: golangci-lint `0 issues.`, `go test ./...` all ok, `web-build` skipped, `go build ./...` ok.
+- Definition of done: all items checked. Security checklist not applicable (no untrusted input, auth, or secrets; workflow uses no secrets and `contents: read` only). Nothing to observe — CI config and a build target add no server, daemon, or worker path.
+
 ## Files Modified
 
 - `Makefile` — `build-binary` target (`CGO_ENABLED=0`, `dist/tributary`); not part of `verify`.
@@ -364,11 +371,12 @@ Run 2026-12-01 on branch `T03-ci-pipeline`, host golangci-lint 2.15.0, Go 1.27.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T03 S1 Record the continuous integration plan. | — |
-| S2 | F01 T03 S2 Add the static command binary target. | — |
-| S3 | F01 T03 S3 Add the continuous integration workflow. | — |
-| S4 | F01 T03 S4 Add weekly Dependabot updates. | — |
-| S5 | F01 T03 S5 Document the continuous integration gate. | — |
+| S1 | F01 T03 S1 Record the continuous integration plan. | e2c2470 |
+| S2 | F01 T03 S2 Add the static command binary target. | e52af84 |
+| S3 | F01 T03 S3 Add the continuous integration workflow. | f9f9e19 |
+| S4 | F01 T03 S4 Add weekly Dependabot updates. | 528c9c3 |
+| S5 | F01 T03 S5 Document the continuous integration gate. | e0d9f6b |
+| S6 | F01 T03 S6 Record close-out for the continuous integration gate. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -385,9 +393,25 @@ Subject machine check:
 *(Filled by `/task-3-complete` — runnable commands and what to look for, or
 `Nothing to test — <why>`)*
 
+From the repo root on branch `T03-ci-pipeline`:
+
+```bash
+make build-binary && file dist/tributary   # "statically linked"
+make test-integration                      # exit 0 with no database
+make check-private-terms                   # exit 0
+gh run list --branch T03-ci-pipeline       # ci run for the pushed head
+gh run watch                               # lint, test, build, integration, private-terms all green
+```
+
+Success is a green `ci` run on GitHub for this branch's head commit with all five jobs passing. Dependabot version-update pull requests appear only after `.github/dependabot.yml` reaches the default branch (`main`).
+
 ## Learnings
 
 *(Filled by `/task-3-complete` / dialectic — link rule entries)*
+
+- Dialectic Mode A: no debugging triggers — execute copied the plan, actionlint passed first time, and the reviewer found no bugs.
+- Dialectic Mode B: refined the Makefile-target map line in [`ci.mdc`](../../.cursor/rules/ci.mdc) to list `make build-binary` and `make check-private-terms` and to point at `dist/tributary` instead of a repo-root binary. Graph refreshed; no tracked code changed, so no edges were used.
+- Downstream: the GitHub remote already exists (T01 and T02 branches are on origin), so the README line saying there was no remote was corrected. T07 and T11 stubs are not stale (T07 edits job `integration`; T11 handles the remote conditionally). Feature sweep: not last task.
 
 ## Reality notes
 
