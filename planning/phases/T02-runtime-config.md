@@ -560,6 +560,7 @@ the task requires them.
 | S2 | F01 T02 S2 Add YAML and environment configuration. | — |
 | S3 | F01 T02 S3 Add structured JSON logging. | — |
 | S4 | F01 T02 S4 Add development-token authentication. | — |
+| S5 | F01 T02 S5 Add the HTTP server shell. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
