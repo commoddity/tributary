@@ -134,7 +134,7 @@ make docs              # build the Starlight docs site
 | `integration` | `make test-integration`. No database service until `T07`, so this currently runs the unit suite. `T07` adds a ParadeDB service container to this job. |
 | `private-terms` | `make check-private-terms` on the full git history. A missing term list prints a notice and the job passes. The list is never stored as a secret. |
 
-The workflow is proven locally. There is no GitHub remote yet, so the first push is the first live run, and that run is expected to be green.
+The workflow is proven locally. The first push of a branch that contains it is the first live run, and that run is expected to be green.
 
 [`.github/dependabot.yml`](.github/dependabot.yml) checks Go modules and GitHub Actions once a week. Yarn directories are added when `docs/` and `web/` exist.
 
