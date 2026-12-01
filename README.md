@@ -78,7 +78,7 @@ MCP client ──POST /mcp──▶ search · fetch · expand · list_facets
 | ---- | ----- |
 | 🧭 Agent rules (`.cursor/rules/`) | Lean: one short always-on hub plus small per-area files |
 | 📋 Plan (`planning/phases/`) | 42 tasks across F01–F06, all stubbed — see [INDEX](planning/phases/INDEX.md) |
-| 🛠️ Product code | Not started — `T01` creates the skeleton |
+| 🛠️ Product code | Skeleton builds — `make verify` is green |
 
 | Feature | Name | State |
 | ------- | ---- | ----- |
