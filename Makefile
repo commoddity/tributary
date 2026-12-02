@@ -19,7 +19,7 @@ GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint vet fmt test test-integration web-test build build-binary build-all web-build verify clean \
-	install-hooks docs samples-push check-private-terms stack-up stack-down sqlc
+	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc
 
 help:
 	@echo "Targets:"
@@ -33,7 +33,10 @@ help:
 	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
-	@echo "  make stack-up/down      - start/stop this project's local Compose stack"
+	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
+	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
+	@echo "  make dev-up             - DB + migrate + fakeembed + serve + UI + samples (one command)"
+	@echo "  make dev-down           - stop dev serve and fakeembed (keeps the database)"
 	@echo "  make sqlc               - regenerate internal/store/db from queries/ and migrations/"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
 	@echo "  make check-private-terms - full private-term scan (tree + history)"
@@ -108,10 +111,25 @@ docs:
 stack-up:
 	$(COMPOSE) up -d
 
+# ParadeDB only — use before source `serve` (port 8080) or `make dev-up`.
+stack-db:
+	@$(COMPOSE) stop tributary 2>/dev/null || true
+	$(COMPOSE) up -d db
+
 stack-down:
 	$(COMPOSE) down
 
+dev-up:
+	scripts/dev-up.sh
+
+dev-down:
+	scripts/dev-down.sh
+
 samples-push:
+	@if [ -z "$${TRIBUTARY_AUTH__DEV_TOKEN:-}" ]; then \
+	  echo "samples-push: export TRIBUTARY_AUTH__DEV_TOKEN (same value as serve)" >&2; \
+	  exit 1; \
+	fi
 	$(GO) run $(MAIN_PKG) push samples/
 
 check-private-terms:

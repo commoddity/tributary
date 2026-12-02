@@ -7,6 +7,9 @@
 !.env.example
 !.env.*.example
 
+# --- local dev (make dev-up) ---
+.tributary-dev/
+
 # --- local scratch ---
 tmp/
 temp/

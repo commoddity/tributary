@@ -13,6 +13,67 @@ import (
 	"github.com/commoddity/tributary/internal/server"
 )
 
+func TestEmbed_distIncludesAstroBundles(t *testing.T) {
+	entries, err := tree.ReadDir("dist/_astro")
+	if err != nil {
+		t.Fatalf("read dist/_astro: %v (run make web-build)", err)
+	}
+	if len(entries) == 0 {
+		t.Fatal("dist/_astro is empty — run make web-build before go test")
+	}
+}
+
+func TestRegister_servesAstroBundle(t *testing.T) {
+	entries, err := tree.ReadDir("dist/_astro")
+	if err != nil {
+		t.Fatalf("read dist/_astro: %v", err)
+	}
+	var bundle string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".js") {
+			bundle = "_astro/" + e.Name()
+			break
+		}
+	}
+	if bundle == "" {
+		t.Fatal("no .js in dist/_astro — run make web-build")
+	}
+	s := server.New(server.Options{
+		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,
+		Handler: logx.NewHandler(io.Discard, 0),
+		Auth:    auth.NewDevToken("tok"),
+	})
+	Register(s)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/"+bundle, nil)
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /%s status=%d", bundle, rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "javascript") {
+		t.Fatalf("content-type=%q", ct)
+	}
+}
+
+func TestRegisterOffHint_html(t *testing.T) {
+	s := server.New(server.Options{
+		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,
+		Handler: logx.NewHandler(io.Discard, 0),
+		Auth:    auth.NewDevToken("tok"),
+	})
+	RegisterOffHint(s)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Accept", "text/html")
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "serve_web_ui") {
+		t.Fatalf("body=%q", rec.Body.String())
+	}
+}
+
 // Run make web-build before go test ./internal/webui so go:embed sees a current build.
 func TestRegister_readerSpaFallback(t *testing.T) {
 	s := server.New(server.Options{

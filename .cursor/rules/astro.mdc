@@ -20,6 +20,7 @@ Docs: https://docs.astro.build/en/reference/configuration-reference/ · https://
 - Component JS is stripped unless a `client:*` directive is set. Use the lowest that works: `client:load` (composer, stream), `client:idle`, `client:visible`; avoid `client:only`. One island technology, never mixed. `define:vars` forces `is:inline`.
 - No analytics, trackers, external fonts, CDNs or remote scripts in either site.
 - `web/` keeps `build.format: 'directory'` with `trailingSlash: 'always'`; hashed assets live under `/_astro/`.
+- `internal/webui` uses `//go:embed all:dist` so gitignored `dist/_astro/*` still ships in the binary after `make web-build` (plain `embed dist` omits ignored files).
 - Go SPA fallback: exact file, else `<path>/index.html`, else app shell `index.html` (200) for extensionless paths outside `/v1/`, `/mcp`, `/_astro/`. Assets and API paths stay 404 (else MIME errors). Changing `build.format` changes this contract.
 - Dev proxy: `vite.server.proxy` for `/v1` and `/mcp` → `http://localhost:<go-port>`, `changeOrigin: true`. Astro dev listens on 4321.
 - Starlight: content in `src/content/docs/`; `src/content.config.ts` uses `docsLoader()` + `docsSchema()`. Pagefind search exists only after build → check with `yarn build && yarn preview`.

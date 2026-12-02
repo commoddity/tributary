@@ -15,7 +15,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	defaults := Config{
-		HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo,
+		HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, ServeWebUI: true,
 		MaxDocumentBytes: 10000000, MaxDocuments: 100, MaxRequestBytes: 25000000,
 		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
 		EmbedEndpointLabel: "local", EmbedBatchSize: 32, EmbedConcurrency: 4, EmbedRequestTimeout: 30 * time.Second, EmbedMaxRetries: 3, EmbedMaxInputTokens: 3072,

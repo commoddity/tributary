@@ -28,6 +28,14 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 		if !ok {
 			return nil, fmt.Errorf("model: unknown provider %q", entry.Provider)
 		}
+		if pc.Kind == "fake" {
+			out = append(out, Hop{
+				Provider: entry.Provider,
+				Model:    entry.Model,
+				Caller:   DevFakeCaller(entry.Provider, entry.Model),
+			})
+			continue
+		}
 		key := strings.TrimSpace(keys[entry.Provider])
 		if key == "" {
 			continue

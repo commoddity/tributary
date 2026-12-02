@@ -168,6 +168,12 @@ a {
   font: inherit;
 }
 
+.chat-js-hint {
+  margin-top: 1.5rem;
+  font-size: 0.85rem;
+  color: #555;
+}
+
 .conversation-list {
   list-style: none;
   padding: 0;

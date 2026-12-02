@@ -12,6 +12,17 @@ make docs     # install docs dependencies and build this site
 
 Start the local database, apply the migrations, and run the HTTP service. The [local stack](/tributary/self-hosting/) page describes the Compose project.
 
+**One command** (database, migrate, fake embedder, `serve` with UI, sample corpus — no API keys):
+
+```bash
+make dev-up    # open http://127.0.0.1:8080/ and use token dev
+make dev-down  # stop serve and fakeembed; make stack-down stops the database
+```
+
+Uses tracked `tributary.dev.yaml` (`http.serve_web_ui`, fake embeddings, `models.providers.dev.kind: fake`). Override with `TRIBUTARY_CONFIG`.
+
+Manual steps:
+
 ```bash
 make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
@@ -27,7 +38,7 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 `GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
 
-The browser chat UI is a static Astro app in `web/`. Build it into the Go binary with `make web-build` (also run as part of `make verify`). In `tributary.yaml` set `http.serve_web_ui: true` or export `TRIBUTARY_HTTP__SERVE_WEB_UI=true`, then run `serve` as above. Open the root URL, paste the development token into the **Access token** field, and ask a question. Earlier threads appear under **Conversations**. Book citations open the reader at `/read/{document_id}` with policy-trimmed passage text and a highlight; see [display policy](/tributary/concepts/display-policy/).
+The browser chat UI is a static Astro app in `web/`. Build it into the Go binary with `make web-build` (also run as part of `make verify`). The web UI is on by default. Set `http.serve_web_ui: false` or `TRIBUTARY_HTTP__SERVE_WEB_UI=false` for API/MCP only, then run `serve` as above. Open the root URL, paste the development token into the **Access token** field, and ask a question. Earlier threads appear under **Conversations**. Book citations open the reader at `/read/{document_id}` with policy-trimmed passage text and a highlight; see [display policy](/tributary/concepts/display-policy/).
 
 `make test-integration` runs the database tests against the local stack.
 
