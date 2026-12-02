@@ -20,9 +20,6 @@ and send it back to `/task-1-plan`. Do not invent a design. When the plan says
 **`Execute model recommendation: large`**, tell the user before heavy work if
 the current model is small.
 
-> Model sizing is a recommendation. See the project README under Model
-> recommendations.
-
 ## Arguments
 
 - Task id: `T01` … `Tnn`
@@ -72,7 +69,7 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
    - `lefthook.yml` (or the hook runner the hub names) with pre-commit invoking
      that verify
    - The lint config **named in the hub**. Go projects: `.golangci.yml`
-   If any are missing: Status `Blocked`. Package tests alone are not the gate.
+   If any are missing: Status `Blocked`. Add the missing piece before any product commit: a root `Makefile` `verify` target that runs lint and test (and build when the Makefile wires build), a `lefthook.yml` pre-commit entry that runs `make verify`, or `.golangci.yml` when the hub names that file. Package tests alone are not the gate.
 6. Never vendor forbidden reference trees.
 7. **Commit each green slice locally. Do not push.** Subjects follow **Commit
    messages** in the hub. Example: `F01 T04 S1 Add the tunnel URL parser.`

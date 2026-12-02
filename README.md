@@ -11,27 +11,24 @@
 
 ## Summary
 
-Tributary is a provider-agnostic retrieval-augmented chat and research service
-for a large mixed-media corpus: articles, books, and full transcripts of
-podcasts and videos. Any system that owns documents pushes them in through a
-neutral ingest API. Tributary then answers questions with numbered citations
-that resolve to the exact paragraph or the exact minute, and writes longer cited
-research reports after a human approves the plan. It ships as one Go binary plus
-one Postgres database, and runs locally in v1.
+Tributary is a local service for a mixed-media corpus: articles, books, and
+full transcripts of podcasts and videos. A provider pushes a document through
+the ingest API. Tributary checks it, splits it into passages, stores those
+passages in Postgres, and embeds them. It ships as one Go binary plus one
+Postgres database.
 
 ## Table of Contents
 
 - [Summary](#summary)
 - [❗ The problem](#-the-problem)
 - [🛠️ The fix](#️-the-fix)
-- [📊 Status](#-status)
+- [📦 Current build](#-current-build)
 - [🚦 Getting started](#-getting-started)
 - [✅ Continuous integration](#-continuous-integration)
 - [📚 Documentation](#-documentation)
 - [📂 Repo layout](#-repo-layout)
 - [📚 Dependencies & docs](#-dependencies--docs)
-- [🔁 Building with Turboplan](#-building-with-turboplan)
-- [🧠 Model recommendations](#-model-recommendations)
+- [🔁 Turboplan](#-turboplan)
 - [🔒 Security / invariants](#-security--invariants)
 - [📜 License](#-license)
 
@@ -47,49 +44,19 @@ one Postgres database, and runs locally in v1.
 
 ## 🛠️ The fix
 
-- **Passage index:** documents arrive as sections (text) or timestamped
-  segments (transcripts). They are split into structure-aware chunks, then
-  embedded and indexed for both BM25 keyword search and vector search, inside
-  one Postgres database.
-- **Hybrid retrieval:** BM25 and vector results are fused with reciprocal rank
-  fusion, reranked, and diversified across sources. Each hit expands into a
-  readable unit (the whole article, a book section, or a transcript window)
-  with a precise locator and a deep link.
-- **Grounded answers:** quick chat streams an answer with numbered citations.
-  Every quote is checked in code against the cited passage. When the corpus
-  doesn't cover a question, the answer says so.
-- **Research mode:** the service proposes a plan and waits for you to approve
-  it. It then gathers evidence in parallel and writes a cited report, which you
-  can export as Markdown, a print page or EPUB.
-- **Accounts and budgets:** sign-in goes through an Auth0-compatible auth
-  server. Each user has daily limits, and the instance has a monthly spending
-  cap.
-- **Evaluation:** cost-capped runs of a fixed question set measure retrieval
-  and answer quality against baselines.
+Documents arrive as sections (text) or timestamped segments (transcripts).
+Tributary checks the document, splits it on that structure, and stores each
+passage with a header used for the index. ParadeDB indexes the passage text
+for BM25 keyword search and stores a half-precision vector for nearest-neighbor
+search. `tributary push` sends a directory of those documents to the ingest API.
 
 ```text
 provider ──PUT /v1/documents──▶ ingest ─▶ chunk ─▶ embed ─▶ Postgres (BM25 + HNSW)
-                                                                 │
-browser ──SSE /v1/chat──▶ harness ──▶ retrieval (fuse → rerank → expand) ◀──┘
-MCP client ──POST /mcp──▶ search · fetch · expand · list_facets
 ```
 
-## 📊 Status
+## 📦 Current build
 
-| Area | State |
-| ---- | ----- |
-| 🧭 Agent rules (`.cursor/rules/`) | Lean: one short always-on hub plus small per-area files |
-| 📋 Plan (`planning/phases/`) | 42 tasks across F01–F06, all stubbed — see [INDEX](planning/phases/INDEX.md) |
-| 🛠️ Product code | Foundation — document contract, chunking, ParadeDB store, embeddings, ingest API, `push`, and the sample corpus |
-
-| Feature | Name | State |
-| ------- | ---- | ----- |
-| F01 | Foundation and ingest | ✅ Done |
-| F02 | Retrieval and MCP | ⏳ Next |
-| F03 | Chat and web UI | ⏳ |
-| F04 | Accounts and quotas | ⏳ |
-| F05 | Research mode | ⏳ |
-| F06 | Evaluation | ⏳ |
+`serve` answers `GET /healthz`, `GET /readyz`, and the ingest routes. `migrate` applies the schema and does not run as part of `serve`. `push` loads contract JSON. `embed check` compares two embedding endpoints before they share one vector set. The sample corpus is English public-domain books and articles under `samples/`. Work that is not in this build is listed in [`FUTURE.md`](FUTURE.md).
 
 ## 🚦 Getting started
 
@@ -163,15 +130,13 @@ The [Dependencies & docs](#-dependencies--docs) table lists every dependency and
 
 | Path | For |
 | ---- | --- |
-| [`README.md`](README.md) | 👤 Humans (this file) |
-| [`.cursor/rules/`](.cursor/rules/) | 📜 Short conventions for coding agents (always-on: `general.mdc`) |
-| [`.cursor/skills/`](.cursor/skills/) | 🧩 Invocable skills: plan, execute, complete, build a whole feature, … |
-| [`planning/phases/`](planning/phases/) | 🗂️ Task sequence of record (`INDEX.md` + one stub per task) |
-| [`planning/intents/`](planning/intents/) | ✅ Confirmed decisions per feature (`F01.md` … `F06.md`) |
-| [`planning/checklists/`](planning/checklists/) | 🧪 Definition of done, security, observability |
-| [`planning/spoke-seeds/`](planning/spoke-seeds/) | 📎 Deprecation spoke, copied live only when a task removes a public surface |
-| [`scripts/`](scripts/) | 🔍 `check-private-terms.sh` (neutral-wording scan) |
-| `cmd/`, `internal/`, `migrations/`, `queries/`, `prompts/`, `openapi/`, `web/`, `docs/`, `samples/`, `evals/`, `deploy/` | 🛠️ Product tree, created by the tasks (target layout in `.cursor/rules/general.mdc`) |
+| [`README.md`](README.md) | Humans (this file) |
+| [`.cursor/rules/`](.cursor/rules/) | Short conventions for coding agents |
+| [`.cursor/skills/`](.cursor/skills/) | Invocable agent skills |
+| [`docs/`](docs/) | The documentation site |
+| [`scripts/`](scripts/) | `check-private-terms.sh` and the local fake embedder |
+| `cmd/`, `internal/`, `migrations/`, `queries/`, `schemas/`, `samples/`, `deploy/` | The service, its schema, the sample corpus, and the local stack |
+| [`FUTURE.md`](FUTURE.md) | Work that is not in this build |
 
 ## 📚 Dependencies & docs
 
@@ -190,7 +155,7 @@ This is a short summary for humans. The detail agents need is in the matching
 | github.com/pgvector/pgvector-go | Go `halfvec` values over pgx | https://pkg.go.dev/github.com/pgvector/pgvector-go | [pgvector-go.mdc](.cursor/rules/pgvector-go.mdc) |
 | Docker Compose | Local stack (database + service) | https://docs.docker.com/compose/ | [local-stack.mdc](.cursor/rules/local-stack.mdc) |
 | Qwen3-Embedding-0.6B (local Ollama, hosted bulk API) | Chunk and query embeddings over OpenAI-compatible endpoints | https://huggingface.co/Qwen/Qwen3-Embedding-0.6B | [embeddings.mdc](.cursor/rules/embeddings.mdc) |
-| Reranker API (Voyage / Cohere / Jina — chosen in planning) | Reranks fused candidates; falls back to fused order on failure | https://docs.voyageai.com/docs/reranker | [reranker.mdc](.cursor/rules/reranker.mdc) |
+| Reranker API (Voyage, Cohere, or Jina) | Reranks fused candidates; falls back to fused order on failure | https://docs.voyageai.com/docs/reranker | [reranker.mdc](.cursor/rules/reranker.mdc) |
 | MCP Go SDK | Stateless streamable HTTP MCP server with read-only tools | https://github.com/modelcontextprotocol/go-sdk | [mcp-go-sdk.mdc](.cursor/rules/mcp-go-sdk.mdc) |
 | Genkit for Go | Model layer: generate/stream, tools, Dotprompt, usage (stable APIs only) | https://genkit.dev/docs/go/ | [genkit.mdc](.cursor/rules/genkit.mdc) |
 | Model providers (DeepSeek, Kimi, Z.ai, Thaura; optional Anthropic/Gemini) | OpenAI-compatible chat endpoints; raw `openai-go` v3 fallback | https://genkit.dev/docs/go/integrations/openai-compatible/ | [genkit.mdc](.cursor/rules/genkit.mdc) |
@@ -198,69 +163,16 @@ This is a short summary for humans. The detail agents need is in the matching
 | Astro + Starlight | Static web app embedded in the binary; docs site | https://docs.astro.build/ · https://starlight.astro.build/ | [astro.mdc](.cursor/rules/astro.mdc) |
 | Yarn 4 (corepack) | Package manager for `web/` and `docs/` | https://yarnpkg.com/corepack | [astro.mdc](.cursor/rules/astro.mdc) |
 | GitHub Actions + Pages | CI gate, docs deploy, container releases, Dependabot | https://docs.github.com/en/actions | [ci.mdc](.cursor/rules/ci.mdc) |
-| Go EPUB library (chosen in planning) | EPUB 3 export of research reports | https://www.w3.org/TR/epub-33/ | [epub.mdc](.cursor/rules/epub.mdc) |
+| Go EPUB library | EPUB 3 export of research reports | https://www.w3.org/TR/epub-33/ | [epub.mdc](.cursor/rules/epub.mdc) |
 
-## 🔁 Building with [Turboplan](https://github.com/commoddity/turboplan)
+## 🔁 Turboplan
 
-The usual path for a feature:
-
-```text
-/grill-me  →  /setup-tasks Fnn  →  /build-entire-feature Fnn
- decide         task stubs           plan, build and close every task
-```
-
-Every task goes through three steps, run by hand or by the orchestrator:
-
-```text
-  📝 /task-1-plan TXX          opens this task's branch off the current one
-        ↓
-  🛠️  /task-2-execute TXX      local commits: F01 TXX S1 One sentence.
-        ↓
-  ✅ /task-3-complete TXX      lint and tests, fix failures, close-out commit, push
-```
-
-**`/build-entire-feature Fnn`** runs those three steps for every remaining task
-of the feature, in order, each in a fresh agent. It will not start until the
-previous feature's pull request is merged into `main`. When the feature is
-done, it opens a pull request into `main` for you to merge. It stops and asks
-you (as a multiple-choice question) only when a human must decide:
-
-- irreversible steps: auth changes, destructive migrations, secrets
-- paid runs without a cost cap
-- anything outside this project
-- a choice the confirmed intent doesn't settle
-- a task that fails twice
-
-**Rules stay small.** Agents get one short always-on file plus the per-area
-file for whatever they're editing. A rule is added only after an agent actually
-gets something wrong (`/dialectic-of-cognition`). When a feature's last task
-closes, its id is swept out of the rules and this README's Status table is
-updated.
-
-Commit subjects are one line: feature, task, sub-task, then one sentence.
-Example: `F01 T05 S1 Add the document contract types.`
-Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
-
-Each close-out pushes its branch. Run `scripts/check-private-terms.sh --all`
-before the first push of a feature.
-
-## 🧠 Model recommendations
-
-| Tier | Use for | Examples |
-| ---- | ------- | -------- |
-| Large | `/grill-me`, `/setup-tasks`, `/task-1-plan`, hard dialectic, `/build-entire-feature` orchestration | Frontier reasoning models (Opus-class) |
-| Medium | `/task-2-execute`, `/task-3-complete` when dialectic has a real pattern | Strong coding models (Sonnet-class, Composer-class) |
-| Small | Routine `/task-3-complete`, mechanical subtasks | Fast coding models |
-
-These are recommendations. A task's plan can ask for a large executor when
-needed (`Execute model recommendation: large`).
+This repository is developed with the [Turboplan](https://github.com/commoddity/turboplan) methodology.
 
 ## 🔒 Security / invariants
 
-- Every non-health endpoint is authenticated. A development token is used
-  until token validation lands, and JWTs with permissions after that.
-- Input is validated at every trust boundary: ingest payloads, search
-  parameters, chat messages, MCP tool arguments and tokens.
+- Every route except the health checks requires a development bearer token.
+- Ingest payloads are validated before they are stored.
 - Secrets come from the environment only (`TRIBUTARY_DB__URL`,
   `TRIBUTARY_AUTH__DEV_TOKEN`, `TRIBUTARY_EMBED__API_KEY`,
   `TRIBUTARY_EMBED__LOCAL_API_KEY`, `TRIBUTARY_EMBED__BULK_API_KEY`). Putting
