@@ -1,6 +1,6 @@
 # T17 — MCP server
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T16
@@ -20,6 +20,7 @@ Delivers `internal/mcp`: a stateless streamable-HTTP MCP server at `POST /mcp` b
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execution of the MCP server | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | close-out | task-3-complete |
 
 ## Requirements
 
@@ -324,6 +325,17 @@ the task requires them.
 - `go test ./internal/config/ ./internal/mcp/ ./cmd/tributary/ ./internal/api/ -count=1`: green
 - `make docs`: green (2026-12-02)
 
+### Close-out (2026-12-02)
+
+- Toolchain present: Makefile `verify`, `lefthook.yml` invokes `make verify`, `.golangci.yml`.
+- `make verify` green before close-out: golangci-lint 0 issues, `go test ./...` passed, `go build ./...` passed. Working tree was clean, so no product-fix commit.
+- Definition of done: acceptance criteria checked; `TestTools`, `TestHTTP`, `TestServeMCPNilStore`, and integration tests cover the four tools, auth, argument limits, policy trimming, paging, and a nil retriever; `TestMCPPage` locks docs to the route and config keys; the diff stays inside this task; no secrets or debug output; subjects match the machine check. Config keys `mcp.name` and `mcp.instructions` added. No migration.
+- Security: reviewed. Tool arguments are validated before retriever calls. `POST /mcp` uses `srv.Handle`, so the dev-token middleware rejects a missing token with 401 and does not call a tool. User strings stay in existing search parameters. Failure logs name `operation` and `error_class` and omit the query, page text, tool arguments, and token. `github.com/modelcontextprotocol/go-sdk` v1.9.0 is named in `go.mod` with spoke `mcp-go-sdk.mdc`. No irreversible step. `git revert` undoes the branch.
+- Observability: tool failures log `component=mcp`, `outcome=failure`, `operation`, and `error_class`. Success is visible through the HTTP access log (method, route pattern, status). No query, snippet, or token in MCP info logs.
+- Dialectic: nothing to capture — session was routine. Code graph present and fresh. No candidate met a disposition destination. `mcp-go-sdk.mdc` already covers stateless streamable HTTP and tool registration; `security.mdc` and `go.mdc` already cover boundary validation and log shape.
+- Downstream: T18 already expects HTTP and MCP proof; no stale stub edits. README states `serve` answers `POST /mcp`. `docs/src/content/docs/reference/mcp.md` and `configuration.md` match the route, tools, limits, and env keys. `FUTURE.md` does not state an MCP fact this task changed. Feature sweep: not last task (T18 open).
+- Push skipped by human override. The branch stays local.
+
 ## Files Modified
 
 - `internal/config/config.go`, `internal/config/config_test.go`, `tributary.example.yaml`
@@ -338,12 +350,13 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F02 T17 S1 Record the MCP server plan. | — |
-| S2 | F02 T17 S2 Add the MCP server name and instructions. | — |
-| S3 | F02 T17 S3 Add the read-only MCP tools. | — |
-| S4 | F02 T17 S4 Document the MCP tools and configuration. | — |
-| S5 | F02 T17 S5 Wire the MCP server into serve. | — |
-| S6 | F02 T17 S6 Add the sample MCP retrieval tests. | — |
+| S1 | F02 T17 S1 Record the MCP server plan. | 929920a |
+| S2 | F02 T17 S2 Add the MCP server name and instructions. | b3afee7 |
+| S3 | F02 T17 S3 Add the read-only MCP tools. | 1be7c67 |
+| S4 | F02 T17 S4 Document the MCP tools and configuration. | 186186e |
+| S5 | F02 T17 S5 Wire the MCP server into serve. | 864dfda |
+| S6 | F02 T17 S6 Add the sample MCP retrieval tests. | 2221fb9 |
+| S7 | F02 T17 S7 Record close-out for the MCP server. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -357,12 +370,43 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Without a database, `serve` still mounts `POST /mcp` and tool `search` returns a tool error when search is not configured.
+
+```bash
+TRIBUTARY_AUTH__DEV_TOKEN=dev-token TRIBUTARY_HTTP__LISTEN=127.0.0.1:18080 \
+  go run ./cmd/tributary serve --config tributary.example.yaml
+```
+
+In another shell:
+
+```bash
+curl -sS -D - -o /dev/null -X POST 'http://127.0.0.1:18080/mcp'
+curl -sS -D - -o /dev/null -X POST -H 'Authorization: Bearer dev-token' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}' \
+  'http://127.0.0.1:18080/mcp'
+```
+
+Success: the first response is 401 `{"error":"unauthorized","message":"missing or invalid token"}`. The second reaches the MCP handler (not 401). Stop the process with Ctrl-C.
+
+Automated coverage:
+
+```bash
+go test ./internal/mcp/ ./cmd/tributary/ -count=1 -run 'TestTools$|TestHTTP$|TestMCPPage$|TestServeMCPNilStore$'
+```
+
+Success: all packages pass. With the local Compose database loaded:
+
+```bash
+go test -tags integration ./internal/mcp/ -count=1
+```
+
+Success: `search` with `Triburcio` returns `The Pigeons`, `fetch` pages `The Social Cancer`, and `list_facets` lists fiction and the sample months.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture — session was routine. `mcp-go-sdk.mdc` already documents stateless streamable HTTP, `AddTool`, and in-memory transport for tests. `security.mdc` and `go.mdc` already require boundary validation and distinct success/failure logging.
 
 ## Reality notes
 
