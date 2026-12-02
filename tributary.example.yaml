@@ -12,3 +12,5 @@ http:
   shutdown_timeout: 10s
 log:
   level: info
+ingest:
+  max_document_bytes: 10000000

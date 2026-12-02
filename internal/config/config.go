@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,11 +20,12 @@ import (
 
 // Config is the validated process configuration.
 type Config struct {
-	HTTPListen      string
-	ShutdownTimeout time.Duration
-	LogLevel        slog.Level
-	DatabaseURL     string
-	DevToken        string
+	HTTPListen       string
+	ShutdownTimeout  time.Duration
+	LogLevel         slog.Level
+	MaxDocumentBytes int
+	DatabaseURL      string
+	DevToken         string
 }
 
 const (
@@ -34,8 +36,9 @@ const (
 
 // allowed maps each non-secret YAML section to its keys.
 var allowed = map[string][]string{
-	"http": {"listen", "shutdown_timeout"},
-	"log":  {"level"},
+	"http":   {"listen", "shutdown_timeout"},
+	"log":    {"level"},
+	"ingest": {"max_document_bytes"},
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -43,16 +46,20 @@ var secretSections = map[string]bool{"db": true, "auth": true}
 
 // envKeys maps non-secret environment variables to dotted YAML keys.
 var envKeys = map[string]string{
-	"TRIBUTARY_HTTP__LISTEN":           "http.listen",
-	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT": "http.shutdown_timeout",
-	"TRIBUTARY_LOG__LEVEL":             "log.level",
+	"TRIBUTARY_HTTP__LISTEN":               "http.listen",
+	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":     "http.shutdown_timeout",
+	"TRIBUTARY_LOG__LEVEL":                 "log.level",
+	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES": "ingest.max_document_bytes",
 }
 
 var defaults = map[string]string{
-	"http.listen":           "127.0.0.1:8080",
-	"http.shutdown_timeout": "10s",
-	"log.level":             "info",
+	"http.listen":               "127.0.0.1:8080",
+	"http.shutdown_timeout":     "10s",
+	"log.level":                 "info",
+	"ingest.max_document_bytes": "10000000",
 }
+
+const maxDocumentBytesCeiling = 50000000
 
 var levels = map[string]slog.Level{
 	"debug": slog.LevelDebug,
@@ -133,6 +140,11 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, fmt.Errorf("config: invalid log.level")
 	}
 	cfg.LogLevel = level
+	maxBytes, err := strconv.ParseInt(values["ingest.max_document_bytes"], 10, 64)
+	if err != nil || maxBytes < 1 || maxBytes > maxDocumentBytesCeiling {
+		return Config{}, fmt.Errorf("config: invalid ingest.max_document_bytes")
+	}
+	cfg.MaxDocumentBytes = int(maxBytes)
 	return cfg, nil
 }
 

@@ -1,6 +1,6 @@
 # T05 — Document contract
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T04
@@ -19,6 +19,7 @@ Defines the v1 document contract as Go types plus a committed JSON Schema, with 
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan; validation, normalization, and byte-limit decisions | task-1-plan |
+| 2026-12-02 | started | Planned | InProgress | execution began on T05-document-contract | task-2-execute |
 
 ## Requirements
 
@@ -680,7 +681,8 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | F01 T05 S1 Record the document contract plan. | 8eaeed8 |
+| S2 | F01 T05 S2 Add the document byte limit. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
