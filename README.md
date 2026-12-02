@@ -102,23 +102,31 @@ make help              # all targets
 make verify            # lint + unit tests + build — the gate on every commit
 ```
 
-Run the HTTP service (no database until `T07`):
+Start this project's local database and service, apply the migrations, then run
+the HTTP service from source:
 
 ```bash
+make stack-up          # Compose: ParadeDB on 127.0.0.1:5432, tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+go run ./cmd/tributary migrate --config tributary.yaml   # exit 0; rerunning is a no-op
+make test-integration  # DB-backed tests against the local stack (TEST_DATABASE_URL overrides the URL)
+
+# serve from source on 8080: stop the Compose service first
+docker compose -f deploy/compose/compose.yaml stop tributary
 TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
 ```
 
+`make stack-down` stops the stack and keeps the database volume.
+
 `--config` sets the YAML path. `TRIBUTARY_CONFIG` is the same path when `--config` is absent. The default path is `tributary.yaml` in the working directory. Override a non-secret key with `TRIBUTARY_<SECTION>__<KEY>` (`TRIBUTARY_HTTP__LISTEN`). `TRIBUTARY_DB__URL` and `TRIBUTARY_AUTH__DEV_TOKEN` are environment only; putting `db` or `auth` in YAML fails startup. `tributary.example.yaml` lists every key and its default.
 
-`GET /healthz` is 200 when the process is up. `GET /readyz` is 503 with check `db` set to `not_configured` until the database task. `GET /v1/whoami` with header `Authorization: Bearer` and the dev token returns the development identity; a missing or wrong token is 401.
+`GET /healthz` is 200 when the process is up. `GET /readyz` has one check, `db`: `not_configured` when `TRIBUTARY_DB__URL` is empty, `migrations_pending` before `migrate`, `unavailable` when the database cannot be reached, and `ok` (HTTP 200) after `migrate`. Any other status is 503. `serve` does not apply migrations. `GET /v1/whoami` with header `Authorization: Bearer` and the dev token returns the development identity; a missing or wrong token is 401.
 
-The commands below work once the tasks that build them are complete
-(`T07`, `T09`, and `T10`):
+The command below works once the tasks that build it are complete
+(`T09` and `T10`):
 
 ```bash
-docker compose -f deploy/compose/compose.yaml up -d   # local ParadeDB + tributary
-make test-integration  # DB-backed tests against the local stack
 make samples-push      # push the public-domain sample corpus
 ```
 
@@ -133,7 +141,7 @@ Build the docs site with `make docs`. See [Documentation](#-documentation).
 | `lint` | golangci-lint 2.15.0 with `.golangci.yml` |
 | `test` | `make test` |
 | `build` | `make build`, then `make build-binary` (`CGO_ENABLED=0`, output `dist/tributary`) |
-| `integration` | `make test-integration`. No database service until `T07`, so this currently runs the unit suite. `T07` adds a ParadeDB service container to this job. |
+| `integration` | `make test-integration` against a digest-pinned ParadeDB service container (`TEST_DATABASE_URL` points at it). |
 | `private-terms` | `make check-private-terms` on the full git history. A missing term list prints a notice and the job passes. The list is never stored as a secret. |
 
 The workflow is proven locally. The first push of a branch that contains it is the first live run, and that run is expected to be green.

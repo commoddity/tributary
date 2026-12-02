@@ -15,6 +15,6 @@ Every commit needs the same checks a person can run locally, and those checks mu
 
 ## Consequences
 
-A docs change is gated by `make docs` and `docs.yml`, not by `make verify`. Integration tests gain a ParadeDB service when those tests exist. The release workflow is a later task.
+A docs change is gated by `make docs` and `docs.yml`, not by `make verify`. Integration tests run against a ParadeDB service container. The release workflow is a later task.
 
 Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 17 and 20.

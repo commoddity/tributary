@@ -3,6 +3,56 @@ title: Local stack
 description: How to run Tributary and its database on one machine.
 ---
 
-Status: planned. Task T07 fills this page.
+The local stack is one Compose project, `tributary`, defined in `deploy/compose/compose.yaml`. It runs two services and needs no `.env` file.
 
-This page will document the Compose project, the database, and how the service reaches an embedding server. T08 adds the embedding endpoints and the compatibility check.
+```bash
+make stack-up     # docker compose -f deploy/compose/compose.yaml up -d
+make stack-down   # stop the services; the database volume stays
+```
+
+## Services
+
+| Service | What it runs | Published port |
+| --- | --- | --- |
+| `db` | ParadeDB `paradedb/paradedb:0.27.1-pg18` (Postgres 18 with `pg_search` and pgvector), pinned by digest in the Compose file | `127.0.0.1:5432` |
+| `tributary` | The service, built from the repository `Dockerfile`: a static `CGO_ENABLED=0` binary in an empty image, running as a non-root user | `127.0.0.1:8080` |
+
+Both ports are published on loopback only. Inside the container the service listens on `0.0.0.0:8080`, so the published port reaches it.
+
+## Database
+
+- User, password, and database are all `tributary`. This is a local loopback credential, not a secret. The URL from the host is `postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable`. The `tributary` service reaches it as `db:5432`.
+- Data lives in the named volume `tributary-db`, mounted at `/var/lib/postgresql`. The Postgres 18 image keeps its data directory under that path.
+- The server starts with `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements`, the libraries the image expects.
+- `shm_size` is `1gb`.
+
+## Migrate, then ready
+
+`serve` never changes the schema. Apply the migrations with [`tributary migrate`](/tributary/reference/cli/), then check `GET /readyz`:
+
+```bash
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+go run ./cmd/tributary migrate --config tributary.example.yaml
+curl -s http://127.0.0.1:8080/readyz
+```
+
+The `db` check reports one of four statuses. Only `ok` returns HTTP 200.
+
+| Status | Meaning |
+| --- | --- |
+| `not_configured` | `TRIBUTARY_DB__URL` is empty. The service does not dial a database. |
+| `migrations_pending` | The database answers, but `tributary migrate` has not applied every migration. |
+| `unavailable` | The database cannot be reached, or the version query failed. The service keeps running. |
+| `ok` | The database answers and every migration is applied. |
+
+## Indexes
+
+Schema v1 creates a BM25 index (`pg_search`, English stemming) on chunk search text and an HNSW index on the `halfvec(1024)` chunk embeddings with cosine distance, `m = 16` and `ef_construction = 64`. After a bulk load, drop and rebuild the HNSW index with a raised `maintenance_work_mem`. Keep the Compose `shm_size` at least that large.
+
+## Operator overrides
+
+Put local wiring, such as a shared Docker network or other host ports, in `deploy/compose/compose.override.yaml`. That file is gitignored. `compose.yaml` stays generic and runs on its own.
+
+## Embedding server
+
+The embedding server is external. Task T08 adds its endpoint settings and the compatibility check. Until then the stack does not call one.

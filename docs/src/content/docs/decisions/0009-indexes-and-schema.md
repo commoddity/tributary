@@ -15,6 +15,6 @@ BM25 uses a ParadeDB `pg_search` index on chunk header plus text, with an Englis
 
 ## Consequences
 
-The local-database task creates this schema with goose migrations. English stemming is the v1 tokenizer. A second embedding set can exist beside the active one.
+`tributary migrate` creates this schema from embedded goose migrations. English stemming is the v1 tokenizer. A second embedding set can exist beside the active one.
 
 Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 13, 14, and 15.

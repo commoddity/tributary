@@ -627,16 +627,16 @@ Stage `README.md` and `docs/src/content/docs/`. Commit `F01 T07 S7 Document the 
 
 ## Acceptance Criteria
 
-- [ ] `docker compose -f deploy/compose/compose.yaml up` starts `db` (digest-pinned, loopback port) and `tributary` (non-root, static binary)
-- [ ] `tributary migrate` applies schema v1 with BM25 and HNSW indexes; rerunning is a no-op
-- [ ] `/readyz` reports ready only when the DB is reachable and migrations are applied
-- [ ] Integration tests prove the per-document transaction, the unique key, the delete cascade, and a BM25 and a vector query on fixture rows
-- [ ] Docs site: self-hosting (local stack) and configuration reference pages updated; README quick start updated
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `docker compose -f deploy/compose/compose.yaml up` starts `db` (digest-pinned, loopback port) and `tributary` (non-root, static binary)
+- [x] `tributary migrate` applies schema v1 with BM25 and HNSW indexes; rerunning is a no-op
+- [x] `/readyz` reports ready only when the DB is reachable and migrations are applied
+- [x] Integration tests prove the per-document transaction, the unique key, the delete cascade, and a BM25 and a vector query on fixture rows
+- [x] Docs site: self-hosting (local stack) and configuration reference pages updated; README quick start updated
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -649,9 +649,34 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+2026-12-02, `/task-2-execute`:
+
+- `make verify` green before every commit (lefthook pre-commit also ran it).
+- `docker compose -f deploy/compose/compose.yaml config` and `docker build -f Dockerfile .` pass. `make stack-up`: `db` healthy, `shared_preload_libraries` = `pg_search,pg_cron,pg_stat_statements`, `data_directory` = `/var/lib/postgresql/18/docker`, `/healthz` 200, container user `65532:65532`.
+- Red runs seen: `go test ./migrations/` (missing `-- +goose Down`), `make test-integration` (store API undefined), `go test ./cmd/tributary/` (migrate still not implemented, usage text), `TestReadyChecks` and `TestReadyStatus` (undefined).
+- `make test-integration` passes (8 store cases); afterwards providers, documents, sources, topics, embedding sets, and ingest runs are all 0 rows.
+- `go tool sqlc generate` then `git diff --exit-code internal/store/db` clean. sqlc parsed `USING paradedb`, `|||`, and `pdb.score`; no fallback used. Search select lists cast score and distance to `float8`. `EXPLAIN` on the BM25 query shows `TopKScanExecState` on `chunks_search_idx`.
+- Image extensions: `vector` 0.8.6, `pg_search` 0.27.1.
+- `tributary migrate` twice against the Compose DB: both exit 0, one `applied` log with `version` 1.
+- Runtime readiness: fresh `tributary_ready` DB gave `/readyz` 503 `migrations_pending`; after `migrate`, 200 `ok`; `tributary_ready` dropped. Rebuilt Compose `tributary` container: 200 `ok`. Stopping `db`: 503 `unavailable`; restarting it: 200 `ok`.
+- CI service image check: the digest-pinned image with its default command preloads `pg_search`; `go test -tags integration ./internal/store/` passed against a throwaway container on `127.0.0.1:55432` (removed). No live GitHub Actions run.
+- `make docs` passes; no `Status: planned. Task T07` or `not_configured` until phrases remain; no docs body link without `/tributary/`.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
+
+- `Dockerfile`, `.dockerignore`, `deploy/compose/compose.yaml`
+- `migrations/embed.go`, `migrations/migrations_test.go`, `migrations/00001_schema.sql`
+- `sqlc.yaml`, `queries/store.sql`, `internal/store/db/*` (generated), `internal/store/store.go`, `internal/store/store_integration_test.go`, `internal/store/ready_test.go`
+- `cmd/tributary/main.go`, `cmd/tributary/main_test.go`, `cmd/tributary/ready.go`, `cmd/tributary/ready_test.go`
+- `go.mod`, `go.sum`, `Makefile` (`sqlc` target)
+- `.github/workflows/ci.yml`
+- `.cursor/rules/pgvector-go.mdc` (new), `.cursor/rules/general.mdc` (spoke table), `.cursor/rules/decisions.mdc` (planning entries)
+- `README.md`, `docs/src/content/docs/{getting-started,architecture}.md`, `docs/src/content/docs/self-hosting/index.md`, `docs/src/content/docs/reference/{configuration,cli}.md`, `docs/src/content/docs/decisions/{0009-indexes-and-schema,0010-local-stack,0011-ci-and-verify}.md`
+- `planning/phases/T07-local-database.md`, `planning/phases/INDEX.md`
+
+Notes for `/task-3-complete`: `paradedb.mdc` still lists the image's pgvector version as unverified; it is 0.8.6. The `pgxvec` helper is its own module (`github.com/pgvector/pgvector-go/pgx` v0.4.1). `discardProvider` lives in the integration test file because the untagged lint build flags it unused. The README gained a pgvector-go Dependencies row in S3.
 
 ## Commits
 
@@ -663,6 +688,7 @@ the task requires them.
 | S4 | F01 T07 S4 Apply migrations from the migrate command. | — |
 | S5 | F01 T07 S5 Check the database from readyz. | — |
 | S6 | F01 T07 S6 Run integration tests on the ParadeDB service. | — |
+| S7 | F01 T07 S7 Document the local database stack. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
