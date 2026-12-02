@@ -26,6 +26,8 @@ type Config struct {
 	ShutdownTimeout  time.Duration
 	LogLevel         slog.Level
 	MaxDocumentBytes int
+	MaxDocuments     int
+	MaxRequestBytes  int
 	MaxTokens        int
 	TranscriptWindow time.Duration
 	DatabaseURL      string
@@ -55,7 +57,7 @@ const (
 var allowed = map[string][]string{
 	"http":   {"listen", "shutdown_timeout"},
 	"log":    {"level"},
-	"ingest": {"max_document_bytes"},
+	"ingest": {"max_document_bytes", "max_documents", "max_request_bytes"},
 	"chunk":  {"max_tokens", "transcript_window"},
 	"embed": {
 		"base_url", "model", "endpoint_label", "batch_size", "concurrency",
@@ -75,6 +77,8 @@ var envKeys = map[string]string{
 	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":     "http.shutdown_timeout",
 	"TRIBUTARY_LOG__LEVEL":                 "log.level",
 	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES": "ingest.max_document_bytes",
+	"TRIBUTARY_INGEST__MAX_DOCUMENTS":      "ingest.max_documents",
+	"TRIBUTARY_INGEST__MAX_REQUEST_BYTES":  "ingest.max_request_bytes",
 	"TRIBUTARY_CHUNK__MAX_TOKENS":          "chunk.max_tokens",
 	"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW":   "chunk.transcript_window",
 	"TRIBUTARY_EMBED__BASE_URL":            "embed.base_url",
@@ -93,6 +97,8 @@ var defaults = map[string]string{
 	"http.shutdown_timeout":     "10s",
 	"log.level":                 "info",
 	"ingest.max_document_bytes": "10000000",
+	"ingest.max_documents":      "100",
+	"ingest.max_request_bytes":  "25000000",
 	"chunk.max_tokens":          "400",
 	"chunk.transcript_window":   "90s",
 	"embed.base_url":            "",
@@ -108,6 +114,8 @@ var defaults = map[string]string{
 
 const (
 	maxDocumentBytesCeiling = 50000000
+	maxDocumentsCeiling     = 1000
+	maxRequestBytesCeiling  = 100000000
 	minChunkTokens          = 300
 	maxChunkTokens          = 500
 	minTranscriptWindow     = 60 * time.Second
@@ -211,6 +219,16 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, fmt.Errorf("config: invalid ingest.max_document_bytes")
 	}
 	cfg.MaxDocumentBytes = int(maxBytes)
+	maxDocs, err := strconv.ParseInt(values["ingest.max_documents"], 10, 64)
+	if err != nil || maxDocs < 1 || maxDocs > maxDocumentsCeiling {
+		return Config{}, fmt.Errorf("config: invalid ingest.max_documents")
+	}
+	cfg.MaxDocuments = int(maxDocs)
+	maxReq, err := strconv.ParseInt(values["ingest.max_request_bytes"], 10, 64)
+	if err != nil || maxReq < 1 || maxReq > maxRequestBytesCeiling {
+		return Config{}, fmt.Errorf("config: invalid ingest.max_request_bytes")
+	}
+	cfg.MaxRequestBytes = int(maxReq)
 	maxTokens, err := strconv.ParseInt(values["chunk.max_tokens"], 10, 64)
 	if err != nil || maxTokens < minChunkTokens || maxTokens > maxChunkTokens {
 		return Config{}, fmt.Errorf("config: invalid chunk.max_tokens")

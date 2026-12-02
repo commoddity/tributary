@@ -16,6 +16,8 @@ log:
   level: info
 ingest:
   max_document_bytes: 10000000
+  max_documents: 100
+  max_request_bytes: 25000000
 chunk:
   max_tokens: 400
   transcript_window: 90s

@@ -24,8 +24,12 @@ Logs are JSON. Each line has a component. Request logs carry a request id. Docum
 | Key | Default | Environment override |
 | --- | --- | --- |
 | `ingest.max_document_bytes` | `10000000` | `TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES` |
+| `ingest.max_documents` | `100` | `TRIBUTARY_INGEST__MAX_DOCUMENTS` |
+| `ingest.max_request_bytes` | `25000000` | `TRIBUTARY_INGEST__MAX_REQUEST_BYTES` |
 
-`ingest.max_document_bytes` is the largest raw JSON body of one document, in bytes. It is a positive integer of at most `50000000`. 10 MB is `10000000` bytes. Any other value fails startup. The [document contract](/tributary/reference/document-contract/) page describes what the limit applies to. Task T09 adds the batch limits under this heading.
+`ingest.max_document_bytes` is the largest raw JSON body of one document, in bytes. It is a positive integer of at most `50000000`. 10 MB is `10000000` bytes. Any other value fails startup. The [document contract](/tributary/reference/document-contract/) page describes what the limit applies to.
+
+`ingest.max_documents` is the most documents allowed in one ingest batch request, from 1 to 1000. `ingest.max_request_bytes` caps the raw JSON body of a batch request in bytes, from 1 to 100000000 (25 MB default is `25000000`). These limits are independent of `ingest.max_document_bytes`: a batch may hold many documents each below the per-document cap, and the request cap may be reached before the document count cap.
 
 ## Chunking
 
