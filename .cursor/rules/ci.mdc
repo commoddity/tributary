@@ -9,6 +9,7 @@ alwaysApply: false
 
 Docs: https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax · https://docs.astro.build/en/guides/deploy/github/ · https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions
 
+- CI triggers: `pull_request` plus `push` to `main` only (same as `docs.yml`), so a push to a PR branch does not also fire `push` and double the run.
 - CI calls Makefile targets (`make test`, `make build`, `make build-binary`, `make test-integration`, `make check-private-terms`); new gate steps go into the Makefile first. Only lint uses an action. The static binary is `make build-binary` → gitignored `dist/tributary`; `go build ./cmd/tributary` leaves an untracked `./tributary`.
 - `actions/setup-go` with `go-version-file: go.mod`; never hard-code `go-version`.
 - `golangci/golangci-lint-action` v9 (v7+ is golangci-lint v2 only) with `version: v2.15.0` = hub toolchain; bump both in one commit. `version: latest` causes CI-only findings. v2.13.1 cannot typecheck Go 1.27 (export data v5). Install with `GOTOOLCHAIN=local go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0` so the binary is built by the local Go.
