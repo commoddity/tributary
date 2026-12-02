@@ -221,6 +221,14 @@ the task requires them.
 | S1 | F03 T20 S1 Define chat engine event types and sink interface. | — |
 | S2 | F03 T20 S2 Add citation normalization parsing and verification tests. | — |
 | S3 | F03 T20 S3 Implement citation verification against numbered passages. | — |
+| S4 | F03 T20 S4 Add passage assembly for expanded retrieval units. | — |
+| S5 | F03 T20 S5 Embed versioned chat Dotprompts and loader package. | — |
+| S6 | F03 T20 S6 Add understand step with short question skip. | — |
+| S7 | F03 T20 S7 Implement retrieval merge and answer tool loop. | — |
+| S8 | F03 T20 S8 Extend the model fake for chat tool calls. | — |
+| S9 | F03 T20 S9 Wire the quick chat engine orchestration and tests. | — |
+| S10 | F03 T20 S10 Build model chain from config and serve wiring. | — |
+| S11 | F03 T20 S11 Document citation verification on the concepts page. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
