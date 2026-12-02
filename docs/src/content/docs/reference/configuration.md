@@ -141,6 +141,7 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary embed check` only. |
 | `TRIBUTARY_RERANK__API_KEY` | Voyage rerank key. Empty is valid only for `rerank.provider: none`. `voyage` with an empty key fails startup with `config: missing rerank.api_key`. |
+| `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` | API key for the named model provider row (provider key uppercased). Empty skips registering that plugin when keys are required. |
 
 Putting `embed.api_key` in the YAML file fails startup with `config: secret key "embed.api_key" is not allowed in YAML`. The process embedding key is environment-only, like the database URL. Putting `rerank.api_key` in the YAML file fails startup with `config: secret key "rerank.api_key" is not allowed in YAML`.
 
@@ -165,11 +166,28 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 | `GET /v1/facets` | Corpus counts. |
 | `POST /mcp` | MCP streamable HTTP endpoint. Bearer dev token. See [MCP tools](/tributary/reference/mcp/). |
 
+## Models
+
+Ordered provider chains drive chat and utility generation. Keys name provider rows under `models.providers`. Each chain entry is `{provider, model}` where `provider` matches a row key.
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `models.chat_chain` | empty | none |
+| `models.utility_chain` | empty | none |
+| `models.providers` | empty | none |
+| `models.limits` | empty | none |
+| `models.prices` | empty | none |
+
+Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, or `googlegenai`. `openai_compatible` requires `base_url` (HTTPS host, same rules as `embed.base_url`). Optional `implementation` is `genkit` (default) or `raw` (direct `openai-go` v3). Limits entries may set `concurrency` and `requests_per_minute` (non-negative integers). Prices rows list `provider`, `model`, `input_per_mtok`, `output_per_mtok`, and optional `reasoning_per_mtok` and `cached_input_per_mtok` (USD per million tokens).
+
+Empty chains let the server start headless; generation returns `model: not configured` until T20 wires the chain. YAML `api_key` fields under `models.providers` are rejected.
+
+Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.
+
 ## Later sections
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Models. Task T19.
 - Accounts. Task T26.
 - Research. Task T32.
 - Evaluation. Task T41.
