@@ -74,6 +74,29 @@ type scaleProof struct {
 	chunks     int64
 }
 
+func TestScaleChunkTargetDefault(t *testing.T) {
+	tests := []struct {
+		name string
+		env  string
+		want int64
+	}{
+		{name: "unset", env: "", want: scaleChunkDefault},
+		{name: "invalid", env: "nope", want: scaleChunkDefault},
+		{name: "override", env: "400000", want: scaleChunkFull},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("TRIBUTARY_SCALE_CHUNKS", tt.env)
+			if got := scaleChunkTarget(); got != tt.want {
+				t.Fatalf("scaleChunkTarget() = %d want %d", got, tt.want)
+			}
+		})
+	}
+	if scaleChunkDefault != 50_000 {
+		t.Fatalf("scaleChunkDefault = %d want 50000", scaleChunkDefault)
+	}
+}
+
 func TestScaleCorpusLatency(t *testing.T) {
 	if os.Getenv("TRIBUTARY_SCALE_PROOF") != "1" {
 		t.Skip("set TRIBUTARY_SCALE_PROOF=1 for gated scale proof")
