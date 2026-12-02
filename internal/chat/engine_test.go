@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -27,6 +28,46 @@ func TestEngine_citedAnswer(t *testing.T) {
 			t.Fatalf("cites=%d", cites)
 		}
 	})
+}
+
+func TestEngine_providerFallback(t *testing.T) {
+	rec := &model.MemRecorder{}
+	fake := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{{
+				ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",
+				Kind: contract.KindArticle, Source: "src",
+			}}}, nil
+		},
+		ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+			return reading.Unit{ChunkID: 10, Text: "Alpha bravo delta."}, nil
+		},
+	}
+	chat := &model.Chain{
+		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: `{"rewrites":[]}`},
+		}, rec)}}},
+		Chat: []model.Hop{
+			{Provider: "a", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Err: fmt.Errorf("502")}}, nil)}},
+			{Provider: "b", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{
+				Text: `Answer [1] "Alpha bravo delta."`, Provider: "b", Model: "m",
+			}}, nil)}},
+		},
+		Recorder: rec,
+	}
+	eng := NewEngine(fake, chat, nil, 4)
+	var warned bool
+	if err := eng.Answer(context.Background(), "question long enough", search.SearchRequest{}, func(e Event) error {
+		if e.Type == EventWarning && e.Message == "provider_fallback" {
+			warned = true
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !warned {
+		t.Fatal("missing provider_fallback warning")
+	}
 }
 
 func TestEngine_notCovered(t *testing.T) {
