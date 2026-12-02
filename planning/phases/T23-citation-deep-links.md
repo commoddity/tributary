@@ -1,6 +1,6 @@
 # T23 — Citation deep links
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T22
@@ -20,15 +20,16 @@ Path: ask → cited answer. This task proves the check step: clicking a citation
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | branch `T23-citation-deep-links` from `T22-web-chat-ui`; six slices | task-1-plan |
 | 2026-12-02 | execute | Planned | InProgress | task-2-execute | task-2-execute |
+| 2026-12-02 | complete | InProgress | Done | task-3-complete | task-3-complete |
 
 ## Requirements
 
-- [ ] Article: open the canonical URL with the text fragment from the server's `deep_link` in a new tab (`rel="noopener noreferrer"`) (F03 D10; F02 D7)
-- [ ] Video: embedded player with `start=<s>` when the platform allows (allowed platforms and embed details chosen during `/task-1-plan`), else open the media URL with `#t=<s>` (F03 D10)
-- [ ] Podcast: HTML5 `<audio>` with `#t=<s>` and a "play from here" control that seeks to the cited second (F03 D10)
-- [ ] Book: link to the reader view at the section when the display policy permits, else show the citation text (title, section path); until T24 lands, citation text only (F03 D10; F02 D7)
-- [ ] UI never builds links from raw document URLs; it renders server-provided `deep_link` values, so the host deny-list holds (F02 D7)
-- [ ] Players keyboard operable and labelled; embeds load only on user action (no third-party requests on page load) (F03 Constraint, Quality bar)
+- [x] Article: open the canonical URL with the text fragment from the server's `deep_link` in a new tab (`rel="noopener noreferrer"`) (F03 D10; F02 D7)
+- [x] Video: embedded player with `start=<s>` when the platform allows (allowed platforms and embed details chosen during `/task-1-plan`), else open the media URL with `#t=<s>` (F03 D10)
+- [x] Podcast: HTML5 `<audio>` with `#t=<s>` and a "play from here" control that seeks to the cited second (F03 D10)
+- [x] Book: link to the reader view at the section when the display policy permits, else show the citation text (title, section path); until T24 lands, citation text only (F03 D10; F02 D7)
+- [x] UI never builds links from raw document URLs; it renders server-provided `deep_link` values, so the host deny-list holds (F02 D7)
+- [x] Players keyboard operable and labelled; embeds load only on user action (no third-party requests on page load) (F03 Constraint, Quality bar)
 
 ## Implementation Plan
 
@@ -150,15 +151,15 @@ Extend T22 citation cards so each kind's check action matches F03 D10 and F02 D7
 
 ## Acceptance Criteria
 
-- [ ] An article citation opens the source at the cited passage via text fragment
-- [ ] An audio citation's "play from here" plays from the cited second; a video citation seeks the embedded player (or opens the media URL) at the cited second
-- [ ] A book citation shows its citation text; no link points at a denied host
-- [ ] Docs site citations concept page describes per-kind deep-link behavior
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] An article citation opens the source at the cited passage via text fragment
+- [x] An audio citation's "play from here" plays from the cited second; a video citation seeks the embedded player (or opens the media URL) at the cited second
+- [x] A book citation shows its citation text; no link points at a denied host
+- [x] Docs site citations concept page describes per-kind deep-link behavior
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -169,22 +170,28 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify`: green (2026-12-02 close-out)
+- `cd web && yarn test`: 17 tests passed (`links.test.ts`, `youtube.test.ts`, `sse.test.ts`)
+- `go test ./internal/webui/ -count=1`: passed including `TestRegister_contentSecurityPolicy`
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `web/src/lib/api.ts`, `web/src/lib/youtube.ts`, `web/src/lib/youtube.test.ts`, `web/src/lib/links.ts`, `web/src/lib/links.test.ts`
+- `web/src/components/CitationPanel.ts`, `web/src/components/MediaPlayer.ts`, `web/src/styles/global.css`
+- `internal/webui/webui.go`, `internal/webui/webui_test.go`
+- `docs/src/content/docs/concepts/citations.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F03 T23 S1 Add citation kind and locator to the client types. | e02cbc8 |
-| S2 | F03 T23 S2 Add failing unit tests for per-kind deep links. | — |
-| S3 | F03 T23 S3 Implement per-kind deep link selection logic. | — |
-| S4 | F03 T23 S4 Build citation cards with players and passage links. | — |
-| S5 | F03 T23 S5 Add Content-Security-Policy for YouTube embeds. | — |
-| S6 | F03 T23 S6 Document per-kind citation deep link behavior. | — |
+| S2 | F03 T23 S2 Add failing unit tests for per-kind deep links. | 3cf3544 |
+| S3 | F03 T23 S3 Implement per-kind deep link selection logic. | f36740e |
+| S4 | F03 T23 S4 Build citation cards with players and passage links. | 62c8476 |
+| S5 | F03 T23 S5 Add Content-Security-Policy for YouTube embeds. | ae74515 |
+| S6 | F03 T23 S6 Document per-kind citation deep link behavior. | 823c990 |
+| S7 | F03 T23 S7 Record close-out for citation deep links. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -198,12 +205,16 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. `make web-build && go build -o /tmp/tributary ./cmd/tributary` with local stack (`http.serve_web_ui: true`, fake model).
+2. Open `/`, ask a question that yields citations of kinds article, YouTube video, podcast audio, and book (sample corpus).
+3. **Article:** **Open passage** opens a new tab at the server `deep_link` (text fragment in URL); quote remains on the card.
+4. **YouTube:** **Load video** then iframe loads `youtube-nocookie.com` with `start=`; no iframe before click.
+5. **Podcast:** **Load audio** then **Play from here** seeks to cited second.
+6. **Book denied:** section path text only, no external link. **Book allowed:** **Open in reader** links to `/read/…` (404 until T24 is fine).
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: Nothing to capture — session was routine.
 
 ## Reality notes
 
