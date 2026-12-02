@@ -43,8 +43,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "embed":
 		return embedCmd(args[1:], stdout, stderr)
 	case "push":
-		_, _ = fmt.Fprintf(stderr, "tributary: %s is not implemented\n", args[0])
-		return 1
+		return pushCmd(args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "tributary: unknown command %q\n\n%s", args[0], usage)
 		return 2
@@ -167,6 +166,10 @@ Serve flags:
 
 Migrate flags:
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+
+Push flags:
+  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+  --url URL       ingest API base URL (default http://127.0.0.1:8080)
 
 Embed check flags:
   --config PATH         config file (env TRIBUTARY_CONFIG, default tributary.yaml)
