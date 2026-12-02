@@ -43,7 +43,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T17 | F02 | [MCP server](./T17-mcp-server.md) | ✅ | T16 | T18 | L6 | go-sdk stateless HTTP; search/fetch/expand/list_facets |
 | T18 | F02 | [Retrieval proof](./T18-retrieval-proof.md) | ✅ | T17 | T19 | L8 | Holistic proof of F02 |
 | T19 | F03 | [Model layer](./T19-model-layer.md) | ✅ | T18 | T20 | L5 | Path: ask → cited answer. Genkit stable APIs, provider chain, refusals |
-| T20 | F03 | [Quick-chat engine](./T20-chat-engine.md) | Pending | T19 | T21 | L5 | Path: ask → cited answer. Retrieve, assemble, generate, verify citations |
+| T20 | F03 | [Quick-chat engine](./T20-chat-engine.md) | InProgress | T19 | T21 | L5 | Path: ask → cited answer. Retrieve, assemble, generate, verify citations |
 | T21 | F03 | [Chat streaming API](./T21-chat-streaming-api.md) | Pending | T20 | T22 | L6 | Path: ask → cited answer. SSE protocol, persistence |
 | T22 | F03 | [Web chat UI](./T22-web-chat-ui.md) | Pending | T21 | T23 | L7 | Path: ask → cited answer. Astro islands, embedded build |
 | T23 | F03 | [Citation deep links](./T23-citation-deep-links.md) | Pending | T22 | T24 | L7 | Path: ask → cited answer. Player seek, text fragments |
