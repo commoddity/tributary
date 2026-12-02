@@ -25,3 +25,22 @@ func TestSearchPageNamesRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestSSEPageNamesRoutes(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/src/content/docs/reference/sse.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, needle := range []string{
+		"POST /v1/chat",
+		"/v1/conversations",
+		"`meta`",
+		"`done`",
+		": heartbeat",
+	} {
+		if !strings.Contains(text, needle) {
+			t.Fatalf("missing %s", needle)
+		}
+	}
+}

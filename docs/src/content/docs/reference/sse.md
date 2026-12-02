@@ -3,6 +3,36 @@ title: Server-sent events
 description: The event streams for chat and research.
 ---
 
-Status: planned. Task T21 fills this page.
+Quick chat answers stream from `POST /v1/chat` as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html).
 
-This page will document chat events. T27 adds the limit event. T35 adds research events.
+## Request
+
+Send JSON with a required `message` and an optional `conversation_id` (UUID) and search `filters` (same fields as `POST /v1/search` except `q`). The dev token uses the usual `Authorization: Bearer` header.
+
+## Response headers
+
+The handler sets `Content-Type: text/event-stream`, `Cache-Control: no-cache`, and `Connection: keep-alive`.
+
+## Events
+
+Each event uses the form `event: <name>` followed by `data: <json>` and a blank line.
+
+| Event | Purpose | JSON fields |
+| --- | --- | --- |
+| `meta` | Stream identity | `conversation_id`, `message_id` |
+| `status` | Engine phase | `phase`: `searching`, `reading`, or `writing` |
+| `token` | Answer text delta | `text` |
+| `citation` | Verified citation | `n`, `chunk_id`, `document_id`, `title`, `kind`, `source`, `published_at`, `quote`, `locator`, `deep_link` |
+| `warning` | Non-fatal issue | `message` (for example `provider_fallback`) |
+| `error` | Stream failure | `code`, `message` |
+| `done` | Success end | `usage`, `model`, `provider` |
+
+Citation `quote` values on the wire follow the [display policy](/tributary/reference/configuration/); full quotes are stored in the database.
+
+## Heartbeat
+
+The server emits an SSE comment line `: heartbeat` every 15 seconds on long streams. There is no resume; open a new request after a disconnect.
+
+## Read endpoints
+
+`GET /v1/conversations` lists recent conversations. `GET /v1/conversations/{id}` returns messages and stored citations for one conversation.
