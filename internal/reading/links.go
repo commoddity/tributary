@@ -33,6 +33,7 @@ type LinkInput struct {
 	EndChar        *int
 	StartMs        *int64
 	EndMs          *int64
+	ChunkID        int64
 	DenyHosts      []string
 	OmitReaderLink bool
 }
@@ -96,6 +97,9 @@ func readerLink(in LinkInput) string {
 	}
 	if in.EndMs != nil {
 		q.Set("end_ms", strconv.FormatInt(*in.EndMs, 10))
+	}
+	if in.ChunkID > 0 {
+		q.Set("chunk_id", strconv.FormatInt(in.ChunkID, 10))
 	}
 	u.RawQuery = q.Encode()
 	return u.String()

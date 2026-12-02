@@ -166,8 +166,9 @@ func TestLink(t *testing.T) {
 				SectionPath:  []string{"Part I", "Chapter 2"},
 				StartChar:    intPtr(10),
 				EndChar:      intPtr(80),
+				ChunkID:      5,
 			},
-			wantLink: "/read/42?char_end=80&char_start=10&section=Part+I&section=Chapter+2",
+			wantLink: "/read/42?char_end=80&char_start=10&chunk_id=5&section=Part+I&section=Chapter+2",
 			wantCite: "Rivers — Part I > Chapter 2",
 		},
 		{

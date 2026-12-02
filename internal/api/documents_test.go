@@ -87,6 +87,27 @@ func TestContent(t *testing.T) {
 		})
 	}
 
+	t.Run("multiple section values", func(t *testing.T) {
+		var got search.FetchRequest
+		fake := &search.FakeRetriever{FetchFn: func(_ context.Context, req search.FetchRequest) (search.FetchResult, error) {
+			got = req
+			return search.FetchResult{
+				Document: search.DocumentInfo{ID: req.DocumentID, Title: "Book"},
+				Section:  append([]string{}, req.Section...),
+				Text:     text,
+				DeepLink: link,
+			}, nil
+		}}
+		w := serveAPI(t, token, fake, policy.Settings{FullText: policy.All, QuoteWords: 60},
+			http.MethodGet, "/v1/documents/7/content?section=Part+I&section=Chapter+2", "")
+		if w.Code != http.StatusOK {
+			t.Fatalf("code %d", w.Code)
+		}
+		if len(got.Section) != 2 || got.Section[0] != "Part I" || got.Section[1] != "Chapter 2" {
+			t.Fatalf("section %+v", got.Section)
+		}
+	})
+
 	t.Run("unknown document", func(t *testing.T) {
 		fake := &search.FakeRetriever{FetchFn: func(context.Context, search.FetchRequest) (search.FetchResult, error) {
 			return search.FetchResult{}, search.ErrDocumentNotFound
