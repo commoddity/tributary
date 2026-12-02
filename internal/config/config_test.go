@@ -16,6 +16,8 @@ func TestLoad(t *testing.T) {
 		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
 		EmbedEndpointLabel: "local", EmbedBatchSize: 32, EmbedConcurrency: 4, EmbedRequestTimeout: 30 * time.Second, EmbedMaxRetries: 3, EmbedMaxInputTokens: 3072,
 		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
+		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 100,
+		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
 	}
 	with := func(f func(*Config)) Config {
 		c := defaults
@@ -138,6 +140,14 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW=canary-window"},
 			errHas:  []string{"chunk.transcript_window"},
 			errNot:  "canary-window",
+		},
+		{name: "unknown search key", yaml: "search:\n  nope: 1\n", errHas: []string{"search.nope"}},
+		{name: "search keep 9", yaml: "search:\n  keep: 9\n", errHas: []string{"config: invalid search.keep"}},
+		{name: "search rerank candidates 40", yaml: "search:\n  rerank_candidates: 40\n", errHas: []string{"config: invalid search.rerank_candidates"}},
+		{
+			name:    "search keep from env",
+			environ: []string{"TRIBUTARY_SEARCH__KEEP=15"},
+			want:    with(func(c *Config) { c.SearchKeep = 15 }),
 		},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},

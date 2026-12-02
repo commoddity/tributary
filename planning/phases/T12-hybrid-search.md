@@ -328,6 +328,7 @@ the task requires them.
 | S2 | F02 T12 S2 Add fusion diversity and filter checks. | — |
 | S3 | F02 T12 S3 Add filter columns and candidate queries. | — |
 | S4 | F02 T12 S4 Add the hybrid retriever. | — |
+| S5 | F02 T12 S5 Add the search configuration keys. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
