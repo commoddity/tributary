@@ -258,6 +258,51 @@ func TestSampleCorpusLatency(t *testing.T) {
 	t.Logf("p50_ms=%d", durs[10].Milliseconds())
 }
 
+func TestListFacetsSample(t *testing.T) {
+	st, provider := openSearchDB(t)
+	ingestFiles(t, st, provider, []string{
+		"articles/pg-21040-pigeons.json",
+		"books/pg-6737.json",
+	})
+	got, err := New(st, nil, nil, testSettings()).ListFacets(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Counts.Documents != 2 {
+		t.Fatalf("documents %d", got.Counts.Documents)
+	}
+	foundTopic := false
+	for _, topic := range got.Topics {
+		if topic.Slug == "fiction" && topic.Name == "Fiction" && topic.Category == "Literature" {
+			foundTopic = true
+		}
+	}
+	if !foundTopic {
+		t.Fatalf("topics %+v", got.Topics)
+	}
+	kinds := map[string]bool{}
+	for _, kind := range got.Kinds {
+		kinds[kind.Kind] = true
+	}
+	if !kinds["article"] || !kinds["book"] {
+		t.Fatalf("kinds %+v", got.Kinds)
+	}
+	sources := map[string]bool{}
+	for _, source := range got.Sources {
+		sources[source.ID] = true
+	}
+	if !sources["pg-21040"] || !sources["pg-6737"] {
+		t.Fatalf("sources %+v", got.Sources)
+	}
+	months := map[string]bool{}
+	for _, date := range got.Dates {
+		months[date.Month] = true
+	}
+	if !months["1921-01"] || !months["1912-01"] {
+		t.Fatalf("dates %+v", got.Dates)
+	}
+}
+
 func testSettings() Settings {
 	return Settings{
 		BM25Limit: 100, VectorLimit: 100, RRFK: 60, Keep: 12,

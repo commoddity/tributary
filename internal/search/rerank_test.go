@@ -337,6 +337,18 @@ func (m *memStore) ListReadingSegments(context.Context, int64) ([]store.ReadingS
 	return nil, nil
 }
 
+func (m *memStore) CountDocuments(context.Context) (int64, error) { return 0, nil }
+
+func (m *memStore) FacetTopics(context.Context) ([]store.TopicFacet, error) { return nil, nil }
+
+func (m *memStore) FacetSources(context.Context) ([]store.SourceFacet, error) {
+	return nil, nil
+}
+
+func (m *memStore) FacetKinds(context.Context) ([]store.KindFacet, error) { return nil, nil }
+
+func (m *memStore) FacetMonths(context.Context) ([]store.MonthFacet, error) { return nil, nil }
+
 func (m *memStore) ListChunkTexts(_ context.Context, ids []int64) ([]store.ChunkText, error) {
 	out := make([]store.ChunkText, 0, len(ids))
 	for _, id := range ids {

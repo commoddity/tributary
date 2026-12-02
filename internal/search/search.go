@@ -67,6 +67,11 @@ type searchStore interface {
 	ListReadingSections(ctx context.Context, documentID int64) ([]store.ReadingSection, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]store.ReadingSegment, error)
 	ListChunkTexts(ctx context.Context, ids []int64) ([]store.ChunkText, error)
+	CountDocuments(ctx context.Context) (int64, error)
+	FacetTopics(ctx context.Context) ([]store.TopicFacet, error)
+	FacetSources(ctx context.Context) ([]store.SourceFacet, error)
+	FacetKinds(ctx context.Context) ([]store.KindFacet, error)
+	FacetMonths(ctx context.Context) ([]store.MonthFacet, error)
 }
 
 type queryEmbedder interface {
