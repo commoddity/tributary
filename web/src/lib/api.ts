@@ -2,12 +2,20 @@ import { feedSSE, type SSEMessage } from './sse';
 
 export const AUTH_TOKEN_KEY = 'tributary.auth_token';
 
+export type CitationLocator = {
+  start_ms?: number;
+  section_path?: string[];
+};
+
 export type CitationPayload = {
   n: number;
   quote: string;
   title?: string;
   source?: string;
   published_at?: string;
+  kind?: string;
+  document_id?: number;
+  locator?: CitationLocator;
   deep_link?: string;
 };
 

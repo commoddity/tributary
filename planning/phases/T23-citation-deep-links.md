@@ -1,6 +1,6 @@
 # T23 — Citation deep links
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T22
@@ -18,6 +18,8 @@ Path: ask → cited answer. This task proves the check step: clicking a citation
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-02 | planned | Pending | Planned | branch `T23-citation-deep-links` from `T22-web-chat-ui`; six slices | task-1-plan |
+| 2026-12-02 | execute | Planned | InProgress | task-2-execute | task-2-execute |
 
 ## Requirements
 
@@ -41,41 +43,104 @@ Path: ask → cited answer. This task proves the check step: clicking a citation
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
+**Date:** 2026-12-02
+**Codebase snapshot:** `16d0355` on `T23-citation-deep-links` (opened from `T22-web-chat-ui`; F03 not on `main` yet)
 **Feature:** F03
-**Execute model:** medium/small (default) | large (only if justified)
+**Execute model:** medium/small (default)
 **Behavior change:** yes
 **Irreversible:** no
 
+### Size note
+
+Six requirement bullets, one subsystem (`web/` citation UI + a small Go CSP header on embedded HTML). No task split.
+
+### Reality notes
+
+- Branch **must** stay based on the F03 task chain (`T22-web-chat-ui` → this branch); chat, SSE, and embedded UI are absent on `main`.
+- `web/src/components/CitationPanel.ts` renders every `deep_link` as a same-tab `<a href>` with label "Open passage"; no `kind` or `locator` on `CitationPayload` yet (`web/src/lib/api.ts`).
+- SSE and read API already send `kind`, `locator` (`start_ms`, `section_path`, …), and `deep_link` (`internal/chat/events.go`, `internal/api/chat.go`, `internal/api/conversations.go`). The client must **not** reconstruct fragments or `#t=` from document URLs — only consume those fields (`internal/reading/links.go` is server-only).
+- Server book links are relative paths `/read/<document_id>?…` when policy allows; empty `deep_link` when denied or `quotes_only` blocks reader (`reading.Link`, `OmitReaderLink`).
+- YouTube timing in server links uses query `t` / `start` or hash `#t=` (`internal/reading/links_test.go`). **Only YouTube** gets an in-card embed; Vimeo and other hosts open `deep_link` in a new tab (embed URL conversion is not duplicated for other platforms).
+- `internal/webui/webui.go` serves static files with **no** `Content-Security-Policy` today; click-to-load YouTube iframes need `frame-src` on HTML responses when `http.serve_web_ui` is true.
+- Vitest already wired (`web/package.json` `test`, `Makefile` `web-test`, T22 `make verify`).
+- Docs page `docs/src/content/docs/concepts/citations.md` covers verification and SSE order only — extend in this task for deep-link UX.
+
+### Binding choices (later tasks must copy these lines)
+
+- **Allowed embed platform:** YouTube only (`youtube.com`, `www.youtube.com`, `youtu.be`, `youtube-nocookie.com`, `m.youtube.com`). Click-to-load iframe `src` is always `https://www.youtube-nocookie.com/embed/<id>?start=<seconds>` built by parsing the server `deep_link` and `locator.start_ms` (fallback: parse `t` / `start` from `deep_link` query/hash). No other host gets an iframe.
+- **Video (non-YouTube):** one labelled external link using **exact** server `deep_link` (`target="_blank"`, `rel="noopener noreferrer"`). Do not alter the URL.
+- **Podcast (`podcast_episode`):** if `deep_link` host is YouTube, use the same click-to-load YouTube embed as video; otherwise HTML5 `<audio controls>` with `src` = `deep_link` without the `#fragment`, plus a **Play from here** button that seeks to seconds from `locator.start_ms` (or `#t=` on the link) after `loadedmetadata`.
+- **Article / `other` with http(s) `deep_link`:** labelled external **Open passage** link with exact `deep_link`, new tab + `noopener noreferrer`. Quote block remains visible when fragments fail in the browser.
+- **Book / report:** if `deep_link` is non-empty and starts with `/read/`, render **Open in reader** as `<a href={deep_link}>` (same origin; T24 will implement the route — link may 404 until then). If `deep_link` is empty, show citation text only: `title` plus `locator.section_path` joined with ` > ` (no client-built reader URLs).
+- **Denied / missing link:** when `deep_link` is absent, render no external anchor; never synthesize a URL from `source` or other fields.
+- **Click-to-load:** no `iframe` or `audio` `src` until the user activates a button (avoids third-party requests on page load; `astro.mdc`).
+- **Accessibility:** embed button `aria-label` includes citation number/title; iframe `title` describes the cited clip; audio has visible `<label>` or `aria-label`; **Play from here** is a `<button type="button">`, keyboard reachable.
+
 ### Context for executor
-- …
+
+Extend T22 citation cards so each kind's check action matches F03 D10 and F02 D7. Add pure TypeScript helpers that **classify** how to render a citation from `kind`, `deep_link`, and `locator` — they never build article text fragments or timed URLs. Swap the generic link in `CitationPanel.ts` for kind-specific UI (external passage link, click-to-load YouTube, audio player, book reader link or section text). Add a restrictive CSP on HTML responses from `internal/webui` so YouTube embeds are allowed without permissive `default-src *`. Update the concepts page so operators know what to expect per kind.
+
+**Key files:** `web/src/lib/api.ts`, `web/src/lib/links.ts`, `web/src/lib/links.test.ts`, `web/src/components/CitationPanel.ts`, `web/src/components/MediaPlayer.ts`, `web/src/styles/global.css`, `internal/webui/webui.go`, `internal/webui/webui_test.go`, `docs/src/content/docs/concepts/citations.md`.
+
+**Invariants:** Yarn 4 / Vitest; vanilla TS islands; no `innerHTML` for model or citation text; no trackers; stage named paths per commit; `make verify` green.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+
+1. Extend `CitationPayload` in `web/src/lib/api.ts` with optional `kind?: string`, `locator?: { start_ms?: number; section_path?: string[] }`, `document_id?: number` (match SSE JSON). No UI change yet. → verify: `cd web && yarn build` exits 0.
+
+2. **Behavior change — failing test first:** add `web/src/lib/links.test.ts` table cases: article external URL unchanged; YouTube watch URL → action `youtube-embed` with nocookie embed URL and `start`; Vimeo URL → action `external`; podcast direct audio URL → `audio`; podcast YouTube URL → `youtube-embed`; book `/read/7?…` → `reader`; book empty `deep_link` + section path → `text-only`; denied-empty → `none`. Stub `links.ts` exports that return wrong values. → verify: `cd web && yarn test` fails on at least one case.
+
+3. Implement `web/src/lib/links.ts`: `startSecondsFromCitation(deepLink, locator)`, `youtubeVideoId(deepLink)`, `youtubeNocookieEmbed(deepLink, locator)`, `citationPresentation(kind, deepLink, locator)` returning a discriminated union (`external` | `youtube-embed` | `audio` | `reader` | `text-only` | `none`). Mirror host rules from `internal/reading/links.go` / `links_test.go` only for **classification and parsing**, not link generation from passage text. → verify: `cd web && yarn test` passes all `links.test.ts` cases.
+
+4. Add `web/src/components/MediaPlayer.ts`: `mountYouTubeEmbed(parent, embedUrl, label)`, `mountAudioPlayer(parent, audioSrc, startSec, label)` (click-to-load button, then iframe/audio; seek on **Play from here** / `loadedmetadata`). Refactor `CitationPanel.ts` to call `citationPresentation` and render quote + meta + the right control; external links use `target="_blank"` and `rel="noopener noreferrer"` only when `deep_link` is absolute http(s). → verify: `cd web && yarn build` passes; manual smoke optional.
+
+5. **Behavior change — failing test first:** in `internal/webui/webui_test.go`, assert `GET /` response includes `Content-Security-Policy` with `frame-src` allowing `https://www.youtube-nocookie.com` (test fails while header absent). → verify: `make web-build && go test ./internal/webui/ -run TestRegister_contentSecurityPolicy -count=1` fails.
+
+6. In `internal/webui/webui.go` `serveFile`, when serving `text/html`, set a single conservative CSP string, e.g. `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' https:; frame-src https://www.youtube-nocookie.com`. Style `unsafe-inline` matches current static Astro output (no nonces in v1). → verify: step 5 test passes; `go test ./internal/webui/ -count=1` passes.
+
+7. Docs: extend `docs/src/content/docs/concepts/citations.md` with a **Deep links in the web app** section (article text fragment, YouTube click-to-load, podcast audio, book reader vs section text, deny-list via empty link). → verify: `make docs` exits 0.
+
+8. Style pass: `web/src/styles/global.css` — spacing for embed/audio controls inside `.citation-card`; focus-visible outlines on new buttons. → verify: `make verify` green.
 
 ### Tests to add
-- …
+
+- `web/src/lib/links.test.ts`: cases listed in step 2 (no network).
+- `internal/webui/webui_test.go`: `TestRegister_contentSecurityPolicy` on `GET /` after `make web-build`.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F03 T23 S1 Add citation kind and locator to the client types.`
+2. `F03 T23 S2 Add failing unit tests for per-kind deep links.`
+3. `F03 T23 S3 Implement per-kind deep link selection logic.`
+4. `F03 T23 S4 Build citation cards with players and passage links.`
+5. `F03 T23 S5 Add Content-Security-Policy for YouTube embeds.`
+6. `F03 T23 S6 Document per-kind citation deep link behavior.`
 
 ### Verify commands
+
+- `cd web && yarn test`
+- `make web-build`
+- `go test ./internal/webui/ -count=1`
 - `make verify`
 
 ### Risks / pitfalls
-- …
+
+- Text fragments in `deep_link` may not scroll in all browsers — quote must stay primary.
+- Cross-origin audio may not honor `#t=`; always seek via JS after metadata.
+- Book **Open in reader** hits a missing route until T24 — acceptable; same-origin link still satisfies policy path.
+- Astro dev proxy does not add CSP — test via embedded `webui` tests and manual `tributary serve`.
 
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
+
+- T24 reader view implementation; F04 auth; building or rewriting `deep_link` in the browser; non-YouTube iframe embeds; paid API or live model tests.
 
 ### Execute model recommendation
-- medium/small (default) | large — rationale: …
+
+- medium/small (default) — bounded TS helpers, one island refactor, one CSP string, table tests.
 
 ## Test Plan
 
@@ -114,7 +179,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | F03 T23 S1 Add citation kind and locator to the client types. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
