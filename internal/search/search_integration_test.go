@@ -24,6 +24,7 @@ import (
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/logx"
+	"github.com/commoddity/tributary/internal/rerank"
 	"github.com/commoddity/tributary/internal/store"
 	"github.com/commoddity/tributary/internal/store/db"
 )
@@ -136,6 +137,54 @@ func TestSampleSearch(t *testing.T) {
 	second := chunkOrder(mustSearch(t, svc, SearchRequest{Query: "Triburcio"}))
 	if !slices.Equal(first, second) {
 		t.Fatalf("order %v then %v", first, second)
+	}
+}
+
+func TestSearchReranksSample(t *testing.T) {
+	ctx := t.Context()
+	st, provider := openSearchDB(t)
+	ingestFiles(t, st, provider, []string{
+		"articles/pg-21040-pigeons.json",
+		"books/pg-6737.json",
+	})
+	pigeonsID, _ := chunkByText(t, st, provider, "pg-21040-pigeons", "Triburcio")
+	set, err := st.ActiveEmbeddingSet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := &stubEmbed{byQuery: map[string][]float32{
+		"Triburcio": vectorFor(t, st, pigeonsID, set.ID, "Triburcio", provider, "pg-21040-pigeons"),
+	}}
+	settings := testSettings()
+	base := mustSearch(t, New(st, stub, slog.New(slog.DiscardHandler), settings), SearchRequest{Query: "Triburcio"})
+	order := chunkOrder(base)
+	if len(order) == 0 || len(base.Hits) == 0 {
+		t.Fatal("nil reranker returned no hits")
+	}
+	last := order[len(order)-1]
+	scores := make(map[int64]float64, len(order))
+	for _, id := range order {
+		scores[id] = 0
+	}
+	scores[last] = 100
+	settings.RerankCandidates = 100
+	settings.RerankTimeout = 3 * time.Second
+	settings.Reranker = &rerank.Fake{Scores: scores}
+	boosted := mustSearch(t, New(st, stub, slog.New(slog.DiscardHandler), settings), SearchRequest{Query: "Triburcio"})
+	if !boosted.Reranked || len(boosted.Hits) == 0 || !slices.Contains(boosted.Hits[0].ChunkIDs, last) {
+		t.Fatalf("boosted first hit %+v, want chunk %d", boosted.Hits, last)
+	}
+	settings.Reranker = &rerank.Fake{Err: errors.New("rerank: status 429")}
+	var logs bytes.Buffer
+	degraded := mustSearch(t, New(st, stub, slog.New(logx.NewHandler(&logs, slog.LevelInfo)), settings), SearchRequest{Query: "Triburcio"})
+	if degraded.Reranked || !slices.Contains(degraded.Warnings, rerank.Degraded) {
+		t.Fatalf("degraded reranked %v warnings %#v", degraded.Reranked, degraded.Warnings)
+	}
+	if len(degraded.Hits) == 0 || !slices.Equal(degraded.Hits[0].ChunkIDs, base.Hits[0].ChunkIDs) {
+		t.Fatalf("degraded first ids %v, want %v", degraded.Hits, base.Hits[0].ChunkIDs)
+	}
+	if !strings.Contains(logs.String(), "rerank_degraded") || strings.Contains(logs.String(), "Triburcio") {
+		t.Fatalf("info log = %s", logs.String())
 	}
 }
 
