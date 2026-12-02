@@ -1,6 +1,6 @@
 # T16 — Search HTTP API
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T15
@@ -20,6 +20,7 @@ Delivers the v1 retrieval HTTP surface in `internal/api` — search, document me
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | search HTTP, facets, OpenAPI; branch `T16-search-api` | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execution of the search HTTP API | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | close-out; push skipped by human override | task-3-complete |
 
 ## Requirements
 
@@ -309,6 +310,18 @@ the task requires them.
 - `make verify` was green before each commit.
 - `make test-integration` passed on the local Compose database. No paid API call.
 
+### Close-out (2026-12-02)
+
+- Toolchain present: Makefile `verify`, `lefthook.yml` invokes `make verify`, `.golangci.yml`.
+- `make verify` green before close-out: golangci-lint 0 issues, `go test ./...` passed, `go build ./...` passed. Working tree was clean, so no product-fix commit.
+- Definition of done: acceptance criteria checked; handler tests and `TestServeSearchNilStore` cover auth, validation, policy trimming, and a nil retriever; `TestRoutesMatchSpec` locks the router to `openapi/tributary.yaml`; the diff stays inside this task; no secrets or debug output; subjects match the machine check. `Fetch` and `ListFacets` extend `Retriever`. No new config keys.
+- Security: reviewed. Query text, filters, section paths, and bodies are validated before use. Every new route uses `srv.Handle`, so the dev-token middleware rejects a missing token with 401 and does not call the retriever. User strings stay in existing search parameters; facet SQL has no request text. Failure logs name `operation` and `error_class` and omit the query, the page text, and the token. No new module. No migration. `git revert` undoes the branch.
+- Observability: the HTTP request log records method, route pattern, status, and `outcome` (`error` at status 500 and above). Handler failures log `component=api`, `outcome=failure`, `operation`, and `error_class`. Search success still logs timings and counts on `component=search`, with query text only at debug.
+- Dialectic: nothing to capture — session was routine. Code graph absent (`graphify-out/graph.json` does not exist). No candidate met a disposition destination. `retrieval.mdc` already requires the OpenAPI document to match the router and keeps query text at debug. `go.mdc` and `security.mdc` already cover the log shape and the boundary checks.
+- Downstream: later stubs are not stale. T17 already treats the retriever as complete. README states that `serve` answers search, document content, expand, and facets. The search API page and the configuration route table match the routes, limits, and `display.full_text` modes. `FUTURE.md` does not state a search-route fact this task changed. Feature sweep: not last task.
+- Manual test: handler tests passed. A process with no database, `TRIBUTARY_HTTP__LISTEN=127.0.0.1:18080`, and `TRIBUTARY_AUTH__DEV_TOKEN` set returned 401 without a token, 503 `not_configured` with a token, and 400 `invalid_body` for an unknown query key.
+- Push skipped by human override. The branch stays local.
+
 ## Files Modified
 
 - `internal/search/search.go`, `internal/search/filters.go`, `internal/search/assemble.go`, `internal/search/diversity.go`, `internal/search/facets.go`, `internal/search/fetch.go`, `internal/search/page.go`
@@ -326,16 +339,17 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F02 T16 S1 Record the search HTTP plan. | — |
-| S2 | F02 T16 S2 Add display fields and timing to search hits. | — |
-| S3 | F02 T16 S3 Add the facet aggregate queries. | — |
-| S4 | F02 T16 S4 Add untrimmed document fetch paging. | — |
-| S5 | F02 T16 S5 Serve search with boundary checks. | — |
-| S6 | F02 T16 S6 Serve document reads and corpus facets. | — |
-| S7 | F02 T16 S7 Add the OpenAPI contract and the route lockstep test. | — |
-| S8 | F02 T16 S8 Document the search HTTP API. | — |
-| S9 | F02 T16 S9 Wire the retriever into serve. | — |
-| S10 | F02 T16 S10 Add the sample HTTP retrieval tests. | — |
+| S1 | F02 T16 S1 Record the search HTTP plan. | f0d015b |
+| S2 | F02 T16 S2 Add display fields and timing to search hits. | abc98f6 |
+| S3 | F02 T16 S3 Add the facet aggregate queries. | bddb6ad |
+| S4 | F02 T16 S4 Add untrimmed document fetch paging. | 74eb613 |
+| S5 | F02 T16 S5 Serve search with boundary checks. | a4bbcd0 |
+| S6 | F02 T16 S6 Serve document reads and corpus facets. | 01e95f1 |
+| S7 | F02 T16 S7 Add the OpenAPI contract and the route lockstep test. | 3a298c3 |
+| S8 | F02 T16 S8 Document the search HTTP API. | 3f844c0 |
+| S9 | F02 T16 S9 Wire the retriever into serve. | a2d484e |
+| S10 | F02 T16 S10 Add the sample HTTP retrieval tests. | be897a5 |
+| S11 | F02 T16 S11 Record close-out for the search HTTP API. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -349,12 +363,34 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Without a database, `serve` still mounts the routes and answers 503 when search is not configured.
+
+```bash
+TRIBUTARY_AUTH__DEV_TOKEN=dev-token TRIBUTARY_HTTP__LISTEN=127.0.0.1:18080 \
+  go run ./cmd/tributary serve --config tributary.example.yaml
+```
+
+In another shell:
+
+```bash
+curl -sS -D - -o /dev/null 'http://127.0.0.1:18080/v1/search?q=Triburcio'
+curl -sS -H 'Authorization: Bearer dev-token' 'http://127.0.0.1:18080/v1/search?q=Triburcio'
+curl -sS -H 'Authorization: Bearer dev-token' 'http://127.0.0.1:18080/v1/search?q=a&nope=1'
+```
+
+Success: the first response is 401 `{"error":"unauthorized","message":"missing or invalid token"}`. The second is 503 `{"error":"not_configured","message":"search is not configured"}`. The third is 400 `{"error":"invalid_body","message":"invalid request body"}`. The log lines use the route pattern, not the query string. Stop the process with Ctrl-C.
+
+Handler coverage, including policy trimming and the OpenAPI lockstep, is:
+
+```bash
+go test ./internal/api/ ./cmd/tributary/ -count=1 -run 'TestSearch$|TestDocument$|TestContent$|TestExpand$|TestFacets$|TestRoutesMatchSpec$|TestSearchPageNamesRoutes$|TestServeSearchNilStore$'
+```
+
+Success: both packages pass. With the local Compose database already loaded, `go test -tags integration ./internal/api/ -count=1 -run 'TestSearchSample|TestContentPages'` returns the sample hit for `Triburcio` and walks `Chapter I` until `next_offset` is absent.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture — session was routine. The code graph is absent. `retrieval.mdc` already says the OpenAPI document matches the router and that query text is debug-only. `go.mdc` already requires success and failure to be distinct outcomes, with the operation and error class on a failure. `security.mdc` already requires boundary validation and one error shape.
 
 ## Reality notes
 
