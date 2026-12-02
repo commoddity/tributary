@@ -45,6 +45,15 @@ type Config struct {
 	EmbedAPIKey           string
 	EmbedLocalAPIKey      string
 	EmbedBulkAPIKey       string
+
+	SearchBM25Limit        int
+	SearchVectorLimit      int
+	SearchRRFK             int
+	SearchRerankCandidates int
+	SearchKeep             int
+	SearchMaxPerDocument   int
+	SearchMaxPerSource     int
+	SearchMaxQueryBytes    int
 }
 
 const (
@@ -62,6 +71,10 @@ var allowed = map[string][]string{
 	"embed": {
 		"base_url", "model", "endpoint_label", "batch_size", "concurrency",
 		"request_timeout", "max_retries", "max_input_tokens", "query_instruction",
+	},
+	"search": {
+		"bm25_limit", "vector_limit", "rrf_k", "rerank_candidates", "keep",
+		"max_per_document", "max_per_source", "max_query_bytes",
 	},
 }
 
@@ -90,6 +103,14 @@ var envKeys = map[string]string{
 	"TRIBUTARY_EMBED__MAX_RETRIES":         "embed.max_retries",
 	"TRIBUTARY_EMBED__MAX_INPUT_TOKENS":    "embed.max_input_tokens",
 	"TRIBUTARY_EMBED__QUERY_INSTRUCTION":   "embed.query_instruction",
+	"TRIBUTARY_SEARCH__BM25_LIMIT":         "search.bm25_limit",
+	"TRIBUTARY_SEARCH__VECTOR_LIMIT":       "search.vector_limit",
+	"TRIBUTARY_SEARCH__RRF_K":              "search.rrf_k",
+	"TRIBUTARY_SEARCH__RERANK_CANDIDATES":  "search.rerank_candidates",
+	"TRIBUTARY_SEARCH__KEEP":               "search.keep",
+	"TRIBUTARY_SEARCH__MAX_PER_DOCUMENT":   "search.max_per_document",
+	"TRIBUTARY_SEARCH__MAX_PER_SOURCE":     "search.max_per_source",
+	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":    "search.max_query_bytes",
 }
 
 var defaults = map[string]string{
@@ -110,6 +131,14 @@ var defaults = map[string]string{
 	"embed.max_retries":         "3",
 	"embed.max_input_tokens":    "3072",
 	"embed.query_instruction":   "Given a research question, retrieve passages that answer it",
+	"search.bm25_limit":         "100",
+	"search.vector_limit":       "100",
+	"search.rrf_k":              "60",
+	"search.rerank_candidates":  "100",
+	"search.keep":               "12",
+	"search.max_per_document":   "3",
+	"search.max_per_source":     "4",
+	"search.max_query_bytes":    "2000",
 }
 
 const (
@@ -126,6 +155,15 @@ const (
 	maxEmbedRetries         = 8
 	minEmbedInputTokens     = 256
 	maxEmbedInputTokens     = 30000
+	maxSearchCandidateLimit = 500
+	maxSearchRRFK           = 1000
+	minSearchRerank         = 50
+	maxSearchRerank         = 150
+	minSearchKeep           = 10
+	maxSearchKeep           = 20
+	maxSearchPerDocument    = 20
+	maxSearchPerSource      = 50
+	maxSearchQueryBytes     = 8000
 	labelChars              = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 )
 
@@ -242,7 +280,35 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadEmbed(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadSearch(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func loadSearch(cfg *Config, values map[string]string) error {
+	ints := []struct {
+		key      string
+		min, max int64
+		dst      *int
+	}{
+		{"search.bm25_limit", 1, maxSearchCandidateLimit, &cfg.SearchBM25Limit},
+		{"search.vector_limit", 1, maxSearchCandidateLimit, &cfg.SearchVectorLimit},
+		{"search.rrf_k", 1, maxSearchRRFK, &cfg.SearchRRFK},
+		{"search.rerank_candidates", minSearchRerank, maxSearchRerank, &cfg.SearchRerankCandidates},
+		{"search.keep", minSearchKeep, maxSearchKeep, &cfg.SearchKeep},
+		{"search.max_per_document", 1, maxSearchPerDocument, &cfg.SearchMaxPerDocument},
+		{"search.max_per_source", 1, maxSearchPerSource, &cfg.SearchMaxPerSource},
+		{"search.max_query_bytes", 1, maxSearchQueryBytes, &cfg.SearchMaxQueryBytes},
+	}
+	for _, in := range ints {
+		n, err := strconv.ParseInt(values[in.key], 10, 64)
+		if err != nil || n < in.min || n > in.max {
+			return fmt.Errorf("config: invalid %s", in.key)
+		}
+		*in.dst = int(n)
+	}
+	return nil
 }
 
 func loadEmbed(cfg *Config, values map[string]string) error {
