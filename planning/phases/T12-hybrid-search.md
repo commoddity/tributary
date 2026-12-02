@@ -23,15 +23,15 @@ Delivers `internal/search`: a query embedded with the Qwen3 instruction format, 
 
 ## Requirements
 
-- [ ] Pipeline in `internal/search`: `q` → (fewer than 3 letters/digits: BM25 only) → BM25 top 100 ∥ vector top 100 → RRF k = 60 → sort score desc, chunk id asc → keep top 12 (10–20) → diversity → result assembly; every K/limit is config (`search.*`, names fixed in `/task-1-plan`) (F02 D1)
-- [ ] Query embedding via `internal/embed` with the active embedding set and `Instruct: Given a research question, retrieve passages that answer it\nQuery: <q>`; instruction text configurable; documents carry no instruction (F02 D2)
-- [ ] Filters `kinds[]`, `published_after`/`published_before`, `topics[]` (slugs, all must match), `sources[]`, `language`, `provider`, `document_ids[]`; validated at the boundary; expressed inside the `pg_search` query for BM25 (F02 D3)
-- [ ] Filtered vector search uses pgvector iterative index scans (`hnsw.iterative_scan` = `relaxed_order` or `strict_order`, chosen during `/task-1-plan`) so a selective filter still fills a page (F02 D3)
-- [ ] Diversity: at most 3 chunks per document and 4 per source (configurable); adjacent chunks of one document merge into one hit with a combined locator (F02 D4)
-- [ ] Each result records `rank_sources` (`bm25`, `vector` ranks/scores; `rerank` empty until T15) (F02 D9)
-- [ ] Internal `Retriever` interface started with `Search(ctx, SearchRequest) (SearchResponse, error)`, shaped like the MCP `search` tool; `Expand`/`Fetch`/`ListFacets` added by T13/T16 (F02 D11)
-- [ ] One info log per search: `took_ms`, candidate counts per source, reranked flag, degradation; query text at debug only (F02 D12)
-- [ ] p50 latency measured on the sample corpus and recorded; whether a synthetic ~400k-chunk scale test runs here or in T18 is chosen during `/task-1-plan` (F02 Success)
+- [x] Pipeline in `internal/search`: `q` → (fewer than 3 letters/digits: BM25 only) → BM25 top 100 ∥ vector top 100 → RRF k = 60 → sort score desc, chunk id asc → keep top 12 (10–20) → diversity → result assembly; every K/limit is config (`search.*`, names fixed in `/task-1-plan`) (F02 D1)
+- [x] Query embedding via `internal/embed` with the active embedding set and `Instruct: Given a research question, retrieve passages that answer it\nQuery: <q>`; instruction text configurable; documents carry no instruction (F02 D2)
+- [x] Filters `kinds[]`, `published_after`/`published_before`, `topics[]` (slugs, all must match), `sources[]`, `language`, `provider`, `document_ids[]`; validated at the boundary; expressed inside the `pg_search` query for BM25 (F02 D3)
+- [x] Filtered vector search uses pgvector iterative index scans (`hnsw.iterative_scan` = `relaxed_order` or `strict_order`, chosen during `/task-1-plan`) so a selective filter still fills a page (F02 D3)
+- [x] Diversity: at most 3 chunks per document and 4 per source (configurable); adjacent chunks of one document merge into one hit with a combined locator (F02 D4)
+- [x] Each result records `rank_sources` (`bm25`, `vector` ranks/scores; `rerank` empty until T15) (F02 D9)
+- [x] Internal `Retriever` interface started with `Search(ctx, SearchRequest) (SearchResponse, error)`, shaped like the MCP `search` tool; `Expand`/`Fetch`/`ListFacets` added by T13/T16 (F02 D11)
+- [x] One info log per search: `took_ms`, candidate counts per source, reranked flag, degradation; query text at debug only (F02 D12)
+- [x] p50 latency measured on the sample corpus and recorded; whether a synthetic ~400k-chunk scale test runs here or in T18 is chosen during `/task-1-plan` (F02 Success)
 
 ## Implementation Plan
 
@@ -294,16 +294,16 @@ Stage named paths only. S2's commit is the green unit tests plus `fuse.go`, `div
 
 ## Acceptance Criteria
 
-- [ ] Sample questions return their expected passages in deterministic order across repeated runs
-- [ ] Every filter narrows results correctly; a selective filter on vector search still fills the requested page
-- [ ] Diversity caps (3/document, 4/source) hold and adjacent chunks merge with a combined locator
-- [ ] p50 latency on the sample corpus is measured and recorded, with the ~400k-chunk plan noted
-- [ ] Docs site retrieval concept page and configuration reference describe the pipeline, filters and `search.*` keys
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] Sample questions return their expected passages in deterministic order across repeated runs
+- [x] Every filter narrows results correctly; a selective filter on vector search still fills the requested page
+- [x] Diversity caps (3/document, 4/source) hold and adjacent chunks merge with a combined locator
+- [x] p50 latency on the sample corpus is measured and recorded, with the ~400k-chunk plan noted
+- [x] Docs site retrieval concept page and configuration reference describe the pipeline, filters and `search.*` keys
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -314,11 +314,22 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green before each commit (pre-commit hook runs it).
+- `go test ./internal/search/` passes (fusion, diversity, validation).
+- `go test ./internal/config/ -count=1` passes, including `search.nope`, `search.keep: 9`, and `search.rerank_candidates: 40`.
+- `go test -tags integration ./internal/store/ -count=1 -run 'TestFiltered|TestSearchIndexes|TestUpdateDocumentMeta|TestBM25'` passes. Filtered BM25 explain contains `TopKScanExecState`.
+- `go test -tags integration ./internal/search/ -count=1 -run TestSampleCorpusLatency -v` prints `p50_ms=34`.
+- `make docs` exits 0. Retrieval page contains `search.bm25_limit`, `relaxed_order`, and `p50_ms=34`. `reference/search-api.md` still says T16.
+- `make test-integration` passed on rerun. One earlier run failed `TestIngestRealSamples` because a parallel store test had activated embedding set `test-model/first` after that test had chosen `sample-ingest`. The search package tests passed in both runs.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/search/fuse.go`, `diversity.go`, `filters.go`, `fuse_test.go`, `search.go`, `search_integration_test.go`
+- `internal/store/candidates.go`, `candidates_test.go`, `candidates_integration_test.go`, `store.go`, `ingest_integration_test.go`, `internal/store/db/*`
+- `queries/store.sql`, `migrations/00003_search_filters.sql`
+- `internal/config/config.go`, `internal/config/config_test.go`, `tributary.example.yaml`
+- `docs/src/content/docs/concepts/retrieval.md`, `docs/src/content/docs/reference/configuration.md`, `docs/src/content/docs/architecture.md`
+- `planning/phases/T12-hybrid-search.md`, `planning/phases/INDEX.md`
 
 ## Commits
 
@@ -329,6 +340,7 @@ the task requires them.
 | S3 | F02 T12 S3 Add filter columns and candidate queries. | — |
 | S4 | F02 T12 S4 Add the hybrid retriever. | — |
 | S5 | F02 T12 S5 Add the search configuration keys. | — |
+| S6 | F02 T12 S6 Document the retrieval pipeline and its latency. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
