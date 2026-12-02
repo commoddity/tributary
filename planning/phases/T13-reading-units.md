@@ -316,6 +316,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F02 T13 S1 Record the reading unit plan. | — |
+| S2 | F02 T13 S2 Add reading unit selection and deep links. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
