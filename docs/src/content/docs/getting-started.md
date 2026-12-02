@@ -29,6 +29,31 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 `make test-integration` runs the database tests against the local stack.
 
-The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) are available. The public sample corpus and `make samples-push` arrive in a later task.
+The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) are available. The public-domain sample corpus lives under `samples/`; sources and licences are in [`samples/PROVENANCE.md`](https://github.com/commoddity/tributary/blob/main/samples/PROVENANCE.md).
+
+To load every sample document on a local stack:
+
+```bash
+make stack-up
+docker compose -f deploy/compose/compose.yaml stop tributary
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+export TRIBUTARY_AUTH__DEV_TOKEN=dev-sample
+go run ./cmd/tributary migrate --config tributary.yaml
+```
+
+In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.model` to `fake-sample`, and `embed.endpoint_label` to `fake-sample`. Start the local fake embedder and `serve` from source in separate terminals:
+
+```bash
+go run ./scripts/fakeembed
+go run ./cmd/tributary serve --config tributary.yaml
+```
+
+Then push the corpus (thirteen contract JSON files, one line per document on stdout):
+
+```bash
+make samples-push
+```
+
+This flow uses `scripts/fakeembed` only. It does not call a paid embedding host.
 
 This site is published at <https://commoddity.github.io/tributary/> after the repository's Pages source is set to GitHub Actions. The custom domain `tributary.sh` is not configured. Purchase and DNS are a separate human step.
