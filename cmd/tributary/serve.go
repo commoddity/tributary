@@ -1,15 +1,18 @@
 package main
 
 import (
+	"context"
 	"log/slog"
 
 	"github.com/commoddity/tributary/internal/api"
 	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/chat"
 	"github.com/commoddity/tributary/internal/config"
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/mcp"
+	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/rerank"
 	"github.com/commoddity/tributary/internal/search"
@@ -88,6 +91,15 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 	})
 	if cfg.ServeWebUI {
 		webui.Register(srv)
+	}
+	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
+		chain, err := model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, model.NopRecorder{})
+		if err != nil {
+			return nil, err
+		}
+		if len(chain.Chat) > 0 {
+			_ = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
+		}
 	}
 	return srv, nil
 }
