@@ -18,6 +18,7 @@ import (
 	"go.yaml.in/yaml/v4"
 
 	"github.com/commoddity/tributary/internal/embed"
+	"github.com/commoddity/tributary/internal/policy"
 )
 
 // Config is the validated process configuration.
@@ -57,6 +58,9 @@ type Config struct {
 
 	ReadingTranscriptPad time.Duration
 	LinksDenyHosts       []string
+
+	DisplayFullText   policy.Mode
+	DisplayQuoteWords int
 }
 
 const (
@@ -81,6 +85,7 @@ var allowed = map[string][]string{
 	},
 	"reading": {"transcript_pad"},
 	"links":   {"deny_hosts"},
+	"display": {"full_text", "quote_words"},
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -118,6 +123,8 @@ var envKeys = map[string]string{
 	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":    "search.max_query_bytes",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":    "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":          "links.deny_hosts",
+	"TRIBUTARY_DISPLAY__FULL_TEXT":         "display.full_text",
+	"TRIBUTARY_DISPLAY__QUOTE_WORDS":       "display.quote_words",
 }
 
 var defaults = map[string]string{
@@ -148,6 +155,8 @@ var defaults = map[string]string{
 	"search.max_query_bytes":    "2000",
 	"reading.transcript_pad":    "120s",
 	"links.deny_hosts":          "",
+	"display.full_text":         string(policy.QuotesOnly),
+	"display.quote_words":       strconv.Itoa(policy.DefaultQuoteWords),
 }
 
 const (
@@ -299,7 +308,24 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadLinks(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadDisplay(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func loadDisplay(cfg *Config, values map[string]string) error {
+	mode, err := policy.ParseMode(values["display.full_text"])
+	if err != nil {
+		return fmt.Errorf("config: invalid display.full_text")
+	}
+	words, err := strconv.ParseInt(values["display.quote_words"], 10, 64)
+	if err != nil || words < policy.MinQuoteWords || words > policy.MaxQuoteWords {
+		return fmt.Errorf("config: invalid display.quote_words")
+	}
+	cfg.DisplayFullText = mode
+	cfg.DisplayQuoteWords = int(words)
+	return nil
 }
 
 func loadReading(cfg *Config, values map[string]string) error {
