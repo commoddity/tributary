@@ -179,7 +179,12 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F03 T23 S1 Add citation kind and locator to the client types. | — |
+| S1 | F03 T23 S1 Add citation kind and locator to the client types. | e02cbc8 |
+| S2 | F03 T23 S2 Add failing unit tests for per-kind deep links. | — |
+| S3 | F03 T23 S3 Implement per-kind deep link selection logic. | — |
+| S4 | F03 T23 S4 Build citation cards with players and passage links. | — |
+| S5 | F03 T23 S5 Add Content-Security-Policy for YouTube embeds. | — |
+| S6 | F03 T23 S6 Document per-kind citation deep link behavior. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
