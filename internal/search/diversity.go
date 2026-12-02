@@ -1,6 +1,10 @@
 package search
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/commoddity/tributary/internal/reading"
+)
 
 // Hit is one diversified result. Adjacent chunks of one document are one hit.
 type Hit struct {
@@ -15,6 +19,9 @@ type Hit struct {
 	EndChar     *int
 	StartMS     *int64
 	EndMS       *int64
+	Locator     reading.Locator
+	DeepLink    string
+	Citation    string
 	RankSources RankSources
 	Warnings    []string
 }

@@ -1,0 +1,58 @@
+package search
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/commoddity/tributary/internal/reading"
+	"github.com/commoddity/tributary/internal/store"
+)
+
+var errMissingChunkText = errors.New("missing")
+
+// Assemble copies hits and fills Locator, DeepLink, and Citation.
+func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingDoc, deny []string, omitReader bool) ([]Hit, error) {
+	byID := make(map[int64]store.ChunkText, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	out := make([]Hit, len(hits))
+	for i, hit := range hits {
+		parts := make([]string, len(hit.ChunkIDs))
+		for j, id := range hit.ChunkIDs {
+			row, ok := byID[id]
+			if !ok {
+				return nil, fmt.Errorf("search: chunk text: %w", errMissingChunkText)
+			}
+			parts[j] = row.Text
+		}
+		meta, ok := metas[hit.DocumentID]
+		if !ok {
+			return nil, fmt.Errorf("search: document meta: %w", errMissingChunkText)
+		}
+		span := hitSpan(hit)
+		link, cite := reading.Link(reading.LinkInput{
+			Kind: meta.Kind, Title: meta.Title, CanonicalURL: meta.CanonicalURL, MediaURL: meta.MediaURL,
+			DocumentID: hit.DocumentID, SectionPath: span.SectionPath, Passage: strings.Join(parts, "\n\n"),
+			StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
+			DenyHosts: deny, OmitReaderLink: omitReader,
+		})
+		hit.Locator = reading.LocatorFrom(hit.DocumentID, span)
+		hit.DeepLink = link
+		hit.Citation = cite
+		out[i] = hit
+	}
+	return out, nil
+}
+
+func hitSpan(hit Hit) reading.Span {
+	if hit.StartMS != nil || hit.EndMS != nil {
+		return reading.Span{StartMs: hit.StartMS, EndMs: hit.EndMS}
+	}
+	return reading.Span{
+		SectionPath: append([]string{}, hit.SectionPath...),
+		StartChar:   hit.StartChar,
+		EndChar:     hit.EndChar,
+	}
+}

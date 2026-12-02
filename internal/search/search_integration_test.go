@@ -139,6 +139,51 @@ func TestSampleSearch(t *testing.T) {
 	}
 }
 
+func TestSearchHitsCarryLinks(t *testing.T) {
+	ctx := t.Context()
+	st, provider := openSearchDB(t)
+	ingestFiles(t, st, provider, corpusFiles)
+	pigeonsID, _ := chunkByText(t, st, provider, "pg-21040-pigeons", "Triburcio")
+	bookID, _ := chunkByText(t, st, provider, "pg-6737", "Basilio")
+	set, err := st.ActiveEmbeddingSet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := &stubEmbed{byQuery: map[string][]float32{
+		"Triburcio": vectorFor(t, st, pigeonsID, set.ID, "Triburcio", provider, "pg-21040-pigeons"),
+		"Basilio":   vectorFor(t, st, bookID, set.ID, "Basilio", provider, "pg-6737"),
+	}}
+	svc := New(st, stub, nil, testSettings())
+	hits := append(
+		mustSearch(t, svc, SearchRequest{Query: "Triburcio"}).Hits,
+		mustSearch(t, svc, SearchRequest{Query: "Basilio"}).Hits...,
+	)
+	sawArticle, sawBook := false, false
+	for _, hit := range hits {
+		if hit.Locator.DocumentID != hit.DocumentID {
+			t.Fatalf("locator document %d, hit %d", hit.Locator.DocumentID, hit.DocumentID)
+		}
+		if hit.StartChar == nil || hit.EndChar == nil {
+			t.Fatalf("text hit %d missing char offsets", hit.DocumentID)
+		}
+		if hit.DocumentID == pigeonsID {
+			if !strings.Contains(hit.DeepLink, "#:~:text=") {
+				t.Fatalf("article link %q", hit.DeepLink)
+			}
+			sawArticle = true
+		}
+		if hit.DocumentID == bookID {
+			if !strings.HasPrefix(hit.DeepLink, "/read/") || hit.Citation == "" {
+				t.Fatalf("book link %q citation %q", hit.DeepLink, hit.Citation)
+			}
+			sawBook = true
+		}
+	}
+	if !sawArticle || !sawBook {
+		t.Fatalf("article hit %v book hit %v", sawArticle, sawBook)
+	}
+}
+
 func TestSampleCorpusLatency(t *testing.T) {
 	ctx := t.Context()
 	st, provider := openSearchDB(t)
