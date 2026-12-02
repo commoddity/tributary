@@ -119,6 +119,42 @@ a {
   color: #555;
 }
 
+.citation-section-path {
+  font-size: 0.9rem;
+  margin: 0.5rem 0 0;
+}
+
+.citation-media {
+  margin-top: 0.5rem;
+}
+
+.citation-embed-load,
+.citation-play-from {
+  font: inherit;
+  padding: 0.35rem 0.75rem;
+}
+
+.citation-embed-load:focus-visible,
+.citation-play-from:focus-visible,
+.citation-card a:focus-visible {
+  outline: 2px solid #0b5cab;
+  outline-offset: 2px;
+}
+
+.citation-youtube-embed {
+  width: 100%;
+  max-width: 32rem;
+  aspect-ratio: 16 / 9;
+  border: 0;
+}
+
+.citation-audio {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  margin-bottom: 0.35rem;
+}
+
 .chat-composer textarea {
   display: block;
   width: 100%;
