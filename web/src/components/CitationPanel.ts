@@ -1,4 +1,57 @@
 import type { CitationPayload } from '../lib/api';
+import { citationPresentation } from '../lib/links';
+import { mountAudioPlayer, mountYouTubeEmbed } from './MediaPlayer';
+
+function citationActionLabel(citation: CitationPayload): string {
+  const title = citation.title ?? 'Source';
+  return `Citation ${citation.n}: ${title}`;
+}
+
+function appendSectionPath(card: HTMLElement, sectionPath: string[]): void {
+  const p = document.createElement('p');
+  p.className = 'citation-section-path';
+  p.textContent = sectionPath.join(' > ');
+  card.append(p);
+}
+
+function renderCitationAction(card: HTMLElement, citation: CitationPayload): void {
+  const presentation = citationPresentation(citation.kind, citation.deep_link, citation.locator);
+  const label = citationActionLabel(citation);
+
+  switch (presentation.kind) {
+    case 'none':
+      return;
+    case 'external': {
+      const link = document.createElement('a');
+      link.href = presentation.href;
+      link.textContent = presentation.label;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      card.append(link);
+      return;
+    }
+    case 'reader': {
+      const link = document.createElement('a');
+      link.href = presentation.href;
+      link.textContent = 'Open in reader';
+      card.append(link);
+      return;
+    }
+    case 'youtube-embed':
+      mountYouTubeEmbed(card, presentation.embedUrl, label);
+      return;
+    case 'audio':
+      mountAudioPlayer(card, presentation.src, presentation.startSec, label);
+      return;
+    case 'text-only':
+      appendSectionPath(card, presentation.sectionPath);
+      return;
+    default: {
+      const _exhaustive: never = presentation;
+      return _exhaustive;
+    }
+  }
+}
 
 export function renderCitationCard(citation: CitationPayload): HTMLElement {
   const card = document.createElement('article');
@@ -26,12 +79,7 @@ export function renderCitationCard(citation: CitationPayload): HTMLElement {
   meta.textContent = parts.join(' · ');
   card.append(meta);
 
-  if (citation.deep_link) {
-    const link = document.createElement('a');
-    link.href = citation.deep_link;
-    link.textContent = 'Open passage';
-    card.append(link);
-  }
+  renderCitationAction(card, citation);
 
   return card;
 }
