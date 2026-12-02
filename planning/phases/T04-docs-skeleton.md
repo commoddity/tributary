@@ -20,6 +20,9 @@ Creates the Astro Starlight docs site in `docs/` (Yarn 4 via corepack), with the
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-01 | planned | Pending | Planned | execution plan filled; docs paths, ADR groups, site address, and the docs npm Dependabot directory recorded in decisions.mdc | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execution started on branch T04-docs-skeleton | task-2-execute |
+| 2026-12-02 | blocked | InProgress | Blocked | plan invariant wrong: Starlight does not add `base` to root-relative Markdown body links; link format needs a replan | task-2-execute |
+| 2026-12-02 | replanned | Blocked | Planned | Markdown links to this site include `/tributary/`; S1 and S2 stay; remaining slices start at S3 | task-1-plan |
+| 2026-12-02 | resumed | Planned | InProgress | execution resumed at S3 on branch T04-docs-skeleton | task-2-execute |
 
 ## Requirements
 
@@ -46,18 +49,18 @@ Creates the Astro Starlight docs site in `docs/` (Yarn 4 via corepack), with the
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:** 2026-12-01
-**Codebase snapshot:** Branch `T04-docs-skeleton` opened from `T03-ci-pipeline` at `724297b`. `main` is `71de5eb`. `docs/` and `web/` are absent. The Makefile `docs` target already runs `yarn install --immutable && yarn build` inside `docs/` when `docs/package.json` exists. `.gitignore` already ignores `node_modules/`, `.yarn/*` (except patches, plugins, releases, sdks), `.pnp.*`, `.astro/`, and `docs/dist/`. `.github/dependabot.yml` has weekly `gomod` and `github-actions` at `/` only. Remote is `git@github.com:commoddity/tributary.git`. Host Node is v24.13.0 and Yarn is 4.18.0 via corepack.
+**Date:** 2026-12-02
+**Codebase snapshot:** Replan on branch `T04-docs-skeleton` at `bf99a16` (S2). S1 is `ef390e2`. The branch was opened from `T03-ci-pipeline` at `724297b`. `main` is `71de5eb`. Do not create another branch. `docs/` is the Starlight project from S2. `web/` is absent. Uncommitted step-3 files stay: `docs/astro.config.mjs` (full sidebar), `docs/src/content/docs/index.md`, and the pages under `getting-started.md`, `architecture.md`, `evaluation.md`, `roadmap.md`, `self-hosting/`, `concepts/`, and `reference/`. Their Markdown links still omit `/tributary`. The Makefile `docs` target runs `yarn install --immutable && yarn build` inside `docs/`. `.gitignore` ignores `node_modules/`, `.yarn/*` at any depth (S2), `.pnp.*`, `.astro/`, and `docs/dist/`. `.github/dependabot.yml` has weekly `gomod` and `github-actions` at `/` only. Remote is `git@github.com:commoddity/tributary.git`. Host Node is v24.13.0 and Yarn is 4.18.0 via corepack.
 **Feature:** F01
 **Execute model:** medium/small
 **Behavior change:** no
 **Irreversible:** no
 
-Size note: the title is one capability. The site, decision records, Pages workflow, and `FUTURE.md` are this stub's own requirements, so they stay in T04 as separate slices.
+Size note: the title is one capability. The site, decision records, Pages workflow, and `FUTURE.md` are this stub's own requirements, so they stay in T04 as separate slices. The 2026-12-02 replan adds one slice, the plan record, and does not split the task.
 
 ### Context for executor
 
-Build the Starlight site, the decision records, the Pages workflow, and root `FUTURE.md`. Copy the files in this plan. Do not redesign versions, paths, sidebar order, workflow permissions, or ADR grouping. Binding choices are the 2026-12-01 entries in `.cursor/rules/decisions.mdc` titled "Docs site address", "Docs information architecture", "Decision record groups", and "Docs Dependabot directory". Earlier T01–T03 decisions stay as written.
+Build the Starlight site, the decision records, the Pages workflow, and root `FUTURE.md`. S1 and S2 are committed. Start at step 1. Copy the remaining files from this plan. Do not redesign versions, paths, sidebar order, workflow permissions, ADR grouping, or the link format. Binding choices are the 2026-12-01 entries in `.cursor/rules/decisions.mdc` titled "Docs site address", "Docs information architecture", "Decision record groups", and "Docs Dependabot directory", plus the 2026-12-02 entry "Docs Markdown link format". Earlier T01–T03 decisions stay as written.
 
 Do not implement product Go code. Do not edit the Makefile `docs` target. Do not create `web/`. Do not add `/web` to Dependabot. Do not run `npm`, `npx`, `pnpm`, `yarn dlx`, `create-astro`, or `astro add`. Package installs are `yarn` inside `docs/` after `corepack enable`.
 
@@ -69,7 +72,7 @@ Invariants:
 - Node 24. The build script is `astro check && astro build`. `tsconfig.json` extends `astro/tsconfigs/strict`.
 - No analytics, trackers, external fonts, CDNs, or remote scripts. Do not set Starlight `customCss`, `head`, or a logo.
 - Neutral wording. Examples say "the sample corpus" or "a public-domain book". Do not name a private corpus, source, host, or other project. Do not copy from `.private/`.
-- `site` is `https://commoddity.github.io` and `base` is `/tributary`. Internal links in Markdown are root-relative (`/getting-started/`) so Starlight prefixes the base. Do not prefix links with `/tributary`.
+- `site` is `https://commoddity.github.io` and `base` is `/tributary`. A Markdown link to another page of this site is `/tributary/<slug>/` with a trailing slash, the same string from every file. Starlight does not add `base` to those links. Sidebar `slug` and `link` values stay unprefixed; Starlight adds the base there. Do not write `/getting-started/` or `../reference/configuration/`. Do not add a remark plugin. Absolute `https://` links and inline code such as `GET /healthz` stay as they are. The 2026-12-02 decision "Docs Markdown link format" in `.cursor/rules/decisions.mdc` is binding.
 - `make verify` does not build the docs site. `make docs` and `docs.yml` do.
 - No paid API. No new Go test. No secrets.
 
@@ -77,123 +80,39 @@ Pins, checked 2026-12-01: `@astrojs/starlight` 0.43.2 (peer `astro ^7.2.10`), `a
 
 Docs opened 2026-12-01: Starlight manual setup, Starlight configuration reference, Starlight frontmatter reference, Astro configuration reference (`site`, `base`, `trailingSlash`), Astro GitHub Pages guide, Yarn corepack, Dependabot configuration options, GitHub Pages custom-workflow guide, the Pages static starter workflow, `actions/upload-pages-artifact` v5.0.0 README and `action.yml`, `actions/upload-artifact` v7.0.0 README. Action SHAs were resolved with the GitHub commits API. The Astro guide's `withastro/action` sample is not used: `ci.mdc` builds with Makefile targets, and this task builds on pull requests.
 
+Docs opened 2026-12-02 for the link replan: the Astro GitHub Pages guide (internal links must include `base`; dropping `base` for a custom domain includes updating those links), the Astro configuration reference (`base`), Starlight authoring content (the `/getting-started/` example is for a site at the host root; Markdown plugins go through Astro's Markdown processor), and Starlight discussion 1763 (sidebar and assets get `base`; Markdown body links do not; the maintainer's authoring rule is to write the prefix). The built `docs/dist/index.html` matches that: sidebar `href="/tributary/getting-started/"`, body `href="/getting-started/"`.
+
+### Already done
+
+Do not redo these slices. Do not revert them. Do not create another branch.
+
+- S1 `ef390e2` `F01 T04 S1 Record the docs site plan.`
+- S2 `bf99a16` `F01 T04 S2 Add the Starlight docs project.` Pins stay Astro 7.4.13, Starlight 0.43.2, `@astrojs/check` 0.9.12, TypeScript 6.0.3, Yarn 4.18.0. `docs/package.json` `packageManager` is `yarn@4.18.0`. `docs/.yarnrc.yml` sets `nodeLinker: node-modules`. `site` is `https://commoddity.github.io` and `base` is `/tributary`.
+
+S2 also did two things the 2026-12-01 plan did not name. Keep both. Do not touch files in the home directory.
+
+- An empty `docs/yarn.lock` was created before `yarn install`, because a stray `package.json` and `yarn.lock` in the home directory made Yarn treat `docs/` as a workspace. The committed lockfile is the one `yarn install` wrote.
+- Root `.gitignore` Yarn entries match at any depth (`**/.yarn/*` and the `!**/.yarn/...` exceptions). `docs/.yarn/install-state.gz` stays ignored.
+
+The 2026-12-01 page slice is already in the working tree and is uncommitted. Keep every page file. The next product slice edits hrefs. It does not delete pages and it does not recreate the Starlight project.
+
 ### Steps
 
-1. The plan, INDEX row, and decision entries are already in the working tree. Commit them as S1. Stage only `planning/phases/T04-docs-skeleton.md`, `planning/phases/INDEX.md`, and `.cursor/rules/decisions.mdc`. → verify: `git status --short` still shows only the two unrelated skill files as modified, and `git log -1 --format=%s` is the S1 subject. Do not mark INDEX `✅`.
+1. Commit this replan as S3. Stage only `planning/phases/T04-docs-skeleton.md`, `planning/phases/INDEX.md`, and `.cursor/rules/decisions.mdc`. Do not stage `docs/`, `README.md`, `FUTURE.md`, or either unrelated skill file. → verify: `git log -1 --format=%s` is `F01 T04 S3 Record the docs link format.` `git status --short` still shows `docs/astro.config.mjs`, the uncommitted page files, and the two skill files, and it does not show the three paths you staged. Do not mark INDEX `✅`.
 
-2. Create the Starlight project so `make docs` builds one page. Write these files exactly.
+2. Fix the internal links in the pages already on disk, then commit them as S4. Do not recreate the Starlight project. Do not delete a page. Do not add the Decisions group yet. Do not add a remark or rehype plugin. Do not change `site`, `base`, or `title`.
 
-`docs/package.json`:
+The page files and the full sidebar in `docs/astro.config.mjs` are already written. Planned-page stubs have no internal link; leave their prose unless a file is missing, in which case write it from the table below. For the three files that contain an internal link, set the hrefs to the bodies in this step (the prose is unchanged aside from those hrefs):
 
-```json
-{
-  "name": "tributary-docs",
-  "private": true,
-  "type": "module",
-  "packageManager": "yarn@4.18.0",
-  "engines": {
-    "node": ">=24"
-  },
-  "scripts": {
-    "dev": "astro dev",
-    "build": "astro check && astro build",
-    "preview": "astro preview"
-  },
-  "dependencies": {
-    "@astrojs/starlight": "0.43.2",
-    "astro": "7.4.13"
-  },
-  "devDependencies": {
-    "@astrojs/check": "0.9.12",
-    "typescript": "6.0.3"
-  }
-}
-```
+- `docs/src/content/docs/index.md`: `/tributary/getting-started/`, `/tributary/architecture/`, `/tributary/roadmap/`. Do not add the Decision records bullet in this slice.
+- `docs/src/content/docs/getting-started.md`: `/tributary/reference/configuration/`.
+- `docs/src/content/docs/reference/cli.md`: `/tributary/reference/configuration/`.
 
-`docs/.yarnrc.yml`:
+`docs/src/content/docs/architecture.md` keeps the sentence with no link until the decision-record step. Sidebar `slug` and `link` values stay unprefixed. `link: '/'` stays `/`.
 
-```yaml
-nodeLinker: node-modules
-```
+Before editing, if `docs/dist/index.html` is missing, run `make docs`. Run the link check in Verify commands. → verify: the check exits 1 and names `href="/getting-started/"`, `href="/architecture/"`, `href="/roadmap/"`, and `href="/reference/configuration/"` (that last one is in both `getting-started/index.html` and `reference/cli/index.html`). That failure is the one this slice fixes. Do not weaken the check to allow those hrefs. Then edit the three files. Then run `make docs` and the same check. It must print `links ok`.
 
-`docs/tsconfig.json`:
-
-```json
-{
-  "extends": "astro/tsconfigs/strict",
-  "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist"]
-}
-```
-
-`docs/src/env.d.ts`:
-
-```ts
-/// <reference types="astro/client" />
-```
-
-`docs/src/content.config.ts`:
-
-```ts
-import { defineCollection } from 'astro:content';
-import { docsLoader } from '@astrojs/starlight/loaders';
-import { docsSchema } from '@astrojs/starlight/schema';
-
-export const collections = {
-  docs: defineCollection({ loader: docsLoader(), schema: docsSchema() }),
-};
-```
-
-`docs/astro.config.mjs` for this slice (sidebar grows in later slices):
-
-```js
-import { defineConfig } from 'astro/config';
-import starlight from '@astrojs/starlight';
-
-export default defineConfig({
-  site: 'https://commoddity.github.io',
-  base: '/tributary',
-  integrations: [
-    starlight({
-      title: 'Tributary',
-      sidebar: [{ label: 'Overview', link: '/' }],
-    }),
-  ],
-});
-```
-
-`docs/public/favicon.svg`:
-
-```svg
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="4" fill="#16382c"/>
-  <path fill="#f3f0e8" d="M9 7h4.2l2.8 11.2L18.8 7H23v18h-3.4V13.2L16.4 25h-2.8l-3.2-11.8V25H9V7z"/>
-</svg>
-```
-
-`docs/src/content/docs/index.md` for this slice (replaced in step 3):
-
-```md
----
-title: Tributary
-description: Retrieval-augmented chat and research with passage-level citations.
----
-
-Tributary answers questions over a mixed-media corpus and cites the passage.
-```
-
-From the repo root, with `COREPACK_ENABLE_DOWNLOAD_PROMPT=0`:
-
-```bash
-corepack enable
-cd docs && yarn install && yarn build
-```
-
-`yarn install` may print `YN0086` about peer dependencies and still exit 0. Do not add packages to silence it. If install fails because a pinned version is quarantined, stop and report the package name. Do not float to `astro@latest`.
-
-Commit as S2. Stage only files under `docs/` that are not ignored (`package.json`, `yarn.lock`, `.yarnrc.yml`, `astro.config.mjs`, `tsconfig.json`, `src/**`, `public/favicon.svg`) and `planning/phases/T04-docs-skeleton.md` if you noted the install result. Do not stage `node_modules`, `dist`, or `.astro`. → verify: `cd docs && yarn --version` prints `4.18.0`. `test ! -f docs/package-lock.json`. From a clean tree, `rm -rf docs/node_modules docs/dist docs/.astro && make docs` exits 0. The build log contains no line matching `broken link` (case insensitive). These two warnings are expected and are not failures: the empty `i18n` collection, and `Entry docs → 404 was not found`. `docs/dist/index.html` contains `https://commoddity.github.io/tributary/` and `/tributary/_astro/`.
-
-3. Replace `docs/src/content/docs/index.md` and add the pages below. Replace the `sidebar` array in `docs/astro.config.mjs` with the Page sidebar in this step. Leave `site`, `base`, and `title` as they are. Do not add the Decisions group yet.
+Confirm `docs/astro.config.mjs` matches the Page sidebar in this step.
 
 Page sidebar:
 
@@ -274,15 +193,15 @@ Tributary is a retrieval-augmented chat and research service for a mixed-media c
 
 The v1 process is one Go binary and one Postgres database. It runs on a single machine.
 
-- [Getting started](/getting-started/) covers the commands that work today.
-- [Architecture](/architecture/) is the shape of the system.
-- [Roadmap](/roadmap/) points at the deferred list.
+- [Getting started](/tributary/getting-started/) covers the commands that work today.
+- [Architecture](/tributary/architecture/) is the shape of the system.
+- [Roadmap](/tributary/roadmap/) points at the deferred list.
 ```
 
-Step 4 inserts this bullet immediately before the Roadmap bullet:
+The decision-record step inserts this bullet immediately before the Roadmap bullet:
 
 ```md
-- [Decision records](/decisions/) record the settled decisions.
+- [Decision records](/tributary/decisions/) record the settled decisions.
 ```
 
 `docs/src/content/docs/getting-started.md`:
@@ -307,7 +226,7 @@ cp tributary.example.yaml tributary.yaml
 TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
 ```
 
-`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 503 until a database is configured. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/reference/configuration/) page.
+`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 503 until a database is configured. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
 
 The local database, ingest, and sample corpus are not built yet. Those pages are marked planned.
 
@@ -329,10 +248,10 @@ What exists today is the HTTP process: configuration, JSON logs, health routes, 
 The settled choices are recorded in the decision-record section of this site.
 ```
 
-Step 4 replaces that last sentence with:
+The decision-record step replaces that last sentence with:
 
 ```md
-The settled choices are in the [decision records](/decisions/).
+The settled choices are in the [decision records](/tributary/decisions/).
 ```
 
 `docs/src/content/docs/reference/configuration.md`:
@@ -406,7 +325,7 @@ The binary is `tributary`. No arguments, `help`, `-h`, and `--help` print the ve
 
 ## serve
 
-`tributary serve` starts the HTTP process. `--config` sets the YAML path, as on the [configuration](/reference/configuration/) page.
+`tributary serve` starts the HTTP process. `--config` sets the YAML path, as on the [configuration](/tributary/reference/configuration/) page.
 
 ```bash
 TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
@@ -430,9 +349,9 @@ Deferred work is kept in [`FUTURE.md`](https://github.com/commoddity/tributary/b
 That file is the list. This page does not copy it.
 ```
 
-Commit as S3. Stage only the new and edited files under `docs/` and the task file if you touched it. → verify: `make docs` exits 0 and the log has no `broken link` line. `docs/dist/getting-started/index.html`, `docs/dist/reference/configuration/index.html`, and `docs/dist/evaluation/index.html` exist. `grep -R 'Status: planned' docs/src/content/docs --include='*.md' | wc -l` prints `13`. `docs/astro.config.mjs` contains `base: '/tributary'` and does not contain `tributary.sh`.
+Commit as S4. Stage only these paths, plus `planning/phases/T04-docs-skeleton.md` if you recorded the link-check result: `docs/astro.config.mjs`, `docs/src/content/docs/index.md`, `docs/src/content/docs/getting-started.md`, `docs/src/content/docs/architecture.md`, `docs/src/content/docs/evaluation.md`, `docs/src/content/docs/roadmap.md`, `docs/src/content/docs/self-hosting`, `docs/src/content/docs/concepts`, and `docs/src/content/docs/reference`. Do not stage `node_modules`, `dist`, `.astro`, `docs/src/content/docs/decisions`, or either skill file. → verify: `make docs` exits 0 and the log has no `broken link` line. The link check prints `links ok`. `docs/dist/index.html` contains `href="/tributary/getting-started/"` and does not contain `href="/getting-started/"`. `docs/dist/getting-started/index.html` contains `href="/tributary/reference/configuration/"` and does not contain `href="/reference/configuration/"`. `docs/dist/getting-started/index.html`, `docs/dist/reference/configuration/index.html`, and `docs/dist/evaluation/index.html` exist. `grep -R 'Status: planned' docs/src/content/docs --include='*.md' | wc -l` prints `13`. `docs/astro.config.mjs` contains `base: '/tributary'` and does not contain `tributary.sh`. `git log -1 --format=%s` is `F01 T04 S4 Add the docs site pages.`
 
-4. Add the decision records. Insert this group in `docs/astro.config.mjs` immediately before the Roadmap item:
+3. Add the decision records. Insert this group in `docs/astro.config.mjs` immediately before the Roadmap item:
 
 ```js
 {
@@ -441,7 +360,7 @@ Commit as S3. Stage only the new and edited files under `docs/` and the task fil
 },
 ```
 
-Apply the two sentence edits named in step 3: the Decision records bullet on the overview, and the decision-records sentence on the architecture page.
+Apply the two sentence edits named in step 2: the Decision records bullet on the overview, and the decision-records sentence on the architecture page. Copy the decision-record bodies from the ADR catalog below. Their internal hrefs already include `/tributary/`. Do not strip that prefix. Do not add a plugin.
 
 `docs/src/content/docs/decisions/index.md`:
 
@@ -457,38 +376,38 @@ Each record has context, the decision, consequences, and a link to the intent. A
 
 The groups below cover F01 through F06. Behaviour that is not built yet is still a settled decision; the reference page for it is marked planned.
 
-- [Repository, layout, and agent ground rules](/decisions/0001-repository/)
-- [Process configuration and logging](/decisions/0002-configuration/)
-- [HTTP service shell](/decisions/0003-http-shell/)
-- [Document contract and normalization](/decisions/0004-document-contract/)
-- [Ingest API and the push command](/decisions/0005-ingest/)
-- [Development-token authentication](/decisions/0006-development-token/)
-- [Chunking](/decisions/0007-chunking/)
-- [Embeddings](/decisions/0008-embeddings/)
-- [Indexes and schema v1](/decisions/0009-indexes-and-schema/)
-- [Local stack](/decisions/0010-local-stack/)
-- [Continuous integration and the verify gate](/decisions/0011-ci-and-verify/)
-- [Documentation, sample corpus, and neutral wording](/decisions/0012-docs-and-samples/)
-- [Hybrid retrieval](/decisions/0013-hybrid-retrieval/)
-- [Reranking, reading units, and display policy](/decisions/0014-reading-and-display/)
-- [Search API and MCP](/decisions/0015-search-and-mcp/)
-- [Model layer](/decisions/0016-model-layer/)
-- [Quick chat](/decisions/0017-quick-chat/)
-- [Web app, citation links, and the reader](/decisions/0018-web-app/)
-- [Identity and sign-in](/decisions/0019-identity/)
-- [Usage limits and machine tokens](/decisions/0020-usage-limits/)
-- [Local auth server and the admin screen](/decisions/0021-auth-server-and-admin/)
-- [Research jobs and method documents](/decisions/0022-research-jobs/)
-- [Research plan, harvest, and writing](/decisions/0023-research-writing/)
-- [Research export and UI](/decisions/0024-research-export/)
-- [Evaluation method](/decisions/0025-evaluation/)
+- [Repository, layout, and agent ground rules](/tributary/decisions/0001-repository/)
+- [Process configuration and logging](/tributary/decisions/0002-configuration/)
+- [HTTP service shell](/tributary/decisions/0003-http-shell/)
+- [Document contract and normalization](/tributary/decisions/0004-document-contract/)
+- [Ingest API and the push command](/tributary/decisions/0005-ingest/)
+- [Development-token authentication](/tributary/decisions/0006-development-token/)
+- [Chunking](/tributary/decisions/0007-chunking/)
+- [Embeddings](/tributary/decisions/0008-embeddings/)
+- [Indexes and schema v1](/tributary/decisions/0009-indexes-and-schema/)
+- [Local stack](/tributary/decisions/0010-local-stack/)
+- [Continuous integration and the verify gate](/tributary/decisions/0011-ci-and-verify/)
+- [Documentation, sample corpus, and neutral wording](/tributary/decisions/0012-docs-and-samples/)
+- [Hybrid retrieval](/tributary/decisions/0013-hybrid-retrieval/)
+- [Reranking, reading units, and display policy](/tributary/decisions/0014-reading-and-display/)
+- [Search API and MCP](/tributary/decisions/0015-search-and-mcp/)
+- [Model layer](/tributary/decisions/0016-model-layer/)
+- [Quick chat](/tributary/decisions/0017-quick-chat/)
+- [Web app, citation links, and the reader](/tributary/decisions/0018-web-app/)
+- [Identity and sign-in](/tributary/decisions/0019-identity/)
+- [Usage limits and machine tokens](/tributary/decisions/0020-usage-limits/)
+- [Local auth server and the admin screen](/tributary/decisions/0021-auth-server-and-admin/)
+- [Research jobs and method documents](/tributary/decisions/0022-research-jobs/)
+- [Research plan, harvest, and writing](/tributary/decisions/0023-research-writing/)
+- [Research export and UI](/tributary/decisions/0024-research-export/)
+- [Evaluation method](/tributary/decisions/0025-evaluation/)
 ```
 
 Then one file per row of the ADR catalog below. Copy each body into the path in the row. Frontmatter `order` is the row number. Do not merge, split, or rephrase the bodies. The index already links each record.
 
-Commit as S4. Stage only `docs/**` changes and the task file if you touched it. → verify: `find docs/src/content/docs/decisions -name '*.md' | wc -l` prints `26` (the index plus 25 records). Each record file contains the headings `## Context`, `## Decision`, `## Consequences`, and a line starting `Intent:`. `make docs` exits 0 with no `broken link` line. `docs/dist/decisions/index.html` exists.
+Commit as S5. Stage only `docs/astro.config.mjs`, `docs/src/content/docs/index.md`, `docs/src/content/docs/architecture.md`, `docs/src/content/docs/decisions`, and `planning/phases/T04-docs-skeleton.md` if you touched it. Do not stage `docs/dist`, `docs/node_modules`, `docs/.astro`, or either skill file. → verify: `find docs/src/content/docs/decisions -name '*.md' | wc -l` prints `26` (the index plus 25 records). Each record file contains the headings `## Context`, `## Decision`, `## Consequences`, and a line starting `Intent:`. `make docs` exits 0 with no `broken link` line. The link check prints `links ok`. `docs/dist/decisions/index.html` exists. `docs/dist/decisions/index.html` contains `href="/tributary/decisions/0001-repository/"`. `git log -1 --format=%s` is `F01 T04 S5 Add decision records from the intents.`
 
-5. Add `.github/workflows/docs.yml` and the `/docs` Dependabot block.
+4. Add `.github/workflows/docs.yml` and the `/docs` Dependabot block.
 
 `docs.yml`, copied exactly:
 
@@ -578,13 +497,13 @@ tmp/actionlint-bin/actionlint .github/workflows/docs.yml .github/workflows/ci.ym
 
 `tmp/` is gitignored. Do not stage it. If the only extra message is that shellcheck is not installed, and the exit code is 0, record that and continue. Do not install shellcheck. A syntax or schema error means fix the YAML so it matches this step. If actionlint fails only because it cannot download action metadata, record the message and check the list in Risks instead of changing a pin.
 
-Commit as S5. Stage only `.github/workflows/docs.yml`, `.github/dependabot.yml`, and the task file if you recorded the actionlint result. → verify: actionlint exits 0. `grep -E 'secrets\.|github\.token|pull_request_target|withastro|tributary\.sh|CNAME' .github/workflows/docs.yml` prints nothing. The build job's permissions are `contents: read` and `actions: write`. The deploy job's permissions are `contents: read`, `pages: write`, and `id-token: write`. `grep -n 'directory: "/docs"' .github/dependabot.yml` prints one line. `grep -n '/web' .github/dependabot.yml` prints nothing. `make docs` still exits 0.
+Commit as S6. Stage only `.github/workflows/docs.yml`, `.github/dependabot.yml`, and the task file if you recorded the actionlint result. Do not stage either skill file. → verify: actionlint exits 0. `grep -E 'secrets\.|github\.token|pull_request_target|withastro|tributary\.sh|CNAME' .github/workflows/docs.yml` prints nothing. The build job's permissions are `contents: read` and `actions: write`. The deploy job's permissions are `contents: read`, `pages: write`, and `id-token: write`. `grep -n 'directory: "/docs"' .github/dependabot.yml` prints one line. `grep -n '/web' .github/dependabot.yml` prints nothing. `make docs` still exits 0. The link check still prints `links ok`. `git log -1 --format=%s` is `F01 T04 S6 Add the Pages workflow and docs updates.`
 
-6. Write root `FUTURE.md` with the body in the Deferred list section of this plan. Copy it. Do not add, drop, or merge items.
+5. Write root `FUTURE.md` with the body in the Deferred list section of this plan. Copy it. Do not add, drop, or merge items.
 
-Commit as S6. Stage only `FUTURE.md` and the task file if you touched it. → verify: the count script in Verify commands prints `future ok 23`. `make docs` still exits 0. `scripts/check-private-terms.sh --all` exits 0.
+Commit as S7. Stage only `FUTURE.md` and the task file if you touched it. Do not stage either skill file. → verify: the count script in Verify commands prints `future ok 23`. `make docs` still exits 0. The link check still prints `links ok`. `scripts/check-private-terms.sh --all` exits 0. `git log -1 --format=%s` is `F01 T04 S7 Add the deferred work list.`
 
-7. Update `README.md`.
+6. Update `README.md`.
 
 In the table of contents, immediately after the Continuous integration entry, add:
 
@@ -627,7 +546,7 @@ Deferred work is listed in [`FUTURE.md`](FUTURE.md).
 The [Dependencies & docs](#-dependencies--docs) table lists every dependency and the agent rule that matches it.
 ```
 
-Commit as S7. Stage only `README.md` and `planning/phases/T04-docs-skeleton.md`. In the task file Verification section, record the passing results from steps 2 through 7: `make docs` from a clean `docs/node_modules` and `docs/dist`, actionlint v1.7.12 and its exit code, the future-count script, `make verify`, and `scripts/check-private-terms.sh --all`. Do not mark INDEX `✅`. → verify: README contains `https://commoddity.github.io/tributary/`, `make docs`, and a link to `#-dependencies--docs`. `make verify` exits 0. `scripts/check-private-terms.sh --all` exits 0. `git status --short` shows only the two unrelated skill files.
+Commit as S8. Stage only `README.md` and `planning/phases/T04-docs-skeleton.md`. In the task file Verification section, record the passing results from steps 2 through 6: `make docs` from a clean `docs/node_modules` and `docs/dist`, the link check, actionlint v1.7.12 and its exit code, the future-count script, `make verify`, and `scripts/check-private-terms.sh --all`. Do not mark INDEX `✅`. Do not stage either skill file. → verify: README contains `https://commoddity.github.io/tributary/`, `make docs`, and a link to `#-dependencies--docs`. `make verify` exits 0. `scripts/check-private-terms.sh --all` exits 0. The link check prints `links ok`. `git log -1 --format=%s` is `F01 T04 S8 Link the docs site from the README.` `git status --short` shows only the two unrelated skill files.
 
 ### ADR catalog
 
@@ -678,7 +597,7 @@ Configuration is `tributary.yaml`, selected with `--config` or `TRIBUTARY_CONFIG
 
 ## Consequences
 
-The [configuration](/reference/configuration/) page lists the keys that exist today. A new secret is a new environment variable, not a YAML field. A new non-secret key extends the allow-list and this page.
+The [configuration](/tributary/reference/configuration/) page lists the keys that exist today. A new secret is a new environment variable, not a YAML field. A new non-secret key extends the allow-list and this page.
 
 Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 3 and 4.
 ```
@@ -728,7 +647,7 @@ A document has provider, external id, kind, title, authors, source, publication 
 
 ## Consequences
 
-Task T05 fills the [document contract](/reference/document-contract/) page and the schema. Providers convert HTML, EPUB, and PDF to text before the push. Search case-folding belongs to the BM25 tokenizer.
+Task T05 fills the [document contract](/tributary/reference/document-contract/) page and the schema. Providers convert HTML, EPUB, and PDF to text before the push. Search case-folding belongs to the BM25 tokenizer.
 
 Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 6 and 10.
 ```
@@ -753,7 +672,7 @@ The authenticated ingest API accepts a batch upsert, a batch delete by provider 
 
 ## Consequences
 
-Task T09 fills the [ingest API](/reference/ingest-api/) page and the `push` section of the [command line](/reference/cli/) page. Rejected documents are reported per item and are not half-written.
+Task T09 fills the [ingest API](/tributary/reference/ingest-api/) page and the `push` section of the [command line](/tributary/reference/cli/) page. Rejected documents are reported per item and are not half-written.
 
 Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 7 and 8.
 ```
@@ -878,7 +797,7 @@ The service needs a local Postgres with the search extensions, and agents need a
 
 ## Consequences
 
-Task T07 fills the [local stack](/self-hosting/) page and adds the real files. Agents do not operate a deployed instance or another project's containers.
+Task T07 fills the [local stack](/tributary/self-hosting/) page and adds the real files. Agents do not operate a deployed instance or another project's containers.
 
 Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 16.
 ```
@@ -953,7 +872,7 @@ A query with fewer than three letters or digits uses BM25 only. Otherwise BM25 a
 
 ## Consequences
 
-Task T12 fills the [retrieval](/concepts/retrieval/) page and the search configuration section. Limits are configuration, not constants buried in callers.
+Task T12 fills the [retrieval](/tributary/concepts/retrieval/) page and the search configuration section. Limits are configuration, not constants buried in callers.
 
 Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/intents/F02.md) decisions 1, 2, 3, and 4.
 ```
@@ -978,7 +897,7 @@ A chunk is a good find and a poor thing to read. Callers also differ in how much
 
 ## Consequences
 
-Tasks T13, T14, and T15 fill the retrieval page, the [display policy](/concepts/display-policy/) page, and the rerank configuration section. The vendor is chosen in the reranking task from current docs and pricing.
+Tasks T13, T14, and T15 fill the retrieval page, the [display policy](/tributary/concepts/display-policy/) page, and the rerank configuration section. The vendor is chosen in the reranking task from current docs and pricing.
 
 Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/intents/F02.md) decisions 5, 6, 7, and 8.
 ```
@@ -1003,7 +922,7 @@ The HTTP API provides search, document metadata, paged policy-aware content, exp
 
 ## Consequences
 
-Tasks T16 and T17 fill the [search API](/reference/search-api/) and [MCP](/reference/mcp/) pages. Consumer OAuth is deferred and listed in `FUTURE.md`.
+Tasks T16 and T17 fill the [search API](/tributary/reference/search-api/) and [MCP](/tributary/reference/mcp/) pages. Consumer OAuth is deferred and listed in `FUTURE.md`.
 
 Intent: [F02](https://github.com/commoddity/tributary/blob/main/planning/intents/F02.md) decisions 9, 10, 11, and 12.
 ```
@@ -1053,7 +972,7 @@ Quick chat extracts filters and up to three rewrites, retrieves through the inte
 
 ## Consequences
 
-The chat tasks fill the [SSE](/reference/sse/) page with the event list. The display policy does not trim the text the model reads. It does trim what a caller can fetch.
+The chat tasks fill the [SSE](/tributary/reference/sse/) page with the event list. The display policy does not trim the text the model reads. It does trim what a caller can fetch.
 
 Intent: [F03](https://github.com/commoddity/tributary/blob/main/planning/intents/F03.md) decisions 5, 6, 7, and 8.
 ```
@@ -1103,7 +1022,7 @@ Accounts need a provider-neutral identity boundary and a closed set of permissio
 
 ## Consequences
 
-Tasks T26 and T28 fill the [local auth setup](/self-hosting/auth/) page and the accounts section of the configuration page. This change is the one that replaces the development token on the running server.
+Tasks T26 and T28 fill the [local auth setup](/tributary/self-hosting/auth/) page and the accounts section of the configuration page. This change is the one that replaces the development token on the running server.
 
 Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 1, 2, 3, 4, and 5.
 ```
@@ -1153,7 +1072,7 @@ The auth server is its own Compose project. The docs describe the tenant, API id
 
 ## Consequences
 
-Tasks T29 and T30 finish the auth setup page and add the [admin](/reference/admin/) page. The auth server is not the Tributary Compose project.
+Tasks T29 and T30 finish the auth setup page and add the [admin](/tributary/reference/admin/) page. The auth server is not the Tributary Compose project.
 
 Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 9 and 10.
 ```
@@ -1178,7 +1097,7 @@ A long report is a job that a person can stop, and it needs a method for the kin
 
 ## Consequences
 
-Task T32 starts the [research](/concepts/research/) page. Task T31 fills the [method documents](/reference/method-documents/) page. Private method files are never committed.
+Task T32 starts the [research](/tributary/concepts/research/) page. Task T31 fills the [method documents](/tributary/reference/method-documents/) page. Private method files are never committed.
 
 Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 1, 2, and 3.
 ```
@@ -1253,7 +1172,7 @@ A question set is YAML with id, question, kind, content types, gold documents, n
 
 ## Consequences
 
-Eval tasks fill the [evaluation](/evaluation/) page from the public set only. A run is manual and stops at its cost cap. CI does not start one.
+Eval tasks fill the [evaluation](/tributary/evaluation/) page from the public set only. A run is manual and stops at its cost cap. CI does not start one.
 
 Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1 through 9.
 ```
@@ -1449,18 +1368,48 @@ None. This task does not change product behaviour. Do not add a Go test. Proof i
 
 1. `F01 T04 S1 Record the docs site plan.`
 2. `F01 T04 S2 Add the Starlight docs project.`
-3. `F01 T04 S3 Add the docs site pages.`
-4. `F01 T04 S4 Add decision records from the intents.`
-5. `F01 T04 S5 Add the Pages workflow and docs updates.`
-6. `F01 T04 S6 Add the deferred work list.`
-7. `F01 T04 S7 Link the docs site from the README.`
+3. `F01 T04 S3 Record the docs link format.`
+4. `F01 T04 S4 Add the docs site pages.`
+5. `F01 T04 S5 Add decision records from the intents.`
+6. `F01 T04 S6 Add the Pages workflow and docs updates.`
+7. `F01 T04 S7 Add the deferred work list.`
+8. `F01 T04 S8 Link the docs site from the README.`
+
+S1 and S2 are already committed. The next commit is S3. Do not reuse an S id.
 
 ### Verify commands
 
 - `make verify`
 - `rm -rf docs/node_modules docs/dist docs/.astro && make docs`
+- the link check below, after `make docs`
 - `tmp/actionlint-bin/actionlint .github/workflows/docs.yml .github/workflows/ci.yml` after `go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12` into that `GOBIN`
 - `scripts/check-private-terms.sh --all`
+
+Link check. Run it from the repo root after `make docs`. Exit 1 is the failure step 2 must see before editing hrefs. After the edit, the same script prints `links ok`. Do not change it to allow an href that starts with `/` and does not start with `/tributary`.
+
+```bash
+python3 - <<'PY'
+import pathlib, re, sys
+root = pathlib.Path("docs/dist")
+bad = []
+for path in root.rglob("*.html"):
+    text = path.read_text(errors="replace")
+    for match in re.finditer(r'(?:href|src)="([^"]*)"', text):
+        ref = match.group(1)
+        if ref.startswith("#") or ref.startswith("https://") or ref.startswith("http://"):
+            continue
+        if ref == "/tributary" or ref.startswith("/tributary/"):
+            if "/tributary/tributary" in ref:
+                bad.append(f"{path}: double base {ref}")
+            continue
+        bad.append(f"{path}: {ref}")
+if bad:
+    print("\n".join(bad[:80]))
+    print("link check failed", len(bad))
+    sys.exit(1)
+print("links ok")
+PY
+```
 
 Future-item count:
 
@@ -1478,6 +1427,8 @@ PY
 
 ### Risks / pitfalls
 
+- Starlight adds `base` to the sidebar, pagination, canonical URL, and assets. It does not add `base` to Markdown body links. A root-relative href such as `/getting-started/` is served from the host root and 404s on project Pages. The broken-link line does not catch it. The link check does.
+- Do not prefix sidebar `slug` or `link` values. `link: '/'` is correct. Prefixing it would emit `/tributary/tributary/`.
 - `astro@7.4.14` is quarantined by Yarn 4.18.0. Stay on 7.4.13. A quarantine error on another pin means stop, not a version float.
 - `yarn install` prints `YN0086` about transitive peers. Exit 0 is success. Do not add prettier or `@astrojs/markdown-remark` to clear it.
 - Starlight prints a warning that the `i18n` collection is empty and that entry `docs → 404` was not found. Those are expected. A `broken link` line is not.
@@ -1496,6 +1447,7 @@ PY
 
 ### Out of scope
 
+- A remark or rehype plugin that rewrites links, and any new docs dependency
 - Buying `tributary.sh`, DNS, a CNAME file, and setting the GitHub Pages source or custom domain
 - `web/`, the web Dependabot directory, and any page whose body is owned by a later task
 - `release.yml`, the ParadeDB service container, and product Go code
@@ -1504,7 +1456,7 @@ PY
 
 ### Execute model recommendation
 
-- medium/small — versions, paths, workflow YAML, page bodies, ADR bodies, and `FUTURE.md` are copied from this plan. The toolchain pins were built once while planning.
+- medium/small — versions, paths, workflow YAML, page bodies, ADR bodies, and `FUTURE.md` are copied from this plan. Internal docs hrefs in those bodies already include `/tributary/`. The link check is copied from this plan. The toolchain pins were built once while planning.
 
 ## Test Plan
 
@@ -1517,6 +1469,7 @@ PY
 ## Acceptance Criteria
 
 - [ ] `make docs` builds the site from a clean install with `yarn install --immutable`
+- [ ] Built HTML links to this site include `/tributary/` (the link check prints `links ok`)
 - [ ] The site has the F01 D18 pages in the sidebar, and the roadmap links `FUTURE.md`
 - [ ] One ADR per decision group, each linking its intent file; private-term scan passes over `docs/`
 - [ ] `docs.yml` builds on pull request and deploys to Pages from `main` (`actionlint` or recorded review)
@@ -1542,6 +1495,7 @@ the task requires them.
 - S2 install: Yarn 4.18.0 refused to install because a stray `package.json`/`yarn.lock` in the user's home directory claimed `docs/` as a workspace. Following Yarn's message, an empty `docs/yarn.lock` was created first; `yarn install` then wrote it (exit 0, `YN0086` peer notice only). The home-directory files were not touched.
 - S2 ignore: the root `.gitignore` entry `.yarn/*` is anchored to the repository root, so `docs/.yarn/install-state.gz` showed as untracked. The Yarn entries now use `**/.yarn/*` and the matching `!**/.yarn/...` exceptions.
 - S2 build: `rm -rf docs/node_modules docs/dist docs/.astro && make docs` exit 0; no `broken link` line; only the expected `i18n` and `docs → 404` warnings; `docs/dist/index.html` contains `https://commoddity.github.io/tributary/` and `/tributary/_astro/`; no `docs/package-lock.json`.
+- S3 (not committed): every step 3 file was written as the plan says. `make docs` exit 0, no `broken link` line, the three dist pages exist, 13 `Status: planned` stubs, `base: '/tributary'` present, no `tributary.sh` in the config. **Blocker:** in the built HTML, sidebar links get the base (`/tributary/getting-started/`), but Markdown body links do not. `docs/dist/index.html` has `href="/getting-started/"`, `/architecture/`, `/roadmap/`. `docs/dist/getting-started/index.html` has `href="/reference/configuration/"`. On project Pages these 404. The plan invariant "Internal links in Markdown are root-relative ... Starlight prefixes the base. Do not prefix links with `/tributary`" is false for Astro 7.4.13 / Starlight 0.43.2. The ADR catalog in step 4 uses the same link form, and the build does not catch it. Choosing the link format (hardcoded `/tributary/` prefix, relative links, or a remark/rehype base plugin) binds every later docs task, so it goes back to `/task-1-plan`.
 
 ## Files Modified
 
@@ -1551,8 +1505,14 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T04 S1 Record the docs site plan. | — |
-| S2 | F01 T04 S2 Add the Starlight docs project. | — |
+| S1 | F01 T04 S1 Record the docs site plan. | ef390e2 |
+| S2 | F01 T04 S2 Add the Starlight docs project. | bf99a16 |
+| S3 | F01 T04 S3 Record the docs link format. | — |
+| S4 | F01 T04 S4 Add the docs site pages. | — |
+| S5 | F01 T04 S5 Add decision records from the intents. | — |
+| S6 | F01 T04 S6 Add the Pages workflow and docs updates. | — |
+| S7 | F01 T04 S7 Add the deferred work list. | — |
+| S8 | F01 T04 S8 Link the docs site from the README. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -1580,3 +1540,5 @@ Recorded by `/task-1-plan` on 2026-12-01. Branch `T04-docs-skeleton` was opened 
 A throwaway Yarn 4.18.0 install showed `astro@7.4.14` (published 2026-12-01) is quarantined. `astro@7.4.13`, `@astrojs/starlight@0.43.2`, `@astrojs/check@0.9.12`, and `typescript@6.0.3` install and `yarn build` exits 0. The build warns about an empty `i18n` collection and a missing `docs → 404` entry. Those warnings are expected. The built canonical URL was `https://commoddity.github.io/tributary/`.
 
 Docs opened 2026-12-01: Starlight manual setup, configuration, and frontmatter; Astro configuration reference and GitHub Pages guide; Yarn corepack; Dependabot configuration options; GitHub Pages custom workflows and the static starter; `upload-pages-artifact` v5.0.0 and `upload-artifact` v7.0.0. Action SHAs were resolved through the GitHub commits API. `withastro/action` appears in the Astro guide and is not used.
+
+Recorded by `/task-1-plan` on 2026-12-02. S1 and S2 are committed. The page files from the first execute are uncommitted and stay. Starlight 0.43.2 does not prefix Markdown body links with `base`. The binding choice is source hrefs of the form `/tributary/<slug>/`, recorded in `.cursor/rules/decisions.mdc` as "Docs Markdown link format". Docs opened 2026-12-02: Astro GitHub Pages guide, Astro configuration reference (`base`), Starlight authoring content, Starlight discussion 1763. The next execute commit is S3.
