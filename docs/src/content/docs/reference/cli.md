@@ -15,4 +15,4 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 ## Later commands
 
-`migrate` (task T07), `push` (task T09), and `eval` (task T39) are not implemented. Invoking one exits 1 and prints `tributary: <command> is not implemented`. An unknown first argument exits 2.
+`migrate` (task T07) and `push` (task T09) are not implemented. Invoking one exits 1 and prints `tributary: <command> is not implemented`. An unknown first argument exits 2 and prints the usage. `eval` (task T39) is not a command yet, so it exits 2 as unknown.

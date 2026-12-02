@@ -17,7 +17,7 @@ cp tributary.example.yaml tributary.yaml
 TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
 ```
 
-`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 503 until a database is configured. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
+`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 503 until the local-database task adds a real database check; setting `TRIBUTARY_DB__URL` does not change that today. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
 
 The local database, ingest, and sample corpus are not built yet. Those pages are marked planned.
 
