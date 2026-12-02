@@ -156,3 +156,51 @@ func TestUpsert(t *testing.T) {
 		}
 	})
 }
+
+func TestDelete(t *testing.T) {
+	ctx := t.Context()
+	book := readBook(t)
+	st := newMemStore()
+	p := testPipeline(embed.NewFake(""), st)
+	res, _ := p.Upsert(ctx, []json.RawMessage{book})
+	refs := []DeleteRef{{Provider: "example-press", ExternalID: "book-1"}}
+	del, err := p.Delete(ctx, refs)
+	if err != nil || del.Documents[0].Status != "deleted" {
+		t.Fatalf("delete %+v err=%v", del, err)
+	}
+	del2, _ := p.Delete(ctx, refs)
+	if del2.Documents[0].Status != "not_found" {
+		t.Fatalf("second delete %+v", del2)
+	}
+	bad, _ := p.Delete(ctx, []DeleteRef{{Provider: "Bad Provider", ExternalID: "x"}})
+	if bad.Documents[0].Status != "rejected" || st.docCount() != 0 {
+		t.Fatalf("bad provider %+v count=%d", bad, st.docCount())
+	}
+	_ = res
+}
+
+func TestReconcile(t *testing.T) {
+	ctx := t.Context()
+	st := newMemStore()
+	p := testPipeline(embed.NewFake(""), st)
+	book := readBook(t)
+	var doc map[string]any
+	_ = json.Unmarshal(book, &doc)
+	doc["external_id"] = "keep-me"
+	raw1, _ := json.Marshal(doc)
+	doc["external_id"] = "drop-me"
+	raw2, _ := json.Marshal(doc)
+	_, _ = p.Upsert(ctx, []json.RawMessage{raw1, raw2})
+	rec, err := p.Reconcile(ctx, "example-press", []string{"keep-me"}, false)
+	if err != nil || len(rec.Removed) != 1 || rec.Removed[0].ExternalID != "drop-me" {
+		t.Fatalf("reconcile %+v err=%v", rec, err)
+	}
+	_, err = p.Reconcile(ctx, "example-press", nil, false)
+	if !errors.Is(err, ErrEmptyReconcile) {
+		t.Fatalf("empty err=%v", err)
+	}
+	rec2, err := p.Reconcile(ctx, "example-press", nil, true)
+	if err != nil || len(rec2.Removed) != 1 {
+		t.Fatalf("allow empty %+v err=%v", rec2, err)
+	}
+}
