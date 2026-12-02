@@ -42,11 +42,11 @@ coverage/
 
 # --- Node / Astro (web/ and docs/) ---
 node_modules/
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/sdks
+**/.yarn/*
+!**/.yarn/patches
+!**/.yarn/plugins
+!**/.yarn/releases
+!**/.yarn/sdks
 .pnp.*
 .astro/
 web/dist/
