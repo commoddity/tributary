@@ -318,6 +318,7 @@ the task requires them.
 | S1 | F02 T13 S1 Record the reading unit plan. | — |
 | S2 | F02 T13 S2 Add reading unit selection and deep links. | — |
 | S3 | F02 T13 S3 Add Expand over stored sections and segments. | — |
+| S4 | F02 T13 S4 Attach locators and deep links to search hits. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

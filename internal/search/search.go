@@ -119,6 +119,11 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		return SearchResponse{}, err
 	}
 	hits := Diversify(fused, s.options.Keep, s.options.MaxPerDocument, s.options.MaxPerSource)
+	hits, err = s.attachLinks(ctx, hits)
+	if err != nil {
+		s.logFailure(err)
+		return SearchResponse{}, err
+	}
 	s.log.Info("search",
 		"took_ms", time.Since(start).Milliseconds(),
 		"bm25_candidates", len(bm25Rows),
@@ -128,6 +133,37 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 	)
 	s.log.Debug("search", "query", req.Query)
 	return SearchResponse{Hits: hits}, nil
+}
+
+func (s *Service) attachLinks(ctx context.Context, hits []Hit) ([]Hit, error) {
+	if len(hits) == 0 {
+		return hits, nil
+	}
+	ids := make([]int64, 0, len(hits))
+	for _, hit := range hits {
+		ids = append(ids, hit.ChunkIDs...)
+	}
+	rows, err := s.store.ListChunkTexts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	metas := make(map[int64]store.ReadingDoc, len(hits))
+	for _, hit := range hits {
+		if _, ok := metas[hit.DocumentID]; ok {
+			continue
+		}
+		if len(hit.ChunkIDs) == 0 {
+			return nil, fmt.Errorf("search: chunk text: %w", errMissingChunkText)
+		}
+		row, err := s.store.GetReadingChunk(ctx, hit.ChunkIDs[0])
+		if err != nil {
+			return nil, err
+		}
+		metas[hit.DocumentID] = store.ReadingDoc{
+			Kind: row.Kind, Title: row.Title, CanonicalURL: row.CanonicalURL, MediaURL: row.MediaURL,
+		}
+	}
+	return Assemble(hits, rows, metas, s.options.DenyHosts, s.options.OmitReaderLink)
 }
 
 func (s *Service) vectorCandidates(ctx context.Context, query string, filter store.Filter) ([]store.CandidateRow, error) {
