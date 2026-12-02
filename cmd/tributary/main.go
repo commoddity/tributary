@@ -89,9 +89,6 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	}
 	srvLog := logx.WithComponent(handler, "server")
 	srvLog.Info("database_check", "outcome", "database_check", "status", checks[0].Status(ctx))
-	if !cfg.ServeWebUI {
-		srvLog.Info("serve_web_ui", "enabled", false, "hint", "set http.serve_web_ui true or TRIBUTARY_HTTP__SERVE_WEB_UI=true for the browser UI")
-	}
 	srv, err := buildServer(cfg, handler, st, checks)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: embed: invalid configuration\n")

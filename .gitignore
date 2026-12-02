@@ -55,10 +55,6 @@ node_modules/
 web/dist/
 docs/dist/
 
-# --- embedded web build copied into the Go tree at build time ---
-internal/webui/dist/*
-!internal/webui/dist/index.html
-
 # --- local stack overrides and data ---
 deploy/compose/compose.override.yaml
 deploy/compose/data/

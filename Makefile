@@ -1,6 +1,6 @@
 # Tributary verify gate and developer targets.
-# Gate: make verify  (lint + test + build; the web app is built first once web/ exists)
-# Install hooks once: make install-hooks
+# Gate: make verify (lint, test, web test, web build, and the Go build).
+# The web build is its own step. Install hooks once: make install-hooks
 
 GO ?= go
 GOLANGCI_LINT ?= golangci-lint
@@ -10,7 +10,6 @@ MAIN_PKG ?= ./cmd/tributary
 # Exclude gitignored deploy/compose/data bind-mounts that may be root-owned locally.
 GO_PKGS ?= ./cmd/... ./internal/...
 WEB_DIR ?= web
-WEB_EMBED_DIR ?= internal/webui/dist
 DOCS_DIR ?= docs
 COMPOSE ?= docker compose -f deploy/compose/compose.yaml
 
@@ -23,13 +22,13 @@ GOARCH_LIST ?= amd64 arm64
 
 help:
 	@echo "Targets:"
-	@echo "  make verify             - lint + test + build (default gate; CI / lefthook)"
+	@echo "  make verify             - lint + test + web test + web build + build"
 	@echo "  make lint               - golangci-lint run (.golangci.yml)"
 	@echo "  make vet                - go vet ./..."
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
 	@echo "  make test               - unit tests: go test ./..."
 	@echo "  make test-integration   - DB-backed tests (-tags integration) against the local stack"
-	@echo "  make build              - web build (when web/ exists) + go build ./..."
+	@echo "  make build              - go build ./..."
 	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
@@ -53,7 +52,7 @@ fmt:
 	$(GO) fmt ./...
 	@command -v goimports >/dev/null 2>&1 && goimports -w . || true
 
-test: web-build
+test:
 	$(GO) test $(GO_PKGS)
 
 web-test:
@@ -63,23 +62,22 @@ web-test:
 	  echo "web-test: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
 
-test-integration: web-build
+test-integration:
 	$(GO) test -tags integration ./...
 
 sqlc:
 	$(GO) tool sqlc generate
 
-# Builds the Astro web app and copies it into the Go embed directory.
-# Skipped until web/package.json exists (F03).
+# Builds the web app in web/. Output stays in web/dist.
+# Skipped until web/package.json exists.
 web-build:
 	@if [ -f "$(WEB_DIR)/package.json" ]; then \
-	  cd "$(WEB_DIR)" && yarn install --immutable && yarn build && cd - >/dev/null && \
-	  rm -rf "$(WEB_EMBED_DIR)" && mkdir -p "$(dir $(WEB_EMBED_DIR))" && cp -R "$(WEB_DIR)/dist" "$(WEB_EMBED_DIR)"; \
+	  cd "$(WEB_DIR)" && yarn install --immutable && yarn build; \
 	else \
 	  echo "web-build: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
 
-build: web-build
+build:
 	$(GO) build $(GO_PKGS)
 
 build-binary:
@@ -87,7 +85,7 @@ build-binary:
 	CGO_ENABLED=0 $(GO) build -o "$(DIST)/$(BINARY)" $(MAIN_PKG)
 
 # Multi-platform binaries (not part of `verify` — run explicitly for releases).
-build-all: web-build
+build-all:
 	@mkdir -p "$(DIST)"
 	@set -e; \
 	for goos in $(GOOS_LIST); do \
@@ -99,7 +97,7 @@ build-all: web-build
 	  done; \
 	done
 
-verify: lint test web-test build
+verify: lint test web-test web-build build
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \

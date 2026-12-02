@@ -15,7 +15,7 @@ import (
 
 func TestLoad(t *testing.T) {
 	defaults := Config{
-		HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, ServeWebUI: true,
+		HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo,
 		MaxDocumentBytes: 10000000, MaxDocuments: 100, MaxRequestBytes: 25000000,
 		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
 		EmbedEndpointLabel: "local", EmbedBatchSize: 32, EmbedConcurrency: 4, EmbedRequestTimeout: 30 * time.Second, EmbedMaxRetries: 3, EmbedMaxInputTokens: 3072,
@@ -66,12 +66,7 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT=3s"},
 			want:    with(func(c *Config) { c.ShutdownTimeout = 3 * time.Second }),
 		},
-		{
-			name:    "env serve web ui",
-			environ: []string{"TRIBUTARY_HTTP__SERVE_WEB_UI=true"},
-			want:    with(func(c *Config) { c.ServeWebUI = true }),
-		},
-		{name: "invalid serve web ui", yaml: "http:\n  serve_web_ui: maybe\n", errHas: []string{"http.serve_web_ui"}},
+		{name: "unknown serve web ui", yaml: "http:\n  serve_web_ui: true\n", errHas: []string{`config: unknown key "http.serve_web_ui"`}},
 		{
 			name: "document byte limit from file",
 			yaml: "ingest:\n  max_document_bytes: 2000000\n",

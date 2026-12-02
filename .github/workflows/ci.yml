@@ -80,6 +80,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - name: Build web
+        run: make web-build
       - name: Build packages
         run: make build
       - name: Build static binary

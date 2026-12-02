@@ -19,7 +19,6 @@ import (
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
-	"github.com/commoddity/tributary/internal/webui"
 )
 
 func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck) (*server.Server, error) {
@@ -107,11 +106,6 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
 			Log: slog.New(handler),
 		})
-	}
-	if cfg.ServeWebUI {
-		webui.Register(srv)
-	} else {
-		webui.RegisterOffHint(srv)
 	}
 	return srv, nil
 }
