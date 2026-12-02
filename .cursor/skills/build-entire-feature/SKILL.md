@@ -51,7 +51,7 @@ and complete (the hub's model split).
    feature sweep. A subagent that reports success without them has failed.
 4. **Ask the human only when it is critical** (list below). Ask with
    `AskQuestion` — never as plain text — then wait. Everything else is decided
-   from the intent and recorded (`decisions.mdc` or the task file).
+   from the intent and recorded in the task plan. Do not append to `decisions.mdc`.
 5. Never waive an irreversible pause, a cost cap, or the other-projects rail
    because the run is "autonomous".
 
@@ -156,8 +156,9 @@ skill.
 2. The feature sweep left only exempt `Fnn` hits: `rg -n '\bFnn\b' .cursor/rules/`.
 3. `README.md` Status names `Fnn` as done. `docs/`, `README.md`, and `FUTURE.md` state the code this feature shipped. A page that still states an old command, flag, route, or default means call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) again.
 4. `git push -u origin HEAD` so the branch matches what will be reviewed.
-5. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature.
-6. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
+5. Write `.private/learnings/Fnn.md` from the tip SHA just pushed. `.private/` is gitignored. Do not stage the file, do not commit it, and do not copy it into a tracked file. Do not read other files in `.private/` to write it. The note is how the operator studies this feature: industry names for the RAG concepts this feature's code actually applies, why the code does it that way, and the file and line numbers to read. Cite lines at that SHA. Start the file with the feature id, the feature name, and the SHA. Include a mermaid diagram for each flow this feature built. Skip a concept the code does not implement. A later feature writes its own file and does not rewrite this one.
+6. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature. `git status --porcelain` is still empty, because the study note is ignored.
+7. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
 
 ```bash
 gh pr create --base main --head "$(git branch --show-current)" --title "F01 Foundation and ingest." --body "$(cat <<'EOF'
@@ -189,6 +190,8 @@ pull request.
 - rules/README cleaned; exempt hits: …
 ### Pull request
 - <url> into main | not opened — <why>
+### Study note
+- `.private/learnings/Fnn.md` at <sha> | not written — <why>
 ### Next
 - Merge the pull request, then /build-entire-feature Fmm | human: <what is waiting>
 ```
@@ -204,6 +207,7 @@ pull request.
 | "Verify is flaky; mark it done and move on." | `BLOCKED` → replan once → ask. Never ✅ on red. |
 | "Run two independent tasks in parallel." | Sequential only; branches and S ids depend on order. |
 | "Docs can be refreshed in a later feature." | The complete skill updates the page that states the old fact before the next task starts. |
+| "The study note can wait until the next feature." | Write `.private/learnings/Fnn.md` from the pushed tip before the pull request. |
 
 ## Red flags
 
@@ -217,6 +221,7 @@ pull request.
 - A finished feature with no pull request into `main`
 - Pausing for a non-critical choice
 - A completed task whose docs still state a fact that task made false
+- A finished feature with no `.private/learnings/Fnn.md`, or that file committed or copied into a tracked path
 
 ## Under pressure
 
@@ -232,3 +237,4 @@ pull request.
 - [ ] Previous feature's pull request was merged before this feature started
 - [ ] The working tree was clean, the branch was pushed, and a pull request into `main` was opened
 - [ ] Docs, README, and `FUTURE.md` match the code this feature shipped
+- [ ] `.private/learnings/Fnn.md` cites this feature's code by file and line at the pushed SHA, includes a diagram for each flow the feature built, and is not tracked

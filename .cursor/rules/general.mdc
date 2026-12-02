@@ -92,7 +92,8 @@ never waives this.
 Read every spoke whose paths match the files you will touch. `/dialectic-of-cognition`
 writes a problem class into that spoke, never into this file. Moment spokes
 (`debug.mdc`, `review.mdc`, `decisions.mdc`) are not in this table; open one
-only when its skill says so. A new spoke is added here in the same edit.
+only when its skill says so. `decisions.mdc` is a procedure. Binding choices
+go in the task plan, not into that file. A new spoke is added here in the same edit.
 
 | Paths | Spoke |
 | --- | --- |

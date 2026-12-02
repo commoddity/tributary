@@ -16,7 +16,7 @@ model (hub: plan expensive, execute cheap). You do **not** implement product
 code.
 
 **Autonomous mode** (launched by `/build-entire-feature`): do not ask the human.
-Resolve ambiguity from the intent; record a binding choice in `decisions.mdc`. A
+Resolve ambiguity from the intent; record a binding choice in this task's execution plan. A later task copies only the lines it must obey. Do not append to `decisions.mdc`. A
 size-check failure becomes more slices inside this task, not a split. Return
 `NEEDS_HUMAN` (see that skill) only when the intent cannot settle a choice that
 changes scope, cost or security.
@@ -104,9 +104,9 @@ Later tasks of the same feature branch off the task branch you are already on.
 - Read the hub, the domain spokes for this task, and the file-craft spokes
   whose globs match the paths you will edit. Leave `debug.mdc` and `review.mdc`
   closed.
-- Open `.cursor/rules/decisions.mdc` only when a choice will bind a later task
-  and `planning/intents/Fnn.md` does not already record it. Write the entry
-  there. Otherwise leave that file closed.
+- When a choice will bind a later task and `planning/intents/Fnn.md` does not
+  already record it, write it in this task's execution plan. Do not open
+  `.cursor/rules/decisions.mdc` to append a journal entry. Leave that file closed.
 - Delegate the repo reality-check to explorer subagents, one per independent
   area. Delegate doc lookups to a web-research subagent. A single-file read
   may stay inline. If a doc was not opened, mark that claim unverified.
