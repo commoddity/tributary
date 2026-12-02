@@ -38,12 +38,13 @@ type GenerateRequest struct {
 
 // GenerateResponse is a non-streaming result.
 type GenerateResponse struct {
-	Text         string
-	ToolCalls    []ToolCall
-	Usage        Usage
-	Provider     string
-	Model        string
-	FinishReason string
+	Text             string
+	ToolCalls        []ToolCall
+	Usage            Usage
+	Provider         string
+	Model            string
+	FinishReason     string
+	ProviderFallback bool
 }
 
 // Stream yields incremental tokens then a final summary.

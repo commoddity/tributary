@@ -115,6 +115,7 @@ func (e *Engine) generateDraft(ctx context.Context, tmpl, version, question stri
 	budget := ToolBudget{Max: defaultMaxToolCalls}
 	var first providerUsage
 	var firstHop string
+	var chainFallback bool
 	for step := 0; step < 1+budget.Max; step++ {
 		resp, err := e.Chain.Generate(ctx, model.GenerateRequest{
 			Role:     model.RoleChat,
@@ -124,6 +125,9 @@ func (e *Engine) generateDraft(ctx context.Context, tmpl, version, question stri
 		})
 		if err != nil {
 			return "", providerUsage{}, false, err
+		}
+		if resp.ProviderFallback {
+			chainFallback = true
 		}
 		if step == 0 {
 			firstHop = resp.Provider
@@ -138,7 +142,7 @@ func (e *Engine) generateDraft(ctx context.Context, tmpl, version, question stri
 			if strings.TrimSpace(resp.Text) == "" {
 				return "", providerUsage{}, false, fmt.Errorf("empty draft")
 			}
-			warn := firstHop != "" && resp.Provider != firstHop
+			warn := chainFallback || (firstHop != "" && resp.Provider != firstHop)
 			return resp.Text, first, warn, nil
 		}
 		msgs = append(msgs, model.Message{Role: "assistant", Content: resp.Text})
