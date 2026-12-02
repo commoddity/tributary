@@ -1,6 +1,6 @@
 # T09 — Ingest API
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T08
@@ -20,6 +20,7 @@ Wires the ingest pipeline (validate → normalize → chunk → store → embed 
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan; batch caps, sync embed, reconcile guard, push flags | agent |
 | 2026-12-02 | execute | Planned | InProgress | slice S1 | agent |
+| 2026-12-02 | close-out | InProgress | Done | S9 close-out | agent |
 
 ## Requirements
 
@@ -268,10 +269,14 @@ the task requires them.
 
 ## Verification
 
-- `make verify` green after each slice S1–S8
-- `make test-integration` green after S3, S5, and at acceptance
-- `make docs` green on S8 (no broken links)
+- `make verify`: green at close-out 2026-12-02 (lint, `go test ./...`, build)
+- `make test-integration`: green at close-out 2026-12-02 (Compose DB)
+- `make docs`: green at close-out 2026-12-02 (no broken links)
 - `go test ./internal/ingest/ ./internal/config/ ./cmd/tributary/ -count=1` (httptest and `embed.NewFake` only)
+- Security checklist: dev-token auth on ingest routes; batch limits before decode; reconcile `allow_empty` guard; secrets env-only; token and document text absent from logs (handler tests); reviewed 2026-12-02
+- Observability: `ingest_document` and `ingest_batch` slog JSON in handler and pipeline tests; no background worker
+- Definition of done (`planning/checklists/definition-of-done.md`): applied 2026-12-02
+- Docs check: ingest-api, configuration, CLI (`push`, `--url`), architecture, getting-started, self-hosting, and README match code (batch caps, synchronous embed after commit, `pending_embedding` retry, reconcile `allow_empty`, 409 on embedding-set mismatch, `serve` does not migrate). No page stated a false fact; no doc edits at close-out.
 
 ## Files Modified
 
@@ -294,6 +299,8 @@ the task requires them.
 | S6 | F01 T09 S6 Add the ingest HTTP routes. | 2630640 |
 | S7 | F01 T09 S7 Add the push command. | 48fbf22 |
 | S8 | F01 T09 S8 Document the ingest API and push command. | b03df94 |
+| S8 | F01 T09 S8 Document the ingest API and push command. | 7376d0b |
+| S9 | F01 T09 S9 Record close-out for the ingest API. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -307,12 +314,25 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+**Automated (close-out):** `make test-integration` and `go test ./internal/ingest/ ./cmd/tributary/ -count=1` — Compose DB, `httptest`, and `embed.NewFake` only; no paid embedding host.
+
+```bash
+make stack-up
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+export TRIBUTARY_AUTH__DEV_TOKEN='dev-local'
+# Copy tributary.example.yaml to tributary.yaml and set embed.base_url + embed.model to a local OpenAI-compatible server (for example Ollama on 127.0.0.1:11434), not a paid bulk host.
+go run ./cmd/tributary migrate --config tributary.yaml
+go run ./cmd/tributary serve --config tributary.yaml &
+sleep 1
+go run ./cmd/tributary push --config tributary.yaml internal/contract/testdata/accept/book.json
+go run ./cmd/tributary push --config tributary.yaml internal/contract/testdata/accept/book.json
+```
+
+Success: first push stdout shows `status` `created` (or `updated` on rerun); second push shows every line `unchanged` with no `embed_failed`. `GET /readyz` stays 200 with `db` `ok`. Protected routes return 401 without the bearer token.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: graph present (not refreshed); Mode A — no debugging triggers; Mode B — **Nothing to capture — session was routine.** Ingest behavior is in the docs reference pages and `decisions.mdc` from plan time; no new recognition class.
 
 ## Reality notes
 
