@@ -1,0 +1,18 @@
+---
+description: Go halfvec values for chunk embeddings over pgx v5
+globs:
+  - "internal/store/**"
+alwaysApply: false
+---
+
+# pgvector-go
+
+Docs: https://github.com/pgvector/pgvector-go · https://pkg.go.dev/github.com/pgvector/pgvector-go
+
+- Modules `github.com/pgvector/pgvector-go` v0.4.1 and `github.com/pgvector/pgvector-go/pgx` v0.4.1. Since 0.4.0 the pgx helper is its own module; import it as `pgxvec`.
+- `chunk_embeddings.embedding` is `halfvec(1024)`; the Go type is `pgvector.HalfVector` (`pgvector.NewHalfVector([]float32)`, `.Slice()`). Do not use `Vector` or a second vector library.
+- Register the types on every pool connection: `cfg.AfterConnect = pgxvec.RegisterTypes`. Without it pgx cannot encode or scan `halfvec`.
+- sqlc does not know `halfvec`: a `$n::halfvec(1024)` parameter generates `interface{}` (`Column3`, `Column1`). Pass a `HalfVector`.
+- Tests use hand-written vectors (for example a 1024-length unit vector), never an embedding API.
+
+<!-- last-verified: 2026-12 -->

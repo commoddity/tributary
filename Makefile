@@ -17,7 +17,7 @@ GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint vet fmt test test-integration build build-binary build-all web-build verify clean \
-	install-hooks docs samples-push check-private-terms stack-up stack-down
+	install-hooks docs samples-push check-private-terms stack-up stack-down sqlc
 
 help:
 	@echo "Targets:"
@@ -32,6 +32,7 @@ help:
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop this project's local Compose stack"
+	@echo "  make sqlc               - regenerate internal/store/db from queries/ and migrations/"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
 	@echo "  make check-private-terms - full private-term scan (tree + history)"
 	@echo "  make clean              - remove $(DIST)/"
@@ -52,6 +53,9 @@ test:
 
 test-integration:
 	$(GO) test -tags integration ./...
+
+sqlc:
+	$(GO) tool sqlc generate
 
 # Builds the Astro web app and copies it into the Go embed directory.
 # Skipped until web/package.json exists (F03).

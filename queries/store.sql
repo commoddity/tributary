@@ -1,0 +1,142 @@
+-- name: UpsertProvider :one
+INSERT INTO providers (slug) VALUES ($1)
+ON CONFLICT (slug) DO UPDATE SET slug = EXCLUDED.slug
+RETURNING id;
+
+-- name: UpsertSource :one
+INSERT INTO sources (provider_id, external_id, name, url)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (provider_id, external_id) DO UPDATE SET name = EXCLUDED.name, url = EXCLUDED.url
+RETURNING id;
+
+-- name: InsertDocument :one
+INSERT INTO documents (
+  provider_id, external_id, kind, content_kind, title, authors, source_id,
+  published_at, updated_at, language, canonical_url, media_url, duration_s,
+  summary, embedding_state
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+)
+RETURNING id;
+
+-- name: InsertSection :exec
+INSERT INTO sections (document_id, ordinal, path, title, text, start_char, end_char)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: InsertSegment :exec
+INSERT INTO segments (document_id, ordinal, start_ms, end_ms, speaker, text, words)
+VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb);
+
+-- name: InsertChunk :exec
+INSERT INTO chunks (
+  document_id, ordinal, header, text, search_text, token_count, content_hash,
+  chunker_version, section_path, section_index, start_char, end_char,
+  start_ms, end_ms, segment_start, segment_end
+) VALUES (
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+);
+
+-- name: UpsertTopic :one
+INSERT INTO topics (slug, name, category) VALUES ($1, $2, $3)
+ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category
+RETURNING id;
+
+-- name: InsertDocumentTopic :exec
+INSERT INTO document_topics (document_id, topic_id) VALUES ($1, $2);
+
+-- name: InsertEmbeddingSet :one
+INSERT INTO embedding_sets (model_id, dimensions, endpoint_label)
+VALUES ($1, $2, $3)
+RETURNING id;
+
+-- name: ClearActiveEmbeddingSets :exec
+UPDATE embedding_sets SET active = false WHERE active;
+
+-- name: ActivateEmbeddingSet :execrows
+UPDATE embedding_sets SET active = true WHERE id = $1;
+
+-- name: InsertChunkEmbedding :exec
+INSERT INTO chunk_embeddings (chunk_id, embedding_set_id, embedding)
+VALUES ($1, $2, $3::halfvec(1024));
+
+-- name: InsertIngestRun :one
+INSERT INTO ingest_runs (status) VALUES ($1)
+RETURNING id;
+
+-- name: InsertIngestRunItem :one
+INSERT INTO ingest_run_items (ingest_run_id, provider_slug, external_id, document_id, outcome)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id;
+
+-- name: DeleteDocumentsByProvider :exec
+DELETE FROM documents
+WHERE provider_id = (SELECT p.id FROM providers p WHERE p.slug = $1);
+
+-- name: DeleteSourcesByProvider :exec
+DELETE FROM sources
+WHERE provider_id = (SELECT p.id FROM providers p WHERE p.slug = $1);
+
+-- name: DeleteProviderBySlug :exec
+DELETE FROM providers WHERE slug = $1;
+
+-- name: FindDocument :one
+SELECT d.id
+FROM documents d
+JOIN providers p ON p.id = d.provider_id
+WHERE p.slug = $1 AND d.external_id = $2;
+
+-- name: DeleteDocument :exec
+DELETE FROM documents WHERE id = $1;
+
+-- name: CountProvidersBySlug :one
+SELECT count(*)::bigint FROM providers WHERE slug = $1;
+
+-- name: CountSectionsByDocument :one
+SELECT count(*)::bigint FROM sections WHERE document_id = $1;
+
+-- name: CountSegmentsByDocument :one
+SELECT count(*)::bigint FROM segments WHERE document_id = $1;
+
+-- name: CountChunksByDocument :one
+SELECT count(*)::bigint FROM chunks WHERE document_id = $1;
+
+-- name: CountEmbeddingsByDocument :one
+SELECT count(*)::bigint
+FROM chunk_embeddings e
+JOIN chunks c ON c.id = e.chunk_id
+WHERE c.document_id = $1;
+
+-- name: CountDocumentTopicsByDocument :one
+SELECT count(*)::bigint FROM document_topics WHERE document_id = $1;
+
+-- name: CountTopicsBySlug :one
+SELECT count(*)::bigint FROM topics WHERE slug = $1;
+
+-- name: GetIngestItemDocumentID :one
+SELECT document_id FROM ingest_run_items WHERE id = $1;
+
+-- name: GetEmbeddingState :one
+SELECT embedding_state FROM documents WHERE id = $1;
+
+-- name: SetEmbeddingState :exec
+UPDATE documents SET embedding_state = $2 WHERE id = $1;
+
+-- name: CountActiveEmbeddingSets :one
+SELECT count(*)::bigint FROM embedding_sets WHERE active;
+
+-- name: SearchChunksBM25 :many
+SELECT id, document_id, pdb.score(id)::float8 AS score
+FROM chunks
+WHERE search_text ||| $1
+ORDER BY pdb.score(id) DESC, id
+LIMIT $2;
+
+-- name: SearchChunksByCosine :many
+WITH r AS MATERIALIZED (
+  SELECT chunk_id, (embedding <=> $1::halfvec(1024))::float8 AS distance
+  FROM chunk_embeddings
+  WHERE embedding_set_id = $2
+  ORDER BY embedding <=> $1::halfvec(1024)
+  LIMIT $3
+)
+SELECT chunk_id, distance FROM r ORDER BY distance + 0, chunk_id;
