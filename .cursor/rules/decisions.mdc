@@ -175,3 +175,52 @@ One entry per choice. Dialectic failure notes stay in the domain or file spoke t
 - Why: F01 D11 asks for one fixed cl100k-style pure-Go tokenizer. T13's parent cap is also a token count. A second library would make the cap and the chunk size disagree.
 - Rejected: `github.com/pkoukk/tiktoken-go` (unmaintained, and its default loader downloads vocabularies); `Encode` with a disallowed-special list (it panics when the text contains a special marker); counting with the embedding model's tokenizer.
 - Binds tasks: T13. The parent cap of about 4,000 tokens uses `chunk.Count`. Do not add another tokenizer module.
+
+### 2026-12-02 — Stored string columns
+
+- Choice: Schema v1 stores every document, source, topic, section, segment, and chunk string in a `text` column. There is no `varchar(n)` and no `CHECK` on character length taken from the contract limits. `content_hash` is `text` with `CHECK (content_hash ~ '^[0-9a-f]{64}$')`, which is the chunker hash shape, not a contract limit. This supersedes the sizing sentence in the 2026-12-02 Document validation entry. Do not change `Validate` or `Normalize`, and do not recheck lengths after NFC in this task.
+- Why: `Validate` measures the raw string, then `Normalize` applies NFC, and NFC can make a string longer than the contract maximum. A `varchar` sized from that maximum would reject a document the contract already accepted.
+- Rejected: `varchar` at the schema maximum; a second length check after NFC; byte-length checks.
+- Binds tasks: T09 and any later migration that stores these strings. Do not add length checks to match `schemas/document.v1.json`.
+
+### 2026-12-02 — Document embedding state
+
+- Choice: `documents.embedding_state` is `text NOT NULL DEFAULT 'pending_embedding'` with `CHECK (embedding_state IN ('pending_embedding', 'embedded'))`. A stored document starts at `pending_embedding`. Failure leaves that value. `embedded` means the active embedding set has a vector for every chunk of the document. There is no `failed` value.
+- Why: Ingest keeps a document whose embedding failed and does not drop it. D15 does not name the column. Two values cover the stored and finished cases without a third terminal state.
+- Rejected: a status table; deriving the state only from missing `chunk_embeddings` rows; a `failed` value.
+- Binds tasks: T09. T09 sets `embedded` after those vectors commit, and sets no other value. T08 does not write this column.
+
+### 2026-12-02 — Readiness statuses
+
+- Choice: `GET /readyz` keeps one check named `db`. An empty `TRIBUTARY_DB__URL` stays `not_configured` and does not dial. A set URL uses `ok` when a ping succeeds and the applied goose version equals the newest embedded migration, `migrations_pending` when the ping succeeds but the version table is missing or the versions differ, and `unavailable` when the ping or the version query fails for any other reason. HTTP 200 only when the status is `ok`. `serve` still starts when the database is down. `serve` does not apply migrations.
+- Why: D5 says ready means reachable and migrated. An empty URL is still not configured. A reachable database with no schema is a different failure from a refused connection. Migrating inside `serve` would hide that distinction.
+- Rejected: dialing when the URL is empty; exiting `serve` when the database is down; applying migrations from `serve`; one shared non-ok status for every failure.
+- Binds tasks: T09 and T11. They run `tributary migrate` before expecting `/readyz` to be 200. They do not add a startup migration.
+
+### 2026-12-02 — Schema v1 keys and segment words
+
+- Choice: Primary keys are `bigint GENERATED ALWAYS AS IDENTITY`. `providers.slug` is unique. `sources` and `documents` are unique on `(provider_id, external_id)`. Section, segment, and chunk ordinals start at 0 and are unique per document. Segment `words` is `jsonb`, an array of `{"text","start_ms","end_ms"}`. Chunks do not store words. Deleting a document cascades to sections, segments, chunks, chunk embeddings, and document topics. It sets `ingest_run_items.document_id` to null. It does not delete providers, sources, topics, or embedding sets.
+- Why: T09 writes this shape and T13 reloads word timings from the segment span. The chunk record already forbids a chunk-words table. Bigint keys match the BM25 tiebreaker `id`.
+- Rejected: UUID keys; a `words` table; `ON DELETE CASCADE` from a document to its provider or topic; Go's default `encoding/json` field names (`Text`, `StartMs`, `EndMs`) inside `words`.
+- Binds tasks: T09 and T13. T13 reads `words` with those three JSON keys. T09 deletes documents by id. It does not delete providers, sources, or topics.
+
+### 2026-12-02 — BM25 index scope
+
+- Choice: The schema v1 BM25 index is named `chunks_search_idx` and indexes only `id` and `(search_text::pdb.simple('stemmer=english'))` with `USING paradedb`. It does not denormalize kind, language, published time, topic, source, or provider onto `chunks`. T12 adds those filters by building a new index and dropping this one after the new index is valid.
+- Why: D13 asks for the English stemmer on `search_text`. The T12 filter set needs ParadeDB array and range fields that this task does not have a verified DDL shape for. The index is fixed at creation, and the spoke's replacement path is a new index.
+- Rejected: copying kind, topics, and dates onto every chunk in T07; `USING bm25`; a `key_field` option.
+- Binds tasks: T12. T12 does not expect those filter columns on `chunks_search_idx`. It creates the wider index.
+
+### 2026-12-02 — Embedding sets and the Go vector type
+
+- Choice: `embedding_sets.dimensions` is `CHECK (dimensions = 1024)`. At most one row has `active` true, enforced by a partial unique index on `active WHERE active`. `ActivateEmbeddingSet` clears the current active row and then sets the chosen row, in one transaction. `chunk_embeddings.embedding` is `halfvec(1024)`. Go uses `github.com/pgvector/pgvector-go` v0.4.1 `HalfVector`, registered on every pool connection with the module's pgx helper. The HNSW index uses `halfvec_cosine_ops` with `m = 16` and `ef_construction = 64`.
+- Why: D12 and D14 fix 1024 dimensions, one active set, and cosine HNSW. The partial index makes a second active row fail. The Go type has to be chosen before T08 inserts vectors.
+- Rejected: `vector(1024)`; a second Go vector library; allowing two active sets; activating the new row before clearing the old one.
+- Binds tasks: T08. T08 inserts `HalfVector` values through the store and does not add another vector type. A switch uses `ActivateEmbeddingSet`.
+
+### 2026-12-02 — Local Compose database
+
+- Choice: `deploy/compose/compose.yaml` project `tributary` publishes `127.0.0.1:5432:5432` and `127.0.0.1:8080:8080`. The database user, password, and database name are the literal `tributary`. The named volume is mounted at `/var/lib/postgresql`. The service command sets `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements`. The Tributary container sets `TRIBUTARY_HTTP__LISTEN=0.0.0.0:8080` and keeps the host publish on loopback. Integration tests read `TEST_DATABASE_URL` and, when it is empty, use `postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable`. That variable is not a `TRIBUTARY_` config key.
+- Why: The generic Compose file has to start on its own, and the pg18 image stores data under `/var/lib/postgresql` (`PGDATA=/var/lib/postgresql/18/docker`). The 0.27 image sample preloads `pg_cron` and `pg_stat_statements` with `pg_search`; dropping the extra names breaks that image. A process inside the container that binds `127.0.0.1` is not reachable through the published port. `TRIBUTARY_TEST_DATABASE_URL` would be rejected as an unknown config variable.
+- Rejected: a required `.env` before `docker compose up`; mounting `/var/lib/postgresql/data`; `shared_preload_libraries=pg_search` with the other two names removed; publishing `0.0.0.0`; `TRIBUTARY_HTTP__LISTEN=127.0.0.1:8080` inside the container; a `TRIBUTARY_` name for the test URL.
+- Binds tasks: T08, T09, T11, and T22. Later integration tests use `TEST_DATABASE_URL` and this default. T22 does not change the Compose listen to `127.0.0.1`. Do not point this Compose file at a deployed database.
