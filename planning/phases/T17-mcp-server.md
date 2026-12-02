@@ -333,6 +333,7 @@ the task requires them.
 | S2 | F02 T17 S2 Add the MCP server name and instructions. | — |
 | S3 | F02 T17 S3 Add the read-only MCP tools. | — |
 | S4 | F02 T17 S4 Document the MCP tools and configuration. | — |
+| S5 | F02 T17 S5 Wire the MCP server into serve. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
