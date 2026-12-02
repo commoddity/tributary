@@ -42,3 +42,7 @@ search:
   max_per_document: 3
   max_per_source: 4
   max_query_bytes: 2000
+reading:
+  transcript_pad: 120s
+links:
+  deny_hosts: ""
