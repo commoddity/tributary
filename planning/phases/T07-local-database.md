@@ -662,6 +662,7 @@ the task requires them.
 | S3 | F01 T07 S3 Add the sqlc store and integration tests. | — |
 | S4 | F01 T07 S4 Apply migrations from the migrate command. | — |
 | S5 | F01 T07 S5 Check the database from readyz. | — |
+| S6 | F01 T07 S6 Run integration tests on the ParadeDB service. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
