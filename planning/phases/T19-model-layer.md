@@ -1,6 +1,6 @@
 # T19 — Model layer
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T18
@@ -20,18 +20,19 @@ Path: ask → cited answer. This task proves the generation step: a prompt sent 
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | branch `T19-model-layer`; eight slices | task-1-plan |
 | 2026-12-02 | execute | Planned | InProgress | S1 web UI scaffold | task-2-execute |
+| 2026-12-02 | complete | InProgress | Done | S1–S11; verify green | task-3-complete |
 
 ## Requirements
 
-- [ ] `Model` interface in `internal/model` (generate + stream, tools, structured output) over Genkit Go v1.14+ stable APIs only (`genkit.Init`, `genkit.Generate`/streaming, tools, Dotprompt, OpenTelemetry); no `exp` packages, no Genkit MCP plugin (F03 D1)
-- [ ] Providers: `compat_oai` `deepseek`, `kimi`, `zai`, and generic `OpenAICompatible{Provider, APIKey, BaseURL}` for Thaura and any other compatible endpoint; optional `anthropic`, `googlegenai`; keys from env only (F03 D1)
-- [ ] Raw `openai-go` v3 path (`option.WithBaseURL`) behind the same interface for steps a Genkit quirk blocks (F03 D1)
-- [ ] Provider quirks handled and verified against docs during `/task-1-plan`: `reasoning_content` round-trip with tools (DeepSeek, Kimi); Z.ai `tool_stream` extra field, no forced `tool_choice`; Thaura 60 rpm / 8 concurrent / HTTP 402 / mid-stream errors; tool results as structured objects (upstream issue #5310) (F03 D2)
-- [ ] Ordered chain per role (`chat`, `utility`) in config; next provider on network error, 5xx, 402/429 after backoff, empty/near-empty answer, refusal markers, or refusal phrasing flagged by a small classifier prompt (F03 D3)
-- [ ] Per-provider concurrency and rate limiters from config (F03 D3)
-- [ ] Every call returns usage (input, output, reasoning, cached tokens), provider, model; cost from a configurable price table; a `UsageRecorder` interface for F04's ledger (F03 D4)
-- [ ] Mid-stream provider error is an error, never a finished answer (harness.mdc)
-- [ ] Fake `Model` (scripted tokens, tool calls, errors, refusals) for downstream tests; no network in unit tests (F03 Quality bar)
+- [x] `Model` interface in `internal/model` (generate + stream, tools, structured output) over Genkit Go v1.14+ stable APIs only (`genkit.Init`, `genkit.Generate`/streaming, tools, Dotprompt, OpenTelemetry); no `exp` packages, no Genkit MCP plugin (F03 D1)
+- [x] Providers: `compat_oai` `deepseek`, `kimi`, `zai`, and generic `OpenAICompatible{Provider, APIKey, BaseURL}` for Thaura and any other compatible endpoint; optional `anthropic`, `googlegenai`; keys from env only (F03 D1)
+- [x] Raw `openai-go` v3 path (`option.WithBaseURL`) behind the same interface for steps a Genkit quirk blocks (F03 D1)
+- [x] Provider quirks handled and verified against docs during `/task-1-plan`: `reasoning_content` round-trip with tools (DeepSeek, Kimi); Z.ai `tool_stream` extra field, no forced `tool_choice`; Thaura 60 rpm / 8 concurrent / HTTP 402 / mid-stream errors; tool results as structured objects (upstream issue #5310) (F03 D2)
+- [x] Ordered chain per role (`chat`, `utility`) in config; next provider on network error, 5xx, 402/429 after backoff, empty/near-empty answer, refusal markers, or refusal phrasing flagged by a small classifier prompt (F03 D3)
+- [x] Per-provider concurrency and rate limiters from config (F03 D3)
+- [x] Every call returns usage (input, output, reasoning, cached tokens), provider, model; cost from a configurable price table; a `UsageRecorder` interface for F04's ledger (F03 D4)
+- [x] Mid-stream provider error is an error, never a finished answer (harness.mdc)
+- [x] Fake `Model` (scripted tokens, tool calls, errors, refusals) for downstream tests; no network in unit tests (F03 Quality bar)
 
 ## Implementation Plan
 
@@ -261,15 +262,15 @@ Invariants: `//go:build integration` only if a test needs Postgres (none expecte
 
 ## Acceptance Criteria
 
-- [ ] A generate call through the chain returns text, usage, provider and model from the first healthy fake provider
-- [ ] Errors and refusals from the first provider fall through to the next; an all-failed chain returns a typed error
-- [ ] Mid-stream errors surface as errors; concurrency caps hold
-- [ ] `.cursor/rules/genkit.mdc` exists with opened Docs URLs; docs site configuration reference lists model chains, limits and the price table
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] A generate call through the chain returns text, usage, provider and model from the first healthy fake provider
+- [x] Errors and refusals from the first provider fall through to the next; an all-failed chain returns a typed error
+- [x] Mid-stream errors surface as errors; concurrency caps hold
+- [x] `.cursor/rules/genkit.mdc` exists with opened Docs URLs; docs site configuration reference lists model chains, limits and the price table
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -280,9 +281,11 @@ the task requires them.
 
 ## Verification
 
-- `make verify` green (lint, unit tests, build)
-- `go test ./internal/model/... -count=1`
-- `go test ./internal/config/ -count=1`
+- `make verify` green (lint, unit tests, build) — 2026-12-02 close-out
+- `go test ./internal/model/... -count=1` — pass
+- `go test ./internal/config/ -count=1` — pass
+- security: not applicable (no new untrusted HTTP surface; keys env-only)
+- observability: Nothing to observe — T19 has no long-running server path; usage is recorded via `UsageRecorder` for F04
 
 ## Files Modified
 
@@ -297,14 +300,17 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F03 T19 S1 Land the serve_web_ui flag and placeholder static UI. | — |
-| S2 | F03 T19 S2 Add the models configuration section and validation tests. | — |
-| S3 | F03 T19 S3 Define the Model interface usage types and scripted fake. | — |
-| S4 | F03 T19 S4 Wire Genkit OpenAI-compatible generation against httptest fakes. | — |
-| S5 | F03 T19 S5 Add the raw openai-go v3 generation fallback path. | — |
-| S6 | F03 T19 S6 Implement the provider chain with failover rules. | — |
-| S7 | F03 T19 S7 Add refusal detection and per-provider concurrency limiters. | — |
-| S8 | F03 T19 S8 Document model chains limits and prices in the configuration reference. | — |
+| S1 | F03 T19 S1 Land the serve_web_ui flag and placeholder static UI. | c6a24c3 |
+| S2 | F03 T19 S2 Add the models configuration section and validation tests. | 59227f4 |
+| S3 | F03 T19 S3 Define the Model interface usage types and scripted fake. | 218ac71 |
+| S4 | F03 T19 S4 Wire Genkit OpenAI-compatible generation against httptest fakes. | cef6c5b |
+| S5 | F03 T19 S5 Add the raw openai-go v3 generation fallback path. | 6b476de |
+| S6 | F03 T19 S6 Implement the provider chain with failover rules. | 11f4df0 |
+| S7 | F03 T19 S7 Add refusal detection and per-provider concurrency limiters. | ba9b76a |
+| S8 | F03 T19 S8 Document model chains limits and prices in the configuration reference. | eb9b0c3 |
+| S9 | F03 T19 S9 Back off per-provider 429 before chain failover. | 66ae797 |
+| S10 | F03 T19 S10 Scope verify targets to cmd and internal packages. | 1201521 |
+| S11 | F03 T19 S11 Record close-out for the model layer. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -318,12 +324,20 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Nothing to test — `internal/model` is not wired into `serve` until T20; behavior is covered by `go test ./internal/model/... -count=1` and fakes.
+
+Optional (requires model API keys in env and a YAML `models` section, still no `serve` wiring):
+
+```bash
+go test ./internal/model/... -count=1 -run Chain
+```
+
+Success: all chain, refusal, limiter, and httptest-backed Genkit/raw tests pass with no network.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Root-owned `deploy/compose/data/` breaks `go list ./...` and golangci-lint on `./...`; verify uses `GO_PKGS` (`./cmd/... ./internal/...`) and `local-stack.mdc` / `general.mdc` operator rails.
+- Per-provider 429 backoff lives in `internal/model/retry.go` before chain failover (`genkit.mdc` one retry layer).
 
 ## Reality notes
 

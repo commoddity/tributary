@@ -61,10 +61,14 @@ never waives this.
 ## Never
 
 - Rewrite git history, force-push, `--no-verify`, or commit secrets.
+- Run or suggest `sudo rm` (or ask the operator to); use non-destructive fixes or ask
+  without proposing deletion via sudo.
 - Copy anything from the gitignored `.private/` into tracked files, or name the
   operator's corpus, sources or other projects (`private-material.mdc`).
 - Touch containers of other projects (shared embedding server, auth server) or
   any deployed instance; this project's Compose services and local DB are fine.
+- Delete or permission-hack gitignored `deploy/compose/data/` (operator Postgres
+  bind-mount; `local-stack.mdc`).
 - Edit `.cursor/rules/` outside `/dialectic-of-cognition`, `/task-3-complete`,
   or a new dependency spoke whose docs you opened this session.
 
