@@ -199,6 +199,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F03 T22 S1 Scaffold the Astro web application project. | — |
+| S2 | F03 T22 S2 Add failing SSE parser unit tests. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
