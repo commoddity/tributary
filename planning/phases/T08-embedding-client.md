@@ -145,3 +145,5 @@ Subject machine check:
 ## Reality notes
 
 *(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+
+Recorded by T07 close-out on 2026-12-02. `internal/store` already has `CreateEmbeddingSet` (inserted inactive), `ActivateEmbeddingSet` (clears the active set and activates one in a single transaction; an unknown id is an error), and `InsertChunkEmbedding` taking a `pgvector.HalfVector`. A partial unique index allows one active set. `embedding_sets.dimensions` has `CHECK (dimensions = 1024)` and `chunk_embeddings.embedding` is `halfvec(1024)`, so another dimension needs a migration. There is no lookup-by-model query yet. Add it in `queries/` and regenerate with `make sqlc` rather than writing SQL outside the store.

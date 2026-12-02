@@ -35,6 +35,6 @@ SELECT * FROM r ORDER BY distance + 0, chunk_id;  -- "+ 0" required on PG17+
 - Bulk load rows first, then build HNSW with raised session `maintenance_work_mem`; Compose `shm_size` ≥ that value.
 - Tokenizer/schema change → `CREATE INDEX CONCURRENTLY` new, check `indisvalid`, drop old. A failed concurrent build leaves an `INVALID` index to drop.
 - Upgrade: bump tag + digest, read Breaking Changes (0.27.1 removed `paradedb.aggregate()`), run `ALTER EXTENSION pg_search UPDATE TO '<ver>'` and `ALTER EXTENSION vector UPDATE` in every DB; `extversion` must equal `paradedb.version_info()`, else restart.
-- Unverified: pgvector version in the image (README 0.8.7, Dockerfile pins 0.8.6 — check `extversion`).
+- The pinned image runs pgvector 0.8.6 and pg_search 0.27.1 (`SELECT extname, extversion FROM pg_extension`), not the pgvector README's 0.8.7.
 
 <!-- last-verified: 2026-12 -->
