@@ -48,13 +48,16 @@ type Querier interface {
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
 	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)
+	ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]ListChunksByIDsRow, error)
 	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
 	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
+	UpdateChunkFilters(ctx context.Context, id int64) error
 	UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error
+	UpdateEmbeddingFilters(ctx context.Context, documentID int64) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)
 	UpsertTopic(ctx context.Context, arg UpsertTopicParams) (int64, error)

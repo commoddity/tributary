@@ -12,29 +12,42 @@ import (
 )
 
 type Chunk struct {
-	ID             int64
-	DocumentID     int64
-	Ordinal        int32
-	Header         string
-	Text           string
-	SearchText     string
-	TokenCount     int32
-	ContentHash    string
-	ChunkerVersion string
-	SectionPath    []string
-	SectionIndex   pgtype.Int4
-	StartChar      pgtype.Int4
-	EndChar        pgtype.Int4
-	StartMs        pgtype.Int8
-	EndMs          pgtype.Int8
-	SegmentStart   pgtype.Int4
-	SegmentEnd     pgtype.Int4
+	ID                int64
+	DocumentID        int64
+	Ordinal           int32
+	Header            string
+	Text              string
+	SearchText        string
+	TokenCount        int32
+	ContentHash       string
+	ChunkerVersion    string
+	SectionPath       []string
+	SectionIndex      pgtype.Int4
+	StartChar         pgtype.Int4
+	EndChar           pgtype.Int4
+	StartMs           pgtype.Int8
+	EndMs             pgtype.Int8
+	SegmentStart      pgtype.Int4
+	SegmentEnd        pgtype.Int4
+	FilterKind        string
+	FilterPublishedAt pgtype.Timestamptz
+	FilterLanguage    string
+	FilterSource      string
+	FilterProvider    string
+	FilterTopics      []string
 }
 
 type ChunkEmbedding struct {
-	ChunkID        int64
-	EmbeddingSetID int64
-	Embedding      pgvector_go.HalfVector
+	ChunkID           int64
+	EmbeddingSetID    int64
+	Embedding         pgvector_go.HalfVector
+	DocumentID        int64
+	FilterKind        string
+	FilterPublishedAt pgtype.Timestamptz
+	FilterLanguage    string
+	FilterSource      string
+	FilterProvider    string
+	FilterTopics      []string
 }
 
 type Document struct {

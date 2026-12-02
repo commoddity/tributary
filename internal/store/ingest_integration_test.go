@@ -77,17 +77,34 @@ func TestIngestStoreReplaceAndMeta(t *testing.T) {
 
 func TestUpdateDocumentMetaKeepsChunks(t *testing.T) {
 	ctx := t.Context()
+	label := make([]byte, 4)
+	_, _ = rand.Read(label)
+	setID := newEmbeddingSet(t, "meta"+hex.EncodeToString(label))
 	p := newProvider(t)
 	id, err := testStore.CreateDocument(ctx, textDoc(p, "doc-m", "Body for meta update test."))
 	if err != nil {
 		t.Fatal(err)
 	}
 	before, _ := testStore.ListChunks(ctx, id)
+	if err := testStore.InsertChunkEmbedding(ctx, before[0].ID, setID, unitVector(3)); err != nil {
+		t.Fatal(err)
+	}
 	doc := textDoc(p, "doc-m", "Body for meta update test.").Doc
 	summary := "A short summary."
 	doc.Summary = &summary
+	doc.Kind = contract.KindBook
 	if err := testStore.UpdateDocumentMeta(ctx, id, doc, "pending_embedding"); err != nil {
 		t.Fatal(err)
+	}
+	var chunkKind, embedKind string
+	if err := testStore.pool.QueryRow(ctx, "SELECT filter_kind FROM chunks WHERE document_id = $1", id).Scan(&chunkKind); err != nil {
+		t.Fatal(err)
+	}
+	if err := testStore.pool.QueryRow(ctx, "SELECT filter_kind FROM chunk_embeddings WHERE chunk_id = $1", before[0].ID).Scan(&embedKind); err != nil {
+		t.Fatal(err)
+	}
+	if chunkKind != string(contract.KindBook) || embedKind != string(contract.KindBook) {
+		t.Fatalf("filter_kind chunk %q embedding %q, want book", chunkKind, embedKind)
 	}
 	after, err := testStore.ListChunks(ctx, id)
 	if err != nil {

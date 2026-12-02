@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -189,7 +190,7 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 		if err := insertSectionsSegments(ctx, q, id, d); err != nil {
 			return err
 		}
-		if err := insertChunks(ctx, q, id, in.Chunks); err != nil {
+		if err := insertChunks(ctx, q, id, d, in.Chunks); err != nil {
 			return err
 		}
 		for _, t := range d.Topics {
@@ -237,28 +238,39 @@ func insertSectionsSegments(ctx context.Context, q db.Querier, id int64, d contr
 	return nil
 }
 
-func insertChunks(ctx context.Context, q db.Querier, documentID int64, chunks []chunk.Chunk) error {
+func insertChunks(ctx context.Context, q db.Querier, documentID int64, doc contract.Document, chunks []chunk.Chunk) error {
 	for _, c := range chunks {
-		if _, err := q.InsertChunk(ctx, chunkParams(documentID, c)); err != nil {
+		if _, err := q.InsertChunk(ctx, chunkParams(documentID, doc, c)); err != nil {
 			return fmt.Errorf("store: chunk %d: %w", c.Ordinal, err)
 		}
 	}
 	return nil
 }
 
-func chunkParams(documentID int64, c chunk.Chunk) db.InsertChunkParams {
+func chunkParams(documentID int64, doc contract.Document, c chunk.Chunk) db.InsertChunkParams {
+	topics := make([]string, len(doc.Topics))
+	for i, topic := range doc.Topics {
+		topics[i] = topic.Slug
+	}
+	slices.Sort(topics)
+	lang := ""
+	if doc.Language != nil {
+		lang = *doc.Language
+	}
 	return db.InsertChunkParams{
 		DocumentID: documentID, Ordinal: int32(c.Ordinal), Header: c.Header, Text: c.Text,
 		SearchText: c.SearchText, TokenCount: int32(c.TokenCount), ContentHash: c.ContentHash,
 		ChunkerVersion: c.ChunkerVersion, SectionPath: c.SectionPath, SectionIndex: int4(c.SectionIndex),
 		StartChar: int4(c.StartChar), EndChar: int4(c.EndChar), StartMs: bigint(c.StartMs),
 		EndMs: bigint(c.EndMs), SegmentStart: int4(c.SegmentStart), SegmentEnd: int4(c.SegmentEnd),
+		FilterKind: string(doc.Kind), FilterPublishedAt: pgtype.Timestamptz{Time: doc.PublishedAt, Valid: true},
+		FilterLanguage: lang, FilterSource: doc.Source.ID, FilterProvider: doc.Provider, FilterTopics: topics,
 	}
 }
 
-func insertChunksWithKeep(ctx context.Context, q db.Querier, documentID, embeddingSetID int64, chunks []chunk.Chunk, keep map[string]pgvector.HalfVector) error {
+func insertChunksWithKeep(ctx context.Context, q db.Querier, documentID, embeddingSetID int64, doc contract.Document, chunks []chunk.Chunk, keep map[string]pgvector.HalfVector) error {
 	for _, c := range chunks {
-		chunkID, err := q.InsertChunk(ctx, chunkParams(documentID, c))
+		chunkID, err := q.InsertChunk(ctx, chunkParams(documentID, doc, c))
 		if err != nil {
 			return fmt.Errorf("store: chunk %d: %w", c.Ordinal, err)
 		}
@@ -639,6 +651,12 @@ func (s *Store) UpdateDocumentMeta(ctx context.Context, id int64, doc contract.D
 				return fmt.Errorf("store: document topic %s: %w", t.Slug, err)
 			}
 		}
+		if err := q.UpdateChunkFilters(ctx, id); err != nil {
+			return fmt.Errorf("store: update chunk filters: %w", err)
+		}
+		if err := q.UpdateEmbeddingFilters(ctx, id); err != nil {
+			return fmt.Errorf("store: update embedding filters: %w", err)
+		}
 		return nil
 	})
 }
@@ -693,7 +711,7 @@ func (s *Store) ReplaceDocumentContent(ctx context.Context, id int64, in NewDocu
 		if err := insertSectionsSegments(ctx, q, id, d); err != nil {
 			return err
 		}
-		if err := insertChunksWithKeep(ctx, q, id, embeddingSetID, in.Chunks, keep); err != nil {
+		if err := insertChunksWithKeep(ctx, q, id, embeddingSetID, d, in.Chunks, keep); err != nil {
 			return err
 		}
 		for _, t := range d.Topics {

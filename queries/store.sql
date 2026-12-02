@@ -31,9 +31,11 @@ VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb);
 INSERT INTO chunks (
   document_id, ordinal, header, text, search_text, token_count, content_hash,
   chunker_version, section_path, section_index, start_char, end_char,
-  start_ms, end_ms, segment_start, segment_end
+  start_ms, end_ms, segment_start, segment_end,
+  filter_kind, filter_published_at, filter_language, filter_source, filter_provider, filter_topics
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+  $17, $18, $19, $20, $21, $22
 )
 RETURNING id;
 
@@ -67,8 +69,16 @@ UPDATE embedding_sets SET active = false WHERE active;
 UPDATE embedding_sets SET active = true WHERE id = $1;
 
 -- name: InsertChunkEmbedding :exec
-INSERT INTO chunk_embeddings (chunk_id, embedding_set_id, embedding)
-VALUES ($1, $2, $3::halfvec(1024));
+INSERT INTO chunk_embeddings (
+  chunk_id, embedding_set_id, embedding, document_id,
+  filter_kind, filter_published_at, filter_language,
+  filter_source, filter_provider, filter_topics
+)
+SELECT $1, $2, $3::halfvec(1024), c.document_id,
+  c.filter_kind, c.filter_published_at, c.filter_language,
+  c.filter_source, c.filter_provider, c.filter_topics
+FROM chunks c
+WHERE c.id = $1;
 
 -- name: InsertIngestRun :one
 INSERT INTO ingest_runs (status) VALUES ($1)
@@ -220,6 +230,42 @@ SELECT provider_slug, external_id, document_id, outcome
 FROM ingest_run_items
 WHERE ingest_run_id = $1
 ORDER BY id;
+
+-- name: ListChunksByIDs :many
+SELECT id, document_id, ordinal, section_path, start_char, end_char, start_ms, end_ms,
+  filter_provider, filter_source
+FROM chunks
+WHERE id = ANY($1::bigint[]);
+
+-- name: UpdateChunkFilters :exec
+UPDATE chunks c SET
+  filter_kind = d.kind,
+  filter_published_at = d.published_at,
+  filter_language = COALESCE(d.language, ''),
+  filter_source = s.external_id,
+  filter_provider = p.slug,
+  filter_topics = COALESCE((
+    SELECT array_agg(t.slug ORDER BY t.slug)
+    FROM document_topics dt
+    JOIN topics t ON t.id = dt.topic_id
+    WHERE dt.document_id = d.id
+  ), '{}')
+FROM documents d
+JOIN sources s ON s.id = d.source_id
+JOIN providers p ON p.id = d.provider_id
+WHERE c.document_id = d.id AND d.id = $1;
+
+-- name: UpdateEmbeddingFilters :exec
+UPDATE chunk_embeddings e SET
+  document_id = c.document_id,
+  filter_kind = c.filter_kind,
+  filter_published_at = c.filter_published_at,
+  filter_language = c.filter_language,
+  filter_source = c.filter_source,
+  filter_provider = c.filter_provider,
+  filter_topics = c.filter_topics
+FROM chunks c
+WHERE e.chunk_id = c.id AND c.document_id = $1;
 
 -- name: SearchChunksByCosine :many
 WITH r AS MATERIALIZED (
