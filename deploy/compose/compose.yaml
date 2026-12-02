@@ -1,0 +1,41 @@
+name: tributary
+
+services:
+  db:
+    image: paradedb/paradedb:0.27.1-pg18@sha256:5b4acb9de782433c2c990d2285dcc66db7bf85a1f3b2bc2025ac4660408193e3
+    # paradedb/paradedb:0.27.1-pg18
+    environment:
+      POSTGRES_USER: tributary
+      POSTGRES_PASSWORD: tributary
+      POSTGRES_DB: tributary
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_search,pg_cron,pg_stat_statements
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - tributary-db:/var/lib/postgresql
+    shm_size: "1gb"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "tributary", "-d", "tributary"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  tributary:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TRIBUTARY_DB__URL: postgres://tributary:tributary@db:5432/tributary?sslmode=disable
+      TRIBUTARY_HTTP__LISTEN: 0.0.0.0:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    command: ["serve"]
+
+volumes:
+  tributary-db:
