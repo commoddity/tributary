@@ -56,7 +56,22 @@ Logs are JSON. Each line has a component. Request logs carry a request id. Docum
 
 Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed settings leave PUT `/v1/documents` at 503 `not_configured`; delete, reconcile, and run reads still run. `embed.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, and must not end in `/embeddings`; the client appends `/embeddings`. Example prefixes: `http://127.0.0.1:11434/v1` with model `qwen3-embedding:0.6b-fp16` (local Ollama), and `https://api.deepinfra.com/v1/openai` with model `Qwen/Qwen3-Embedding-0.6B` (bulk host). The tag `qwen3-embedding:0.6b` without `-fp16` is a different quantisation and is not the right local model for the compatibility check.
 
-`embed.endpoint_label` labels which endpoint produced vectors in the database. `embed.batch_size` is from 1 to 128. `embed.concurrency` is from 1 to 8. `embed.request_timeout` is a positive Go duration up to `2m`. `embed.max_retries` is from 0 to 8 (extra attempts after the first). `embed.max_input_tokens` is from 256 to 30000; inputs above this fail before HTTP. `embed.query_instruction` must be a single line.
+`embed.endpoint_label` labels which endpoint produced vectors in the database. `embed.batch_size` is from 1 to 128. `embed.concurrency` is from 1 to 8. `embed.request_timeout` is a positive Go duration up to `2m`. `embed.max_retries` is from 0 to 8 (extra attempts after the first). `embed.max_input_tokens` is from 256 to 30000; inputs above this fail before HTTP. `embed.query_instruction` must be a single line. It is the instruction the [retrieval](/tributary/concepts/retrieval/) pipeline puts on a query.
+
+## Search
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `search.bm25_limit` | `100` | `TRIBUTARY_SEARCH__BM25_LIMIT` |
+| `search.vector_limit` | `100` | `TRIBUTARY_SEARCH__VECTOR_LIMIT` |
+| `search.rrf_k` | `60` | `TRIBUTARY_SEARCH__RRF_K` |
+| `search.rerank_candidates` | `100` | `TRIBUTARY_SEARCH__RERANK_CANDIDATES` |
+| `search.keep` | `12` | `TRIBUTARY_SEARCH__KEEP` |
+| `search.max_per_document` | `3` | `TRIBUTARY_SEARCH__MAX_PER_DOCUMENT` |
+| `search.max_per_source` | `4` | `TRIBUTARY_SEARCH__MAX_PER_SOURCE` |
+| `search.max_query_bytes` | `2000` | `TRIBUTARY_SEARCH__MAX_QUERY_BYTES` |
+
+`search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is from 50 to 150. It is validated and stored; retrieval does not truncate to it until reranking exists. `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
 
 ## Secrets
 
@@ -90,7 +105,6 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Search. Task T12.
 - Display. Task T14.
 - Reranking. Task T15.
 - Models. Task T19.
