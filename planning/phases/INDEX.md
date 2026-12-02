@@ -28,7 +28,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T02 | F01 | [Runtime configuration](./T02-runtime-config.md) | ✅ | T01 | T03 | L1 | YAML + env config, slog, HTTP shell, health |
 | T03 | F01 | [Continuous integration](./T03-ci-pipeline.md) | ✅ | T02 | T04 | L1 | GitHub Actions, Dependabot |
 | T04 | F01 | [Docs site skeleton](./T04-docs-skeleton.md) | ✅ | T03 | T05 | L1 | Starlight + Pages workflow, ADRs from intents |
-| T05 | F01 | [Document contract](./T05-document-contract.md) | Planned | T04 | T06 | L3 | Types, JSON Schema, validation, normalization |
+| T05 | F01 | [Document contract](./T05-document-contract.md) | InProgress | T04 | T06 | L3 | Types, JSON Schema, validation, normalization |
 | T06 | F01 | [Structure-aware chunkers](./T06-chunkers.md) | Pending | T05 | T07 | L3 | Article/book sections, transcript windows, headers, hashes |
 | T07 | F01 | [Local database stack](./T07-local-database.md) | Pending | T06 | T08 | L4 | Compose + ParadeDB, goose, sqlc, schema v1, store |
 | T08 | F01 | [Embedding client](./T08-embedding-client.md) | Pending | T07 | T09 | L5 | OpenAI-compatible embeddings, sets, compatibility check |

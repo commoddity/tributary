@@ -10,7 +10,7 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	defaults := Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo}
+	defaults := Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000}
 	tests := []struct {
 		name    string
 		yaml    string
@@ -26,18 +26,37 @@ func TestLoad(t *testing.T) {
 		{
 			name: "log level from file",
 			yaml: "log:\n  level: debug\n",
-			want: Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelDebug},
+			want: Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelDebug, MaxDocumentBytes: 10000000},
 		},
 		{
 			name:    "env overrides listen",
 			yaml:    "http:\n  listen: 127.0.0.1:8080\n",
 			environ: []string{"TRIBUTARY_HTTP__LISTEN=127.0.0.1:9090"},
-			want:    Config{HTTPListen: "127.0.0.1:9090", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo},
+			want:    Config{HTTPListen: "127.0.0.1:9090", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000},
 		},
 		{
 			name:    "env shutdown timeout",
 			environ: []string{"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT=3s"},
-			want:    Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 3 * time.Second, LogLevel: slog.LevelInfo},
+			want:    Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 3 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000},
+		},
+		{
+			name: "document byte limit from file",
+			yaml: "ingest:\n  max_document_bytes: 2000000\n",
+			want: Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 2000000},
+		},
+		{
+			name:    "env document byte limit",
+			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES=3000000"},
+			want:    Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 3000000},
+		},
+		{name: "zero document byte limit", yaml: "ingest:\n  max_document_bytes: 0\n", errHas: []string{"ingest.max_document_bytes"}},
+		{name: "negative document byte limit", yaml: "ingest:\n  max_document_bytes: -1\n", errHas: []string{"ingest.max_document_bytes"}},
+		{name: "document byte limit above ceiling", yaml: "ingest:\n  max_document_bytes: 50000001\n", errHas: []string{"ingest.max_document_bytes"}},
+		{
+			name:    "non-integer document byte limit",
+			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES=canary-bytes"},
+			errHas:  []string{"ingest.max_document_bytes"},
+			errNot:  "canary-bytes",
 		},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},
@@ -49,7 +68,7 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_DB__URL=postgres://db.example/app", "TRIBUTARY_AUTH__DEV_TOKEN=dev-token-value"},
 			want: Config{
 				HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo,
-				DatabaseURL: "postgres://db.example/app", DevToken: "dev-token-value",
+				DatabaseURL: "postgres://db.example/app", DevToken: "dev-token-value", MaxDocumentBytes: 10000000,
 			},
 		},
 		{name: "db secret in yaml", yaml: "db:\n  url: canary-yaml-secret\n", errHas: []string{"secret key", "db"}, errNot: "canary-yaml-secret"},

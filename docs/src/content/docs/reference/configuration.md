@@ -19,6 +19,14 @@ Unknown YAML keys fail startup. Unknown `TRIBUTARY_*` variables fail startup. Th
 
 Logs are JSON. Each line has a component. Request logs carry a request id. Document text, tokens, and keys are not written at info level.
 
+## Ingest
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `ingest.max_document_bytes` | `10000000` | `TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES` |
+
+`ingest.max_document_bytes` is the largest raw JSON body of one document, in bytes. It is a positive integer of at most `50000000`. 10 MB is `10000000` bytes. Any other value fails startup. The [document contract](/tributary/reference/document-contract/) page describes what the limit applies to. Task T09 adds the batch limits under this heading.
+
 ## Secrets
 
 These values are environment variables. Putting the `db` or `auth` namespace in the YAML file fails startup.
@@ -44,7 +52,6 @@ These headings are reserved. The named task fills the heading. Do not invent key
 
 - Database. Task T07.
 - Embeddings. Task T08.
-- Ingest. Task T09.
 - Search. Task T12.
 - Display. Task T14.
 - Reranking. Task T15.
