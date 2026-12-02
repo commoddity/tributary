@@ -61,6 +61,18 @@ func (m *memChatStore) BeginChatTurn(_ context.Context, owner string, convID *uu
 
 func (m *memChatStore) SaveAssistantMessage(context.Context, store.AssistantSave) error { return nil }
 
+type captureChatStore struct {
+	memChatStore
+	last store.AssistantSave
+}
+
+func (m *captureChatStore) SaveAssistantMessage(_ context.Context, in store.AssistantSave) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.last = in
+	return nil
+}
+
 func (m *memChatStore) ListConversations(_ context.Context, _ string, limit int) ([]store.ConversationSummary, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -161,6 +173,40 @@ func TestPostChat_sseOrder(t *testing.T) {
 	last := frames[len(frames)-1]
 	if last.event != "done" {
 		t.Fatalf("last=%q", last.event)
+	}
+	var cited bool
+	for _, f := range frames {
+		if f.event != "citation" {
+			continue
+		}
+		var payload map[string]any
+		_ = json.Unmarshal([]byte(f.data), &payload)
+		if n, ok := payload["n"].(float64); ok && int(n) == 1 {
+			cited = true
+		}
+	}
+	if !cited {
+		t.Fatalf("frames=%+v", frames)
+	}
+}
+
+func TestPostChat_persistsCitations(t *testing.T) {
+	st := &captureChatStore{memChatStore: *newMemChatStore()}
+	eng := testChatEngine(t, `Answer [1] "Alpha bravo delta."`)
+	srv := serveChat(t, api.ChatDeps{
+		Engine: eng, Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
+		MaxMessageBytes: 2000, Prompts: prompts.Loader{},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat", strings.NewReader(`{"message":"question long enough"}`))
+	req.Header.Set("Authorization", "Bearer dev-token")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	if len(st.last.Citations) != 1 || st.last.Citations[0].Quote != "Alpha bravo delta." {
+		t.Fatalf("citations=%+v", st.last.Citations)
 	}
 }
 
