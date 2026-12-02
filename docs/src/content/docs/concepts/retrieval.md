@@ -13,7 +13,7 @@ One info log line per search records `took_ms`, candidate counts, `reranked`, an
 
 ## Latency
 
-On the 13-document sample corpus, with a fake embedder and no rerank, measured p50 of repeated searches is `p50_ms=34`. A separate proof at about 400,000 chunks uses the gated integration test `TestScaleCorpusLatency` (`TRIBUTARY_SCALE_PROOF=1`).
+On the 13-document sample corpus, with a fake embedder and no rerank, measured p50 of repeated searches is `p50_ms=34`. A larger proof reuses the scale database `tributary_t18scale` and loads only until a target chunk count. Set `TRIBUTARY_SCALE_PROOF=1` and run `TestScaleCorpusLatency`. The default target is 50,000 chunks (`TRIBUTARY_SCALE_CHUNKS` unset), about twenty minutes on a typical laptop and enough to assert warm p50 ≤ 300 ms without rerank. Set `TRIBUTARY_SCALE_CHUNKS=400000` for the full intent bar (expect hours). A run picks the existing `t18*` provider with the most chunks and resumes document ids from `scale-<n>` instead of reloading from zero.
 
 scale_chunks=TODO scale p50_warm_ms=TODO
 

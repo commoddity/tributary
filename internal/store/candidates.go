@@ -147,6 +147,9 @@ func (s *Store) SearchCosineFiltered(ctx context.Context, embeddingSetID int64, 
 	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)"); err != nil {
 		return nil, fmt.Errorf("store search: iterative_scan: %w", err)
 	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.max_scan_tuples', '1000000', true)"); err != nil {
+		return nil, fmt.Errorf("store search: max_scan_tuples: %w", err)
+	}
 	statement, args := vectorSQL(v, embeddingSetID, f, limit)
 	hits, err := scanScores(ctx, tx, statement, args, false)
 	if err != nil {

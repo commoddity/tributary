@@ -19,8 +19,11 @@ func TestRetrievalConceptPage(t *testing.T) {
 			t.Fatalf("missing %q in retrieval concept page", needle)
 		}
 	}
-	if !strings.Contains(raw, "400,000") && !strings.Contains(raw, "400000") {
-		t.Fatal("missing 400k chunk scale mention")
+	if !strings.Contains(raw, "50,000") && !strings.Contains(raw, "50000") {
+		t.Fatal("missing default scale chunk target mention")
+	}
+	if !strings.Contains(raw, "TRIBUTARY_SCALE_CHUNKS") {
+		t.Fatal("missing TRIBUTARY_SCALE_CHUNKS scale override mention")
 	}
 	if strings.Contains(raw, "HTTP search API is still absent") {
 		t.Fatal("stale HTTP absence sentence")

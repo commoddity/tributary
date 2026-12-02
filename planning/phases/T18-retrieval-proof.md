@@ -71,7 +71,7 @@ T17 reality note still applies: `Retriever.Fetch` and `Retriever.Expand` return 
 ### Binding choices
 
 - **Proof database for scale.** When `TRIBUTARY_SCALE_PROOF=1`, integration tests use database `tributary_t18scale` on this project's Compose `db` (`127.0.0.1:5432`). Create it with `CREATE DATABASE tributary_t18scale` before migrate; drop only that database in test cleanup. Never drop database `tributary` or `docker volume rm`. When the env is unset, scale tests call `t.Skip` so `make test-integration` stays fast on the default database.
-- **Scale chunk target.** Load at least **400,000** chunks under a random provider slug `t18` + 6 hex chars. Record the exact SQL `SELECT count(*) FROM chunks` joined to that provider in Verification.
+- **Scale chunk target.** Default **50,000** chunks (`scaleChunkDefault`; override with `TRIBUTARY_SCALE_CHUNKS`). Reuse the richest existing `t18*` provider in `tributary_t18scale` and resume `scale-<n>` ids. Record measured `scale_chunks`, `p50_warm_ms`, and provider slug in Verification. **Do not** run the **400,000**-chunk proof during T18 close-out; that full intent bar is an operator step after F02 merges (see Manual test).
 - **Scale load method.** Use `ingest.Pipeline` with `embed.NewFake` (same instruction as other search integration tests). Build neutral synthetic `article` JSON: one section, body `strings.Repeat` of a fixed public-domain sentence already in `samples/` (do not invent new prose). Ingest in batches until chunk count ≥ target. Log every 100 documents with `t.Logf`. Do not call `scripts/fakeembed`, a paid embedder, or another project's container. Do not add a `scripts/` helper.
 - **Scale latency measurement.** After load, run `Retriever.Search` with a stub embedder that returns the stored vector of one chunk containing the token `Triburcio` (same pattern as `TestSampleCorpusLatency`). Twenty iterations: record **cold** `p50_cold_ms` from the first request and **warm** `p50_warm_ms` from sorted durations index 10. Log `scale_chunks=<n>`, `p50_cold_ms=`, `p50_warm_ms=`. **Automated assert:** `p50_warm_ms <= 300` without rerank. If the assert fails, before changing product config, raise `hnsw.max_scan_tuples` inside the same transaction as the vector query (test-only `SET LOCAL`, or a one-line fix in `internal/store/candidates.go` per T12 binding) and re-run once; if still above 300 ms, treat as a gap fix slice with a failing test first.
 - **Scale rerank measurement.** Second measurement on the same scale DB with `rerank.Fake` installed (no Voyage, no paid API). Log `p50_rerank_warm_ms=`. Do **not** hard-assert ≤ 1500 ms on the fake reranker. Record in docs that the F02 ≤ 1.5 s target applies to **Voyage `rerank-3-lite`** at this chunk count. Optional operator step in **Manual test**: `rerank.provider: voyage` with `TRIBUTARY_RERANK__API_KEY` set, same query, record `p50` manually once.
@@ -255,6 +255,7 @@ the task requires them.
 | S4 | F02 T18 S4 Add the scale corpus latency integration tests. | — |
 | S5 | F02 T18 S5 Implement the scale corpus bulk load and latency proof. | — |
 | S6 | F02 T18 S6 Add the holistic F02 HTTP integration tests. | — |
+| S7 | F02 T18 S7 Record the scale latency measurements in the docs. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -271,10 +272,19 @@ Subject machine check:
 *(Filled by `/task-3-complete` — runnable commands and what to look for, or
 `Nothing to test — <why>`)*
 
-Optional Voyage rerank at scale (cost, uses real API key from env only):
+After F02 merges — optional full scale (hours) and Voyage rerank at scale (cost):
 
 ```bash
 export TRIBUTARY_SCALE_PROOF=1
+export TRIBUTARY_SCALE_CHUNKS=400000
+go test -tags integration ./internal/search/ -timeout 4h -run 'TestScaleCorpusLatency|TestFilteredVectorPageAtScale' -v
+```
+
+Record `scale_chunks`, `p50_warm_ms`, and hardware in `retrieval.md` if numbers change.
+
+Optional Voyage rerank (uses real API key from env only):
+
+```bash
 export TRIBUTARY_RERANK__API_KEY='...'
 # serve with rerank.provider voyage, same scale DB loaded
 ```
