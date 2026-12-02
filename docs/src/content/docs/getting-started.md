@@ -29,6 +29,6 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 `make test-integration` runs the database tests against the local stack.
 
-Ingest and the sample corpus are not built yet. Those pages are marked planned.
+The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) are available. The public sample corpus and `make samples-push` arrive in a later task.
 
 This site is published at <https://commoddity.github.io/tributary/> after the repository's Pages source is set to GitHub Actions. The custom domain `tributary.sh` is not configured. Purchase and DNS are a separate human step.

@@ -268,11 +268,19 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green after each slice S1–S8
+- `make test-integration` green after S3, S5, and at acceptance
+- `make docs` green on S8 (no broken links)
+- `go test ./internal/ingest/ ./internal/config/ ./cmd/tributary/ -count=1` (httptest and `embed.NewFake` only)
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/config/`, `tributary.example.yaml` — batch limit keys (S2)
+- `queries/store.sql`, `internal/store/` — replace and run queries (S3)
+- `internal/ingest/` — pipeline, HTTP handlers, identity (S4–S6)
+- `cmd/tributary/` — serve wiring, push command (S6–S7)
+- `docs/`, `README.md` — ingest and push reference (S8)
+- `planning/phases/T09-ingest-api.md`, `INDEX.md`, `.cursor/rules/decisions.mdc` (S1)
 
 ## Commits
 
@@ -284,6 +292,8 @@ the task requires them.
 | S4 | F01 T09 S4 Add the document upsert pipeline. | — |
 | S5 | F01 T09 S5 Add delete and provider reconcile. | — |
 | S6 | F01 T09 S6 Add the ingest HTTP routes. | — |
+| S7 | F01 T09 S7 Add the push command. | — |
+| S8 | F01 T09 S8 Document the ingest API and push command. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

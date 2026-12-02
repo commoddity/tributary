@@ -123,11 +123,10 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 `GET /healthz` is 200 when the process is up. `GET /readyz` has one check, `db`: `not_configured` when `TRIBUTARY_DB__URL` is empty, `migrations_pending` before `migrate`, `unavailable` when the database cannot be reached, and `ok` (HTTP 200) after `migrate`. Any other status is 503. `serve` does not apply migrations. `GET /v1/whoami` with header `Authorization: Bearer` and the dev token returns the development identity; a missing or wrong token is 401.
 
-The command below works once the tasks that build it are complete
-(`T09` and `T10`):
+`tributary push` ingests contract JSON through the API. `make samples-push` still waits on the sample corpus task (T10):
 
 ```bash
-make samples-push      # push the public-domain sample corpus
+make samples-push      # push the public-domain sample corpus (after T10)
 ```
 
 Build the docs site with `make docs`. See [Documentation](#-documentation).

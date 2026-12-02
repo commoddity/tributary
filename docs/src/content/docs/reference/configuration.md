@@ -54,7 +54,7 @@ Logs are JSON. Each line has a component. Request logs carry a request id. Docum
 | `embed.max_input_tokens` | `3072` | `TRIBUTARY_EMBED__MAX_INPUT_TOKENS` |
 | `embed.query_instruction` | `Given a research question, retrieve passages that answer it` | `TRIBUTARY_EMBED__QUERY_INSTRUCTION` |
 
-Set `embed.base_url` and `embed.model` together or leave both empty until ingest is configured. `embed.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, and must not end in `/embeddings`; the client appends `/embeddings`. Example prefixes: `http://127.0.0.1:11434/v1` with model `qwen3-embedding:0.6b-fp16` (local Ollama), and `https://api.deepinfra.com/v1/openai` with model `Qwen/Qwen3-Embedding-0.6B` (bulk host). The tag `qwen3-embedding:0.6b` without `-fp16` is a different quantisation and is not the right local model for the compatibility check.
+Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed settings leave PUT `/v1/documents` at 503 `not_configured`; delete, reconcile, and run reads still run. `embed.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, and must not end in `/embeddings`; the client appends `/embeddings`. Example prefixes: `http://127.0.0.1:11434/v1` with model `qwen3-embedding:0.6b-fp16` (local Ollama), and `https://api.deepinfra.com/v1/openai` with model `Qwen/Qwen3-Embedding-0.6B` (bulk host). The tag `qwen3-embedding:0.6b` without `-fp16` is a different quantisation and is not the right local model for the compatibility check.
 
 `embed.endpoint_label` labels which endpoint produced vectors in the database. `embed.batch_size` is from 1 to 128. `embed.concurrency` is from 1 to 8. `embed.request_timeout` is a positive Go duration up to `2m`. `embed.max_retries` is from 0 to 8 (extra attempts after the first). `embed.max_input_tokens` is from 256 to 30000; inputs above this fail before HTTP. `embed.query_instruction` must be a single line.
 
@@ -66,7 +66,7 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | --- | --- |
 | `TRIBUTARY_DB__URL` | Database URL. Empty means the database is not configured. |
 | `TRIBUTARY_AUTH__DEV_TOKEN` | Development token for protected routes. Empty rejects those routes. |
-| `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest (task T09). An empty value sends no `Authorization` header on embedding requests. |
+| `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest. An empty value sends no `Authorization` header on embedding requests. |
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary embed check` only. |
 
@@ -81,6 +81,10 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 | `GET /healthz` | 200 and `{"status":"ok"}` when the process is up. |
 | `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
 | `GET /v1/whoami` | With `Authorization: Bearer` and the development token, returns the development identity. A missing or wrong token is 401 `{"error":"unauthorized","message":"missing or invalid token"}`. |
+| `PUT /v1/documents` | Batch upsert. See [ingest API](/tributary/reference/ingest-api/). |
+| `DELETE /v1/documents` | Batch delete by provider and external id. |
+| `POST /v1/providers/{provider}/reconcile` | Delete documents missing from the provider id list. |
+| `GET /v1/ingest/runs/{id}` | Status for one ingest run. |
 
 ## Later sections
 

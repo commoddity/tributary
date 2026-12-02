@@ -59,6 +59,17 @@ Batch size, concurrency, timeouts, retries, max input tokens, and query instruct
 
 `embed` with no subcommand, or an unknown subcommand, exits 2. `embed --help` and `embed check --help` print the flag list and exit 0.
 
+## push
+
+`tributary push` reads contract JSON from a directory of `*.json` files (lexical path order, skipping dot-directories), a single `.json` file, or a `.jsonl` file (one document per non-empty line). It PUTs batches to `/v1/documents` using `ingest.max_documents` and `ingest.max_request_bytes`, preserving order.
+
+| Flag | Meaning |
+| --- | --- |
+| `--config` | YAML path, same as `serve`. |
+| `--url` | Ingest API base URL (default `http://127.0.0.1:8080`). |
+
+The token is `TRIBUTARY_AUTH__DEV_TOKEN` from config. Stdout is one JSON object per input document. Exit 0 when every HTTP response is 200 and every status is `created`, `updated`, or `unchanged` with no `embed_failed`. Exit 1 on config, auth, transport, HTTP error, rejection, or embed failure. Exit 2 on usage.
+
 ## Later commands
 
-`push` (task T09) is not implemented. Invoking it exits 1 and prints `tributary: push is not implemented`. An unknown first argument exits 2 and prints the usage. `eval` (task T39) is not a command yet, so it exits 2 as unknown.
+`eval` (task T39) is not a command yet, so it exits 2 as unknown.
