@@ -50,7 +50,7 @@ fmt:
 	$(GO) fmt ./...
 	@command -v goimports >/dev/null 2>&1 && goimports -w . || true
 
-test:
+test: web-build
 	$(GO) test $(GO_PKGS)
 
 web-test:
@@ -60,7 +60,7 @@ web-test:
 	  echo "web-test: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
 
-test-integration:
+test-integration: web-build
 	$(GO) test -tags integration ./...
 
 sqlc:
