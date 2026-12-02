@@ -283,16 +283,16 @@ Stage named paths only. Do not use `git add -A`. Do not reuse an `S` id. The nex
 
 ## Acceptance Criteria
 
-- [ ] `GET /v1/search?q=…` over the sample corpus returns expected passages with locators, deep links and `meta`
-- [ ] Content paging walks a long book section with `next_offset`; output changes with `display.full_text`
-- [ ] Invalid input and missing auth return JSON errors with the right status codes
-- [ ] Removing a route from the spec makes the route↔spec test fail
-- [ ] Docs site search API reference page (from OpenAPI) and configuration reference are updated
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `GET /v1/search?q=…` over the sample corpus returns expected passages with locators, deep links and `meta`
+- [x] Content paging walks a long book section with `next_offset`; output changes with `display.full_text`
+- [x] Invalid input and missing auth return JSON errors with the right status codes
+- [x] Removing a route from the spec makes the route↔spec test fail
+- [x] Docs site search API reference page (from OpenAPI) and configuration reference are updated
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -303,11 +303,24 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `go test ./internal/search/ ./internal/reading/ ./internal/api/ ./internal/server/ ./cmd/tributary/ -count=1` passed during `make verify`.
+- `go test -tags integration ./internal/search/ ./internal/api/ -count=1` passed. `TestSearchSample` and `TestContentPages` passed.
+- `make docs` exited 0 with no `broken link` line.
+- `make verify` was green before each commit.
+- `make test-integration` passed on the local Compose database. No paid API call.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/search/search.go`, `internal/search/filters.go`, `internal/search/assemble.go`, `internal/search/diversity.go`, `internal/search/facets.go`, `internal/search/fetch.go`, `internal/search/page.go`
+- `internal/search/rerank_test.go`, `internal/search/fetch_test.go`, `internal/search/search_integration_test.go`
+- `internal/reading/unit.go`
+- `queries/reading.sql`, `queries/facets.sql`, `internal/store/reading.go`, `internal/store/facets.go`, `internal/store/db/reading.sql.go`, `internal/store/db/facets.sql.go`, `internal/store/db/querier.go`
+- `internal/api/register.go`, `internal/api/search.go`, `internal/api/documents.go`, `internal/api/expand.go`, `internal/api/facets.go`, `internal/api/errors.go`, `internal/api/fake.go`, `internal/api/openapi.go`
+- `internal/api/search_test.go`, `internal/api/documents_test.go`, `internal/api/openapi_test.go`, `internal/api/docs_test.go`, `internal/api/search_integration_test.go`
+- `internal/server/server.go`, `cmd/tributary/serve.go`, `cmd/tributary/serve_test.go`
+- `openapi/tributary.yaml`
+- `docs/src/content/docs/reference/search-api.md`, `docs/src/content/docs/reference/configuration.md`, `README.md`
+- `planning/phases/T16-search-api.md`, `planning/phases/INDEX.md`
 
 ## Commits
 
@@ -322,6 +335,7 @@ the task requires them.
 | S7 | F02 T16 S7 Add the OpenAPI contract and the route lockstep test. | — |
 | S8 | F02 T16 S8 Document the search HTTP API. | — |
 | S9 | F02 T16 S9 Wire the retriever into serve. | — |
+| S10 | F02 T16 S10 Add the sample HTTP retrieval tests. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
