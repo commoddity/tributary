@@ -317,6 +317,7 @@ the task requires them.
 | S2 | F02 T16 S2 Add display fields and timing to search hits. | — |
 | S3 | F02 T16 S3 Add the facet aggregate queries. | — |
 | S4 | F02 T16 S4 Add untrimmed document fetch paging. | — |
+| S5 | F02 T16 S5 Serve search with boundary checks. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
