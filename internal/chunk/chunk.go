@@ -55,7 +55,7 @@ func Split(doc contract.Document, cfg Config) ([]Chunk, error) {
 		return nil, errors.New("chunk: document has both sections and segments")
 	}
 	if doc.Segments != nil {
-		return nil, nil
+		return splitSegments(doc, cfg.Window)
 	}
 	return splitSections(doc, cfg.MaxTokens)
 }
