@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -151,22 +152,60 @@ var errTooLong = errors.New("embed: input exceeds max tokens")
 
 // batchError carries the log class of a failed batch.
 type batchError struct {
-	class  string
-	status int
-	err    error
+	class      string
+	status     int
+	retryAfter time.Duration
+	err        error
 }
 
 func (e *batchError) Error() string { return e.err.Error() }
 func (e *batchError) Unwrap() error { return e.err }
 
+// embedBatch makes up to MaxRetries+1 attempts, retrying 429 and 5xx.
 func (c *Client) embedBatch(ctx context.Context, texts []string) ([][]float32, error) {
 	start := time.Now()
-	vecs, err := c.attempt(ctx, texts)
-	c.logBatch(len(texts), time.Since(start), 0, err)
-	if err != nil {
-		return nil, err
+	for retry := 0; ; retry++ {
+		vecs, err := c.attempt(ctx, texts)
+		be := (*batchError)(nil)
+		if err == nil || retry == c.s.MaxRetries || !errors.As(err, &be) || !retryable(be.status) {
+			c.logBatch(len(texts), time.Since(start), retry, err)
+			return vecs, err
+		}
+		delay := be.retryAfter
+		if delay <= 0 {
+			delay = time.Duration(float64(min(maxBackoff, baseBackoff<<retry)) * (0.8 + 0.4*c.Rand()))
+		}
+		if err := c.Sleep(ctx, delay); err != nil {
+			err = transportError(ctx, err)
+			c.logBatch(len(texts), time.Since(start), retry, err)
+			return nil, err
+		}
 	}
-	return vecs, nil
+}
+
+const (
+	baseBackoff   = 200 * time.Millisecond
+	maxBackoff    = 5 * time.Second
+	maxRetryAfter = 30 * time.Second
+)
+
+func retryable(status int) bool {
+	return status == http.StatusTooManyRequests || status >= 500
+}
+
+// parseRetryAfter reads delay-seconds or an HTTP date, capped at maxRetryAfter.
+// A missing, invalid or non-positive value returns 0.
+func parseRetryAfter(h string, now time.Time) time.Duration {
+	if h == "" {
+		return 0
+	}
+	var d time.Duration
+	if s, err := strconv.ParseInt(h, 10, 64); err == nil {
+		d = time.Duration(min(s, int64(maxRetryAfter/time.Second))) * time.Second
+	} else if t, err := http.ParseTime(h); err == nil {
+		d = t.Sub(now)
+	}
+	return min(d, maxRetryAfter)
 }
 
 func (c *Client) logBatch(n int, latency time.Duration, retries int, err error) {
@@ -229,7 +268,11 @@ func (c *Client) attempt(ctx context.Context, texts []string) ([][]float32, erro
 		return nil, transportError(ctx, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, &batchError{class: "status", status: resp.StatusCode, err: fmt.Errorf("embed: status %d", resp.StatusCode)}
+		return nil, &batchError{
+			class: "status", status: resp.StatusCode,
+			retryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now()),
+			err:        fmt.Errorf("embed: status %d", resp.StatusCode),
+		}
 	}
 	if len(data) > maxResponseBytes {
 		return nil, invalid("response too large")
