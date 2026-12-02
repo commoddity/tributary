@@ -286,15 +286,15 @@ Build each long section in a loop that appends a sentence and a blank line until
 
 ## Acceptance Criteria
 
-- [ ] `Expand` returns the correct parent unit for an article, a book section and a transcript window with correct offsets/timestamps
-- [ ] Every search hit and unit carries a locator and a deep link appropriate to its kind
-- [ ] A document whose URL host is on the deny-list yields no link
-- [ ] Docs site retrieval concept page describes reading units, locators and deep links; configuration reference lists the new keys
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `Expand` returns the correct parent unit for an article, a book section and a transcript window with correct offsets/timestamps
+- [x] Every search hit and unit carries a locator and a deep link appropriate to its kind
+- [x] A document whose URL host is on the deny-list yields no link
+- [x] Docs site retrieval concept page describes reading units, locators and deep links; configuration reference lists the new keys
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -305,11 +305,20 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify`: green (golangci-lint, `go test ./...`, build) after the docs edit.
+- `go test ./internal/reading/ ./internal/search/ ./internal/config/ -count=1`: green on each slice that touched those packages.
+- `go test -tags integration ./internal/search/ -count=1 -run 'TestExpandMatchesSelect|TestSearchHitsCarryLinks'`: green.
+- `make test-integration`: green.
+- `make docs`: exit 0. `rg` shows `transcript_pad`, `deny_hosts`, and `reading unit` in `docs/src/content/docs/concepts/retrieval.md` and `docs/src/content/docs/reference/configuration.md`.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/reading/` — `Select`, `Link`, locators, and deep-link encoding
+- `queries/reading.sql`, `internal/store/reading.go`, `internal/store/db/` — reading queries
+- `internal/search/` — `Expand`, hit locators, deep links, and citations
+- `internal/config/`, `tributary.example.yaml` — `reading.transcript_pad` and `links.deny_hosts`
+- `docs/src/content/docs/concepts/retrieval.md`, `docs/src/content/docs/reference/configuration.md`, `docs/src/content/docs/architecture.md`
+- `.cursor/rules/idna.mdc`, `.cursor/rules/general.mdc`, `README.md`, `go.mod` — IDNA lookup for host denial
 
 ## Commits
 
@@ -320,6 +329,7 @@ the task requires them.
 | S3 | F02 T13 S3 Add Expand over stored sections and segments. | — |
 | S4 | F02 T13 S4 Attach locators and deep links to search hits. | — |
 | S5 | F02 T13 S5 Add the reading and link configuration keys. | — |
+| S6 | F02 T13 S6 Document reading units and deep links. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

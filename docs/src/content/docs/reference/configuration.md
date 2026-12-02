@@ -73,6 +73,22 @@ Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed
 
 `search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is from 50 to 150. It is validated and stored; retrieval does not truncate to it until reranking exists. `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
 
+## Reading
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `reading.transcript_pad` | `120s` | `TRIBUTARY_READING__TRANSCRIPT_PAD` |
+
+`reading.transcript_pad` is a Go duration from `0s` through `600s`. It is the time added before and after a transcript hit when building a [reading unit](/tributary/concepts/retrieval/). The 4000-token cap is fixed and is not a configuration key. Any other value fails startup with `config: invalid reading.transcript_pad` and the error does not include the value.
+
+## Links
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `links.deny_hosts` | empty | `TRIBUTARY_LINKS__DENY_HOSTS` |
+
+`links.deny_hosts` is one comma-separated string of hostnames. A YAML sequence is invalid. An empty string means no denied hosts. Names are trimmed, lowercased, and empty pieces are dropped. A name must be letters, digits, dots, and hyphens, must not start or end with a dot or hyphen, and must not contain `..`. A link is omitted when its host equals a listed name or is a subdomain of one. The [retrieval](/tributary/concepts/retrieval/) page describes the link each kind gets.
+
 ## Secrets
 
 These values are environment variables. Putting the `db` or `auth` namespace in the YAML file fails startup.
