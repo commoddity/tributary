@@ -1,6 +1,6 @@
 # T15 — Reranking
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T14
@@ -20,6 +20,7 @@ Delivers `internal/rerank`: a `Reranker` interface, one token-priced API vendor 
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | Voyage `rerank-3-lite`; branch `T15-reranking` | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execution of reranking | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | close-out; push skipped by human override | task-3-complete |
 
 ## Requirements
 
@@ -406,6 +407,18 @@ the task requires them.
 - `make verify` was green before each commit.
 - `make test-integration` passed on the local Compose database. No paid rerank call.
 
+### Close-out (2026-12-02)
+
+- Toolchain present: Makefile `verify`, `lefthook.yml` invokes `make verify`, `.golangci.yml`.
+- `make verify` green before close-out: golangci-lint 0 issues, `go test ./...` passed, `go build ./...` passed. Working tree was clean, so no product-fix commit.
+- Definition of done: acceptance criteria checked; `TestSearchAppliesRerank`, `TestVoyage`, and `TestLoad` cover reorder, degrade, `provider: none`, and the config keys; the diff stays inside this task; no secrets or debug output; subjects match the machine check; `loadRerank` supplies the defaults and `Search` calls the reranker between fuse and diversity.
+- Security: reviewed. The query and passage text are untrusted, and the Voyage key is a secret. `New` and `loadRerank` reject a missing key, a bad URL, a timeout above 3s, and a token cap outside the allowed range, and those errors do not include the key, the URL, or the passage. The key is `TRIBUTARY_RERANK__API_KEY` only; YAML `rerank.api_key` is rejected; `.env` is gitignored. The info log records `total_tokens` and `error_class`, not the query, the passages, or the key. No new HTTP route, so this path is not authenticated; T16 puts search behind the existing dev-token middleware. No shell, new module, or migration. `git revert` undoes the branch.
+- Observability: Nothing to observe — this task does not add a server, daemon, or worker. `serve` still does not construct the client.
+- Dialectic: nothing to capture — session was routine. The code graph is current (newer than the newest Go and YAML sources). `Settings` references `Reranker` (EXTRACTED). Inferred dispatch edges from the interface method to the fake and the Voyage client were not written into a spoke. `reranker.mdc` and `retrieval.mdc` already state the window, the index mapping, and the degrade rule. No new rule.
+- Downstream: later stubs are not stale. README names Voyage `rerank-3-lite` and the fallback. `FUTURE.md` still defers late-interaction reranking. The configuration, retrieval, and architecture pages match the keys and the pipeline. Feature sweep: not last task.
+- Manual test: `go test ./internal/rerank/ ./internal/search/ ./internal/config/ -count=1 -run 'TestVoyage|TestFake|TestSearchAppliesRerank|TestApplyRerank|TestDiversify|TestLoad$'` passed.
+- Push skipped by human override. The branch stays local.
+
 ## Files Modified
 
 - `internal/rerank/rerank.go`, `internal/rerank/fake.go`, `internal/rerank/url.go`, `internal/rerank/voyage.go`
@@ -421,12 +434,13 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F02 T15 S1 Record the reranking plan. | — |
-| S2 | F02 T15 S2 Add the rerank interface and fake. | — |
-| S3 | F02 T15 S3 Add the Voyage rerank client. | — |
-| S4 | F02 T15 S4 Rerank fused candidates before diversity. | — |
-| S5 | F02 T15 S5 Add the rerank configuration keys. | — |
-| S6 | F02 T15 S6 Document the rerank settings. | — |
+| S1 | F02 T15 S1 Record the reranking plan. | bd2f97b |
+| S2 | F02 T15 S2 Add the rerank interface and fake. | 0af04e9 |
+| S3 | F02 T15 S3 Add the Voyage rerank client. | 59a751e |
+| S4 | F02 T15 S4 Rerank fused candidates before diversity. | 5436ee2 |
+| S5 | F02 T15 S5 Add the rerank configuration keys. | 11b6ed0 |
+| S6 | F02 T15 S6 Document the rerank settings. | d4e2a76 |
+| S7 | F02 T15 S7 Record close-out for reranking. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -440,12 +454,29 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+`tributary serve` does not construct a reranker yet. The client, the pipeline, and the config keys run as unit tests, with no call to `api.voyageai.com`:
+
+```bash
+go test ./internal/rerank/ ./internal/search/ ./internal/config/ -count=1 -run 'TestVoyage|TestFake|TestSearchAppliesRerank|TestApplyRerank|TestDiversify|TestLoad$'
+```
+
+Success: all three packages pass. `TestVoyage` checks a recorded success body (the higher score follows `index`, not slice order), HTTP 429 and 500 without the response body in the error, a malformed body, a duplicate index, token capping, and a canceled context. `TestSearchAppliesRerank` checks that a fake score moves chunk 2 first with `Reranked` true, and that an error or a timeout keeps fused order, logs `rerank_degraded`, and returns that warning. `TestLoad` checks provider `none`, model `rerank-3-lite`, and that `voyage` without `TRIBUTARY_RERANK__API_KEY` fails as `config: missing rerank.api_key`.
+
+The example file leaves reranking off:
+
+```yaml
+rerank:
+  provider: none
+  model: rerank-3-lite
+  base_url: https://api.voyageai.com/v1
+  timeout: 3s
+  max_doc_tokens: 500
+  max_query_tokens: 1000
+```
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture — session was routine. The code graph is current. `Settings` references `Reranker` (EXTRACTED). Inferred edges from the interface method to `Fake.Rerank` and `Client.Rerank` were not encoded. `reranker.mdc` already says to map by `index`, cap with `chunk.Prefix`, and omit the query and the key from the info log. `retrieval.mdc` already says a timeout or error keeps fused order, logs `rerank_degraded`, and adds one warnings entry.
 
 ## Reality notes
 
