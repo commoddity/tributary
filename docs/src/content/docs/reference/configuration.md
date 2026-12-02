@@ -96,7 +96,7 @@ Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed
 | `display.full_text` | `quotes_only` | `TRIBUTARY_DISPLAY__FULL_TEXT` |
 | `display.quote_words` | `60` | `TRIBUTARY_DISPLAY__QUOTE_WORDS` |
 
-`display.full_text` is `quotes_only`, `no_external_original`, or `all`. `display.quote_words` is an integer from 1 through 200. Any other value fails startup with `config: invalid display.full_text` or `config: invalid display.quote_words`, and the error does not include the value. The [display policy](/tributary/concepts/display-policy/) page describes how the quote is chosen.
+`display.full_text` is `quotes_only`, `no_external_original`, or `all`. `display.quote_words` is an integer from 1 through 200. Any other value fails startup with `config: invalid display.full_text` or `config: invalid display.quote_words`, and the error does not include the value. Search snippets, document content, and expand use `display.full_text`. The [display policy](/tributary/concepts/display-policy/) page describes how the quote is chosen.
 
 ## Reranking
 
@@ -139,6 +139,12 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 | `DELETE /v1/documents` | Batch delete by provider and external id. |
 | `POST /v1/providers/{provider}/reconcile` | Delete documents missing from the provider id list. |
 | `GET /v1/ingest/runs/{id}` | Status for one ingest run. |
+| `GET /v1/search` | Search. See [search API](/tributary/reference/search-api/). |
+| `POST /v1/search` | Search with a JSON body. |
+| `GET /v1/documents/{id}` | Document metadata. |
+| `GET /v1/documents/{id}/content` | One page of document text. |
+| `POST /v1/expand` | Reading unit for one chunk. |
+| `GET /v1/facets` | Corpus counts. |
 
 ## Later sections
 
