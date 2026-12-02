@@ -64,7 +64,7 @@ the intent file. Ask the human only about gaps the file marks Open or Deferred.
    Do not renumber existing rows or change their feature ids.
 5. New dependency: ask before creating a spoke. If yes, open the official
    docs, write a lean spoke (globs, `Docs:` line, pin, gotchas; ≤ ~40 lines,
-   no problem classes), and mirror it in the README Dependencies table.
+   no problem classes); link it from README only if humans need the name in the quick start.
    Unopened docs stay unverified.
 6. If the intent removes or replaces a public surface, copy
    `planning/spoke-seeds/deprecation.mdc` to `.cursor/rules/deprecation.mdc`
