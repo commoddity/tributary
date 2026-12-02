@@ -21,6 +21,7 @@ export default defineConfig({
             'concepts/chunking',
             'concepts/retrieval',
             'concepts/display-policy',
+            'concepts/citations',
             'concepts/research',
           ],
         },
