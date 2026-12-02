@@ -185,3 +185,43 @@ a {
   color: #666;
   word-break: break-all;
 }
+
+.reader-page .reader-status {
+  color: #555;
+}
+
+.reader-error {
+  padding: 0.75rem;
+  border: 1px solid #c62828;
+  background: #ffebee;
+  color: #b71c1c;
+}
+
+.reader-meta {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 1rem 0;
+}
+
+.reader-meta dt {
+  font-weight: 600;
+}
+
+.reader-passage {
+  white-space: pre-wrap;
+  margin: 1rem 0;
+  padding: 1rem;
+  background: #fff;
+  border: 1px solid #ddd;
+}
+
+.reader-highlight {
+  background: #fff3b0;
+}
+
+.reader-links a:focus-visible,
+.reader-passage:focus-visible {
+  outline: 2px solid #0b5cab;
+  outline-offset: 2px;
+}

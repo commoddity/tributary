@@ -56,6 +56,11 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if h.serveFile(w, r, path.Join(reqPath, "index.html")) {
 		return
 	}
+	if strings.HasPrefix(reqPath, "read/") {
+		if h.serveFile(w, r, "read/index.html") {
+			return
+		}
+	}
 	h.serveFile(w, r, "index.html")
 }
 

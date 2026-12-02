@@ -14,6 +14,24 @@ import (
 )
 
 // Run make web-build before go test ./internal/webui so go:embed sees a current build.
+func TestRegister_readerSpaFallback(t *testing.T) {
+	s := server.New(server.Options{
+		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,
+		Handler: logx.NewHandler(io.Discard, 0),
+		Auth:    auth.NewDevToken("tok"),
+	})
+	Register(s)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/read/7", nil)
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "reader-app") {
+		t.Fatalf("body=%q", rec.Body.String())
+	}
+}
+
 func TestRegister_spaFallback(t *testing.T) {
 	s := server.New(server.Options{
 		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,

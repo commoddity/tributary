@@ -9,6 +9,7 @@ export type CitationLocator = {
 
 export type CitationPayload = {
   n: number;
+  chunk_id?: number;
   quote: string;
   title?: string;
   source?: string;
@@ -116,6 +117,87 @@ export type PostChatInput = {
   signal?: AbortSignal;
   onEvent: (ev: SSEMessage) => void | Promise<void>;
 };
+
+export type DocumentMeta = {
+  id: number;
+  title: string;
+  kind: string;
+  authors?: string[];
+  source?: { id: string; name: string; url?: string };
+  published_at?: string;
+  language?: string;
+  canonical_url?: string;
+  media_url?: string;
+};
+
+export type ContentPage = {
+  document_id: number;
+  section?: string[];
+  offset: number;
+  text: string;
+  next_offset?: number;
+  truncated: boolean;
+  deep_link?: string;
+};
+
+export type ExpandUnit = {
+  chunk_id: number;
+  title: string;
+  kind: string;
+  text: string;
+  locator: {
+    document_id: number;
+    section_path?: string[];
+    char_start?: number;
+    char_end?: number;
+    start_ms?: number;
+    end_ms?: number;
+  };
+  deep_link?: string;
+  truncated: boolean;
+};
+
+export async function getDocument(id: number): Promise<DocumentMeta> {
+  const res = await fetch(`/v1/documents/${id}`, { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as DocumentMeta;
+}
+
+export async function getDocumentContent(
+  id: number,
+  opts: { section?: string[]; offset?: number; maxChars?: number } = {},
+): Promise<ContentPage> {
+  const params = new URLSearchParams();
+  for (const part of opts.section ?? []) {
+    params.append('section', part);
+  }
+  if (opts.offset !== undefined) {
+    params.set('offset', String(opts.offset));
+  }
+  if (opts.maxChars !== undefined) {
+    params.set('max_chars', String(opts.maxChars));
+  }
+  const q = params.toString();
+  const res = await fetch(`/v1/documents/${id}/content${q ? `?${q}` : ''}`, { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as ContentPage;
+}
+
+export async function expandChunk(chunkId: number): Promise<ExpandUnit> {
+  const res = await fetch('/v1/expand', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ chunk_id: chunkId }),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as ExpandUnit;
+}
 
 export async function postChat(input: PostChatInput): Promise<void> {
   const body: { message: string; conversation_id?: string } = { message: input.message };
