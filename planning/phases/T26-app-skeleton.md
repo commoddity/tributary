@@ -1,6 +1,6 @@
 # T26 — App skeleton
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T25
@@ -20,6 +20,7 @@ Path: open the app. Replace the Astro app in `web/` with a Vite + Vue 3 + vue-ro
 | 2026-12-02 | created | — | Pending | stub seeded for the Vue web app | |
 | 2026-12-02 | planned | Pending | Planned | execution plan S2–S6; S1 already used on this branch | autonomous planner |
 | 2026-12-02 | started | Planned | InProgress | execute S2–S6 | autonomous |
+| 2026-12-02 | completed | InProgress | Done | /task-3-complete | task-3-complete |
 
 ## Requirements
 
@@ -226,6 +227,11 @@ the task requires them.
 - `go test ./internal/api/ -run 'TestF04WebOrigin|TestF03GettingStartedMentionsReader' -count=1` passed. The origin test failed first because getting started lacked `http://127.0.0.1:5173/`.
 - `bash -n scripts/dev-up.sh scripts/dev-down.sh` passed. Docker was not required for the Compose slice.
 - No `.astro` files remain under `web/`. `docs/` is still the Starlight site.
+- Close-out `make verify` green on 2026-12-02 (lint, Go tests, Vitest 31, web build, Go build), including after S7.
+- Definition of done: acceptance criteria checked. The static server was exercised by Vitest (shell, missing asset 404, CSP, proxied SSE, listen and proxy logs). Behavior changes had a failing test first (`TestServe_rootIsNotTheWebApp` was HTTP 200; the log test saw an empty stderr). Toolchain present: `Makefile` `verify`, `lefthook.yml` runs it, `.golangci.yml`.
+- Security: no new secrets (`dev` stays the documented local token). Path traversal and a foreign proxy origin are rejected. The web server is unauthenticated because it serves the public shell and proxies; the API still checks the bearer token. User paths are not passed to a shell. New web dependencies are named in `vue.mdc` with their docs URLs. No irreversible step. Revertible with `git revert`.
+- Observability: stderr JSON `outcome` `ok` on listen and `failed` on listen or proxy error, with `operation` and an error code. The log test rejects a line that contains the request path or `Authorization`.
+- Docs: getting started, the configuration reference, citations, self-hosting, ADR 0027, and the README already match the separate web origin. `FUTURE.md` does not state the old embed as current behavior.
 
 ## Files Modified
 
@@ -242,11 +248,13 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S2 | F04 T26 S2 Remove the embedded web UI from the API. | — |
-| S3 | F04 T26 S3 Replace the Astro app with a Vue shell. | — |
-| S4 | F04 T26 S4 Serve the Vue build with SPA fallback. | — |
-| S5 | F04 T26 S5 Run the Vite app in Compose. | — |
-| S6 | F04 T26 S6 Document the separate web origin. | — |
+| S2 | F04 T26 S2 Remove the embedded web UI from the API. | 85b547f |
+| S3 | F04 T26 S3 Replace the Astro app with a Vue shell. | 1040bae |
+| S4 | F04 T26 S4 Serve the Vue build with SPA fallback. | f610d10 |
+| S5 | F04 T26 S5 Run the Vite app in Compose. | 9801c10 |
+| S6 | F04 T26 S6 Document the separate web origin. | 8621303 |
+| S7 | F04 T26 S7 Log web server listen and proxy failures. | bb11dd9 |
+| S8 | F04 T26 S8 Record close-out for the Vue app skeleton. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -260,12 +268,32 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make dev-up
+```
+
+Success: the script prints UI `http://127.0.0.1:5173/` and token `dev`. Then:
+
+```text
+curl -s http://127.0.0.1:5173/search | grep 'id="app"'
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5173/assets/missing.js
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+```
+
+Success: the search body contains `id="app"`, the missing asset is `404`, and the API root is `404`.
+
+Production server, after `make web-build`:
+
+```text
+cd web && WEB_ROOT=dist PORT=5173 node server/static.mjs
+```
+
+Success: stderr shows one JSON line with `"component":"web"`, `"outcome":"ok"`, and `"operation":"listen"`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture. The listen and proxy log is already refused by `web/server/static.test.ts` inside `make verify`. Graph query on `static` returned EXTRACTED edges for `report()` and `start()`; no spoke edit.
+- T27's bootstrap still named `astro.mdc` for `web/`. The reality note points that task at `vue.mdc`.
 
 ## Reality notes
 

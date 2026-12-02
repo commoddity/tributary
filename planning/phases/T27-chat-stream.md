@@ -35,7 +35,7 @@ Path: ask → streamed answer. Copy the AI Elements Vue chat components into the
 
 - Files: `web/src/components/ai-elements/` (copied), `web/src/composables/useChat.ts`, chat view, conversation sidebar, token popover. `NOTICE` or equivalent for Apache-2.0.
 - Install with `yarn dlx`, never `npx`. Pin what the registry adds.
-- Spokes: `security.mdc` (no HTML injection, token not logged). `astro.mdc` until T33 narrows it.
+- Spokes: `vue.mdc` and `security.mdc` (no HTML injection, token not logged). T26 narrowed `astro.mdc` to `docs/**`.
 - Pitfall: a conversation reload that replaces the transcript while tokens are still arriving leaves the answer invisible. Gate the reload on there being no active stream.
 - Pitfall: the copied `Message` component imports `UIMessage` from `ai`. Delete that import. Do not add the AI SDK.
 - Reference: `planning/intents/F04.md` D2, D3, D4, D15. SSE events are F03 D7 and stay unchanged.
@@ -140,4 +140,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Checked on 2026-12-02 after T26: `web/**` routes to `vue.mdc`. `astro.mdc` covers `docs/**` only. The API does not embed or serve the UI. The browser origin is `http://127.0.0.1:5173/`. Client calls stay relative `/v1` and `/mcp`.
