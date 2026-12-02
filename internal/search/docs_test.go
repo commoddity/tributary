@@ -10,8 +10,23 @@ import (
 func TestRetrievalConceptPage(t *testing.T) {
 	t.Helper()
 	raw := retrievalConceptDoc(t)
-	if !strings.Contains(raw, "p50_ms=") {
-		t.Fatal("missing sample-corpus p50_ms in retrieval concept page")
+	for _, needle := range []string{
+		"p50_ms=",
+		"/v1/search",
+		"POST /mcp",
+	} {
+		if !strings.Contains(raw, needle) {
+			t.Fatalf("missing %q in retrieval concept page", needle)
+		}
+	}
+	if !strings.Contains(raw, "400,000") && !strings.Contains(raw, "400000") {
+		t.Fatal("missing 400k chunk scale mention")
+	}
+	if strings.Contains(raw, "HTTP search API is still absent") {
+		t.Fatal("stale HTTP absence sentence")
+	}
+	if !strings.Contains(raw, "scale_chunks=") {
+		t.Fatal("missing scale_chunks latency line")
 	}
 }
 
