@@ -19,10 +19,10 @@ func TestLoad_models(t *testing.T) {
 models:
   chat_chain:
     - provider: deepseek
-      model: deepseek-chat
+      model: deepseek-flash
   utility_chain:
     - provider: deepseek
-      model: deepseek-chat
+      model: deepseek-flash
   providers:
     deepseek:
       kind: deepseek
@@ -35,7 +35,7 @@ models:
       requests_per_minute: 60
   prices:
     - provider: deepseek
-      model: deepseek-chat
+      model: deepseek-flash
       input_per_mtok: 0.14
       output_per_mtok: 0.28
 `
@@ -53,7 +53,7 @@ models:
 			}
 		}},
 		{name: "valid section", yaml: valid, check: func(t *testing.T, cfg Config) {
-			if len(cfg.Models.ChatChain) != 1 || cfg.Models.ChatChain[0].Model != "deepseek-chat" {
+			if len(cfg.Models.ChatChain) != 1 || cfg.Models.ChatChain[0].Model != "deepseek-flash" {
 				t.Fatalf("chat=%+v", cfg.Models.ChatChain)
 			}
 			if cfg.Models.Providers["thaura"].BaseURL != "https://backend.example.test/v1" {
