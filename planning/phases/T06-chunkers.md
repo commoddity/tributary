@@ -472,6 +472,7 @@ the task requires them.
 | S1 | F01 T06 S1 Record the chunking plan. | — |
 | S2 | F01 T06 S2 Add the chunking configuration keys. | — |
 | S3 | F01 T06 S3 Add the approximate token counter. | — |
+| S4 | F01 T06 S4 Add the section text chunker. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -497,3 +498,5 @@ Subject machine check:
 *(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
 
 Recorded by `/task-1-plan` on 2026-12-02. `internal/chunk/` does not exist. `contract.Document`, `Validate`, and `Normalize` do. Section `StartChar`/`EndChar` are Unicode code points after normalization. A mix of empty and non-empty section text is valid, so an empty section is a real input and produces no chunk. Kind does not have to match the content array. T05's pre-NFC length note is on T07: this plan does not size stored strings and does not change validation order. The concepts chunking page was not in the T04 information-architecture list; the new decision names `concepts/chunking.md`. ADR 0007 already states D11 and is left as written. Tokenizer docs opened this session: `github.com/weaviate/tiktoken-go` v0.0.4, MIT, embedded vocabularies, `EncodeOrdinary` for counts.
+
+Recorded by `/task-2-execute` on 2026-12-02. The hard split scans prefixes from the left and stops at the first prefix over the max; it keeps the longest fitting prefix seen before that point (space-ending preferred). It does not rescan the rest of the sentence, so cost stays bounded by one chunk's length. The golden files pin this as `v1`. Cost note for T09: a spaceless run is about 1.2 s per 1,000 code points (one `Count` per rune, each up to one chunk long), so a multi-megabyte spaceless sentence is slow. Bound it at the ingest route or record a decision before `v2`.
