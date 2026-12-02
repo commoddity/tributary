@@ -56,3 +56,6 @@ rerank:
   timeout: 3s
   max_doc_tokens: 500
   max_query_tokens: 1000
+mcp:
+  name: tributary
+  instructions: "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage."

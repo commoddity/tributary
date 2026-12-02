@@ -70,6 +70,9 @@ type Config struct {
 	RerankMaxDocTokens   int
 	RerankMaxQueryTokens int
 	RerankAPIKey         string
+
+	MCPName         string
+	MCPInstructions string
 }
 
 const (
@@ -96,6 +99,7 @@ var allowed = map[string][]string{
 	"links":   {"deny_hosts"},
 	"display": {"full_text", "quote_words"},
 	"rerank":  {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
+	"mcp":     {"name", "instructions"},
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -141,6 +145,8 @@ var envKeys = map[string]string{
 	"TRIBUTARY_RERANK__TIMEOUT":            "rerank.timeout",
 	"TRIBUTARY_RERANK__MAX_DOC_TOKENS":     "rerank.max_doc_tokens",
 	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":   "rerank.max_query_tokens",
+	"TRIBUTARY_MCP__NAME":                  "mcp.name",
+	"TRIBUTARY_MCP__INSTRUCTIONS":          "mcp.instructions",
 }
 
 var defaults = map[string]string{
@@ -179,6 +185,8 @@ var defaults = map[string]string{
 	"rerank.timeout":            "3s",
 	"rerank.max_doc_tokens":     "500",
 	"rerank.max_query_tokens":   "1000",
+	"mcp.name":                  "tributary",
+	"mcp.instructions":          "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 }
 
 const (
@@ -206,6 +214,8 @@ const (
 	maxSearchQueryBytes     = 8000
 	maxReadingTranscriptPad = 600 * time.Second
 	labelChars              = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+	maxMCPNameBytes         = 64
+	maxMCPInstructionBytes  = 2000
 )
 
 var levels = map[string]slog.Level{
@@ -338,7 +348,26 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadRerank(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadMCP(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func loadMCP(cfg *Config, values map[string]string) error {
+	name := values["mcp.name"]
+	if name == "" || len(name) > maxMCPNameBytes || strings.ContainsFunc(name, func(r rune) bool {
+		return !strings.ContainsRune(labelChars, r)
+	}) {
+		return fmt.Errorf("config: invalid mcp.name")
+	}
+	instructions := strings.TrimSpace(values["mcp.instructions"])
+	if instructions == "" || len(instructions) > maxMCPInstructionBytes {
+		return fmt.Errorf("config: invalid mcp.instructions")
+	}
+	cfg.MCPName = name
+	cfg.MCPInstructions = instructions
+	return nil
 }
 
 func loadRerank(cfg *Config, values map[string]string) error {

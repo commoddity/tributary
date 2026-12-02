@@ -26,6 +26,7 @@ func TestLoad(t *testing.T) {
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
 		RerankProvider: rerank.ProviderNone, RerankModel: rerank.DefaultModel, RerankBaseURL: rerank.DefaultBaseURL,
 		RerankTimeout: rerank.DefaultTimeout, RerankMaxDocTokens: rerank.DefaultMaxDocTokens, RerankMaxQueryTokens: rerank.DefaultMaxQueryTokens,
+		MCPName: "tributary", MCPInstructions: "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 	}
 	with := func(f func(*Config)) Config {
 		c := defaults
@@ -286,6 +287,19 @@ func TestLoad(t *testing.T) {
 		{name: "bad base url", yaml: "rerank:\n  base_url: https://example.com/v1/rerank\n", errHas: []string{"rerank.base_url"}, errNot: "example.com"},
 		{name: "bad doc tokens", yaml: "rerank:\n  max_doc_tokens: 0\n", errHas: []string{"rerank.max_doc_tokens"}},
 		{name: "unknown rerank key", yaml: "rerank:\n  other: 1\n", errHas: []string{"rerank.other"}},
+		{
+			name:    "mcp name from env",
+			environ: []string{"TRIBUTARY_MCP__NAME=renamed"},
+			want:    with(func(c *Config) { c.MCPName = "renamed" }),
+		},
+		{name: "bad mcp name", yaml: "mcp:\n  name: bad canary\n", errHas: []string{"mcp.name"}, errNot: "canary"},
+		{
+			name:   "mcp instructions too long",
+			yaml:   "mcp:\n  instructions: " + strings.Repeat("q", 2001) + "\n",
+			errHas: []string{"mcp.instructions"},
+			errNot: strings.Repeat("q", 2001),
+		},
+		{name: "unknown mcp key", yaml: "mcp:\n  other: 1\n", errHas: []string{"mcp.other"}},
 		{name: "missing file", path: "does-not-exist.yaml", errHas: []string{"config: open"}},
 		{name: "bad timeout", yaml: "http:\n  shutdown_timeout: no\n", errHas: []string{"http.shutdown_timeout"}},
 		{name: "bad level", yaml: "log:\n  level: loud\n", errHas: []string{"log.level"}},
