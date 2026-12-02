@@ -85,6 +85,19 @@ func TestChatPersistence(t *testing.T) {
 	if len(detail.Messages) < 2 {
 		t.Fatalf("messages=%d", len(detail.Messages))
 	}
+	var cites int
+	for _, m := range detail.Messages {
+		if m.Role != "assistant" {
+			continue
+		}
+		cites = len(m.Citations)
+		if cites != 1 || m.Citations[0].Quote != "Alpha bravo delta." {
+			t.Fatalf("assistant citations=%+v", m.Citations)
+		}
+	}
+	if cites == 0 {
+		t.Fatal("missing persisted citations")
+	}
 	listReq := httptest.NewRequest(http.MethodGet, "/v1/conversations", nil)
 	listReq.Header.Set("Authorization", "Bearer dev-token")
 	listRec := httptest.NewRecorder()
