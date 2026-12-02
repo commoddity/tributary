@@ -24,7 +24,17 @@ func writeConfig(t *testing.T) string {
 }
 
 func TestRun(t *testing.T) {
-	const usageText = "Usage: tributary <command>\n\nCommands:\n  serve    start the HTTP service\n  migrate  apply database migrations\n  push     push documents\n  version  print the version\n\nServe flags:\n  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n\nMigrate flags:\n  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n"
+	const usageText = "Usage: tributary <command>\n\nCommands:\n  serve    start the HTTP service\n  migrate  apply database migrations\n  push     push documents\n  embed    embedding tools\n  version  print the version\n\nServe flags:\n  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n\nMigrate flags:\n  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n\nEmbed check flags:\n  --config PATH         config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n  --local-base-url URL  local embedding base URL\n  --local-model ID      local model id\n  --bulk-base-url URL   bulk embedding base URL\n  --bulk-model ID       bulk model id\n"
+	checkFlags := []string{"--config", "", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1", "--bulk-model", "m"}
+	without := func(flag string) []string {
+		out := []string{"embed", "check"}
+		for i := 0; i < len(checkFlags); i += 2 {
+			if checkFlags[i] != flag {
+				out = append(out, checkFlags[i], checkFlags[i+1])
+			}
+		}
+		return out
+	}
 	const help = "dev\n\n" + usageText
 	cfg := writeConfig(t)
 	tests := []struct {
@@ -54,6 +64,20 @@ func TestRun(t *testing.T) {
 		{name: "migrate no url", args: []string{"migrate", "--config", cfg}, code: 1, stderr: "tributary: database url is not configured\n"},
 		{name: "push", args: []string{"push"}, code: 1, stderr: "tributary: push is not implemented\n"},
 		{name: "unknown", args: []string{"eval"}, code: 2, stderr: "tributary: unknown command \"eval\"\n\n" + usageText},
+		{name: "embed no subcommand", args: []string{"embed"}, code: 2, stderrHas: "tributary: embed needs a subcommand"},
+		{name: "embed unknown subcommand", args: []string{"embed", "nope"}, code: 2, stderrHas: "tributary: unknown embed command \"nope\""},
+		{name: "embed help", args: []string{"embed", "--help"}, code: 0, stdoutHas: "--local-base-url URL  local embedding base URL"},
+		{name: "embed check help", args: []string{"embed", "check", "--help"}, code: 0, stdoutHas: "--bulk-model ID       bulk model id"},
+		{name: "embed check bad flag", args: []string{"embed", "check", "--bogus"}, code: 2, stderrHas: "tributary: embed check flags:"},
+		{name: "embed check extra arg", args: append(without(""), "extra"), code: 2, stderr: "tributary: embed check does not take arguments\n"},
+		{name: "embed check missing local url", args: without("--local-base-url"), code: 2, stderr: "tributary: embed check: --local-base-url is required\n"},
+		{name: "embed check missing local model", args: without("--local-model"), code: 2, stderr: "tributary: embed check: --local-model is required\n"},
+		{name: "embed check missing bulk url", args: without("--bulk-base-url"), code: 2, stderr: "tributary: embed check: --bulk-base-url is required\n"},
+		{name: "embed check missing bulk model", args: without("--bulk-model"), code: 2, stderr: "tributary: embed check: --bulk-model is required\n"},
+		{
+			name: "embed check bad url", code: 2, stderr: "tributary: embed check: invalid --bulk-base-url\n",
+			args: []string{"embed", "check", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1/embeddings", "--bulk-model", "m"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

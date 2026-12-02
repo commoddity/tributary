@@ -42,6 +42,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return serve(args[1:], stdout, stderr)
 	case "migrate":
 		return migrate(args[1:], stdout, stderr)
+	case "embed":
+		return embedCmd(args[1:], stdout, stderr)
 	case "push":
 		_, _ = fmt.Fprintf(stderr, "tributary: %s is not implemented\n", args[0])
 		return 1
@@ -161,6 +163,7 @@ Commands:
   serve    start the HTTP service
   migrate  apply database migrations
   push     push documents
+  embed    embedding tools
   version  print the version
 
 Serve flags:
@@ -168,6 +171,13 @@ Serve flags:
 
 Migrate flags:
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+
+Embed check flags:
+  --config PATH         config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+  --local-base-url URL  local embedding base URL
+  --local-model ID      local model id
+  --bulk-base-url URL   bulk embedding base URL
+  --bulk-model ID       bulk model id
 `
 
 const serveUsage = `Usage: tributary serve [--config PATH]
