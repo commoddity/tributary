@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
@@ -10,16 +12,22 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"strconv"
+	"sync"
 )
 
 const listenAddr = "127.0.0.1:8099"
 const dimensions = 1024
-const vecVal = float32(0.01)
+
+var statsMu sync.Mutex
+var statsRequests int
+var statsInputs int
 
 func main() {
 	log.SetOutput(io.Discard)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", handleHealthz)
+	mux.HandleFunc("/stats", handleStats)
 	mux.HandleFunc("/v1/embeddings", handleEmbeddings)
 	ln, err := net.Listen("tcp", listenAddr)
 	if err != nil {
@@ -28,6 +36,25 @@ func main() {
 	if err := http.Serve(ln, mux); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func resetStats() {
+	statsMu.Lock()
+	statsRequests = 0
+	statsInputs = 0
+	statsMu.Unlock()
+}
+
+func handleStats(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	statsMu.Lock()
+	out := map[string]int{"requests": statsRequests, "inputs": statsInputs}
+	statsMu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
 }
 
 func handleHealthz(w http.ResponseWriter, _ *http.Request) {
@@ -64,19 +91,46 @@ func handleEmbeddings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resp := embedResponse{Data: make([]embedItem, len(req.Input))}
-	for i := range req.Input {
-		resp.Data[i] = embedItem{Index: i, Embedding: constantVector()}
+	for i, text := range req.Input {
+		resp.Data[i] = embedItem{Index: i, Embedding: hashVector(text)}
 	}
+	statsMu.Lock()
+	statsRequests++
+	statsInputs += len(req.Input)
+	statsMu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
 }
 
-func constantVector() []float32 {
+func hashVector(text string) []float32 {
 	v := make([]float32, dimensions)
 	for i := range v {
-		v[i] = vecVal
+		sum := sha256.Sum256([]byte(text + "\n" + strconv.Itoa(i)))
+		v[i] = float32(int32(binary.BigEndian.Uint32(sum[:4]))) / float32(math.MaxInt32)
+	}
+	if err := normalize(v); err != nil {
+		panic(err)
 	}
 	return v
+}
+
+func normalize(v []float32) error {
+	var sum float64
+	for _, x := range v {
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return errors.New("non-finite")
+		}
+		sum += f * f
+	}
+	if sum == 0 {
+		return errors.New("zero norm")
+	}
+	n := math.Sqrt(sum)
+	for i := range v {
+		v[i] = float32(float64(v[i]) / n)
+	}
+	return nil
 }
 
 func vectorOK(v []float32) error {
