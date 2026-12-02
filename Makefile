@@ -18,7 +18,7 @@ COMPOSE ?= docker compose -f deploy/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint vet fmt test test-integration build build-binary build-all web-build verify clean \
+.PHONY: help lint vet fmt test test-integration web-test build build-binary build-all web-build verify clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down sqlc
 
 help:
@@ -52,6 +52,13 @@ fmt:
 
 test:
 	$(GO) test $(GO_PKGS)
+
+web-test:
+	@if [ -f "$(WEB_DIR)/package.json" ]; then \
+	  cd "$(WEB_DIR)" && yarn install --immutable && yarn test; \
+	else \
+	  echo "web-test: $(WEB_DIR)/package.json not present, skipping"; \
+	fi
 
 test-integration:
 	$(GO) test -tags integration ./...
@@ -89,7 +96,7 @@ build-all: web-build
 	  done; \
 	done
 
-verify: lint test build
+verify: lint test web-test build
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
