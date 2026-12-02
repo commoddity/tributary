@@ -20,6 +20,15 @@ const types = {
 
 const hop = new Set(['connection', 'transfer-encoding', 'keep-alive']);
 
+function errorClass(err) {
+  if (err && typeof err.code === 'string' && err.code) return err.code;
+  return 'error';
+}
+
+function report(outcome, fields) {
+  console.error(JSON.stringify({ component: 'web', outcome, ...fields }));
+}
+
 export function start({ root, apiOrigin, port, host = '0.0.0.0' }) {
   const base = path.resolve(root);
   const server = http.createServer((req, res) => {
@@ -48,6 +57,14 @@ export function start({ root, apiOrigin, port, host = '0.0.0.0' }) {
       if (!res.headersSent) text(res, 400, 'bad request');
       else res.destroy();
     }
+  });
+  server.on('error', (err) => {
+    report('failed', { operation: 'listen', error: errorClass(err) });
+  });
+  server.on('listening', () => {
+    const addr = server.address();
+    const bound = addr && typeof addr === 'object' ? addr.port : port;
+    report('ok', { operation: 'listen', port: bound });
   });
   server.listen(port, host);
   return server;
@@ -101,7 +118,8 @@ function proxy(req, res, apiOrigin, pathAndQuery) {
     text(res, 502, 'bad gateway');
     return;
   }
-  upstream.on('error', () => {
+  upstream.on('error', (err) => {
+    report('failed', { operation: 'proxy', error: errorClass(err) });
     if (!res.headersSent) text(res, 502, 'bad gateway');
     else res.end();
   });

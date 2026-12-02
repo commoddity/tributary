@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { classify, pageCSP } from './spa-policy.mjs';
 import { start } from './static.mjs';
@@ -165,6 +165,43 @@ describe('static server', () => {
     expect(status).toBe(400);
     const page = await get(port, '/search');
     expect(page.status).toBe(200);
+  });
+
+  it('logs listen success and a proxy failure without the request', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((line?: unknown) => {
+      lines.push(String(line));
+    });
+    try {
+      const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
+      servers.push(server);
+      await once(server, 'listening');
+      const port = (server.address() as AddressInfo).port;
+      const refused = await new Promise<{ status: number }>((resolve, reject) => {
+        const req = http.get(
+          { hostname: '127.0.0.1', port, path: '/v1/whoami', headers: { Authorization: 'Bearer dev' } },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve({ status: res.statusCode ?? 0 }));
+          },
+        );
+        req.on('error', reject);
+      });
+      expect(refused.status).toBe(502);
+      const events = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+      expect(events).toContainEqual(
+        expect.objectContaining({ component: 'web', outcome: 'ok', operation: 'listen', port }),
+      );
+      expect(events).toContainEqual(
+        expect.objectContaining({ component: 'web', outcome: 'failed', operation: 'proxy', error: 'ECONNREFUSED' }),
+      );
+      expect(lines.join('\n')).not.toContain('/v1/whoami');
+      expect(lines.join('\n')).not.toContain('Authorization');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 
