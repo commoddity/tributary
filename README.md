@@ -178,6 +178,7 @@ This is a short summary for humans. The detail agents need is in the matching
 | github.com/weaviate/tiktoken-go | Approximate cl100k token counts for chunks | https://pkg.go.dev/github.com/weaviate/tiktoken-go | [tiktoken.mdc](.cursor/rules/tiktoken.mdc) |
 | pgx v5 · sqlc · goose | Postgres driver, typed queries, embedded migrations | https://docs.sqlc.dev/ | [database.mdc](.cursor/rules/database.mdc) |
 | ParadeDB (pg_search + pgvector) | BM25 and HNSW vector search inside Postgres | https://docs.paradedb.com/ | [paradedb.mdc](.cursor/rules/paradedb.mdc) |
+| github.com/pgvector/pgvector-go | Go `halfvec` values over pgx | https://pkg.go.dev/github.com/pgvector/pgvector-go | [pgvector-go.mdc](.cursor/rules/pgvector-go.mdc) |
 | Docker Compose | Local stack (database + service) | https://docs.docker.com/compose/ | [local-stack.mdc](.cursor/rules/local-stack.mdc) |
 | Qwen3-Embedding-0.6B (local Ollama, hosted bulk API) | Chunk and query embeddings over OpenAI-compatible endpoints | https://huggingface.co/Qwen/Qwen3-Embedding-0.6B | [embeddings.mdc](.cursor/rules/embeddings.mdc) |
 | Reranker API (Voyage / Cohere / Jina — chosen in planning) | Reranks fused candidates; falls back to fused order on failure | https://docs.voyageai.com/docs/reranker | [reranker.mdc](.cursor/rules/reranker.mdc) |
