@@ -143,7 +143,7 @@ For each slice:
    behavior-preserving rename) to an implementer or refactorer. Keep design
    and cross-file coordination here.
 6. A new library gets a `.cursor/rules/<name>.mdc` spoke with a Docs URL you
-   opened this session, and a README Dependencies row. Keep the spoke lean:
+   opened this session (README names it only when quick-start-relevant). Keep the spoke lean:
    frontmatter with globs, the `Docs:` line, the pin, and only the gotchas
    that would cause a wrong design. No more than ~40 lines and no problem classes. If you cannot do that
    now, note it for `/task-3-complete`. Unopened docs stay **unverified**.

@@ -17,7 +17,7 @@ Tooling: `astro.mdc`, `ci.mdc`. This file is about content.
 - An ADR is context, decision, consequences and a link to the intent. A changed decision gets a new ADR that supersedes the old one.
 - Neutral and generic only. Examples use the sample corpus (`private-material.mdc`).
 - Each `FUTURE.md` item says what it is, why it was deferred, what it depends on and how to start.
-- The README's Dependencies & docs table lists every dependency spoke.
+- README shape ([readme.md-best-practice](https://github.com/daverage/readme.md-best-practice)): short on-ramp, copy-paste quick start, progressive disclosure — link to `docs/` and `tributary.example.yaml` for depth. No giant dependency table; named deps belong in `.cursor/rules/*.mdc` spokes. Patch a sentence when a fact changes; do not grow walls of text.
 - `README.md` describes the code a reader can run. It does not name a feature id, a task, or a file under `planning/`. The one exception is a short note that the repo is developed with the [Turboplan](https://github.com/commoddity/turboplan) methodology. Update the README when a command, flag, config key, route, status, exit code, or default in it changes. Do not add a feature-status table.
 
 <!-- last-verified: 2026-12 -->
