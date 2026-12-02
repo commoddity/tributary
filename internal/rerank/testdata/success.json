@@ -1,0 +1,1 @@
+{"object":"list","data":[{"relevance_score":0.9,"index":1},{"relevance_score":0.1,"index":0}],"model":"rerank-3-lite","usage":{"total_tokens":8}}

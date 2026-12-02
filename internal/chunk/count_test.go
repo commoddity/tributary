@@ -1,6 +1,7 @@
 package chunk_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/weaviate/tiktoken-go"
@@ -56,6 +57,54 @@ func TestCountUsesCL100KOrdinary(t *testing.T) {
 	}
 	if got != ordinary {
 		t.Fatalf("Count = %d, want cl100k EncodeOrdinary %d (special-token encoding %d)", got, ordinary, special)
+	}
+}
+
+func TestPrefix(t *testing.T) {
+	long := strings.Repeat("alpha ", 40)
+	tests := []struct {
+		name       string
+		text       string
+		cap        int
+		want       string
+		wantErr    string
+		checkCount bool
+	}{
+		{name: "empty", text: "", cap: 4, want: ""},
+		{name: "under cap", text: "alpha", cap: 4, want: "alpha"},
+		{name: "over cap", text: long, cap: 2, checkCount: true},
+		{name: "cap zero", text: "alpha", cap: 0, wantErr: "chunk: invalid token cap"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := chunk.Prefix(tt.text, tt.cap)
+			if tt.wantErr != "" {
+				if err == nil || err.Error() != tt.wantErr {
+					t.Fatalf("Prefix error %v, want %s", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Prefix: %v", err)
+			}
+			if tt.checkCount {
+				gotN, err := chunk.Count(got)
+				if err != nil {
+					t.Fatal(err)
+				}
+				inN, err := chunk.Count(tt.text)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if gotN != tt.cap || inN <= tt.cap || len(got) >= len(tt.text) {
+					t.Fatalf("Prefix count %d (input %d), len %d (input %d)", gotN, inN, len(got), len(tt.text))
+				}
+				return
+			}
+			if got != tt.want {
+				t.Fatalf("Prefix = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
