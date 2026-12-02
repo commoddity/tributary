@@ -11,11 +11,12 @@ import (
 )
 
 const (
-	defaultMaxChars = 4000
-	maxMaxChars     = 20000
-	maxSectionBytes = 256
-	maxSearchBody   = 65536
-	maxExpandBody   = 4096
+	defaultMaxChars  = 4000
+	maxMaxChars      = 20000
+	maxSectionBytes  = 256
+	maxSectionValues = 16
+	maxSearchBody    = 65536
+	maxExpandBody    = 4096
 )
 
 // Deps wires the retrieval HTTP handlers.

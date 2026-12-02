@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/commoddity/tributary/internal/policy"
@@ -44,14 +43,26 @@ func (h *handler) getContent(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	var section []string
-	filtered := q.Has("section")
-	if filtered {
-		raw := q.Get("section")
-		if len(raw) > maxSectionBytes {
+	filtered := false
+	if parts := q["section"]; len(parts) > 0 {
+		filtered = true
+		if len(parts) > maxSectionValues {
 			h.reject(w, http.StatusBadRequest, "content", "invalid_section", "section is invalid")
 			return
 		}
-		section = strings.Split(raw, " / ")
+		total := 0
+		for _, raw := range parts {
+			if len(raw) > maxSectionBytes {
+				h.reject(w, http.StatusBadRequest, "content", "invalid_section", "section is invalid")
+				return
+			}
+			total += len(raw)
+			section = append(section, raw)
+		}
+		if total > maxSectionBytes {
+			h.reject(w, http.StatusBadRequest, "content", "invalid_section", "section is invalid")
+			return
+		}
 	}
 	offset := 0
 	if q.Has("offset") {

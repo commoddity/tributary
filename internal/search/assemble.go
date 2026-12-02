@@ -33,11 +33,15 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 		}
 		span := hitSpan(hit)
 		passage := strings.Join(parts, "\n\n")
+		var chunkID int64
+		if len(hit.ChunkIDs) > 0 {
+			chunkID = hit.ChunkIDs[0]
+		}
 		link, cite := reading.Link(reading.LinkInput{
 			Kind: meta.Kind, Title: meta.Title, CanonicalURL: meta.CanonicalURL, MediaURL: meta.MediaURL,
 			DocumentID: hit.DocumentID, SectionPath: span.SectionPath, Passage: passage,
 			StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
-			DenyHosts: deny, OmitReaderLink: omitReader,
+			ChunkID: chunkID, DenyHosts: deny, OmitReaderLink: omitReader,
 		})
 		hit.Title = meta.Title
 		hit.Kind = meta.Kind
