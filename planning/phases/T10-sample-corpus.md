@@ -1,6 +1,6 @@
 # T10 — Sample corpus
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T09
@@ -21,17 +21,18 @@ Adds a small, neutral, public-domain sample corpus in contract JSON under `sampl
 | 2026-12-02 | planned | Pending | Planned | global-south catalog; no timed audio; fake-sample push proof | agent |
 | 2026-12-02 | planned | Planned | Planned | English sample text only; multilingual ingest after F06 | agent |
 | 2026-12-02 | execute | Planned | InProgress | /task-2-execute | agent |
+| 2026-12-02 | close-out | InProgress | Done | S6 close-out | agent |
 
 ## Requirements
 
-- [ ] 2–3 Project Gutenberg books with chapter structure, converted to `sections` (F01 D19).
-- [ ] 5–10 openly licensed articles (CC BY or public domain) as `sections` (F01 D19).
+- [x] 2–3 Project Gutenberg books with chapter structure, converted to `sections` (F01 D19).
+- [x] 5–10 openly licensed articles (CC BY or public domain) as `sections` (F01 D19).
 - [ ] 1–2 public-domain audio recordings with timestamped transcripts as `segments` with word timings (F01 D19). Human decision 2026-12-02: no qualifying word-timed source. Do not invent timings. This item stays open. No `segments` file.
-- [ ] Specific sources chosen during /task-1-plan. Each must be verifiably public domain or openly licensed, neutral in topic, and contain nothing identifying (F01 D21, private-material.mdc 2–3).
-- [ ] `samples/PROVENANCE.md`: source URL and licence per file, plus attribution where CC BY requires it (F01 D19, ingest.mdc 11).
-- [ ] Every sample file validates against the contract (a unit test runs `samples/` through the T05 validator) and has a stable `provider`/`external_id`, because F06 reuses them.
-- [ ] `make samples-push` (= `tributary push samples/`) ingests all samples on a running local stack and reports per-document counts (F01 Success).
-- [ ] Docs site quick start: stack up → migrate → `make samples-push` (F01 D18, D19).
+- [x] Specific sources chosen during /task-1-plan. Each must be verifiably public domain or openly licensed, neutral in topic, and contain nothing identifying (F01 D21, private-material.mdc 2–3).
+- [x] `samples/PROVENANCE.md`: source URL and licence per file, plus attribution where CC BY requires it (F01 D19, ingest.mdc 11).
+- [x] Every sample file validates against the contract (a unit test runs `samples/` through the T05 validator) and has a stable `provider`/`external_id`, because F06 reuses them.
+- [x] `make samples-push` (= `tributary push samples/`) ingests all samples on a running local stack and reports per-document counts (F01 Success).
+- [x] Docs site quick start: stack up → migrate → `make samples-push` (F01 D18, D19).
 
 ## Implementation Plan
 
@@ -180,16 +181,16 @@ Docs body links stay `/tributary/<slug>/` with a trailing slash. Do not change `
 
 ## Acceptance Criteria
 
-- [ ] `samples/` holds 3 books (`sections`) and 10 articles (`sections`), all valid contract JSON, and no `segments` file
-- [ ] `samples/PROVENANCE.md` lists source URL, licence, and translator for every file, and a test enforces full coverage
-- [ ] `make samples-push` on the local stack reports every document `created` with per-document counts
-- [ ] The private-term scan passes; no sample names the operator's corpus, sources or projects
-- [ ] Docs site: Getting started quick start uses the sample corpus; README quick start points to it
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `samples/` holds 3 books (`sections`) and 10 articles (`sections`), all valid contract JSON, and no `segments` file
+- [x] `samples/PROVENANCE.md` lists source URL, licence, and translator for every file, and a test enforces full coverage
+- [x] `make samples-push` on the local stack reports every document `created` with per-document counts
+- [x] The private-term scan passes; no sample names the operator's corpus, sources or projects
+- [x] Docs site: Getting started quick start uses the sample corpus; README quick start points to it
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -202,19 +203,29 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+- `make verify` — green (2026-12-02)
+- `go test ./samples/ ./scripts/fakeembed/ -count=1` — green
+- `make docs` — green, no broken links
+- `scripts/check-private-terms.sh --all` — clean
+- `make samples-push` against `tributary_t10`, `scripts/fakeembed`, and source `serve` — exit 0, 13 stdout lines, each `status` `created`; DB has 13 documents, 1513 chunks, 1513 embeddings
+
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `samples/corpus_test.go`, `samples/PROVENANCE.md`, `samples/books/*.json`, `samples/articles/*.json`
+- `scripts/fakeembed/main.go`, `scripts/fakeembed/embed_test.go`
+- `docs/src/content/docs/getting-started.md`, `README.md`
+- `planning/phases/T10-sample-corpus.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc`, `FUTURE.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T10 S1 Record the sample corpus plan. | — |
-| S2 | F01 T10 S2 Add the sample corpus validation test. | — |
-| S3 | F01 T10 S3 Add the public-domain sample documents. | — |
-| S4 | F01 T10 S4 Add a local fake embeddings server. | — |
-| S5 | F01 T10 S5 Document the sample corpus quick start. | — |
+| S1 | F01 T10 S1 Record the sample corpus plan. | 6068bbd |
+| S2 | F01 T10 S2 Add the sample corpus validation test. | d515b3f |
+| S3 | F01 T10 S3 Add the public-domain sample documents. | bea6573 |
+| S4 | F01 T10 S4 Add a local fake embeddings server. | 5d85eaf |
+| S5 | F01 T10 S5 Document the sample corpus quick start. | e604736 |
+| S6 | F01 T10 S6 Record close-out for the sample corpus. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -228,15 +239,15 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. `go test ./samples/ -count=1` — all thirteen JSON files validate, chunk, and report `language` `en`.
+2. Optional end-to-end push (local Postgres only, no paid API): follow [Getting started](https://github.com/commoddity/tributary/blob/main/docs/src/content/docs/getting-started.md) from `make stack-up` through `make samples-push`. Success is thirteen stdout lines, each with `status` `created` and non-zero chunk and embedded counts.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. Catalog and audio gap are recorded in `.cursor/rules/decisions.mdc` (2026-12-02).
 
 ## Reality notes
 
-Recorded by `/task-1-plan` on 2026-12-02. `samples/` does not exist yet. `make samples-push` is `go run ./cmd/tributary push samples/`. `push` reads `*.json` only, so `PROVENANCE.md` and `corpus_test.go` are not uploaded. The Compose `tributary` service sets no dev token and no embed URL, so a push to that container returns 503. `serve` embeds only when `embed.base_url` and `embed.model` are both set, and the first upsert activates that set when none is active.
+Recorded by `/task-1-plan` on 2026-12-02. `make samples-push` is `go run ./cmd/tributary push samples/`. `push` reads `*.json` only, so `PROVENANCE.md` and `corpus_test.go` are not uploaded. The Compose `tributary` service sets no dev token and no embed URL, so a push to that container returns 503. `serve` embeds only when `embed.base_url` and `embed.model` are both set, and the first upsert activates that set when none is active.
 
 The human rejected a catalog of works from the United States and Western Europe. The replacement catalog is the table in the execution plan. Ebook 7166 and ebook 6737 are the two named books. Ebook 549 (*The Underdogs*, Mariano Azuela) is the third book: English, `PART` plus roman chapters, and the file says the print edition is not protected by U.S. copyright. Every stored body is that English edition, with `language` `en`. No word-timed public-domain or CC BY recording by an author from the allowed regions was found. LibriSpeech and a CC BY-NC-SA speech collection were not used. T10 therefore adds no audio file. Other-language ingest, chunk, and search is the `FUTURE.md` add-on that starts only after F01 through F06.
