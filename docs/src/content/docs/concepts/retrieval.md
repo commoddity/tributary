@@ -11,7 +11,11 @@ Filters are kinds, inclusive publication dates, topic slugs (every slug must mat
 
 One info log line per search records `took_ms`, candidate counts, `reranked`, and `degradation`. The rerank log records `total_tokens` and does not record the query or the key. The query text is debug only.
 
-On the 13-document sample corpus, with a fake embedder and no rerank, measured p50 of repeated searches is `p50_ms=34`. A separate measurement at about 400,000 chunks is not part of this figure.
+## Latency
+
+On the 13-document sample corpus, with a fake embedder and no rerank, measured p50 of repeated searches is `p50_ms=34`. A separate proof at about 400,000 chunks uses the gated integration test `TestScaleCorpusLatency` (`TRIBUTARY_SCALE_PROOF=1`).
+
+scale_chunks=TODO scale p50_warm_ms=TODO
 
 A hit expands into a reading unit. An article is the whole article when the joined section text is at most 4000 approximate cl100k tokens, and otherwise the section that contains the hit, with no further cap. A book or report is the section that contains the hit. When that section is longer than 4000 tokens, the unit is a window of at most 4000 tokens around the hit. A transcript is every segment that overlaps the hit expanded by `reading.transcript_pad` on each side (default `120s`, from `0s` to `600s`), clamped so the window does not start before 0. A chapter that contains the hit replaces that window when selection is given one. The stored corpus has no chapter column, so expand does not supply one.
 
@@ -19,4 +23,4 @@ Every unit and every search hit carries a locator: `document_id`, plus either `s
 
 Deep links follow the kind. An article or other document uses its canonical URL and a text fragment (`#:~:text=`) from the passage's first and last words. `-`, `,`, and `&` are percent-encoded. A video or documentary on YouTube uses the query parameter `t` on watch URLs and `youtu.be`, and `start` on an `/embed` path. Any other media host, including Vimeo, uses a `#t=<seconds>` fragment. A podcast uses `#t=<seconds>` even when the media host is YouTube. Seconds are the hit start truncated to a whole second, and a negative start becomes 0. A book or report cites the title and the section path, and its deep link is the reader path `/read/{document id}` with repeated `section` query values and the character or time offsets. That path has no scheme or host. `links.deny_hosts` drops a link whose host equals a listed host or is a subdomain of one. The reader path is not checked against that list.
 
-The HTTP search API is still absent. Expand is available to the in-process retriever.
+Passage search is exposed at `GET` and `POST /v1/search` ([search API](/tributary/reference/search-api/)) and at `POST /mcp` for MCP clients ([MCP tools](/tributary/reference/mcp/)).
