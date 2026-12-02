@@ -285,6 +285,7 @@ the task requires them.
 | S3 | F01 T08 S3 Add the embedding request and response checks. | — |
 | S4 | F01 T08 S4 Retry failed embedding requests with backoff. | — |
 | S5 | F01 T08 S5 Look up an embedding set by model and endpoint. | — |
+| S6 | F01 T08 S6 Add the embedding compatibility command. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
