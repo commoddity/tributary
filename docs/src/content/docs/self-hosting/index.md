@@ -55,6 +55,6 @@ Put local wiring, such as a shared Docker network or other host ports, in `deplo
 
 ## Embedding server
 
-The embedding server is external. Tributary does not start or stop it. Configure `embed.base_url` and `embed.model` when ingest lands (task T09). See the [embeddings](/tributary/reference/configuration/#embeddings) keys on the configuration page.
+The embedding server is external. Tributary does not start or stop it. Set `embed.base_url`, `embed.model`, and optionally `TRIBUTARY_EMBED__API_KEY` so PUT `/v1/documents` can embed after each write. See the [embeddings](/tributary/reference/configuration/#embeddings) keys and the [ingest API](/tributary/reference/ingest-api/) page.
 
 Before local and bulk hosts may share one `embedding_set`, run [`tributary embed check`](/tributary/reference/cli/#embed-check). The client posts to `embed.base_url` with `/embeddings` appended (for example `http://127.0.0.1:11434/v1/embeddings` or `https://api.deepinfra.com/v1/openai/embeddings`). The check requires cosine similarity of at least 0.99 on every sample pair. If it refuses, give the bulk endpoint a different `embed.endpoint_label` so vectors stay in separate sets.
