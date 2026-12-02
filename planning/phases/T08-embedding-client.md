@@ -281,6 +281,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F01 T08 S1 Add the embedding configuration keys. | — |
+| S2 | F01 T08 S2 Add the fake embedder and cosine check. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
