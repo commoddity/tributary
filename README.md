@@ -260,7 +260,10 @@ needed (`Execute model recommendation: large`).
   until token validation lands, and JWTs with permissions after that.
 - Input is validated at every trust boundary: ingest payloads, search
   parameters, chat messages, MCP tool arguments and tokens.
-- Secrets come from the environment only. They are never committed or logged,
+- Secrets come from the environment only (`TRIBUTARY_DB__URL`,
+  `TRIBUTARY_AUTH__DEV_TOKEN`, `TRIBUTARY_EMBED__API_KEY`,
+  `TRIBUTARY_EMBED__LOCAL_API_KEY`, `TRIBUTARY_EMBED__BULK_API_KEY`). Putting
+  `embed.api_key` in YAML fails startup. They are never committed or logged,
   and logs never contain document text at info level.
 - No test, lint step or CI job calls a paid model, embedding, reranker or
   transcription API. Evaluation runs are manual and carry an explicit cost cap.
