@@ -47,9 +47,12 @@ sentence; no body, trailer, prefix or emoji. Next `S` = highest used for that ta
 + 1. Stage named paths (never `git add -A`). `/task-1-plan` opens the task
 branch off the current branch. Commits only from `/task-2-execute` and
 `/task-3-complete`, on that branch, never `main`. `/task-3-complete` runs
-lint and tests, fixes failures, commits, and pushes. `/build-entire-feature`
-opens the feature's pull request into `main`. Do not start the next feature
-until that pull request is merged.
+lint and tests, fixes failures, and commits; it pushes only the feature's
+proof task branch (highest `Txx` for that feature in `planning/phases/INDEX.md`).
+Other task branches stay local. `/build-entire-feature` pushes once at finish
+on that proof branch, then opens the pull request into `main`. Do not
+`git push` intermediate task branches. Do not start the next feature until
+that pull request is merged.
 
 ## Stop and ask (irreversible)
 

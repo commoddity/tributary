@@ -4,8 +4,9 @@ description: >
   Build every open task of one feature end to end, with no human in the loop:
   for each task in INDEX order run /task-1-plan → /task-2-execute →
   /task-3-complete as fresh subagents. Pauses only for decisions that critically
-  need a human, asked via the question UI. When the feature is done, push and
-  open a pull request into main. Manual only — /build-entire-feature Fnn.
+  need a human, asked via the question UI. When the feature is done, push once
+  on the proof branch and open a pull request into main. Manual only —
+  /build-entire-feature Fnn.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task, AskQuestion
 ---
@@ -56,6 +57,8 @@ and complete (the hub's model split).
    from the intent and recorded in the task plan. Do not append to `decisions.mdc`.
 5. Never waive an irreversible pause, a cost cap, or the other-projects rail
    because the run is "autonomous".
+6. Task subagents never `git push`. Only the finish sequence pushes the proof
+   branch to `origin` (one feature tip branch on GitHub, not every `Txx`).
 
 ## Critical human decisions (the only pauses)
 
@@ -100,7 +103,7 @@ A prompt that does not contain one of those three paths is not a call. Require t
 | --- | --- |
 | `PLANNED Tnn` | `/task-1-plan` finished → call `/task-2-execute` |
 | `EXECUTED Tnn` | `/task-2-execute` finished → call `/task-3-complete` |
-| `COMPLETED Tnn` | `/task-3-complete` finished (✅, pushed, still on that branch) → next task starts again at `/task-1-plan` |
+| `COMPLETED Tnn` | `/task-3-complete` finished (✅, local commits, still on that branch) → next task starts again at `/task-1-plan` |
 | `REPLAN Tnn: <why>` | `/task-2-execute` rejected the plan → call `/task-1-plan` again with the reason |
 | `BLOCKED Tnn: <why>` | gate failed → call `/task-1-plan` once more, then ask the human |
 | `NEEDS_HUMAN Tnn: <question> \| <option A> \| <option B> …` | ask via `AskQuestion`, then call the **same** skill again with the answer |
@@ -150,10 +153,11 @@ human. `NEEDS_HUMAN` repeats the same step after the answer. Never answer a
 
 ### 2. Finish — push and open the pull request
 
-When no `Fnn` row is open, the last `/task-3-complete` has already committed
-and pushed. Confirm that, then run the finish sequence. Do not commit during
-the task loop. The finish sequence commits the study note, the claim-check
-subagent commits any tests it adds, and an audit fix is its own commit.
+When no `Fnn` row is open, every task has local commits on the proof tip
+branch but nothing was pushed during the task loop. Confirm that, then run the
+finish sequence. Do not commit during the task loop. The finish sequence
+commits the study note, the claim-check subagent commits any tests it adds, and
+an audit fix is its own commit. The first `git push` for this feature is step 7.
 
 1. `git status --porcelain` is empty. If it is not, call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
 2. The feature sweep left only exempt `Fnn` hits: `rg -n '\bFnn\b' .cursor/rules/`.
