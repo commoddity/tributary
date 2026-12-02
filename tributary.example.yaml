@@ -46,3 +46,6 @@ reading:
   transcript_pad: 120s
 links:
   deny_hosts: ""
+display:
+  full_text: quotes_only
+  quote_words: 60

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/commoddity/tributary/internal/policy"
 )
 
 func TestLoad(t *testing.T) {
@@ -20,6 +22,7 @@ func TestLoad(t *testing.T) {
 		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 100,
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
 		ReadingTranscriptPad: 120 * time.Second,
+		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
 	}
 	with := func(f func(*Config)) Config {
 		c := defaults
@@ -152,6 +155,32 @@ func TestLoad(t *testing.T) {
 		},
 		{name: "deny hosts sequence", yaml: "links:\n  deny_hosts:\n    - example.com\n", errHas: []string{"config: invalid links.deny_hosts"}},
 		{name: "unknown links key", yaml: "links:\n  nope: 1\n", errHas: []string{"config: unknown key \"links.nope\""}},
+		{
+			name: "display mode from file",
+			yaml: "display:\n  full_text: all\n",
+			want: with(func(c *Config) { c.DisplayFullText = policy.All }),
+		},
+		{
+			name:    "display mode from env",
+			environ: []string{"TRIBUTARY_DISPLAY__FULL_TEXT=no_external_original"},
+			want:    with(func(c *Config) { c.DisplayFullText = policy.NoExternalOriginal }),
+		},
+		{
+			name: "quote words from file",
+			yaml: "display:\n  quote_words: 40\n",
+			want: with(func(c *Config) { c.DisplayQuoteWords = 40 }),
+		},
+		{
+			name:    "quote words from env",
+			environ: []string{"TRIBUTARY_DISPLAY__QUOTE_WORDS=40"},
+			want:    with(func(c *Config) { c.DisplayQuoteWords = 40 }),
+		},
+		{name: "bad display mode", yaml: "display:\n  full_text: everything\n", errHas: []string{"display.full_text"}, errNot: "everything"},
+		{name: "quote words zero", yaml: "display:\n  quote_words: 0\n", errHas: []string{"display.quote_words"}},
+		{name: "quote words 201", yaml: "display:\n  quote_words: 201\n", errHas: []string{"display.quote_words"}},
+		{name: "quote words sixty", environ: []string{"TRIBUTARY_DISPLAY__QUOTE_WORDS=sixty"}, errHas: []string{"display.quote_words"}, errNot: "sixty"},
+		{name: "unknown display key", yaml: "display:\n  other: 1\n", errHas: []string{"display.other"}},
+		{name: "quote words sequence", yaml: "display:\n  quote_words:\n    - 40\n", errHas: []string{"display.quote_words"}},
 		{name: "unknown search key", yaml: "search:\n  nope: 1\n", errHas: []string{"search.nope"}},
 		{name: "search keep 9", yaml: "search:\n  keep: 9\n", errHas: []string{"config: invalid search.keep"}},
 		{name: "search rerank candidates 40", yaml: "search:\n  rerank_candidates: 40\n", errHas: []string{"config: invalid search.rerank_candidates"}},

@@ -283,6 +283,7 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F02 T14 S1 Record the display policy plan. | — |
 | S2 | F02 T14 S2 Add the display policy helper. | — |
+| S3 | F02 T14 S3 Add the display configuration keys. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
