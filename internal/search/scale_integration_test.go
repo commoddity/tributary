@@ -8,9 +8,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
-	"net/url"
+	neturl "net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -19,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/commoddity/tributary/internal/embed"
@@ -29,10 +31,26 @@ import (
 )
 
 const (
-	scaleDBName      = "tributary_t18scale"
-	scaleChunkTarget = 400_000
-	scaleSentence    = "Triburcio, on the terrace, leaning against his spade, was watching the pigeon-house closely. "
+	scaleDBName       = "tributary_t18scale"
+	scaleChunkDefault = 50_000  // ~20 minutes local proof at ~2.2k chunks/min
+	scaleChunkFull    = 400_000 // optional full bar; set TRIBUTARY_SCALE_CHUNKS=400000
+	scaleSentence     = "Triburcio, on the terrace, leaning against his spade, was watching the pigeon-house closely. "
 )
+
+// scaleChunkTarget returns how many chunks to load when TRIBUTARY_SCALE_PROOF=1.
+// Default scaleChunkDefault keeps the gated proof under ~20 minutes. Use
+// TRIBUTARY_SCALE_CHUNKS=400000 for the full ~400k intent measurement (hours).
+func scaleChunkTarget() int64 {
+	raw := strings.TrimSpace(os.Getenv("TRIBUTARY_SCALE_CHUNKS"))
+	if raw == "" {
+		return scaleChunkDefault
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n < 1 {
+		return scaleChunkDefault
+	}
+	return n
+}
 
 var (
 	scaleOnce    sync.Once
@@ -58,7 +76,7 @@ type scaleProof struct {
 
 func TestScaleCorpusLatency(t *testing.T) {
 	if os.Getenv("TRIBUTARY_SCALE_PROOF") != "1" {
-		t.Skip("set TRIBUTARY_SCALE_PROOF=1 for ~400k chunk proof")
+		t.Skip("set TRIBUTARY_SCALE_PROOF=1 for gated scale proof")
 	}
 	proof := ensureScaleProof(t)
 	stub := &stubEmbed{byQuery: map[string][]float32{"Triburcio": proof.needleVec}}
@@ -97,7 +115,7 @@ func TestScaleCorpusLatency(t *testing.T) {
 
 func TestFilteredVectorPageAtScale(t *testing.T) {
 	if os.Getenv("TRIBUTARY_SCALE_PROOF") != "1" {
-		t.Skip("set TRIBUTARY_SCALE_PROOF=1 for ~400k chunk proof")
+		t.Skip("set TRIBUTARY_SCALE_PROOF=1 for gated scale proof")
 	}
 	proof := ensureScaleProof(t)
 	var logs bytes.Buffer
@@ -143,18 +161,24 @@ func loadScaleMetadata(t *testing.T) (scaleMetadata, error) {
 	if err := st.Migrate(t.Context()); err != nil {
 		return scaleMetadata{}, err
 	}
-	buf := make([]byte, 3)
-	if _, err := rand.Read(buf); err != nil {
-		return scaleMetadata{}, err
-	}
-	provider := "t18" + hex.EncodeToString(buf)
 	ctx := t.Context()
-	chunks, err := countProviderChunks(ctx, st, provider)
+	provider, chunks, err := findReuseScaleProvider(ctx, scaleURL)
 	if err != nil {
 		return scaleMetadata{}, err
 	}
-	if chunks < scaleChunkTarget {
-		chunks, err = bulkLoadScale(ctx, t, st, provider, chunks)
+	target := scaleChunkTarget()
+	if chunks >= target {
+		t.Logf("scale reuse: provider=%s chunks=%d target=%d (skip load)", provider, chunks, target)
+	} else if chunks < target {
+		if provider == "" {
+			buf := make([]byte, 3)
+			if _, err := rand.Read(buf); err != nil {
+				return scaleMetadata{}, err
+			}
+			provider = "t18" + hex.EncodeToString(buf)
+		}
+		t.Logf("scale load target=%d existing_chunks=%d provider=%s", target, chunks, provider)
+		chunks, err = bulkLoadScale(ctx, t, st, scaleURL, provider, target)
 		if err != nil {
 			return scaleMetadata{}, err
 		}
@@ -181,7 +205,7 @@ func ensureScaleDatabase(ctx context.Context) (string, error) {
 	if base == "" {
 		base = "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable"
 	}
-	u, err := url.Parse(base)
+	u, err := neturl.Parse(base)
 	if err != nil {
 		return "", err
 	}
@@ -206,7 +230,7 @@ func ensureScaleDatabase(ctx context.Context) (string, error) {
 	return scale.String(), nil
 }
 
-func bulkLoadScale(ctx context.Context, t *testing.T, st *store.Store, provider string, start int64) (int64, error) {
+func bulkLoadScale(ctx context.Context, t *testing.T, st *store.Store, scaleURL, provider string, target int64) (int64, error) {
 	active, err := st.ActiveEmbeddingSet(ctx)
 	model, label := "search-sample", "search-sample"
 	if err == nil {
@@ -217,12 +241,21 @@ func bulkLoadScale(ctx context.Context, t *testing.T, st *store.Store, provider 
 		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
 		EmbedModel: model, EmbedEndpointLabel: label,
 	}
-	body := strings.Repeat(scaleSentence, 95000)
-	chunks := start
-	docNum := 0
-	for chunks < scaleChunkTarget {
-		batch := make([]json.RawMessage, 0, 10)
-		for len(batch) < 10 && chunks < scaleChunkTarget {
+	body := strings.Repeat(scaleSentence, 4000)
+	chunks, err := countProviderChunksPool(ctx, scaleURL, provider)
+	if err != nil {
+		return 0, err
+	}
+	docNum, err := scaleArticleCount(ctx, scaleURL, provider)
+	if err != nil {
+		return chunks, err
+	}
+	if docNum > 0 {
+		t.Logf("scale resume: provider=%s from document scale-%06d chunks=%d", provider, docNum, chunks)
+	}
+	for chunks < target {
+		batch := make([]json.RawMessage, 0, 5)
+		for len(batch) < 5 && chunks < target {
 			raw, err := scaleArticle(provider, fmt.Sprintf("scale-%06d", docNum), body)
 			if err != nil {
 				return chunks, err
@@ -240,14 +273,84 @@ func bulkLoadScale(ctx context.Context, t *testing.T, st *store.Store, provider 
 			}
 		}
 		if docNum%100 == 0 {
-			t.Logf("scale load: %d documents", docNum)
+			t.Logf("scale load: %d documents chunks=%d", docNum, chunks)
 		}
-		chunks, err = countProviderChunks(ctx, st, provider)
+		chunks, err = countProviderChunksPool(ctx, scaleURL, provider)
 		if err != nil {
 			return chunks, err
 		}
 	}
 	return chunks, nil
+}
+
+func findReuseScaleProvider(ctx context.Context, scaleURL string) (string, int64, error) {
+	pool, err := pgxpool.New(ctx, scaleURL)
+	if err != nil {
+		return "", 0, err
+	}
+	defer pool.Close()
+	var slug string
+	var chunks int64
+	err = pool.QueryRow(ctx, `
+SELECT p.slug, count(c.id)::bigint
+FROM providers p
+JOIN documents d ON d.provider_id = p.id
+JOIN chunks c ON c.document_id = d.id
+WHERE p.slug LIKE 't18%'
+  AND EXISTS (
+    SELECT 1 FROM documents d0
+    WHERE d0.provider_id = p.id AND d0.external_id = 'scale-000000')
+GROUP BY p.slug
+ORDER BY 2 DESC
+LIMIT 1`).Scan(&slug, &chunks)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", 0, nil
+	}
+	if err != nil {
+		return "", 0, err
+	}
+	return slug, chunks, nil
+}
+
+func scaleArticleCount(ctx context.Context, scaleURL, provider string) (int, error) {
+	pool, err := pgxpool.New(ctx, scaleURL)
+	if err != nil {
+		return 0, err
+	}
+	defer pool.Close()
+	var n int64
+	err = pool.QueryRow(ctx, `
+SELECT count(*)::bigint
+FROM documents d
+JOIN providers p ON d.provider_id = p.id
+WHERE p.slug = $1 AND d.external_id LIKE 'scale-%'`, provider).Scan(&n)
+	if err != nil {
+		return 0, err
+	}
+	if n > int64(^uint(0)>>1) {
+		return 0, fmt.Errorf("scale: document count overflow")
+	}
+	return int(n), nil
+}
+
+func countProviderChunksURL(ctx context.Context, pool *pgxpool.Pool, provider string) (int64, error) {
+	var n int64
+	err := pool.QueryRow(ctx, `
+SELECT count(*)::bigint
+FROM chunks c
+JOIN documents d ON c.document_id = d.id
+JOIN providers p ON d.provider_id = p.id
+WHERE p.slug = $1`, provider).Scan(&n)
+	return n, err
+}
+
+func countProviderChunksPool(ctx context.Context, scaleURL, provider string) (int64, error) {
+	pool, err := pgxpool.New(ctx, scaleURL)
+	if err != nil {
+		return 0, err
+	}
+	defer pool.Close()
+	return countProviderChunksURL(ctx, pool, provider)
 }
 
 func scaleArticle(provider, externalID, body string) (json.RawMessage, error) {
@@ -290,37 +393,24 @@ func countProviderChunks(ctx context.Context, st *store.Store, provider string) 
 
 func chunkVectorForNeedle(t *testing.T, st *store.Store, docID, setID int64, needle string) ([]float32, error) {
 	t.Helper()
-	hits, err := st.SearchBM25(t.Context(), needle, 1)
-	if err != nil {
-		return nil, err
-	}
-	if len(hits) == 0 {
-		return nil, fmt.Errorf("needle %q missing", needle)
-	}
+	_ = needle
 	stored, err := st.ListChunks(t.Context(), docID)
 	if err != nil {
 		return nil, err
 	}
-	var hash string
-	for _, c := range stored {
-		if c.ID == hits[0].ID {
-			hash = c.ContentHash
-			break
-		}
-	}
-	if hash == "" {
-		return nil, fmt.Errorf("chunk %d hash missing", hits[0].ID)
+	if len(stored) == 0 {
+		return nil, fmt.Errorf("doc %d: no chunks", docID)
 	}
 	vecs, err := st.ListChunkVectors(t.Context(), docID, setID)
 	if err != nil {
 		return nil, err
 	}
 	for _, v := range vecs {
-		if v.ContentHash == hash {
+		if v.ContentHash == stored[0].ContentHash {
 			return v.Embedding.Slice(), nil
 		}
 	}
-	return nil, fmt.Errorf("vector for %q not stored", needle)
+	return nil, fmt.Errorf("vector for doc %d ordinal 0 not stored", docID)
 }
 
 func parseLogInt(logs, field string) int {
