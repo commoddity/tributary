@@ -1499,6 +1499,7 @@ the task requires them.
 
 - S4 red: before the href edit, `make docs` exit 0 and the link check exit 1 with 5 hits: `docs/dist/index.html` `/getting-started/`, `/architecture/`, `/roadmap/`; `/reference/configuration/` in `getting-started/index.html` and `reference/cli/index.html`.
 - S4 green: after prefixing those hrefs with `/tributary`, `make docs` exit 0 with no `broken link` line; link check `links ok`; `docs/dist/index.html` has `href="/tributary/getting-started/"` and no `href="/getting-started/"`; `getting-started/index.html` has `href="/tributary/reference/configuration/"` and no unprefixed form; 13 `Status: planned` stubs; config has `base: '/tributary'` and no `tributary.sh`.
+- S5: the 25 record bodies and the index were extracted verbatim from the ADR catalog above. `find docs/src/content/docs/decisions -name '*.md' | wc -l` is 26; every record has `## Context`, `## Decision`, `## Consequences`, and an `Intent:` line. `make docs` exit 0, no `broken link` line; link check `links ok`; `docs/dist/decisions/index.html` contains `href="/tributary/decisions/0001-repository/"`.
 
 ## Files Modified
 

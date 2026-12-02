@@ -1,0 +1,20 @@
+---
+title: Continuous integration and the verify gate
+description: What CI runs, and what the local gate runs.
+sidebar:
+  order: 11
+---
+
+## Context
+
+Every commit needs the same checks a person can run locally, and those checks must not call a paid API.
+
+## Decision
+
+`make verify` is lint, unit tests, and the Go build. When `web/` exists, the Makefile builds it before `go build` embeds it. `make test-integration`, `make samples-push`, and `make docs` are separate targets. GitHub Actions runs `ci.yml` for lint, unit tests, build, and integration tests, `docs.yml` to build this site and deploy it from `main`, and later `release.yml` to publish a container image to GHCR on version tags. Dependabot covers Go modules and GitHub Actions. CI never calls a paid API.
+
+## Consequences
+
+A docs change is gated by `make docs` and `docs.yml`, not by `make verify`. Integration tests gain a ParadeDB service when those tests exist. The release workflow is a later task.
+
+Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decisions 17 and 20.

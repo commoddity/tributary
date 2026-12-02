@@ -9,4 +9,5 @@ The v1 process is one Go binary and one Postgres database. It runs on a single m
 
 - [Getting started](/tributary/getting-started/) covers the commands that work today.
 - [Architecture](/tributary/architecture/) is the shape of the system.
+- [Decision records](/tributary/decisions/) record the settled decisions.
 - [Roadmap](/tributary/roadmap/) points at the deferred list.
