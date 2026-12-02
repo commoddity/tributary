@@ -21,16 +21,23 @@ type Querier interface {
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountSegmentsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountTopicsBySlug(ctx context.Context, slug string) (int64, error)
+	DeleteChunksByDocument(ctx context.Context, documentID int64) error
 	DeleteDocument(ctx context.Context, id int64) error
+	DeleteDocumentTopicsByDocument(ctx context.Context, documentID int64) error
 	DeleteDocumentsByProvider(ctx context.Context, slug string) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
+	DeleteSectionsByDocument(ctx context.Context, documentID int64) error
+	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
 	FindDocument(ctx context.Context, arg FindDocumentParams) (int64, error)
+	FinishIngestRun(ctx context.Context, arg FinishIngestRunParams) error
 	GetActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, error)
+	GetDocumentMeta(ctx context.Context, id int64) (GetDocumentMetaRow, error)
 	GetEmbeddingSetByModelEndpoint(ctx context.Context, arg GetEmbeddingSetByModelEndpointParams) (EmbeddingSet, error)
 	GetEmbeddingState(ctx context.Context, id int64) (string, error)
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
-	InsertChunk(ctx context.Context, arg InsertChunkParams) error
+	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
+	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) error
 	InsertDocument(ctx context.Context, arg InsertDocumentParams) (int64, error)
 	InsertDocumentTopic(ctx context.Context, arg InsertDocumentTopicParams) error
@@ -39,9 +46,15 @@ type Querier interface {
 	InsertIngestRunItem(ctx context.Context, arg InsertIngestRunItemParams) (int64, error)
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
+	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
+	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)
+	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
+	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
+	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
+	UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)
 	UpsertTopic(ctx context.Context, arg UpsertTopicParams) (int64, error)

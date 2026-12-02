@@ -27,14 +27,15 @@ VALUES ($1, $2, $3, $4, $5, $6, $7);
 INSERT INTO segments (document_id, ordinal, start_ms, end_ms, speaker, text, words)
 VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb);
 
--- name: InsertChunk :exec
+-- name: InsertChunk :one
 INSERT INTO chunks (
   document_id, ordinal, header, text, search_text, token_count, content_hash,
   chunker_version, section_path, section_index, start_char, end_char,
   start_ms, end_ms, segment_start, segment_end
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
-);
+)
+RETURNING id;
 
 -- name: UpsertTopic :one
 INSERT INTO topics (slug, name, category) VALUES ($1, $2, $3)
@@ -140,6 +141,85 @@ FROM chunks
 WHERE search_text ||| $1
 ORDER BY pdb.score(id) DESC, id
 LIMIT $2;
+
+-- name: ListChunksByDocument :many
+SELECT id, ordinal, content_hash
+FROM chunks
+WHERE document_id = $1
+ORDER BY ordinal;
+
+-- name: ListChunkVectorsByDocument :many
+SELECT c.content_hash, e.embedding
+FROM chunks c
+JOIN chunk_embeddings e ON e.chunk_id = c.id AND e.embedding_set_id = $2
+WHERE c.document_id = $1
+ORDER BY c.ordinal;
+
+-- name: GetDocumentMeta :one
+SELECT
+  d.kind, d.content_kind, d.title, d.authors, d.published_at, d.updated_at,
+  d.language, d.canonical_url, d.media_url, d.duration_s, d.summary, d.embedding_state,
+  s.external_id, s.name, s.url
+FROM documents d
+JOIN sources s ON s.id = d.source_id
+WHERE d.id = $1;
+
+-- name: ListDocumentTopics :many
+SELECT t.slug, t.name, t.category
+FROM document_topics dt
+JOIN topics t ON t.id = dt.topic_id
+WHERE dt.document_id = $1
+ORDER BY t.slug;
+
+-- name: UpdateDocument :exec
+UPDATE documents SET
+  kind = $2,
+  content_kind = $3,
+  title = $4,
+  authors = $5,
+  source_id = $6,
+  published_at = $7,
+  updated_at = $8,
+  language = $9,
+  canonical_url = $10,
+  media_url = $11,
+  duration_s = $12,
+  summary = $13,
+  embedding_state = $14
+WHERE id = $1;
+
+-- name: DeleteSectionsByDocument :exec
+DELETE FROM sections WHERE document_id = $1;
+
+-- name: DeleteSegmentsByDocument :exec
+DELETE FROM segments WHERE document_id = $1;
+
+-- name: DeleteChunksByDocument :exec
+DELETE FROM chunks WHERE document_id = $1;
+
+-- name: DeleteDocumentTopicsByDocument :exec
+DELETE FROM document_topics WHERE document_id = $1;
+
+-- name: ListExternalIDsByProvider :many
+SELECT d.external_id, d.id
+FROM documents d
+JOIN providers p ON p.id = d.provider_id
+WHERE p.slug = $1
+ORDER BY d.external_id;
+
+-- name: FinishIngestRun :exec
+UPDATE ingest_runs SET status = $2, finished_at = now() WHERE id = $1;
+
+-- name: GetIngestRun :one
+SELECT id, status, started_at, finished_at
+FROM ingest_runs
+WHERE id = $1;
+
+-- name: ListIngestRunItems :many
+SELECT provider_slug, external_id, document_id, outcome
+FROM ingest_run_items
+WHERE ingest_run_id = $1
+ORDER BY id;
 
 -- name: SearchChunksByCosine :many
 WITH r AS MATERIALIZED (

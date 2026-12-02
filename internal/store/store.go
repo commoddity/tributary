@@ -186,51 +186,11 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 		if err != nil {
 			return fmt.Errorf("store: document: %w", err)
 		}
-		for i, sec := range d.Sections {
-			if err := q.InsertSection(ctx, db.InsertSectionParams{
-				DocumentID: id, Ordinal: int32(i), Path: sec.Path, Title: sec.Title, Text: sec.Text,
-				StartChar: int32(sec.StartChar), EndChar: int32(sec.EndChar),
-			}); err != nil {
-				return fmt.Errorf("store: section %d: %w", i, err)
-			}
+		if err := insertSectionsSegments(ctx, q, id, d); err != nil {
+			return err
 		}
-		for i, seg := range d.Segments {
-			words := make([]word, len(seg.Words))
-			for j, w := range seg.Words {
-				words[j] = word{Text: w.Text, StartMs: w.StartMs, EndMs: w.EndMs}
-			}
-			b, err := json.Marshal(words)
-			if err != nil {
-				return fmt.Errorf("store: segment %d words: %w", i, err)
-			}
-			if err := q.InsertSegment(ctx, db.InsertSegmentParams{
-				DocumentID: id, Ordinal: int32(i), StartMs: seg.StartMs, EndMs: seg.EndMs,
-				Speaker: text(seg.Speaker), Text: seg.Text, Column7: b,
-			}); err != nil {
-				return fmt.Errorf("store: segment %d: %w", i, err)
-			}
-		}
-		for _, c := range in.Chunks {
-			if err := q.InsertChunk(ctx, db.InsertChunkParams{
-				DocumentID:     id,
-				Ordinal:        int32(c.Ordinal),
-				Header:         c.Header,
-				Text:           c.Text,
-				SearchText:     c.SearchText,
-				TokenCount:     int32(c.TokenCount),
-				ContentHash:    c.ContentHash,
-				ChunkerVersion: c.ChunkerVersion,
-				SectionPath:    c.SectionPath,
-				SectionIndex:   int4(c.SectionIndex),
-				StartChar:      int4(c.StartChar),
-				EndChar:        int4(c.EndChar),
-				StartMs:        bigint(c.StartMs),
-				EndMs:          bigint(c.EndMs),
-				SegmentStart:   int4(c.SegmentStart),
-				SegmentEnd:     int4(c.SegmentEnd),
-			}); err != nil {
-				return fmt.Errorf("store: chunk %d: %w", c.Ordinal, err)
-			}
+		if err := insertChunks(ctx, q, id, in.Chunks); err != nil {
+			return err
 		}
 		for _, t := range d.Topics {
 			topicID, err := q.UpsertTopic(ctx, db.UpsertTopicParams{Slug: t.Slug, Name: t.Name, Category: t.Category})
@@ -247,6 +207,70 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 		return 0, err
 	}
 	return id, nil
+}
+
+func insertSectionsSegments(ctx context.Context, q db.Querier, id int64, d contract.Document) error {
+	for i, sec := range d.Sections {
+		if err := q.InsertSection(ctx, db.InsertSectionParams{
+			DocumentID: id, Ordinal: int32(i), Path: sec.Path, Title: sec.Title, Text: sec.Text,
+			StartChar: int32(sec.StartChar), EndChar: int32(sec.EndChar),
+		}); err != nil {
+			return fmt.Errorf("store: section %d: %w", i, err)
+		}
+	}
+	for i, seg := range d.Segments {
+		words := make([]word, len(seg.Words))
+		for j, w := range seg.Words {
+			words[j] = word{Text: w.Text, StartMs: w.StartMs, EndMs: w.EndMs}
+		}
+		b, err := json.Marshal(words)
+		if err != nil {
+			return fmt.Errorf("store: segment %d words: %w", i, err)
+		}
+		if err := q.InsertSegment(ctx, db.InsertSegmentParams{
+			DocumentID: id, Ordinal: int32(i), StartMs: seg.StartMs, EndMs: seg.EndMs,
+			Speaker: text(seg.Speaker), Text: seg.Text, Column7: b,
+		}); err != nil {
+			return fmt.Errorf("store: segment %d: %w", i, err)
+		}
+	}
+	return nil
+}
+
+func insertChunks(ctx context.Context, q db.Querier, documentID int64, chunks []chunk.Chunk) error {
+	for _, c := range chunks {
+		if _, err := q.InsertChunk(ctx, chunkParams(documentID, c)); err != nil {
+			return fmt.Errorf("store: chunk %d: %w", c.Ordinal, err)
+		}
+	}
+	return nil
+}
+
+func chunkParams(documentID int64, c chunk.Chunk) db.InsertChunkParams {
+	return db.InsertChunkParams{
+		DocumentID: documentID, Ordinal: int32(c.Ordinal), Header: c.Header, Text: c.Text,
+		SearchText: c.SearchText, TokenCount: int32(c.TokenCount), ContentHash: c.ContentHash,
+		ChunkerVersion: c.ChunkerVersion, SectionPath: c.SectionPath, SectionIndex: int4(c.SectionIndex),
+		StartChar: int4(c.StartChar), EndChar: int4(c.EndChar), StartMs: bigint(c.StartMs),
+		EndMs: bigint(c.EndMs), SegmentStart: int4(c.SegmentStart), SegmentEnd: int4(c.SegmentEnd),
+	}
+}
+
+func insertChunksWithKeep(ctx context.Context, q db.Querier, documentID, embeddingSetID int64, chunks []chunk.Chunk, keep map[string]pgvector.HalfVector) error {
+	for _, c := range chunks {
+		chunkID, err := q.InsertChunk(ctx, chunkParams(documentID, c))
+		if err != nil {
+			return fmt.Errorf("store: chunk %d: %w", c.Ordinal, err)
+		}
+		if v, ok := keep[c.ContentHash]; ok {
+			if err := q.InsertChunkEmbedding(ctx, db.InsertChunkEmbeddingParams{
+				ChunkID: chunkID, EmbeddingSetID: embeddingSetID, Column3: v,
+			}); err != nil {
+				return fmt.Errorf("store: chunk embedding %d: %w", c.Ordinal, err)
+			}
+		}
+	}
+	return nil
 }
 
 // FindDocument returns the id of a provider's document. A missing document
@@ -436,3 +460,347 @@ func bigint(p *int64) pgtype.Int8 {
 
 // efSearch is pgvector's default hnsw.ef_search, which also caps result rows.
 const efSearch = 40
+
+// StoredChunk is one chunk row's id, ordinal, and content hash.
+type StoredChunk struct {
+	ID          int64
+	Ordinal     int32
+	ContentHash string
+}
+
+// ChunkVector pairs a content hash with its stored embedding.
+type ChunkVector struct {
+	ContentHash string
+	Embedding   pgvector.HalfVector
+}
+
+// DocumentMeta is document metadata plus source and topics for comparisons.
+type DocumentMeta struct {
+	Kind           contract.Kind
+	ContentKind    string
+	Title          string
+	Authors        []string
+	Source         contract.Source
+	PublishedAt    time.Time
+	UpdatedAt      time.Time
+	Language       *string
+	CanonicalURL   *string
+	MediaURL       *string
+	DurationS      *int
+	Summary        *string
+	EmbeddingState string
+	Topics         []contract.Topic
+}
+
+// ExternalRef is a provider document's external id and row id.
+type ExternalRef struct {
+	ExternalID string
+	ID         int64
+}
+
+// Counts holds row counts below one document.
+type Counts struct {
+	Sections, Segments, Chunks, Embeddings int64
+}
+
+// IngestRun is one batch ingest run and its items.
+type IngestRun struct {
+	ID         int64
+	Status     string
+	StartedAt  time.Time
+	FinishedAt *time.Time
+	Items      []IngestRunItem
+}
+
+// IngestRunItem is one document outcome inside a run.
+type IngestRunItem struct {
+	ProviderSlug string
+	ExternalID   string
+	DocumentID   *int64
+	Outcome      string
+}
+
+// ListChunks returns chunks for a document ordered by ordinal.
+func (s *Store) ListChunks(ctx context.Context, documentID int64) ([]StoredChunk, error) {
+	rows, err := db.New(s.pool).ListChunksByDocument(ctx, documentID)
+	if err != nil {
+		return nil, fmt.Errorf("store: list chunks: %w", err)
+	}
+	out := make([]StoredChunk, len(rows))
+	for i, r := range rows {
+		out[i] = StoredChunk{ID: r.ID, Ordinal: r.Ordinal, ContentHash: r.ContentHash}
+	}
+	return out, nil
+}
+
+// ListChunkVectors returns embeddings for chunks that have one in the set.
+func (s *Store) ListChunkVectors(ctx context.Context, documentID, embeddingSetID int64) ([]ChunkVector, error) {
+	rows, err := db.New(s.pool).ListChunkVectorsByDocument(ctx, db.ListChunkVectorsByDocumentParams{
+		DocumentID: documentID, EmbeddingSetID: embeddingSetID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: list chunk vectors: %w", err)
+	}
+	out := make([]ChunkVector, len(rows))
+	for i, r := range rows {
+		out[i] = ChunkVector{ContentHash: r.ContentHash, Embedding: r.Embedding}
+	}
+	return out, nil
+}
+
+// GetDocumentMeta loads metadata, source fields, and topics for a document.
+func (s *Store) GetDocumentMeta(ctx context.Context, id int64) (DocumentMeta, error) {
+	q := db.New(s.pool)
+	row, err := q.GetDocumentMeta(ctx, id)
+	if err != nil {
+		return DocumentMeta{}, fmt.Errorf("store: get document meta: %w", err)
+	}
+	topicRows, err := q.ListDocumentTopics(ctx, id)
+	if err != nil {
+		return DocumentMeta{}, fmt.Errorf("store: list document topics: %w", err)
+	}
+	topics := make([]contract.Topic, len(topicRows))
+	for i, t := range topicRows {
+		topics[i] = contract.Topic{Slug: t.Slug, Name: t.Name, Category: t.Category}
+	}
+	return DocumentMeta{
+		Kind:           contract.Kind(row.Kind),
+		ContentKind:    row.ContentKind,
+		Title:          row.Title,
+		Authors:        row.Authors,
+		Source:         contract.Source{ID: row.ExternalID, Name: row.Name, URL: row.Url},
+		PublishedAt:    row.PublishedAt.Time.UTC(),
+		UpdatedAt:      row.UpdatedAt.Time.UTC(),
+		Language:       textPtr(row.Language),
+		CanonicalURL:   textPtr(row.CanonicalUrl),
+		MediaURL:       textPtr(row.MediaUrl),
+		DurationS:      int4Ptr(row.DurationS),
+		Summary:        textPtr(row.Summary),
+		EmbeddingState: row.EmbeddingState,
+		Topics:         topics,
+	}, nil
+}
+
+func textPtr(t pgtype.Text) *string {
+	if !t.Valid {
+		return nil
+	}
+	s := t.String
+	return &s
+}
+
+func int4Ptr(i pgtype.Int4) *int {
+	if !i.Valid {
+		return nil
+	}
+	v := int(i.Int32)
+	return &v
+}
+
+// UpdateDocumentMeta updates metadata and topics without touching content rows.
+func (s *Store) UpdateDocumentMeta(ctx context.Context, id int64, doc contract.Document, embeddingState string) error {
+	contentKind := "sections"
+	if doc.Segments != nil {
+		contentKind = "segments"
+	}
+	authors := doc.Authors
+	if authors == nil {
+		authors = []string{}
+	}
+	return s.WithinTx(ctx, func(q db.Querier) error {
+		providerID, err := q.UpsertProvider(ctx, doc.Provider)
+		if err != nil {
+			return fmt.Errorf("store: provider: %w", err)
+		}
+		sourceID, err := q.UpsertSource(ctx, db.UpsertSourceParams{
+			ProviderID: providerID, ExternalID: doc.Source.ID, Name: doc.Source.Name, Url: doc.Source.URL,
+		})
+		if err != nil {
+			return fmt.Errorf("store: source: %w", err)
+		}
+		if err := q.UpdateDocument(ctx, db.UpdateDocumentParams{
+			ID: id, Kind: string(doc.Kind), ContentKind: contentKind, Title: doc.Title, Authors: authors,
+			SourceID: sourceID, PublishedAt: pgtype.Timestamptz{Time: doc.PublishedAt, Valid: true},
+			UpdatedAt: pgtype.Timestamptz{Time: doc.UpdatedAt, Valid: true}, Language: text(doc.Language),
+			CanonicalUrl: text(doc.CanonicalURL), MediaUrl: text(doc.MediaURL), DurationS: int4(doc.DurationS),
+			Summary: text(doc.Summary), EmbeddingState: embeddingState,
+		}); err != nil {
+			return fmt.Errorf("store: update document: %w", err)
+		}
+		if err := q.DeleteDocumentTopicsByDocument(ctx, id); err != nil {
+			return fmt.Errorf("store: delete document topics: %w", err)
+		}
+		for _, t := range doc.Topics {
+			topicID, err := q.UpsertTopic(ctx, db.UpsertTopicParams{Slug: t.Slug, Name: t.Name, Category: t.Category})
+			if err != nil {
+				return fmt.Errorf("store: topic %s: %w", t.Slug, err)
+			}
+			if err := q.InsertDocumentTopic(ctx, db.InsertDocumentTopicParams{DocumentID: id, TopicID: topicID}); err != nil {
+				return fmt.Errorf("store: document topic %s: %w", t.Slug, err)
+			}
+		}
+		return nil
+	})
+}
+
+// ReplaceDocumentContent replaces sections, segments, and chunks; copies vectors from keep.
+func (s *Store) ReplaceDocumentContent(ctx context.Context, id int64, in NewDocument, keep map[string]pgvector.HalfVector, embeddingSetID int64) error {
+	d := in.Doc
+	state := in.EmbeddingState
+	if state == "" {
+		state = "pending_embedding"
+	}
+	contentKind := "sections"
+	if d.Segments != nil {
+		contentKind = "segments"
+	}
+	authors := d.Authors
+	if authors == nil {
+		authors = []string{}
+	}
+	return s.WithinTx(ctx, func(q db.Querier) error {
+		providerID, err := q.UpsertProvider(ctx, d.Provider)
+		if err != nil {
+			return fmt.Errorf("store: provider: %w", err)
+		}
+		sourceID, err := q.UpsertSource(ctx, db.UpsertSourceParams{
+			ProviderID: providerID, ExternalID: d.Source.ID, Name: d.Source.Name, Url: d.Source.URL,
+		})
+		if err != nil {
+			return fmt.Errorf("store: source: %w", err)
+		}
+		if err := q.UpdateDocument(ctx, db.UpdateDocumentParams{
+			ID: id, Kind: string(d.Kind), ContentKind: contentKind, Title: d.Title, Authors: authors,
+			SourceID: sourceID, PublishedAt: pgtype.Timestamptz{Time: d.PublishedAt, Valid: true},
+			UpdatedAt: pgtype.Timestamptz{Time: d.UpdatedAt, Valid: true}, Language: text(d.Language),
+			CanonicalUrl: text(d.CanonicalURL), MediaUrl: text(d.MediaURL), DurationS: int4(d.DurationS),
+			Summary: text(d.Summary), EmbeddingState: state,
+		}); err != nil {
+			return fmt.Errorf("store: update document: %w", err)
+		}
+		if err := q.DeleteChunksByDocument(ctx, id); err != nil {
+			return fmt.Errorf("store: delete chunks: %w", err)
+		}
+		if err := q.DeleteSectionsByDocument(ctx, id); err != nil {
+			return fmt.Errorf("store: delete sections: %w", err)
+		}
+		if err := q.DeleteSegmentsByDocument(ctx, id); err != nil {
+			return fmt.Errorf("store: delete segments: %w", err)
+		}
+		if err := q.DeleteDocumentTopicsByDocument(ctx, id); err != nil {
+			return fmt.Errorf("store: delete document topics: %w", err)
+		}
+		if err := insertSectionsSegments(ctx, q, id, d); err != nil {
+			return err
+		}
+		if err := insertChunksWithKeep(ctx, q, id, embeddingSetID, in.Chunks, keep); err != nil {
+			return err
+		}
+		for _, t := range d.Topics {
+			topicID, err := q.UpsertTopic(ctx, db.UpsertTopicParams{Slug: t.Slug, Name: t.Name, Category: t.Category})
+			if err != nil {
+				return fmt.Errorf("store: topic %s: %w", t.Slug, err)
+			}
+			if err := q.InsertDocumentTopic(ctx, db.InsertDocumentTopicParams{DocumentID: id, TopicID: topicID}); err != nil {
+				return fmt.Errorf("store: document topic %s: %w", t.Slug, err)
+			}
+		}
+		return nil
+	})
+}
+
+// ListExternalIDs returns every document id for a provider.
+func (s *Store) ListExternalIDs(ctx context.Context, provider string) ([]ExternalRef, error) {
+	rows, err := db.New(s.pool).ListExternalIDsByProvider(ctx, provider)
+	if err != nil {
+		return nil, fmt.Errorf("store: list external ids: %w", err)
+	}
+	out := make([]ExternalRef, len(rows))
+	for i, r := range rows {
+		out[i] = ExternalRef{ExternalID: r.ExternalID, ID: r.ID}
+	}
+	return out, nil
+}
+
+// DocumentCounts returns section, segment, chunk and embedding counts.
+func (s *Store) DocumentCounts(ctx context.Context, id int64) (Counts, error) {
+	q := db.New(s.pool)
+	var c Counts
+	var err error
+	if c.Sections, err = q.CountSectionsByDocument(ctx, id); err != nil {
+		return Counts{}, fmt.Errorf("store: count sections: %w", err)
+	}
+	if c.Segments, err = q.CountSegmentsByDocument(ctx, id); err != nil {
+		return Counts{}, fmt.Errorf("store: count segments: %w", err)
+	}
+	if c.Chunks, err = q.CountChunksByDocument(ctx, id); err != nil {
+		return Counts{}, fmt.Errorf("store: count chunks: %w", err)
+	}
+	if c.Embeddings, err = q.CountEmbeddingsByDocument(ctx, id); err != nil {
+		return Counts{}, fmt.Errorf("store: count embeddings: %w", err)
+	}
+	return c, nil
+}
+
+// InsertRun starts an ingest run and returns its id.
+func (s *Store) InsertRun(ctx context.Context, status string) (int64, error) {
+	id, err := db.New(s.pool).InsertIngestRun(ctx, status)
+	if err != nil {
+		return 0, fmt.Errorf("store: insert run: %w", err)
+	}
+	return id, nil
+}
+
+// FinishRun sets the run status and finished_at.
+func (s *Store) FinishRun(ctx context.Context, id int64, status string) error {
+	if err := db.New(s.pool).FinishIngestRun(ctx, db.FinishIngestRunParams{ID: id, Status: status}); err != nil {
+		return fmt.Errorf("store: finish run: %w", err)
+	}
+	return nil
+}
+
+// InsertRunItem records one document outcome in a run.
+func (s *Store) InsertRunItem(ctx context.Context, runID int64, providerSlug, externalID, outcome string, documentID *int64) error {
+	var docID pgtype.Int8
+	if documentID != nil {
+		docID = pgtype.Int8{Int64: *documentID, Valid: true}
+	}
+	if _, err := db.New(s.pool).InsertIngestRunItem(ctx, db.InsertIngestRunItemParams{
+		IngestRunID: runID, ProviderSlug: providerSlug, ExternalID: externalID, DocumentID: docID, Outcome: outcome,
+	}); err != nil {
+		return fmt.Errorf("store: insert run item: %w", err)
+	}
+	return nil
+}
+
+// GetRun loads a run and its items.
+func (s *Store) GetRun(ctx context.Context, id int64) (IngestRun, error) {
+	q := db.New(s.pool)
+	row, err := q.GetIngestRun(ctx, id)
+	if err != nil {
+		return IngestRun{}, fmt.Errorf("store: get run: %w", err)
+	}
+	itemRows, err := q.ListIngestRunItems(ctx, id)
+	if err != nil {
+		return IngestRun{}, fmt.Errorf("store: list run items: %w", err)
+	}
+	run := IngestRun{
+		ID: id, Status: row.Status, StartedAt: row.StartedAt.Time.UTC(),
+	}
+	if row.FinishedAt.Valid {
+		t := row.FinishedAt.Time.UTC()
+		run.FinishedAt = &t
+	}
+	run.Items = make([]IngestRunItem, len(itemRows))
+	for i, it := range itemRows {
+		var docID *int64
+		if it.DocumentID.Valid {
+			v := it.DocumentID.Int64
+			docID = &v
+		}
+		run.Items[i] = IngestRunItem{
+			ProviderSlug: it.ProviderSlug, ExternalID: it.ExternalID, DocumentID: docID, Outcome: it.Outcome,
+		}
+	}
+	return run, nil
+}
