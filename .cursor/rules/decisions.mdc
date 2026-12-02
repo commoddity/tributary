@@ -71,3 +71,51 @@ One entry per choice. Dialectic failure notes stay in the domain or file spoke t
 - Why: F01 D17 names Go modules and GitHub Actions. Dependabot fails when a configured directory has no manifest. `ci.mdc` describes the npm lines as the shape after `docs/` and `web/` exist. Weekly `github-actions` updates are what move the SHA pins.
 - Rejected: an `npm` entry for `/docs` or `/web` in T03; a daily schedule; omitting `github-actions`.
 - Binds tasks: T04 and T22. T04 does not add `/web`.
+
+### 2026-12-01 — Docs site address
+
+- Choice: `docs/astro.config.mjs` sets `site` to `https://commoddity.github.io` and `base` to `/tributary`. There is no `docs/public/CNAME`. `tributary.sh` is not the `site` value. Later tasks leave `site` and `base` unchanged.
+- Why: The custom domain is not purchased. The repository is `commoddity/tributary`, so project Pages serves `https://commoddity.github.io/tributary/`. The Astro deploy guide (opened 2026-12-01) sets `site` to `https://<owner>.github.io` and `base` to `/<repo>`. A probe build with those values emitted that canonical URL and asset paths under `/tributary/`. `ci.mdc` says the domain is set in repository Settings and that Actions deploys ignore a CNAME file.
+- Rejected: `site: https://tributary.sh` with `base` removed (assets would point at a domain that is not attached); `base: '/'` (project Pages is not served at the host root); a CNAME file.
+- Binds tasks: every later task that edits `docs/`. They do not change `site` or `base`. Dropping `base` waits until the domain is attached in repository Settings.
+
+### 2026-12-01 — Docs information architecture
+
+- Choice: Starlight pages live under `docs/src/content/docs/` at these paths. A page marked planned stays a short stub until the task named here replaces it. Later tasks edit that file; they do not add a second page for the same topic.
+  - `index.md` — overview (this task)
+  - `getting-started.md` — current commands (this task)
+  - `architecture.md` — shape of the system (this task)
+  - `self-hosting/index.md` — local stack (T07, T08)
+  - `self-hosting/auth.md` — local auth setup (T26, T28, T29, T30)
+  - `concepts/retrieval.md` — retrieval and reading units (T12, T13)
+  - `concepts/display-policy.md` — display policy (T14)
+  - `concepts/research.md` — research mode (T32, T35)
+  - `reference/document-contract.md` — document contract (T05)
+  - `reference/ingest-api.md` — ingest API (T09)
+  - `reference/search-api.md` — search API (T16)
+  - `reference/mcp.md` — MCP tools (T17)
+  - `reference/sse.md` — chat and research SSE (T21, T27, T35)
+  - `reference/configuration.md` — configuration (this task for the T02 keys; later tasks add sections)
+  - `reference/cli.md` — CLI (this task for `serve`; T09 adds `push`; later commands extend this page)
+  - `reference/method-documents.md` — method documents (T31)
+  - `reference/admin.md` — admin screen (T29)
+  - `evaluation.md` — evaluation (T39, T41, T42)
+  - `decisions/` — decision records (this task)
+  - `roadmap.md` — links to root `FUTURE.md` (this task)
+- Why: F01 D18 names the first pages. `docs.mdc` names the sections. Later stubs name the page they update and do not name a path. One path per topic keeps those edits on the stub that already exists.
+- Rejected: a single page for every reference topic; leaving paths for later tasks to invent; putting auth outside self-hosting.
+- Binds tasks: T05, T07, T08, T09, T12, T13, T14, T16, T17, T21, T26, T27, T28, T29, T30, T31, T32, T35, T39, T41, T42. Each edits the file above. T22 does not add a docs page for the web app; the web app is `web/`.
+
+### 2026-12-01 — Decision record groups
+
+- Choice: Twenty-five decision records, one file each under `docs/src/content/docs/decisions/`, covering every settled decision in F01–F06. F02–F06 records are written in this task. The sidebar group autogenerates from that directory, ordered by frontmatter `sidebar.order`. A later change adds a new record that links to the one it supersedes. The old file stays.
+- Why: F01 D18 asks for one ADR per settled decision group, derived from `planning/intents/`. Every intent's Open section is empty, so the groups are settled now. `docs.mdc` says a changed decision gets a new ADR.
+- Rejected: one record per numbered decision (too fine for a skeleton); one record per feature (hides the group); holding F02–F06 until those features are built (the decisions are already settled).
+- Binds tasks: any later task that changes a settled decision. It adds a new file and a higher `sidebar.order`. It does not rewrite the superseded record's decision section.
+
+### 2026-12-01 — Docs Dependabot directory
+
+- Choice: In the same task as `docs/package.json`, `.github/dependabot.yml` gains one weekly `npm` update with `directory: "/docs"`. It does not use `directories` and does not mention `/web`. The existing `gomod` and `github-actions` blocks stay. T22 replaces that `npm` block with `directories: ["/docs", "/web"]`.
+- Why: The Dependabot ecosystems decision already assigns `/docs` to this task once the manifest exists. F01 D17 requires Dependabot and names Go modules and GitHub Actions; it does not forbid the npm ecosystem. The Dependabot options page (opened 2026-12-01) uses `directory` for one manifest and `directories` for several, and lists Yarn v4 under the `npm` ecosystem. A directory with no manifest makes Dependabot fail, so `/web` stays out. `ci.mdc` describes `directories: ["/docs", "/web"]` as the shape after both manifests exist.
+- Rejected: adding `/web` now; leaving Yarn with no update schedule; a `directories` key with one entry.
+- Binds tasks: T22. T22 edits this `npm` block to `directories: ["/docs", "/web"]` and does not add a second `npm` block.
