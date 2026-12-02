@@ -105,7 +105,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `internal/ingest/**`, `samples/**` | `ingest.mdc` |
 | `schemas/**` | `ingest.mdc`, `jsonschema.mdc` |
 | `internal/embed/**` | `embeddings.mdc`, `ingest.mdc` |
-| `internal/search/**`, `internal/reading/**`, `internal/policy/**`, `internal/api/**`, `openapi/**` | `retrieval.mdc`, `paradedb.mdc` |
+| `internal/search/**`, `internal/reading/**`, `internal/policy/**`, `internal/api/**`, `openapi/**` | `retrieval.mdc`, `paradedb.mdc`, `idna.mdc` |
 | `internal/rerank/**` | `reranker.mdc`, `retrieval.mdc` |
 | `internal/mcp/**` | `mcp-go-sdk.mdc`, `retrieval.mdc`, `security.mdc` |
 | `internal/model/**`, `prompts/**` | `genkit.mdc`, `harness.mdc` |

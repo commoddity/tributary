@@ -1,0 +1,17 @@
+---
+description: IDNA lookup form for deep-link host comparison
+globs:
+  - "internal/reading/**"
+alwaysApply: false
+---
+
+# golang.org/x/net/idna
+
+Docs: https://pkg.go.dev/golang.org/x/net/idna
+
+- Module `golang.org/x/net` v0.62.0, BSD-3-Clause, pure Go. `CGO_ENABLED=0` stays valid. Import `golang.org/x/net/idna` only.
+- Deny-list comparison uses `idna.Lookup.ToASCII`. `Lookup` follows RFC 5891 section 5. Do not use `Punycode` (almost no validation) or `Registration` (stricter than a published host).
+- `ToASCII` returns a partial string together with an error. Ignore that string when the error is set.
+- The `Lookup` option set can change between module releases. Keep the pin above.
+
+<!-- last-verified: 2026-12 -->
