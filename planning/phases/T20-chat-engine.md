@@ -1,6 +1,6 @@
 # T20 — Quick-chat engine
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T19
@@ -18,6 +18,8 @@ Path: ask → cited answer. This task proves the answer step: a question goes in
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-02 | planned | Pending | Planned | branch `T20-chat-engine`; ten slices | task-1-plan |
+| 2026-12-02 | execute | Planned | InProgress | | task-2-execute |
 
 ## Requirements
 
@@ -44,41 +46,140 @@ Path: ask → cited answer. This task proves the answer step: a question goes in
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
+**Date:** 2026-12-02
+**Codebase snapshot:** `d2a24a6` on `T20-chat-engine` (opened from `T19-model-layer` after T19 ✅)
 **Feature:** F03
-**Execute model:** medium/small (default) | large (only if justified)
+**Execute model:** large
 **Behavior change:** yes
 **Irreversible:** no
 
+### Size note
+
+Eight requirement bullets, one vertical capability (`internal/chat`), but understand → retrieve → verify → stream spans pure helpers, prompts, optional Genkit tool-loop wiring in `internal/model`, and `serve` chain construction. Ten commit slices below; do not widen into T21 SSE, persistence, or `web/`.
+
+### Reality notes
+
+- `internal/chat/` does not exist. `internal/model/` ships `Model`, `*Chain`, `Caller`, fakes, Genkit/raw backends, refusal, limits; **no** `NewChainFromConfig` and **no** Genkit tool-loop implementation yet (`GenerateRequest.StructuredSchema` and tools are declared on the interface comment only).
+- `search.Retriever` is live on `search.Service` with `Search`, `Expand` (full parent text, no display policy), `Fetch`, `ListFacets`. `api.FakeRetriever` is suitable for engine unit tests.
+- `prompts/` contains only `refusal-classifier.prompt` (v1). Chat Dotprompts are new.
+- `cmd/tributary/serve.go` builds the retriever but does not construct `model.Chain` (T19 close-out). T21 owns `POST /v1/chat`; T20 only builds `chat.Engine` in `serve` when models are configured (no HTTP route yet).
+- Docs Concepts sidebar lists chunking, retrieval, display-policy, research — **no** `concepts/citations` page yet (acceptance requires one).
+- T19 learnings: `make verify` uses `GO_PKGS` (`./cmd/... ./internal/...`) when root-owned `deploy/compose/data/` breaks `./...` lint; operator must not `sudo rm` or delete `deploy/compose/data/`.
+
+### Binding choices (later tasks must copy these lines)
+
+- **Short question → skip understand:** after `strings.TrimSpace`, if `search.AlnumCount(question) < 8`, skip the utility understand call; run one search on the raw question with caller-supplied filters only (no model-extracted filters).
+- **Understand output:** one `utility` `Generate` call using `prompts/chat_understand.prompt`. Model returns JSON (validate in code even when the provider lacks `json_schema`): `{ "rewrites": string[] (max 3), "filters": { optional fields matching `search.SearchRequest` filter fields } }`. Invalid JSON or too many rewrites → treat as zero rewrites / empty filters and log at warn (do not fail the answer).
+- **Initial retrieve:** merge searches for the original question plus each rewrite; dedupe by primary `chunk_id` (`Hit.ChunkIDs[0]`); keep best score per chunk; sort score desc, chunk id asc; expand each kept hit via `Retriever.Expand`; cap assembled passages at `search.Settings.Keep` (pass `Keep` into `Engine` options, default 12).
+- **Multi-hop tool loop (answer phase):** after passages are assembled, the answer step may call tools `search` and `expand` through an **engine-owned** loop (max **4** tool calls, configurable constant `defaultMaxToolCalls = 4` in `internal/chat`, not YAML in this task). **Initial retrieve does not count** toward the cap. Tool calls use `model.Generate` on the `chat` role with tool definitions registered in `internal/model` (Genkit stable tool API; fakes simulate via `FakeStep.ToolCalls`). Each tool invocation emits `status: searching` or `status: reading` before running. When the model returns text without further tool calls, that text is the draft answer.
+- **Streaming:** after the tool loop completes, stream the draft answer with `model.Stream` on the `chat` role **or** emit the draft in token chunks without a second provider call when the draft is already complete (prefer re-streaming via `Stream` with a single-message prompt when using `Fake` / tests; live providers may use chunked emission from the draft when a second call would duplicate cost — executor picks one path and tests it with fakes only). Emit `status: writing` before tokens.
+- **Citation events:** parse `[n]` markers and quoted spans from the final answer text; run `verify`; emit `citation` events **only after verification**, ascending `n`, with full T21 field set except fields T21 adds from persistence (`message_id`). Drop invalid citations; log at warn with reason code, never log full passage text at info.
+- **Not covered:** if verification leaves zero valid citations and the draft is not already an explicit abstention, replace the stream with template `The operator's corpus does not cover this question.` (constant `chat.NotCoveredAnswer`).
+- **Prompt versions:** package `internal/prompts` embeds `prompts/*.prompt` with `//go:embed all:*`; reads `metadata.version` from Dotprompt front matter; `chat.Engine` logs `prompt_version` (answer prompt) once per answer at info on component `chat`; every `UsageRecord` from understand and answer calls sets `PromptVersion` accordingly.
+- **Usage:** wrap or pass `model.UsageRecorder` into the engine; understand uses `RoleUtility`, answer/tool loop uses `RoleChat`; chain failover warnings become `warning` events with message `provider_fallback` when the chain had to try another hop (detect via comparing provider on final response vs first hop — surface at most one warning per answer).
+
 ### Context for executor
-- …
+
+Goal: given a user question and optional `search.SearchRequest` filters, run understand (unless short) → retrieve + expand → assemble numbered passages → generate a cited draft (with up to four answer-phase tool calls) → stream tokens → verify citations → emit citation events and `done` with aggregated usage/model/provider from the final chat generation.
+
+Key files (create unless noted):
+
+- `internal/chat/events.go` — `Event` types and `Sink` interface for T21.
+- `internal/chat/verify.go`, `verify_test.go` — pure citation parse + normalize + substring check.
+- `internal/chat/assemble.go`, `assemble_test.go` — `Passage` type and numbering from expanded units + hit metadata.
+- `internal/chat/understand.go`, `understand_test.go` — short-question skip + utility JSON parse.
+- `internal/chat/retrieve.go`, `retrieve_test.go` — initial merge search + answer tool dispatch.
+- `internal/chat/engine.go`, `engine_test.go` — orchestration and e2e with `model.NewFake` + `api.FakeRetriever`.
+- `internal/chat/notcovered.go` — template constant.
+- `internal/prompts/prompts.go`, `prompts_test.go` — embed and version load.
+- `prompts/chat_understand.prompt`, `prompts/chat_answer.prompt` — neutral instructions; `metadata.version: v1`.
+- `internal/model/tools.go` (or extend `genkit.go`) — tool definitions + `Generate` tool loop for chat role; extend `fake.go` / `FakeStep` for scripted tool calls.
+- `internal/model/wire.go`, `wire_test.go` — `NewChainFromConfig(ctx, cfg.ModelsConfig, keys map[string]string, refusal, recorder) (*Chain, error)` building `Hop` callers from `config` + env keys pattern `TRIBUTARY_MODELS__<PROVIDER>_API_KEY`.
+- `cmd/tributary/serve.go` — construct `*model.Chain` when `models` section non-empty; build `chat.Engine` with retriever + chain + logger (no route).
+- `docs/src/content/docs/concepts/citations.md` — verifier rules and event order; link from quick-chat ADR.
+- `docs/astro.config.mjs` — add `concepts/citations` to Concepts sidebar.
+
+Invariants: no paid API in unit tests; no document text or user questions at info in logs; harness reads corpus only via `search.Retriever`; internal expand text is never policy-trimmed; `make verify` / `GO_PKGS` per T19 learnings.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+
+1. Add `internal/chat/events.go` with typed events (`Status`, `Token`, `Citation`, `Warning`, `Done`) and `type Sink func(Event) error`; table-test JSON field names match F03 D7 (minus `meta`/`error`, which T21 adds). → verify: `go test ./internal/chat/ -run Event -count=1` passes.
+
+2. Add `internal/chat/verify_test.go` with table cases: exact quote ok; case/whitespace/quote-mark normalization ok; paraphrase fails; unknown passage number fails; empty quote fails. Run before `verify.go`. → verify: `go test ./internal/chat/ -run Verify -count=1` fails (undefined `Verify`).
+
+3. Implement `internal/chat/verify.go` (`NormalizeQuote`, `ParseCitations`, `Verify(answer, passages)`). → verify: Verify tests pass.
+
+4. Add `internal/chat/assemble_test.go` and `assemble.go` (`Passage`, `Assemble(expanded []ExpandedHit)` numbering, stable sort). → verify: assemble tests pass.
+
+5. Add `internal/prompts` embed loader and `prompts/chat_understand.prompt`, `prompts/chat_answer.prompt` with `metadata.version: v1`; unit-test version extraction. → verify: `go test ./internal/prompts/ -count=1` passes.
+
+6. Add `internal/chat/understand_test.go` (short skip, JSON success, bad JSON degrades) then `understand.go`. → verify: understand tests pass.
+
+7. Add `internal/chat/retrieve_test.go` (merge dedupe, tool cap at 4) then `retrieve.go` wiring `search.Retriever`. → verify: retrieve tests pass.
+
+8. Extend `internal/model` fake + minimal Genkit tool-loop support for `search`/`expand` tool names; document in a comment that Kimi/DeepSeek tool history replay is required for live Genkit paths (genkit.mdc). → verify: `go test ./internal/model/... -count=1` passes.
+
+9. Add failing `internal/chat/engine_test.go` e2e cases (cited answer, dropped bad citation, not covered, short skip, event order, tool cap); implement `engine.go`. → verify: engine tests pass; first run before `engine.go` must fail for the right reason.
+
+10. Add `internal/model/wire.go` and hook `chat.Engine` construction in `cmd/tributary/serve.go` when `cfg.Models` has chains (engine unused by HTTP until T21). → verify: `go build -o /dev/null ./cmd/tributary/` succeeds.
+
+11. Add `docs/src/content/docs/concepts/citations.md` and sidebar entry; describe verification, not-covered behavior, and citation event timing. → verify: `make verify` green.
+
+12. Close-out row in this file (status history, verification). → verify: `make verify` green.
 
 ### Tests to add
-- …
+
+- `verify_test`: normalization + drop rules (table-driven).
+- `assemble_test`: numbering stable across duplicate chunk ids.
+- `understand_test`: alnum 7 skips model; 8 calls fake utility.
+- `retrieve_test`: fourth tool call allowed, fifth ignored; merge three rewrites.
+- `engine_test`: full pipeline with `model.NewFake` scripted utility JSON, chat tokens, optional `ToolCalls`; `api.FakeRetriever`; `model.MemRecorder` asserts `PromptVersion` and usage recorded; event order ends with `Done` carrying provider/model; paraphrased quote → not covered or stripped citation.
+- `wire_test`: httptest or fake callers only — no network.
+- Optional `//go:build integration`: `chat` engine + real `search.Service` on sample DB + fake model only.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F03 T20 S1 Define chat engine event types and sink interface.`
+2. `F03 T20 S2 Add citation normalization parsing and verification tests.`
+3. `F03 T20 S3 Implement citation verification against numbered passages.`
+4. `F03 T20 S4 Add passage assembly for expanded retrieval units.`
+5. `F03 T20 S5 Embed versioned chat Dotprompts and loader package.`
+6. `F03 T20 S6 Add understand step with short question skip.`
+7. `F03 T20 S7 Implement retrieval merge and answer tool loop.`
+8. `F03 T20 S8 Extend the model fake for chat tool calls.`
+9. `F03 T20 S9 Wire the quick chat engine orchestration and tests.`
+10. `F03 T20 S10 Build model chain from config and serve wiring.`
+11. `F03 T20 S11 Document citation verification on the concepts page.`
+12. `F03 T20 S12 Record close-out for the quick chat engine.`
 
 ### Verify commands
+
 - `make verify`
+- `go test ./internal/chat/... ./internal/prompts/... ./internal/model/... -count=1`
 
 ### Risks / pitfalls
-- …
+
+- Genkit tool loops + streaming semantics (failover only before first token) are easy to mis-wire; keep tool loop on `Generate`, then stream draft (T19 streaming rule).
+- Citation regex must not treat plain `[1]` in code fences incorrectly — use a simple `[n] "quote"` pattern documented in tests.
+- Second `Stream` call doubles provider cost on live chains — acceptable for v1 if documented; fakes must not require it.
+- `wire.go` must skip plugins without API keys (genkit panics on empty keys).
 
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
+
+- `POST /v1/chat`, SSE handler, heartbeats, persistence tables (T21).
+- Citation `quote` display-policy trim on HTTP responses (T21).
+- `openapi/tributary.yaml` chat routes (T21).
+- Reader view, web UI, deep-link UI behavior (T23–T24).
+- Paid provider calls; eval runs.
+- `StructuredSchema` for every provider (validate JSON in code when schema unsupported).
 
 ### Execute model recommendation
-- medium/small (default) | large — rationale: …
+
+- large — Genkit tool registration, multi-step orchestration, citation verifier edge cases, and chain wiring from config are high fan-out; mistakes on a smaller model fail acceptance tests silently.
 
 ## Test Plan
 
@@ -117,7 +218,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | F03 T20 S1 Define chat engine event types and sink interface. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
