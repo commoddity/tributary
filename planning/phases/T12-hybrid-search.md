@@ -1,6 +1,6 @@
 # T12 — Hybrid search core
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T11
@@ -20,6 +20,7 @@ Delivers `internal/search`: a query embedded with the Qwen3 instruction format, 
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan; relaxed_order; scale test deferred to T18 | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execution | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | close-out; push skipped by human override | task-3-complete |
 
 ## Requirements
 
@@ -322,6 +323,16 @@ the task requires them.
 - `make docs` exits 0. Retrieval page contains `search.bm25_limit`, `relaxed_order`, and `p50_ms=34`. `reference/search-api.md` still says T16.
 - `make test-integration` passed on rerun. One earlier run failed `TestIngestRealSamples` because a parallel store test had activated embedding set `test-model/first` after that test had chosen `sample-ingest`. The search package tests passed in both runs.
 
+### Close-out (2026-12-02)
+
+- `make verify` green: golangci-lint 0 issues, `go test ./...` passed, `go build ./...` passed. Toolchain present: Makefile `verify`, `lefthook.yml`, `.golangci.yml`.
+- Definition of done: acceptance criteria checked; fusion, diversity, validation, config, and integration tests cover the behavior; the diff stays inside this task; no secrets or debug output; subjects match the machine check; `search.*` keys and migration `00003` are in the slice; `Retriever.Search` is new and has no HTTP caller yet.
+- Security: reviewed. `Validate` runs before any query. Candidate SQL keeps user text in bound arguments. Info logs omit the query. No new dependency and no auth change. The library has no network boundary; the HTTP search route is T16. The down migration restores the previous index and does not drop documents.
+- Observability: Nothing to observe — hybrid search is a library call, not a server, daemon, or worker.
+- Dialectic: nothing to capture — session was routine. Graph absent.
+- Downstream: later stubs are not stale. README, `FUTURE.md`, and the docs pages match the pipeline this task shipped. Feature sweep: not last task.
+- Push skipped by human override. The branch stays local.
+
 ## Files Modified
 
 - `internal/search/fuse.go`, `diversity.go`, `filters.go`, `fuse_test.go`, `search.go`, `search_integration_test.go`
@@ -335,12 +346,13 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F02 T12 S1 Record the hybrid search plan. | — |
-| S2 | F02 T12 S2 Add fusion diversity and filter checks. | — |
-| S3 | F02 T12 S3 Add filter columns and candidate queries. | — |
-| S4 | F02 T12 S4 Add the hybrid retriever. | — |
-| S5 | F02 T12 S5 Add the search configuration keys. | — |
-| S6 | F02 T12 S6 Document the retrieval pipeline and its latency. | — |
+| S1 | F02 T12 S1 Record the hybrid search plan. | 4118810 |
+| S2 | F02 T12 S2 Add fusion diversity and filter checks. | ff12725 |
+| S3 | F02 T12 S3 Add filter columns and candidate queries. | 05e5fbe |
+| S4 | F02 T12 S4 Add the hybrid retriever. | 7af271d |
+| S5 | F02 T12 S5 Add the search configuration keys. | f12e4ca |
+| S6 | F02 T12 S6 Document the retrieval pipeline and its latency. | ccedb74 |
+| S7 | F02 T12 S7 Record close-out for hybrid search. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -354,12 +366,22 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+There is no HTTP search route yet. The library runs against the local database:
+
+```bash
+make stack-up
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+go run ./cmd/tributary migrate --config tributary.example.yaml
+go test -tags integration ./internal/search/ -count=1 -run 'TestSampleSearch|TestSampleCorpusLatency' -v
+```
+
+Success: both tests pass. `TestSampleCorpusLatency` logs `p50_ms=` (34 on the 13-document sample corpus with the fake embedder and no rerank). `TestSampleSearch` keeps the Triburcio chunk first when the stub returns that chunk's vector, drops it for a book-only kind filter, and does not embed the query `x1`.
+
+Without a database, `go test ./internal/search/ -count=1` passes the fusion, diversity, and validation cases.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture — session was routine. Graph absent. Retrieval and ParadeDB spokes already state RRF order, iterative scan, and `ef_search`.
 
 ## Reality notes
 
