@@ -1,0 +1,186 @@
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { classify, pageCSP } from './spa-policy.mjs';
+import { start } from './static.mjs';
+
+const pagePolicy =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' https:; frame-src https://www.youtube-nocookie.com";
+
+describe('classify', () => {
+  it('sends extensionless paths to the shell and dotted assets to files', () => {
+    expect(classify('/search')).toBe('index');
+    expect(classify('/read/7')).toBe('index');
+    expect(classify('/assets/missing.js')).toBe('file');
+    expect(classify('/v1/whoami')).toBe('proxy');
+    expect(classify('/mcp')).toBe('proxy');
+  });
+
+  it('names the page policy', () => {
+    expect(pageCSP).toBe(pagePolicy);
+  });
+});
+
+describe('static server', () => {
+  const servers: http.Server[] = [];
+  let root = '';
+
+  afterEach(async () => {
+    await Promise.all(
+      servers.splice(0).map(
+        (server) =>
+          new Promise<void>((resolve, reject) => {
+            server.closeAllConnections?.();
+            server.close((err) => (err ? reject(err) : resolve()));
+          }),
+      ),
+    );
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+
+  it('serves the shell, a real asset, and a missing asset', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await mkdir(path.join(root, 'assets'));
+    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
+    await writeFile(path.join(root, 'assets', 'app.js'), 'console.log(1)');
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const page = await get(port, '/search');
+    expect(page.status).toBe(200);
+    expect(page.headers['content-type']).toContain('text/html');
+    expect(page.body).toContain('id="app"');
+    expect(page.headers['content-security-policy']).toBe(pagePolicy);
+
+    const asset = await get(port, '/assets/app.js');
+    expect(asset.status).toBe(200);
+    expect(asset.headers['content-type']).toContain('javascript');
+    expect(asset.body).toBe('console.log(1)');
+    expect(asset.headers['content-security-policy']).toBeUndefined();
+
+    const missing = await get(port, '/assets/missing.js');
+    expect(missing.status).toBe(404);
+    expect(missing.body).not.toContain('id="app"');
+  });
+
+  it('forwards an SSE chunk before the upstream finishes', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let upstreamEnded = false;
+    const upstream = http.createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('event: token\n\n');
+      void held.then(() => {
+        upstreamEnded = true;
+        res.end();
+      });
+    });
+    servers.push(upstream);
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    const apiOrigin = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}`;
+    const server = start({ root, apiOrigin, port: 0 });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const streamed = await new Promise<{ chunk: string; done: Promise<void> }>((resolve, reject) => {
+      const req = http.get({ hostname: '127.0.0.1', port, path: '/v1/chat' }, (res) => {
+        const done = once(res, 'end').then(() => undefined);
+        res.once('data', (buf) => resolve({ chunk: buf.toString(), done }));
+        res.on('error', reject);
+      });
+      req.on('error', reject);
+    });
+    expect(streamed.chunk).toContain('event: token');
+    expect(upstreamEnded).toBe(false);
+    release();
+    await streamed.done;
+  });
+
+  it('proxies an absolute request target to the configured origin', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
+    const seen: string[] = [];
+    const upstream = http.createServer((req, res) => {
+      seen.push(req.url ?? '');
+      res.end('ok');
+    });
+    servers.push(upstream);
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    const apiPort = (upstream.address() as AddressInfo).port;
+    const server = start({ root, apiOrigin: `http://127.0.0.1:${apiPort}`, port: 0 });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+
+    const body = await new Promise<string>((resolve, reject) => {
+      const req = http.request(
+        { hostname: '127.0.0.1', port, method: 'GET', path: 'http://127.0.0.1:9/v1/chat?q=1' },
+        (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (chunk) => chunks.push(chunk));
+          res.on('end', () => resolve(Buffer.concat(chunks).toString()));
+        },
+      );
+      req.on('error', reject);
+      req.end();
+    });
+    expect(body).toBe('ok');
+    expect(seen).toEqual(['/v1/chat?q=1']);
+  });
+
+  it('rejects a malformed request target without exiting', async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'tributary-web-'));
+    await writeFile(path.join(root, 'index.html'), '<div id="app"></div>');
+    const server = start({ root, apiOrigin: 'http://127.0.0.1:9', port: 0 });
+    servers.push(server);
+    await once(server, 'listening');
+    const port = (server.address() as AddressInfo).port;
+    const status = await new Promise<number>((resolve, reject) => {
+      const socket = net.connect(port, '127.0.0.1', () => {
+        socket.write('GET http://[ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n');
+      });
+      socket.on('data', (buf) => {
+        const line = buf.toString().split('\r\n')[0] ?? '';
+        resolve(Number(line.split(' ')[1]));
+        socket.end();
+      });
+      socket.on('error', reject);
+    });
+    expect(status).toBe(400);
+    const page = await get(port, '/search');
+    expect(page.status).toBe(200);
+  });
+});
+
+function get(port: number, urlPath: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ hostname: '127.0.0.1', port, path: urlPath }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (chunk) => chunks.push(chunk));
+      res.on('end', () =>
+        resolve({
+          status: res.statusCode ?? 0,
+          headers: res.headers,
+          body: Buffer.concat(chunks).toString(),
+        }),
+      );
+    });
+    req.on('error', reject);
+  });
+}

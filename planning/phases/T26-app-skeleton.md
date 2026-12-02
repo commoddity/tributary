@@ -230,6 +230,8 @@ the task requires them.
 | --- | ------- | --- |
 | S2 | F04 T26 S2 Remove the embedded web UI from the API. | — |
 | S3 | F04 T26 S3 Replace the Astro app with a Vue shell. | — |
+| S4 | F04 T26 S4 Serve the Vue build with SPA fallback. | — |
+| S4 | F04 T26 S4 Serve the Vue build with SPA fallback. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
