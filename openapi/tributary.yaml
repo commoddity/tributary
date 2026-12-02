@@ -1,0 +1,566 @@
+openapi: 3.1.0
+info:
+  title: Tributary
+  version: 0.1.0
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error: {type: string}
+        message: {type: string}
+    RankBranch:
+      type: [object, "null"]
+      properties:
+        rank: {type: integer}
+        score: {type: number}
+    SearchHit:
+      type: object
+      required: [chunk_id, document_id, title, kind, source, authors, published_at, snippet, locator, deep_link, score, rank_sources]
+      properties:
+        chunk_id: {type: integer}
+        document_id: {type: integer}
+        title: {type: string}
+        kind: {type: string}
+        source: {type: string}
+        authors:
+          type: array
+          items: {type: string}
+        published_at: {type: string, format: date-time}
+        snippet: {type: string}
+        locator:
+          type: object
+          properties:
+            document_id: {type: integer}
+            section_path:
+              type: array
+              items: {type: string}
+            start_ms: {type: integer}
+            end_ms: {type: integer}
+            char_start: {type: integer}
+            char_end: {type: integer}
+        deep_link: {type: string}
+        score: {type: number}
+        rank_sources:
+          type: object
+          required: [bm25, vector, rerank]
+          properties:
+            bm25: {$ref: "#/components/schemas/RankBranch"}
+            vector: {$ref: "#/components/schemas/RankBranch"}
+            rerank: {$ref: "#/components/schemas/RankBranch"}
+    SearchResponse:
+      type: object
+      required: [results, warnings, meta]
+      properties:
+        results:
+          type: array
+          items: {$ref: "#/components/schemas/SearchHit"}
+        warnings:
+          type: array
+          items: {type: string}
+        meta:
+          type: object
+          required: [took_ms, reranked]
+          properties:
+            took_ms: {type: integer}
+            reranked: {type: boolean}
+    Source:
+      type: object
+      required: [id, name, url]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        url: {type: string}
+    Topic:
+      type: object
+      required: [slug, name, category]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        category: {type: string}
+    Document:
+      type: object
+      required: [id, title, kind, authors, source, published_at, language, canonical_url, media_url, topics]
+      properties:
+        id: {type: integer}
+        title: {type: string}
+        kind: {type: string}
+        authors:
+          type: array
+          items: {type: string}
+        source: {$ref: "#/components/schemas/Source"}
+        published_at: {type: string, format: date-time}
+        language: {type: string}
+        canonical_url: {type: string}
+        media_url: {type: string}
+        topics:
+          type: array
+          items: {$ref: "#/components/schemas/Topic"}
+    Content:
+      type: object
+      required: [document_id, section, offset, text, truncated, deep_link]
+      properties:
+        document_id: {type: integer}
+        section:
+          type: [array, "null"]
+          items: {type: string}
+        offset: {type: integer}
+        text: {type: string}
+        next_offset: {type: integer}
+        truncated: {type: boolean}
+        deep_link: {type: string}
+    Expand:
+      type: object
+      required: [chunk_id, title, kind, text, locator, deep_link, truncated]
+      properties:
+        chunk_id: {type: integer}
+        title: {type: string}
+        kind: {type: string}
+        text: {type: string}
+        locator:
+          type: object
+          properties:
+            document_id: {type: integer}
+            section_path:
+              type: array
+              items: {type: string}
+            start_ms: {type: integer}
+            end_ms: {type: integer}
+            char_start: {type: integer}
+            char_end: {type: integer}
+        deep_link: {type: string}
+        truncated: {type: boolean}
+    Facets:
+      type: object
+      required: [topics, sources, kinds, dates, counts]
+      properties:
+        topics:
+          type: array
+          items:
+            type: object
+            required: [slug, name, category, count]
+            properties:
+              slug: {type: string}
+              name: {type: string}
+              category: {type: string}
+              count: {type: integer}
+        sources:
+          type: array
+          items:
+            type: object
+            required: [id, name, count]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              count: {type: integer}
+        kinds:
+          type: array
+          items:
+            type: object
+            required: [kind, count]
+            properties:
+              kind: {type: string}
+              count: {type: integer}
+        dates:
+          type: array
+          items:
+            type: object
+            required: [month, count]
+            properties:
+              month: {type: string}
+              count: {type: integer}
+        counts:
+          type: object
+          required: [documents]
+          properties:
+            documents: {type: integer}
+security:
+  - bearerAuth: []
+paths:
+  /healthz:
+    get:
+      security: []
+      summary: Liveness probe.
+      responses:
+        "200":
+          description: The process is up.
+  /readyz:
+    get:
+      security: []
+      summary: Readiness probe.
+      responses:
+        "200":
+          description: Dependencies that are configured are ready.
+        "503":
+          description: A configured dependency is not ready.
+  /v1/whoami:
+    get:
+      summary: Return the authenticated subject.
+      responses:
+        "200":
+          description: The token subject.
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/documents:
+    put:
+      summary: Upsert a batch of documents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documents]
+              properties:
+                documents:
+                  type: array
+                  items: {type: object}
+      responses:
+        "200":
+          description: One outcome per document.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [run_id, embedding, documents]
+                properties:
+                  run_id: {type: integer}
+                  embedding: {type: string}
+                  documents:
+                    type: array
+                    items: {type: object}
+        "400":
+          description: The body is not valid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "413":
+          description: The body is too large.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    delete:
+      summary: Delete documents by provider and external id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documents]
+              properties:
+                documents:
+                  type: array
+                  items:
+                    type: object
+                    required: [provider, external_id]
+                    properties:
+                      provider: {type: string}
+                      external_id: {type: string}
+      responses:
+        "200":
+          description: One outcome per document.
+        "400":
+          description: The body is not valid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/providers/{provider}/reconcile:
+    post:
+      summary: Delete provider documents whose external ids are absent.
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [external_ids, allow_empty]
+              properties:
+                external_ids:
+                  type: array
+                  items: {type: string}
+                allow_empty: {type: boolean}
+      responses:
+        "200":
+          description: Documents that were removed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    type: array
+                    items:
+                      type: object
+                      required: [external_id, document_id]
+                      properties:
+                        external_id: {type: string}
+                        document_id: {type: integer}
+        "400":
+          description: An empty id list was not confirmed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/ingest/runs/{id}:
+    get:
+      summary: Return one ingest run.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer}
+      responses:
+        "200":
+          description: The run and its items.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ID: {type: integer}
+                  Status: {type: string}
+                  StartedAt: {type: string, format: date-time}
+                  FinishedAt: {type: [string, "null"], format: date-time}
+                  Items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        ProviderSlug: {type: string}
+                        ExternalID: {type: string}
+                        DocumentID: {type: [integer, "null"]}
+                        Outcome: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The run does not exist.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/search:
+    get:
+      summary: Search the corpus.
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+        - {name: limit, in: query, schema: {type: integer}}
+        - {name: kind, in: query, schema: {type: string}}
+        - {name: topic, in: query, schema: {type: string}}
+        - {name: source, in: query, schema: {type: string}}
+        - {name: document_id, in: query, schema: {type: integer}}
+        - {name: language, in: query, schema: {type: string}}
+        - {name: provider, in: query, schema: {type: string}}
+        - {name: published_after, in: query, schema: {type: string, format: date-time}}
+        - {name: published_before, in: query, schema: {type: string, format: date-time}}
+      responses:
+        "200":
+          description: Ranked passages.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SearchResponse"}
+        "400":
+          description: The query or a filter is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: Search or embeddings are not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    post:
+      summary: Search the corpus with a JSON body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                q: {type: string}
+                limit: {type: integer}
+                kinds:
+                  type: array
+                  items: {type: string}
+                topics:
+                  type: array
+                  items: {type: string}
+                sources:
+                  type: array
+                  items: {type: string}
+                document_ids:
+                  type: array
+                  items: {type: integer}
+                language: {type: string}
+                provider: {type: string}
+                published_after: {type: string, format: date-time}
+                published_before: {type: string, format: date-time}
+      responses:
+        "200":
+          description: Ranked passages.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SearchResponse"}
+        "400":
+          description: The query or a filter is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "413":
+          description: The body is too large.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: Search or embeddings are not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/documents/{id}:
+    get:
+      summary: Return document metadata.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: Metadata without passage text.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Document"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The document does not exist.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/documents/{id}/content:
+    get:
+      summary: Return one page of document text.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+        - {name: section, in: query, schema: {type: string}}
+        - {name: offset, in: query, schema: {type: integer}}
+        - {name: max_chars, in: query, schema: {type: integer}}
+      responses:
+        "200":
+          description: A page of text trimmed by the display policy.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Content"}
+        "400":
+          description: The page request is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The document or section does not exist.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/expand:
+    post:
+      summary: Return the reading unit for one chunk.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [chunk_id]
+              properties:
+                chunk_id: {type: integer}
+      responses:
+        "200":
+          description: The reading unit trimmed by the display policy.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Expand"}
+        "400":
+          description: chunk_id is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The chunk does not exist.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "413":
+          description: The body is too large.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/facets:
+    get:
+      summary: Return corpus counts.
+      responses:
+        "200":
+          description: Topics, sources, kinds, months, and the document count.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Facets"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: Search is not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
