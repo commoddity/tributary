@@ -7,6 +7,8 @@ GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
 MAIN_PKG ?= ./cmd/tributary
+# Exclude gitignored deploy/compose/data bind-mounts that may be root-owned locally.
+GO_PKGS ?= ./cmd/... ./internal/...
 WEB_DIR ?= web
 WEB_EMBED_DIR ?= internal/webui/dist
 DOCS_DIR ?= docs
@@ -39,7 +41,7 @@ help:
 	@echo "  make install-hooks      - lefthook install"
 
 lint:
-	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) run $(GO_PKGS)
 
 vet:
 	$(GO) vet ./...
@@ -49,7 +51,7 @@ fmt:
 	@command -v goimports >/dev/null 2>&1 && goimports -w . || true
 
 test:
-	$(GO) test ./...
+	$(GO) test $(GO_PKGS)
 
 test-integration:
 	$(GO) test -tags integration ./...
@@ -68,7 +70,7 @@ web-build:
 	fi
 
 build: web-build
-	$(GO) build ./...
+	$(GO) build $(GO_PKGS)
 
 build-binary:
 	@mkdir -p "$(DIST)"
