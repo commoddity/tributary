@@ -23,13 +23,13 @@ Delivers `internal/mcp`: a stateless streamable-HTTP MCP server at `POST /mcp` b
 
 ## Requirements
 
-- [ ] `github.com/modelcontextprotocol/go-sdk` v1.9+, streamable HTTP at `POST /mcp` with `Stateless: true` and JSON responses; protocol 2026-07-28 (`server/discover`) with 2025-11-25 compatibility as the SDK provides (F02 D10)
-- [ ] `search`: `query` + optional filters → results with `id`, `title`, `url` (deep link), `snippet`, `locator`, `score`, `kind`, `source`, `date`; structured content plus the same JSON as text (F02 D10)
-- [ ] `fetch`: `id` → `{id, title, text, url, metadata}`; `offset`/`max_chars` paging with `next_offset`; policy-trimmed (F02 D8, D10)
-- [ ] `expand`: `chunk_id` → reading unit with locator, policy-trimmed; `list_facets`: topics, sources, kinds, date range (F02 D10)
-- [ ] All tools annotated read-only with neutral descriptions; tool arguments validated with the same limits as T16 (F02 D10, Quality bar)
-- [ ] Config `mcp.name` (default `tributary`) and `mcp.instructions` (generic search → fetch workflow and citation expectations) (F02 D10)
-- [ ] Bearer token through the shared `internal/auth` middleware (dev token now) (F02 D10)
+- [x] `github.com/modelcontextprotocol/go-sdk` v1.9+, streamable HTTP at `POST /mcp` with `Stateless: true` and JSON responses; protocol 2026-07-28 (`server/discover`) with 2025-11-25 compatibility as the SDK provides (F02 D10)
+- [x] `search`: `query` + optional filters → results with `id`, `title`, `url` (deep link), `snippet`, `locator`, `score`, `kind`, `source`, `date`; structured content plus the same JSON as text (F02 D10)
+- [x] `fetch`: `id` → `{id, title, text, url, metadata}`; `offset`/`max_chars` paging with `next_offset`; policy-trimmed (F02 D8, D10)
+- [x] `expand`: `chunk_id` → reading unit with locator, policy-trimmed; `list_facets`: topics, sources, kinds, date range (F02 D10)
+- [x] All tools annotated read-only with neutral descriptions; tool arguments validated with the same limits as T16 (F02 D10, Quality bar)
+- [x] Config `mcp.name` (default `tributary`) and `mcp.instructions` (generic search → fetch workflow and citation expectations) (F02 D10)
+- [x] Bearer token through the shared `internal/auth` middleware (dev token now) (F02 D10)
 
 ## Implementation Plan
 
@@ -300,15 +300,15 @@ Stage named paths only. Do not use `git add -A`. Do not reuse an `S` id. `S1` is
 
 ## Acceptance Criteria
 
-- [ ] An MCP client lists and calls `search`, `fetch`, `expand` and `list_facets` over `POST /mcp`
-- [ ] `fetch` pages through a long book section with `next_offset`, trimmed per `display.full_text`
-- [ ] Requests without a valid bearer token are rejected
-- [ ] `.cursor/rules/mcp-go-sdk.mdc` exists with an opened Docs URL; docs site MCP tools reference page and configuration reference updated (client setup example included)
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] An MCP client lists and calls `search`, `fetch`, `expand` and `list_facets` over `POST /mcp`
+- [x] `fetch` pages through a long book section with `next_offset`, trimmed per `display.full_text`
+- [x] Requests without a valid bearer token are rejected
+- [x] `.cursor/rules/mcp-go-sdk.mdc` exists with an opened Docs URL; docs site MCP tools reference page and configuration reference updated (client setup example included)
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -319,11 +319,20 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify`: green (2026-12-02)
+- `make test-integration`: green (2026-12-02)
+- `go test ./internal/config/ ./internal/mcp/ ./cmd/tributary/ ./internal/api/ -count=1`: green
+- `make docs`: green (2026-12-02)
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/config/config.go`, `internal/config/config_test.go`, `tributary.example.yaml`
+- `internal/mcp/server.go`, `internal/mcp/tools.go`, `internal/mcp/tools_test.go`, `internal/mcp/http_test.go`, `internal/mcp/docs_test.go`, `internal/mcp/mcp_integration_test.go`
+- `cmd/tributary/serve.go`, `cmd/tributary/serve_test.go`
+- `go.mod`, `go.sum`
+- `docs/src/content/docs/reference/mcp.md`, `docs/src/content/docs/reference/configuration.md`, `docs/src/content/docs/concepts/display-policy.md`
+- `README.md`
+- `planning/phases/T17-mcp-server.md`, `planning/phases/INDEX.md`
 
 ## Commits
 
@@ -334,6 +343,7 @@ the task requires them.
 | S3 | F02 T17 S3 Add the read-only MCP tools. | — |
 | S4 | F02 T17 S4 Document the MCP tools and configuration. | — |
 | S5 | F02 T17 S5 Wire the MCP server into serve. | — |
+| S6 | F02 T17 S6 Add the sample MCP retrieval tests. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
