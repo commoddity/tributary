@@ -9,6 +9,8 @@ updates:
     schedule:
       interval: "weekly"
   - package-ecosystem: "npm"
-    directory: "/docs"
+    directories:
+      - "/docs"
+      - "/web"
     schedule:
       interval: "weekly"
