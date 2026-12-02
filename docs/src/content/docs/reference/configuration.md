@@ -71,7 +71,7 @@ Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed
 | `search.max_per_source` | `4` | `TRIBUTARY_SEARCH__MAX_PER_SOURCE` |
 | `search.max_query_bytes` | `2000` | `TRIBUTARY_SEARCH__MAX_QUERY_BYTES` |
 
-`search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is from 50 to 150. It is validated and stored; retrieval does not truncate to it until reranking exists. `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
+`search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is how many fused rows are sent when `rerank.provider` is `voyage` (50–150, default 100). `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
 
 ## Reading
 
@@ -98,6 +98,19 @@ Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed
 
 `display.full_text` is `quotes_only`, `no_external_original`, or `all`. `display.quote_words` is an integer from 1 through 200. Any other value fails startup with `config: invalid display.full_text` or `config: invalid display.quote_words`, and the error does not include the value. The [display policy](/tributary/concepts/display-policy/) page describes how the quote is chosen.
 
+## Reranking
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `rerank.provider` | `none` | `TRIBUTARY_RERANK__PROVIDER` |
+| `rerank.model` | `rerank-3-lite` | `TRIBUTARY_RERANK__MODEL` |
+| `rerank.base_url` | `https://api.voyageai.com/v1` | `TRIBUTARY_RERANK__BASE_URL` |
+| `rerank.timeout` | `3s` | `TRIBUTARY_RERANK__TIMEOUT` |
+| `rerank.max_doc_tokens` | `500` | `TRIBUTARY_RERANK__MAX_DOC_TOKENS` |
+| `rerank.max_query_tokens` | `1000` | `TRIBUTARY_RERANK__MAX_QUERY_TOKENS` |
+
+`rerank.provider` is `none` or `voyage`. `none` does not call a reranker. `voyage` calls Voyage `rerank-3-lite` at `POST {rerank.base_url}/rerank`. `rerank.model` must be non-empty. `rerank.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, with no userinfo, query, or fragment, and the path must not end in `/rerank`. `rerank.timeout` is a positive Go duration up to `3s`. `rerank.max_doc_tokens` is from 1 to 2000. `rerank.max_query_tokens` is from 1 to 4000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes the window, the keep cut, and the fallback.
+
 ## Secrets
 
 These values are environment variables. Putting the `db` or `auth` namespace in the YAML file fails startup.
@@ -109,8 +122,9 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest. An empty value sends no `Authorization` header on embedding requests. |
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary embed check` only. |
+| `TRIBUTARY_RERANK__API_KEY` | Voyage rerank key. Empty is valid only for `rerank.provider: none`. `voyage` with an empty key fails startup with `config: missing rerank.api_key`. |
 
-Putting `embed.api_key` in the YAML file fails startup with `config: secret key "embed.api_key" is not allowed in YAML`. The process embedding key is environment-only, like the database URL.
+Putting `embed.api_key` in the YAML file fails startup with `config: secret key "embed.api_key" is not allowed in YAML`. The process embedding key is environment-only, like the database URL. Putting `rerank.api_key` in the YAML file fails startup with `config: secret key "rerank.api_key" is not allowed in YAML`.
 
 `TRIBUTARY_CONFIG` is only the file path. It is not a secret.
 
@@ -130,7 +144,6 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Reranking. Task T15.
 - Models. Task T19.
 - Accounts. Task T26.
 - Research. Task T32.

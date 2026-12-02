@@ -23,12 +23,12 @@ Delivers `internal/rerank`: a `Reranker` interface, one token-priced API vendor 
 
 ## Requirements
 
-- [ ] Interface `Rerank(ctx, query string, candidates []Candidate) ([]Scored, error)` in `internal/rerank` (F02 D5)
-- [ ] One API vendor implementation; vendor chosen during `/task-1-plan`; API key from env only (e.g. `TRIBUTARY_RERANK__API_KEY`), never logged (F02 D5; F01 D3)
-- [ ] Pipeline reranks the top 100 (configurable 50–150) then keeps top 12 (10–20) before diversity; `rank_sources.rerank` filled (F02 D1, D9)
-- [ ] Timeout default 3 s (`rerank.timeout`); on timeout or error: fused order, log `rerank_degraded`, append a `warnings` entry, never fail the request (F02 D5)
-- [ ] `rerank.provider: none` disables reranking; `meta.reranked` reflects reality (F02 D5, D9)
-- [ ] Fake reranker for unit tests; vendor client tested against `httptest` with recorded fixtures — no paid calls (hub quality bar)
+- [x] Interface `Rerank(ctx, query string, candidates []Candidate) ([]Scored, error)` in `internal/rerank` (F02 D5)
+- [x] One API vendor implementation; vendor chosen during `/task-1-plan`; API key from env only (e.g. `TRIBUTARY_RERANK__API_KEY`), never logged (F02 D5; F01 D3)
+- [x] Pipeline reranks the top 100 (configurable 50–150) then keeps top 12 (10–20) before diversity; `rank_sources.rerank` filled (F02 D1, D9)
+- [x] Timeout default 3 s (`rerank.timeout`); on timeout or error: fused order, log `rerank_degraded`, append a `warnings` entry, never fail the request (F02 D5)
+- [x] `rerank.provider: none` disables reranking; `meta.reranked` reflects reality (F02 D5, D9)
+- [x] Fake reranker for unit tests; vendor client tested against `httptest` with recorded fixtures — no paid calls (hub quality bar)
 
 ## Implementation Plan
 
@@ -381,15 +381,15 @@ Stage named paths only. Do not use `git add -A`. Do not reuse an `S` id. The nex
 
 ## Acceptance Criteria
 
-- [ ] With a reranker configured, results are reordered by reranker scores
-- [ ] Timeout or error falls back to fused order, logs `rerank_degraded` and returns a `warnings` entry
-- [ ] `rerank.provider: none` makes no reranker call and reports `reranked: false`
-- [ ] `.cursor/rules/reranker.mdc` exists with an opened Docs URL; docs site configuration reference lists `rerank.*` keys and the vendor
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] With a reranker configured, results are reordered by reranker scores
+- [x] Timeout or error falls back to fused order, logs `rerank_degraded` and returns a `warnings` entry
+- [x] `rerank.provider: none` makes no reranker call and reports `reranked: false`
+- [x] `.cursor/rules/reranker.mdc` exists with an opened Docs URL; docs site configuration reference lists `rerank.*` keys and the vendor
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -400,11 +400,22 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `go test ./internal/chunk/ ./internal/rerank/ ./internal/search/ ./internal/config/ -count=1` passed during `make verify`.
+- `go test -tags integration ./internal/search/ -count=1 -run 'TestSearchReranksSample|TestSampleSearch'` passed.
+- `make docs` exited 0 with no `broken link` line.
+- `make verify` was green before each commit.
+- `make test-integration` passed on the local Compose database. No paid rerank call.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/rerank/rerank.go`, `internal/rerank/fake.go`, `internal/rerank/url.go`, `internal/rerank/voyage.go`
+- `internal/rerank/rerank_test.go`, `internal/rerank/voyage_test.go`, `internal/rerank/testdata/success.json`, `internal/rerank/testdata/malformed.json`
+- `internal/chunk/count.go`, `internal/chunk/count_test.go`
+- `internal/search/search.go`, `internal/search/rerank.go`, `internal/search/diversity.go`
+- `internal/search/rerank_test.go`, `internal/search/fuse_test.go`, `internal/search/search_integration_test.go`
+- `internal/config/config.go`, `internal/config/config_test.go`, `tributary.example.yaml`
+- `docs/src/content/docs/reference/configuration.md`, `docs/src/content/docs/concepts/retrieval.md`, `docs/src/content/docs/architecture.md`, `README.md`
+- `.cursor/rules/reranker.mdc`, `planning/phases/T15-reranking.md`, `planning/phases/INDEX.md`
 
 ## Commits
 
@@ -415,6 +426,7 @@ the task requires them.
 | S3 | F02 T15 S3 Add the Voyage rerank client. | — |
 | S4 | F02 T15 S4 Rerank fused candidates before diversity. | — |
 | S5 | F02 T15 S5 Add the rerank configuration keys. | — |
+| S6 | F02 T15 S6 Document the rerank settings. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

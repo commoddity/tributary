@@ -156,7 +156,7 @@ This is a short summary for humans. The detail agents need is in the matching
 | github.com/pgvector/pgvector-go | Go `halfvec` values over pgx | https://pkg.go.dev/github.com/pgvector/pgvector-go | [pgvector-go.mdc](.cursor/rules/pgvector-go.mdc) |
 | Docker Compose | Local stack (database + service) | https://docs.docker.com/compose/ | [local-stack.mdc](.cursor/rules/local-stack.mdc) |
 | Qwen3-Embedding-0.6B (local Ollama, hosted bulk API) | Chunk and query embeddings over OpenAI-compatible endpoints | https://huggingface.co/Qwen/Qwen3-Embedding-0.6B | [embeddings.mdc](.cursor/rules/embeddings.mdc) |
-| Reranker API (Voyage, Cohere, or Jina) | Reranks fused candidates; falls back to fused order on failure | https://docs.voyageai.com/docs/reranker | [reranker.mdc](.cursor/rules/reranker.mdc) |
+| Voyage `rerank-3-lite` | Reranks fused candidates and falls back to fused order on failure | https://docs.voyageai.com/docs/reranker | [reranker.mdc](.cursor/rules/reranker.mdc) |
 | MCP Go SDK | Stateless streamable HTTP MCP server with read-only tools | https://github.com/modelcontextprotocol/go-sdk | [mcp-go-sdk.mdc](.cursor/rules/mcp-go-sdk.mdc) |
 | Genkit for Go | Model layer: generate/stream, tools, Dotprompt, usage (stable APIs only) | https://genkit.dev/docs/go/ | [genkit.mdc](.cursor/rules/genkit.mdc) |
 | Model providers (DeepSeek, Kimi, Z.ai, Thaura; optional Anthropic/Gemini) | OpenAI-compatible chat endpoints; raw `openai-go` v3 fallback | https://genkit.dev/docs/go/integrations/openai-compatible/ | [genkit.mdc](.cursor/rules/genkit.mdc) |
