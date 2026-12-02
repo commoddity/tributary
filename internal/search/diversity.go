@@ -2,28 +2,36 @@ package search
 
 import (
 	"sort"
+	"time"
 
+	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/reading"
 )
 
 // Hit is one diversified result. Adjacent chunks of one document are one hit.
 type Hit struct {
-	ChunkIDs    []int64
-	DocumentID  int64
-	Score       float64
-	Ordinal     int
-	Provider    string
-	Source      string
-	SectionPath []string
-	StartChar   *int
-	EndChar     *int
-	StartMS     *int64
-	EndMS       *int64
-	Locator     reading.Locator
-	DeepLink    string
-	Citation    string
-	RankSources RankSources
-	Warnings    []string
+	ChunkIDs     []int64
+	DocumentID   int64
+	Score        float64
+	Ordinal      int
+	Provider     string
+	Source       string
+	SectionPath  []string
+	StartChar    *int
+	EndChar      *int
+	StartMS      *int64
+	EndMS        *int64
+	Title        string
+	Kind         contract.Kind
+	Authors      []string
+	PublishedAt  time.Time
+	CanonicalURL string
+	Passage      string
+	Locator      reading.Locator
+	DeepLink     string
+	Citation     string
+	RankSources  RankSources
+	Warnings     []string
 }
 
 // Diversify caps chunks per document and source, then merges adjacent ordinals.

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -28,6 +29,8 @@ type ReadingChunk struct {
 	Kind         contract.Kind
 	ContentKind  string
 	Title        string
+	Authors      []string
+	PublishedAt  time.Time
 	CanonicalURL string
 	MediaURL     string
 }
@@ -58,6 +61,8 @@ type ChunkText struct {
 type ReadingDoc struct {
 	Kind         contract.Kind
 	Title        string
+	Authors      []string
+	PublishedAt  time.Time
 	CanonicalURL string
 	MediaURL     string
 }
@@ -121,6 +126,7 @@ func readingChunk(row db.GetReadingChunkRow) ReadingChunk {
 		StartMs: int8Ptr(row.StartMs), EndMs: int8Ptr(row.EndMs),
 		SegmentStart: int4Ptr(row.SegmentStart), SegmentEnd: int4Ptr(row.SegmentEnd),
 		Kind: contract.Kind(row.Kind), ContentKind: row.ContentKind, Title: row.Title,
+		Authors: append([]string{}, row.Authors...), PublishedAt: row.PublishedAt.Time.UTC(),
 		CanonicalURL: textString(row.CanonicalUrl), MediaURL: textString(row.MediaUrl),
 	}
 }

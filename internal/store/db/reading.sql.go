@@ -29,6 +29,8 @@ SELECT
   d.kind,
   d.content_kind,
   d.title,
+  d.authors,
+  d.published_at,
   d.canonical_url,
   d.media_url
 FROM chunks c
@@ -53,6 +55,8 @@ type GetReadingChunkRow struct {
 	Kind         string
 	ContentKind  string
 	Title        string
+	Authors      []string
+	PublishedAt  pgtype.Timestamptz
 	CanonicalUrl pgtype.Text
 	MediaUrl     pgtype.Text
 }
@@ -77,6 +81,8 @@ func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChun
 		&i.Kind,
 		&i.ContentKind,
 		&i.Title,
+		&i.Authors,
+		&i.PublishedAt,
 		&i.CanonicalUrl,
 		&i.MediaUrl,
 	)

@@ -33,6 +33,7 @@ const (
 	CodeInvalidProvider   Code = "invalid_provider"
 	CodeInvalidDocumentID Code = "invalid_document_id"
 	CodeInvalidDates      Code = "invalid_dates"
+	CodeInvalidLimit      Code = "invalid_limit"
 )
 
 // Error is one rejected search request.
@@ -58,6 +59,7 @@ type SearchRequest struct {
 	Language        string
 	Provider        string
 	DocumentIDs     []int64
+	Limit           int
 }
 
 var (
@@ -84,6 +86,9 @@ func Validate(req SearchRequest, maxQueryBytes int) (SearchRequest, error) {
 	}
 	if len(req.Query) > maxQueryBytes {
 		return req, &Error{Code: CodeQueryTooLong}
+	}
+	if req.Limit < 0 || req.Limit > 20 {
+		return req, &Error{Code: CodeInvalidLimit}
 	}
 	seenKind := make(map[string]struct{}, len(req.Kinds))
 	for _, kind := range req.Kinds {

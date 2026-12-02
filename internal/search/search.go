@@ -31,6 +31,7 @@ type SearchResponse struct {
 	Hits     []Hit
 	Warnings []string
 	Reranked bool
+	TookMS   int64
 }
 
 // Settings are the limits for one retriever.
@@ -91,6 +92,11 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
+	if req.Limit > s.options.Keep {
+		err := &Error{Code: CodeInvalidLimit}
+		s.logFailure(err)
+		return SearchResponse{}, err
+	}
 	start := time.Now()
 	filter := storeFilter(req)
 	short := AlnumCount(req.Query) < shortQueryAlnum
@@ -133,6 +139,9 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		window = window[:s.options.Keep]
 	}
 	hits := Diversify(window, s.options.Keep, s.options.MaxPerDocument, s.options.MaxPerSource)
+	if req.Limit > 0 && len(hits) > req.Limit {
+		hits = hits[:req.Limit]
+	}
 	hits, err = s.attachLinks(ctx, hits)
 	if err != nil {
 		s.logFailure(err)
@@ -144,15 +153,16 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		warnings = append(warnings, rerank.Degraded)
 		degradation = rerank.Degraded
 	}
+	took := time.Since(start).Milliseconds()
 	s.log.Info("search",
-		"took_ms", time.Since(start).Milliseconds(),
+		"took_ms", took,
 		"bm25_candidates", len(bm25Rows),
 		"vector_candidates", len(vectorRows),
 		"reranked", reranked,
 		"degradation", degradation,
 	)
 	s.log.Debug("search", "query", req.Query)
-	return SearchResponse{Hits: hits, Warnings: warnings, Reranked: reranked}, nil
+	return SearchResponse{Hits: hits, Warnings: warnings, Reranked: reranked, TookMS: took}, nil
 }
 
 // rerankFused scores the leading window. A reranker failure degrades to fused order.
@@ -230,7 +240,8 @@ func (s *Service) attachLinks(ctx context.Context, hits []Hit) ([]Hit, error) {
 			return nil, err
 		}
 		metas[hit.DocumentID] = store.ReadingDoc{
-			Kind: row.Kind, Title: row.Title, CanonicalURL: row.CanonicalURL, MediaURL: row.MediaURL,
+			Kind: row.Kind, Title: row.Title, Authors: row.Authors, PublishedAt: row.PublishedAt,
+			CanonicalURL: row.CanonicalURL, MediaURL: row.MediaURL,
 		}
 	}
 	return Assemble(hits, rows, metas, s.options.DenyHosts, s.options.OmitReaderLink)

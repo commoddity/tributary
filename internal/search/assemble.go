@@ -32,12 +32,19 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 			return nil, fmt.Errorf("search: document meta: %w", errMissingChunkText)
 		}
 		span := hitSpan(hit)
+		passage := strings.Join(parts, "\n\n")
 		link, cite := reading.Link(reading.LinkInput{
 			Kind: meta.Kind, Title: meta.Title, CanonicalURL: meta.CanonicalURL, MediaURL: meta.MediaURL,
-			DocumentID: hit.DocumentID, SectionPath: span.SectionPath, Passage: strings.Join(parts, "\n\n"),
+			DocumentID: hit.DocumentID, SectionPath: span.SectionPath, Passage: passage,
 			StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
 			DenyHosts: deny, OmitReaderLink: omitReader,
 		})
+		hit.Title = meta.Title
+		hit.Kind = meta.Kind
+		hit.Authors = meta.Authors
+		hit.PublishedAt = meta.PublishedAt
+		hit.CanonicalURL = meta.CanonicalURL
+		hit.Passage = passage
 		hit.Locator = reading.LocatorFrom(hit.DocumentID, span)
 		hit.DeepLink = link
 		hit.Citation = cite
