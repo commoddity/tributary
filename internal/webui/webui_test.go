@@ -13,6 +13,29 @@ import (
 	"github.com/commoddity/tributary/internal/server"
 )
 
+// Run make web-build before go test ./internal/webui so go:embed sees a current build.
+func TestRegister_spaFallback(t *testing.T) {
+	s := server.New(server.Options{
+		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,
+		Handler: logx.NewHandler(io.Discard, 0),
+		Auth:    auth.NewDevToken("tok"),
+	})
+	Register(s)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/conversations/", nil)
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	ctype := rec.Header().Get("Content-Type")
+	if !strings.Contains(ctype, "text/html") {
+		t.Fatalf("content-type=%q", ctype)
+	}
+	if !strings.Contains(rec.Body.String(), `id="chat-app"`) {
+		t.Fatalf("body missing chat shell marker")
+	}
+}
+
 func TestRegister_servesIndex(t *testing.T) {
 	s := server.New(server.Options{
 		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,
