@@ -1,6 +1,6 @@
 # T21 — Chat streaming API
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T20
@@ -20,6 +20,7 @@ Path: ask → cited answer. This task proves the transport step: a `curl` client
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | branch `T21-chat-streaming-api`; nine slices | task-1-plan |
 | 2026-12-02 | execute | Planned | InProgress | | task-2-execute |
+| 2026-12-02 | complete | InProgress | Done | close-out S10; push `T21-chat-streaming-api` | task-3-complete |
 
 ## Requirements
 
@@ -192,9 +193,11 @@ the task requires them.
 
 ## Verification
 
-- `make verify`: pass (golangci-lint, `go test ./cmd/... ./internal/...`, build)
+- `make verify`: pass (golangci-lint, `go test ./cmd/... ./internal/...`, build) — re-run at close-out 2026-12-02
 - `go test ./internal/api/ -run 'TestPostChat|TestSSE|TestConversations'`: pass
 - `make test-integration` (with local DB): `TestChatPersistence` in `internal/api/chat_integration_test.go`
+- Definition of done: acceptance criteria checked; security reviewed (dev-token auth, body limits, policy on wire); observability — structured `chat` / `chat_persist` info logs with `outcome` and `error_class` on failures
+- Toolchain: `Makefile` `verify`, `lefthook.yml`, `.golangci.yml` present
 
 ## Files Modified
 
@@ -209,15 +212,16 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F03 T21 S1 Add conversations schema and sqlc queries. | — |
-| S2 | F03 T21 S2 Add store helpers for chat persistence. | — |
-| S3 | F03 T21 S3 Add the SSE writer with heartbeat support. | — |
-| S4 | F03 T21 S4 Add failing tests for the chat streaming handler. | — |
-| S5 | F03 T21 S5 Implement POST chat streaming and engine mapping. | — |
-| S6 | F03 T21 S6 Add conversation read HTTP handlers. | — |
-| S7 | F03 T21 S7 Wire chat routes and engine in serve. | — |
-| S8 | F03 T21 S8 Extend OpenAPI and SSE reference documentation. | — |
-| S9 | F03 T21 S9 Add chat persistence integration tests. | — |
+| S1 | F03 T21 S1 Add conversations schema and sqlc queries. | bd5306b |
+| S2 | F03 T21 S2 Add store helpers for chat persistence. | 588fe0f |
+| S3 | F03 T21 S3 Add the SSE writer with heartbeat support. | ad62074 |
+| S4 | F03 T21 S4 Add failing tests for the chat streaming handler. | 4e66327 |
+| S5 | F03 T21 S5 Implement POST chat streaming and engine mapping. | 75a75c6 |
+| S6 | F03 T21 S6 Add conversation read HTTP handlers. | fbd60e7 |
+| S7 | F03 T21 S7 Wire chat routes and engine in serve. | 31dfab3 |
+| S8 | F03 T21 S8 Extend OpenAPI and SSE reference documentation. | 25c69c3 |
+| S9 | F03 T21 S9 Add chat persistence integration tests. | c32f866 |
+| S10 | F03 T21 S10 Record close-out for the chat streaming API. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -231,12 +235,28 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Prereqs: local stack, migrations applied, sample corpus embedded, `TRIBUTARY_AUTH__DEV_TOKEN` set, and `tributary.yaml` defines a chat model chain (same stack as search — see `tributary.example.yaml` `models.chat_chain`).
+
+```bash
+export TRIBUTARY_AUTH__DEV_TOKEN=dev
+curl -N -sS -X POST 'http://127.0.0.1:8080/v1/chat' \
+  -H 'Authorization: Bearer dev' \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Who is Triburcio?"}'
+```
+
+Success: SSE lines include `event: meta` (conversation and message UUIDs), `event: status`, `event: token`, optional `event: citation`, and a final `event: done` with usage/model/provider; comment heartbeats appear as `: heartbeat` on slow streams.
+
+```bash
+curl -sS -H 'Authorization: Bearer dev' 'http://127.0.0.1:8080/v1/conversations' | jq '.conversations | length'
+```
+
+Success: at least one conversation after the chat turn; `GET /v1/conversations/{id}` returns messages and citation metadata.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Moved `FakeRetriever` to `internal/search` to break an `api` ↔ `chat` ↔ `search` import cycle; compile-time failure is the gate — no new spoke.
+- Dialectic: routine session; docs SSE reference and README current-build line updated for new routes.
 
 ## Reality notes
 
