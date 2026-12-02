@@ -9,6 +9,7 @@ import (
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/logx"
+	"github.com/commoddity/tributary/internal/mcp"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/rerank"
 	"github.com/commoddity/tributary/internal/search"
@@ -75,6 +76,14 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		Policy:    policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
 		Keep:      cfg.SearchKeep,
 		Log:       slog.New(handler),
+	})
+	mcp.Register(srv, mcp.Options{
+		Retriever:    retriever,
+		Policy:       policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
+		Keep:         cfg.SearchKeep,
+		Name:         cfg.MCPName,
+		Instructions: cfg.MCPInstructions,
+		Log:          slog.New(handler),
 	})
 	return srv, nil
 }
