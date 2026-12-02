@@ -1,17 +1,17 @@
-# T39 — Eval runner
+# T47 — Eval runner
 
 **Status**: Pending
-**Feature**: F06
+**Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T38
-**Next**: T40
+**Depends-on**: T46
+**Next**: T48
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
 
 ## Description
 
-Deliver the evaluation core: the YAML question-set format and loader, pure retrieval metric functions (recall@5/10/20, nDCG@10, MRR at document and chunk level with per-kind and per-content-type breakdowns), the neutral public set `evals/sample/questions.yaml` over the sample corpus, and a first `tributary eval run` that runs retrieval for every question, enforces the cost cap and dry-run estimate, and writes deterministic `report.md` + `report.json`. It comes first in F06 because judging (T40) and baselines (T41) reuse its format, runner, output guard and report; it is retrieval-only so it needs nothing beyond F02 (INDEX note: may start after T18 with human approval).
+Deliver the evaluation core: the YAML question-set format and loader, pure retrieval metric functions (recall@5/10/20, nDCG@10, MRR at document and chunk level with per-kind and per-content-type breakdowns), the neutral public set `evals/sample/questions.yaml` over the sample corpus, and a first `tributary eval run` that runs retrieval for every question, enforces the cost cap and dry-run estimate, and writes deterministic `report.md` + `report.json`. It comes first in F07 because judging (T48) and baselines (T49) reuse its format, runner, output guard and report; it is retrieval-only so it needs nothing beyond F02 (INDEX note: may start after T18 with human approval).
 
 ## Status History
 
@@ -21,14 +21,14 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 
 ## Requirements
 
-- [ ] Question-set YAML per question: `id`, `question`, `kind` (`lookup` | `multi_hop` | `temporal` | `comparative` | `theory` | `attribution` | `unanswerable`), `content_types[]`, `gold` (`{provider, external_id}` list, optional `chunk_ids`/locators), `notes`, `difficulty`, `flags[]`, `mode` (`quick` | `research`); loader validates and rejects unknown kinds/modes, duplicate ids, missing gold on answerable questions (F06 D1)
-- [ ] Public set `evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, neutral wording (F06 D2)
-- [ ] Private sets read from a path given on the command line or in config, outside tracked files; reports for any set outside `evals/sample/` go only under `evals/out/` (gitignored); runner refuses any other output dir for them and never writes private questions, answers or ids into tracked files (F06 D2)
-- [ ] Pure metric functions: recall@5/10/20, nDCG@10, MRR at document level and chunk level where gold chunks exist; breakdowns per `kind` and per `content_type`; `unanswerable` questions excluded from recall (scored on abstention later) (F06 D3)
-- [ ] `tributary eval run --set <path> [--max-cost 2.00] [--dry-run]` runs retrieval per question via the internal retrieval interface; flags `--baselines`/`--models` parsed and rejected as not-yet-supported until T40/T41 (F06 D8)
-- [ ] Cost cap: default US$2; dry-run prints the estimate (reranker/embedding query calls) and exits; a real run stops before exceeding the cap and marks the report partial (F06 Constraint)
-- [ ] Outputs `report.md` + `report.json`; deterministic given the same retrieved ids (sorted keys/rows, fixed rounding); report records run config: retrieval settings, reranker, embedding model, set path hash, versions (F06 D8, Quality bar)
-- [ ] Docs Evaluation page skeleton: method (what an eval set is for: retrieval, answer quality, abstention, comparison, regression) and question format; results section placeholder (F06 D9)
+- [ ] Question-set YAML per question: `id`, `question`, `kind` (`lookup` | `multi_hop` | `temporal` | `comparative` | `theory` | `attribution` | `unanswerable`), `content_types[]`, `gold` (`{provider, external_id}` list, optional `chunk_ids`/locators), `notes`, `difficulty`, `flags[]`, `mode` (`quick` | `research`); loader validates and rejects unknown kinds/modes, duplicate ids, missing gold on answerable questions (F07 D1)
+- [ ] Public set `evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, neutral wording (F07 D2)
+- [ ] Private sets read from a path given on the command line or in config, outside tracked files; reports for any set outside `evals/sample/` go only under `evals/out/` (gitignored); runner refuses any other output dir for them and never writes private questions, answers or ids into tracked files (F07 D2)
+- [ ] Pure metric functions: recall@5/10/20, nDCG@10, MRR at document level and chunk level where gold chunks exist; breakdowns per `kind` and per `content_type`; `unanswerable` questions excluded from recall (scored on abstention later) (F07 D3)
+- [ ] `tributary eval run --set <path> [--max-cost 2.00] [--dry-run]` runs retrieval per question via the internal retrieval interface; flags `--baselines`/`--models` parsed and rejected as not-yet-supported until T48/T49 (F07 D8)
+- [ ] Cost cap: default US$2; dry-run prints the estimate (reranker/embedding query calls) and exits; a real run stops before exceeding the cap and marks the report partial (F07 Constraint)
+- [ ] Outputs `report.md` + `report.json`; deterministic given the same retrieved ids (sorted keys/rows, fixed rounding); report records run config: retrieval settings, reranker, embedding model, set path hash, versions (F07 D8, Quality bar)
+- [ ] Docs Evaluation page skeleton: method (what an eval set is for: retrieval, answer quality, abstention, comparison, regression) and question format; results section placeholder (F07 D9)
 
 ## Implementation Plan
 
@@ -41,13 +41,13 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 - Pitfall: "Private questions leak into tracked outputs" — default output `evals/out/`, guard rejects tracked dirs for non-public sets; the private-term scan is the backstop only.
 - Pitfall: "Order assumed from a map" — breakdowns are maps; sort before rendering.
 - Pitfall: the INDEX Layer is L3 (pure core) but this task also ships the CLI runner and cost guard; keep metrics pure and the runner thin over a consumer-declared `Retriever` interface.
-- Reference: `planning/intents/F06.md` (D1–D3, D8, D9), `.cursor/rules/evals.mdc`.
+- Reference: `planning/intents/F07.md` (D1–D3, D8, D9), `.cursor/rules/evals.mdc`.
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F06
+**Feature:** F07
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -64,7 +64,7 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 - …
 
 ### Commit subjects
-1. `F06 T39 S1 One imperative sentence.`
+1. `F07 T47 S1 One imperative sentence.`
 
 ### Verify commands
 - `make verify`

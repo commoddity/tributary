@@ -1,17 +1,17 @@
-# T26 — Token validation
+# T34 — Token validation
 
 **Status**: Pending
-**Feature**: F04
+**Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T25
-**Next**: T27
+**Depends-on**: T33
+**Next**: T35
 **Layer**: L2
 **Behavior change**: yes
 **Irreversible**: yes — authentication change. Pause point: switching the running server's request authentication from the dev token (F01 D9) to JWT validation. Code and unit tests may land first; the executing agent waits for an explicit human yes before the commit that wires the JWT validator as the runtime authenticator and removes the dev token from the running server.
 
 ## Description
 
-Path: authenticated API call. Replace F01's dev-token middleware (behind the same `auth` interface) with access-token validation against an Auth0-compatible auth server: OIDC discovery, cached JWKS, RS256, issuer/audience/time checks and the `permissions` claim. Every route declares one required permission; a router enumeration test fails on any undeclared route. Machine-to-machine tokens (`mcp:read`, `ingest:write`) unlock MCP and ingest. First in F04 because metering (T27), sign-in (T28) and admin (T29) all need an authenticated subject and permissions.
+Path: authenticated API call. Replace F01's dev-token middleware (behind the same `auth` interface) with access-token validation against an Auth0-compatible auth server: OIDC discovery, cached JWKS, RS256, issuer/audience/time checks and the `permissions` claim. Every route declares one required permission; a router enumeration test fails on any undeclared route. Machine-to-machine tokens (`mcp:read`, `ingest:write`) unlock MCP and ingest. First in F05 because metering (T35), sign-in (T36) and admin (T37) all need an authenticated subject and permissions.
 
 ## Status History
 
@@ -21,14 +21,14 @@ Path: authenticated API call. Replace F01's dev-token middleware (behind the sam
 
 ## Requirements
 
-- [ ] `identity.Provider` interface in `internal/identity` (validate access token, read profile, list/create invitations or users, assign roles, read/write quota overrides); T26 implements only validation, other methods stubbed for T27/T29 (F04 D1).
-- [ ] Validator: OIDC discovery from `<issuer>/.well-known/openid-configuration`; JWKS cache with refresh on unknown `kid` (rate-limited) and rotation; RS256 only (reject `none`/HS*); `iss` == configured issuer; `aud` contains configured API identifier; `exp`, `nbf` with small configurable leeway (F04 D2, accounts.mdc inv. 3). JWT/JWKS library chosen during /task-1-plan (dependency spoke + docs URL opened per security.mdc inv. 5).
-- [ ] Permissions from the access token's `permissions` claim: `chat:use`, `research:run`, `admin:manage`, `mcp:read`, `ingest:write` (F04 D2). Missing/invalid token → 401 (`WWW-Authenticate: Bearer`); valid token lacking permission → 403. Error bodies never echo the token.
+- [ ] `identity.Provider` interface in `internal/identity` (validate access token, read profile, list/create invitations or users, assign roles, read/write quota overrides); T34 implements only validation, other methods stubbed for T35/T37 (F05 D1).
+- [ ] Validator: OIDC discovery from `<issuer>/.well-known/openid-configuration`; JWKS cache with refresh on unknown `kid` (rate-limited) and rotation; RS256 only (reject `none`/HS*); `iss` == configured issuer; `aud` contains configured API identifier; `exp`, `nbf` with small configurable leeway (F05 D2, accounts.mdc inv. 3). JWT/JWKS library chosen during /task-1-plan (dependency spoke + docs URL opened per security.mdc inv. 5).
+- [ ] Permissions from the access token's `permissions` claim: `chat:use`, `research:run`, `admin:manage`, `mcp:read`, `ingest:write` (F05 D2). Missing/invalid token → 401 (`WWW-Authenticate: Bearer`); valid token lacking permission → 403. Error bodies never echo the token.
 - [ ] Route permission declaration: routes register only through a helper that takes the required permission; health/ready routes explicitly marked public; test enumerates the router and fails on any route without a declaration (accounts.mdc inv. 1). Mapping: chat → `chat:use`; search/content/facets HTTP API → `chat:use` (confirm during /task-1-plan); MCP → `mcp:read`; ingest/reconcile → `ingest:write`.
-- [ ] Machine-to-machine: client-credentials tokens accepted for MCP (`mcp:read`) and ingest (`ingest:write`); `push` CLI sends a bearer token from env (fetching it via client credentials vs. accepting a ready token: chosen during /task-1-plan) (F04 D8).
-- [ ] Dev token only in tests after F04 (build tag or test helper), never in a running server (F04 D8). Resolve against accounts.mdc inv. 4 (`dev_mode` + loopback exception) during /task-1-plan — see Risks.
-- [ ] Authenticated subject (`sub`) becomes the owner of conversations/messages (F03 D8); request context carries subject + permissions for T27.
-- [ ] Config: issuer URL, audience, JWKS cache TTL, leeway; secrets from env only (F04 D9, Quality bar).
+- [ ] Machine-to-machine: client-credentials tokens accepted for MCP (`mcp:read`) and ingest (`ingest:write`); `push` CLI sends a bearer token from env (fetching it via client credentials vs. accepting a ready token: chosen during /task-1-plan) (F05 D8).
+- [ ] Dev token only in tests after F05 (build tag or test helper), never in a running server (F05 D8). Resolve against accounts.mdc inv. 4 (`dev_mode` + loopback exception) during /task-1-plan — see Risks.
+- [ ] Authenticated subject (`sub`) becomes the owner of conversations/messages (F03 D8); request context carries subject + permissions for T35.
+- [ ] Config: issuer URL, audience, JWKS cache TTL, leeway; secrets from env only (F05 D9, Quality bar).
 - [ ] Logs: auth outcome (`ok` / `invalid_token` / `forbidden`) with route and subject at info; never token text.
 
 ## Implementation Plan
@@ -41,14 +41,14 @@ Path: authenticated API call. Replace F01's dev-token middleware (behind the sam
 - Spokes: `accounts.mdc`, `security.mdc`, `go.mdc` logging, `zeroauthy.mdc` (dependency spoke: discovery, JWKS, permissions claim, M2M token shape, JWT library candidates), `mcp-go-sdk.mdc` (MCP auth hook), `ingest.mdc` (push CLI).
 - Pitfall: `Route shipped without a permission` — routes added outside the helper bypass auth; keep the enumeration test.
 - Pitfall: JWKS refresh on every unknown `kid` lets an attacker force fetches — rate-limit refresh; fail closed when discovery/JWKS is unreachable and no cached key matches.
-- Pitfall: the F03 web app authenticates with the dev token; after the switch the browser path has no token until T28. Planning must state how the local web UI works in between.
-- Reference: `planning/intents/F04.md` (D1, D2, D8, D9, Quality bar), `planning/intents/F01.md` D9, `planning/intents/F03.md` D8.
+- Pitfall: the F04 web app authenticates with the dev token; after the switch the browser path has no token until T36. Planning must state how the local web UI works in between.
+- Reference: `planning/intents/F05.md` (D1, D2, D8, D9, Quality bar), `planning/intents/F01.md` D9, `planning/intents/F03.md` D8.
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F04
+**Feature:** F05
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** yes
@@ -105,7 +105,7 @@ Path: authenticated API call. Replace F01's dev-token middleware (behind the sam
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F04 T26 Sn One sentence.`
+- [ ] Each commit subject is `F05 T34 Sn One sentence.`
 
 ## Definition of Done
 

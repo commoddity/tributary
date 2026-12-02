@@ -1,10 +1,10 @@
-# T31 — Method documents
+# T39 — Method documents
 
 **Status**: Pending
-**Feature**: F05
+**Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T30
-**Next**: T32
+**Depends-on**: T38
+**Next**: T40
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
@@ -16,7 +16,7 @@ precondition of the path: the method documents ("skills") the planner chooses fr
 exist, parse and validate. It delivers the `internal/skills` loader, the shipped
 neutral example methods and the config key for operator method directories. It
 comes first because it is pure core with no database, model or UI dependency, and
-T33 (planner), T34 (method picker), T35 (harvest) and T36 (writer) all read
+T41 (planner), T42 (method picker), T43 (harvest) and T44 (writer) all read
 method documents.
 
 ## Status History
@@ -27,13 +27,13 @@ method documents.
 
 ## Requirements
 
-- [ ] Method document format: Markdown file with YAML front matter `name`, `description`, `when_to_use` (all required, non-empty); body = the investigation procedure in prose (F05 D3).
-- [ ] Loader in `internal/skills`: parse front matter + body; reject a file with missing/empty fields, duplicate `name`, or over a size cap, with an error naming the file; results sorted by `name` (never map order) (F05 D3).
-- [ ] Two sources: shipped examples embedded with `go:embed`, plus zero or more operator directories from config (e.g. `research.method_dirs`); operator methods live outside tracked files. Override rule when an operator `name` collides with a shipped one: chosen during /task-1-plan (F05 D3).
-- [ ] Ship at least three neutral, generic examples: *build a timeline*, *compare sources*, *literature review*. No corpus, website, publisher or person names; private-term scan passes (F05 D3).
-- [ ] API for consumers: list summaries (`name`, `description`, `when_to_use`) for the planner prompt and method picker; get full body by `name` for harvest/writer prompts; unknown name → typed error (F05 D3, D4).
-- [ ] Directory reads are bounded: only `*.md` files directly in each configured directory; behaviour for missing directory (startup error vs warning) chosen during /task-1-plan (F05 D3).
-- [ ] Startup log: count of methods loaded per source at info level; never method bodies (F05 D3).
+- [ ] Method document format: Markdown file with YAML front matter `name`, `description`, `when_to_use` (all required, non-empty); body = the investigation procedure in prose (F06 D3).
+- [ ] Loader in `internal/skills`: parse front matter + body; reject a file with missing/empty fields, duplicate `name`, or over a size cap, with an error naming the file; results sorted by `name` (never map order) (F06 D3).
+- [ ] Two sources: shipped examples embedded with `go:embed`, plus zero or more operator directories from config (e.g. `research.method_dirs`); operator methods live outside tracked files. Override rule when an operator `name` collides with a shipped one: chosen during /task-1-plan (F06 D3).
+- [ ] Ship at least three neutral, generic examples: *build a timeline*, *compare sources*, *literature review*. No corpus, website, publisher or person names; private-term scan passes (F06 D3).
+- [ ] API for consumers: list summaries (`name`, `description`, `when_to_use`) for the planner prompt and method picker; get full body by `name` for harvest/writer prompts; unknown name → typed error (F06 D3, D4).
+- [ ] Directory reads are bounded: only `*.md` files directly in each configured directory; behaviour for missing directory (startup error vs warning) chosen during /task-1-plan (F06 D3).
+- [ ] Startup log: count of methods loaded per source at info level; never method bodies (F06 D3).
 
 ## Implementation Plan
 
@@ -45,13 +45,13 @@ method documents.
 - Spokes: `harness.mdc` (neutral examples only, operator methods outside tracked files), `go.mdc`, `private-material.mdc` (neutral wording), `docs.mdc`.
 - Front matter parsing: prefer a YAML library already in `go.mod` (from T02 config); new dependency only with a reason.
 - Pitfall: example methods must stay generic; do not copy wording from `.private/` or any operator method.
-- Reference: `planning/intents/F05.md` (D3, D4).
+- Reference: `planning/intents/F06.md` (D3, D4).
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F05
+**Feature:** F06
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -105,7 +105,7 @@ method documents.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F05 T31 Sn One sentence.`
+- [ ] Each commit subject is `F06 T39 Sn One sentence.`
 
 ## Definition of Done
 

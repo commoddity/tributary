@@ -1,17 +1,17 @@
-# T29 — Admin screen
+# T37 — Admin screen
 
 **Status**: Pending
-**Feature**: F04
+**Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T28
-**Next**: T30
+**Depends-on**: T36
+**Next**: T38
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: yes — authorization change. Pause points: (1) granting management scopes to the machine-to-machine management client in the auth server and configuring its credentials (operator step, secrets via env); (2) enabling the admin endpoints that write to the auth server (create invitations/users, change roles, write `app_metadata.tributary`). The executing agent waits for an explicit human yes before each.
 
 ## Description
 
-Path: admin invites and limits. Web views behind `admin:manage` let the operator invite users (public sign-up off), list users with role and today's usage, change roles, set per-user daily limits, view month-to-date spend and change the global cap. Backend calls the auth server's Management API through `identity.Provider` with a client-credentials management client. Last building block before the holistic proof: it needs sign-in (T28) for the admin's own session and metering (T27) for usage and spend figures.
+Path: admin invites and limits. Web views behind `admin:manage` let the operator invite users (public sign-up off), list users with role and today's usage, change roles, set per-user daily limits, view month-to-date spend and change the global cap. Backend calls the auth server's Management API through `identity.Provider` with a client-credentials management client. Last building block before the holistic proof: it needs sign-in (T36) for the admin's own session and metering (T35) for usage and spend figures.
 
 ## Status History
 
@@ -21,12 +21,12 @@ Path: admin invites and limits. Web views behind `admin:manage` let the operator
 
 ## Requirements
 
-- [ ] `identity.Provider` Management API implementation (Auth0-compatible; works with zeroauthy and Auth0): list users, create invitation/user, assign/remove roles, read/write `app_metadata.tributary` `{"daily_quick", "daily_research"}` (F04 D1, D4, D5).
-- [ ] Management client via client credentials; token cached until expiry; client id from config, secret from env only (F04 D4, D9, Quality bar).
-- [ ] Admin HTTP endpoints, each declared `admin:manage` through the route helper: invite user, list users (role + today's usage from the ledger), change role, set per-user limits, get month-to-date spend, set global cap (F04 D10, accounts.mdc inv. 1).
+- [ ] `identity.Provider` Management API implementation (Auth0-compatible; works with zeroauthy and Auth0): list users, create invitation/user, assign/remove roles, read/write `app_metadata.tributary` `{"daily_quick", "daily_research"}` (F05 D1, D4, D5).
+- [ ] Management client via client credentials; token cached until expiry; client id from config, secret from env only (F05 D4, D9, Quality bar).
+- [ ] Admin HTTP endpoints, each declared `admin:manage` through the route helper: invite user, list users (role + today's usage from the ledger), change role, set per-user limits, get month-to-date spend, set global cap (F05 D10, accounts.mdc inv. 1).
 - [ ] Input validation at the boundary: email format, role ∈ {`reader`, `researcher`, `admin`}, limits non-negative integers with an upper bound, cap non-negative currency (security.mdc inv. 1).
-- [ ] Writing an override invalidates the 5-minute override cache for that user so the next request uses the new limit (F04 D5, Success: "admin raises the limit and the next request succeeds").
-- [ ] Global cap change takes effect without restart (storage per T27 decision).
+- [ ] Writing an override invalidates the 5-minute override cache for that user so the next request uses the new limit (F05 D5, Success: "admin raises the limit and the next request succeeds").
+- [ ] Global cap change takes effect without restart (storage per T35 decision).
 - [ ] Web views (`admin:manage` only; hidden and 403 for others): invite form, users table, role select, limits form, spend panel with cap form; empty/loading/error states; keyboard operable.
 - [ ] Audit log line per admin action (actor subject, action, target subject, outcome) at info; no secrets or tokens.
 
@@ -40,14 +40,14 @@ Path: admin invites and limits. Web views behind `admin:manage` let the operator
 - Spokes: `accounts.mdc`, `security.mdc`, `astro.mdc`, `go.mdc` logging, `zeroauthy.mdc` (dependency spoke — Management API endpoints and scopes; open its Docs URL before relying on endpoint shapes).
 - Pitfall: Management API rate limits and pagination when listing users — page through; do not N+1 per-user usage (one grouped ledger query).
 - Pitfall: an admin removing their own `admin` role locks the instance out — guard or confirm (decide in /task-1-plan).
-- Pitfall: role names in the auth server must map to the permission sets in F04 D2; drift breaks authorization silently.
-- Reference: `planning/intents/F04.md` (D1, D4, D5, D7, D9, D10, Success).
+- Pitfall: role names in the auth server must map to the permission sets in F05 D2; drift breaks authorization silently.
+- Reference: `planning/intents/F05.md` (D1, D4, D5, D7, D9, D10, Success).
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F04
+**Feature:** F05
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** yes
@@ -103,7 +103,7 @@ Path: admin invites and limits. Web views behind `admin:manage` let the operator
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F04 T29 Sn One sentence.`
+- [ ] Each commit subject is `F05 T37 Sn One sentence.`
 
 ## Definition of Done
 

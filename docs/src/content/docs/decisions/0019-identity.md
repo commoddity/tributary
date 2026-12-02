@@ -15,6 +15,6 @@ Accounts need a provider-neutral identity boundary and a closed set of permissio
 
 ## Consequences
 
-Tasks T26 and T28 fill the [local auth setup](/tributary/self-hosting/auth/) page and the accounts section of the configuration page. This change is the one that replaces the development token on the running server.
+Tasks T34 and T36 fill the [local auth setup](/tributary/self-hosting/auth/) page and the accounts section of the configuration page. This change is the one that replaces the development token on the running server.
 
-Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 1, 2, 3, 4, and 5.
+Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 1, 2, 3, 4, and 5.

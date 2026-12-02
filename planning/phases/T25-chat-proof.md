@@ -11,7 +11,7 @@
 
 ## Description
 
-Path: ask → cited answer. Holistic proof of F03: walks the whole path — ask in the browser, streamed answer, verified citations, deep links, reader view — against every F03 Success bullet on the local stack with the sample corpus, demonstrates provider fallback with a fake failing first provider, fixes any gap found, and records the results. It closes F03 before F04 (T26) puts authentication in front of the same path.
+Path: ask → cited answer. Holistic proof of F03: walks the whole path — ask in the browser, streamed answer, verified citations, deep links, reader view — against every F03 Success bullet on the local stack with the sample corpus, demonstrates provider fallback with a fake failing first provider, fixes any gap found, and records the results. It closes F03 before F04 (T26) replaces the web app.
 
 ## Status History
 

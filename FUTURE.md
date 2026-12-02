@@ -8,8 +8,8 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** A model writes a short header for each chunk before embedding, in place of the deterministic header.
 - **Why:** The deterministic header ships first. An A/B test waits until evaluation can run it.
-- **Depends on:** The evaluation runner (F06) and the chunker version plus content hash.
-- **How to start:** Add the header as an experiment that changes the chunker version, and compare it on the public eval set. See also the F06 experiments item.
+- **Depends on:** The evaluation runner (F07) and the chunker version plus content hash.
+- **How to start:** Add the header as an experiment that changes the chunker version, and compare it on the public eval set. See also the F07 experiments item.
 
 ### Late chunking, multi-vector indexes, and binary quantization
 
@@ -22,21 +22,21 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** Detect the same work published once as an article and once as a video.
 - **Why:** Whether it changes answers is an evaluation question.
-- **Depends on:** The evaluation runner (F06).
+- **Depends on:** The evaluation runner (F07).
 - **How to start:** Measure it on the public set first. Share one detector with the F02 twin-detection item.
 
 ### Documents in languages other than English
 
 - **What:** Ingest, chunk, and search documents in languages other than English.
 - **Why:** The MVP stores and searches English text. The sample corpus is the English edition of each work, with `language` set to `en`.
-- **Depends on:** F01 through F06 are done. This add-on starts only after that.
+- **Depends on:** F01 through F07 are done. This add-on starts only after that.
 - **How to start:** Add a non-English path for ingest, chunking, and search. The tokenizer item below belongs to this add-on. Leave English as the only stored language until then.
 
 ### Multilingual tokenizers beyond English stemming
 
 - **What:** BM25 tokenizers for languages other than English, as part of "Documents in languages other than English" above.
 - **Why:** The MVP stems English only. A second analyzer belongs to that add-on.
-- **Depends on:** The add-on above, which starts only after F01 through F06 are done.
+- **Depends on:** The add-on above, which starts only after F01 through F07 are done.
 - **How to start:** When that add-on starts, add a per-language analyzer beside the English stemming tokenizer. Leave English as the default.
 
 ### Public hosting, TLS, and container publishing beyond GHCR tags
@@ -44,7 +44,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **What:** A public deployment with TLS, and container publishing beyond version tags on GHCR.
 - **Why:** v1 runs on one machine. Image tags on GHCR belong to the release workflow.
 - **Depends on:** The release workflow, a domain, and an operator decision to host.
-- **How to start:** Treat this and the F04 public-hosting item as one change. The local listen address stays on loopback.
+- **How to start:** Treat this and the F05 public-hosting item as one change. The local listen address stays on loopback.
 
 ## F02 — Retrieval and MCP
 
@@ -53,7 +53,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **What:** Protected Resource Metadata, client registration, and consumer AI connectors for MCP.
 - **Why:** v1 authenticates MCP with a bearer token. Public client registration waits for public hosting.
 - **Depends on:** Public hosting and the auth server.
-- **How to start:** Implement this once, together with the F04 MCP OAuth item. Keep the bearer middleware until that work replaces it.
+- **How to start:** Implement this once, together with the F05 MCP OAuth item. Keep the bearer middleware until that work replaces it.
 
 ### MCP Apps
 
@@ -66,7 +66,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** Learned weights that merge BM25 and vector ranks, in place of reciprocal rank fusion.
 - **Why:** Reciprocal rank fusion with k = 60 is the v1 rule. Tuning needs labelled data.
-- **Depends on:** The evaluation runner (F06).
+- **Depends on:** The evaluation runner (F07).
 - **How to start:** Keep reciprocal rank fusion as the default. Fit weights on the public set and add a config switch only if the public report prefers it.
 
 ### Late-interaction reranking and graph retrieval
@@ -113,7 +113,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The web app.
 - **How to start:** Translate the interface strings. Leave the answer-language behaviour as it is.
 
-## F04 — Accounts and quotas
+## F05 — Accounts and quotas
 
 ### MCP OAuth for consumer AI clients
 
@@ -136,7 +136,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The usage ledger and the price table.
 - **How to start:** Add the per-person monthly check beside the existing cap. Keep the daily counts.
 
-## F05 — Research mode
+## F06 — Research mode
 
 ### Typed concept graph
 
@@ -166,7 +166,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** Report export and accounts.
 - **How to start:** Reuse an export the owner can already download. Sharing needs an access decision.
 
-## F06 — Evaluation
+## F07 — Evaluation
 
 ### Scheduled regression runs
 

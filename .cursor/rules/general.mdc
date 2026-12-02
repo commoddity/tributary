@@ -84,7 +84,7 @@ never waives this.
 - Dependency claims cite the spoke's `Docs:` URL, opened in this session; else mark
   them unverified.
 - Feature ids (`F01`…) appear in rules only for something not yet true ("dev
-  token until F04"). When a feature's last task closes, `/task-3-complete` rewrites
+  token until F05"). When a feature's last task closes, `/task-3-complete` rewrites
   those references as present-tense fact or deletes them. Commit-syntax examples
   are exempt.
 

@@ -203,7 +203,7 @@ Execute may rewrite a sentence when a slice changes. It must not reuse an `S` id
 ### Out of scope
 
 - T19 model layer, chat, or harness code
-- Eval runner (T39), web UI, reader view
+- Eval runner (T47), web UI, reader view
 - Paid Voyage rerank in automated tests; operator may run once manually
 - Dropping database `tributary`, `compose down -v`, or touching other projects' Compose stacks
 - New scripts under `scripts/` except using existing `fakeembed` for optional manual curl

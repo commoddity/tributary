@@ -1,17 +1,17 @@
-# T27 — Usage metering
+# T35 — Usage metering
 
 **Status**: Pending
-**Feature**: F04
+**Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T26
-**Next**: T28
+**Depends-on**: T34
+**Next**: T36
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no — the `usage_events` / reservation migration is additive (new tables and indexes only). If planning finds any change to existing tables with live data, that step pauses (database.mdc inv. 7).
 
 ## Description
 
-Path: metered, limited answer. Record every model call in a `usage_events` ledger and enforce limits before the call: per-user daily counts (default 20 quick, 1 research) and an instance monthly spending cap (default US$20) via atomic reservations, so concurrent requests cannot overshoot by more than one in-flight estimate. A breach returns HTTP 429 `limit_reached` or an SSE `error` event; retrieval-only endpoints keep working. Follows T26 because limits need the authenticated subject; precedes sign-in so the browser path in T28 is already metered.
+Path: metered, limited answer. Record every model call in a `usage_events` ledger and enforce limits before the call: per-user daily counts (default 20 quick, 1 research) and an instance monthly spending cap (default US$20) via atomic reservations, so concurrent requests cannot overshoot by more than one in-flight estimate. A breach returns HTTP 429 `limit_reached` or an SSE `error` event; retrieval-only endpoints keep working. Follows T34 because limits need the authenticated subject; precedes sign-in so the browser path in T36 is already metered.
 
 ## Status History
 
@@ -21,14 +21,14 @@ Path: metered, limited answer. Record every model call in a `usage_events` ledge
 
 ## Requirements
 
-- [ ] Goose migration (additive): `usage_events` — user subject, kind (`quick` | `research` | `utility` | `eval`), conversation/job id, provider, model, input/output/reasoning/cached tokens, estimated cost, status; indexes for daily per-user counts and month-to-date totals (F04 D6). Reservation storage (table or `status` on the ledger row) chosen during /task-1-plan.
-- [ ] Cost from a configurable per-model price table in config; every model call (chat + utility steps, all providers in the chain) writes a row from the usage F03 D4 captures (F04 D6).
-- [ ] Before each quick answer: check user's today count vs. limit and month-to-date spend + outstanding reservations + estimate vs. cap; reserve atomically; settle with actual cost after; release on failure (F04 D7, accounts.mdc inv. 5). Ledger write transactional with the request outcome (Quality bar).
-- [ ] Breach → HTTP 429 `{code: "limit_reached", message, resets_at}` before streaming starts; SSE `error` `{code: "limit_reached", message}` (plus `resets_at`) if detected after the stream opened; never 500 (F04 D7, accounts.mdc inv. 6). `resets_at`: next UTC/configured-timezone midnight for daily, first of next month for cap (timezone chosen during /task-1-plan).
-- [ ] Cap reached → model calls pause for everyone; retrieval-only endpoints (search, fetch, facets, MCP) unaffected (F04 Success).
-- [ ] Defaults from config: `daily_quick: 20`, `daily_research: 1`, monthly cap US$20. Per-user overrides read through `identity.Provider` from `app_metadata.tributary` with a 5-minute cache (implementation of the read path; writes are T29) (F04 D5).
-- [ ] `research` kind and daily research limit exposed as a check F05's job engine calls; enforcement on a research path lands with F05 (T32).
-- [ ] Global cap value readable at runtime so T29 can change it without restart (storage chosen during /task-1-plan).
+- [ ] Goose migration (additive): `usage_events` — user subject, kind (`quick` | `research` | `utility` | `eval`), conversation/job id, provider, model, input/output/reasoning/cached tokens, estimated cost, status; indexes for daily per-user counts and month-to-date totals (F05 D6). Reservation storage (table or `status` on the ledger row) chosen during /task-1-plan.
+- [ ] Cost from a configurable per-model price table in config; every model call (chat + utility steps, all providers in the chain) writes a row from the usage F03 D4 captures (F05 D6).
+- [ ] Before each quick answer: check user's today count vs. limit and month-to-date spend + outstanding reservations + estimate vs. cap; reserve atomically; settle with actual cost after; release on failure (F05 D7, accounts.mdc inv. 5). Ledger write transactional with the request outcome (Quality bar).
+- [ ] Breach → HTTP 429 `{code: "limit_reached", message, resets_at}` before streaming starts; SSE `error` `{code: "limit_reached", message}` (plus `resets_at`) if detected after the stream opened; never 500 (F05 D7, accounts.mdc inv. 6). `resets_at`: next UTC/configured-timezone midnight for daily, first of next month for cap (timezone chosen during /task-1-plan).
+- [ ] Cap reached → model calls pause for everyone; retrieval-only endpoints (search, fetch, facets, MCP) unaffected (F05 Success).
+- [ ] Defaults from config: `daily_quick: 20`, `daily_research: 1`, monthly cap US$20. Per-user overrides read through `identity.Provider` from `app_metadata.tributary` with a 5-minute cache (implementation of the read path; writes are T37) (F05 D5).
+- [ ] `research` kind and daily research limit exposed as a check F06's job engine calls; enforcement on a research path lands with F06 (T40).
+- [ ] Global cap value readable at runtime so T37 can change it without restart (storage chosen during /task-1-plan).
 - [ ] Log/metric: limit decisions (`allowed` / `limit_reached` with which limit), settled cost per call; no message text.
 
 ## Implementation Plan
@@ -42,13 +42,13 @@ Path: metered, limited answer. Record every model call in a `usage_events` ledge
 - Pitfall: `Concurrent requests overshoot the cap` — reserve atomically (single SQL statement or serialized transaction / advisory lock), not check-then-insert.
 - Pitfall: provider fallback (F03 D3) makes several model calls per answer; each is metered; the daily count increments once per answer.
 - Pitfall: Management API outage must not 500 a chat — fall back to cached or config defaults and log.
-- Reference: `planning/intents/F04.md` (D5, D6, D7, Quality bar, Success), `planning/intents/F03.md` D4, D7.
+- Reference: `planning/intents/F05.md` (D5, D6, D7, Quality bar, Success), `planning/intents/F03.md` D4, D7.
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F04
+**Feature:** F05
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -102,7 +102,7 @@ Path: metered, limited answer. Record every model call in a `usage_events` ledge
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F04 T27 Sn One sentence.`
+- [ ] Each commit subject is `F05 T35 Sn One sentence.`
 
 ## Definition of Done
 

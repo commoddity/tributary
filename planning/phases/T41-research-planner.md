@@ -1,10 +1,10 @@
-# T33 — Research planner
+# T41 — Research planner
 
 **Status**: Pending
-**Feature**: F05
+**Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T32
-**Next**: T34
+**Depends-on**: T40
+**Next**: T42
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
@@ -14,8 +14,8 @@
 Path: question → plan review → cited report → export. This task proves the first
 user-visible step: a submitted research question becomes a stored, validated plan
 (sub-questions, concept skeleton, method, search strategies) and the job pauses in
-`awaiting_review`. It follows T32 because the planner is the first real step
-handler plugged into the engine, and precedes T34 because the checkpoint UI needs a
+`awaiting_review`. It follows T40 because the planner is the first real step
+handler plugged into the engine, and precedes T42 because the checkpoint UI needs a
 plan to show. It adds the create/read research API so the step is provable by a
 request, not only by a unit test.
 
@@ -27,14 +27,14 @@ request, not only by a unit test.
 
 ## Requirements
 
-- [ ] `POST /v1/research` (question; optional method name; optional filters) creates a job in `planning` after the T32 limit reservation; requires permission `research:run`; input validated at the boundary (question length, filter values per F02 D3); `GET /v1/research/{id}` returns state + plan to the owner only (F05 D1, D4; F04 D2).
-- [ ] Planner step produces JSON via structured output: 3–7 sub-questions (stable ids); concept skeleton (concepts, actors, places, periods, relations between them); chosen method `name`; per sub-question search strategies (queries + filters) (F05 D4).
-- [ ] Skeleton grounded in corpus: planner input includes `ListFacets` topics/sources and a light `Search` on the question through the internal retrieval interface (F05 D4; F02 D11).
-- [ ] Method chosen from T31 summaries; a user-supplied method is honoured; an unknown method name is a validation error (F05 D3, D4).
-- [ ] Plan validated in code (sub-question count, method exists, filters valid, strategy per sub-question); repair policy for invalid model output (one retry vs fail) chosen during /task-1-plan (F05 D4).
-- [ ] Valid plan stored on the job and `planning → awaiting_review` committed in one transaction with its event; re-running the step after a crash does not store a second plan (F05 D1).
+- [ ] `POST /v1/research` (question; optional method name; optional filters) creates a job in `planning` after the T40 limit reservation; requires permission `research:run`; input validated at the boundary (question length, filter values per F02 D3); `GET /v1/research/{id}` returns state + plan to the owner only (F06 D1, D4; F05 D2).
+- [ ] Planner step produces JSON via structured output: 3–7 sub-questions (stable ids); concept skeleton (concepts, actors, places, periods, relations between them); chosen method `name`; per sub-question search strategies (queries + filters) (F06 D4).
+- [ ] Skeleton grounded in corpus: planner input includes `ListFacets` topics/sources and a light `Search` on the question through the internal retrieval interface (F06 D4; F02 D11).
+- [ ] Method chosen from T39 summaries; a user-supplied method is honoured; an unknown method name is a validation error (F06 D3, D4).
+- [ ] Plan validated in code (sub-question count, method exists, filters valid, strategy per sub-question); repair policy for invalid model output (one retry vs fail) chosen during /task-1-plan (F06 D4).
+- [ ] Valid plan stored on the job and `planning → awaiting_review` committed in one transaction with its event; re-running the step after a crash does not store a second plan (F06 D1).
 - [ ] Prompt in `prompts/` as a versioned Dotprompt file; version stored with the plan and logged; model role (`utility` vs `chat`) chosen during /task-1-plan (F03 D6).
-- [ ] Every model call goes through the F03 `Model` interface (provider chain, refusal fallback) and records usage tagged with the job id; spend counts against the job budget (F03 D3, D4; F05 D2).
+- [ ] Every model call goes through the F03 `Model` interface (provider chain, refusal fallback) and records usage tagged with the job id; spend counts against the job budget (F03 D3, D4; F06 D2).
 
 ## Implementation Plan
 
@@ -42,17 +42,17 @@ request, not only by a unit test.
 
 ### High-level notes (bootstrap)
 
-- Files: `internal/research/` (planner step, plan types + validator shared with T34), `prompts/research_plan.prompt` (name chosen during /task-1-plan), `internal/api/` (research handlers), `openapi/tributary.yaml`.
+- Files: `internal/research/` (planner step, plan types + validator shared with T42), `prompts/research_plan.prompt` (name chosen during /task-1-plan), `internal/api/` (research handlers), `openapi/tributary.yaml`.
 - Spokes: `harness.mdc`, `genkit.mdc` (structured output; Z.ai rejects forced `tool_choice`), `retrieval.mdc` (internal interface, filters), `security.mdc`, `accounts.mdc` (permission + limits), `go.mdc` logging.
-- Pitfall: the plan validator is the trust boundary for both model output (here) and user edits (T34) — one function, not two.
+- Pitfall: the plan validator is the trust boundary for both model output (here) and user edits (T42) — one function, not two.
 - Pitfall: "Research job runs a step twice after restart" — plan write + transition in one transaction.
-- Reference: `planning/intents/F05.md` (D3, D4), `planning/intents/F03.md` (D1–D6).
+- Reference: `planning/intents/F06.md` (D3, D4), `planning/intents/F03.md` (D1–D6).
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F05
+**Feature:** F06
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -107,7 +107,7 @@ request, not only by a unit test.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F05 T33 Sn One sentence.`
+- [ ] Each commit subject is `F06 T41 Sn One sentence.`
 
 ## Definition of Done
 

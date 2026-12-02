@@ -30,7 +30,7 @@ Path: ask → cited answer. This task proves the generation step: a prompt sent 
 - [x] Provider quirks handled and verified against docs during `/task-1-plan`: `reasoning_content` round-trip with tools (DeepSeek, Kimi); Z.ai `tool_stream` extra field, no forced `tool_choice`; Thaura 60 rpm / 8 concurrent / HTTP 402 / mid-stream errors; tool results as structured objects (upstream issue #5310) (F03 D2)
 - [x] Ordered chain per role (`chat`, `utility`) in config; next provider on network error, 5xx, 402/429 after backoff, empty/near-empty answer, refusal markers, or refusal phrasing flagged by a small classifier prompt (F03 D3)
 - [x] Per-provider concurrency and rate limiters from config (F03 D3)
-- [x] Every call returns usage (input, output, reasoning, cached tokens), provider, model; cost from a configurable price table; a `UsageRecorder` interface for F04's ledger (F03 D4)
+- [x] Every call returns usage (input, output, reasoning, cached tokens), provider, model; cost from a configurable price table; a `UsageRecorder` interface for F05's ledger (F03 D4)
 - [x] Mid-stream provider error is an error, never a finished answer (harness.mdc)
 - [x] Fake `Model` (scripted tokens, tool calls, errors, refusals) for downstream tests; no network in unit tests (F03 Quality bar)
 
@@ -74,7 +74,7 @@ Model surface (F03 D1, D4; `genkit.mdc`, `harness.mdc`):
 - Package `internal/model` owns the exported `Model` interface and chain entry type `*Chain`. Only `internal/model` imports Genkit, provider plugins, and `openai-go` v3.
 - `Model` methods: `Generate(ctx, GenerateRequest) (GenerateResponse, error)` and `Stream(ctx, GenerateRequest) (TokenStream, error)`. Request carries messages, optional tools, optional structured output schema name, `max_tokens`, role hint (`chat` | `utility`), and optional `Extra map[string]any` for provider-specific body fields (e.g. Z.ai `tool_stream`).
 - `GenerateResponse` and stream completion carry text (or structured value), `Usage` (input, output, reasoning, cached tokens), resolved `provider` and `model` ids, and optional `FinishReason`.
-- `UsageRecorder` is `Record(ctx, UsageRecord) error` with provider, model, role, prompt version string (empty in T19), and token counts. T19 ships `NopRecorder` and an in-memory test recorder; F04 adds the ledger.
+- `UsageRecorder` is `Record(ctx, UsageRecord) error` with provider, model, role, prompt version string (empty in T19), and token counts. T19 ships `NopRecorder` and an in-memory test recorder; F05 adds the ledger.
 - Cost: `PriceTable` maps `provider/model` to USD per million tokens (input, output, reasoning, cached input); `Usage.WithCost(table)` returns a `Cost` struct. Missing price row → zero cost, no error.
 - Typed errors: `ErrNotConfigured` (no chain entries or no key for any entry), `ErrAllProvidersFailed` (wraps last error), `ErrRefused` (classifier or marker). Callers use `errors.Is`.
 
@@ -247,7 +247,7 @@ Invariants: `//go:build integration` only if a test needs Postgres (none expecte
 - `internal/chat`, `POST /v1/chat`, SSE, persistence tables (T20–T21).
 - Astro `web/` build, `make web-build`, real embedded UI assets (T22) beyond S1 placeholder.
 - Wiring `model.Chain` in `cmd/tributary/serve.go` for live provider calls (T20).
-- Paid provider calls, eval prompts, F04 usage ledger storage.
+- Paid provider calls, eval prompts, F05 usage ledger storage.
 - Prompt corpus for chat/understand (T20 `prompts/`).
 
 ### Execute model recommendation
@@ -285,7 +285,7 @@ the task requires them.
 - `go test ./internal/model/... -count=1` — pass
 - `go test ./internal/config/ -count=1` — pass
 - security: not applicable (no new untrusted HTTP surface; keys env-only)
-- observability: Nothing to observe — T19 has no long-running server path; usage is recorded via `UsageRecorder` for F04
+- observability: Nothing to observe — T19 has no long-running server path; usage is recorded via `UsageRecorder` for F05
 
 ## Files Modified
 

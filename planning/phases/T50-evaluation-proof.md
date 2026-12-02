@@ -1,9 +1,9 @@
-# T42 — Evaluation proof
+# T50 — Evaluation proof
 
 **Status**: Pending
-**Feature**: F06
+**Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T41
+**Depends-on**: T49
 **Next**: —
 **Layer**: L8
 **Behavior change**: yes
@@ -11,7 +11,7 @@
 
 ## Description
 
-Prove F06 end to end and, as the last task, the whole product: walk every F06 Success bullet on the local stack, publish the public-set results on the docs site, and record the chosen default chat model and reranker in configuration and docs; then re-walk the product path (ingest → search → MCP → chat with citations → sign-in + limits → research report + export → eval) and fix only the gaps found. It is last because it needs every feature in place and uses the T41 comparison report to settle choices F01–F05 deferred to evaluation.
+Prove F07 end to end and, as the last task, the whole product: walk every F07 Success bullet on the local stack, publish the public-set results on the docs site, and record the chosen default chat model and reranker in configuration and docs; then re-walk the product path (ingest → search → MCP → chat with citations → sign-in + limits → research report + export → eval) and fix only the gaps found. It is last because it needs every feature in place and uses the T49 comparison report to settle choices F01–F06 deferred to evaluation.
 
 ## Status History
 
@@ -21,12 +21,12 @@ Prove F06 end to end and, as the last task, the whole product: walk every F06 Su
 
 ## Requirements
 
-- [ ] F06 Success 1: `tributary eval run --set evals/sample/questions.yaml` produces retrieval metrics and judged scores for Tributary and baselines, stays under its cap, writes `report.md` + `report.json` (F06 D3, D4, D6, D8)
-- [ ] F06 Success 2: the same command against a private set (path outside tracked files) writes only under `evals/out/`; `git status` and the private-term scan show nothing private in tracked files (F06 D2)
-- [ ] F06 Success 3: docs Evaluation page shows the latest public-set results (method + numbers + run config + judge agreement) (F06 D9, D5)
-- [ ] F06 Success 4: one report compares two models or two rerankers; chosen defaults recorded in the instance configuration and in the docs, docs citing public-set results only (F06 D7)
-- [ ] Every paid run: dry-run estimate first, explicit `--max-cost` (default US$2), operator's explicit yes before it starts; never in CI (F06 Constraint)
-- [ ] Product path re-walked on the local stack against F01–F05 Success: sample ingest idempotent; search with locators/deep links and reranker fallback; MCP tools; streamed chat with verified citations and honest abstention; sign-in, 401/403, daily limit and spending cap; research plan → approve → report with valid footnotes → Markdown/print/EPUB export
+- [ ] F07 Success 1: `tributary eval run --set evals/sample/questions.yaml` produces retrieval metrics and judged scores for Tributary and baselines, stays under its cap, writes `report.md` + `report.json` (F07 D3, D4, D6, D8)
+- [ ] F07 Success 2: the same command against a private set (path outside tracked files) writes only under `evals/out/`; `git status` and the private-term scan show nothing private in tracked files (F07 D2)
+- [ ] F07 Success 3: docs Evaluation page shows the latest public-set results (method + numbers + run config + judge agreement) (F07 D9, D5)
+- [ ] F07 Success 4: one report compares two models or two rerankers; chosen defaults recorded in the instance configuration and in the docs, docs citing public-set results only (F07 D7)
+- [ ] Every paid run: dry-run estimate first, explicit `--max-cost` (default US$2), operator's explicit yes before it starts; never in CI (F07 Constraint)
+- [ ] Product path re-walked on the local stack against F01–F06 Success: sample ingest idempotent; search with locators/deep links and reranker fallback; MCP tools; streamed chat with verified citations and honest abstention; sign-in, 401/403, daily limit and spending cap; research plan → approve → report with valid footnotes → Markdown/print/EPUB export
 - [ ] Gaps found are fixed with the smallest change in the owning package, each with a failing test first; no new features
 
 ## Implementation Plan
@@ -39,13 +39,13 @@ Prove F06 end to end and, as the last task, the whole product: walk every F06 Su
 - Spokes: `evals.mdc`, `docs.mdc`, `private-material.mdc`, `local-stack.mdc`; plus the domain spoke of any package a gap fix touches.
 - Pitfall: "Private questions leak into tracked outputs" — publish only public-set results; private-set numbers stay in `evals/out/`. Run `scripts/check-private-terms.sh --all` before close-out.
 - Pitfall: this task can sprawl; if the product walk finds more than a few gaps, stop and propose new tasks instead of growing this one (consider splitting).
-- Reference: `planning/intents/F06.md` Success, `planning/intents/F01.md`–`F05.md` Success, `.cursor/rules/evals.mdc`.
+- Reference: `planning/intents/F07.md` Success, `planning/intents/F01.md`–`F06.md` Success, `.cursor/rules/evals.mdc`.
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F06
+**Feature:** F07
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -62,7 +62,7 @@ Prove F06 end to end and, as the last task, the whole product: walk every F06 Su
 - …
 
 ### Commit subjects
-1. `F06 T42 S1 One imperative sentence.`
+1. `F07 T50 S1 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -83,7 +83,7 @@ Prove F06 end to end and, as the last task, the whole product: walk every F06 Su
 
 - Each gap fix starts from a test that fails for the intended reason (fakes only; DB-backed tests via `make test-integration`).
 - `make verify` and `make test-integration` green on the local stack.
-- Product walk is manual on the local Compose stack with the sample corpus, one checklist line per F01–F06 Success bullet, result recorded in Verification.
+- Product walk is manual on the local Compose stack with the sample corpus, one checklist line per F01–F07 Success bullet, result recorded in Verification.
 - Paid runs (public-set eval, sweep, chat/research walk against real providers) are operator steps: pause point, dry-run first, explicit cost cap, operator's explicit yes. The executing agent must not run a paid eval or paid walk without that yes.
 - `scripts/check-private-terms.sh --all` passes; `git status` shows no files under `evals/out/` or from a private set.
 - Commands: `make verify` (lint + tests, and build when the Makefile wires it)
@@ -91,11 +91,11 @@ Prove F06 end to end and, as the last task, the whole product: walk every F06 Su
 
 ## Acceptance Criteria
 
-- [ ] Every F06 Success bullet checked with evidence (report paths, docs page, config diff)
+- [ ] Every F07 Success bullet checked with evidence (report paths, docs page, config diff)
 - [ ] Docs site shows public-set results; chosen default model and reranker recorded in config and docs
 - [ ] Product path (ingest → search → MCP → chat → sign-in + limits → research + export → eval) walked on the local stack; every gap fixed or filed as a new task
 - [ ] Every paid run had a dry-run, an explicit cap and the operator's yes; none exceeded its cap
-- [ ] Docs, README and `FUTURE.md` updated for the final operator story and deferred F06 items
+- [ ] Docs, README and `FUTURE.md` updated for the final operator story and deferred F07 items
 - [ ] Tests added or updated for new behavior
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing

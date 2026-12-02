@@ -64,7 +64,7 @@ func New(opts Options) *Server {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	s.mux.HandleFunc("GET /readyz", s.readyz)
-	// T26 attaches a permission to this route through the route helper.
+	// T34 attaches a permission to this route through the route helper.
 	s.Handle("GET /v1/whoami", http.HandlerFunc(whoami))
 	return s
 }

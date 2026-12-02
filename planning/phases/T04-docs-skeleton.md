@@ -30,9 +30,9 @@ Creates the Astro Starlight docs site in `docs/` (Yarn 4 via corepack), with the
 - [ ] `docs/` is an Astro Starlight project on Node 24 with Yarn 4 via corepack (`packageManager` field, committed `yarn.lock`); never `npm`, `npx` or `pnpm` (F01 D18, hub toolchain).
 - [ ] `make docs` builds the site (the existing target runs `yarn install --immutable && yarn build`) (F01 D20).
 - [ ] Initial pages (F01 D18; sections per docs.mdc 2): overview, architecture, decision records, document contract and ingest API reference, self-hosting (local stack), configuration reference (from T02), and a link to `FUTURE.md`. Pages whose behavior is not built yet (contract T05, ingest API T09, local stack T07) are marked planned and filled by those tasks. Placeholders for later-feature sections chosen during /task-1-plan.
-- [ ] ADRs: one per settled decision group, derived from `planning/intents/`. Each has context, decision, consequences, and a link to the intent file (docs.mdc 3). Grouping and whether F02–F06 groups land now chosen during /task-1-plan.
+- [ ] ADRs: one per settled decision group, derived from `planning/intents/`. Each has context, decision, consequences, and a link to the intent file (docs.mdc 3). Grouping and whether F02–F07 groups land now chosen during /task-1-plan.
 - [ ] `.github/workflows/docs.yml`: build on pull request; deploy to GitHub Pages from `main` (F01 D17).
-- [ ] `FUTURE.md` at the repo root: every Deferred item from F01–F06 intents, each with what it is, why deferred, what it depends on, how to start (docs.mdc 5).
+- [ ] `FUTURE.md` at the repo root: every Deferred item from F01–F07 intents, each with what it is, why deferred, what it depends on, how to start (docs.mdc 5).
 - [ ] Neutral wording: no operator corpus, sources or other projects named; examples use the sample corpus (docs.mdc 4, F01 D21).
 - [ ] Custom domain `tributary.sh`: purchase and DNS are a human step, out of scope. Site `site`/`base` settings must work without it; values chosen during /task-1-plan.
 
@@ -169,18 +169,18 @@ BODY
 | File | TITLE | DESCRIPTION | TASK | BODY |
 | --- | --- | --- | --- | --- |
 | `docs/src/content/docs/self-hosting/index.md` | Local stack | How to run Tributary and its database on one machine. | T07 | This page will document the Compose project, the database, and how the service reaches an embedding server. T08 adds the embedding endpoints and the compatibility check. |
-| `docs/src/content/docs/self-hosting/auth.md` | Local auth setup | How to run the Auth0-compatible auth server for local sign-in. | T26 | This page will document the tenant, API identifier, applications, roles, and connections. T28, T29, and T30 extend it. Secrets stay in the environment. |
+| `docs/src/content/docs/self-hosting/auth.md` | Local auth setup | How to run the Auth0-compatible auth server for local sign-in. | T34 | This page will document the tenant, API identifier, applications, roles, and connections. T36, T37, and T38 extend it. Secrets stay in the environment. |
 | `docs/src/content/docs/concepts/retrieval.md` | Retrieval | How a query becomes a ranked set of passages. | T12 | This page will document hybrid search, filters, and diversity. T13 adds reading units, locators, and deep links. |
 | `docs/src/content/docs/concepts/display-policy.md` | Display policy | How much passage text a caller is allowed to see. | T14 | This page will document `display.full_text` and the quote cap. |
-| `docs/src/content/docs/concepts/research.md` | Research mode | How a question becomes a reviewed, cited report. | T32 | This page will document the job state machine, budgets, and restart behaviour. T35 adds harvest, limits, and resume behaviour. |
+| `docs/src/content/docs/concepts/research.md` | Research mode | How a question becomes a reviewed, cited report. | T40 | This page will document the job state machine, budgets, and restart behaviour. T43 adds harvest, limits, and resume behaviour. |
 | `docs/src/content/docs/reference/document-contract.md` | Document contract | The v1 document shape pushed into Tributary. | T05 | This page will document required fields, `sections`, `segments`, validation, and the JSON Schema. |
 | `docs/src/content/docs/reference/ingest-api.md` | Ingest API | The HTTP API that upserts and deletes documents. | T09 | This page will document the batch upsert, delete, reconcile, and run-status routes. |
 | `docs/src/content/docs/reference/search-api.md` | Search API | The HTTP API that returns cited passages. | T16 | This page will document search, document content, expand, and facets. |
 | `docs/src/content/docs/reference/mcp.md` | MCP tools | The read-only tools exposed to MCP clients. | T17 | This page will document `search`, `fetch`, `expand`, and `list_facets`, plus a client setup example. |
-| `docs/src/content/docs/reference/sse.md` | Server-sent events | The event streams for chat and research. | T21 | This page will document chat events. T27 adds the limit event. T35 adds research events. |
-| `docs/src/content/docs/reference/method-documents.md` | Method documents | How research methods are loaded from Markdown files. | T31 | This page will document the front matter, the neutral examples, where private methods live, and the config key. |
-| `docs/src/content/docs/reference/admin.md` | Admin screen | How an admin invites people and changes limits. | T29 | This page will document the management client, roles, and the admin views. |
-| `docs/src/content/docs/evaluation.md` | Evaluation | How question sets measure retrieval and answers. | T39 | This page will document the question-set format, metrics, and the public set. T41 adds baselines and sweeps. T42 publishes the public results. |
+| `docs/src/content/docs/reference/sse.md` | Server-sent events | The event streams for chat and research. | T21 | This page will document chat events. T35 adds the limit event. T43 adds research events. |
+| `docs/src/content/docs/reference/method-documents.md` | Method documents | How research methods are loaded from Markdown files. | T39 | This page will document the front matter, the neutral examples, where private methods live, and the config key. |
+| `docs/src/content/docs/reference/admin.md` | Admin screen | How an admin invites people and changes limits. | T37 | This page will document the management client, roles, and the admin views. |
+| `docs/src/content/docs/evaluation.md` | Evaluation | How question sets measure retrieval and answers. | T47 | This page will document the question-set format, metrics, and the public set. T49 adds baselines and sweeps. T50 publishes the public results. |
 
 `docs/src/content/docs/index.md`:
 
@@ -309,9 +309,9 @@ These headings are reserved. The named task fills the heading. Do not invent key
 - Display. Task T14.
 - Reranking. Task T15.
 - Models. Task T19.
-- Accounts. Task T26.
-- Research. Task T32.
-- Evaluation. Task T41.
+- Accounts. Task T34.
+- Research. Task T40.
+- Evaluation. Task T49.
 ```
 
 `docs/src/content/docs/reference/cli.md`:
@@ -334,7 +334,7 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 ## Later commands
 
-`migrate` (task T07), `push` (task T09), and `eval` (task T39) are not implemented. Invoking one exits 1 and prints `tributary: <command> is not implemented`. An unknown first argument exits 2.
+`migrate` (task T07), `push` (task T09), and `eval` (task T47) are not implemented. Invoking one exits 1 and prints `tributary: <command> is not implemented`. An unknown first argument exits 2.
 ~~~~
 
 `docs/src/content/docs/roadmap.md`:
@@ -375,7 +375,7 @@ sidebar:
 
 Each record has context, the decision, consequences, and a link to the intent. A later change adds a new record that supersedes the old one. The old record stays.
 
-The groups below cover F01 through F06. Behaviour that is not built yet is still a settled decision; the reference page for it is marked planned.
+The groups below cover F01 through F07. Behaviour that is not built yet is still a settled decision; the reference page for it is marked planned.
 
 - [Repository, layout, and agent ground rules](/tributary/decisions/0001-repository/)
 - [Process configuration and logging](/tributary/decisions/0002-configuration/)
@@ -1023,9 +1023,9 @@ Accounts need a provider-neutral identity boundary and a closed set of permissio
 
 ## Consequences
 
-Tasks T26 and T28 fill the [local auth setup](/tributary/self-hosting/auth/) page and the accounts section of the configuration page. This change is the one that replaces the development token on the running server.
+Tasks T34 and T36 fill the [local auth setup](/tributary/self-hosting/auth/) page and the accounts section of the configuration page. This change is the one that replaces the development token on the running server.
 
-Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 1, 2, 3, 4, and 5.
+Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 1, 2, 3, 4, and 5.
 ```
 
 #### 20. `docs/src/content/docs/decisions/0020-usage-limits.md`
@@ -1048,9 +1048,9 @@ Answers cost money, and machine clients need a token that is not the browser ses
 
 ## Consequences
 
-Task T27 fills the limits section of the configuration page and the limit event on the SSE page. The ledger is the source for daily and monthly totals.
+Task T35 fills the limits section of the configuration page and the limit event on the SSE page. The ledger is the source for daily and monthly totals.
 
-Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 6, 7, and 8.
+Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 6, 7, and 8.
 ```
 
 #### 21. `docs/src/content/docs/decisions/0021-auth-server-and-admin.md`
@@ -1073,9 +1073,9 @@ The auth server is its own Compose project. The docs describe the tenant, API id
 
 ## Consequences
 
-Tasks T29 and T30 finish the auth setup page and add the [admin](/tributary/reference/admin/) page. The auth server is not the Tributary Compose project.
+Tasks T37 and T38 finish the auth setup page and add the [admin](/tributary/reference/admin/) page. The auth server is not the Tributary Compose project.
 
-Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 9 and 10.
+Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 9 and 10.
 ```
 
 #### 22. `docs/src/content/docs/decisions/0022-research-jobs.md`
@@ -1098,9 +1098,9 @@ A long report is a job that a person can stop, and it needs a method for the kin
 
 ## Consequences
 
-Task T32 starts the [research](/tributary/concepts/research/) page. Task T31 fills the [method documents](/tributary/reference/method-documents/) page. Private method files are never committed.
+Task T40 starts the [research](/tributary/concepts/research/) page. Task T39 fills the [method documents](/tributary/reference/method-documents/) page. Private method files are never committed.
 
-Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 1, 2, and 3.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1, 2, and 3.
 ```
 
 #### 23. `docs/src/content/docs/decisions/0023-research-writing.md`
@@ -1123,9 +1123,9 @@ The planner produces 3–7 sub-questions, a concept skeleton grounded in corpus 
 
 ## Consequences
 
-Task T35 extends the research page with harvest, limits, and resume behaviour, and adds research events to the SSE page. The concept skeleton is per job. It is not a curated graph.
+Task T43 extends the research page with harvest, limits, and resume behaviour, and adds research events to the SSE page. The concept skeleton is per job. It is not a curated graph.
 
-Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 4, 5, 6, 7, and 8.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 4, 5, 6, 7, and 8.
 ```
 
 #### 24. `docs/src/content/docs/decisions/0024-research-export.md`
@@ -1150,7 +1150,7 @@ Exports are Markdown with footnotes, a print-friendly HTML page the browser can 
 
 The export task picks the EPUB library from current maintainer docs and records it. Sharing a report with someone else is deferred.
 
-Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 9 and 10.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 9 and 10.
 ```
 
 #### 25. `docs/src/content/docs/decisions/0025-evaluation.md`
@@ -1175,7 +1175,7 @@ A question set is YAML with id, question, kind, content types, gold documents, n
 
 Eval tasks fill the [evaluation](/tributary/evaluation/) page from the public set only. A run is manual and stops at its cost cap. CI does not start one.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1 through 9.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 1 through 9.
 ```
 
 ### Deferred list
@@ -1193,8 +1193,8 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** A model writes a short header for each chunk before embedding, in place of the deterministic header.
 - **Why:** The deterministic header ships first. An A/B test waits until evaluation can run it.
-- **Depends on:** The evaluation runner (F06) and the chunker version plus content hash.
-- **How to start:** Add the header as an experiment that changes the chunker version, and compare it on the public eval set. See also the F06 experiments item.
+- **Depends on:** The evaluation runner (F07) and the chunker version plus content hash.
+- **How to start:** Add the header as an experiment that changes the chunker version, and compare it on the public eval set. See also the F07 experiments item.
 
 ### Late chunking, multi-vector indexes, and binary quantization
 
@@ -1207,7 +1207,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** Detect the same work published once as an article and once as a video.
 - **Why:** Whether it changes answers is an evaluation question.
-- **Depends on:** The evaluation runner (F06).
+- **Depends on:** The evaluation runner (F07).
 - **How to start:** Measure it on the public set first. Share one detector with the F02 twin-detection item.
 
 ### Multilingual tokenizers beyond English stemming
@@ -1222,7 +1222,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **What:** A public deployment with TLS, and container publishing beyond version tags on GHCR.
 - **Why:** v1 runs on one machine. Image tags on GHCR belong to the release workflow.
 - **Depends on:** The release workflow, a domain, and an operator decision to host.
-- **How to start:** Treat this and the F04 public-hosting item as one change. The local listen address stays on loopback.
+- **How to start:** Treat this and the F05 public-hosting item as one change. The local listen address stays on loopback.
 
 ## F02 — Retrieval and MCP
 
@@ -1231,7 +1231,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **What:** Protected Resource Metadata, client registration, and consumer AI connectors for MCP.
 - **Why:** v1 authenticates MCP with a bearer token. Public client registration waits for public hosting.
 - **Depends on:** Public hosting and the auth server.
-- **How to start:** Implement this once, together with the F04 MCP OAuth item. Keep the bearer middleware until that work replaces it.
+- **How to start:** Implement this once, together with the F05 MCP OAuth item. Keep the bearer middleware until that work replaces it.
 
 ### MCP Apps
 
@@ -1244,7 +1244,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** Learned weights that merge BM25 and vector ranks, in place of reciprocal rank fusion.
 - **Why:** Reciprocal rank fusion with k = 60 is the v1 rule. Tuning needs labelled data.
-- **Depends on:** The evaluation runner (F06).
+- **Depends on:** The evaluation runner (F07).
 - **How to start:** Keep reciprocal rank fusion as the default. Fit weights on the public set and add a config switch only if the public report prefers it.
 
 ### Late-interaction reranking and graph retrieval
@@ -1291,7 +1291,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The web app.
 - **How to start:** Translate the interface strings. Leave the answer-language behaviour as it is.
 
-## F04 — Accounts and quotas
+## F05 — Accounts and quotas
 
 ### MCP OAuth for consumer AI clients
 
@@ -1314,7 +1314,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The usage ledger and the price table.
 - **How to start:** Add the per-person monthly check beside the existing cap. Keep the daily counts.
 
-## F05 — Research mode
+## F06 — Research mode
 
 ### Typed concept graph
 
@@ -1344,7 +1344,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** Report export and accounts.
 - **How to start:** Reuse an export the owner can already download. Sharing needs an access decision.
 
-## F06 — Evaluation
+## F07 — Evaluation
 
 ### Scheduled regression runs
 
@@ -1474,7 +1474,7 @@ PY
 - [x] The site has the F01 D18 pages in the sidebar, and the roadmap links `FUTURE.md`
 - [x] One ADR per decision group, each linking its intent file; private-term scan passes over `docs/`
 - [x] `docs.yml` builds on pull request and deploys to Pages from `main` (`actionlint` or recorded review)
-- [x] `FUTURE.md` lists every Deferred item from F01–F06 with what / why / depends on / how to start
+- [x] `FUTURE.md` lists every Deferred item from F01–F07 with what / why / depends on / how to start
 - [x] README links the docs site, `make docs`, and the Dependencies & docs table (docs.mdc 6)
 - [x] Tests added or updated for new behavior (none: no behavior change; proof is `make docs`, the link check, actionlint, the future count, and the private-term scan)
 - [x] `make verify` green
