@@ -147,3 +147,31 @@ One entry per choice. Dialectic failure notes stay in the domain or file spoke t
 - Why: F01 D10 fixes NFC, paragraph breaks, and no lowercasing, and it stores char offsets on sections. T06's locators and hashes need one definition of those offsets. A date-only `published_at` and an explicit midnight UTC are the same instant.
 - Rejected: byte offsets; lowercasing; collapsing whitespace in titles, authors, and speaker names; a second normalizer in the chunker.
 - Binds tasks: T06, T07, T09. Chunk and store the normalized text and these offsets. Do not hash or cite the provider's original whitespace. The header date format is chosen in T06 from the UTC `time.Time`.
+
+### 2026-12-02 — Chunking configuration
+
+- Choice: Non-secret keys `chunk.max_tokens` (default `400`, integer 300–500 inclusive, env `TRIBUTARY_CHUNK__MAX_TOKENS`) and `chunk.transcript_window` (default `90s`, parsed with `time.ParseDuration`, 60s–120s inclusive, env `TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW`). A value outside that range fails startup with `config: invalid chunk.max_tokens` or `config: invalid chunk.transcript_window`, and the error does not contain the value. `internal/chunk` does not read the environment. Callers pass the two values into `chunk.Split`. Overlap is always zero. There is no overlap key.
+- Why: F01 D11 gives one text size and one transcript window, each inside a closed range. Durations stay YAML strings, matching the config decision. One maximum is both the pack size and the ceiling.
+- Rejected: a separate target and max; raw milliseconds in YAML; an overlap key that defaults to zero.
+- Binds tasks: T09. Pass `Config.MaxTokens` and `Config.TranscriptWindow` through. Do not rename the keys. Adding overlap later bumps `chunk.Version`.
+
+### 2026-12-02 — Chunk record
+
+- Choice: `chunk.Split` returns chunks in reading order. `Ordinal` starts at 0 across the document. `ChunkerVersion` is `v1`. `ContentHash` is 64 lowercase hex digits of SHA-256 over the UTF-8 bytes of `v1`, a newline, the header, a newline, and the text. `SearchText` is the header, a newline, and the text. `TokenCount` counts the text only. Every text chunk has `TokenCount` less than or equal to the configured maximum, including a sentence that had to be hard-split. A text chunk sets `SectionPath` (an empty path is a non-nil empty slice), `SectionIndex`, and half-open document code-point `StartChar`/`EndChar` in the same coordinates as `contract.Section`. Its time fields and `Words` are nil. A transcript chunk sets `StartMs`, `EndMs`, an inclusive-exclusive segment index span, and `Words` (nil when that span has no word timings). Its section fields and character offsets are nil. One segment longer than the window stays one chunk and keeps that segment's full span. `Sections` versus `Segments` chooses the algorithm. `Kind` does not.
+- Why: T07 stores this shape. T08 has to embed the search string once. T09 has to skip unchanged chunks by the hash the chunker already computed. T13 cites the locators. The header date is the UTC `YYYY-MM-DD` of `PublishedAt`.
+- Rejected: byte offsets; a words table on chunks; hashing the speaker, the source id, or a timestamp; a second header prepended at embed time; treating a long sentence as allowed to exceed the maximum.
+- Binds tasks: T07, T08, T09, T13. T07 stores these fields and does not add a chunk-words table; word timings stay on segments. T08 embeds `SearchText` and does not prepend another header. T09 persists `ContentHash` and compares it; it does not recompute the digest. T13 uses the locators and reloads word timings from the segment span.
+
+### 2026-12-02 — Chunking concepts page
+
+- Choice: The Concepts chunking page is `docs/src/content/docs/concepts/chunking.md`. The sidebar slug is `concepts/chunking`, unprefixed, and it is the first item in the Concepts group. Later tasks edit that file. `docs/src/content/docs/decisions/0007-chunking.md` stays as written.
+- Why: T06's acceptance criteria name a Concepts page. The information-architecture list has no chunking stub. The decision record is the settled decision, not the operator page.
+- Rejected: rewriting ADR 0007; putting the algorithm only on the configuration page; adding a second page under `reference/`.
+- Binds tasks: any later task that changes chunk boundaries, headers, locators, or the chunk config keys. Edit `concepts/chunking.md` and `reference/configuration.md`. Do not add another chunking concepts page.
+
+### 2026-12-02 — Approximate token counter
+
+- Choice: `chunk.Count` is the only local approximate token counter. It uses `github.com/weaviate/tiktoken-go` v0.0.4, encoding `cl100k_base`, method `EncodeOrdinary`, on one cached encoder. The counts are approximate. They are not Qwen3 token counts.
+- Why: F01 D11 asks for one fixed cl100k-style pure-Go tokenizer. T13's parent cap is also a token count. A second library would make the cap and the chunk size disagree.
+- Rejected: `github.com/pkoukk/tiktoken-go` (unmaintained, and its default loader downloads vocabularies); `Encode` with a disallowed-special list (it panics when the text contains a special marker); counting with the embedding model's tokenizer.
+- Binds tasks: T13. The parent cap of about 4,000 tokens uses `chunk.Count`. Do not add another tokenizer module.
