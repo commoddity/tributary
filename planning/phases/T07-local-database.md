@@ -145,3 +145,5 @@ Subject machine check:
 ## Reality notes
 
 *(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+
+Recorded by T05 `/task-3-complete` on 2026-12-02. `contract.Validate` checks string lengths in code points on the raw input, before `contract.Normalize` applies NFC, and NFC can make a string longer (a 1024 × U+0344 title normalizes to more than 2048 code points). The schema and contract-page limits therefore do not bound the normalized values T07 stores. Do not size `varchar(n)` or `CHECK` length constraints from those limits; use `text`, or plan a decision that rechecks lengths after normalization. The validation order is unchanged in T05. Content offsets are code points after normalization, set by `Normalize`.

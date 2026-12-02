@@ -1,6 +1,6 @@
 # T05 — Document contract
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T04
@@ -20,6 +20,7 @@ Defines the v1 document contract as Go types plus a committed JSON Schema, with 
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan; validation, normalization, and byte-limit decisions | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execution began on T05-document-contract | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | verify green, definition of done applied, close-out pushed | task-3-complete |
 
 ## Requirements
 
@@ -681,6 +682,15 @@ the task requires them.
 - `grep 'golang.org/x/text v0.44.0' go.mod` matches.
 - `make docs` exits 0 with no `broken link` line; the link check prints `links ok`; `docs/dist/schemas/document.v1.json` equals the source; `docs/dist/reference/document-contract/index.html` has the schema href, `ingest.max_document_bytes`, and `10000000`, and no `Status: planned`.
 
+2026-12-02, `/task-3-complete`:
+
+- Tooling present: root `Makefile` `verify`, `lefthook.yml`, `.golangci.yml`.
+- `make verify` green before the close-out commit: golangci-lint 0 issues, `go test ./...` ok (including `internal/contract` and `internal/config`), `go build ./...`.
+- `make docs` exits 0 with no `broken link` line, and the link check prints `links ok` after the contract page gained the pre-NFC length sentence.
+- Definition of done: every item checked. No debug output, no `slog` call in `internal/contract`, no secrets. Commit subjects match the machine check.
+- Security checklist (untrusted document JSON): input is validated before use (byte cap, UTF-8, then JSON); no auth path exists yet, and `serve` does not call `Validate` (T09 adds the authenticated route); no shell, eval, or query takes user strings; both new dependencies have a spoke and a Docs URL (`text.mdc`, `jsonschema.mdc`); nothing destructive; everything reverts with `git revert`.
+- Observability: Nothing to observe — the package is pure functions with no server, worker, or request path; T09 logs per-document outcomes.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
@@ -692,6 +702,7 @@ the task requires them.
 - `go.mod`, `go.sum`
 - `.cursor/rules/text.mdc`, `.cursor/rules/jsonschema.mdc`, `.cursor/rules/general.mdc`, `README.md`
 - `planning/phases/T05-document-contract.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc` (S1)
+- Close-out (S6): this file, `planning/phases/INDEX.md`, `planning/phases/T07-local-database.md` (Reality note), `docs/src/content/docs/reference/document-contract.md` (pre-NFC length sentence)
 
 ## Commits
 
@@ -701,7 +712,8 @@ the task requires them.
 | S2 | F01 T05 S2 Add the document byte limit. | c072769 |
 | S3 | F01 T05 S3 Add document validation and normalization. | 45a5120 |
 | S4 | F01 T05 S4 Add the document JSON Schema. | 7c03549 |
-| S5 | F01 T05 S5 Publish the document contract page. | — |
+| S5 | F01 T05 S5 Publish the document contract page. | 694b3ac |
+| S6 | F01 T05 S6 Record close-out for the document contract. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -715,12 +727,17 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+No route calls the contract yet (T09 adds it), so the manual test runs the package tests and opens the published page.
+
+1. `go test ./internal/contract/ -v -count=1 -run 'TestValidateAccept|TestValidateReject|TestNormalize|TestSchemaAgrees'` — every subtest prints `--- PASS`. The reject cases list one machine code each (`required`, `invalid_enum`, `both_content`, …), and the normalize cases show `Café` ending at code point 4.
+2. `go test ./internal/config/ -v -count=1 -run TestLoad` — passes. `TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES=0 go run ./cmd/tributary serve --config tributary.example.yaml` exits 1 with `tributary: config: invalid ingest.max_document_bytes`.
+3. `make docs`, then `cd docs && yarn preview` and open `http://localhost:4321/tributary/reference/document-contract/` — the page shows the field table, the code table, and the pre-normalization length note. The "document v1" link downloads the JSON Schema, and it matches `schemas/document.v1.json`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- The JSON Schema and the Go validator can drift on number handling: `encoding/json` will not decode `1.0` or `1e2` into `int64`, while the schema library treats both as integers, and a float64 check rounds a large fraction such as `9007199254740993.5` to a whole number. `TestSchemaAgrees` and the Go-only table now refuse both drifts, so the lesson lives in the tests, not in a rule.
+- Length limits run on raw input before NFC, and NFC can lengthen a string. Recorded as a Reality note on T07 and as a sentence on the contract page. No rule entry: it is a plan gap for a later decision, not a recurring failure.
+- Dialectic: no new spoke entry; the session's classes are guarded by `make verify`.
 
 ## Reality notes
 
@@ -731,3 +748,5 @@ Size check passed. The title is one capability. The behavior acceptance criteria
 Docs opened 2026-12-02: `golang.org/x/text` v0.44.0 (`unicode/norm`, `language.Parse`; BSD-3-Clause; Go 1.26); GO-2026-5970 (`norm` before v0.39.0 loops on invalid UTF-8); GO-2026-6629 (`precis` before v0.41.0); `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3 (Apache-2.0; `NewCompiler`, `Compile`, `UnmarshalJSON`, `Schema.Validate`; draft 2020-12 metaschemas are embedded; default regexp engine is Go `regexp`; `AssertFormat` defaults off). A local probe confirmed `language.Parse("en-us").String()` is `en-US`, `norm.NFC.String("e\u0301")` is `é`, `oneOf` plus a `false` property schema rejects a document that has both content keys, and the schema library treats `1.0` and `1e2` as integers while `encoding/json` will not unmarshal those tokens into `int64`. Astro `base` is the root for pages and assets; `public/` is copied into the build untouched. The T04 link check allows an href that starts with `/tributary/`.
 
 Recorded by `/task-2-execute` on 2026-12-02 (S3). `golang.org/x/text` v0.44.0 entered `go.mod` in S3, because `Validate` and `Normalize` import `language` and `unicode/norm`. Its spoke and README row land in S4 with the schema library, as the plan orders. Go also applies the schema's url and date-time patterns, so the server is never looser than the published schema. A number that is not a plain integer literal and is at least 2^53 in magnitude is `invalid_value` (reviewer finding: a float64 rounds `9007199254740993.5` to a whole number, and jsonschema v6 rejects it). Open for `/task-3-complete` and T07: length limits are checked on raw input before NFC, and NFC can lengthen a string (a 1024 × U+0344 title normalizes to 2116 code points). T07 should not size columns as if the normalized value were bounded by the schema limits, or a later decision should recheck lengths after normalization.
+
+Recorded by `/task-3-complete` on 2026-12-02. The pre-NFC length gap is not redesigned here; the validation order stays as built. A Reality note on T07 carries it forward, and the contract page now says that limits count the value as sent, before normalization. No other later stub assumed normalized lengths are bounded.

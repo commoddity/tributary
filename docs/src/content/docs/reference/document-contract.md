@@ -56,6 +56,8 @@ Unknown fields are rejected. A document that fails several rules returns every f
 
 The published schema checks types, required fields, enums, string lengths, the url and time patterns, and that exactly one content array is present. The server also rejects a calendar date the pattern allows (for example month 13), a whitespace-only required string, text that is only space, a repeated topic slug, and bad segment or word times. `1`, `1.0`, and `1e2` are integers. `1.5` is not.
 
+Length limits count Unicode code points in the value as sent, before normalization. NFC can make a string longer, so a stored value may exceed the limit in the table.
+
 ## Normalization
 
 Stored text is Unicode NFC. Inside section and segment text, a run of whitespace becomes one space, and a blank line stays a paragraph break (`\n\n`). Case is kept. Titles, names, and speaker labels are not collapsed. Each section records `start_char` and `end_char`, counted in Unicode code points, over the sections joined by a blank line. Those two characters belong to neither section. Segments keep their times, speaker, text, and words, and they have no character offsets.
