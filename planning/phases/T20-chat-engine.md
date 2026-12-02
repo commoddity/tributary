@@ -219,6 +219,8 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F03 T20 S1 Define chat engine event types and sink interface. | — |
+| S2 | F03 T20 S2 Add citation normalization parsing and verification tests. | — |
+| S3 | F03 T20 S3 Implement citation verification against numbered passages. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
