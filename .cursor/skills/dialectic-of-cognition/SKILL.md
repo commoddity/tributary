@@ -116,6 +116,10 @@ Mode B may write a map entry that names files, routes, and components. A map ent
 
 Prefer refine. Add `<!-- last-verified: YYYY-MM -->`.
 
+### B5 — Docs that state the change
+
+When the diff makes a statement in `docs/`, `README.md`, or `FUTURE.md` false, update that page in this run. A rule bullet does not replace the page. Read `docs.mdc` first. When no page states the changed fact, say so.
+
 ---
 
 ## Shared integrity
@@ -143,6 +147,7 @@ not opened, the entry stays unfinished.
 | "`LESSONS.md` already recorded it." | That file is navigation memory. A class still goes through symptom, cause, and fix, or the session was routine. |
 | “A new spoke is cleaner than editing the old entry.” | Refine the overlapping entry. Propose a split only past the size threshold. |
 | “The docs probably say this.” | Open the Docs URL. Until then the claim is unverified. |
+| “The rule bullet is enough; the docs page can wait.” | Update the page that states the old fact in this run. |
 
 ## Red flags
 
@@ -156,6 +161,7 @@ not opened, the entry stays unfinished.
 - A doc URL cited without opening it this session
 - A rule file edited outside this skill or `/task-3-complete`
 - Silence where the output should say the session was routine
+- A docs page, the README, or `FUTURE.md` still stating a fact this diff made false
 
 ## Under pressure
 
@@ -173,3 +179,4 @@ not opened, the entry stays unfinished.
 - [ ] Doc-backed entries name a URL opened this session
 - [ ] Contradictions, duplicates, decay, and the size threshold were checked
 - [ ] Output is either a table of encodings or “Nothing to capture — session was routine.”
+- [ ] Any page that stated a fact this diff made false was updated, or the output says no page stated it

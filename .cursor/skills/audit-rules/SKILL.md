@@ -75,12 +75,10 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Execute skill:** `/task-2-execute` documents the verify presence abort,
   red-then-green for behavior changes, local `Fnn Tnn Sn` commits, and the
   irreversible pause
-- **Orchestrator:** `/build-entire-feature` runs phases as subagents in INDEX
-  order, asks the human only through `AskQuestion`, refuses to start when the
-  previous feature's pull request is not merged, and opens a pull request into
-  `main` when the feature is done
+- **Orchestrator:** `/build-entire-feature` calls `.cursor/skills/task-1-plan/SKILL.md`, then `task-2-execute/SKILL.md`, then `task-3-complete/SKILL.md` by path in every task's subagent prompt. A missing path is `GAP`. It asks the human only through `AskQuestion`, refuses to start when the previous feature's pull request is not merged, and opens a pull request into `main` when the feature is done.
 - **Audience split:** named deps appear in both `.cursor/rules/*.mdc` and README
   Dependencies & docs (flag one-sided coverage as `GAP`)
+- **Docs sync:** `docs.mdc` says a page that states a command, flag, config key, route, status, exit code, or default changes in the same change that makes the statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` each run that check. A missing check is `GAP`. When this audit runs, compare `docs/`, `README.md`, and `FUTURE.md` with the code they name and flag a stale statement as `STALE`. Do not rewrite the page.
 - **Methodology v2:** hub missing `turboplan-methodology: 2` is `GAP`. Dialectic
   skill missing the `turboplan:disposition` marker is `GAP`. A sentence that
   only restates `make verify`, or a verify check whose failure text does not
@@ -110,6 +108,7 @@ End with counts summary.
 | “The lint config is missing because the app is not scaffolded yet.” | Missing Makefile, hook, or the hub’s lint config is `BROKEN`. Missing product source before T01 is `PENDING_SCAFFOLD`. |
 | “A skill without a pressure section is fine if the procedure is clear.” | The four anatomy headings are the check. Flag `MISSING`. |
 | “The customized skill has no disposition marker, I’ll paste the stock skill over it.” | Flag `GAP`. Humans merge. The audit does not overwrite. |
+| “The docs are close enough.” | A page that states a fact the code no longer has is `STALE`. Do not rewrite it. |
 
 ## Red flags
 
@@ -129,4 +128,5 @@ End with counts summary.
 - [ ] Severity table uses only `BROKEN`, `PENDING_SCAFFOLD`, `STALE`, `MISSING`, `CONTRADICTION`, `GAP`
 - [ ] No file was modified
 - [ ] Counts summary is present
+- [ ] Docs, README, and `FUTURE.md` were compared with the code they name, and stale statements are `STALE`
 

@@ -137,6 +137,12 @@ add **Reality notes** on later stubs. Do not mark them complete. When humans
 need to know (new deps, layout, how to run), update root `README.md`. A large
 README rewrite may go to a doc-writer subagent. When nothing is stale, say so.
 
+Read `docs.mdc`. When this task changed a command, flag, config key, route,
+status, exit code, or default that a page in `docs/`, `README.md`, or
+`FUTURE.md` states, update that page before close-out. If execute already
+did, confirm the page matches the code. A stale statement blocks close-out.
+When no page stated the fact, say so.
+
 ### 5b. Feature close-out sweep (last task of a feature only)
 
 Run this when, after this task is marked ✅, no INDEX row of this task's
@@ -171,8 +177,9 @@ Close-out paths, committed in the following step, not in the product commit:
 - this task file
 - `planning/phases/INDEX.md`
 - later stubs’ reality notes edited in this skill
-- `.cursor/rules/**` edited by dialectic or the feature sweep
-- `README.md` when step 5 changed it
+- `.cursor/rules/**` edited by dialectic, the feature sweep, or the docs check
+- `README.md`, `FUTURE.md`, and `docs/**` when step 5 changed them
+- `.cursor/skills/dialectic-of-cognition/SKILL.md`, `.cursor/skills/task-3-complete/SKILL.md`, `.cursor/skills/build-entire-feature/SKILL.md`, and `.cursor/skills/audit-rules/SKILL.md` when this close-out changed them so those skills keep docs in step with the code
 - `planning/checklists/**` when this skill edited them
 
 When the dirty product diff is unfinished or the sentence is not obvious,
@@ -294,6 +301,7 @@ TXX → ✅
 | “Comment out the failing test so the push can happen.” | Fix the failure. A weakened test does not close the task. |
 | “The user is in a hurry, push from here without the manual test.” | Manual test, or `Nothing to test` plus why, is part of the commit. |
 | “A free-form message explains the close-out better.” | One sentence, three identifiers, machine check. |
+| “The docs page can be fixed in a later task.” | Update the page that states the old fact before close-out. |
 
 ## Red flags
 
@@ -303,6 +311,7 @@ TXX → ✅
 - Security or observability checklist skipped on a task that required it
 - Commit on `main` or `master`
 - `--no-verify` or `--force`
+- Close-out while a docs page, the README, or `FUTURE.md` still states a fact this task made false
 
 ## Under pressure
 
@@ -315,6 +324,7 @@ TXX → ✅
 - [ ] `make verify` was green immediately before every commit, including after lint and test fixes
 - [ ] Definition of done checklist applied; security and observability loaded or explicitly not applicable
 - [ ] Dialectic ran
+- [ ] Docs, README, and `FUTURE.md` match the facts this task changed, or the output says no page stated them
 - [ ] Feature sweep ran when this was the feature's last open task; no live `Fnn` reference left in rules except exempt ones
 - [ ] INDEX shows ✅
 - [ ] Every new subject matches the machine check
