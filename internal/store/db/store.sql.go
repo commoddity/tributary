@@ -378,30 +378,38 @@ const insertChunk = `-- name: InsertChunk :one
 INSERT INTO chunks (
   document_id, ordinal, header, text, search_text, token_count, content_hash,
   chunker_version, section_path, section_index, start_char, end_char,
-  start_ms, end_ms, segment_start, segment_end
+  start_ms, end_ms, segment_start, segment_end,
+  filter_kind, filter_published_at, filter_language, filter_source, filter_provider, filter_topics
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+  $17, $18, $19, $20, $21, $22
 )
 RETURNING id
 `
 
 type InsertChunkParams struct {
-	DocumentID     int64
-	Ordinal        int32
-	Header         string
-	Text           string
-	SearchText     string
-	TokenCount     int32
-	ContentHash    string
-	ChunkerVersion string
-	SectionPath    []string
-	SectionIndex   pgtype.Int4
-	StartChar      pgtype.Int4
-	EndChar        pgtype.Int4
-	StartMs        pgtype.Int8
-	EndMs          pgtype.Int8
-	SegmentStart   pgtype.Int4
-	SegmentEnd     pgtype.Int4
+	DocumentID        int64
+	Ordinal           int32
+	Header            string
+	Text              string
+	SearchText        string
+	TokenCount        int32
+	ContentHash       string
+	ChunkerVersion    string
+	SectionPath       []string
+	SectionIndex      pgtype.Int4
+	StartChar         pgtype.Int4
+	EndChar           pgtype.Int4
+	StartMs           pgtype.Int8
+	EndMs             pgtype.Int8
+	SegmentStart      pgtype.Int4
+	SegmentEnd        pgtype.Int4
+	FilterKind        string
+	FilterPublishedAt pgtype.Timestamptz
+	FilterLanguage    string
+	FilterSource      string
+	FilterProvider    string
+	FilterTopics      []string
 }
 
 func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error) {
@@ -422,6 +430,12 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64
 		arg.EndMs,
 		arg.SegmentStart,
 		arg.SegmentEnd,
+		arg.FilterKind,
+		arg.FilterPublishedAt,
+		arg.FilterLanguage,
+		arg.FilterSource,
+		arg.FilterProvider,
+		arg.FilterTopics,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -429,8 +443,16 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64
 }
 
 const insertChunkEmbedding = `-- name: InsertChunkEmbedding :exec
-INSERT INTO chunk_embeddings (chunk_id, embedding_set_id, embedding)
-VALUES ($1, $2, $3::halfvec(1024))
+INSERT INTO chunk_embeddings (
+  chunk_id, embedding_set_id, embedding, document_id,
+  filter_kind, filter_published_at, filter_language,
+  filter_source, filter_provider, filter_topics
+)
+SELECT $1, $2, $3::halfvec(1024), c.document_id,
+  c.filter_kind, c.filter_published_at, c.filter_language,
+  c.filter_source, c.filter_provider, c.filter_topics
+FROM chunks c
+WHERE c.id = $1
 `
 
 type InsertChunkEmbeddingParams struct {
@@ -695,6 +717,57 @@ func (q *Queries) ListChunksByDocument(ctx context.Context, documentID int64) ([
 	return items, nil
 }
 
+const listChunksByIDs = `-- name: ListChunksByIDs :many
+SELECT id, document_id, ordinal, section_path, start_char, end_char, start_ms, end_ms,
+  filter_provider, filter_source
+FROM chunks
+WHERE id = ANY($1::bigint[])
+`
+
+type ListChunksByIDsRow struct {
+	ID             int64
+	DocumentID     int64
+	Ordinal        int32
+	SectionPath    []string
+	StartChar      pgtype.Int4
+	EndChar        pgtype.Int4
+	StartMs        pgtype.Int8
+	EndMs          pgtype.Int8
+	FilterProvider string
+	FilterSource   string
+}
+
+func (q *Queries) ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]ListChunksByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listChunksByIDs, dollar_1)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChunksByIDsRow
+	for rows.Next() {
+		var i ListChunksByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DocumentID,
+			&i.Ordinal,
+			&i.SectionPath,
+			&i.StartChar,
+			&i.EndChar,
+			&i.StartMs,
+			&i.EndMs,
+			&i.FilterProvider,
+			&i.FilterSource,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDocumentTopics = `-- name: ListDocumentTopics :many
 SELECT t.slug, t.name, t.category
 FROM document_topics dt
@@ -896,6 +969,30 @@ func (q *Queries) SetEmbeddingState(ctx context.Context, arg SetEmbeddingStatePa
 	return err
 }
 
+const updateChunkFilters = `-- name: UpdateChunkFilters :exec
+UPDATE chunks c SET
+  filter_kind = d.kind,
+  filter_published_at = d.published_at,
+  filter_language = COALESCE(d.language, ''),
+  filter_source = s.external_id,
+  filter_provider = p.slug,
+  filter_topics = COALESCE((
+    SELECT array_agg(t.slug ORDER BY t.slug)
+    FROM document_topics dt
+    JOIN topics t ON t.id = dt.topic_id
+    WHERE dt.document_id = d.id
+  ), '{}')
+FROM documents d
+JOIN sources s ON s.id = d.source_id
+JOIN providers p ON p.id = d.provider_id
+WHERE c.document_id = d.id AND d.id = $1
+`
+
+func (q *Queries) UpdateChunkFilters(ctx context.Context, id int64) error {
+	_, err := q.db.Exec(ctx, updateChunkFilters, id)
+	return err
+}
+
 const updateDocument = `-- name: UpdateDocument :exec
 UPDATE documents SET
   kind = $2,
@@ -948,6 +1045,24 @@ func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) 
 		arg.Summary,
 		arg.EmbeddingState,
 	)
+	return err
+}
+
+const updateEmbeddingFilters = `-- name: UpdateEmbeddingFilters :exec
+UPDATE chunk_embeddings e SET
+  document_id = c.document_id,
+  filter_kind = c.filter_kind,
+  filter_published_at = c.filter_published_at,
+  filter_language = c.filter_language,
+  filter_source = c.filter_source,
+  filter_provider = c.filter_provider,
+  filter_topics = c.filter_topics
+FROM chunks c
+WHERE e.chunk_id = c.id AND c.document_id = $1
+`
+
+func (q *Queries) UpdateEmbeddingFilters(ctx context.Context, documentID int64) error {
+	_, err := q.db.Exec(ctx, updateEmbeddingFilters, documentID)
 	return err
 }
 
