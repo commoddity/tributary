@@ -227,6 +227,58 @@ func TestSearchAppliesRerank(t *testing.T) {
 	}
 }
 
+func TestSearchLimit(t *testing.T) {
+	start, end := 0, 5
+	rows := []store.CandidateRow{
+		{ChunkID: 1, DocumentID: 10, Score: 0.9, Ordinal: 0, SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end},
+		{ChunkID: 2, DocumentID: 20, Score: 0.5, Ordinal: 0, SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end},
+		{ChunkID: 3, DocumentID: 20, Score: 0.4, Ordinal: 1, SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end},
+	}
+	texts := map[int64]string{1: "alpha", 2: "beta", 3: "gamma"}
+	published := time.Date(1921, 1, 1, 0, 0, 0, 0, time.UTC)
+	authors := []string{"Henrique Coelho Netto"}
+	st := &memStore{rows: rows, texts: texts, authors: authors, published: published}
+	settings := searchSettings(nil, 100, 3*time.Second)
+
+	t.Run("limit cuts the diversified hits", func(t *testing.T) {
+		svc := New(st, nopEmbed{}, nil, settings)
+		got, err := svc.Search(t.Context(), SearchRequest{Query: "ab", Limit: 1})
+		if err != nil {
+			t.Fatalf("Search: %v", err)
+		}
+		if len(got.Hits) != 1 {
+			t.Fatalf("hits %d", len(got.Hits))
+		}
+		hit := got.Hits[0]
+		if got.TookMS < 0 {
+			t.Fatalf("TookMS %d", got.TookMS)
+		}
+		if hit.Title != "Sample" || hit.Passage != "alpha" || !hit.PublishedAt.Equal(published) || !slices.Equal(hit.Authors, authors) {
+			t.Fatalf("hit title %q passage %q authors %v published %s", hit.Title, hit.Passage, hit.Authors, hit.PublishedAt)
+		}
+	})
+
+	t.Run("limit above keep rejects before embed", func(t *testing.T) {
+		embedder := &countEmbed{}
+		svc := New(st, embedder, nil, settings)
+		_, err := svc.Search(t.Context(), SearchRequest{Query: "abc", Limit: 13})
+		var se *Error
+		if !errors.As(err, &se) || se.Code != CodeInvalidLimit {
+			t.Fatalf("err %v", err)
+		}
+		if embedder.calls != 0 {
+			t.Fatalf("embed calls %d", embedder.calls)
+		}
+	})
+}
+
+type countEmbed struct{ calls int }
+
+func (e *countEmbed) EmbedQuery(context.Context, string) ([]float32, error) {
+	e.calls++
+	return nil, errors.New("search: embed called")
+}
+
 func searchSettings(r rerank.Reranker, n int, timeout time.Duration) Settings {
 	return Settings{
 		BM25Limit: 100, VectorLimit: 100, RRFK: 60, Keep: 12,
@@ -250,8 +302,10 @@ func (nopEmbed) EmbedQuery(context.Context, string) ([]float32, error) {
 }
 
 type memStore struct {
-	rows  []store.CandidateRow
-	texts map[int64]string
+	rows      []store.CandidateRow
+	texts     map[int64]string
+	authors   []string
+	published time.Time
 }
 
 func (m *memStore) ActiveEmbeddingSet(context.Context) (store.EmbeddingSet, error) {
@@ -270,6 +324,7 @@ func (m *memStore) GetReadingChunk(_ context.Context, id int64) (store.ReadingCh
 	start, end := 0, 5
 	return store.ReadingChunk{
 		ID: id, Text: m.texts[id], Kind: contract.KindBook, Title: "Sample", ContentKind: "sections",
+		Authors: m.authors, PublishedAt: m.published,
 		SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end,
 	}, nil
 }

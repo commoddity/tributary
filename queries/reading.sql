@@ -16,6 +16,8 @@ SELECT
   d.kind,
   d.content_kind,
   d.title,
+  d.authors,
+  d.published_at,
   d.canonical_url,
   d.media_url
 FROM chunks c
