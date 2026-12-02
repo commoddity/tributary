@@ -46,4 +46,4 @@ Citation cards consume the server `deep_link` and `locator` fields only. The bro
 | Podcast on YouTube | Same click-to-load YouTube embed as video. | No embed. |
 | Book / report (`/read/…`) | **Open in reader** follows the relative path (the route is implemented in a later release). | Title plus `locator.section_path` joined with ` > ` when the reader is denied or omitted. |
 
-Nothing loads a third-party iframe or streams audio until the user clicks a load control. The embedded web UI sets a conservative `Content-Security-Policy` on HTML responses so YouTube embeds are limited to `https://www.youtube-nocookie.com`.
+Nothing loads a third-party iframe or streams audio until the user clicks a load control. The web server sets a conservative `Content-Security-Policy` on HTML responses so YouTube embeds are limited to `https://www.youtube-nocookie.com`.

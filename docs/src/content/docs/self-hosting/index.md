@@ -3,7 +3,7 @@ title: Local stack
 description: How to run Tributary and its database on one machine.
 ---
 
-The local stack is one Compose project, `tributary`, defined in `deploy/compose/compose.yaml`. It runs two services and needs no `.env` file.
+The local stack is one Compose project, `tributary`, defined in `deploy/compose/compose.yaml`. It runs the database, the API, and the web app, and needs no `.env` file.
 
 ```bash
 make stack-up     # docker compose -f deploy/compose/compose.yaml up -d
@@ -15,9 +15,10 @@ make stack-down   # stop the services; the database volume stays
 | Service | What it runs | Published port |
 | --- | --- | --- |
 | `db` | ParadeDB `paradedb/paradedb:0.27.1-pg18` (Postgres 18 with `pg_search` and pgvector), pinned by digest in the Compose file | `127.0.0.1:5432` |
-| `tributary` | The service, built from the repository `Dockerfile`: a static `CGO_ENABLED=0` binary in an empty image, running as a non-root user | `127.0.0.1:8080` |
+| `tributary` | The API, built from the repository `Dockerfile`: a static `CGO_ENABLED=0` binary in an empty image, running as a non-root user | `127.0.0.1:8080` |
+| `web` | The Vite app, built from `web/Dockerfile`. The browser uses this origin. The server proxies `/v1` and `/mcp` to the API. | `127.0.0.1:5173` |
 
-Both ports are published on loopback only. Inside the container the service listens on `0.0.0.0:8080`, so the published port reaches it.
+Published ports are on loopback only. Inside the API container the service listens on `0.0.0.0:8080`, so the published port reaches it. The browser uses `http://127.0.0.1:5173/`.
 
 ## Database
 

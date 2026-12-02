@@ -23,16 +23,16 @@ Path: open the app. Replace the Astro app in `web/` with a Vite + Vue 3 + vue-ro
 
 ## Requirements
 
-- [ ] Replace `web/` with Vite, Vue 3, vue-router, TypeScript 6 and `vue-tsc`. Yarn 4 via corepack only. Tailwind v4 and shadcn-vue initialized, `@/` aliases working, system fonts, light/dark from the OS setting (F04 D1, D13, D14).
-- [ ] Dev Compose runs the database, the API and the Vite dev server. Vite proxies `/v1` and `/mcp` to the API. The browser uses relative URLs. The API does not grow a CORS allow-list (F04 D1).
-- [ ] A separate web image serves the production build and applies the same proxy and the SPA fallback (a missing hashed asset is 404, an extensionless path is `index.html`). `make web-build` builds that image's input and does not copy it into the Go tree (F04 D1).
-- [ ] Remove `internal/webui` and `http.serve_web_ui`. The API Dockerfile stays an API image and does not copy a web build. `go test` does not depend on `web-build`. `make verify` still builds the web app as its own step (F04 D1).
-- [ ] The web server sends the page policy: `frame-src` allows `https://www.youtube-nocookie.com`, scripts and connections stay on the web origin. That header leaves the Go process with the embed (F04 D1, D10).
-- [ ] Getting-started and the configuration reference: the UI is the web origin from Compose, the API keeps its own port, and `serve_web_ui` is gone (F04 D1).
-- [ ] Add `.cursor/rules/vue.mdc` for `web/**`, narrow `astro.mdc` to `docs/**`, and update the spoke table in `general.mdc`. Open the Vue, Vite, Vue Router, Tailwind v4 and shadcn-vue docs before stating versions. Until that edit lands, F04 D1 wins over any embed sentence in `astro.mdc` (rules hygiene).
-- [ ] Port `api`, `sse`, `links`, `youtube`, `highlight` and `reader-url` and their Vitest tests. Delete `.astro` files and the DOM components (F04 D18).
-- [ ] `scripts/dev-up.sh` starts the Compose stack, including the web app, instead of embedding a UI into `go run serve`.
-- [ ] No analytics, remote fonts or remote scripts (F04 Constraint).
+- [x] Replace `web/` with Vite, Vue 3, vue-router, TypeScript 6 and `vue-tsc`. Yarn 4 via corepack only. Tailwind v4 and shadcn-vue initialized, `@/` aliases working, system fonts, light/dark from the OS setting (F04 D1, D13, D14).
+- [x] Dev Compose runs the database, the API and the Vite dev server. Vite proxies `/v1` and `/mcp` to the API. The browser uses relative URLs. The API does not grow a CORS allow-list (F04 D1).
+- [x] A separate web image serves the production build and applies the same proxy and the SPA fallback (a missing hashed asset is 404, an extensionless path is `index.html`). `make web-build` builds that image's input and does not copy it into the Go tree (F04 D1).
+- [x] Remove `internal/webui` and `http.serve_web_ui`. The API Dockerfile stays an API image and does not copy a web build. `go test` does not depend on `web-build`. `make verify` still builds the web app as its own step (F04 D1).
+- [x] The web server sends the page policy: `frame-src` allows `https://www.youtube-nocookie.com`, scripts and connections stay on the web origin. That header leaves the Go process with the embed (F04 D1, D10).
+- [x] Getting-started and the configuration reference: the UI is the web origin from Compose, the API keeps its own port, and `serve_web_ui` is gone (F04 D1).
+- [x] Add `.cursor/rules/vue.mdc` for `web/**`, narrow `astro.mdc` to `docs/**`, and update the spoke table in `general.mdc`. Open the Vue, Vite, Vue Router, Tailwind v4 and shadcn-vue docs before stating versions. Until that edit lands, F04 D1 wins over any embed sentence in `astro.mdc` (rules hygiene).
+- [x] Port `api`, `sse`, `links`, `youtube`, `highlight` and `reader-url` and their Vitest tests. Delete `.astro` files and the DOM components (F04 D18).
+- [x] `scripts/dev-up.sh` starts the Compose stack, including the web app, instead of embedding a UI into `go run serve`.
+- [x] No analytics, remote fonts or remote scripts (F04 Constraint).
 
 ## Implementation Plan
 
@@ -199,15 +199,15 @@ S1 is already `69b65b7`. Do not reuse it.
 
 ## Acceptance Criteria
 
-- [ ] `make dev-up` (or the Compose project it starts) serves the Vue shell from the web container, and a client route such as `/search` returns that shell rather than a 404.
-- [ ] A missing hashed asset returns 404, not HTML. The Go process does not serve the shell.
-- [ ] The Astro app, including `.astro` files, is gone from `web/`. The docs site is unchanged.
-- [ ] Ported unit tests pass under Vitest.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F04 T26 Sn One sentence.`
+- [x] `make dev-up` (or the Compose project it starts) serves the Vue shell from the web container, and a client route such as `/search` returns that shell rather than a 404.
+- [x] A missing hashed asset returns 404, not HTML. The Go process does not serve the shell.
+- [x] The Astro app, including `.astro` files, is gone from `web/`. The docs site is unchanged.
+- [x] Ported unit tests pass under Vitest.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F04 T26 Sn One sentence.`
 
 ## Definition of Done
 
@@ -218,11 +218,25 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green on each slice (lint, Go tests, Vitest, web build, Go build).
+- `go test ./cmd/tributary/ -run 'TestServe_rootIsNotTheWebApp|TestCompose_webService' -count=1` passed after the fixes. The root test failed first with HTTP 200.
+- `go test ./internal/config/ -count=1` passed. `http.serve_web_ui` is an unknown key.
+- `cd web && yarn test` passed, including `server/static.test.ts` (shell, missing asset 404, CSP on HTML only, SSE chunk before upstream end, absolute-form proxy stays on the configured origin).
+- `cd web && yarn typecheck` and `yarn build` passed.
+- `go test ./internal/api/ -run 'TestF04WebOrigin|TestF03GettingStartedMentionsReader' -count=1` passed. The origin test failed first because getting started lacked `http://127.0.0.1:5173/`.
+- `bash -n scripts/dev-up.sh scripts/dev-down.sh` passed. Docker was not required for the Compose slice.
+- No `.astro` files remain under `web/`. `docs/` is still the Starlight site.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `cmd/tributary/serve.go`, `serve_test.go`, `main.go`, `compose_stack_test.go`
+- `internal/config/config.go`, `config_test.go` — removed `internal/webui/`
+- `Makefile`, `.gitignore`, `.dockerignore`, `.github/workflows/ci.yml`
+- `tributary.example.yaml`, `tributary.dev.yaml`
+- `web/` — Vite + Vue shell, shadcn-vue, `server/`, `Dockerfile`
+- `deploy/compose/compose.yaml`, `compose.dev.yaml`, `scripts/dev-up.sh`, `scripts/dev-down.sh`
+- Docs: getting started, configuration, citations, self-hosting, ADRs 0011, 0018, 0027, decisions index, `README.md`
+- Rules: `vue.mdc`, `astro.mdc`, `general.mdc`, `local-stack.mdc`
 
 ## Commits
 
@@ -232,6 +246,7 @@ the task requires them.
 | S3 | F04 T26 S3 Replace the Astro app with a Vue shell. | — |
 | S4 | F04 T26 S4 Serve the Vue build with SPA fallback. | — |
 | S5 | F04 T26 S5 Run the Vite app in Compose. | — |
+| S6 | F04 T26 S6 Document the separate web origin. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

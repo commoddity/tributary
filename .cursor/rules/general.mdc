@@ -11,8 +11,9 @@ Provider-agnostic RAG chat and research service over a mixed-media corpus
 (articles, books, podcast/video transcripts) with passage-level citations. One Go
 1.27 binary (`tributary`, module `github.com/commoddity/tributary`,
 `CGO_ENABLED=0`) + one Postgres (ParadeDB image: `pg_search` BM25 + `pgvector`) +
-external OpenAI-compatible model/embedding APIs. Astro web app embedded via
-`go:embed`; Starlight docs site in `docs/`. Local only in v1.
+external OpenAI-compatible model/embedding APIs. The Vue web app is its own
+image. Starlight docs site in `docs/`. Local Compose runs the database, the
+API, and the Vite app. Local only in v1.
 
 Layout: `cmd/tributary` (serve | migrate | push | eval) · `internal/<pkg>` ·
 `migrations/` (goose) · `queries/` + `sqlc.yaml` · `schemas/` · `prompts/`
@@ -121,7 +122,8 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `internal/report/**` | `harness.mdc`, `epub.mdc` |
 | `internal/auth/**`, `internal/identity/**`, `internal/usage/**`, `internal/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `security.mdc` |
 | `internal/server/**`, `web/src/**` | `security.mdc` |
-| `web/**`, `docs/**`, `README.md`, `FUTURE.md` | `astro.mdc`, `docs.mdc` |
+| `web/**` | `vue.mdc` |
+| `docs/**`, `README.md`, `FUTURE.md` | `astro.mdc`, `docs.mdc` |
 | `.github/**` | `ci.mdc` |
 | `deploy/**`, `Dockerfile`, `Dockerfile.*` | `local-stack.mdc` |
 | `internal/evals/**`, `evals/**` | `evals.mdc`, `private-material.mdc` |

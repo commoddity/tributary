@@ -5,6 +5,8 @@ sidebar:
   order: 18
 ---
 
+[0027](/tributary/decisions/0027-separate-web-app/) supersedes embedding the web app in the Go binary. The citation and reader decisions below still stand.
+
 ## Context
 
 The browser needs chat, citations, and a way to read the cited passage under the display policy.

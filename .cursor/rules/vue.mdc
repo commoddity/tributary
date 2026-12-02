@@ -1,0 +1,20 @@
+---
+description: Vite and Vue app in web/. The API does not serve the UI.
+globs:
+  - "web/**"
+alwaysApply: false
+---
+
+# Vue web app
+
+Docs: https://vuejs.org/guide/quick-start.html · https://vite.dev/guide/ · https://router.vuejs.org/installation · https://tailwindcss.com/docs/installation/using-vite · https://www.shadcn-vue.com/docs/installation/vite · https://www.typescriptlang.org/download/
+
+- Pins: `vue@3.5.46`, `vue-router@5.6.1`, `vite@8.4.1`, `@vitejs/plugin-vue@6.1.1`, `typescript@6.0.3`, `vue-tsc@3.3.14`, `tailwindcss@4.3.5`, `@tailwindcss/vite@4.3.5`, `vitest@4.0.14`. CLI `shadcn-vue@2.9.0` (MIT). Yarn `4.18.0` via corepack (`yarn`, `yarn dlx`). Never npm, npx, or pnpm.
+- `docs/` stays on TypeScript 7. `web/` typechecks with `vue-tsc --noEmit -p tsconfig.app.json`. Do not install TypeScript 7 in `web/`.
+- Tailwind v4 is `@tailwindcss/vite` plus `@import "tailwindcss"`. No `tailwind.config.js`.
+- System fonts only (`system-ui, sans-serif`). Light and dark follow `prefers-color-scheme`. No theme toggle, remote font, or remote script. `shadcn-vue init` installs a remote font preset; remove it.
+- Client fetches are relative `/v1` and `/mcp`. `TRIBUTARY_API_ORIGIN` is server-side only. Do not prefix it with `VITE_` or `PUBLIC_`.
+- HTML CSP, and only HTML: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' https:; frame-src https://www.youtube-nocookie.com`.
+- A URL whose last segment contains `.` is a file. A missing file is 404 with a non-HTML body. An extensionless path is `index.html`. `/v1` and `/mcp` are proxied.
+
+<!-- last-verified: 2026-12 -->

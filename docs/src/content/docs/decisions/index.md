@@ -35,3 +35,4 @@ The groups below cover F01 through F07. Behaviour that is not built yet is still
 - [Research export and UI](/tributary/decisions/0024-research-export/)
 - [Evaluation method](/tributary/decisions/0025-evaluation/)
 - [Embedding endpoint URL and compatibility check](/tributary/decisions/0026-embedding-endpoint/)
+- [Separate web app](/tributary/decisions/0027-separate-web-app/)
