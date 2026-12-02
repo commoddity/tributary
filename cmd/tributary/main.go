@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/commoddity/tributary/internal/auth"
@@ -16,6 +17,8 @@ import (
 	"github.com/commoddity/tributary/internal/config"
 	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/server"
+	"github.com/commoddity/tributary/internal/store"
+	"github.com/commoddity/tributary/migrations"
 )
 
 func main() {
@@ -37,7 +40,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "serve":
 		return serve(args[1:], stdout, stderr)
-	case "migrate", "push":
+	case "migrate":
+		return migrate(args[1:], stdout, stderr)
+	case "push":
 		_, _ = fmt.Fprintf(stderr, "tributary: %s is not implemented\n", args[0])
 		return 1
 	default:
@@ -84,6 +89,59 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+func migrate(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("migrate", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	configFlag := fs.String("config", "", "config file")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, migrateUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: migrate flags: %v\n", err)
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: migrate does not take arguments")
+		return 2
+	}
+	cfg, err := config.Load(config.PathFromFlag(*configFlag))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if cfg.DatabaseURL == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured")
+		return 1
+	}
+
+	log := logx.WithComponent(logx.NewHandler(stderr, cfg.LogLevel), "migrate")
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	fail := func(class, msg string) int {
+		log.Error("migrate", "outcome", "failed", "operation", "migrate", "error_class", class)
+		_, _ = fmt.Fprintf(stderr, "tributary: migrate: %s\n", msg)
+		return 1
+	}
+	target, err := migrations.Target()
+	if err != nil {
+		return fail("migrations", "migrations failed: "+err.Error())
+	}
+	s, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return fail("unavailable", "database unavailable")
+	}
+	defer s.Close()
+	if err := s.Migrate(ctx); err != nil {
+		if errors.Is(err, store.ErrUnavailable) {
+			return fail("unavailable", "database unavailable")
+		}
+		return fail("migrations", "migrations failed: "+strings.ReplaceAll(err.Error(), cfg.DatabaseURL, "[database url]"))
+	}
+	log.Info("migrate", "outcome", "applied", "version", target)
+	return 0
+}
+
 const usage = `Usage: tributary <command>
 
 Commands:
@@ -94,9 +152,17 @@ Commands:
 
 Serve flags:
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+
+Migrate flags:
+  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
 
 const serveUsage = `Usage: tributary serve [--config PATH]
+
+  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+`
+
+const migrateUsage = `Usage: tributary migrate [--config PATH]
 
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
