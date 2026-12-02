@@ -33,6 +33,12 @@ Path: ask → cited answer. This task proves the transport step: a `curl` client
 
 *(Filled by `/task-1-plan` — do not invent during bootstrap beyond high-level notes.)*
 
+### Reality notes (from T20 ✅)
+
+- `internal/chat` ships `Engine`, typed `Event`s (`Status`, `Token`, `Citation`, `Warning`, `Done`), and `Sink`; citation fields match D7 except `meta`/`error` (T21 adds those on the wire).
+- `cmd/tributary/serve.go` builds `chat.Engine` when `cfg.Models` has chains; **no** HTTP chat route until this task.
+- Concepts page `docs/src/content/docs/concepts/citations.md` documents verifier rules and post-verify `citation` event timing; copy binding choices from `T20-chat-engine.md` **Binding choices** when planning SSE mapping.
+
 ### High-level notes (bootstrap)
 
 - Suggested files: `internal/api/chat.go`, `internal/api/sse.go`, `internal/api/conversations.go`, `migrations/NNNN_conversations.sql`, `queries/conversations.sql`, `internal/store` regenerated.

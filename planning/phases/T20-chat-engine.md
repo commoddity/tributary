@@ -1,6 +1,6 @@
 # T20 — Quick-chat engine
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T19
@@ -20,17 +20,18 @@ Path: ask → cited answer. This task proves the answer step: a question goes in
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | branch `T20-chat-engine`; ten slices | task-1-plan |
 | 2026-12-02 | execute | Planned | InProgress | | task-2-execute |
+| 2026-12-02 | complete | InProgress | Done | S1–S12; verify green | task-3-complete |
 
 ## Requirements
 
-- [ ] Understand: utility model extracts filters and up to 3 search rewrites; skipped for short questions (threshold chosen during `/task-1-plan`) (F03 D5.1)
-- [ ] Retrieve via `Retriever` (`Search` → `Expand`), merging rewrite results; bounded tool loop for multi-hop, default max 4 tool calls (F03 D5.2; F02 D11)
-- [ ] Assemble passages `[1]…[n]` with title, source, date, locator and full parent text — never policy-trimmed (F03 D5.3; F02 D8)
-- [ ] Generate with instructions: cite only supplied numbers; attribute claims to sources; label general knowledge; present disagreements with both sides; say plainly when not covered (F03 D5.4)
-- [ ] Verify in code: citation numbers map to supplied passages; quoted spans found in cited text after normalization (case, whitespace, quote marks); invalid citations dropped and logged; factual answer with no valid citation → "not covered" answer (F03 D5.5, Quality bar)
-- [ ] Emit events matching the SSE vocabulary (`status` searching|reading|writing, `token`, `citation`, `warning`, `done` with usage/model/provider) through a Go sink/channel the T21 handler consumes (F03 D5.6, D7)
-- [ ] Dotprompt files under `prompts/` embedded with `go:embed`, version in front matter, version logged per answer (F03 D6)
-- [ ] Usage of every model call reported through T19's `UsageRecorder` with prompt version (harness.mdc)
+- [x] Understand: utility model extracts filters and up to 3 search rewrites; skipped for short questions (threshold chosen during `/task-1-plan`) (F03 D5.1)
+- [x] Retrieve via `Retriever` (`Search` → `Expand`), merging rewrite results; bounded tool loop for multi-hop, default max 4 tool calls (F03 D5.2; F02 D11)
+- [x] Assemble passages `[1]…[n]` with title, source, date, locator and full parent text — never policy-trimmed (F03 D5.3; F02 D8)
+- [x] Generate with instructions: cite only supplied numbers; attribute claims to sources; label general knowledge; present disagreements with both sides; say plainly when not covered (F03 D5.4)
+- [x] Verify in code: citation numbers map to supplied passages; quoted spans found in cited text after normalization (case, whitespace, quote marks); invalid citations dropped and logged; factual answer with no valid citation → "not covered" answer (F03 D5.5, Quality bar)
+- [x] Emit events matching the SSE vocabulary (`status` searching|reading|writing, `token`, `citation`, `warning`, `done` with usage/model/provider) through a Go sink/channel the T21 handler consumes (F03 D5.6, D7)
+- [x] Dotprompt files under `prompts/` embedded with `go:embed`, version in front matter, version logged per answer (F03 D6)
+- [x] Usage of every model call reported through T19's `UsageRecorder` with prompt version (harness.mdc)
 
 ## Implementation Plan
 
@@ -189,15 +190,15 @@ Invariants: no paid API in unit tests; no document text or user questions at inf
 
 ## Acceptance Criteria
 
-- [ ] A sample question with a scripted fake model yields an answer whose every surviving citation quotes its passage verbatim
-- [ ] Invalid citations are dropped and logged; an answer left with none becomes the "not covered" answer
-- [ ] Events are emitted in a documented order ending with `done` carrying usage, model and provider
-- [ ] Prompt files are embedded with versions and the version appears in the per-answer log; docs site citations concept page updated
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] A sample question with a scripted fake model yields an answer whose every surviving citation quotes its passage verbatim
+- [x] Invalid citations are dropped and logged; an answer left with none becomes the "not covered" answer
+- [x] Events are emitted in a documented order ending with `done` carrying usage, model and provider
+- [x] Prompt files are embedded with versions and the version appears in the per-answer log; docs site citations concept page updated
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -208,27 +209,34 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify`: green (2026-12-02)
+- `go test ./internal/chat/... ./internal/prompts/... ./internal/model/... -count=1`: green
+- `go build -o /dev/null ./cmd/tributary/`: success
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/chat/*` — engine, events, verify, assemble, understand, retrieve, tests
+- `internal/prompts/*`, `prompts/*` — embedded Dotprompts and loader
+- `internal/model/tools.go`, `wire.go`, `chain.go`, `fake.go`, `model.go`
+- `cmd/tributary/serve.go` — construct `chat.Engine` when models configured
+- `docs/src/content/docs/concepts/citations.md`, `docs/astro.config.mjs`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F03 T20 S1 Define chat engine event types and sink interface. | — |
-| S2 | F03 T20 S2 Add citation normalization parsing and verification tests. | — |
-| S3 | F03 T20 S3 Implement citation verification against numbered passages. | — |
-| S4 | F03 T20 S4 Add passage assembly for expanded retrieval units. | — |
-| S5 | F03 T20 S5 Embed versioned chat Dotprompts and loader package. | — |
-| S6 | F03 T20 S6 Add understand step with short question skip. | — |
-| S7 | F03 T20 S7 Implement retrieval merge and answer tool loop. | — |
-| S8 | F03 T20 S8 Extend the model fake for chat tool calls. | — |
-| S9 | F03 T20 S9 Wire the quick chat engine orchestration and tests. | — |
-| S10 | F03 T20 S10 Build model chain from config and serve wiring. | — |
-| S11 | F03 T20 S11 Document citation verification on the concepts page. | — |
+| S1 | F03 T20 S1 Define chat engine event types and sink interface. | 980b8a0 |
+| S2 | F03 T20 S2 Add citation normalization parsing and verification tests. | 34df4b9 |
+| S3 | F03 T20 S3 Implement citation verification against numbered passages. | c5914ce |
+| S4 | F03 T20 S4 Add passage assembly for expanded retrieval units. | c129832 |
+| S5 | F03 T20 S5 Embed versioned chat Dotprompts and loader package. | efea877 |
+| S6 | F03 T20 S6 Add understand step with short question skip. | f47d5b1 |
+| S7 | F03 T20 S7 Implement retrieval merge and answer tool loop. | 863ac04 |
+| S8 | F03 T20 S8 Extend the model fake for chat tool calls. | 241f9ac |
+| S9 | F03 T20 S9 Wire the quick chat engine orchestration and tests. | ece3cb9 |
+| S10 | F03 T20 S10 Build model chain from config and serve wiring. | ced72f9 |
+| S11 | F03 T20 S11 Document citation verification on the concepts page. | 6ae5814 |
+| S12 | F03 T20 S12 Record close-out for the quick chat engine. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -242,12 +250,23 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+No HTTP chat route until T21. Exercise the engine through unit tests:
+
+```bash
+go test ./internal/chat/... -count=1 -v -run 'TestEngine'
+```
+
+Success: cases pass for cited answers, dropped invalid citations, not-covered replacement, short-question understand skip, event order ending in `Done`, and tool-loop cap at four.
+
+Optional docs check:
+
+```bash
+make verify   # includes docs build when web/ exists; citations page is under docs/src/content/docs/concepts/citations.md
+```
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: nothing to capture — session was routine; behavior is covered by `internal/chat` table and engine tests and `docs/src/content/docs/concepts/citations.md`.
 
 ## Reality notes
 
