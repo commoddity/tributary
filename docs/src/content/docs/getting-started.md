@@ -10,15 +10,25 @@ make verify   # lint, unit tests, and the Go build
 make docs     # install docs dependencies and build this site
 ```
 
-Run the HTTP service (there is no database yet):
+Start the local database, apply the migrations, and run the HTTP service. The [local stack](/tributary/self-hosting/) page describes the Compose project.
 
 ```bash
+make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+go run ./cmd/tributary migrate --config tributary.yaml
+```
+
+`make stack-up` already runs the service on port 8080. To run `serve` from source instead, stop that container with `docker compose -f deploy/compose/compose.yaml stop tributary`, then:
+
+```bash
 TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
 ```
 
-`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 503 until the local-database task adds a real database check; setting `TRIBUTARY_DB__URL` does not change that today. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
+`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
 
-The local database, ingest, and sample corpus are not built yet. Those pages are marked planned.
+`make test-integration` runs the database tests against the local stack.
+
+Ingest and the sample corpus are not built yet. Those pages are marked planned.
 
 This site is published at <https://commoddity.github.io/tributary/> after the repository's Pages source is set to GitHub Actions. The custom domain `tributary.sh` is not configured. Purchase and DNS are a separate human step.

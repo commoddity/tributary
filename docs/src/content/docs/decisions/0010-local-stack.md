@@ -15,6 +15,6 @@ The service needs a local Postgres with the search extensions, and agents need a
 
 ## Consequences
 
-Task T07 fills the [local stack](/tributary/self-hosting/) page and adds the real files. Agents do not operate a deployed instance or another project's containers.
+The [local stack](/tributary/self-hosting/) page documents the Compose project and its files. Agents do not operate a deployed instance or another project's containers.
 
 Intent: [F01](https://github.com/commoddity/tributary/blob/main/planning/intents/F01.md) decision 16.

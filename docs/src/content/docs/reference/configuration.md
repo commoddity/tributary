@@ -52,14 +52,13 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | Route | Behaviour |
 | --- | --- |
 | `GET /healthz` | 200 and `{"status":"ok"}` when the process is up. |
-| `GET /readyz` | A `checks` array. The only check today is `db` with status `not_configured`, and the status is 503. |
+| `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
 | `GET /v1/whoami` | With `Authorization: Bearer` and the development token, returns the development identity. A missing or wrong token is 401 `{"error":"unauthorized","message":"missing or invalid token"}`. |
 
 ## Later sections
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Database. Task T07.
 - Embeddings. Task T08.
 - Search. Task T12.
 - Display. Task T14.
