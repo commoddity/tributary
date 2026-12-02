@@ -1,0 +1,215 @@
+import { nanoid } from 'nanoid'
+import { ref } from 'vue'
+
+import {
+  APIError,
+  getConversation,
+  listConversations,
+  postChat,
+  type CitationPayload,
+  type ConversationSummary,
+} from '@/lib/api'
+import type { SSEMessage } from '@/lib/sse'
+
+export type ChatMessage = {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  citations: CitationPayload[]
+  warning: string
+  error: string
+  phase: string
+  streaming: boolean
+}
+
+function isAbort(err: unknown): boolean {
+  return err instanceof Error && err.name === 'AbortError'
+}
+
+function record(data: unknown): Record<string, unknown> | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return null
+  }
+  return data as Record<string, unknown>
+}
+
+export function useChat() {
+  const messages = ref<ChatMessage[]>([])
+  const conversationId = ref('')
+  const streaming = ref(false)
+  const conversations = ref<ConversationSummary[]>([])
+  const listLoading = ref(false)
+  const listError = ref('')
+  const loadError = ref('')
+  let generation = 0
+  let controller: AbortController | undefined
+
+  function applyEvent(assistant: ChatMessage, ev: SSEMessage) {
+    const data = record(ev.data)
+    switch (ev.event) {
+      case 'meta': {
+        if (!data) {
+          return
+        }
+        if (typeof data.conversation_id === 'string') {
+          conversationId.value = data.conversation_id
+        }
+        if (typeof data.message_id === 'string') {
+          assistant.id = data.message_id
+        }
+        return
+      }
+      case 'status': {
+        const phase = data?.phase
+        if (phase === 'searching' || phase === 'reading' || phase === 'writing') {
+          assistant.phase = phase
+        }
+        return
+      }
+      case 'token': {
+        if (typeof data?.text === 'string') {
+          assistant.content += data.text
+        }
+        return
+      }
+      case 'citation': {
+        if (data) {
+          assistant.citations.push(data as CitationPayload)
+        }
+        return
+      }
+      case 'warning': {
+        if (typeof data?.message === 'string') {
+          assistant.warning = data.message
+        }
+        return
+      }
+      case 'error': {
+        const message = typeof data?.message === 'string' ? data.message : ''
+        const code = typeof data?.code === 'string' ? data.code : ''
+        assistant.error = message || code
+        return
+      }
+      default:
+        return
+    }
+  }
+
+  async function refreshConversations() {
+    listLoading.value = true
+    try {
+      conversations.value = await listConversations()
+      listError.value = ''
+    } catch (err) {
+      listError.value = err instanceof APIError ? err.message : 'Could not list conversations'
+    } finally {
+      listLoading.value = false
+    }
+  }
+
+  async function loadConversation(id: string) {
+    const gen = generation
+    try {
+      const detail = await getConversation(id)
+      if (gen !== generation || streaming.value) {
+        return
+      }
+      conversationId.value = detail.id
+      loadError.value = ''
+      messages.value = detail.messages.map((m) => ({
+        id: m.id,
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        content: m.content,
+        citations: m.citations ?? [],
+        warning: '',
+        error: '',
+        phase: '',
+        streaming: false,
+      }))
+    } catch (err) {
+      if (gen !== generation || streaming.value) {
+        return
+      }
+      loadError.value = err instanceof APIError ? err.message : 'Could not load conversation'
+    }
+  }
+
+  function stop() {
+    controller?.abort()
+  }
+
+  function newConversation() {
+    stop()
+    generation += 1
+    conversationId.value = ''
+    messages.value = []
+    loadError.value = ''
+  }
+
+  async function send(text: string) {
+    const message = text.trim()
+    if (!message || streaming.value) {
+      return
+    }
+    generation += 1
+    streaming.value = true
+    const assistant: ChatMessage = {
+      id: '',
+      role: 'assistant',
+      content: '',
+      citations: [],
+      warning: '',
+      error: '',
+      phase: '',
+      streaming: true,
+    }
+    messages.value.push(
+      {
+        id: nanoid(),
+        role: 'user',
+        content: message,
+        citations: [],
+        warning: '',
+        error: '',
+        phase: '',
+        streaming: false,
+      },
+      assistant,
+    )
+    const live = messages.value[messages.value.length - 1] ?? assistant
+    controller = new AbortController()
+    try {
+      await postChat({
+        message,
+        conversationId: conversationId.value || undefined,
+        signal: controller.signal,
+        onEvent: (ev) => {
+          applyEvent(live, ev)
+        },
+      })
+    } catch (err) {
+      if (!isAbort(err) && err instanceof APIError) {
+        live.error = err.message
+      }
+    } finally {
+      live.streaming = false
+      streaming.value = false
+      await refreshConversations()
+    }
+  }
+
+  return {
+    messages,
+    conversationId,
+    streaming,
+    conversations,
+    listLoading,
+    listError,
+    loadError,
+    refreshConversations,
+    loadConversation,
+    send,
+    stop,
+    newConversation,
+  }
+}
