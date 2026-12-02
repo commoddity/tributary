@@ -123,11 +123,13 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 `GET /healthz` is 200 when the process is up. `GET /readyz` has one check, `db`: `not_configured` when `TRIBUTARY_DB__URL` is empty, `migrations_pending` before `migrate`, `unavailable` when the database cannot be reached, and `ok` (HTTP 200) after `migrate`. Any other status is 503. `serve` does not apply migrations. `GET /v1/whoami` with header `Authorization: Bearer` and the dev token returns the development identity; a missing or wrong token is 401.
 
-`tributary push` ingests contract JSON through the API. `make samples-push` still waits on the sample corpus task (T10):
+`tributary push` ingests contract JSON through the API. The public-domain sample corpus is under `samples/`; see [`samples/PROVENANCE.md`](samples/PROVENANCE.md). After the stack is up, migrations have run, `scripts/fakeembed` is listening, and `serve` has `embed.base_url` `http://127.0.0.1:8099/v1` with model `fake-sample`, load every sample with:
 
 ```bash
-make samples-push      # push the public-domain sample corpus (after T10)
+make samples-push      # tributary push samples/
 ```
+
+The [Getting started](docs/src/content/docs/getting-started.md) page walks through stopping the Compose app, pointing embed settings at `scripts/fakeembed`, and running this command.
 
 Build the docs site with `make docs`. See [Documentation](#-documentation).
 
