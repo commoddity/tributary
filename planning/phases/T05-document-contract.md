@@ -682,7 +682,8 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F01 T05 S1 Record the document contract plan. | 8eaeed8 |
-| S2 | F01 T05 S2 Add the document byte limit. | — |
+| S2 | F01 T05 S2 Add the document byte limit. | c072769 |
+| S3 | F01 T05 S3 Add document validation and normalization. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -710,3 +711,5 @@ Recorded by `/task-1-plan` on 2026-12-02. Branch `T05-document-contract` was ope
 Size check passed. The title is one capability. The behavior acceptance criteria are five bullets. Config, the schema, and the docs page are the publication of this contract, so they are slices, not an INDEX split. Do not start T06.
 
 Docs opened 2026-12-02: `golang.org/x/text` v0.44.0 (`unicode/norm`, `language.Parse`; BSD-3-Clause; Go 1.26); GO-2026-5970 (`norm` before v0.39.0 loops on invalid UTF-8); GO-2026-6629 (`precis` before v0.41.0); `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3 (Apache-2.0; `NewCompiler`, `Compile`, `UnmarshalJSON`, `Schema.Validate`; draft 2020-12 metaschemas are embedded; default regexp engine is Go `regexp`; `AssertFormat` defaults off). A local probe confirmed `language.Parse("en-us").String()` is `en-US`, `norm.NFC.String("e\u0301")` is `é`, `oneOf` plus a `false` property schema rejects a document that has both content keys, and the schema library treats `1.0` and `1e2` as integers while `encoding/json` will not unmarshal those tokens into `int64`. Astro `base` is the root for pages and assets; `public/` is copied into the build untouched. The T04 link check allows an href that starts with `/tributary/`.
+
+Recorded by `/task-2-execute` on 2026-12-02 (S3). `golang.org/x/text` v0.44.0 entered `go.mod` in S3, because `Validate` and `Normalize` import `language` and `unicode/norm`. Its spoke and README row land in S4 with the schema library, as the plan orders. Go also applies the schema's url and date-time patterns, so the server is never looser than the published schema. A number that is not a plain integer literal and is at least 2^53 in magnitude is `invalid_value` (reviewer finding: a float64 rounds `9007199254740993.5` to a whole number, and jsonschema v6 rejects it). Open for `/task-3-complete` and T07: length limits are checked on raw input before NFC, and NFC can lengthen a string (a 1024 × U+0344 title normalizes to 2116 code points). T07 should not size columns as if the normalized value were bounded by the schema limits, or a later decision should recheck lengths after normalization.
