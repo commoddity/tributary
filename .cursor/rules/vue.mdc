@@ -16,5 +16,6 @@ Docs: https://vuejs.org/guide/quick-start.html · https://vite.dev/guide/ · htt
 - Client fetches are relative `/v1` and `/mcp`. `TRIBUTARY_API_ORIGIN` is server-side only. Do not prefix it with `VITE_` or `PUBLIC_`.
 - HTML CSP, and only HTML: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; media-src 'self' https:; frame-src https://www.youtube-nocookie.com`.
 - A URL whose last segment contains `.` is a file. A missing file is 404 with a non-HTML body. An extensionless path is `index.html`. `/v1` and `/mcp` are proxied.
+- Copied AI Elements chat pieces (`conversation`, `message`, `prompt-input`, `shimmer`, `loader`, `suggestion`) live in `web/src/components/ai-elements/`. Apache-2.0 notice: `web/src/components/ai-elements/NOTICE`. The registry has no version field. Pins: `vue-stream-markdown@2.2.0`, `@stream-markdown/code@2.2.0`, `@vueuse/core@15.1.0`, `vue-stick-to-bottom@1.0.1`, `motion-v@2.13.0`, `nanoid@6.0.2`. Docs: https://www.ai-elements-vue.com/overview/introduction · https://github.com/vuepont/ai-elements-vue/blob/ef595379fb6678c36dec9a453e8e3302a295a52b/LICENSE · https://docs-vue-stream-markdown.netlify.app/config/security · https://docs-vue-stream-markdown.netlify.app/feature/html-rendering · https://vueuse.org/guide/
 
 <!-- last-verified: 2026-12 -->
