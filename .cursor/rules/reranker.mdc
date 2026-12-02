@@ -1,5 +1,5 @@
 ---
-description: Read when writing the reranker client (Voyage, Cohere or Jina rerank APIs, the none provider, the fake) or choosing the reranker vendor during planning
+description: Read when writing the reranker client (Voyage rerank-3-lite, the none provider, the fake) or the rerank config
 globs:
   - "internal/rerank/**"
 alwaysApply: false
@@ -7,19 +7,15 @@ alwaysApply: false
 
 # Reranker
 
-Docs: https://docs.voyageai.com/reference/reranker-api · https://docs.cohere.com/reference/rerank · https://jina.ai/reranker/
+Docs: https://docs.voyageai.com/docs/reranker · https://docs.voyageai.com/reference/reranker-api · https://docs.voyageai.com/docs/pricing
 
-- Candidates (choose and record here during /task-1-plan):
-  - Voyage `rerank-3` / `rerank-3-lite`, `POST https://api.voyageai.com/v1/rerank`, `top_k`, `truncation` default true; ≤1,000 docs, query+doc ≤32K tokens; $0.05 / $0.02 per 1M tokens (billed = q×docs + Σdocs), 200M free; Tier 1 2M TPM / 2,000 RPM.
-  - Cohere `rerank-v5.0-pro/fast`, `POST https://api.cohere.com/v2/rerank`, `top_n`, `max_tokens_per_doc` default 4096; billed per search unit (1 query + ≤100 docs; docs > 500 tokens incl. query split into extra docs); unit price unverified; production 1,000 req/min.
-  - Jina `jina-reranker-v3.5` (131K ctx), `POST https://api.jina.ai/v1/rerank`, `return_documents` default **true**, `max_doc_length` ≤8192; per-token price unverified; weights CC-BY-NC (hosted use is billed).
-- Recommendation: Voyage `rerank-3-lite` for the 3 s budget (≈ $29/month at 1,000 searches/day × 100 passages × ~480 tokens; `rerank-3` ≈ $72); recompute with real chunk sizes.
-- Send the model id from config: Voyage's guide says `rerank-3`, its API reference still says `rerank-2.5`.
-- Results come back sorted by score with an `index` field: map by `index` into the request slice, never by position; reject out-of-range or duplicate indexes.
-- Vendors truncate or split silently (Voyage `truncation`, Cohere 4096 and 500-token split, Jina `max_doc_length`): cap passages client-side to a configured token budget, set the vendor truncation flag explicitly, log billed units.
-- Jina returns full documents unless `return_documents: false` — set it.
-- Timeout, 429, 5xx or malformed response degrade to fused order (`rerank_degraded`, a `warnings` entry); search never fails on rerank. No retry loop inside the 3 s budget.
-- One shared limiter sized to the vendor tier (research fans out).
-- Unverified: Cohere unit price; Jina price and TPM (reranker page says 2M, OpenAPI spec 10M).
+- Chosen 2026-12-02: Voyage `rerank-3-lite`. `POST https://api.voyageai.com/v1/rerank`. The guide lists `rerank-3` (quality) and `rerank-3-lite` (latency): 32K context, query ≤ 8K tokens, ≤ 1,000 documents, query + one document ≤ 32K, total tokens ≤ 600K. Price $0.02 / 1M tokens and the first 200M tokens are free. `rerank-3` is $0.05 / 1M with the same free tier. Billed tokens = query tokens × documents + Σ document tokens. The pricing page's own estimate for `rerank-3-lite` is $0.001 per request at 100 documents and ~500 tokens per query-document pair, after the free tier.
+- The API reference OpenAPI blurb still recommends `rerank-2.5`. Send `model` from config. REST body: `query`, `documents` (strings), `model`, `truncation` true, `return_documents` false. Omit `top_k` so every input index comes back. Auth header `Authorization: Bearer`. Response `data[]` of `{index, relevance_score}` plus optional `usage.total_tokens`.
+- Map by `index` into the request slice. Reject an out-of-range index, a duplicate, or a short `data` list. Sort again by score descending, chunk id ascending.
+- Cap the query and each passage with `chunk.Prefix` before the call, and still send `truncation: true`. Log `total_tokens`. Do not log the query, the passages, or the key.
+- Timeout, 429, 5xx, transport, or a malformed body degrade to fused order (`rerank_degraded`, one warnings entry). No retry. Search does not fail on rerank.
+- `rerank.provider: none` does not construct a client. The key is `TRIBUTARY_RERANK__API_KEY` only.
+- No shared limiter in this client. One request per search. Add a limiter before a caller issues concurrent reranks.
+- Not used: Cohere and Jina. Their prices were not re-opened. Jina's `return_documents` defaults to true.
 
 <!-- last-verified: 2026-12 -->
