@@ -1,0 +1,30 @@
+-- name: CountDocuments :one
+SELECT count(*)::bigint FROM documents;
+
+-- name: FacetTopics :many
+SELECT t.slug, t.name, t.category, count(DISTINCT d.id)::bigint AS document_count
+FROM topics t
+JOIN document_topics dt ON dt.topic_id = t.id
+JOIN documents d ON d.id = dt.document_id
+GROUP BY t.slug, t.id, t.name, t.category
+ORDER BY t.slug, t.id;
+
+-- name: FacetSources :many
+SELECT s.external_id, s.name, count(DISTINCT d.id)::bigint AS document_count
+FROM sources s
+JOIN documents d ON d.source_id = s.id
+GROUP BY s.external_id, s.id, s.name
+ORDER BY s.external_id, s.id;
+
+-- name: FacetKinds :many
+SELECT kind, count(*)::bigint AS document_count
+FROM documents
+GROUP BY kind
+ORDER BY kind;
+
+-- name: FacetMonths :many
+SELECT to_char(date_trunc('month', published_at AT TIME ZONE 'UTC'), 'YYYY-MM') AS month,
+       count(*)::bigint AS document_count
+FROM documents
+GROUP BY to_char(date_trunc('month', published_at AT TIME ZONE 'UTC'), 'YYYY-MM')
+ORDER BY month;

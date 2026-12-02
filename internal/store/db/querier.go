@@ -16,6 +16,7 @@ type Querier interface {
 	CountActiveEmbeddingSets(ctx context.Context) (int64, error)
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountDocumentTopicsByDocument(ctx context.Context, documentID int64) (int64, error)
+	CountDocuments(ctx context.Context) (int64, error)
 	CountEmbeddingsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)
@@ -29,6 +30,10 @@ type Querier interface {
 	DeleteSectionsByDocument(ctx context.Context, documentID int64) error
 	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
+	FacetKinds(ctx context.Context) ([]FacetKindsRow, error)
+	FacetMonths(ctx context.Context) ([]FacetMonthsRow, error)
+	FacetSources(ctx context.Context) ([]FacetSourcesRow, error)
+	FacetTopics(ctx context.Context) ([]FacetTopicsRow, error)
 	FindDocument(ctx context.Context, arg FindDocumentParams) (int64, error)
 	FinishIngestRun(ctx context.Context, arg FinishIngestRunParams) error
 	GetActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, error)
