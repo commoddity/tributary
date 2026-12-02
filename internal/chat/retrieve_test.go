@@ -4,14 +4,13 @@ import (
 	"context"
 	"testing"
 
-	"github.com/commoddity/tributary/internal/api"
 	"github.com/commoddity/tributary/internal/reading"
 	"github.com/commoddity/tributary/internal/search"
 )
 
 func TestInitialRetrieve_merge(t *testing.T) {
 	seq := 0
-	fake := &api.FakeRetriever{SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+	fake := &search.FakeRetriever{SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 		seq++
 		return search.SearchResponse{Hits: []search.Hit{{
 			ChunkIDs: []int64{int64(seq)},

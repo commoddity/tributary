@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/commoddity/tributary/internal/api"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/reading"
@@ -46,7 +45,7 @@ func TestEngine_notCovered(t *testing.T) {
 
 func TestEngine_shortSkipsUnderstand(t *testing.T) {
 	rec := &model.MemRecorder{}
-	fake := &api.FakeRetriever{SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+	fake := &search.FakeRetriever{SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
 		return search.SearchResponse{Hits: []search.Hit{{ChunkIDs: []int64{1}, Score: 1, DocumentID: 1, Title: "T"}}}, nil
 	}, ExpandFn: func(context.Context, int64) (reading.Unit, error) {
 		return reading.Unit{ChunkID: 1, Text: "Alpha bravo delta."}, nil
@@ -69,7 +68,7 @@ func TestEngine_shortSkipsUnderstand(t *testing.T) {
 func runEngineTest(t *testing.T, answer string, check func([]Event)) {
 	t.Helper()
 	rec := &model.MemRecorder{}
-	fake := &api.FakeRetriever{
+	fake := &search.FakeRetriever{
 		SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 			return search.SearchResponse{Hits: []search.Hit{{
 				ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",

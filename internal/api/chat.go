@@ -1,0 +1,284 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/chat"
+	"github.com/commoddity/tributary/internal/logx"
+	"github.com/commoddity/tributary/internal/model"
+	"github.com/commoddity/tributary/internal/policy"
+	"github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/search"
+	"github.com/commoddity/tributary/internal/server"
+	"github.com/commoddity/tributary/internal/store"
+)
+
+const maxChatBody = 16_384
+
+// ChatDeps wires chat streaming and conversation read routes.
+type ChatDeps struct {
+	Engine          *chat.Engine
+	Store           chatPersistence
+	Policy          policy.Settings
+	MaxMessageBytes int
+	Heartbeat       time.Duration
+	Prompts         prompts.Loader
+	Log             *slog.Logger
+}
+
+type chatPersistence interface {
+	BeginChatTurn(ctx context.Context, owner string, convID *uuid.UUID, userText string) (store.ChatTurn, error)
+	SaveAssistantMessage(ctx context.Context, in store.AssistantSave) error
+	ListConversations(ctx context.Context, owner string, limit int) ([]store.ConversationSummary, error)
+	GetConversation(ctx context.Context, owner string, id uuid.UUID) (store.ConversationDetail, error)
+}
+
+type chatHandler struct {
+	deps ChatDeps
+	log  *slog.Logger
+}
+
+// RegisterChat mounts chat routes on srv.
+func RegisterChat(srv *server.Server, d ChatDeps) {
+	if d.Log == nil {
+		d.Log = slog.New(slog.DiscardHandler)
+	}
+	if d.Heartbeat <= 0 {
+		d.Heartbeat = defaultHeartbeat
+	}
+	h := &chatHandler{deps: d, log: logx.WithComponent(d.Log.Handler(), "api")}
+	srv.Handle("POST /v1/chat", http.HandlerFunc(h.postChat))
+	srv.Handle("GET /v1/conversations", http.HandlerFunc(h.listConversations))
+	srv.Handle("GET /v1/conversations/{id}", http.HandlerFunc(h.getConversation))
+}
+
+func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
+	if h.deps.Engine == nil || h.deps.Store == nil {
+		h.chatReject(w, "chat", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.chatReject(w, "chat", http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	body, convID, filters, ok := h.parseChatBody(w, r)
+	if !ok {
+		return
+	}
+	turn, err := h.deps.Store.BeginChatTurn(r.Context(), id.Subject, convID, body)
+	if err != nil {
+		if errors.Is(err, store.ErrConversationNotFound) {
+			h.chatReject(w, "chat", http.StatusNotFound, "conversation_not_found", "conversation not found")
+			return
+		}
+		h.chatReject(w, "chat", http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	if err := startSSE(w, r); err != nil {
+		h.log.Info("chat", "outcome", "failure", "operation", "chat", "error_class", "internal")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+	sw, err := newSSEWriter(w, h.deps.Heartbeat)
+	if err != nil {
+		return
+	}
+	defer sw.close()
+
+	meta := map[string]string{
+		"conversation_id": turn.ConversationID.String(),
+		"message_id":      turn.AssistantMessageID.String(),
+	}
+	if err := sw.WriteEvent("meta", meta); err != nil {
+		return
+	}
+
+	state := &streamState{prompts: h.deps.Prompts}
+	engineCtx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	doneCh := make(chan error, 1)
+	go func() {
+		doneCh <- h.deps.Engine.Answer(engineCtx, body, filters, func(ev chat.Event) error {
+			return h.emitChatEvent(sw, state, ev)
+		})
+	}()
+
+	select {
+	case err := <-doneCh:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			_ = sw.WriteEvent("error", map[string]string{"code": "answer_failed", "message": "answer failed"})
+		}
+	case <-r.Context().Done():
+		cancel()
+		if err := <-doneCh; err != nil && !errors.Is(err, context.Canceled) {
+			h.log.Info("chat", "outcome", "failure", "operation", "chat", "error_class", "answer_failed")
+		}
+	}
+
+	promptVer, _ := h.deps.Prompts.Version("chat_answer.prompt")
+	save := store.AssistantSave{
+		MessageID: turn.AssistantMessageID, Content: state.content.String(),
+		Model: state.model, Provider: state.provider, PromptVersion: promptVer,
+		Usage: state.usage, DoneReceived: state.gotDone, Citations: state.storedCites,
+	}
+	if err := h.deps.Store.SaveAssistantMessage(context.Background(), save); err != nil {
+		h.log.Info("chat", "outcome", "failure", "operation", "chat_persist", "error_class", "internal")
+	}
+}
+
+type streamState struct {
+	prompts     prompts.Loader
+	content     strings.Builder
+	model       string
+	provider    string
+	usage       model.Usage
+	gotDone     bool
+	storedCites []store.StoredCitation
+	mu          sync.Mutex
+}
+
+func (h *chatHandler) emitChatEvent(sw *sseWriter, state *streamState, ev chat.Event) error {
+	switch ev.Type {
+	case chat.EventStatus:
+		return sw.WriteEvent("status", map[string]string{"phase": string(ev.Phase)})
+	case chat.EventToken:
+		state.mu.Lock()
+		state.content.WriteString(ev.Text)
+		state.mu.Unlock()
+		return sw.WriteEvent("token", map[string]string{"text": ev.Text})
+	case chat.EventCitation:
+		quote := ev.Quote
+		trimmed, err := policy.Present(h.deps.Policy, policy.Passage{Text: ev.Quote, DeepLink: ev.DeepLink})
+		if err == nil {
+			quote = trimmed.Body()
+		}
+		state.mu.Lock()
+		state.storedCites = append(state.storedCites, store.StoredCitation{
+			N: ev.N, ChunkID: ev.ChunkID, DocumentID: ev.DocumentID, Title: ev.Title,
+			Kind: ev.Kind, Source: ev.Source, PublishedAt: ev.PublishedAt, Quote: ev.Quote,
+			Locator: ev.Locator, DeepLink: ev.DeepLink,
+		})
+		state.mu.Unlock()
+		payload := map[string]any{
+			"n": ev.N, "chunk_id": ev.ChunkID, "document_id": ev.DocumentID,
+			"title": ev.Title, "kind": ev.Kind, "source": ev.Source, "quote": quote,
+			"locator": ev.Locator, "deep_link": ev.DeepLink,
+		}
+		if ev.PublishedAt != nil {
+			payload["published_at"] = ev.PublishedAt.UTC().Format(time.RFC3339)
+		}
+		return sw.WriteEvent("citation", payload)
+	case chat.EventWarning:
+		return sw.WriteEvent("warning", map[string]string{"message": ev.Message})
+	case chat.EventDone:
+		state.mu.Lock()
+		state.gotDone = true
+		state.model = ev.Model
+		state.provider = ev.Provider
+		state.usage = ev.Usage
+		state.mu.Unlock()
+		usage := map[string]int{
+			"input_tokens":        ev.Usage.InputTokens,
+			"output_tokens":       ev.Usage.OutputTokens,
+			"reasoning_tokens":    ev.Usage.ReasoningTokens,
+			"cached_input_tokens": ev.Usage.CachedInputTokens,
+		}
+		return sw.WriteEvent("done", map[string]any{
+			"usage": usage, "model": ev.Model, "provider": ev.Provider,
+		})
+	default:
+		return nil
+	}
+}
+
+func (h *chatHandler) parseChatBody(w http.ResponseWriter, r *http.Request) (string, *uuid.UUID, search.SearchRequest, bool) {
+	if ct := r.Header.Get("Content-Type"); ct != "" && !strings.HasPrefix(ct, "application/json") {
+		h.chatReject(w, "chat", http.StatusBadRequest, "invalid_body", "invalid request body")
+		return "", nil, search.SearchRequest{}, false
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxChatBody))
+	if err != nil {
+		h.chatReject(w, "chat", http.StatusRequestEntityTooLarge, "too_large", "request body too large")
+		return "", nil, search.SearchRequest{}, false
+	}
+	var body struct {
+		ConversationID  *string    `json:"conversation_id"`
+		Message         string     `json:"message"`
+		Kinds           []string   `json:"kinds"`
+		Topics          []string   `json:"topics"`
+		Sources         []string   `json:"sources"`
+		DocumentIDs     []int64    `json:"document_ids"`
+		Language        string     `json:"language"`
+		Provider        string     `json:"provider"`
+		PublishedAfter  *time.Time `json:"published_after"`
+		PublishedBefore *time.Time `json:"published_before"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&body); err != nil {
+		h.chatReject(w, "chat", http.StatusBadRequest, "invalid_body", "invalid request body")
+		return "", nil, search.SearchRequest{}, false
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		h.chatReject(w, "chat", http.StatusBadRequest, "invalid_body", "invalid request body")
+		return "", nil, search.SearchRequest{}, false
+	}
+	msg := strings.TrimSpace(body.Message)
+	if msg == "" {
+		h.chatReject(w, "chat", http.StatusBadRequest, "empty_message", "message is empty")
+		return "", nil, search.SearchRequest{}, false
+	}
+	max := h.deps.MaxMessageBytes
+	if max <= 0 {
+		max = 2000
+	}
+	if len(msg) > max {
+		h.chatReject(w, "chat", http.StatusBadRequest, "message_too_long", "message is too long")
+		return "", nil, search.SearchRequest{}, false
+	}
+	var convID *uuid.UUID
+	if body.ConversationID != nil {
+		id, err := uuid.Parse(strings.TrimSpace(*body.ConversationID))
+		if err != nil {
+			h.chatReject(w, "chat", http.StatusBadRequest, "invalid_body", "invalid request body")
+			return "", nil, search.SearchRequest{}, false
+		}
+		convID = &id
+	}
+	filters := search.SearchRequest{
+		Kinds: body.Kinds, Topics: body.Topics, Sources: body.Sources,
+		DocumentIDs: body.DocumentIDs, Language: body.Language, Provider: body.Provider,
+		PublishedAfter: body.PublishedAfter, PublishedBefore: body.PublishedBefore,
+	}
+	check := filters
+	check.Query = "."
+	if _, err := search.Validate(check, max); err != nil {
+		var se *search.Error
+		if errors.As(err, &se) {
+			h.chatReject(w, "chat", http.StatusBadRequest, string(se.Code), searchMessage(se.Code))
+		} else {
+			h.chatReject(w, "chat", http.StatusBadRequest, "invalid_body", "invalid request body")
+		}
+		return "", nil, search.SearchRequest{}, false
+	}
+	return msg, convID, filters, true
+}
+
+func (h *chatHandler) chatReject(w http.ResponseWriter, operation string, status int, code, message string) {
+	h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", code)
+	writeAPIError(w, status, code, message)
+}

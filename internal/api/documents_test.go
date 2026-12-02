@@ -51,7 +51,7 @@ func TestContent(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var got search.FetchRequest
-			fake := &api.FakeRetriever{FetchFn: func(_ context.Context, req search.FetchRequest) (search.FetchResult, error) {
+			fake := &search.FakeRetriever{FetchFn: func(_ context.Context, req search.FetchRequest) (search.FetchResult, error) {
 				got = req
 				next := req.Offset + req.MaxChars
 				return search.FetchResult{
@@ -88,7 +88,7 @@ func TestContent(t *testing.T) {
 	}
 
 	t.Run("unknown document", func(t *testing.T) {
-		fake := &api.FakeRetriever{FetchFn: func(context.Context, search.FetchRequest) (search.FetchResult, error) {
+		fake := &search.FakeRetriever{FetchFn: func(context.Context, search.FetchRequest) (search.FetchResult, error) {
 			return search.FetchResult{}, search.ErrDocumentNotFound
 		}}
 		w := serveAPI(t, token, fake, policy.Settings{FullText: policy.All, QuoteWords: 60},
@@ -101,7 +101,7 @@ func TestDocument(t *testing.T) {
 	token := "dev-token"
 	published := time.Date(1921, 1, 1, 0, 0, 0, 0, time.UTC)
 	var got search.FetchRequest
-	fake := &api.FakeRetriever{FetchFn: func(_ context.Context, req search.FetchRequest) (search.FetchResult, error) {
+	fake := &search.FakeRetriever{FetchFn: func(_ context.Context, req search.FetchRequest) (search.FetchResult, error) {
 		got = req
 		return search.FetchResult{Document: search.DocumentInfo{
 			ID: req.DocumentID, Title: "The Pigeons", Kind: contract.KindArticle,
@@ -164,7 +164,7 @@ func TestExpand(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := &api.FakeRetriever{ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+			fake := &search.FakeRetriever{ExpandFn: func(context.Context, int64) (reading.Unit, error) {
 				return tt.unit, nil
 			}}
 			w := serveAPI(t, token, fake, policy.Settings{FullText: tt.mode, QuoteWords: 2},
@@ -186,7 +186,7 @@ func TestExpand(t *testing.T) {
 	}
 
 	t.Run("bad chunk id", func(t *testing.T) {
-		fake := &api.FakeRetriever{}
+		fake := &search.FakeRetriever{}
 		w := serveAPI(t, token, fake, policy.Settings{FullText: policy.All, QuoteWords: 60},
 			http.MethodPost, "/v1/expand", `{"chunk_id":0}`)
 		assertErr(t, w, http.StatusBadRequest, "invalid_chunk_id", "")
@@ -196,7 +196,7 @@ func TestExpand(t *testing.T) {
 	})
 
 	t.Run("unknown chunk", func(t *testing.T) {
-		fake := &api.FakeRetriever{ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+		fake := &search.FakeRetriever{ExpandFn: func(context.Context, int64) (reading.Unit, error) {
 			return reading.Unit{}, reading.ErrNotFound
 		}}
 		w := serveAPI(t, token, fake, policy.Settings{FullText: policy.All, QuoteWords: 60},
@@ -207,7 +207,7 @@ func TestExpand(t *testing.T) {
 
 func TestFacets(t *testing.T) {
 	token := "dev-token"
-	fake := &api.FakeRetriever{ListFacetsFn: func(context.Context) (search.Facets, error) {
+	fake := &search.FakeRetriever{ListFacetsFn: func(context.Context) (search.Facets, error) {
 		return search.Facets{}, nil
 	}}
 	w := serveAPI(t, token, fake, policy.Settings{FullText: policy.All, QuoteWords: 60},
@@ -229,7 +229,7 @@ func TestFacets(t *testing.T) {
 	}
 }
 
-func serveAPI(t *testing.T, token string, fake *api.FakeRetriever, pol policy.Settings, method, target, body string) *httptest.ResponseRecorder {
+func serveAPI(t *testing.T, token string, fake *search.FakeRetriever, pol policy.Settings, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	srv := server.New(server.Options{Auth: auth.NewDevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
 	api.Register(srv, api.Deps{Retriever: fake, Policy: pol, Keep: 12, Log: slog.New(slog.DiscardHandler)})
