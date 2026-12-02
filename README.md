@@ -80,12 +80,12 @@ MCP client ──POST /mcp──▶ search · fetch · expand · list_facets
 | ---- | ----- |
 | 🧭 Agent rules (`.cursor/rules/`) | Lean: one short always-on hub plus small per-area files |
 | 📋 Plan (`planning/phases/`) | 42 tasks across F01–F06, all stubbed — see [INDEX](planning/phases/INDEX.md) |
-| 🛠️ Product code | HTTP shell — `tributary serve` loads config and listens |
+| 🛠️ Product code | Foundation — document contract, chunking, ParadeDB store, embeddings, ingest API, `push`, and the sample corpus |
 
 | Feature | Name | State |
 | ------- | ---- | ----- |
-| F01 | Foundation and ingest | ⏳ Next |
-| F02 | Retrieval and MCP | ⏳ |
+| F01 | Foundation and ingest | ✅ Done |
+| F02 | Retrieval and MCP | ⏳ Next |
 | F03 | Chat and web UI | ⏳ |
 | F04 | Accounts and quotas | ⏳ |
 | F05 | Research mode | ⏳ |

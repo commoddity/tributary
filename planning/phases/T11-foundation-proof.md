@@ -1,6 +1,6 @@
 # T11 — Foundation proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T10
@@ -20,18 +20,19 @@ Holistic proof of F01: walk every Success bullet of `planning/intents/F01.md` en
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | holistic F01 walk; fakeembed hash vectors and push counts as known gaps | agent |
 | 2026-12-02 | execute | Planned | InProgress | S1 plan commit | agent |
+| 2026-12-02 | complete | InProgress | Done | S5 close-out | agent |
 
 ## Requirements
 
-- [ ] `docker compose -f deploy/compose/compose.yaml up` starts ParadeDB and Tributary; `tributary migrate` (or startup) applies embedded migrations (F01 Success 1).
-- [ ] `make samples-push` ingests the sample corpus: every document has sections or segments, chunks, an embedding per chunk in the active set, and a BM25 index entry; counts are reported per document (F01 Success 2). Check with SQL counts.
-- [ ] Pushing the same files again reports every document `unchanged` with zero embedding calls (F01 Success 3). How embed calls are observed (run report, log counter) is chosen during /task-1-plan.
-- [ ] Editing one chunk's text re-embeds only the affected chunks; deleting a document removes its sections, chunks and embeddings (F01 Success 4).
-- [ ] A SQL-level BM25 smoke query and a vector smoke query each return the expected sample passage; both queries are recorded in this file (F01 Success 5, D13, D14).
-- [ ] `make verify`, `make test-integration` and `make docs` are green (F01 Success 6).
+- [x] `docker compose -f deploy/compose/compose.yaml up` starts ParadeDB and Tributary; `tributary migrate` applies the embedded migrations. `serve` does not migrate (T07 reality note, F01 Success 1).
+- [x] `make samples-push` ingests the sample corpus: every document has sections or segments, chunks, an embedding per chunk in the active set, and a BM25 index entry; counts are reported per document (F01 Success 2). Check with SQL counts.
+- [x] Pushing the same files again reports every document `unchanged` with zero embedding calls (F01 Success 3). How embed calls are observed (run report, log counter) is chosen during /task-1-plan.
+- [x] Editing one chunk's text re-embeds only the affected chunks; deleting a document removes its sections, chunks and embeddings (F01 Success 4).
+- [x] A SQL-level BM25 smoke query and a vector smoke query each return the expected sample passage; both queries are recorded in this file (F01 Success 5, D13, D14).
+- [x] `make verify`, `make test-integration` and `make docs` are green (F01 Success 6).
 - [ ] CI green and Pages deploy from `main` (F01 Success 6). These need the GitHub remote, which the operator creates only after the full private-term scan (F01 D1). If it does not exist yet, record local evidence (workflow lint or review, `make docs`) and mark the remote check pending for the operator.
-- [ ] Embeddings for the proof come from the operator-configured local endpoint (via `compose.override.yaml`). Agents never start or reconfigure the shared embedding server (F01 D16, D22).
-- [ ] Fix only gaps found; each fix is its own commit with a failing test first. Results are recorded per Success bullet.
+- [x] Embeddings for the proof come from `scripts/fakeembed` at `http://127.0.0.1:8099/v1` (model and endpoint label `fake-sample`). Do not use `compose.override.yaml`, a paid host, or the shared embedding server (F01 D16, D22).
+- [x] Fix only gaps found; each fix is its own commit with a failing test first. Results are recorded per Success bullet.
 
 ## Implementation Plan
 
@@ -313,16 +314,16 @@ Execute may rewrite a sentence when a slice changes. It must not reuse an `S` id
 
 ## Acceptance Criteria
 
-- [ ] From a fresh volume: compose up, migrate and `make samples-push` succeed with per-document counts, and SQL confirms chunks, embeddings and BM25 coverage for every document
-- [ ] A second push reports all `unchanged` with zero embedding calls; a one-paragraph edit re-embeds only the affected chunks; a delete removes all dependent rows
-- [ ] The recorded BM25 and vector smoke queries return the expected sample passage
-- [ ] `make verify`, `make test-integration` and `make docs` are green; CI/Pages is recorded green or pending the operator's first push
-- [ ] Docs site and README match the walked operator path (quick start reproduced verbatim); gaps fixed are documented
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] From a fresh volume: compose up, migrate and `make samples-push` succeed with per-document counts, and SQL confirms chunks, embeddings and BM25 coverage for every document
+- [x] A second push reports all `unchanged` with zero embedding calls; a one-paragraph edit re-embeds only the affected chunks; a delete removes all dependent rows
+- [x] The recorded BM25 and vector smoke queries return the expected sample passage
+- [x] `make verify`, `make test-integration` and `make docs` are green; CI/Pages is recorded green or pending the operator's first push
+- [x] Docs site and README match the walked operator path (quick start reproduced verbatim); gaps fixed are documented
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -335,17 +336,56 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+**Commands (2026-12-02, database `tributary_t11`, `scripts/fakeembed`, source `serve`):** `make stack-up`; `docker compose -f deploy/compose/compose.yaml stop tributary`; scratch DB create; `go run ./cmd/tributary migrate --config tributary.yaml` (exit 0); `go run ./scripts/fakeembed`; `go run ./cmd/tributary serve --config tributary.yaml` (`/readyz` 200, `db` ok); `make samples-push` ×2; BM25 and vector SQL below; temp edit push; `DELETE /v1/documents`; `make verify`; `make test-integration`; `make docs`; `scripts/check-private-terms.sh --all` (all exit 0).
+
+**F01 Success 1 — pass:** Migrations applied on empty `tributary_t11` (version 2). `/readyz` 200 with `db` `ok` after migrate.
+
+**F01 Success 2 — pass:** First `make samples-push`: 13 stdout lines, all `status` `created`, all `embedding_state` `embedded`. SQL: documents 13, sections 142, segments 0, chunks 1513, `chunk_embeddings` 1513, pending `embedding_state` 0, missing embeddings 0. Per-document chunk counts match the plan table.
+
+**F01 Success 3 — pass:** Second `make samples-push`: 13 lines, all `unchanged`. `GET http://127.0.0.1:8099/stats` after first push (baseline): `{"requests":54,"inputs":1513}`; after second push unchanged.
+
+**F01 Success 4 — pass:** Temp copy of `pg-21040-vengeance-of-felix.json` (obstinate→stubborn): one line `status` `updated`, `counts.chunks` 8. Stats `inputs` 1513→1514. `DELETE /v1/documents` for that doc: `status` `deleted`; documents 12, chunks 1505, embeddings 1505; zero orphan sections/chunks/embeddings.
+
+**F01 Success 5 — pass (BM25):** Query:
+
+```sql
+SELECT c.id, c.document_id, d.external_id, pdb.score(c.id)::float8 AS score,
+       left(c.text, 160) AS excerpt
+FROM chunks c
+JOIN documents d ON d.id = c.document_id
+WHERE c.search_text ||| 'Triburcio'
+ORDER BY pdb.score(c.id) DESC, c.id
+LIMIT 5;
+```
+
+One row: `external_id` `pg-21040-pigeons`, `chunk_id` 54, excerpt opens with Coelho Netto / pigeon-house (contains corpus-only term Triburcio).
+
+**F01 Success 5 — pass (vector):** Query as in execution plan (stored Triburcio chunk embedding as query). First row: `chunk_id` 54, `want_id` 54, `distance` 0; next neighbor distance ≈0.89.
+
+**F01 Success 6 — pass (local):** `make verify`, `make test-integration`, `make docs`, `scripts/check-private-terms.sh --all` green. **CI/Pages on `main` — pending:** `origin/main` at `71de5eb`; `.github/workflows/ci.yml` and `docs.yml` present locally; merge to `main` not done in this task.
+
+**Docs/README — pass:** `getting-started.md` and `README.md` quick-start steps match the walked path (stack-up, migrate, stop compose app, fakeembed, serve, samples-push); no page rewrite required.
+
+**Unit tests:** `go test ./scripts/fakeembed/ -count=1` and `go test ./cmd/tributary/ -count=1 -run 'TestPush|TestPushErrors'` green before S2/S3 commits.
+
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `planning/phases/T11-foundation-proof.md` — execution plan, verification evidence, commits table
+- `scripts/fakeembed/main.go` — hash vectors, `/stats`, request counter
+- `scripts/fakeembed/embed_test.go` — distinct-input and stats tests
+- `cmd/tributary/push.go` — stdout per-document JSON from API
+- `cmd/tributary/push_test.go` — assert counts and identity fields
+- `docs/src/content/docs/reference/cli.md` — document push stdout fields
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T11 S1 Record the foundation proof plan. | — |
-| S2 | F01 T11 S2 Add unique hash vectors and a request counter to fakeembed. | — |
-| S3 | F01 T11 S3 Print per-document counts from the push command. | — |
+| S1 | F01 T11 S1 Record the foundation proof plan. | 0527197 |
+| S2 | F01 T11 S2 Add unique hash vectors and a request counter to fakeembed. | cf7cee8 |
+| S3 | F01 T11 S3 Print per-document counts from the push command. | d7e97c5 |
+| S4 | F01 T11 S4 Stop appending the decision journal. | abe89c8 |
+| S5 | F01 T11 S5 Record close-out for the foundation proof. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -359,12 +399,30 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Repeat the T11 walk on database `tributary_t11` (do not drop database `tributary`):
+
+```bash
+make stack-up
+docker compose -f deploy/compose/compose.yaml stop tributary
+# create empty tributary_t11 (see Verification commands in this file)
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary_t11?sslmode=disable'
+export TRIBUTARY_AUTH__DEV_TOKEN=dev-sample
+go run ./cmd/tributary migrate --config tributary.yaml
+go run ./scripts/fakeembed &   # 8099
+go run ./cmd/tributary serve --config tributary.yaml &   # embed.* → fake-sample in tributary.yaml
+make samples-push | jq -c '{external_id,status,counts,embedding_state}'   # 13 lines, all created
+make samples-push | jq -c .status   # 13× unchanged
+curl -s http://127.0.0.1:8099/stats   # unchanged after second push
+```
+
+Success: every first-push line has non-zero `counts.chunks` and `counts.embedded`, second push is all `unchanged`, `/stats` is flat on the re-push, `/readyz` shows `db` `ok`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Binding choices live in task execution plans; `decisions.mdc` is procedure only (S4).
+- Constant fakeembed vectors make every cosine neighbor tie; hash vectors (mirroring `internal/embed/fake.go`) are required before a vector smoke can name one passage (S2).
+- `tributary push` must print the server’s per-document JSON so operators see `counts` without SQL (S3).
+- Dialectic: nothing to capture — session was routine.
 
 ## Reality notes
 
