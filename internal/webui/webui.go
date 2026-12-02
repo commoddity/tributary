@@ -70,6 +70,11 @@ func reserved(p string) bool {
 	}
 }
 
+const htmlContentSecurityPolicy = "default-src 'self'; " +
+	"script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+	"img-src 'self' data:; connect-src 'self'; media-src 'self' https:; " +
+	"frame-src https://www.youtube-nocookie.com"
+
 func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string) bool {
 	data, err := fs.ReadFile(h.root, name)
 	if err != nil {
@@ -77,6 +82,9 @@ func (h *handler) serveFile(w http.ResponseWriter, r *http.Request, name string)
 	}
 	if ctype := mime.TypeByExtension(path.Ext(name)); ctype != "" {
 		w.Header().Set("Content-Type", ctype)
+		if strings.HasPrefix(ctype, "text/html") {
+			w.Header().Set("Content-Security-Policy", htmlContentSecurityPolicy)
+		}
 	}
 	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 	if r.Method == http.MethodHead {
