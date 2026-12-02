@@ -318,6 +318,7 @@ the task requires them.
 | S3 | F02 T16 S3 Add the facet aggregate queries. | — |
 | S4 | F02 T16 S4 Add untrimmed document fetch paging. | — |
 | S5 | F02 T16 S5 Serve search with boundary checks. | — |
+| S6 | F02 T16 S6 Serve document reads and corpus facets. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
