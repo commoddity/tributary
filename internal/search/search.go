@@ -181,7 +181,7 @@ func (s *Service) vectorCandidates(ctx context.Context, query string, filter sto
 	return s.store.SearchCosineFiltered(ctx, set.ID, pgvector.NewHalfVector(vec), filter, s.options.VectorLimit)
 }
 
-// Expand returns the parent reading unit for one stored chunk.
+// Expand returns the parent reading unit for one stored chunk. The unit text is the full parent. Display policy does not apply here.
 func (s *Service) Expand(ctx context.Context, chunkID int64) (reading.Unit, error) {
 	start := time.Now()
 	unit, err := s.expand(ctx, chunkID)
