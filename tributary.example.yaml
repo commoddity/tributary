@@ -49,3 +49,10 @@ links:
 display:
   full_text: quotes_only
   quote_words: 60
+rerank:
+  provider: none
+  model: rerank-3-lite
+  base_url: https://api.voyageai.com/v1
+  timeout: 3s
+  max_doc_tokens: 500
+  max_query_tokens: 1000

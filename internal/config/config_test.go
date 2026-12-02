@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/internal/policy"
+	"github.com/commoddity/tributary/internal/rerank"
 )
 
 func TestLoad(t *testing.T) {
@@ -23,6 +24,8 @@ func TestLoad(t *testing.T) {
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
 		ReadingTranscriptPad: 120 * time.Second,
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
+		RerankProvider: rerank.ProviderNone, RerankModel: rerank.DefaultModel, RerankBaseURL: rerank.DefaultBaseURL,
+		RerankTimeout: rerank.DefaultTimeout, RerankMaxDocTokens: rerank.DefaultMaxDocTokens, RerankMaxQueryTokens: rerank.DefaultMaxQueryTokens,
 	}
 	with := func(f func(*Config)) Config {
 		c := defaults
@@ -264,6 +267,25 @@ func TestLoad(t *testing.T) {
 		{name: "unknown embed env", environ: []string{"TRIBUTARY_EMBED__NOPE=canary-env"}, errHas: []string{"TRIBUTARY_EMBED__NOPE"}, errNot: "canary-env"},
 		{name: "db secret in yaml", yaml: "db:\n  url: canary-yaml-secret\n", errHas: []string{"secret key", "db"}, errNot: "canary-yaml-secret"},
 		{name: "auth secret in yaml", yaml: "auth:\n  dev_token: canary-yaml-secret\n", errHas: []string{"secret key", "auth"}, errNot: "canary-yaml-secret"},
+		{
+			name:    "rerank provider from file",
+			yaml:    "rerank:\n  provider: voyage\n",
+			environ: []string{"TRIBUTARY_RERANK__API_KEY=process-key"},
+			want:    with(func(c *Config) { c.RerankProvider = rerank.ProviderVoyage; c.RerankAPIKey = "process-key" }),
+		},
+		{
+			name:    "rerank model from env",
+			environ: []string{"TRIBUTARY_RERANK__MODEL=rerank-3"},
+			want:    with(func(c *Config) { c.RerankModel = "rerank-3" }),
+		},
+		{name: "bad rerank provider", yaml: "rerank:\n  provider: cohere\n", errHas: []string{"rerank.provider"}, errNot: "cohere"},
+		{name: "voyage requires key", yaml: "rerank:\n  provider: voyage\n", errHas: []string{"missing rerank.api_key"}},
+		{name: "rerank key in yaml", yaml: "rerank:\n  api_key: secret-key\n", errHas: []string{"rerank.api_key"}, errNot: "secret-key"},
+		{name: "bad rerank timeout", yaml: "rerank:\n  timeout: 4s\n", errHas: []string{"rerank.timeout"}, errNot: "4s"},
+		{name: "zero rerank timeout", yaml: "rerank:\n  timeout: 0s\n", errHas: []string{"rerank.timeout"}, errNot: "4s"},
+		{name: "bad base url", yaml: "rerank:\n  base_url: https://example.com/v1/rerank\n", errHas: []string{"rerank.base_url"}, errNot: "example.com"},
+		{name: "bad doc tokens", yaml: "rerank:\n  max_doc_tokens: 0\n", errHas: []string{"rerank.max_doc_tokens"}},
+		{name: "unknown rerank key", yaml: "rerank:\n  other: 1\n", errHas: []string{"rerank.other"}},
 		{name: "missing file", path: "does-not-exist.yaml", errHas: []string{"config: open"}},
 		{name: "bad timeout", yaml: "http:\n  shutdown_timeout: no\n", errHas: []string{"http.shutdown_timeout"}},
 		{name: "bad level", yaml: "log:\n  level: loud\n", errHas: []string{"log.level"}},

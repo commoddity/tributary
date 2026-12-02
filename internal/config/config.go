@@ -19,6 +19,7 @@ import (
 
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/policy"
+	"github.com/commoddity/tributary/internal/rerank"
 )
 
 // Config is the validated process configuration.
@@ -61,6 +62,14 @@ type Config struct {
 
 	DisplayFullText   policy.Mode
 	DisplayQuoteWords int
+
+	RerankProvider       string
+	RerankModel          string
+	RerankBaseURL        string
+	RerankTimeout        time.Duration
+	RerankMaxDocTokens   int
+	RerankMaxQueryTokens int
+	RerankAPIKey         string
 }
 
 const (
@@ -86,13 +95,14 @@ var allowed = map[string][]string{
 	"reading": {"transcript_pad"},
 	"links":   {"deny_hosts"},
 	"display": {"full_text", "quote_words"},
+	"rerank":  {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
 var secretSections = map[string]bool{"db": true, "auth": true}
 
 // secretKeys are keys inside non-secret sections whose values come only from the environment.
-var secretKeys = map[string]bool{"embed.api_key": true}
+var secretKeys = map[string]bool{"embed.api_key": true, "rerank.api_key": true}
 
 // envKeys maps non-secret environment variables to dotted YAML keys.
 var envKeys = map[string]string{
@@ -125,6 +135,12 @@ var envKeys = map[string]string{
 	"TRIBUTARY_LINKS__DENY_HOSTS":          "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":         "display.full_text",
 	"TRIBUTARY_DISPLAY__QUOTE_WORDS":       "display.quote_words",
+	"TRIBUTARY_RERANK__PROVIDER":           "rerank.provider",
+	"TRIBUTARY_RERANK__MODEL":              "rerank.model",
+	"TRIBUTARY_RERANK__BASE_URL":           "rerank.base_url",
+	"TRIBUTARY_RERANK__TIMEOUT":            "rerank.timeout",
+	"TRIBUTARY_RERANK__MAX_DOC_TOKENS":     "rerank.max_doc_tokens",
+	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":   "rerank.max_query_tokens",
 }
 
 var defaults = map[string]string{
@@ -157,6 +173,12 @@ var defaults = map[string]string{
 	"links.deny_hosts":          "",
 	"display.full_text":         string(policy.QuotesOnly),
 	"display.quote_words":       strconv.Itoa(policy.DefaultQuoteWords),
+	"rerank.provider":           "none",
+	"rerank.model":              "rerank-3-lite",
+	"rerank.base_url":           "https://api.voyageai.com/v1",
+	"rerank.timeout":            "3s",
+	"rerank.max_doc_tokens":     "500",
+	"rerank.max_query_tokens":   "1000",
 }
 
 const (
@@ -242,6 +264,8 @@ func load(path string, environ []string) (Config, error) {
 			cfg.EmbedLocalAPIKey = value
 		case "TRIBUTARY_EMBED__BULK_API_KEY":
 			cfg.EmbedBulkAPIKey = value
+		case "TRIBUTARY_RERANK__API_KEY":
+			cfg.RerankAPIKey = value
 		default:
 			key, ok := envKeys[name]
 			if !ok {
@@ -311,7 +335,49 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadDisplay(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadRerank(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func loadRerank(cfg *Config, values map[string]string) error {
+	provider := values["rerank.provider"]
+	if provider != rerank.ProviderNone && provider != rerank.ProviderVoyage {
+		return fmt.Errorf("config: invalid rerank.provider")
+	}
+	base, err := rerank.ParseBaseURL(values["rerank.base_url"])
+	if err != nil {
+		return fmt.Errorf("config: invalid rerank.base_url")
+	}
+	model := values["rerank.model"]
+	if model == "" {
+		return fmt.Errorf("config: invalid rerank.model")
+	}
+	timeout, err := time.ParseDuration(values["rerank.timeout"])
+	if err != nil || timeout <= 0 || timeout > rerank.MaxTimeout {
+		return fmt.Errorf("config: invalid rerank.timeout")
+	}
+	doc, err := strconv.ParseInt(values["rerank.max_doc_tokens"], 10, 64)
+	if err != nil || int(doc) < rerank.MinDocTokens || int(doc) > rerank.MaxDocTokens {
+		return fmt.Errorf("config: invalid rerank.max_doc_tokens")
+	}
+	query, err := strconv.ParseInt(values["rerank.max_query_tokens"], 10, 64)
+	if err != nil || int(query) < rerank.MinQueryTokens || int(query) > rerank.MaxQueryTokens {
+		return fmt.Errorf("config: invalid rerank.max_query_tokens")
+	}
+	key := strings.TrimSpace(cfg.RerankAPIKey)
+	if provider == rerank.ProviderVoyage && key == "" {
+		return fmt.Errorf("config: missing rerank.api_key")
+	}
+	cfg.RerankProvider = provider
+	cfg.RerankModel = model
+	cfg.RerankBaseURL = base
+	cfg.RerankTimeout = timeout
+	cfg.RerankMaxDocTokens = int(doc)
+	cfg.RerankMaxQueryTokens = int(query)
+	cfg.RerankAPIKey = key
+	return nil
 }
 
 func loadDisplay(cfg *Config, values map[string]string) error {
