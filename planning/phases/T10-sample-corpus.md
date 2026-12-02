@@ -213,6 +213,7 @@ the task requires them.
 | S1 | F01 T10 S1 Record the sample corpus plan. | — |
 | S2 | F01 T10 S2 Add the sample corpus validation test. | — |
 | S3 | F01 T10 S3 Add the public-domain sample documents. | — |
+| S4 | F01 T10 S4 Add a local fake embeddings server. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
