@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/commoddity/tributary/internal/reading"
 	"github.com/commoddity/tributary/internal/search"
 )
 
@@ -48,27 +49,38 @@ func searchMessage(code search.Code) string {
 }
 
 func (h *handler) writeSearchErr(w http.ResponseWriter, err error) {
+	h.writeErr(w, "search", err)
+}
+
+func (h *handler) writeErr(w http.ResponseWriter, operation string, err error) {
 	var se *search.Error
 	switch {
 	case errors.As(err, &se):
-		h.log.Info("search", "outcome", "failure", "operation", "search", "error_class", string(se.Code))
+		h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", string(se.Code))
 		writeAPIError(w, http.StatusBadRequest, string(se.Code), searchMessage(se.Code))
 	case errors.Is(err, search.ErrNotConfigured):
-		h.log.Info("search", "outcome", "failure", "operation", "search", "error_class", "not_configured")
+		h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", "not_configured")
 		writeAPIError(w, http.StatusServiceUnavailable, "not_configured", "embeddings are not configured")
 	case errors.Is(err, search.ErrDocumentNotFound):
-		h.log.Info("search", "outcome", "failure", "operation", "search", "error_class", "not_found")
+		h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", "not_found")
 		writeAPIError(w, http.StatusNotFound, "not_found", "document not found")
 	case errors.Is(err, search.ErrSectionNotFound):
-		h.log.Info("search", "outcome", "failure", "operation", "search", "error_class", "not_found")
+		h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", "not_found")
 		writeAPIError(w, http.StatusNotFound, "not_found", "section not found")
+	case errors.Is(err, reading.ErrNotFound):
+		h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", "not_found")
+		writeAPIError(w, http.StatusNotFound, "not_found", "chunk not found")
 	default:
-		h.log.Info("search", "outcome", "failure", "operation", "search", "error_class", "internal")
+		h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", "internal")
 		writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")
 	}
 }
 
 func (h *handler) fail(w http.ResponseWriter, status int, code, message string) {
-	h.log.Info("search", "outcome", "failure", "operation", "search", "error_class", code)
+	h.reject(w, status, "search", code, message)
+}
+
+func (h *handler) reject(w http.ResponseWriter, status int, operation, code, message string) {
+	h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", code)
 	writeAPIError(w, status, code, message)
 }

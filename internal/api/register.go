@@ -39,4 +39,8 @@ func Register(srv *server.Server, d Deps) {
 	h := &handler{deps: d, log: logx.WithComponent(d.Log.Handler(), "api")}
 	srv.Handle("GET /v1/search", http.HandlerFunc(h.getSearch))
 	srv.Handle("POST /v1/search", http.HandlerFunc(h.postSearch))
+	srv.Handle("GET /v1/documents/{id}/content", http.HandlerFunc(h.getContent))
+	srv.Handle("GET /v1/documents/{id}", http.HandlerFunc(h.getDocument))
+	srv.Handle("POST /v1/expand", http.HandlerFunc(h.postExpand))
+	srv.Handle("GET /v1/facets", http.HandlerFunc(h.getFacets))
 }
