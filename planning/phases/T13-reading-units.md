@@ -1,6 +1,6 @@
 # T13 — Reading units
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T12
@@ -20,17 +20,18 @@ Delivers `internal/reading`: small-to-big expansion of a hit into its readable p
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan for reading units, locators, and deep links | — |
 | 2026-12-02 | started | Planned | InProgress | execution of reading units | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | close-out; push skipped by human override | task-3-complete |
 
 ## Requirements
 
-- [ ] Article unit: whole article when ≤ 4,000 tokens, else the section containing the hit (F02 D6)
-- [ ] Book/report unit: deepest-level section containing the hit, capped at 4,000 tokens as a window centred on the hit (F02 D6)
-- [ ] Transcript unit: 120 s before to 120 s after the hit (configurable), or the provider-supplied chapter when present (F02 D6)
-- [ ] Locator on every unit and hit: `{document_id, section_path | start_ms/end_ms, char_start/char_end}` (F02 D6)
-- [ ] Deep links: article canonical URL + `#:~:text=start,end` from the passage's first/last few words; video known-platform `t=`/`start=` (platform list chosen during `/task-1-plan`) else `#t=<seconds>`; podcast `#t=<seconds>`; book citation string (title, section path) plus a reader-view link when policy allows (route chosen during `/task-1-plan`; view lands in T24) (F02 D7)
-- [ ] Host deny-list (config, e.g. `links.deny_hosts`): no link to a denied host is ever emitted (F02 D7)
-- [ ] `Retriever.Expand(ctx, chunkID)` returns the reading unit; T12 hits carry `deep_link` and full locator (F02 D11)
-- [ ] Token counts reuse F01's approximate tokenizer (F01 D11)
+- [x] Article unit: whole article when ≤ 4,000 tokens, else the section containing the hit (F02 D6)
+- [x] Book/report unit: deepest-level section containing the hit, capped at 4,000 tokens as a window centred on the hit (F02 D6)
+- [x] Transcript unit: 120 s before to 120 s after the hit (configurable), or the provider-supplied chapter when present (F02 D6)
+- [x] Locator on every unit and hit: `{document_id, section_path | start_ms/end_ms, char_start/char_end}` (F02 D6)
+- [x] Deep links: article canonical URL + `#:~:text=start,end` from the passage's first/last few words; video known-platform `t=`/`start=` (platform list chosen during `/task-1-plan`) else `#t=<seconds>`; podcast `#t=<seconds>`; book citation string (title, section path) plus a reader-view link when policy allows (route chosen during `/task-1-plan`; view lands in T24) (F02 D7)
+- [x] Host deny-list (config, e.g. `links.deny_hosts`): no link to a denied host is ever emitted (F02 D7)
+- [x] `Retriever.Expand(ctx, chunkID)` returns the reading unit; T12 hits carry `deep_link` and full locator (F02 D11)
+- [x] Token counts reuse F01's approximate tokenizer (F01 D11)
 
 ## Implementation Plan
 
@@ -311,6 +312,17 @@ the task requires them.
 - `make test-integration`: green.
 - `make docs`: exit 0. `rg` shows `transcript_pad`, `deny_hosts`, and `reading unit` in `docs/src/content/docs/concepts/retrieval.md` and `docs/src/content/docs/reference/configuration.md`.
 
+### Close-out (2026-12-02)
+
+- `make verify` green: golangci-lint 0 issues, `go test ./...` passed, `go build ./...` passed. Toolchain present: Makefile `verify`, `lefthook.yml` invokes `make verify`, `.golangci.yml`.
+- Definition of done: acceptance criteria checked; selection, link, assemble, config, and integration tests cover the behavior; the diff stays inside this task; no secrets or debug output; subjects match the machine check; `reading.transcript_pad` and `links.deny_hosts` are in the slice; `Expand` is in-process and has no HTTP caller yet.
+- Security: reviewed. Corpus URLs and passage text are untrusted. `Link` drops empty, relative, and non-http(s) URLs. Host denial compares IDNA lookup forms and a subdomain suffix, and never emits a denied host. Config rejects a bad deny-host token and does not echo the value. Reading SQL uses bound parameters. Expand logs `chunk_id` and `took_ms` only. No auth change: the library has no network boundary; the HTTP route is T16. The new module is `golang.org/x/net/idna`, named in `idna.mdc` with its docs URL. No migration. `git revert` undoes the branch.
+- Observability: Nothing to observe — Expand is a library call, not a server, daemon, or worker. The call still logs success and failure with `took_ms` and `chunk_id`, and a failure adds `outcome`, `operation`, and `error_class`.
+- Dialectic: nothing to capture — session was routine. Graph absent.
+- Downstream: later stubs are not stale. README lists the IDNA dependency. `FUTURE.md` does not state a reading-unit fact. The retrieval, configuration, and architecture pages match the units and keys this task shipped. Feature sweep: not last task.
+- Manual integration run: `TestExpandMatchesSelect` and `TestSearchHitsCarryLinks` passed against the local Compose database.
+- Push skipped by human override. The branch stays local.
+
 ## Files Modified
 
 - `internal/reading/` — `Select`, `Link`, locators, and deep-link encoding
@@ -324,12 +336,13 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F02 T13 S1 Record the reading unit plan. | — |
-| S2 | F02 T13 S2 Add reading unit selection and deep links. | — |
-| S3 | F02 T13 S3 Add Expand over stored sections and segments. | — |
-| S4 | F02 T13 S4 Attach locators and deep links to search hits. | — |
-| S5 | F02 T13 S5 Add the reading and link configuration keys. | — |
-| S6 | F02 T13 S6 Document reading units and deep links. | — |
+| S1 | F02 T13 S1 Record the reading unit plan. | 60dbbde |
+| S2 | F02 T13 S2 Add reading unit selection and deep links. | c809b38 |
+| S3 | F02 T13 S3 Add Expand over stored sections and segments. | 511aff8 |
+| S4 | F02 T13 S4 Attach locators and deep links to search hits. | 724c558 |
+| S5 | F02 T13 S5 Add the reading and link configuration keys. | c5405e9 |
+| S6 | F02 T13 S6 Document reading units and deep links. | 9484b2f |
+| S7 | F02 T13 S7 Record close-out for reading units. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -343,13 +356,23 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+There is no HTTP expand route yet. The library runs against the local database:
+
+```bash
+make stack-up
+go test -tags integration ./internal/search/ -count=1 -run 'TestExpandMatchesSelect|TestSearchHitsCarryLinks' -v
+```
+
+Success: both tests pass. `TestExpandMatchesSelect` checks an article, a book section, and a transcript window: expand text, span, deep link, and citation match `Select` and `Link`, and a missing chunk id returns `reading: chunk not found`. `TestSearchHitsCarryLinks` checks that every sample hit's locator document matches the hit, a text hit has character offsets, an article deep link contains `#:~:text=`, and a book deep link starts with `/read/` and has a citation.
+
+Without a database, `go test ./internal/reading/ -count=1` covers unit selection and link encoding, including a denied host.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture — session was routine. Graph absent. Host denial is already in `idna.mdc`. Retrieval already requires a locator on every hit and forbids a link to a denied host.
 
 ## Reality notes
 
 Recorded by `/task-1-plan` on 2026-12-02. T12 left flat locator fields on `Hit` and no `Expand`. The schema has no transcript chapter column, samples have no segments, and config values are scalars, so `links.deny_hosts` is a comma-separated string. Char offsets are `start_char`/`end_char` in the database and `char_start`/`char_end` in locator JSON. T12's note still holds: chunk ids are not stable across databases, and `embed.NewFake` is not a semantic neighbor. No migration in this task.
+
+Close-out: shipped host denial runs `idna.Lookup.ToASCII` before equality or a subdomain comparison. The binding line that names raw `url.Hostname()` equality is the plan text, not the code. `OmitReaderLink` stays false for T14. Expand still passes a nil chapter.
