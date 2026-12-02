@@ -36,6 +36,24 @@ Logs are JSON. Each line has a component. Request logs carry a request id. Docum
 
 `chunk.max_tokens` is an integer from 300 to 500. `chunk.transcript_window` is a Go duration from `60s` to `120s`. `1m30s` is the same window as `90s`. Any other value fails startup. The error names the key and does not include the value. The [chunking](/tributary/concepts/chunking/) page describes what these control. Token counts are approximate.
 
+## Embeddings
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `embed.base_url` | empty | `TRIBUTARY_EMBED__BASE_URL` |
+| `embed.model` | empty | `TRIBUTARY_EMBED__MODEL` |
+| `embed.endpoint_label` | `local` | `TRIBUTARY_EMBED__ENDPOINT_LABEL` |
+| `embed.batch_size` | `32` | `TRIBUTARY_EMBED__BATCH_SIZE` |
+| `embed.concurrency` | `4` | `TRIBUTARY_EMBED__CONCURRENCY` |
+| `embed.request_timeout` | `30s` | `TRIBUTARY_EMBED__REQUEST_TIMEOUT` |
+| `embed.max_retries` | `3` | `TRIBUTARY_EMBED__MAX_RETRIES` |
+| `embed.max_input_tokens` | `3072` | `TRIBUTARY_EMBED__MAX_INPUT_TOKENS` |
+| `embed.query_instruction` | `Given a research question, retrieve passages that answer it` | `TRIBUTARY_EMBED__QUERY_INSTRUCTION` |
+
+Set `embed.base_url` and `embed.model` together or leave both empty until ingest is configured. `embed.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, and must not end in `/embeddings`; the client appends `/embeddings`. Example prefixes: `http://127.0.0.1:11434/v1` with model `qwen3-embedding:0.6b-fp16` (local Ollama), and `https://api.deepinfra.com/v1/openai` with model `Qwen/Qwen3-Embedding-0.6B` (bulk host). The tag `qwen3-embedding:0.6b` without `-fp16` is a different quantisation and is not the right local model for the compatibility check.
+
+`embed.endpoint_label` labels which endpoint produced vectors in the database. `embed.batch_size` is from 1 to 128. `embed.concurrency` is from 1 to 8. `embed.request_timeout` is a positive Go duration up to `2m`. `embed.max_retries` is from 0 to 8 (extra attempts after the first). `embed.max_input_tokens` is from 256 to 30000; inputs above this fail before HTTP. `embed.query_instruction` must be a single line.
+
 ## Secrets
 
 These values are environment variables. Putting the `db` or `auth` namespace in the YAML file fails startup.
@@ -44,6 +62,11 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | --- | --- |
 | `TRIBUTARY_DB__URL` | Database URL. Empty means the database is not configured. |
 | `TRIBUTARY_AUTH__DEV_TOKEN` | Development token for protected routes. Empty rejects those routes. |
+| `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest (task T09). An empty value sends no `Authorization` header on embedding requests. |
+| `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary embed check` only. |
+| `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary embed check` only. |
+
+Putting `embed.api_key` in the YAML file fails startup with `config: secret key "embed.api_key" is not allowed in YAML`. The process embedding key is environment-only, like the database URL.
 
 `TRIBUTARY_CONFIG` is only the file path. It is not a secret.
 
@@ -59,7 +82,6 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Embeddings. Task T08.
 - Search. Task T12.
 - Display. Task T14.
 - Reranking. Task T15.

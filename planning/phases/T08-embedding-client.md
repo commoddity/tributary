@@ -23,15 +23,15 @@ Delivers the OpenAI-compatible embedding client (batched, bounded concurrency, r
 
 ## Requirements
 
-- [ ] `internal/embed`: a small consumer-declared `Embedder` interface and an OpenAI-compatible client calling `POST {base_url}/v1/embeddings` (F01 D12, go.mdc conventions).
-- [ ] Batching default 32 inputs per call; bounded concurrency default 4; retries with backoff on 429/5xx; per-request timeout. Config key names chosen during /task-1-plan; the API key comes from the environment only (F01 D12, D3).
-- [ ] Model Qwen3-Embedding-0.6B, 1,024 dimensions. Responses are checked: vector count equals input count, order by `index`, dimension 1024 (F01 Constraint).
-- [ ] Documents are embedded without an instruction. Queries (F02) use `Instruct: <task>\nQuery: <text>`; whether the query formatter lands here or in F02 is chosen during /task-1-plan (F01 D12).
-- [ ] `embedding_sets` (model id, dimensions, endpoint label, created_at, `active`): create or look up a set, one active set, atomic switch, via `internal/store` (F01 D12, ingest.mdc 8).
-- [ ] Fake embedder (deterministic hash vectors) used by unit tests; no test, lint or CI step calls a real endpoint (F01 D12, hub quality bar).
-- [ ] Compatibility check: embeds the same sample texts through the local server and the bulk API host and requires cosine ≥ 0.99 before they share a set; otherwise the bulk host is not used (F01 D12). Command name and shape chosen during /task-1-plan (F01 D2 lists only `serve`, `migrate`, `push`, later `eval`).
-- [ ] The real compatibility run against the bulk host is a manual operator step: a few sample texts, cost well under one US cent, recorded in the task file. Agents do not run it without an explicit yes.
-- [ ] Logs per batch: operation, outcome, counts, latency, retry count; never input text or keys (F01 D4).
+- [x] `internal/embed`: a small consumer-declared `Embedder` interface and an OpenAI-compatible client calling `POST {base_url}/v1/embeddings` (F01 D12, go.mdc conventions).
+- [x] Batching default 32 inputs per call; bounded concurrency default 4; retries with backoff on 429/5xx; per-request timeout. Config key names chosen during /task-1-plan; the API key comes from the environment only (F01 D12, D3).
+- [x] Model Qwen3-Embedding-0.6B, 1,024 dimensions. Responses are checked: vector count equals input count, order by `index`, dimension 1024 (F01 Constraint).
+- [x] Documents are embedded without an instruction. Queries (F02) use `Instruct: <task>\nQuery: <text>`; whether the query formatter lands here or in F02 is chosen during /task-1-plan (F01 D12).
+- [x] `embedding_sets` (model id, dimensions, endpoint label, created_at, `active`): create or look up a set, one active set, atomic switch, via `internal/store` (F01 D12, ingest.mdc 8).
+- [x] Fake embedder (deterministic hash vectors) used by unit tests; no test, lint or CI step calls a real endpoint (F01 D12, hub quality bar).
+- [x] Compatibility check: embeds the same sample texts through the local server and the bulk API host and requires cosine ≥ 0.99 before they share a set; otherwise the bulk host is not used (F01 D12). Command name and shape chosen during /task-1-plan (F01 D2 lists only `serve`, `migrate`, `push`, later `eval`).
+- [x] The real compatibility run against the bulk host is a manual operator step: a few sample texts, cost well under one US cent, recorded in the task file. Agents do not run it without an explicit yes.
+- [x] Logs per batch: operation, outcome, counts, latency, retry count; never input text or keys (F01 D4).
 
 ## Implementation Plan
 
@@ -250,16 +250,16 @@ Pass looks like `{"outcome":"pass","min_cosine":…,"pairs":5,"threshold":0.99}`
 
 ## Acceptance Criteria
 
-- [ ] The client sends batches of at most 32 with at most 4 requests in flight, retries 429/5xx with backoff, and fails cleanly after the retry limit or timeout
-- [ ] Responses with the wrong count, order or dimension are rejected with a wrapped error
-- [ ] Exactly one `embedding_set` is active; switching the active set is atomic
-- [ ] The compatibility check passes at cosine ≥ 0.99 and refuses the bulk host below it (proven with fixture vectors)
-- [ ] Docs site: configuration reference (embedding keys) and self-hosting page (endpoints, compatibility check) updated
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] The client sends batches of at most 32 with at most 4 requests in flight, retries 429/5xx with backoff, and fails cleanly after the retry limit or timeout
+- [x] Responses with the wrong count, order or dimension are rejected with a wrapped error
+- [x] Exactly one `embedding_set` is active; switching the active set is atomic
+- [x] The compatibility check passes at cosine ≥ 0.99 and refuses the bulk host below it (proven with fixture vectors)
+- [x] Docs site: configuration reference (embedding keys) and self-hosting page (endpoints, compatibility check) updated
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -270,11 +270,20 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify`: green (lint, `go test ./...`, build)
+- `make test-integration`: green at S5 (Compose DB)
+- `make docs`: green at S7
+- `go test ./internal/embed/ -run TestClient`: httptest only, no live endpoint
+- `go test ./cmd/tributary/ -run 'TestRun|TestEmbedCheck'`: httptest only
+- Security checklist: secrets env-only; no keys in logs or commits; compat check keys scoped per host
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/embed/*`, `internal/config/config.go`, `tributary.example.yaml`
+- `internal/store/store.go`, `queries/store.sql`, `migrations/00002_embedding_set_identity.sql`, `internal/store/db/`
+- `cmd/tributary/main.go`, `cmd/tributary/embed.go`, `cmd/tributary/*_test.go`
+- `docs/src/content/docs/reference/configuration.md`, `cli.md`, `self-hosting/index.md`, `architecture.md`, `decisions/0026-embedding-endpoint.md`, `decisions/index.md`
+- `README.md`
 
 ## Commits
 
@@ -286,6 +295,7 @@ the task requires them.
 | S4 | F01 T08 S4 Retry failed embedding requests with backoff. | — |
 | S5 | F01 T08 S5 Look up an embedding set by model and endpoint. | — |
 | S6 | F01 T08 S6 Add the embedding compatibility command. | — |
+| S7 | F01 T08 S7 Document the embedding client and compatibility check. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

@@ -55,4 +55,6 @@ Put local wiring, such as a shared Docker network or other host ports, in `deplo
 
 ## Embedding server
 
-The embedding server is external. Task T08 adds its endpoint settings and the compatibility check. Until then the stack does not call one.
+The embedding server is external. Tributary does not start or stop it. Configure `embed.base_url` and `embed.model` when ingest lands (task T09). See the [embeddings](/tributary/reference/configuration/#embeddings) keys on the configuration page.
+
+Before local and bulk hosts may share one `embedding_set`, run [`tributary embed check`](/tributary/reference/cli/#embed-check). The client posts to `embed.base_url` with `/embeddings` appended (for example `http://127.0.0.1:11434/v1/embeddings` or `https://api.deepinfra.com/v1/openai/embeddings`). The check requires cosine similarity of at least 0.99 on every sample pair. If it refuses, give the bulk endpoint a different `embed.endpoint_label` so vectors stay in separate sets.

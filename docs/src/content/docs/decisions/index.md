@@ -34,3 +34,4 @@ The groups below cover F01 through F06. Behaviour that is not built yet is still
 - [Research plan, harvest, and writing](/tributary/decisions/0023-research-writing/)
 - [Research export and UI](/tributary/decisions/0024-research-export/)
 - [Evaluation method](/tributary/decisions/0025-evaluation/)
+- [Embedding endpoint URL and compatibility check](/tributary/decisions/0026-embedding-endpoint/)
