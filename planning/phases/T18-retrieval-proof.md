@@ -252,6 +252,9 @@ the task requires them.
 | S1 | F02 T18 S1 Record the retrieval proof plan. | — |
 | S2 | F02 T18 S2 Add the retrieval concept documentation test. | — |
 | S3 | F02 T18 S3 Fix the stale lines on the retrieval concept page. | — |
+| S4 | F02 T18 S4 Add the scale corpus latency integration tests. | — |
+| S5 | F02 T18 S5 Implement the scale corpus bulk load and latency proof. | — |
+| S6 | F02 T18 S6 Add the holistic F02 HTTP integration tests. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
