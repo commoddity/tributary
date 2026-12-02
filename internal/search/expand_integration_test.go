@@ -133,7 +133,7 @@ func assertExpanded(t *testing.T, svc *Service, st *store.Store, provider string
 		if !sameLocator(unit.Locator, want) {
 			t.Fatalf("%s chunk %d locator %#v, want %#v", doc.ExternalID, i, unit.Locator, want)
 		}
-		link, cite := reading.Link(linkInput(doc, docID, chunks[i].Text, span))
+		link, cite := reading.Link(linkInput(doc, docID, stored[i].ID, chunks[i].Text, span))
 		if unit.DeepLink != link || unit.Citation != cite {
 			t.Fatalf("%s chunk %d link %q cite %q, want %q %q", doc.ExternalID, i, unit.DeepLink, unit.Citation, link, cite)
 		}
@@ -143,11 +143,11 @@ func assertExpanded(t *testing.T, svc *Service, st *store.Store, provider string
 	}
 }
 
-func linkInput(doc contract.Document, id int64, passage string, span reading.Span) reading.LinkInput {
+func linkInput(doc contract.Document, id, chunkID int64, passage string, span reading.Span) reading.LinkInput {
 	return reading.LinkInput{
 		Kind: doc.Kind, Title: doc.Title,
 		CanonicalURL: deref(doc.CanonicalURL), MediaURL: deref(doc.MediaURL),
-		DocumentID: id, SectionPath: span.SectionPath, Passage: passage,
+		DocumentID: id, ChunkID: chunkID, SectionPath: span.SectionPath, Passage: passage,
 		StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
 	}
 }
