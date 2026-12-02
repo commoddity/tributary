@@ -43,10 +43,11 @@ type Options struct {
 
 // Server routes requests and owns the listener lifecycle.
 type Server struct {
-	opts    Options
-	mux     *http.ServeMux
-	log     *slog.Logger
-	httpLog *slog.Logger
+	opts     Options
+	mux      *http.ServeMux
+	log      *slog.Logger
+	httpLog  *slog.Logger
+	patterns []string
 }
 
 // New returns a Server with the health, readiness and whoami routes registered.
@@ -58,6 +59,7 @@ func New(opts Options) *Server {
 		httpLog: logx.WithComponent(opts.Handler, "http"),
 	}
 	// Health and readiness are public so probes work without a token.
+	s.patterns = append(s.patterns, "GET /healthz", "GET /readyz")
 	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -75,7 +77,13 @@ func (s *Server) Handle(pattern string, h http.Handler) {
 	if s.opts.Auth == nil {
 		panic("server: Handle requires Options.Auth")
 	}
+	s.patterns = append(s.patterns, pattern)
 	s.mux.Handle(pattern, s.opts.Auth.Wrap(h))
+}
+
+// Patterns returns a copy of the registered method and path pairs.
+func (s *Server) Patterns() []string {
+	return append([]string{}, s.patterns...)
 }
 
 // Run listens on Options.Listen and serves until ctx is done.
