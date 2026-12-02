@@ -37,6 +37,7 @@ type Querier interface {
 	GetEmbeddingState(ctx context.Context, id int64) (string, error)
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
+	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) error
 	InsertDocument(ctx context.Context, arg InsertDocumentParams) (int64, error)
@@ -46,12 +47,15 @@ type Querier interface {
 	InsertIngestRunItem(ctx context.Context, arg InsertIngestRunItemParams) (int64, error)
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
+	ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error)
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
 	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)
 	ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]ListChunksByIDsRow, error)
 	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
 	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
+	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
+	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error

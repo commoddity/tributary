@@ -1,0 +1,40 @@
+-- name: GetReadingChunk :one
+SELECT
+  c.id,
+  c.document_id,
+  c.ordinal,
+  c.text,
+  c.token_count,
+  c.section_path,
+  c.section_index,
+  c.start_char,
+  c.end_char,
+  c.start_ms,
+  c.end_ms,
+  c.segment_start,
+  c.segment_end,
+  d.kind,
+  d.content_kind,
+  d.title,
+  d.canonical_url,
+  d.media_url
+FROM chunks c
+JOIN documents d ON d.id = c.document_id
+WHERE c.id = $1;
+
+-- name: ListReadingSections :many
+SELECT ordinal, path, title, text, start_char, end_char
+FROM sections
+WHERE document_id = $1
+ORDER BY ordinal;
+
+-- name: ListReadingSegments :many
+SELECT ordinal, start_ms, end_ms, text
+FROM segments
+WHERE document_id = $1
+ORDER BY ordinal;
+
+-- name: ListChunkTexts :many
+SELECT id, ordinal, text, document_id
+FROM chunks
+WHERE id = ANY($1::bigint[]);

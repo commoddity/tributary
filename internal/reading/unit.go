@@ -14,6 +14,20 @@ import (
 // MaxTokens is the approximate token cap for a reading unit.
 const MaxTokens = 4000
 
+// ErrNotFound is returned when the chunk id is not stored.
+var ErrNotFound = errors.New("reading: chunk not found")
+
+// Unit is the parent text for one chunk, with its locator and deep link.
+type Unit struct {
+	ChunkID  int64
+	Kind     contract.Kind
+	Title    string
+	Text     string
+	Locator  Locator
+	DeepLink string
+	Citation string
+}
+
 // Chapter is an optional transcript chapter that can replace the time window.
 type Chapter struct {
 	StartMs, EndMs int64
