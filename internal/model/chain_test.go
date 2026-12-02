@@ -24,6 +24,9 @@ func TestChain_failover(t *testing.T) {
 	if resp.Provider != "b" {
 		t.Fatalf("provider=%q", resp.Provider)
 	}
+	if !resp.ProviderFallback {
+		t.Fatal("ProviderFallback not set")
+	}
 }
 
 func TestChain_allFail(t *testing.T) {
