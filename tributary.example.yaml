@@ -3,6 +3,8 @@
 #
 #   TRIBUTARY_DB__URL          database URL (no default; empty means the DB is not configured)
 #   TRIBUTARY_AUTH__DEV_TOKEN  development token (no default; empty rejects protected routes)
+#   TRIBUTARY_EMBED__API_KEY   embedding endpoint key (empty sends no Authorization header)
+#   TRIBUTARY_EMBED__LOCAL_API_KEY, TRIBUTARY_EMBED__BULK_API_KEY  keys for `tributary embed check` only
 #
 # Override a key below with TRIBUTARY_<SECTION>__<KEY>, for example TRIBUTARY_HTTP__LISTEN.
 # Unknown keys and unknown TRIBUTARY_* variables fail startup.
@@ -17,3 +19,15 @@ ingest:
 chunk:
   max_tokens: 400
   transcript_window: 90s
+embed:
+  # base_url stops at the version prefix; the client appends /embeddings.
+  # Set base_url and model together, for example:
+  #   base_url: http://127.0.0.1:11434/v1            model: qwen3-embedding:0.6b-fp16
+  #   base_url: https://api.deepinfra.com/v1/openai  model: Qwen/Qwen3-Embedding-0.6B
+  endpoint_label: local
+  batch_size: 32
+  concurrency: 4
+  request_timeout: 30s
+  max_retries: 3
+  max_input_tokens: 3072
+  query_instruction: Given a research question, retrieve passages that answer it

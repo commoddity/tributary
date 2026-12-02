@@ -31,7 +31,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T05 | F01 | [Document contract](./T05-document-contract.md) | ✅ | T04 | T06 | L3 | Types, JSON Schema, validation, normalization |
 | T06 | F01 | [Structure-aware chunkers](./T06-chunkers.md) | ✅ | T05 | T07 | L3 | Article/book sections, transcript windows, headers, hashes |
 | T07 | F01 | [Local database stack](./T07-local-database.md) | ✅ | T06 | T08 | L4 | Compose + ParadeDB, goose, sqlc, schema v1, store |
-| T08 | F01 | [Embedding client](./T08-embedding-client.md) | Pending | T07 | T09 | L5 | OpenAI-compatible embeddings, sets, compatibility check |
+| T08 | F01 | [Embedding client](./T08-embedding-client.md) | InProgress | T07 | T09 | L5 | OpenAI-compatible embeddings, sets, compatibility check |
 | T09 | F01 | [Ingest API](./T09-ingest-api.md) | Pending | T08 | T10 | L5 | Upsert/delete/reconcile, dev-token auth, `push` CLI |
 | T10 | F01 | [Sample corpus](./T10-sample-corpus.md) | Pending | T09 | T11 | L7 | Public-domain books, articles, timestamped audio |
 | T11 | F01 | [Foundation proof](./T11-foundation-proof.md) | Pending | T10 | T12 | L8 | Holistic proof of F01 |

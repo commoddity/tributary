@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"go.yaml.in/yaml/v4"
+
+	"github.com/commoddity/tributary/internal/embed"
 )
 
 // Config is the validated process configuration.
@@ -28,6 +30,19 @@ type Config struct {
 	TranscriptWindow time.Duration
 	DatabaseURL      string
 	DevToken         string
+
+	EmbedBaseURL          string
+	EmbedModel            string
+	EmbedEndpointLabel    string
+	EmbedBatchSize        int
+	EmbedConcurrency      int
+	EmbedRequestTimeout   time.Duration
+	EmbedMaxRetries       int
+	EmbedMaxInputTokens   int
+	EmbedQueryInstruction string
+	EmbedAPIKey           string
+	EmbedLocalAPIKey      string
+	EmbedBulkAPIKey       string
 }
 
 const (
@@ -42,10 +57,17 @@ var allowed = map[string][]string{
 	"log":    {"level"},
 	"ingest": {"max_document_bytes"},
 	"chunk":  {"max_tokens", "transcript_window"},
+	"embed": {
+		"base_url", "model", "endpoint_label", "batch_size", "concurrency",
+		"request_timeout", "max_retries", "max_input_tokens", "query_instruction",
+	},
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
 var secretSections = map[string]bool{"db": true, "auth": true}
+
+// secretKeys are keys inside non-secret sections whose values come only from the environment.
+var secretKeys = map[string]bool{"embed.api_key": true}
 
 // envKeys maps non-secret environment variables to dotted YAML keys.
 var envKeys = map[string]string{
@@ -55,6 +77,15 @@ var envKeys = map[string]string{
 	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES": "ingest.max_document_bytes",
 	"TRIBUTARY_CHUNK__MAX_TOKENS":          "chunk.max_tokens",
 	"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW":   "chunk.transcript_window",
+	"TRIBUTARY_EMBED__BASE_URL":            "embed.base_url",
+	"TRIBUTARY_EMBED__MODEL":               "embed.model",
+	"TRIBUTARY_EMBED__ENDPOINT_LABEL":      "embed.endpoint_label",
+	"TRIBUTARY_EMBED__BATCH_SIZE":          "embed.batch_size",
+	"TRIBUTARY_EMBED__CONCURRENCY":         "embed.concurrency",
+	"TRIBUTARY_EMBED__REQUEST_TIMEOUT":     "embed.request_timeout",
+	"TRIBUTARY_EMBED__MAX_RETRIES":         "embed.max_retries",
+	"TRIBUTARY_EMBED__MAX_INPUT_TOKENS":    "embed.max_input_tokens",
+	"TRIBUTARY_EMBED__QUERY_INSTRUCTION":   "embed.query_instruction",
 }
 
 var defaults = map[string]string{
@@ -64,6 +95,15 @@ var defaults = map[string]string{
 	"ingest.max_document_bytes": "10000000",
 	"chunk.max_tokens":          "400",
 	"chunk.transcript_window":   "90s",
+	"embed.base_url":            "",
+	"embed.model":               "",
+	"embed.endpoint_label":      "local",
+	"embed.batch_size":          "32",
+	"embed.concurrency":         "4",
+	"embed.request_timeout":     "30s",
+	"embed.max_retries":         "3",
+	"embed.max_input_tokens":    "3072",
+	"embed.query_instruction":   "Given a research question, retrieve passages that answer it",
 }
 
 const (
@@ -72,6 +112,13 @@ const (
 	maxChunkTokens          = 500
 	minTranscriptWindow     = 60 * time.Second
 	maxTranscriptWindow     = 120 * time.Second
+	maxEmbedBatchSize       = 128
+	maxEmbedConcurrency     = 8
+	maxEmbedRequestTimeout  = 2 * time.Minute
+	maxEmbedRetries         = 8
+	minEmbedInputTokens     = 256
+	maxEmbedInputTokens     = 30000
+	labelChars              = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 )
 
 var levels = map[string]slog.Level{
@@ -124,6 +171,12 @@ func load(path string, environ []string) (Config, error) {
 			cfg.DatabaseURL = value
 		case "TRIBUTARY_AUTH__DEV_TOKEN":
 			cfg.DevToken = value
+		case "TRIBUTARY_EMBED__API_KEY":
+			cfg.EmbedAPIKey = value
+		case "TRIBUTARY_EMBED__LOCAL_API_KEY":
+			cfg.EmbedLocalAPIKey = value
+		case "TRIBUTARY_EMBED__BULK_API_KEY":
+			cfg.EmbedBulkAPIKey = value
 		default:
 			key, ok := envKeys[name]
 			if !ok {
@@ -168,7 +221,58 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, fmt.Errorf("config: invalid chunk.transcript_window")
 	}
 	cfg.TranscriptWindow = window
+	if err := loadEmbed(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func loadEmbed(cfg *Config, values map[string]string) error {
+	baseURL, err := embed.ParseBaseURL(values["embed.base_url"])
+	if err != nil {
+		return fmt.Errorf("config: invalid embed.base_url")
+	}
+	model := values["embed.model"]
+	switch {
+	case baseURL == "" && model != "":
+		return fmt.Errorf("config: invalid embed.base_url")
+	case baseURL != "" && model == "":
+		return fmt.Errorf("config: invalid embed.model")
+	}
+	cfg.EmbedBaseURL, cfg.EmbedModel = baseURL, model
+	label := values["embed.endpoint_label"]
+	if label == "" || strings.ContainsFunc(label, func(r rune) bool { return !strings.ContainsRune(labelChars, r) }) {
+		return fmt.Errorf("config: invalid embed.endpoint_label")
+	}
+	cfg.EmbedEndpointLabel = label
+	ints := []struct {
+		key      string
+		min, max int64
+		dst      *int
+	}{
+		{"embed.batch_size", 1, maxEmbedBatchSize, &cfg.EmbedBatchSize},
+		{"embed.concurrency", 1, maxEmbedConcurrency, &cfg.EmbedConcurrency},
+		{"embed.max_retries", 0, maxEmbedRetries, &cfg.EmbedMaxRetries},
+		{"embed.max_input_tokens", minEmbedInputTokens, maxEmbedInputTokens, &cfg.EmbedMaxInputTokens},
+	}
+	for _, in := range ints {
+		n, err := strconv.ParseInt(values[in.key], 10, 64)
+		if err != nil || n < in.min || n > in.max {
+			return fmt.Errorf("config: invalid %s", in.key)
+		}
+		*in.dst = int(n)
+	}
+	timeout, err := time.ParseDuration(values["embed.request_timeout"])
+	if err != nil || timeout <= 0 || timeout > maxEmbedRequestTimeout {
+		return fmt.Errorf("config: invalid embed.request_timeout")
+	}
+	cfg.EmbedRequestTimeout = timeout
+	instruction := values["embed.query_instruction"]
+	if strings.TrimSpace(instruction) == "" || strings.ContainsAny(instruction, "\r\n") {
+		return fmt.Errorf("config: invalid embed.query_instruction")
+	}
+	cfg.EmbedQueryInstruction = instruction
+	return nil
 }
 
 // unwrapPath drops the *PathError wrapper so the message names the path once.
@@ -230,6 +334,9 @@ func parseYAML(data []byte) (map[string]string, error) {
 		for j := 0; j+1 < len(body.Content); j += 2 {
 			name, value := body.Content[j].Value, body.Content[j+1]
 			key := section + "." + name
+			if secretKeys[key] {
+				return nil, fmt.Errorf("config: secret key %q is not allowed in YAML", key)
+			}
 			if !slices.Contains(keys, name) {
 				return nil, fmt.Errorf("config: unknown key %q", key)
 			}
