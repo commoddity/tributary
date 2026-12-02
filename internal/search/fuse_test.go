@@ -193,6 +193,15 @@ func TestDiversify(t *testing.T) {
 			t.Fatalf("rerank %v warnings %#v", hit.RankSources.Rerank, hit.Warnings)
 		}
 	})
+	t.Run("merged hit keeps winner rerank", func(t *testing.T) {
+		earlier := fusedChunk(1, 9, 0.2, 0, "p", "s")
+		later := fusedChunk(2, 9, 0.9, 1, "p", "s")
+		later.RankSources.Rerank = &Rank{Rank: 1, Score: 0.9}
+		got := Diversify([]Fused{earlier, later}, 12, 3, 4)
+		if len(got) != 1 || got[0].RankSources.Rerank != later.RankSources.Rerank {
+			t.Fatalf("rerank %+v, want %+v", got, later.RankSources.Rerank)
+		}
+	})
 	t.Run("nonadjacent stay split", func(t *testing.T) {
 		a := fusedChunk(1, 9, 0.4, 0, "p", "s")
 		b := fusedChunk(2, 9, 0.3, 2, "p", "s")

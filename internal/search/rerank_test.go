@@ -1,9 +1,21 @@
 package search
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/pgvector/pgvector-go"
+
+	"github.com/commoddity/tributary/internal/contract"
+	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/rerank"
+	"github.com/commoddity/tributary/internal/store"
 )
 
 func TestApplyRerank(t *testing.T) {
@@ -86,4 +98,198 @@ func TestApplyRerank(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSearchAppliesRerank(t *testing.T) {
+	start, end := 0, 5
+	rows := []store.CandidateRow{
+		{ChunkID: 1, DocumentID: 10, Score: 0.9, Ordinal: 0, SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end},
+		{ChunkID: 2, DocumentID: 20, Score: 0.5, Ordinal: 0, SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end},
+		{ChunkID: 3, DocumentID: 20, Score: 0.4, Ordinal: 1, SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end},
+	}
+	texts := map[int64]string{1: "alpha", 2: "beta", 3: "gamma"}
+	tests := []struct {
+		name         string
+		install      bool
+		fake         rerank.Fake
+		candidates   int
+		timeout      time.Duration
+		drop         int64
+		wantReranked bool
+		wantWarn     []string
+		wantDoc      int64
+		wantIDs      []int64
+		wantScore    float64
+		wantRank     int
+		wantErr      bool
+		wantCalls    int
+		wantLast     []int64
+		absent       int64
+		logHas       string
+		logNot       string
+	}{
+		{
+			name: "scores promote the second document", install: true,
+			fake:       rerank.Fake{Scores: map[int64]float64{2: 0.9, 3: 0.2, 1: 0.1}},
+			candidates: 100, timeout: 3 * time.Second, wantReranked: true, wantWarn: []string{},
+			wantDoc: 20, wantIDs: []int64{2, 3}, wantScore: 0.9, wantRank: 1, wantCalls: 1,
+			logHas: `"reranked":true`, logNot: "ab",
+		},
+		{
+			name: "reranker error degrades", install: true,
+			fake:       rerank.Fake{Err: errors.New("rerank: status 429"), Scores: map[int64]float64{2: 0.9}},
+			candidates: 100, timeout: 3 * time.Second, wantWarn: []string{rerank.Degraded},
+			wantDoc: 10, wantIDs: []int64{1}, wantCalls: 1, logHas: "rerank_degraded", logNot: "ab",
+		},
+		{
+			name: "timeout degrades", install: true,
+			fake:       rerank.Fake{Wait: time.Second, Scores: map[int64]float64{2: 0.9}},
+			candidates: 100, timeout: 20 * time.Millisecond, wantWarn: []string{rerank.Degraded},
+			wantDoc: 10, wantIDs: []int64{1}, wantCalls: 1, logHas: "rerank_degraded", logNot: "ab",
+		},
+		{
+			name: "nil reranker skips the call", install: false,
+			candidates: 100, timeout: 3 * time.Second, wantWarn: []string{},
+			wantDoc: 10, wantIDs: []int64{1}, logNot: "ab",
+		},
+		{
+			name: "candidate cap drops the tail", install: true,
+			fake:       rerank.Fake{Scores: map[int64]float64{3: 0.99, 2: 0.5, 1: 0.01}},
+			candidates: 1, timeout: 3 * time.Second, wantReranked: true, wantWarn: []string{},
+			wantDoc: 10, wantIDs: []int64{1}, wantCalls: 1, wantLast: []int64{1}, absent: 3,
+		},
+		{
+			name: "missing text fails closed", install: true,
+			fake: rerank.Fake{Scores: map[int64]float64{2: 0.9}}, candidates: 100, timeout: 3 * time.Second,
+			drop: 1, wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			idle := &rerank.Fake{}
+			fake := tt.fake
+			st := &memStore{rows: rows, texts: cloneTexts(texts)}
+			if tt.drop != 0 {
+				delete(st.texts, tt.drop)
+			}
+			var installed rerank.Reranker
+			if tt.install {
+				installed = &fake
+			}
+			logs := new(bytes.Buffer)
+			svc := New(st, nopEmbed{}, slog.New(logx.NewHandler(logs, slog.LevelInfo)), searchSettings(installed, tt.candidates, tt.timeout))
+			got, err := svc.Search(t.Context(), SearchRequest{Query: "ab"})
+			if tt.wantErr {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+				if fake.Calls != 0 || idle.Calls != 0 {
+					t.Fatalf("Calls fake %d idle %d", fake.Calls, idle.Calls)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Search: %v", err)
+			}
+			if got.Reranked != tt.wantReranked {
+				t.Fatalf("Reranked %v", got.Reranked)
+			}
+			if got.Warnings == nil || !slices.Equal(got.Warnings, tt.wantWarn) {
+				t.Fatalf("warnings %#v", got.Warnings)
+			}
+			if len(got.Hits) == 0 || got.Hits[0].DocumentID != tt.wantDoc || !slices.Equal(got.Hits[0].ChunkIDs, tt.wantIDs) {
+				t.Fatalf("first hit %+v", got.Hits)
+			}
+			if tt.wantScore != 0 && (got.Hits[0].Score != tt.wantScore || got.Hits[0].RankSources.Rerank == nil || got.Hits[0].RankSources.Rerank.Rank != tt.wantRank) {
+				t.Fatalf("score %v rank %+v", got.Hits[0].Score, got.Hits[0].RankSources.Rerank)
+			}
+			if tt.absent != 0 {
+				for _, hit := range got.Hits {
+					if slices.Contains(hit.ChunkIDs, tt.absent) {
+						t.Fatalf("hit contains %d: %+v", tt.absent, got.Hits)
+					}
+				}
+			}
+			if fake.Calls != tt.wantCalls || idle.Calls != 0 {
+				t.Fatalf("Calls fake %d idle %d", fake.Calls, idle.Calls)
+			}
+			if tt.wantLast != nil && !slices.Equal(fake.LastIDs, tt.wantLast) {
+				t.Fatalf("LastIDs %v", fake.LastIDs)
+			}
+			line := logs.String()
+			if tt.logHas != "" && !strings.Contains(line, tt.logHas) {
+				t.Fatalf("log %s", line)
+			}
+			if tt.logNot != "" && strings.Contains(line, tt.logNot) {
+				t.Fatalf("log contains %s: %s", tt.logNot, line)
+			}
+		})
+	}
+}
+
+func searchSettings(r rerank.Reranker, n int, timeout time.Duration) Settings {
+	return Settings{
+		BM25Limit: 100, VectorLimit: 100, RRFK: 60, Keep: 12,
+		MaxPerDocument: 3, MaxPerSource: 4, MaxQueryBytes: 2000,
+		RerankCandidates: n, RerankTimeout: timeout, Reranker: r,
+	}
+}
+
+func cloneTexts(in map[int64]string) map[int64]string {
+	out := make(map[int64]string, len(in))
+	for id, text := range in {
+		out[id] = text
+	}
+	return out
+}
+
+type nopEmbed struct{}
+
+func (nopEmbed) EmbedQuery(context.Context, string) ([]float32, error) {
+	return nil, errors.New("search: embed called")
+}
+
+type memStore struct {
+	rows  []store.CandidateRow
+	texts map[int64]string
+}
+
+func (m *memStore) ActiveEmbeddingSet(context.Context) (store.EmbeddingSet, error) {
+	return store.EmbeddingSet{}, nil
+}
+
+func (m *memStore) SearchBM25Filtered(context.Context, string, store.Filter, int) ([]store.CandidateRow, error) {
+	return append([]store.CandidateRow(nil), m.rows...), nil
+}
+
+func (m *memStore) SearchCosineFiltered(context.Context, int64, pgvector.HalfVector, store.Filter, int) ([]store.CandidateRow, error) {
+	return nil, errors.New("search: cosine called")
+}
+
+func (m *memStore) GetReadingChunk(_ context.Context, id int64) (store.ReadingChunk, error) {
+	start, end := 0, 5
+	return store.ReadingChunk{
+		ID: id, Text: m.texts[id], Kind: contract.KindBook, Title: "Sample", ContentKind: "sections",
+		SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end,
+	}, nil
+}
+
+func (m *memStore) ListReadingSections(context.Context, int64) ([]store.ReadingSection, error) {
+	return nil, nil
+}
+
+func (m *memStore) ListReadingSegments(context.Context, int64) ([]store.ReadingSegment, error) {
+	return nil, nil
+}
+
+func (m *memStore) ListChunkTexts(_ context.Context, ids []int64) ([]store.ChunkText, error) {
+	out := make([]store.ChunkText, 0, len(ids))
+	for _, id := range ids {
+		text, ok := m.texts[id]
+		if !ok {
+			continue
+		}
+		out = append(out, store.ChunkText{ID: id, Text: text})
+	}
+	return out, nil
 }

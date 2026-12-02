@@ -16,6 +16,7 @@ import (
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/reading"
+	"github.com/commoddity/tributary/internal/rerank"
 	"github.com/commoddity/tributary/internal/store"
 )
 
@@ -27,21 +28,26 @@ type Retriever interface {
 
 // SearchResponse is one diversified result list.
 type SearchResponse struct {
-	Hits []Hit
+	Hits     []Hit
+	Warnings []string
+	Reranked bool
 }
 
-// Settings are the limits for one retriever. T12 does not read rerank candidates.
+// Settings are the limits for one retriever.
 type Settings struct {
-	BM25Limit      int
-	VectorLimit    int
-	RRFK           int
-	Keep           int
-	MaxPerDocument int
-	MaxPerSource   int
-	MaxQueryBytes  int
-	TranscriptPad  time.Duration
-	OmitReaderLink bool
-	DenyHosts      []string
+	BM25Limit        int
+	VectorLimit      int
+	RRFK             int
+	Keep             int
+	MaxPerDocument   int
+	MaxPerSource     int
+	MaxQueryBytes    int
+	TranscriptPad    time.Duration
+	OmitReaderLink   bool
+	DenyHosts        []string
+	RerankCandidates int
+	RerankTimeout    time.Duration
+	Reranker         rerank.Reranker
 }
 
 // Service runs BM25 and vector search, fuses them, and diversifies the hits.
@@ -118,21 +124,85 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
-	hits := Diversify(fused, s.options.Keep, s.options.MaxPerDocument, s.options.MaxPerSource)
+	window, reranked, degraded, err := s.rerankFused(ctx, req.Query, fused)
+	if err != nil {
+		s.logFailure(err)
+		return SearchResponse{}, err
+	}
+	if s.options.Reranker != nil && len(window) > s.options.Keep {
+		window = window[:s.options.Keep]
+	}
+	hits := Diversify(window, s.options.Keep, s.options.MaxPerDocument, s.options.MaxPerSource)
 	hits, err = s.attachLinks(ctx, hits)
 	if err != nil {
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
+	warnings := []string{}
+	degradation := ""
+	if degraded {
+		warnings = append(warnings, rerank.Degraded)
+		degradation = rerank.Degraded
+	}
 	s.log.Info("search",
 		"took_ms", time.Since(start).Milliseconds(),
 		"bm25_candidates", len(bm25Rows),
 		"vector_candidates", len(vectorRows),
-		"reranked", false,
-		"degradation", "",
+		"reranked", reranked,
+		"degradation", degradation,
 	)
 	s.log.Debug("search", "query", req.Query)
-	return SearchResponse{Hits: hits}, nil
+	return SearchResponse{Hits: hits, Warnings: warnings, Reranked: reranked}, nil
+}
+
+// rerankFused scores the leading window. A reranker failure degrades to fused order.
+// A missing passage or a store error is returned and is not a degradation.
+func (s *Service) rerankFused(ctx context.Context, query string, fused []Fused) ([]Fused, bool, bool, error) {
+	if s.options.Reranker == nil || len(fused) == 0 {
+		return fused, false, false, nil
+	}
+	n := s.options.RerankCandidates
+	if n > len(fused) {
+		n = len(fused)
+	}
+	if n <= 0 || s.options.RerankTimeout <= 0 {
+		if n <= 0 {
+			return nil, false, true, nil
+		}
+		return fused[:n], false, true, nil
+	}
+	window := fused[:n]
+	ids := make([]int64, len(window))
+	for i, row := range window {
+		ids[i] = row.ChunkID
+	}
+	rows, err := s.store.ListChunkTexts(ctx, ids)
+	if err != nil {
+		return nil, false, false, err
+	}
+	byID := make(map[int64]string, len(rows))
+	for _, row := range rows {
+		byID[row.ID] = row.Text
+	}
+	cands := make([]rerank.Candidate, len(window))
+	for i, row := range window {
+		text, ok := byID[row.ChunkID]
+		if !ok {
+			return nil, false, false, fmt.Errorf("search: chunk text: %w", errMissingChunkText)
+		}
+		cands[i] = rerank.Candidate{ChunkID: row.ChunkID, Text: text}
+	}
+	rctx, cancel := context.WithTimeout(ctx, s.options.RerankTimeout)
+	defer cancel()
+	scored, err := s.options.Reranker.Rerank(rctx, query, cands)
+	if err != nil {
+		return window, false, true, nil
+	}
+	ranked, err := applyRerank(window, scored)
+	if err != nil {
+		return window, false, true, nil
+	}
+	return ranked, true, false, nil
 }
 
 func (s *Service) attachLinks(ctx context.Context, hits []Hit) ([]Hit, error) {

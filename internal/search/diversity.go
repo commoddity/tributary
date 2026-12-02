@@ -108,8 +108,10 @@ func mergeRun(kept []Fused, run []int, best int) Hit {
 		EndChar:     maxInt(run, kept, func(f Fused) *int { return f.EndChar }),
 		StartMS:     minInt64(run, kept, func(f Fused) *int64 { return f.StartMS }),
 		EndMS:       maxInt64(run, kept, func(f Fused) *int64 { return f.EndMS }),
-		RankSources: RankSources{BM25: base.RankSources.BM25, Vector: base.RankSources.Vector},
-		Warnings:    []string{},
+		RankSources: RankSources{
+			BM25: base.RankSources.BM25, Vector: base.RankSources.Vector, Rerank: base.RankSources.Rerank,
+		},
+		Warnings: []string{},
 	}
 }
 
