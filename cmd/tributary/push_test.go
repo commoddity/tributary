@@ -44,6 +44,38 @@ func TestPush(t *testing.T) {
 	if err := json.Unmarshal([]byte(strings.TrimSpace(stdout.String())), &line); err != nil {
 		t.Fatal(err)
 	}
+	if line["status"] != "created" {
+		t.Fatalf("status = %v, want created", line["status"])
+	}
+	if line["provider"] != "example-press" {
+		t.Fatalf("provider = %v", line["provider"])
+	}
+	if line["external_id"] != "book-1" {
+		t.Fatalf("external_id = %v", line["external_id"])
+	}
+	counts, ok := line["counts"].(map[string]any)
+	if !ok {
+		t.Fatalf("counts missing or wrong type: %T", line["counts"])
+	}
+	for _, key := range []string{"sections", "chunks", "embedded"} {
+		v, ok := counts[key]
+		if !ok {
+			t.Fatalf("counts.%s missing", key)
+		}
+		switch n := v.(type) {
+		case float64:
+			if int(n) != 2 {
+				t.Fatalf("counts.%s = %v, want 2", key, n)
+			}
+		case json.Number:
+			i, err := n.Int64()
+			if err != nil || i != 2 {
+				t.Fatalf("counts.%s = %v, want 2", key, n)
+			}
+		default:
+			t.Fatalf("counts.%s type = %T", key, v)
+		}
+	}
 }
 
 func TestPushErrors(t *testing.T) {
