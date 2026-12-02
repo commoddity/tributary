@@ -373,6 +373,93 @@ func TestActivateEmbeddingSet(t *testing.T) {
 	}
 }
 
+func TestEnsureEmbeddingSet(t *testing.T) {
+	ctx := t.Context()
+	var previous int64
+	err := testStore.pool.QueryRow(ctx, "SELECT id FROM embedding_sets WHERE active").Scan(&previous)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatal(err)
+	}
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	model := "ensure-" + hex.EncodeToString(b)
+	var ids []int64
+	t.Cleanup(func() {
+		if previous != 0 {
+			if err := testStore.ActivateEmbeddingSet(context.Background(), previous); err != nil {
+				t.Errorf("restore active embedding set: %v", err)
+			}
+		}
+		for _, id := range ids {
+			exec(t, "DELETE FROM embedding_sets WHERE id = $1", id)
+		}
+	})
+	countModel := func() int {
+		var n int
+		if err := testStore.pool.QueryRow(ctx, "SELECT count(*) FROM embedding_sets WHERE model_id = $1", model).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	if previous == 0 {
+		if _, err := testStore.ActiveEmbeddingSet(ctx); !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatalf("ActiveEmbeddingSet with none active: err = %v, want pgx.ErrNoRows", err)
+		}
+	}
+
+	first, err := testStore.EnsureEmbeddingSet(ctx, model, "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids = append(ids, first)
+	again, err := testStore.EnsureEmbeddingSet(ctx, model, "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again != first {
+		t.Fatalf("second ensure = %d, want %d", again, first)
+	}
+	other, err := testStore.EnsureEmbeddingSet(ctx, model, "bulk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids = append(ids, other)
+	if other == first {
+		t.Fatal("a second endpoint label reused the first set")
+	}
+	if n := countModel(); n != 2 {
+		t.Fatalf("rows for model = %d, want 2", n)
+	}
+
+	for _, in := range [][2]string{{"", "local"}, {model, ""}} {
+		if _, err := testStore.EnsureEmbeddingSet(ctx, in[0], in[1]); err == nil {
+			t.Fatalf("EnsureEmbeddingSet(%q, %q) succeeded", in[0], in[1])
+		}
+	}
+	if n := countModel(); n != 2 {
+		t.Fatalf("rows for model after empty inputs = %d, want 2", n)
+	}
+
+	var active bool
+	if err := testStore.pool.QueryRow(ctx, "SELECT active FROM embedding_sets WHERE id = $1", first).Scan(&active); err != nil || active {
+		t.Fatalf("ensured set active = %v, %v; want inactive", active, err)
+	}
+	if err := testStore.ActivateEmbeddingSet(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	got, err := testStore.ActiveEmbeddingSet(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ID != other || got.ModelID != model || got.EndpointLabel != "bulk" || got.Dimensions != 1024 || !got.Active {
+		t.Fatalf("active set = %+v, want id %d", got, other)
+	}
+	if err := testStore.pool.QueryRow(ctx, "SELECT active FROM embedding_sets WHERE id = $1", first).Scan(&active); err != nil || active {
+		t.Fatalf("other set active = %v, %v; want inactive", active, err)
+	}
+}
+
 func TestEmbeddingState(t *testing.T) {
 	ctx := t.Context()
 	p := newProvider(t)

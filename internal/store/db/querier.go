@@ -26,6 +26,8 @@ type Querier interface {
 	DeleteProviderBySlug(ctx context.Context, slug string) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
 	FindDocument(ctx context.Context, arg FindDocumentParams) (int64, error)
+	GetActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, error)
+	GetEmbeddingSetByModelEndpoint(ctx context.Context, arg GetEmbeddingSetByModelEndpointParams) (EmbeddingSet, error)
 	GetEmbeddingState(ctx context.Context, id int64) (string, error)
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) error

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -283,6 +284,67 @@ func (s *Store) CreateEmbeddingSet(ctx context.Context, modelID string, dimensio
 		return 0, fmt.Errorf("store: create embedding set: %w", err)
 	}
 	return id, nil
+}
+
+// EmbeddingSet is one model and endpoint whose vectors are comparable.
+type EmbeddingSet struct {
+	ID            int64
+	ModelID       string
+	Dimensions    int
+	EndpointLabel string
+	CreatedAt     time.Time
+	Active        bool
+}
+
+func embeddingSet(r db.EmbeddingSet) EmbeddingSet {
+	return EmbeddingSet{
+		ID: r.ID, ModelID: r.ModelID, Dimensions: int(r.Dimensions), EndpointLabel: r.EndpointLabel,
+		CreatedAt: r.CreatedAt.Time.UTC(), Active: r.Active,
+	}
+}
+
+// embeddingDimensions is the only dimension the schema accepts.
+const embeddingDimensions = 1024
+
+// EnsureEmbeddingSet returns the id of the set for (modelID, endpointLabel),
+// inserting an inactive one when none exists. It never activates a set.
+func (s *Store) EnsureEmbeddingSet(ctx context.Context, modelID, endpointLabel string) (int64, error) {
+	if modelID == "" || endpointLabel == "" {
+		return 0, errors.New("store: ensure embedding set: empty model or endpoint label")
+	}
+	q := db.New(s.pool)
+	key := db.GetEmbeddingSetByModelEndpointParams{ModelID: modelID, EndpointLabel: endpointLabel}
+	row, err := q.GetEmbeddingSetByModelEndpoint(ctx, key)
+	if err == nil {
+		return row.ID, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("store: ensure embedding set: %w", err)
+	}
+	id, err := q.InsertEmbeddingSet(ctx, db.InsertEmbeddingSetParams{
+		ModelID: modelID, Dimensions: embeddingDimensions, EndpointLabel: endpointLabel,
+	})
+	if err == nil {
+		return id, nil
+	}
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23505" {
+		return 0, fmt.Errorf("store: ensure embedding set: %w", err)
+	}
+	// Another writer inserted the same set first.
+	row, err = q.GetEmbeddingSetByModelEndpoint(ctx, key)
+	if err != nil {
+		return 0, fmt.Errorf("store: ensure embedding set: %w", err)
+	}
+	return row.ID, nil
+}
+
+// ActiveEmbeddingSet returns the active set. None active wraps pgx.ErrNoRows.
+func (s *Store) ActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, error) {
+	row, err := db.New(s.pool).GetActiveEmbeddingSet(ctx)
+	if err != nil {
+		return EmbeddingSet{}, fmt.Errorf("store: active embedding set: %w", err)
+	}
+	return embeddingSet(row), nil
 }
 
 // ActivateEmbeddingSet makes id the only active embedding set.
