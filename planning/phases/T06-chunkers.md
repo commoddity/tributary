@@ -1,6 +1,6 @@
 # T06 — Structure-aware chunkers
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T05
@@ -20,6 +20,7 @@ Turns normalized documents into chunks: section-bounded text chunks of ~400 toke
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan; chunk record, config keys, tokenizer; size kept in this task as extra slices | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execute on branch T06-chunkers | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | verify green, docs split wording matched to code, T09 reality note, pushed | task-3-complete |
 
 ## Requirements
 
@@ -469,6 +470,9 @@ the task requires them.
 - S6 red: `TestGolden` failed reading missing golden files. `-update` wrote nine goldens; structural checks hold (article 1 chunk; book 2 with `Part I > Chapter 2`; report header `report |`; empty-section 1 chunk, `section_index` 1; giant-paragraph 2 chunks, token counts 397 and 24; gap 2 chunks; long 1 chunk, `end_ms` 150000; no-words `"words": null`). Second run without `-update` ok.
 - S7: `make docs` exit 0, no `broken link` line; T04 link check `links ok`; `docs/dist/concepts/chunking/index.html` has `chunk.max_tokens`, `v1`, `cl100k`, `href="/tributary/reference/configuration/"`, no `Status: planned`; `docs/dist/reference/configuration/index.html` has `TRIBUTARY_CHUNK__MAX_TOKENS` and `href="/tributary/concepts/chunking/"`.
 - Reviewer passes on S4 and S5 (with `security.mdc` and `planning/checklists/security.md`): no bugs; test-strength and table-style findings folded in before each commit.
+- Close-out (2026-12-02): presence check ok; `make verify` exit 0 (golangci-lint 0 issues, `go test ./...` ok including `internal/chunk`, web build skipped, `go build ./...`). `make docs` and the T04 link check re-run after the chunking-page edit.
+- Definition of done: all items checked. Security checklist: no secrets; the chunker trusts a validated, normalized document and the caller validates at the boundary; no route, so no authn; no shell or query; tiktoken-go has `tiktoken.mdc` with its Docs URL; nothing destructive; revertible. The hard-split CPU cost on spaceless input is recorded on T09. Observability: Nothing to observe — pure library with no server, worker, or log call; `serve` does not call it.
+- Docs check: `concepts/chunking.md` said a long sentence splits "on a space when it can"; it now states the v1 split (grow to the first prefix over the max, end at the last space before it, else the longest fitting prefix) and that spaceless runs are slow. `reference/configuration.md` matches the keys, defaults, and env names in `internal/config`. README Dependencies row present. `FUTURE.md` states no changed fact.
 
 ## Files Modified
 
@@ -486,13 +490,14 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T06 S1 Record the chunking plan. | — |
-| S2 | F01 T06 S2 Add the chunking configuration keys. | — |
-| S3 | F01 T06 S3 Add the approximate token counter. | — |
-| S4 | F01 T06 S4 Add the section text chunker. | — |
-| S5 | F01 T06 S5 Add the transcript window chunker. | — |
-| S6 | F01 T06 S6 Pin chunk boundaries with golden files. | — |
-| S7 | F01 T06 S7 Document the chunking rules. | — |
+| S1 | F01 T06 S1 Record the chunking plan. | 6296271 |
+| S2 | F01 T06 S2 Add the chunking configuration keys. | ea5dea4 |
+| S3 | F01 T06 S3 Add the approximate token counter. | 25078db |
+| S4 | F01 T06 S4 Add the section text chunker. | e3110cf |
+| S5 | F01 T06 S5 Add the transcript window chunker. | 306c6f3 |
+| S6 | F01 T06 S6 Pin chunk boundaries with golden files. | f71dec4 |
+| S7 | F01 T06 S7 Document the chunking rules. | a1d6297 |
+| S8 | F01 T06 S8 Record close-out for the structure-aware chunkers. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -506,12 +511,19 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+No server path calls the chunker yet (ingest is T09). The library is exercised from tests:
+
+```bash
+CGO_ENABLED=0 go test ./internal/chunk/ ./internal/config/ -count=1 -v -run 'TestGolden|TestSplit|TestCount|TestLoad'
+```
+
+Success: every subtest passes. Open `internal/chunk/testdata/golden/book.json`: two chunks, headers ending `Part I > Chapter 1` and `Part I > Chapter 2`, offsets 0–25 and 27–44. Open `giant-paragraph.json`: more than one chunk, each `token_count` ≤ 400. Config: `TRIBUTARY_CHUNK__MAX_TOKENS=299 go run ./cmd/tributary serve -config tributary.example.yaml` exits 1 with `tributary: config: invalid chunk.max_tokens`. Docs: `make docs`, then open `docs/dist/concepts/chunking/index.html`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: no debugging triggers in close-out; the execute session's external-docs trigger is already encoded in `.cursor/rules/tiktoken.mdc` (Docs URL opened that session). Mode B added a map pointer to the `chunker_version` bullet in `.cursor/rules/ingest.mdc`: the goldens lock the version, so a golden diff is a chunking change.
+- BPE counts are not additive and not monotonic in prefix length; the plan's rule to count the whole candidate and scan prefixes forward held, and no test needed weakening.
+- The v1 hard split is quadratic in one chunk's length on spaceless input; bounding it belongs to the ingest route (T09 reality note).
 
 ## Reality notes
 

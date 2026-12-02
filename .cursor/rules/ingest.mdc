@@ -20,7 +20,7 @@ Endpoint specifics: `embeddings.mdc`. Storage: `database.mdc`.
 - Content is exactly one of `sections[]` or `segments[]`. Segments are monotonic and non-overlapping, and word timings fall inside their segment.
 - Chunks never cross a section or split a segment. Text targets ~400 tokens (300–500); transcript windows are ~90 s (60–120 s) and carry the first `start_ms` and last `end_ms`. No overlap.
 - Chunk header (`kind | title | authors | source | date | section path` or time range) feeds embedding and BM25 only. It is never shown to users.
-- `content_hash = sha256(chunker_version + header + text)` with a deterministic header, and no other inputs. Any chunking change bumps `chunker_version`.
+- `content_hash = sha256(chunker_version + header + text)` with a deterministic header, and no other inputs. Any chunking change bumps `chunker_version`. `internal/chunk/testdata/golden/` locks the current version: a golden diff from `go test ./internal/chunk/ -update` is a chunking change.
 - Every vector belongs to an `embedding_set` and only the active set is queried. Bulk and local endpoints share a set only after the compatibility check passes (cosine ≥ 0.99).
 - Embedding batch size and concurrency are bounded. Retry 429/5xx with backoff. On failure the document stays stored as `pending_embedding`; nothing is silently dropped.
 - Log per-document outcome and counts, never text.

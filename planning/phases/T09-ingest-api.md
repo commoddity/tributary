@@ -147,3 +147,5 @@ Subject machine check:
 ## Reality notes
 
 *(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+
+Recorded by T06 close-out on 2026-12-02. `chunk.Split` does not bound its own cost. A sentence with no usable space is hard-split one rune-prefix count at a time, about 1.2 s per 1,000 code points, so a multi-megabyte spaceless document inside the 25 MB request limit would run for hours. The chunker v1 behavior is locked by golden files. If ingest needs a bound, this task sets it at the route, or records a decision before a chunker `v2`.

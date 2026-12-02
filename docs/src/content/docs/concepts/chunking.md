@@ -13,7 +13,7 @@ Text chunks pack whole paragraphs up to `chunk.max_tokens` (default 400, allowed
 
 A text chunk never crosses a section. A short section stays one chunk even when it is far below the maximum. An empty section produces no chunk.
 
-A paragraph that exceeds the maximum splits at sentence boundaries. A sentence that still exceeds the maximum splits further, on a space when it can, and every resulting text chunk is at most `chunk.max_tokens`. Abbreviations such as "Dr." and decimals such as "3.14" stay intact.
+A paragraph that exceeds the maximum splits at sentence boundaries. A sentence that still exceeds the maximum splits further. Each piece grows from the left until the first prefix over the maximum, then ends at the last space before that point, or at the longest prefix that fit when there is no space. Every resulting text chunk is at most `chunk.max_tokens`. A long run without spaces is slow to split. Abbreviations such as "Dr." and decimals such as "3.14" stay intact.
 
 A transcript chunk never splits a segment. A segment longer than the window is its own chunk and keeps that segment's full time span. Each transcript chunk keeps `start_ms`, `end_ms`, and the word timings that fall in its span. Missing word timings stay missing.
 
