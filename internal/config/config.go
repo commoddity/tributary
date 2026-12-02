@@ -74,6 +74,9 @@ type Config struct {
 
 	MCPName         string
 	MCPInstructions string
+
+	Models       ModelsConfig
+	ModelAPIKeys map[string]string
 }
 
 const (
@@ -101,6 +104,7 @@ var allowed = map[string][]string{
 	"display": {"full_text", "quote_words"},
 	"rerank":  {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
 	"mcp":     {"name", "instructions"},
+	"models":  nil,
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -255,11 +259,13 @@ func load(path string, environ []string) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("config: open %s: %w", path, unwrapPath(err))
 	}
-	values, err := parseYAML(data)
+	parsed, err := parseYAML(data)
 	if err != nil {
 		return Config{}, err
 	}
+	values := parsed.values
 	var cfg Config
+	cfg.ModelAPIKeys = map[string]string{}
 	for _, kv := range environ {
 		name, value, _ := strings.Cut(kv, "=")
 		if !strings.HasPrefix(name, envPrefix) {
@@ -280,6 +286,10 @@ func load(path string, environ []string) (Config, error) {
 		case "TRIBUTARY_RERANK__API_KEY":
 			cfg.RerankAPIKey = value
 		default:
+			if provider, ok := modelAPIKeyEnv(name); ok {
+				cfg.ModelAPIKeys[provider] = value
+				continue
+			}
 			key, ok := envKeys[name]
 			if !ok {
 				return Config{}, fmt.Errorf("config: unknown environment variable %q", name)
@@ -359,7 +369,23 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadMCP(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadModels(&cfg, parsed.models); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func modelAPIKeyEnv(name string) (string, bool) {
+	const prefix = "TRIBUTARY_MODELS__"
+	const suffix = "_API_KEY"
+	if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, suffix) {
+		return "", false
+	}
+	prov := strings.TrimSuffix(strings.TrimPrefix(name, prefix), suffix)
+	if prov == "" {
+		return "", false
+	}
+	return strings.ToLower(prov), true
 }
 
 func loadMCP(cfg *Config, values map[string]string) error {
@@ -564,71 +590,85 @@ func unwrapPath(err error) error {
 
 // parseYAML returns the dotted keys present in data. Errors name the key and
 // never include its value.
-func parseYAML(data []byte) (map[string]string, error) {
+type yamlParsed struct {
+	values map[string]string
+	models ModelsConfig
+}
+
+func parseYAML(data []byte) (yamlParsed, error) {
 	values := map[string]string{}
+	var models ModelsConfig
 	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
-		return values, nil
+		return yamlParsed{values: values}, nil
 	}
 	var docs []yaml.Node
 	if err := yaml.Load(data, &docs, yaml.WithAllDocuments(), yaml.WithKnownFields(), yaml.WithUniqueKeys()); err != nil {
-		return nil, fmt.Errorf("config: parse: %w", err)
+		return yamlParsed{}, fmt.Errorf("config: parse: %w", err)
 	}
 	if len(docs) == 0 {
-		return values, nil
+		return yamlParsed{values: values}, nil
 	}
 	if len(docs) > 1 {
-		return nil, fmt.Errorf("config: expected one YAML document")
+		return yamlParsed{}, fmt.Errorf("config: expected one YAML document")
 	}
 	root := &docs[0]
 	if root.Kind == yaml.DocumentNode && len(root.Content) == 1 {
 		root = root.Content[0]
 	}
 	if isNull(root) {
-		return values, nil
+		return yamlParsed{values: values}, nil
 	}
 	if root.Kind != yaml.MappingNode {
-		return nil, fmt.Errorf("config: top level must be a mapping")
+		return yamlParsed{}, fmt.Errorf("config: top level must be a mapping")
 	}
 	seen := map[string]bool{}
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		section, body := root.Content[i].Value, root.Content[i+1]
 		if seen[section] {
-			return nil, fmt.Errorf("config: duplicate key %q", section)
+			return yamlParsed{}, fmt.Errorf("config: duplicate key %q", section)
 		}
 		seen[section] = true
 		if secretSections[section] {
-			return nil, fmt.Errorf("config: secret key %q is not allowed in YAML", section)
+			return yamlParsed{}, fmt.Errorf("config: secret key %q is not allowed in YAML", section)
 		}
 		keys, ok := allowed[section]
 		if !ok {
-			return nil, fmt.Errorf("config: unknown key %q", section)
+			return yamlParsed{}, fmt.Errorf("config: unknown key %q", section)
+		}
+		if section == "models" {
+			var err error
+			models, err = parseModelsSection(body)
+			if err != nil {
+				return yamlParsed{}, err
+			}
+			continue
 		}
 		if isNull(body) {
 			continue
 		}
 		if body.Kind != yaml.MappingNode {
-			return nil, fmt.Errorf("config: invalid %s", section)
+			return yamlParsed{}, fmt.Errorf("config: invalid %s", section)
 		}
 		for j := 0; j+1 < len(body.Content); j += 2 {
 			name, value := body.Content[j].Value, body.Content[j+1]
 			key := section + "." + name
 			if secretKeys[key] {
-				return nil, fmt.Errorf("config: secret key %q is not allowed in YAML", key)
+				return yamlParsed{}, fmt.Errorf("config: secret key %q is not allowed in YAML", key)
 			}
 			if !slices.Contains(keys, name) {
-				return nil, fmt.Errorf("config: unknown key %q", key)
+				return yamlParsed{}, fmt.Errorf("config: unknown key %q", key)
 			}
 			if _, dup := values[key]; dup {
-				return nil, fmt.Errorf("config: duplicate key %q", key)
+				return yamlParsed{}, fmt.Errorf("config: duplicate key %q", key)
 			}
 			if value.Kind != yaml.ScalarNode || isNull(value) {
-				return nil, fmt.Errorf("config: invalid %s", key)
+				return yamlParsed{}, fmt.Errorf("config: invalid %s", key)
 			}
 			values[key] = value.Value
 		}
 	}
-	return values, nil
+	return yamlParsed{values: values, models: models}, nil
 }
 
 func isNull(n *yaml.Node) bool {
