@@ -247,17 +247,17 @@ Execute may rewrite a sentence when a slice changes. It must not reuse an `S` id
 
 ## Acceptance Criteria
 
-- [ ] `PUT /v1/documents` returns per-document `created | updated | unchanged | rejected` with reasons and counts; a rejected document leaves no rows
-- [ ] Re-pushing unchanged documents reports `unchanged` with zero embedding calls; editing one paragraph re-embeds only the affected chunks
-- [ ] `DELETE /v1/documents` and reconcile remove documents with their sections, segments, chunks and embeddings, and report what was removed
-- [ ] An embedding failure leaves the document `pending_embedding`, and a later retry completes it; `GET /v1/ingest/runs/{id}` reports run status
-- [ ] `tributary push <dir|file.jsonl>` ingests through the API with the dev token and prints per-document status
-- [ ] Docs site: Reference → Ingest API and CLI (`push`) pages updated, plus configuration reference for new keys
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `PUT /v1/documents` returns per-document `created | updated | unchanged | rejected` with reasons and counts; a rejected document leaves no rows
+- [x] Re-pushing unchanged documents reports `unchanged` with zero embedding calls; editing one paragraph re-embeds only the affected chunks
+- [x] `DELETE /v1/documents` and reconcile remove documents with their sections, segments, chunks and embeddings, and report what was removed
+- [x] An embedding failure leaves the document `pending_embedding`, and a later retry completes it; `GET /v1/ingest/runs/{id}` reports run status
+- [x] `tributary push <dir|file.jsonl>` ingests through the API with the dev token and prints per-document status
+- [x] Docs site: Reference → Ingest API and CLI (`push`) pages updated, plus configuration reference for new keys
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -286,14 +286,14 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T09 S1 Record the ingest API plan. | — |
-| S2 | F01 T09 S2 Add the ingest batch limit keys. | — |
-| S3 | F01 T09 S3 Add store queries for document replace. | — |
-| S4 | F01 T09 S4 Add the document upsert pipeline. | — |
-| S5 | F01 T09 S5 Add delete and provider reconcile. | — |
-| S6 | F01 T09 S6 Add the ingest HTTP routes. | — |
-| S7 | F01 T09 S7 Add the push command. | — |
-| S8 | F01 T09 S8 Document the ingest API and push command. | — |
+| S1 | F01 T09 S1 Record the ingest API plan. | 36943c0 |
+| S2 | F01 T09 S2 Add the ingest batch limit keys. | 32dc49b |
+| S3 | F01 T09 S3 Add store queries for document replace. | 8ce442a |
+| S4 | F01 T09 S4 Add the document upsert pipeline. | b1b9a5e |
+| S5 | F01 T09 S5 Add delete and provider reconcile. | be1c10b |
+| S6 | F01 T09 S6 Add the ingest HTTP routes. | 2630640 |
+| S7 | F01 T09 S7 Add the push command. | 48fbf22 |
+| S8 | F01 T09 S8 Document the ingest API and push command. | b03df94 |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
