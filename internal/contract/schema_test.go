@@ -11,6 +11,20 @@ import (
 	"github.com/commoddity/tributary/internal/contract"
 )
 
+func TestPublishedSchema(t *testing.T) {
+	src, err := os.ReadFile("../../schemas/document.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	published, err := os.ReadFile("../../docs/public/schemas/document.v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(src, published) {
+		t.Fatal("docs/public/schemas/document.v1.json differs from schemas/document.v1.json")
+	}
+}
+
 func TestSchemaAgrees(t *testing.T) {
 	path, err := filepath.Abs("../../schemas/document.v1.json")
 	if err != nil {
