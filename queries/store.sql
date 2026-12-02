@@ -49,6 +49,16 @@ INSERT INTO embedding_sets (model_id, dimensions, endpoint_label)
 VALUES ($1, $2, $3)
 RETURNING id;
 
+-- name: GetEmbeddingSetByModelEndpoint :one
+SELECT id, model_id, dimensions, endpoint_label, created_at, active
+FROM embedding_sets
+WHERE model_id = $1 AND endpoint_label = $2;
+
+-- name: GetActiveEmbeddingSet :one
+SELECT id, model_id, dimensions, endpoint_label, created_at, active
+FROM embedding_sets
+WHERE active;
+
 -- name: ClearActiveEmbeddingSets :exec
 UPDATE embedding_sets SET active = false WHERE active;
 

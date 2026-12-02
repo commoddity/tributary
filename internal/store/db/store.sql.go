@@ -180,6 +180,51 @@ func (q *Queries) FindDocument(ctx context.Context, arg FindDocumentParams) (int
 	return id, err
 }
 
+const getActiveEmbeddingSet = `-- name: GetActiveEmbeddingSet :one
+SELECT id, model_id, dimensions, endpoint_label, created_at, active
+FROM embedding_sets
+WHERE active
+`
+
+func (q *Queries) GetActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, error) {
+	row := q.db.QueryRow(ctx, getActiveEmbeddingSet)
+	var i EmbeddingSet
+	err := row.Scan(
+		&i.ID,
+		&i.ModelID,
+		&i.Dimensions,
+		&i.EndpointLabel,
+		&i.CreatedAt,
+		&i.Active,
+	)
+	return i, err
+}
+
+const getEmbeddingSetByModelEndpoint = `-- name: GetEmbeddingSetByModelEndpoint :one
+SELECT id, model_id, dimensions, endpoint_label, created_at, active
+FROM embedding_sets
+WHERE model_id = $1 AND endpoint_label = $2
+`
+
+type GetEmbeddingSetByModelEndpointParams struct {
+	ModelID       string
+	EndpointLabel string
+}
+
+func (q *Queries) GetEmbeddingSetByModelEndpoint(ctx context.Context, arg GetEmbeddingSetByModelEndpointParams) (EmbeddingSet, error) {
+	row := q.db.QueryRow(ctx, getEmbeddingSetByModelEndpoint, arg.ModelID, arg.EndpointLabel)
+	var i EmbeddingSet
+	err := row.Scan(
+		&i.ID,
+		&i.ModelID,
+		&i.Dimensions,
+		&i.EndpointLabel,
+		&i.CreatedAt,
+		&i.Active,
+	)
+	return i, err
+}
+
 const getEmbeddingState = `-- name: GetEmbeddingState :one
 SELECT embedding_state FROM documents WHERE id = $1
 `
