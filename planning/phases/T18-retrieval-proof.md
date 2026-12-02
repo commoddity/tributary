@@ -239,11 +239,33 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+Hardware: x86_64 (Compose db on localhost). Scale proof reused `t18884fba`, `scale_chunks=64447`, `p50_cold_ms=4`, `p50_warm_ms=5`, `p50_rerank_warm_ms=4` (default 50k target; no 400k load).
+
+| F02 Success bullet | Command / test | Result |
+| --- | --- | --- |
+| Search + locators + deep links | `go test -tags integration ./internal/search/ -run TestSearchHitsCarryLinks` | pass |
+| GET and POST search | `go test -tags integration ./internal/api/ -run TestSearchSample` | pass |
+| Filters narrow | `go test -tags integration ./internal/search/ -run TestSampleSearch` | pass |
+| Rerank reorder / degrade (library) | `go test -tags integration ./internal/search/ -run TestSearchReranksSample` | pass |
+| Rerank degrade HTTP | `go test -tags integration ./internal/api/ -run TestF02Proof/rerank` | pass |
+| Expand article / book / transcript | `go test -tags integration ./internal/search/ -run TestExpandMatchesSelect`; `TestF02Proof/expand_kinds` | pass |
+| Display policy HTTP vs retriever | `TestF02Proof/display_policy` | pass |
+| MCP four tools + fetch paging | `go test -tags integration ./internal/mcp/` | pass |
+| Sample corpus p50 | `TestSampleCorpusLatency` → `p50_ms=34` | pass (docs) |
+| Scale corpus p50 warm ≤ 300 ms | `TRIBUTARY_SCALE_PROOF=1` … `TestScaleCorpusLatency` | pass |
+| Filtered vector page at scale | `TestFilteredVectorPageAtScale` (`vector_candidates=100`) | pass |
+| Docs lockstep | `TestRetrievalConceptPage`; `make docs` | pass |
+| `make verify`; `make test-integration` | recorded this slice | pass |
+| `scripts/check-private-terms.sh --all` | recorded this slice | pass |
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/search/scale_integration_test.go`
+- `internal/search/docs_test.go`
+- `internal/store/candidates.go`
+- `internal/api/f02_proof_integration_test.go`
+- `docs/src/content/docs/concepts/retrieval.md`
+- `planning/phases/T18-retrieval-proof.md`
 
 ## Commits
 

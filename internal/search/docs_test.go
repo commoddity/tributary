@@ -28,8 +28,18 @@ func TestRetrievalConceptPage(t *testing.T) {
 	if strings.Contains(raw, "HTTP search API is still absent") {
 		t.Fatal("stale HTTP absence sentence")
 	}
-	if !strings.Contains(raw, "scale_chunks=") {
-		t.Fatal("missing scale_chunks latency line")
+	for _, needle := range []string{
+		"scale_chunks=",
+		"p50_cold_ms=",
+		"p50_warm_ms=",
+		"p50_rerank_warm_ms=",
+	} {
+		if !strings.Contains(raw, needle) {
+			t.Fatalf("missing %q in retrieval concept page", needle)
+		}
+	}
+	if strings.Contains(raw, "TODO") {
+		t.Fatal("unfilled TODO in retrieval latency section")
 	}
 }
 
