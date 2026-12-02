@@ -100,7 +100,8 @@ only when its skill says so. A new spoke is added here in the same edit.
 | `internal/config/**`, `tributary.example.yaml` | `yaml.mdc`, `go.mdc` |
 | `migrations/**`, `queries/**`, `sqlc.yaml`, `internal/store/**` | `database.mdc`, `paradedb.mdc` |
 | `internal/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |
-| `internal/chunk/**`, `internal/ingest/**`, `samples/**` | `ingest.mdc` |
+| `internal/chunk/**` | `ingest.mdc`, `tiktoken.mdc` |
+| `internal/ingest/**`, `samples/**` | `ingest.mdc` |
 | `schemas/**` | `ingest.mdc`, `jsonschema.mdc` |
 | `internal/embed/**` | `embeddings.mdc`, `ingest.mdc` |
 | `internal/search/**`, `internal/reading/**`, `internal/policy/**`, `internal/api/**`, `openapi/**` | `retrieval.mdc`, `paradedb.mdc` |
