@@ -37,7 +37,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T11 | F01 | [Foundation proof](./T11-foundation-proof.md) | ✅ | T10 | T12 | L8 | Holistic proof of F01 |
 | T12 | F02 | [Hybrid search core](./T12-hybrid-search.md) | ✅ | T11 | T13 | L3 | BM25 ∥ vector, RRF k=60, filters, diversity |
 | T13 | F02 | [Reading units](./T13-reading-units.md) | ✅ | T12 | T14 | L3 | Parent expansion, locators, deep links |
-| T14 | F02 | [Display policy](./T14-display-policy.md) | Pending | T13 | T15 | L3 | `quotes_only` / `no_external_original` / `all` |
+| T14 | F02 | [Display policy](./T14-display-policy.md) | InProgress | T13 | T15 | L3 | `quotes_only` / `no_external_original` / `all` |
 | T15 | F02 | [Reranking](./T15-reranking.md) | Pending | T14 | T16 | L5 | Reranker interface + one API vendor, degrade path |
 | T16 | F02 | [Search HTTP API](./T16-search-api.md) | Pending | T15 | T17 | L6 | `/v1/search`, content paging, facets, OpenAPI |
 | T17 | F02 | [MCP server](./T17-mcp-server.md) | Pending | T16 | T18 | L6 | go-sdk stateless HTTP; search/fetch/expand/list_facets |
