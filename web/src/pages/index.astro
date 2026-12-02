@@ -1,13 +1,52 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
+import BaseLayout from "../layouts/BaseLayout.astro";
 ---
+
 <BaseLayout title="Chat — Tributary">
-  <main id="chat-app" class="page-main"></main>
+  <main id="chat-app" class="page-main">
+    <p class="chat-status" role="status" aria-live="polite"></p>
+    <div class="chat-banner" role="alert"></div>
+    <div class="chat-transcript" aria-live="polite">
+      <p class="chat-empty">
+        Ask a question about the corpus to get a cited answer.
+      </p>
+    </div>
+    <section class="citation-panel" aria-label="Citations"></section>
+    <form class="chat-composer">
+      <label>
+        Question
+        <textarea
+          name="message"
+          rows="3"
+          required
+          placeholder="e.g. Who is Hardhead?"
+        ></textarea>
+      </label>
+      <button type="button">Ask</button>
+    </form>
+    <p class="chat-js-hint">
+      If the form does not respond, hard-refresh and open
+      <a href="http://127.0.0.1:8080/">http://127.0.0.1:8080/</a>
+      (not bare <code>localhost</code> on another port). Check the browser
+      console for failed
+      <code>/_astro/</code> scripts.
+    </p>
+  </main>
   <script>
-    import { mountChatApp } from '../components/ChatApp';
-    const root = document.getElementById('chat-app');
+    import { mountChatApp } from "../components/ChatApp";
+    const root = document.getElementById("chat-app");
     if (root) {
-      mountChatApp(root);
+      try {
+        mountChatApp(root);
+        root.querySelector(".chat-js-hint")?.remove();
+      } catch (err) {
+        const banner = root.querySelector(".chat-banner");
+        if (banner instanceof HTMLElement) {
+          banner.textContent =
+            err instanceof Error ? err.message : "Chat failed to start.";
+          banner.className = "chat-banner chat-banner-error";
+        }
+      }
     }
   </script>
 </BaseLayout>

@@ -60,9 +60,12 @@ const (
 	implRaw                  = "raw"
 )
 
+const providerFake = "fake"
+
 var providerKinds = map[string]bool{
 	providerDeepSeek: true, providerKimi: true, providerZai: true,
 	providerOpenAICompatible: true, providerAnthropic: true, providerGoogleGenAI: true,
+	providerFake: true,
 }
 
 var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices"}

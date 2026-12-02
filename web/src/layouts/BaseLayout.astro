@@ -1,5 +1,5 @@
 ---
-import '../styles/global.css';
+import "../styles/global.css";
 
 interface Props {
   title: string;
@@ -7,6 +7,7 @@ interface Props {
 
 const { title } = Astro.props;
 ---
+
 <!doctype html>
 <html lang="en">
   <head>
@@ -22,6 +23,24 @@ const { title } = Astro.props;
         <a href="/conversations/">Conversations</a>
       </nav>
     </header>
+    <div class="auth-token-host site-auth">
+      <label>
+        Access token
+        <input
+          type="text"
+          id="auth-token-input"
+          name="auth_token"
+          autocomplete="off"
+          spellcheck="false"
+          aria-label="Access token"
+          placeholder="dev"
+        />
+      </label>
+      <p class="site-auth-hint">
+        Local dev: use token <strong>dev</strong>, then open{" "}
+        <a href="/">Chat</a> and ask a question.
+      </p>
+    </div>
     <slot />
   </body>
 </html>
@@ -38,5 +57,15 @@ const { title } = Astro.props;
   .site-header nav {
     display: flex;
     gap: 1rem;
+  }
+  .site-auth {
+    max-width: 48rem;
+    margin: 0 auto;
+    padding: 0.75rem 1rem 0;
+  }
+  .site-auth-hint {
+    margin: 0.35rem 0 0;
+    font-size: 0.9rem;
+    color: #555;
   }
 </style>

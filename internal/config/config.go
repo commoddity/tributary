@@ -158,7 +158,7 @@ var envKeys = map[string]string{
 var defaults = map[string]string{
 	"http.listen":               "127.0.0.1:8080",
 	"http.shutdown_timeout":     "10s",
-	"http.serve_web_ui":         "false",
+	"http.serve_web_ui":         "true",
 	"log.level":                 "info",
 	"ingest.max_document_bytes": "10000000",
 	"ingest.max_documents":      "100",
@@ -250,6 +250,18 @@ func pathFromFlag(flag string, environ []string) string {
 		if name, value, _ := strings.Cut(kv, "="); name == envConfig && value != "" {
 			return value
 		}
+	}
+	return resolveDefaultConfigPath()
+}
+
+// resolveDefaultConfigPath picks tributary.yaml when present, else tracked tributary.dev.yaml.
+func resolveDefaultConfigPath() string {
+	if _, err := os.Stat(defaultPath); err == nil {
+		return defaultPath
+	}
+	const devPath = "tributary.dev.yaml"
+	if _, err := os.Stat(devPath); err == nil {
+		return devPath
 	}
 	return defaultPath
 }

@@ -26,7 +26,7 @@ provider ──PUT /v1/documents──▶ ingest ─▶ chunk ─▶ embed ─�
 
 - **CLI:** `serve`, `migrate`, `push`, `embed check`
 - **HTTP:** health, ingest, search, expand, facets, `POST /v1/chat` (SSE when a chat model chain is configured), conversations, `POST /mcp`
-- **UI:** embedded Astro app when `http.serve_web_ui` is true (default off)
+- **UI:** embedded Astro app at `/` by default (`http.serve_web_ui`); set `false` for API/MCP-only
 - **Sample corpus:** English public-domain material under `samples/`
 
 `migrate` is separate from `serve` — run it once against your database URL before serving.
@@ -43,7 +43,14 @@ make help
 make verify            # lint + unit tests + build (required on every commit)
 ```
 
-**Local stack and serve from source:**
+**Local dev (UI + samples, one command):**
+
+```bash
+make dev-up    # DB, migrate, fakeembed, serve with UI, samples-push — token `dev`
+make dev-down  # stop background serve and fakeembed
+```
+
+**Manual stack and serve:**
 
 ```bash
 make stack-up
@@ -63,7 +70,7 @@ go run ./cmd/tributary serve --config tributary.yaml
 
 | Flag / env | Meaning |
 | ---------- | ------- |
-| `http.serve_web_ui` / `TRIBUTARY_HTTP__SERVE_WEB_UI` | Serve the embedded web UI at `/` (default `false` = API/MCP only). Run `make web-build` before release so `go:embed` has UI assets. |
+| `http.serve_web_ui` / `TRIBUTARY_HTTP__SERVE_WEB_UI` | Serve the embedded web UI at `/` (default `true`). Set `false` for API/MCP only. Run `make web-build` so `go:embed` has UI assets. |
 | `GET /readyz` | `db`: `not_configured`, `migrations_pending`, `unavailable`, or `ok` (200); otherwise 503. |
 
 **Auth:** protected routes need `Authorization: Bearer` + dev token. `GET /v1/whoami` checks it.

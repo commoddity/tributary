@@ -14,7 +14,7 @@ import (
 	"github.com/commoddity/tributary/internal/server"
 )
 
-//go:embed dist
+//go:embed all:dist
 var tree embed.FS
 
 // Register mounts the embedded UI on the server. Call only when config ServeWebUI is true.

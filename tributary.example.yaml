@@ -12,8 +12,7 @@
 http:
   listen: 127.0.0.1:8080
   shutdown_timeout: 10s
-  # serve_web_ui: false  # embedded Astro app at / (default off = API/MCP only)
-  # TRIBUTARY_HTTP__SERVE_WEB_UI=true
+  # serve_web_ui: true   # default on; set false or TRIBUTARY_HTTP__SERVE_WEB_UI=false for API/MCP only
 log:
   level: info
 ingest:

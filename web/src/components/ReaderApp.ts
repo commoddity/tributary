@@ -6,7 +6,7 @@ import {
   type DocumentMeta,
   type ExpandUnit,
 } from '../lib/api';
-import { focusAuthTokenField, mountAuthTokenField } from './AuthTokenField';
+import { ensureAuthTokenField, focusAuthTokenField } from './AuthTokenField';
 import { highlightRange } from '../lib/highlight';
 import { parseReaderLocation } from '../lib/reader-url';
 
@@ -43,9 +43,7 @@ function appendMeta(dl: HTMLElement, label: string, value: string): void {
 
 export function mountReaderApp(root: HTMLElement): void {
   const parsed = parseReaderLocation(window.location.pathname + window.location.search);
-  const authMount = document.createElement('div');
-  authMount.className = 'auth-token-host';
-  mountAuthTokenField(authMount);
+  ensureAuthTokenField();
 
   const statusEl = document.createElement('p');
   statusEl.className = 'reader-status';
@@ -68,7 +66,7 @@ export function mountReaderApp(root: HTMLElement): void {
   links.className = 'reader-links';
   links.hidden = true;
 
-  root.append(authMount, statusEl, errorEl, metaDl, passage, links);
+  root.append(statusEl, errorEl, metaDl, passage, links);
 
   function setState(next: ReaderLoad): void {
     errorEl.hidden = true;
@@ -168,17 +166,17 @@ export function mountReaderApp(root: HTMLElement): void {
     }
   }
 
-  const tokenInput = authMount.querySelector('input[type="password"]');
-  tokenInput?.addEventListener('change', () => {
+  const tokenInput = document.getElementById('auth-token-input');
+  tokenInput?.addEventListener('input', () => {
     void load();
   });
 
   if (!parsed.documentId) {
     setState({ kind: 'error', message: 'No document id in this URL.' });
-    focusAuthTokenField(authMount);
+    focusAuthTokenField();
     return;
   }
 
   void load();
-  focusAuthTokenField(authMount);
+  focusAuthTokenField();
 }

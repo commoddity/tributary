@@ -4,7 +4,7 @@ import {
   getConversation,
   postChat,
 } from '../lib/api';
-import { focusAuthTokenField, mountAuthTokenField } from './AuthTokenField';
+import { ensureAuthTokenField, focusAuthTokenField } from './AuthTokenField';
 import { renderCitationList } from './CitationPanel';
 
 const phaseLabel: Record<string, string> = {
@@ -17,9 +17,7 @@ export function mountChatApp(root: HTMLElement): void {
   const params = new URLSearchParams(window.location.search);
   const initialConv = params.get('conversation_id');
 
-  const authMount = document.createElement('div');
-  authMount.className = 'auth-token-host';
-  mountAuthTokenField(authMount);
+  ensureAuthTokenField();
 
   const statusEl = document.createElement('p');
   statusEl.className = 'chat-status';
@@ -53,7 +51,7 @@ export function mountChatApp(root: HTMLElement): void {
   submit.textContent = 'Ask';
   composer.append(label, submit);
 
-  root.replaceChildren(authMount, statusEl, bannerEl, transcript, citationHost, composer);
+  root.replaceChildren(statusEl, bannerEl, transcript, citationHost, composer);
 
   const citations = new Map<number, CitationPayload>();
   let conversationId = initialConv;
@@ -128,7 +126,7 @@ export function mountChatApp(root: HTMLElement): void {
   function handleError(err: unknown) {
     if (err instanceof APIError && err.status === 401) {
       setBanner('Sign in with a valid access token.', 'error');
-      focusAuthTokenField(authMount);
+      focusAuthTokenField();
       return;
     }
     const message = err instanceof Error ? err.message : 'Something went wrong.';

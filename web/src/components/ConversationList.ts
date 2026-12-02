@@ -1,10 +1,8 @@
 import { APIError, listConversations } from '../lib/api';
-import { focusAuthTokenField, mountAuthTokenField } from './AuthTokenField';
+import { ensureAuthTokenField, focusAuthTokenField } from './AuthTokenField';
 
 export function mountConversationList(root: HTMLElement): void {
-  const authMount = document.createElement('div');
-  authMount.className = 'auth-token-host';
-  mountAuthTokenField(authMount);
+  ensureAuthTokenField();
 
   const status = document.createElement('p');
   status.className = 'list-status';
@@ -18,7 +16,7 @@ export function mountConversationList(root: HTMLElement): void {
   listRegion.setAttribute('aria-label', 'Conversations');
   listRegion.setAttribute('aria-busy', 'false');
 
-  root.replaceChildren(authMount, status, banner, listRegion);
+  root.replaceChildren(status, banner, listRegion);
 
   async function load() {
     listRegion.setAttribute('aria-busy', 'true');
@@ -31,7 +29,11 @@ export function mountConversationList(root: HTMLElement): void {
       status.textContent = '';
       if (rows.length === 0) {
         const empty = document.createElement('p');
-        empty.textContent = 'No conversations yet.';
+        empty.textContent = 'No conversations yet. ';
+        const link = document.createElement('a');
+        link.href = '/';
+        link.textContent = 'Start on Chat';
+        empty.append(link);
         listRegion.append(empty);
         return;
       }
@@ -54,7 +56,7 @@ export function mountConversationList(root: HTMLElement): void {
       if (err instanceof APIError && err.status === 401) {
         banner.textContent = 'Sign in with a valid access token.';
         banner.className = 'chat-banner chat-banner-error';
-        focusAuthTokenField(authMount);
+        focusAuthTokenField();
         return;
       }
       const message = err instanceof Error ? err.message : 'Could not load conversations.';

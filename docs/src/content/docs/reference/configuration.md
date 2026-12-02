@@ -13,7 +13,7 @@ Unknown YAML keys fail startup. Unknown `TRIBUTARY_*` variables fail startup. Th
 | --- | --- | --- |
 | `http.listen` | `127.0.0.1:8080` | `TRIBUTARY_HTTP__LISTEN` |
 | `http.shutdown_timeout` | `10s` | `TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT` |
-| `http.serve_web_ui` | `false` | `TRIBUTARY_HTTP__SERVE_WEB_UI` |
+| `http.serve_web_ui` | `true` | `TRIBUTARY_HTTP__SERVE_WEB_UI` |
 | `log.level` | `info` | `TRIBUTARY_LOG__LEVEL` |
 
 `log.level` is one of `debug`, `info`, `warn`, `error`. `http.shutdown_timeout` is a Go duration and must be greater than zero. `http.listen` is `host:port`. `http.serve_web_ui` is a boolean (`true`/`false`). When true, the process serves the embedded static web app with SPA-style fallback; when false, only API, MCP, and health routes are mounted (headless). Run `make web-build` before release so `go:embed` picks up the latest UI assets.
@@ -178,9 +178,9 @@ Ordered provider chains drive chat and utility generation. Keys name provider ro
 | `models.limits` | empty | none |
 | `models.prices` | empty | none |
 
-Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, or `googlegenai`. `openai_compatible` requires `base_url` (HTTPS host, same rules as `embed.base_url`). Optional `implementation` is `genkit` (default) or `raw` (direct `openai-go` v3). Limits entries may set `concurrency` and `requests_per_minute` (non-negative integers). Prices rows list `provider`, `model`, `input_per_mtok`, `output_per_mtok`, and optional `reasoning_per_mtok` and `cached_input_per_mtok` (USD per million tokens).
+Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, `googlegenai`, or `fake`. `fake` uses a built-in scripted model (no API key) for local UI smoke tests — see `tributary.dev.yaml` and `make dev-up`. `openai_compatible` requires `base_url` (HTTPS host, same rules as `embed.base_url`). Optional `implementation` is `genkit` (default) or `raw` (direct `openai-go` v3). Limits entries may set `concurrency` and `requests_per_minute` (non-negative integers). Prices rows list `provider`, `model`, `input_per_mtok`, `output_per_mtok`, and optional `reasoning_per_mtok` and `cached_input_per_mtok` (USD per million tokens).
 
-Empty chains let the server start headless; generation returns `model: not configured` until T20 wires the chain. YAML `api_key` fields under `models.providers` are rejected.
+Empty chains let the server start headless; chat and utility handlers return `not_configured` when no hop has a key or `fake` kind. YAML `api_key` fields under `models.providers` are rejected.
 
 Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.
 

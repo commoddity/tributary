@@ -110,6 +110,8 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 	}
 	if cfg.ServeWebUI {
 		webui.Register(srv)
+	} else {
+		webui.RegisterOffHint(srv)
 	}
 	return srv, nil
 }
