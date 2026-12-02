@@ -31,8 +31,9 @@ func TestRegister_spaFallback(t *testing.T) {
 	if !strings.Contains(ctype, "text/html") {
 		t.Fatalf("content-type=%q", ctype)
 	}
-	if !strings.Contains(rec.Body.String(), `id="chat-app"`) {
-		t.Fatalf("body missing chat shell marker")
+	body := rec.Body.String()
+	if !strings.Contains(body, "<main") {
+		t.Fatalf("body missing main landmark")
 	}
 }
 

@@ -2,5 +2,12 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 <BaseLayout title="Chat — Tributary">
-  <main id="chat-app"></main>
+  <main id="chat-app" class="page-main"></main>
+  <script>
+    import { mountChatApp } from '../components/ChatApp';
+    const root = document.getElementById('chat-app');
+    if (root) {
+      mountChatApp(root);
+    }
+  </script>
 </BaseLayout>
