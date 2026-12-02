@@ -3,11 +3,15 @@ package main
 import (
 	"log/slog"
 
+	"github.com/commoddity/tributary/internal/api"
 	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/config"
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/logx"
+	"github.com/commoddity/tributary/internal/policy"
+	"github.com/commoddity/tributary/internal/rerank"
+	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
 )
@@ -39,6 +43,38 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 	ingest.Register(srv, ingest.Deps{
 		Service: svc, MaxDocuments: cfg.MaxDocuments, MaxRequestBytes: cfg.MaxRequestBytes,
 		MaxDocumentBytes: cfg.MaxDocumentBytes, Log: logx.WithComponent(handler, "ingest"),
+	})
+	var retriever search.Retriever
+	if st != nil {
+		settings := search.Settings{
+			BM25Limit: cfg.SearchBM25Limit, VectorLimit: cfg.SearchVectorLimit, RRFK: cfg.SearchRRFK,
+			Keep: cfg.SearchKeep, MaxPerDocument: cfg.SearchMaxPerDocument, MaxPerSource: cfg.SearchMaxPerSource,
+			MaxQueryBytes: cfg.SearchMaxQueryBytes, TranscriptPad: cfg.ReadingTranscriptPad,
+			DenyHosts: cfg.LinksDenyHosts, RerankCandidates: cfg.SearchRerankCandidates,
+			RerankTimeout: cfg.RerankTimeout,
+		}
+		if cfg.RerankProvider == rerank.ProviderVoyage {
+			client, err := rerank.New(rerank.Settings{
+				BaseURL: cfg.RerankBaseURL, Model: cfg.RerankModel, APIKey: cfg.RerankAPIKey,
+				Timeout: cfg.RerankTimeout, MaxDocTokens: cfg.RerankMaxDocTokens,
+				MaxQueryTokens: cfg.RerankMaxQueryTokens, LogHandler: handler,
+			})
+			if err != nil {
+				return nil, err
+			}
+			settings.Reranker = client
+		}
+		if emb == nil {
+			retriever = search.New(st, nil, slog.New(handler), settings)
+		} else {
+			retriever = search.New(st, emb, slog.New(handler), settings)
+		}
+	}
+	api.Register(srv, api.Deps{
+		Retriever: retriever,
+		Policy:    policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
+		Keep:      cfg.SearchKeep,
+		Log:       slog.New(handler),
 	})
 	return srv, nil
 }

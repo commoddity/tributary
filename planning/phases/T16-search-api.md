@@ -321,6 +321,7 @@ the task requires them.
 | S6 | F02 T16 S6 Serve document reads and corpus facets. | — |
 | S7 | F02 T16 S7 Add the OpenAPI contract and the route lockstep test. | — |
 | S8 | F02 T16 S8 Document the search HTTP API. | — |
+| S9 | F02 T16 S9 Wire the retriever into serve. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
