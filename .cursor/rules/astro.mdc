@@ -24,6 +24,7 @@ Docs: https://docs.astro.build/en/reference/configuration-reference/ · https://
 - Dev proxy: `vite.server.proxy` for `/v1` and `/mcp` → `http://localhost:<go-port>`, `changeOrigin: true`. Astro dev listens on 4321.
 - Starlight: content in `src/content/docs/`; `src/content.config.ts` uses `docsLoader()` + `docsSchema()`. Pagefind search exists only after build → check with `yarn build && yarn preview`.
 - Docs `site`/`base` must match the live URL: `*.github.io/<repo>` needs `base: '/<repo>'`; with a custom domain set `site` to it and drop `base`.
+- **Base missing from Markdown body links** — Symptom: build passes with no `broken link`, but body links in built HTML are `/<slug>/` and 404 on project Pages while sidebar links carry the base. Cause: Starlight adds `base` to sidebar, assets and canonical URLs, never to Markdown body links (config reference: URLs "should add the base as a prefix"). Fix: write body links as `/<base>/<slug>/`, leave sidebar `slug`/`link` unprefixed, grep `docs/dist` for root hrefs without the base; dropping `base` later means rewriting those links. <!-- verified: 2026-12 -->
 - Never commit `web/dist`, `docs/dist`, `node_modules`, `.astro/`.
 - Unverified: SSE streaming through the Vite dev proxy; doc-version switching in Starlight.
 

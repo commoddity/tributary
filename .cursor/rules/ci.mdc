@@ -13,7 +13,7 @@ Docs: https://docs.github.com/en/actions/reference/workflows-and-actions/workflo
 - `actions/setup-go` with `go-version-file: go.mod`; never hard-code `go-version`.
 - `golangci/golangci-lint-action` v9 (v7+ is golangci-lint v2 only) with `version: v2.15.0` = hub toolchain; bump both in one commit. `version: latest` causes CI-only findings. v2.13.1 cannot typecheck Go 1.27 (export data v5). Install with `GOTOOLCHAIN=local go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0` so the binary is built by the local Go.
 - Pin actions to a full commit SHA with the tag in a same-line comment (`@<sha> # v6`). SHA pins get no Dependabot alerts → weekly Dependabot version updates are mandatory.
-- Dependabot weekly: `gomod` and `github-actions` at `/`, `npm` with `directories: ["/docs", "/web"]` (the `npm` ecosystem covers Yarn 4).
+- Dependabot weekly: `gomod` and `github-actions` at `/`, `npm` with `directory: "/docs"` (the `npm` ecosystem covers Yarn 4); `/web` is added when that package exists.
 - Workflow-level `permissions: contents: read`; widen per job only: deploy `pages: write` + `id-token: write`; release `packages: write` + `attestations: write` + `id-token: write`.
 - No repository secrets; `GITHUB_TOKEN` only. The private-term scan runs in CI and passes with a "term list not found" notice — never add the list as a secret.
 - Integration: service image `paradedb/paradedb@sha256:<digest from compose.yaml>`, Ubuntu runner, `ports: ["5432:5432"]`, host `localhost`, health options `--health-cmd "pg_isready -U tributary"` with retries (without them tests race the DB). Extensions come from migrations, not a step.

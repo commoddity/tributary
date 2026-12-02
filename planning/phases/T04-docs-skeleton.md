@@ -1,6 +1,6 @@
 # T04 — Docs site skeleton
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T03
@@ -23,6 +23,7 @@ Creates the Astro Starlight docs site in `docs/` (Yarn 4 via corepack), with the
 | 2026-12-02 | blocked | InProgress | Blocked | plan invariant wrong: Starlight does not add `base` to root-relative Markdown body links; link format needs a replan | task-2-execute |
 | 2026-12-02 | replanned | Blocked | Planned | Markdown links to this site include `/tributary/`; S1 and S2 stay; remaining slices start at S3 | task-1-plan |
 | 2026-12-02 | resumed | Planned | InProgress | execution resumed at S3 on branch T04-docs-skeleton | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | verify and docs build green; docs-alignment skills committed as S9; close-out S10 | task-3-complete |
 
 ## Requirements
 
@@ -1505,6 +1506,9 @@ the task requires them.
 
 - S8 (final, from a clean `docs/node_modules`, `docs/dist`, `docs/.astro`): `make docs` exit 0, no `broken link` line, only the expected `i18n` and `docs → 404` warnings, no `docs/package-lock.json`; link check `links ok`; built `index.html` sidebar has Overview, Getting started, Architecture, Self-hosting, Concepts, Reference, Evaluation, Decisions (25 record links), Roadmap; `roadmap/index.html` links `FUTURE.md`. actionlint v1.7.12 exit 0. Future count `future ok 23`. `make verify` exit 0. `scripts/check-private-terms.sh --all` exit 0. README contains `https://commoddity.github.io/tributary/`, `make docs`, and `#-dependencies--docs`. A live `yarn dev` browser click-through was not run (out of scope; the built HTML is the check).
 - Review: no blocking findings. Two nits left as planned: the build job's `actions: write` (the plan grants it for `upload-pages-artifact` v5.0.0) and no `paths:` filter on `docs.yml` (the plan builds on every pull request).
+- Close-out (2026-12-02): tooling present (`Makefile` `verify`, `lefthook.yml`, `.golangci.yml`). `make verify` exit 0 (golangci-lint 0 issues, `go test ./...` ok, `go build ./...`) before S9 and before S10. `rm -rf docs/node_modules docs/dist docs/.astro && make docs` exit 0, no `broken link` line; link check `links ok` (re-run after the two page fixes below). `scripts/check-private-terms.sh --all` clean.
+- Docs check: `reference/cli.md` said `eval` exits 1 as not implemented; the code treats `eval` as an unknown command (exit 2, confirmed with `go run ./cmd/tributary eval`). `getting-started.md` said `/readyz` is 503 "until a database is configured"; the code returns 503 even with `TRIBUTARY_DB__URL` set. Both sentences corrected. `FUTURE.md` and README state no fact this task changed.
+- Definition of done: all items checked. Security: not applicable (no untrusted input, auth, or secrets; workflow uses `GITHUB_TOKEN` only with least-privilege job permissions). Observability: Nothing to observe, because the task adds a static docs site and a workflow, not a server path.
 
 ## Files Modified
 
@@ -1524,12 +1528,14 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F01 T04 S1 Record the docs site plan. | ef390e2 |
 | S2 | F01 T04 S2 Add the Starlight docs project. | bf99a16 |
-| S3 | F01 T04 S3 Record the docs link format. | — |
-| S4 | F01 T04 S4 Add the docs site pages. | — |
-| S5 | F01 T04 S5 Add decision records from the intents. | — |
-| S6 | F01 T04 S6 Add the Pages workflow and docs updates. | — |
-| S7 | F01 T04 S7 Add the deferred work list. | — |
-| S8 | F01 T04 S8 Link the docs site from the README. | — |
+| S3 | F01 T04 S3 Record the docs link format. | c44c4cc |
+| S4 | F01 T04 S4 Add the docs site pages. | a9b71b5 |
+| S5 | F01 T04 S5 Add decision records from the intents. | c47d3cb |
+| S6 | F01 T04 S6 Add the Pages workflow and docs updates. | ecfd7a6 |
+| S7 | F01 T04 S7 Add the deferred work list. | fe90ddf |
+| S8 | F01 T04 S8 Link the docs site from the README. | 8f9a8cc |
+| S9 | F01 T04 S9 Require docs to match the code. | 33d6138 |
+| S10 | F01 T04 S10 Record close-out for the docs site skeleton. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -1543,12 +1549,18 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```bash
+corepack enable
+make docs                                # exit 0, no "broken link" line
+cd docs && yarn preview                  # serves the built site
+```
+
+Open <http://localhost:4321/tributary/>. Success: the sidebar shows Overview, Getting started, Architecture, Self-hosting, Concepts, Reference, Evaluation, Decisions (25 records), and Roadmap; the overview links open pages under `/tributary/` (no 404); search finds "reciprocal rank fusion"; Roadmap links `FUTURE.md`. The live Pages URL <https://commoddity.github.io/tributary/> works only after this branch reaches `main` and the repository Pages source is set to GitHub Actions.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Starlight adds `base` to sidebar, assets, and canonical URLs, not to Markdown body links; the build reports no broken link. Encoded as "Base missing from Markdown body links" in `.cursor/rules/astro.mdc`.
+- `.cursor/rules/ci.mdc` Dependabot line corrected to `directory: "/docs"` until `web/` exists, matching the "Dependabot ecosystems" decision.
 
 ## Reality notes
 

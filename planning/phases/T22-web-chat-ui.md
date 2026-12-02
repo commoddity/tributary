@@ -142,3 +142,5 @@ Subject machine check:
 ## Reality notes
 
 *(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+
+- 2026-12-02 (T04 close-out): `.github/dependabot.yml` has one `npm` block with `directory: "/docs"`. This task adds `/web` in the same change as `web/package.json`, switching that block to `directories: ["/docs", "/web"]` (decision "Dependabot ecosystems" in `.cursor/rules/decisions.mdc`). The docs site lives in `docs/` with its own Yarn project; `web/` does not share it.
