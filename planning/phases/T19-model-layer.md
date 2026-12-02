@@ -291,6 +291,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F03 T19 S1 Land the serve_web_ui flag and placeholder static UI. | — |
+| S2 | F03 T19 S2 Add the models configuration section and validation tests. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
