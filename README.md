@@ -56,7 +56,7 @@ provider ──PUT /v1/documents──▶ ingest ─▶ chunk ─▶ embed ─�
 
 ## 📦 Current build
 
-`serve` answers `GET /healthz`, `GET /readyz`, the ingest routes, and search, document content, expand, and facets. `migrate` applies the schema and does not run as part of `serve`. `push` loads contract JSON. `embed check` compares two embedding endpoints before they share one vector set. The sample corpus is English public-domain books and articles under `samples/`. Work that is not in this build is listed in [`FUTURE.md`](FUTURE.md).
+`serve` answers `GET /healthz`, `GET /readyz`, the ingest routes, search, document content, expand, facets, and `POST /mcp`. `migrate` applies the schema and does not run as part of `serve`. `push` loads contract JSON. `embed check` compares two embedding endpoints before they share one vector set. The sample corpus is English public-domain books and articles under `samples/`. Work that is not in this build is listed in [`FUTURE.md`](FUTURE.md).
 
 ## 🚦 Getting started
 
