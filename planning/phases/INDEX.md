@@ -35,7 +35,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T09 | F01 | [Ingest API](./T09-ingest-api.md) | ✅ | T08 | T10 | L5 | Upsert/delete/reconcile, dev-token auth, `push` CLI |
 | T10 | F01 | [Sample corpus](./T10-sample-corpus.md) | ✅ | T09 | T11 | L7 | Global-south public-domain books and articles; no timed audio |
 | T11 | F01 | [Foundation proof](./T11-foundation-proof.md) | ✅ | T10 | T12 | L8 | Holistic proof of F01 |
-| T12 | F02 | [Hybrid search core](./T12-hybrid-search.md) | Pending | T11 | T13 | L3 | BM25 ∥ vector, RRF k=60, filters, diversity |
+| T12 | F02 | [Hybrid search core](./T12-hybrid-search.md) | InProgress | T11 | T13 | L3 | BM25 ∥ vector, RRF k=60, filters, diversity |
 | T13 | F02 | [Reading units](./T13-reading-units.md) | Pending | T12 | T14 | L3 | Parent expansion, locators, deep links |
 | T14 | F02 | [Display policy](./T14-display-policy.md) | Pending | T13 | T15 | L3 | `quotes_only` / `no_external_original` / `all` |
 | T15 | F02 | [Reranking](./T15-reranking.md) | Pending | T14 | T16 | L5 | Reranker interface + one API vendor, degrade path |
