@@ -1,10 +1,12 @@
 package ingest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -155,6 +157,97 @@ func TestUpsert(t *testing.T) {
 			t.Fatalf("third status=%q calls=%d", res3.Documents[0].Status, len(fake2.Calls))
 		}
 	})
+}
+
+// commitGate fails the embed call only after the document is already stored.
+type commitGate struct {
+	st          *memStore
+	texts       [][]string
+	sawDocument bool
+}
+
+func (g *commitGate) EmbedDocuments(ctx context.Context, texts []string) ([][]float32, error) {
+	g.texts = append(g.texts, append([]string(nil), texts...))
+	id, err := g.st.FindDocument(ctx, "example-press", "book-1")
+	if err != nil {
+		return nil, err
+	}
+	meta, err := g.st.GetDocumentMeta(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if meta.EmbeddingState != "pending_embedding" {
+		return nil, errors.New("document was not pending_embedding before embed")
+	}
+	vecs, err := g.st.ListChunkVectors(ctx, id, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(vecs) != 0 {
+		return nil, errors.New("vectors were stored before embed returned")
+	}
+	g.sawDocument = true
+	return nil, errors.New("embedding failed")
+}
+
+func (g *commitGate) EmbedQuery(context.Context, string) ([]float32, error) {
+	return nil, errors.New("embed: unused")
+}
+
+func TestEmbedStartsAfterCommit(t *testing.T) {
+	ctx := t.Context()
+	book := readBook(t)
+	doc, verr := contract.Validate(book, 10_000_000)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	doc = contract.Normalize(doc)
+	chunks, err := chunk.Split(doc, chunk.Config{MaxTokens: 400, Window: 90 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := make([]string, len(chunks))
+	for i, c := range chunks {
+		want[i] = c.SearchText
+	}
+
+	st := newMemStore()
+	gate := &commitGate{st: st}
+	p := testPipeline(nil, st)
+	p.Embedder = gate
+	res, err := p.Upsert(ctx, []json.RawMessage{book})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gate.sawDocument || len(gate.texts) != 1 || !slices.Equal(gate.texts[0], want) {
+		t.Fatalf("saw=%v texts=%v want %v", gate.sawDocument, gate.texts, want)
+	}
+	for i, text := range gate.texts[0] {
+		if text == chunks[i].Text {
+			t.Fatalf("embedded bare passage %q", text)
+		}
+	}
+	if res.Documents[0].Status != "created" || res.Documents[0].EmbeddingState != "pending_embedding" {
+		t.Fatalf("status=%q state=%q", res.Documents[0].Status, res.Documents[0].EmbeddingState)
+	}
+	id, err := st.FindDocument(ctx, "example-press", "book-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, err := st.GetDocumentMeta(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.EmbeddingState != "pending_embedding" {
+		t.Fatalf("stored state = %q", meta.EmbeddingState)
+	}
+	vecs, err := st.ListChunkVectors(ctx, id, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vecs) != 0 {
+		t.Fatalf("vectors stored after a failed embed: %d", len(vecs))
+	}
 }
 
 func TestDelete(t *testing.T) {

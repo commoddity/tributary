@@ -110,3 +110,30 @@ func TestNormalize(t *testing.T) {
 		}
 	})
 }
+
+func TestNormalizeDoesNotValidate(t *testing.T) {
+	lang := "not a language"
+	decomposed := "Caf" + "e\u0301"
+	in := contract.Document{
+		Title:    decomposed,
+		Language: &lang,
+		Sections: []contract.Section{{Title: "T", Text: decomposed}},
+		Segments: []contract.Segment{{StartMs: 10, EndMs: 0, Text: "Hello   world"}},
+	}
+	got := contract.Normalize(in)
+	if got.Language == nil || *got.Language != "not a language" || lang != "not a language" {
+		t.Fatalf("Language = %v, input now %q", got.Language, lang)
+	}
+	if len(got.Sections) != 1 || len(got.Segments) != 1 {
+		t.Fatalf("sections %d segments %d", len(got.Sections), len(got.Segments))
+	}
+	if got.Title != "Café" || got.Sections[0].Text != "Café" {
+		t.Fatalf("title %q text %q", got.Title, got.Sections[0].Text)
+	}
+	if got.Segments[0].Text != "Hello world" || got.Segments[0].StartMs != 10 || got.Segments[0].EndMs != 0 {
+		t.Fatalf("segment = %+v", got.Segments[0])
+	}
+	if in.Title != decomposed || in.Sections[0].Text != decomposed {
+		t.Fatalf("input mutated: title %q text %q", in.Title, in.Sections[0].Text)
+	}
+}

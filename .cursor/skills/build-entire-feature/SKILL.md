@@ -45,7 +45,9 @@ and complete (the hub's model split).
    prompt must contain the absolute skill path from the table above, the task
    id, the feature id, `autonomous mode`, and this sentence: "Read that
    SKILL.md in full and follow it. Do not invent a shorter procedure." You
-   never plan, implement, or close out in this chat.
+   never plan, implement, or close out a task in this chat. The finish
+   sequence below is the only other work, and its claim check is a fresh
+   subagent.
 3. Gates stay gates: `make verify` green per commit, failing test first for
    behavior changes, commit machine check, Definition of Done, dialectic,
    feature sweep. A subagent that reports success without them has failed.
@@ -149,16 +151,19 @@ human. `NEEDS_HUMAN` repeats the same step after the answer. Never answer a
 ### 2. Finish — push and open the pull request
 
 When no `Fnn` row is open, the last `/task-3-complete` has already committed
-and pushed. Confirm that, then open the pull request. Do not commit from this
-skill.
+and pushed. Confirm that, then run the finish sequence. Do not commit during
+the task loop. The finish sequence commits the study note, the claim-check
+subagent commits any tests it adds, and an audit fix is its own commit.
 
 1. `git status --porcelain` is empty. If it is not, call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
 2. The feature sweep left only exempt `Fnn` hits: `rg -n '\bFnn\b' .cursor/rules/`.
 3. `docs/`, `README.md`, and `FUTURE.md` state the code this feature shipped. The README describes that code. It does not name a feature id, a task, or a file under `planning/`. The Turboplan note is the exception. A page that still states an old command, flag, config key, route, status, exit code, or default means call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) again.
-4. `git push -u origin HEAD` so the branch matches what will be reviewed.
-5. Write `.private/learnings/Fnn.md` from the tip SHA just pushed. `.private/` is gitignored. Do not stage the file, do not commit it, and do not copy it into a tracked file. Do not read other files in `.private/` to write it. The note is how the operator studies this feature: industry names for the RAG concepts this feature's code actually applies, why the code does it that way, and the file and line numbers to read. Cite lines at that SHA. Start the file with the feature id, the feature name, and the SHA. Include a mermaid diagram for each flow this feature built. Skip a concept the code does not implement. A later feature writes its own file and does not rewrite this one.
-6. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature. `git status --porcelain` is still empty, because the study note is ignored.
-7. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
+4. Write `planning/learnings/Fnn.md` from the current `HEAD`. Do not read `.private/` to write it. If an older copy exists at `.private/learnings/Fnn.md`, delete that copy after the tracked file is written. Do not copy any other file out of `.private/`. The note is how a reader studies this feature: industry names for the RAG concepts this feature's code actually applies, why the code does it that way, and the file and line numbers to read. Cite lines at that SHA. Start the file with the feature id, the feature name, and the SHA. Include a mermaid diagram for each flow this feature built. Skip a concept the code does not implement. A later feature writes its own file and does not rewrite this one. Commit only that file. Subject: the next `Fnn Tnn Sn` sentence, where `Tnn` is this feature's last task.
+5. Open a fresh subagent (`Task`, `generalPurpose`, foreground) with an empty context. Its prompt is the claim-check prompt below, with the ids filled in. Wait for it. It writes a missing test before changing product code, and it changes product code only when a test fails because the code does not do what the note says. It commits each test slice itself. If it returns `BLOCKED`, stop and give the user its reason. Do not start the audit with a dirty tree.
+6. Run `/audit-rules` (`.cursor/skills/audit-rules/SKILL.md`) in this chat. It does not edit files. `PENDING_SCAFFOLD` is expected and stays. Any `BROKEN`, `STALE`, `MISSING`, `CONTRADICTION`, or `GAP` is fixed in a follow-up commit on this branch, then the audit is run again until only `PENDING_SCAFFOLD` remains.
+7. `git push -u origin HEAD` so the branch matches what will be reviewed.
+8. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature. `git status --porcelain` is empty.
+9. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
 
 ```bash
 gh pr create --base main --head "$(git branch --show-current)" --title "F01 Foundation and ingest." --body "$(cat <<'EOF'
@@ -178,6 +183,24 @@ is one sentence. `--base` is `main`. Give the user the pull request URL.
 Do not merge it. The next feature does not start until the user merges this
 pull request.
 
+### Claim-check prompt
+
+```text
+Repo: /home/pascal/local-code/tributary
+You start blank. Read planning/learnings/Fnn.md and no earlier chat.
+For every claim that the code behaves a certain way, find a unit test or an
+integration test that fails if the claim is false. Use judgement: a database,
+index, or round-trip claim needs an integration test; a pure function needs a
+unit test. Interview advice and "this feature does not do X yet" need no test.
+Where a claim has no test, write the test first, using hardcoded or mock data
+for a unit test and the real sample files for an integration test. Run it.
+Change product code only if the test fails because the code is wrong, not
+because the test guessed wrong. Do not edit the learnings file. Do not commit
+secrets or .private/. Commit each green slice with the next Fnn Tnn Sn
+subject. Stage named paths only. Your last lines are: CLAIMS OK, or BLOCKED
+and the claim that has no test.
+```
+
 ## Output
 
 ```
@@ -191,7 +214,11 @@ pull request.
 ### Pull request
 - <url> into main | not opened — <why>
 ### Study note
-- `.private/learnings/Fnn.md` at <sha> | not written — <why>
+- `planning/learnings/Fnn.md` at <sha> | not written — <why>
+### Claim check
+- CLAIMS OK | BLOCKED — <claim>
+### Audit
+- only PENDING_SCAFFOLD | findings still open — <which>
 ### Next
 - Merge the pull request, then /build-entire-feature Fmm | human: <what is waiting>
 ```
@@ -207,21 +234,23 @@ pull request.
 | "Verify is flaky; mark it done and move on." | `BLOCKED` → replan once → ask. Never ✅ on red. |
 | "Run two independent tasks in parallel." | Sequential only; branches and S ids depend on order. |
 | "Docs can be refreshed in a later feature." | The complete skill updates the page that states the old fact before the next task starts. |
-| "The study note can wait until the next feature." | Write `.private/learnings/Fnn.md` from the pushed tip before the pull request. |
+| "The study note can wait until the next feature." | Write `planning/learnings/Fnn.md`, commit it, then run the claim check and the audit before the pull request. |
 
 ## Red flags
 
 - A phase whose subagent prompt did not contain the skill file path
-- Planning, editing product code, or committing from this chat
+- Planning or editing product code during the task loop, or committing anything except the study note and an audit fix
 - A question to the human in plain text instead of `AskQuestion`
 - A task marked ✅ without its commits in `git log`
 - A subagent that skipped dialectic, the DoD or the sweep
-- The orchestrator editing product code or committing
+- The orchestrator editing product code, or committing a file other than the study note or an audit fix
 - Starting a feature while the previous feature's pull request is open or missing
 - A finished feature with no pull request into `main`
 - Pausing for a non-critical choice
 - A completed task whose docs still state a fact that task made false
-- A finished feature with no `.private/learnings/Fnn.md`, or that file committed or copied into a tracked path
+- A finished feature with no committed `planning/learnings/Fnn.md`, or with that note left only under `.private/`
+- A claim check that changed product code without a failing test
+- An audit that still reports `BROKEN`, `STALE`, `MISSING`, `CONTRADICTION`, or `GAP`
 
 ## Under pressure
 
@@ -237,4 +266,6 @@ pull request.
 - [ ] Previous feature's pull request was merged before this feature started
 - [ ] The working tree was clean, the branch was pushed, and a pull request into `main` was opened
 - [ ] Docs, README, and `FUTURE.md` match the code this feature shipped
-- [ ] `.private/learnings/Fnn.md` cites this feature's code by file and line at the pushed SHA, includes a diagram for each flow the feature built, and is not tracked
+- [ ] `planning/learnings/Fnn.md` is committed, cites this feature's code by file and line, and includes a diagram for each flow the feature built
+- [ ] A fresh claim-check subagent reported `CLAIMS OK`
+- [ ] `/audit-rules` reports nothing except `PENDING_SCAFFOLD`

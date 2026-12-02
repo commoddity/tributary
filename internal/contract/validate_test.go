@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/commoddity/tributary/internal/contract"
 )
@@ -365,6 +366,50 @@ func TestValidateMessages(t *testing.T) {
 	_, err = contract.Validate(raw, maxBytes)
 	if err == nil || err.Violations[0] != (contract.Violation{Code: contract.CodeInvalidSegment, Path: "/segments/1/start_ms", Message: "invalid segment at /segments/1/start_ms"}) {
 		t.Fatalf("overlap = %+v", err)
+	}
+}
+
+func TestLengthLimitsBeforeNFC(t *testing.T) {
+	article := "accept/article.json"
+	tests := []struct {
+		name      string
+		title     string
+		wantCode  contract.Code
+		nfcLonger bool
+	}{
+		{name: "code points not bytes", title: strings.Repeat("é", 1024)},
+		{name: "one code point over the limit", title: strings.Repeat("a", 1025), wantCode: contract.CodeInvalidValue},
+		{name: "limit is before NFC", title: strings.Repeat("\u0344", 1024), nfcLonger: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			raw := edit(t, article, func(doc map[string]any) { doc["title"] = tt.title })
+			doc, err := contract.Validate(raw, maxBytes)
+			if tt.wantCode != "" {
+				if got := codes(err); !slices.Equal(got, []contract.Code{tt.wantCode}) {
+					t.Fatalf("codes = %v, want %s", got, tt.wantCode)
+				}
+				if err.Violations[0].Path != "/title" {
+					t.Fatalf("path = %q", err.Violations[0].Path)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if utf8.RuneCountInString(doc.Title) != 1024 {
+				t.Fatalf("runes = %d, want 1024", utf8.RuneCountInString(doc.Title))
+			}
+			if tt.name == "code points not bytes" && len(doc.Title) <= 1024 {
+				t.Fatalf("byte length = %d, want a multi-byte title at the code-point limit", len(doc.Title))
+			}
+			if tt.nfcLonger {
+				got := contract.Normalize(doc).Title
+				if n := utf8.RuneCountInString(got); n <= 1024 {
+					t.Fatalf("NFC title runes = %d, want more than 1024", n)
+				}
+			}
+		})
 	}
 }
 
