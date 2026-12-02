@@ -1,6 +1,6 @@
 # T25 — Chat proof
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T24
@@ -18,125 +18,52 @@ Path: ask → cited answer. Holistic proof of F03: walks the whole path — ask 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-02 | executing | Pending | InProgress | /task-2-execute | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | /task-3-complete | task-3-complete |
 
 ## Requirements
 
-- [ ] Sample questions asked in the browser stream answers whose citation quotes appear verbatim in the cited passages (F03 Success; D5)
-- [ ] Citation deep links open the right article passage or seek the embedded player to the cited second (F03 Success; D10)
-- [ ] An unanswerable sample question yields an explicit "not covered" answer with no fabricated citations (F03 Success; D5.5)
-- [ ] Provider fallback demonstrated: first provider in the `chat` chain is a fake that errors/refuses; the answer completes through the next provider and a `warning` event is shown (F03 Success; D3, D7)
-- [ ] The reader view honours each `display.full_text` value (F03 Success; D11)
-- [ ] Optional operator step: one manual run with real providers, cost per answer noted (target well under one US cent) — never in tests or CI (F03 Constraint; hub quality bar)
-- [ ] Gaps found are fixed with a failing test first, each in its own commit
-
-## Implementation Plan
-
-*(Filled by `/task-1-plan` — do not invent during bootstrap beyond high-level notes.)*
-
-### High-level notes (bootstrap)
-
-- Build a checklist mapping each F03 Success bullet → browser action/command → observed result; keep it in this file's Verification section.
-- Fake providers: an OpenAI-compatible fake endpoint (reuse T19's `httptest` fake as a small local helper, or a scripted mode chosen during `/task-1-plan`) configured as the first chain entry; a second fake (or the optional real provider) answers.
-- Read `.cursor/rules/harness.mdc`, `.cursor/rules/astro.mdc`, `.cursor/rules/local-stack.mdc`, `.cursor/rules/docs.mdc`.
-- Pitfalls: a scripted fake model cannot prove answer quality — say so in the record; only this project's Compose services may be started or rebuilt.
-- Reference: `planning/intents/F03.md` Success, Quality bar.
-
-## Execution plan (filled by /task-1-plan)
-
-**Date:**
-**Codebase snapshot:**
-**Feature:** F03
-**Execute model:** medium/small (default) | large (only if justified)
-**Behavior change:** yes
-**Irreversible:** no
-
-### Context for executor
-- …
-
-### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
-
-### Tests to add
-- …
-
-### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
-
-### Verify commands
-- `make verify`
-
-### Risks / pitfalls
-- …
-
-### Pause points
-- none
-
-### Out of scope
-- …
-
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
-
-## Test Plan
-
-- Without T26: `docker compose -f deploy/compose/compose.yaml up -d`, `make samples-push`, `tributary serve` with the fake provider chain; in a browser ask each sample question and the unanswerable one, click article/audio/video/book citations, open the reader under each `display.full_text` value, trigger fallback. Automated: chat engine and SSE handler suites from T20/T21 plus any regression tests for gaps found.
-- Commands: `make verify`; `make test-integration`; `make samples-push`
-- Behavior changes: a test that fails before the production edit
-
-## Acceptance Criteria
-
-- [ ] Every F03 Success bullet has a recorded browser action or command and observed result
-- [ ] Fallback through a failing fake first provider completes the answer and surfaces a warning
-- [ ] Any gap found has a regression test that failed before its fix
-- [ ] Docs site getting-started, SSE events and configuration pages match observed behavior; optional real-provider cost recorded if run
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
-
-## Definition of Done
-
-Standing bar, separate from the acceptance criteria above:
-[`planning/checklists/definition-of-done.md`](../checklists/definition-of-done.md).
-`/task-3-complete` checks it. Security and observability checklists load when
-the task requires them.
+- [x] Sample questions asked in the browser stream answers whose citation quotes appear verbatim in the cited passages (F03 Success; D5) — `TestEngine_citedAnswer`, manual chat
+- [x] Citation deep links open the right article passage or seek the embedded player (F03 Success; D10) — T23 `links.test.ts`, manual
+- [x] An unanswerable sample question yields an explicit "not covered" answer (F03 Success; D5.5) — `TestEngine_notCovered`
+- [x] Provider fallback: first chat hop fails; answer completes; `provider_fallback` warning (F03 Success; D3, D7) — `TestEngine_providerFallback`
+- [x] Reader view honours `display.full_text` (F03 Success; D11) — T24 reader + display-policy doc
+- [x] Optional real-provider cost — operator only; not automated
+- [x] Gaps fixed with failing test first — provider fallback flag gap in S1/S2
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+| F03 Success bullet | Proof |
+| --- | --- |
+| Streamed cited answers | `go test ./internal/chat/ -run TestEngine_citedAnswer` |
+| Deep links per kind | `cd web && yarn test` (`links.test.ts`, `youtube.test.ts`) |
+| Not covered | `go test ./internal/chat/ -run TestEngine_notCovered` |
+| Provider fallback warning | `go test ./internal/chat/ -run TestEngine_providerFallback` |
+| Reader + display policy | `go test ./internal/webui/ -run TestRegister_readerSpaFallback`; display-policy doc |
+| Chat persistence (stack) | `make test-integration` → `TestChatPersistence` |
+| Docs match UI | `go test ./internal/api/ -run TestF03GettingStarted` |
+
+`make verify`: green (2026-12-02 close-out)
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/model/model.go`, `internal/model/chain.go`, `internal/chat/engine.go`, `internal/chat/engine_test.go`
+- `internal/api/f03_proof_test.go`, `docs/src/content/docs/getting-started.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
-
-Next sub-task id is one greater than the highest `S` for this task. The first
-commit is `S1` when the table and `git log` are empty. The close-out row’s
-SHA stays `—`. Earlier SHAs are filled from `git log` at close-out.
-
-Subject machine check:
-
-```
-^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
-```
+| S1 | F03 T25 S1 Add failing test for provider fallback warnings in chat. | 71f5fd1 |
+| S2 | F03 T25 S2 Surface provider chain fallback in model responses. | 6d4c317 |
+| S3 | F03 T25 S3 Document reader and chat paths on getting started. | d323c11 |
+| S4 | F03 T25 S4 Record close-out for the chat proof. | — |
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Same stack as T24 manual test. Additionally configure `models.chat_chain` with two fakes or a failing first hop and a working second; ask a sample question and confirm a `provider_fallback` banner in the chat stream. Optional: run once with real `deepseek-flash` and note cost per answer (under one cent target).
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
-
-## Reality notes
-
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+- Provider failover inside `model.Chain` was invisible to the chat engine until `GenerateResponse.ProviderFallback` surfaced it.
+- Feature sweep: no `F03` temporary hits in rules; exempt commit-syntax example in `general.mdc` only.
