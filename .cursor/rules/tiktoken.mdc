@@ -1,0 +1,19 @@
+---
+description: Approximate cl100k token counts for chunking
+globs:
+  - "internal/chunk/**"
+alwaysApply: false
+---
+
+# tiktoken
+
+Docs: https://pkg.go.dev/github.com/weaviate/tiktoken-go
+
+- Module `github.com/weaviate/tiktoken-go` v0.0.4, MIT, pure Go. `CGO_ENABLED=0` stays valid.
+- Call `GetEncoding("cl100k_base")` once and cache the value. `GetEncoding` builds a new core on every call. Count with `EncodeOrdinary`. Do not call `Encode` with a non-empty disallowed-special list; that panics. Do not call `SetBpeLoader`.
+- Guard `EncodeOrdinary` with a mutex. Concurrent use of one encoder was not verified.
+- Vocabularies are gzip embeds. `cl100k_base` is 775396 bytes; all four encodings are about 3.2 MB compressed. Loading does not use the network.
+- Counts are approximate cl100k counts, not Qwen3 counts. `chunk.Count` is the only local counter.
+- Keep transitive `github.com/dlclark/regexp2` at v1.11.0 or newer. Do not import `gopkg.in/yaml.v3`.
+
+<!-- last-verified: 2026-12 -->
