@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	pgvector_go "github.com/pgvector/pgvector-go"
 )
 
 const activateEmbeddingSet = `-- name: ActivateEmbeddingSet :execrows
@@ -123,12 +124,30 @@ func (q *Queries) CountTopicsBySlug(ctx context.Context, slug string) (int64, er
 	return column_1, err
 }
 
+const deleteChunksByDocument = `-- name: DeleteChunksByDocument :exec
+DELETE FROM chunks WHERE document_id = $1
+`
+
+func (q *Queries) DeleteChunksByDocument(ctx context.Context, documentID int64) error {
+	_, err := q.db.Exec(ctx, deleteChunksByDocument, documentID)
+	return err
+}
+
 const deleteDocument = `-- name: DeleteDocument :exec
 DELETE FROM documents WHERE id = $1
 `
 
 func (q *Queries) DeleteDocument(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, deleteDocument, id)
+	return err
+}
+
+const deleteDocumentTopicsByDocument = `-- name: DeleteDocumentTopicsByDocument :exec
+DELETE FROM document_topics WHERE document_id = $1
+`
+
+func (q *Queries) DeleteDocumentTopicsByDocument(ctx context.Context, documentID int64) error {
+	_, err := q.db.Exec(ctx, deleteDocumentTopicsByDocument, documentID)
 	return err
 }
 
@@ -148,6 +167,24 @@ DELETE FROM providers WHERE slug = $1
 
 func (q *Queries) DeleteProviderBySlug(ctx context.Context, slug string) error {
 	_, err := q.db.Exec(ctx, deleteProviderBySlug, slug)
+	return err
+}
+
+const deleteSectionsByDocument = `-- name: DeleteSectionsByDocument :exec
+DELETE FROM sections WHERE document_id = $1
+`
+
+func (q *Queries) DeleteSectionsByDocument(ctx context.Context, documentID int64) error {
+	_, err := q.db.Exec(ctx, deleteSectionsByDocument, documentID)
+	return err
+}
+
+const deleteSegmentsByDocument = `-- name: DeleteSegmentsByDocument :exec
+DELETE FROM segments WHERE document_id = $1
+`
+
+func (q *Queries) DeleteSegmentsByDocument(ctx context.Context, documentID int64) error {
+	_, err := q.db.Exec(ctx, deleteSegmentsByDocument, documentID)
 	return err
 }
 
@@ -180,6 +217,20 @@ func (q *Queries) FindDocument(ctx context.Context, arg FindDocumentParams) (int
 	return id, err
 }
 
+const finishIngestRun = `-- name: FinishIngestRun :exec
+UPDATE ingest_runs SET status = $2, finished_at = now() WHERE id = $1
+`
+
+type FinishIngestRunParams struct {
+	ID     int64
+	Status string
+}
+
+func (q *Queries) FinishIngestRun(ctx context.Context, arg FinishIngestRunParams) error {
+	_, err := q.db.Exec(ctx, finishIngestRun, arg.ID, arg.Status)
+	return err
+}
+
 const getActiveEmbeddingSet = `-- name: GetActiveEmbeddingSet :one
 SELECT id, model_id, dimensions, endpoint_label, created_at, active
 FROM embedding_sets
@@ -196,6 +247,57 @@ func (q *Queries) GetActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, erro
 		&i.EndpointLabel,
 		&i.CreatedAt,
 		&i.Active,
+	)
+	return i, err
+}
+
+const getDocumentMeta = `-- name: GetDocumentMeta :one
+SELECT
+  d.kind, d.content_kind, d.title, d.authors, d.published_at, d.updated_at,
+  d.language, d.canonical_url, d.media_url, d.duration_s, d.summary, d.embedding_state,
+  s.external_id, s.name, s.url
+FROM documents d
+JOIN sources s ON s.id = d.source_id
+WHERE d.id = $1
+`
+
+type GetDocumentMetaRow struct {
+	Kind           string
+	ContentKind    string
+	Title          string
+	Authors        []string
+	PublishedAt    pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	Language       pgtype.Text
+	CanonicalUrl   pgtype.Text
+	MediaUrl       pgtype.Text
+	DurationS      pgtype.Int4
+	Summary        pgtype.Text
+	EmbeddingState string
+	ExternalID     string
+	Name           string
+	Url            string
+}
+
+func (q *Queries) GetDocumentMeta(ctx context.Context, id int64) (GetDocumentMetaRow, error) {
+	row := q.db.QueryRow(ctx, getDocumentMeta, id)
+	var i GetDocumentMetaRow
+	err := row.Scan(
+		&i.Kind,
+		&i.ContentKind,
+		&i.Title,
+		&i.Authors,
+		&i.PublishedAt,
+		&i.UpdatedAt,
+		&i.Language,
+		&i.CanonicalUrl,
+		&i.MediaUrl,
+		&i.DurationS,
+		&i.Summary,
+		&i.EmbeddingState,
+		&i.ExternalID,
+		&i.Name,
+		&i.Url,
 	)
 	return i, err
 }
@@ -247,7 +349,32 @@ func (q *Queries) GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype
 	return document_id, err
 }
 
-const insertChunk = `-- name: InsertChunk :exec
+const getIngestRun = `-- name: GetIngestRun :one
+SELECT id, status, started_at, finished_at
+FROM ingest_runs
+WHERE id = $1
+`
+
+type GetIngestRunRow struct {
+	ID         int64
+	Status     string
+	StartedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
+func (q *Queries) GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error) {
+	row := q.db.QueryRow(ctx, getIngestRun, id)
+	var i GetIngestRunRow
+	err := row.Scan(
+		&i.ID,
+		&i.Status,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
+const insertChunk = `-- name: InsertChunk :one
 INSERT INTO chunks (
   document_id, ordinal, header, text, search_text, token_count, content_hash,
   chunker_version, section_path, section_index, start_char, end_char,
@@ -255,6 +382,7 @@ INSERT INTO chunks (
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
+RETURNING id
 `
 
 type InsertChunkParams struct {
@@ -276,8 +404,8 @@ type InsertChunkParams struct {
 	SegmentEnd     pgtype.Int4
 }
 
-func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) error {
-	_, err := q.db.Exec(ctx, insertChunk,
+func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error) {
+	row := q.db.QueryRow(ctx, insertChunk,
 		arg.DocumentID,
 		arg.Ordinal,
 		arg.Header,
@@ -295,7 +423,9 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) error 
 		arg.SegmentStart,
 		arg.SegmentEnd,
 	)
-	return err
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }
 
 const insertChunkEmbedding = `-- name: InsertChunkEmbedding :exec
@@ -494,6 +624,183 @@ func (q *Queries) InsertSegment(ctx context.Context, arg InsertSegmentParams) er
 	return err
 }
 
+const listChunkVectorsByDocument = `-- name: ListChunkVectorsByDocument :many
+SELECT c.content_hash, e.embedding
+FROM chunks c
+JOIN chunk_embeddings e ON e.chunk_id = c.id AND e.embedding_set_id = $2
+WHERE c.document_id = $1
+ORDER BY c.ordinal
+`
+
+type ListChunkVectorsByDocumentParams struct {
+	DocumentID     int64
+	EmbeddingSetID int64
+}
+
+type ListChunkVectorsByDocumentRow struct {
+	ContentHash string
+	Embedding   pgvector_go.HalfVector
+}
+
+func (q *Queries) ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error) {
+	rows, err := q.db.Query(ctx, listChunkVectorsByDocument, arg.DocumentID, arg.EmbeddingSetID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChunkVectorsByDocumentRow
+	for rows.Next() {
+		var i ListChunkVectorsByDocumentRow
+		if err := rows.Scan(&i.ContentHash, &i.Embedding); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listChunksByDocument = `-- name: ListChunksByDocument :many
+SELECT id, ordinal, content_hash
+FROM chunks
+WHERE document_id = $1
+ORDER BY ordinal
+`
+
+type ListChunksByDocumentRow struct {
+	ID          int64
+	Ordinal     int32
+	ContentHash string
+}
+
+func (q *Queries) ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error) {
+	rows, err := q.db.Query(ctx, listChunksByDocument, documentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChunksByDocumentRow
+	for rows.Next() {
+		var i ListChunksByDocumentRow
+		if err := rows.Scan(&i.ID, &i.Ordinal, &i.ContentHash); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDocumentTopics = `-- name: ListDocumentTopics :many
+SELECT t.slug, t.name, t.category
+FROM document_topics dt
+JOIN topics t ON t.id = dt.topic_id
+WHERE dt.document_id = $1
+ORDER BY t.slug
+`
+
+type ListDocumentTopicsRow struct {
+	Slug     string
+	Name     string
+	Category string
+}
+
+func (q *Queries) ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error) {
+	rows, err := q.db.Query(ctx, listDocumentTopics, documentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDocumentTopicsRow
+	for rows.Next() {
+		var i ListDocumentTopicsRow
+		if err := rows.Scan(&i.Slug, &i.Name, &i.Category); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExternalIDsByProvider = `-- name: ListExternalIDsByProvider :many
+SELECT d.external_id, d.id
+FROM documents d
+JOIN providers p ON p.id = d.provider_id
+WHERE p.slug = $1
+ORDER BY d.external_id
+`
+
+type ListExternalIDsByProviderRow struct {
+	ExternalID string
+	ID         int64
+}
+
+func (q *Queries) ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error) {
+	rows, err := q.db.Query(ctx, listExternalIDsByProvider, slug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExternalIDsByProviderRow
+	for rows.Next() {
+		var i ListExternalIDsByProviderRow
+		if err := rows.Scan(&i.ExternalID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIngestRunItems = `-- name: ListIngestRunItems :many
+SELECT provider_slug, external_id, document_id, outcome
+FROM ingest_run_items
+WHERE ingest_run_id = $1
+ORDER BY id
+`
+
+type ListIngestRunItemsRow struct {
+	ProviderSlug string
+	ExternalID   string
+	DocumentID   pgtype.Int8
+	Outcome      string
+}
+
+func (q *Queries) ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error) {
+	rows, err := q.db.Query(ctx, listIngestRunItems, ingestRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListIngestRunItemsRow
+	for rows.Next() {
+		var i ListIngestRunItemsRow
+		if err := rows.Scan(
+			&i.ProviderSlug,
+			&i.ExternalID,
+			&i.DocumentID,
+			&i.Outcome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchChunksBM25 = `-- name: SearchChunksBM25 :many
 SELECT id, document_id, pdb.score(id)::float8 AS score
 FROM chunks
@@ -586,6 +893,61 @@ type SetEmbeddingStateParams struct {
 
 func (q *Queries) SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error {
 	_, err := q.db.Exec(ctx, setEmbeddingState, arg.ID, arg.EmbeddingState)
+	return err
+}
+
+const updateDocument = `-- name: UpdateDocument :exec
+UPDATE documents SET
+  kind = $2,
+  content_kind = $3,
+  title = $4,
+  authors = $5,
+  source_id = $6,
+  published_at = $7,
+  updated_at = $8,
+  language = $9,
+  canonical_url = $10,
+  media_url = $11,
+  duration_s = $12,
+  summary = $13,
+  embedding_state = $14
+WHERE id = $1
+`
+
+type UpdateDocumentParams struct {
+	ID             int64
+	Kind           string
+	ContentKind    string
+	Title          string
+	Authors        []string
+	SourceID       int64
+	PublishedAt    pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	Language       pgtype.Text
+	CanonicalUrl   pgtype.Text
+	MediaUrl       pgtype.Text
+	DurationS      pgtype.Int4
+	Summary        pgtype.Text
+	EmbeddingState string
+}
+
+func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error {
+	_, err := q.db.Exec(ctx, updateDocument,
+		arg.ID,
+		arg.Kind,
+		arg.ContentKind,
+		arg.Title,
+		arg.Authors,
+		arg.SourceID,
+		arg.PublishedAt,
+		arg.UpdatedAt,
+		arg.Language,
+		arg.CanonicalUrl,
+		arg.MediaUrl,
+		arg.DurationS,
+		arg.Summary,
+		arg.EmbeddingState,
+	)
 	return err
 }
 
