@@ -161,6 +161,121 @@ func checkCover(t *testing.T, chunks []chunk.Chunk, text string) {
 	}
 }
 
+const transcriptHeader = "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:00:00\u201300:00:02"
+
+func int64Is(p *int64, want int64) bool { return p != nil && *p == want }
+
+// withSegments returns the transcript fixture with the given segments.
+func withSegments(t *testing.T, segments ...contract.Segment) contract.Document {
+	t.Helper()
+	doc := fixture(t, "transcript.json")
+	doc.Segments = segments
+	return contract.Normalize(doc)
+}
+
+func seg(start, end int64, text string) contract.Segment {
+	return contract.Segment{StartMs: start, EndMs: end, Text: text}
+}
+
+func TestSplitTranscript(t *testing.T) {
+	t.Run("fixture is one window", func(t *testing.T) {
+		doc := fixture(t, "transcript.json")
+		chunks := split(t, doc, defaultConfig)
+		if len(chunks) != 1 {
+			t.Fatalf("got %d chunks", len(chunks))
+		}
+		c := chunks[0]
+		if c.Header != transcriptHeader || c.Text != "Hello world.\n\nA second line." {
+			t.Fatalf("got %q %q", c.Header, c.Text)
+		}
+		if !int64Is(c.StartMs, 0) || !int64Is(c.EndMs, 2500) || !intIs(c.SegmentStart, 0) || !intIs(c.SegmentEnd, 2) {
+			t.Fatalf("locator %v %v %v %v", val(c.StartMs), val(c.EndMs), val(c.SegmentStart), val(c.SegmentEnd))
+		}
+		want := []contract.Word{{Text: "Hello", StartMs: 0, EndMs: 400}, {Text: "world.", StartMs: 400, EndMs: 900}}
+		if !slices.Equal(c.Words, want) {
+			t.Fatalf("Words = %+v", c.Words)
+		}
+		if c.SectionPath != nil || c.SectionIndex != nil || c.StartChar != nil || c.EndChar != nil {
+			t.Fatalf("section fields set on a transcript chunk")
+		}
+		c.Words[0].Text = "changed"
+		if doc.Segments[0].Words[0].Text != "Hello" {
+			t.Fatalf("chunk words alias the document")
+		}
+	})
+	gap := []contract.Segment{seg(0, 30000, "First."), seg(80000, 100000, "Second.")}
+	tests := []struct {
+		name     string
+		segments []contract.Segment
+		window   time.Duration
+		spans    [][2]int64
+		texts    []string
+	}{
+		{"gap splits at 90s", gap, 90 * time.Second, [][2]int64{{0, 30000}, {80000, 100000}}, []string{"First.", "Second."}},
+		{"gap joins at 120s", gap, 120 * time.Second, [][2]int64{{0, 100000}}, []string{"First.\n\nSecond."}},
+		{"long segment stays whole", []contract.Segment{seg(0, 150000, "Long.")}, 90 * time.Second, [][2]int64{{0, 150000}}, []string{"Long."}},
+		{"span equal to window joins", []contract.Segment{seg(0, 40000, "A."), seg(40000, 80000, "B.")}, 90 * time.Second, [][2]int64{{0, 80000}}, []string{"A.\n\nB."}},
+		{"span over window splits", []contract.Segment{seg(0, 50000, "A."), seg(50000, 100000, "B.")}, 90 * time.Second, [][2]int64{{0, 50000}, {50000, 100000}}, []string{"A.", "B."}},
+		{"exact window", []contract.Segment{seg(0, 45000, "A."), seg(45000, 90000, "B.")}, 90 * time.Second, [][2]int64{{0, 90000}}, []string{"A.\n\nB."}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			chunks := split(t, withSegments(t, tt.segments...), chunk.Config{MaxTokens: 400, Window: tt.window})
+			if len(chunks) != len(tt.spans) {
+				t.Fatalf("got %d chunks, want %d", len(chunks), len(tt.spans))
+			}
+			for i, c := range chunks {
+				if !int64Is(c.StartMs, tt.spans[i][0]) || !int64Is(c.EndMs, tt.spans[i][1]) || c.Text != tt.texts[i] {
+					t.Fatalf("chunk %d = %v-%v %q", i, val(c.StartMs), val(c.EndMs), c.Text)
+				}
+			}
+		})
+	}
+	t.Run("missing words stay nil", func(t *testing.T) {
+		chunks := split(t, withSegments(t, seg(0, 1000, "No words.")), defaultConfig)
+		if len(chunks) != 1 || chunks[0].Words != nil {
+			t.Fatalf("got %+v", chunks)
+		}
+	})
+	t.Run("empty segment is not a chunk", func(t *testing.T) {
+		chunks := split(t, withSegments(t, seg(0, 1000, "One."), seg(1000, 2000, ""), seg(2000, 3000, "Two.")), defaultConfig)
+		if len(chunks) != 1 || chunks[0].Text != "One.\n\nTwo." || !intIs(chunks[0].SegmentStart, 0) || !intIs(chunks[0].SegmentEnd, 3) {
+			t.Fatalf("got %+v", chunks)
+		}
+		only := split(t, withSegments(t, seg(0, 1000, "")), defaultConfig)
+		if only != nil {
+			t.Fatalf("empty transcript gave %d chunks", len(only))
+		}
+	})
+	t.Run("speaker is not hashed", func(t *testing.T) {
+		a, b := "Alice", "Bob"
+		first := seg(0, 1000, "Hi.")
+		first.Speaker = &a
+		second := seg(0, 1000, "Hi.")
+		second.Speaker = &b
+		x := split(t, withSegments(t, first), defaultConfig)[0]
+		y := split(t, withSegments(t, second), defaultConfig)[0]
+		if x.ContentHash != y.ContentHash || strings.Contains(x.SearchText, a) || strings.Contains(y.SearchText, b) {
+			t.Fatalf("speaker reached the chunk")
+		}
+	})
+	t.Run("kind does not choose the algorithm", func(t *testing.T) {
+		podcast := split(t, fixture(t, "transcript.json"), defaultConfig)[0]
+		video := fixture(t, "transcript.json")
+		video.Kind = contract.KindVideo
+		v := split(t, video, defaultConfig)[0]
+		if v.Header != "video"+strings.TrimPrefix(podcast.Header, "podcast_episode") || v.Text != podcast.Text || !slices.Equal(v.Words, podcast.Words) ||
+			*v.StartMs != *podcast.StartMs || *v.EndMs != *podcast.EndMs || *v.SegmentStart != *podcast.SegmentStart || *v.SegmentEnd != *podcast.SegmentEnd {
+			t.Fatalf("video chunk %q differs from podcast", v.Header)
+		}
+		book := fixture(t, "transcript.json")
+		book.Kind = contract.KindBook
+		if b := split(t, book, defaultConfig); len(b) != 1 || b[0].StartMs == nil {
+			t.Fatalf("book with segments did not use the transcript path")
+		}
+	})
+}
+
 func TestSplitText(t *testing.T) {
 	t.Run("short sections stay apart", func(t *testing.T) {
 		chunks := split(t, withSections(t, "Hi.", "There."), defaultConfig)
