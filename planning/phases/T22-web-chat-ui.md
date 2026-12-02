@@ -206,6 +206,7 @@ the task requires them.
 | S6 | F03 T22 S6 Implement the chat view and citation cards. | — |
 | S7 | F03 T22 S7 Implement the conversation list view. | — |
 | S8 | F03 T22 S8 Wire Node setup into CI for the web build. | — |
+| S9 | F03 T22 S9 Document the embedded web app in getting started. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

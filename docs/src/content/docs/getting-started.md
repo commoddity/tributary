@@ -27,6 +27,8 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 `GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
 
+The browser chat UI is a static Astro app in `web/`. Build it into the Go binary with `make web-build` (also run as part of `make verify`). In `tributary.yaml` set `http.serve_web_ui: true` or export `TRIBUTARY_HTTP__SERVE_WEB_UI=true`, then run `serve` as above. Open the root URL, paste the development token into the **Access token** field, and ask a question. Earlier threads appear under **Conversations**.
+
 `make test-integration` runs the database tests against the local stack.
 
 The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) are available. The public-domain sample corpus lives under `samples/`; sources and licences are in [`samples/PROVENANCE.md`](https://github.com/commoddity/tributary/blob/main/samples/PROVENANCE.md).
