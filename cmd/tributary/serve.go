@@ -14,6 +14,7 @@ import (
 	"github.com/commoddity/tributary/internal/mcp"
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/policy"
+	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/rerank"
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
@@ -92,14 +93,23 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 	if cfg.ServeWebUI {
 		webui.Register(srv)
 	}
+	var chatEng *chat.Engine
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
 		chain, err := model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, model.NopRecorder{})
 		if err != nil {
 			return nil, err
 		}
 		if len(chain.Chat) > 0 {
-			_ = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
+			chatEng = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
 		}
+	}
+	if st != nil {
+		api.RegisterChat(srv, api.ChatDeps{
+			Engine: chatEng, Store: st,
+			Policy:          policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
+			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
+			Log: slog.New(handler),
+		})
 	}
 	return srv, nil
 }
