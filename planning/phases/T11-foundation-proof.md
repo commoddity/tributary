@@ -145,3 +145,5 @@ Subject machine check:
 ## Reality notes
 
 *(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+
+Recorded by T07 close-out on 2026-12-02. Only `tributary migrate` applies migrations. `serve` never does, so the "(or startup)" branch in Requirements does not exist. Until `migrate` runs, `/readyz` is 503 with `db` set to `migrations_pending`. After it runs, `/readyz` is 200 with `db` set to `ok`.

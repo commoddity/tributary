@@ -1,6 +1,6 @@
 # T07 — Local database stack
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T06
@@ -20,6 +20,7 @@ Stands up the local stack and storage: `deploy/compose/compose.yaml` (ParadeDB `
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan; text columns, embedding state, readiness, BM25 scope; size kept as extra slices | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execute in autonomous mode | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | verify green, docs checked, close-out in autonomous mode | task-3-complete |
 
 ## Requirements
 
@@ -662,6 +663,14 @@ the task requires them.
 - CI service image check: the digest-pinned image with its default command preloads `pg_search`; `go test -tags integration ./internal/store/` passed against a throwaway container on `127.0.0.1:55432` (removed). No live GitHub Actions run.
 - `make docs` passes; no `Status: planned. Task T07` or `not_configured` until phrases remain; no docs body link without `/tributary/`.
 
+2026-12-02, `/task-3-complete`:
+
+- Tooling present (`Makefile` `verify`, `lefthook.yml`, `.golangci.yml`). `make verify` green: golangci-lint 0 issues, `go test ./...` ok, `go build ./...` ok.
+- Compose `db` healthy on the pinned digest; `extversion`: `vector` 0.8.6, `pg_search` 0.27.1. `curl http://127.0.0.1:8080/readyz` → 200 `{"checks":[{"name":"db","status":"ok"}]}`.
+- sqlc check in a temp copy: without the `::float8` casts, `Score` and `Distance` generate as `interface{}`.
+- Docs check: README, getting-started, self-hosting, configuration and CLI pages match `cmd/tributary` (migrate exit codes and messages, four `db` statuses, `serve` never migrates). No stale page.
+- Definition of done applied. Security (`planning/checklists/security.md`): no new untrusted input or auth change; the database URL can carry a password and is never printed or logged (`TestMigrateHidesDatabaseURL`), and the loopback credential is not a secret. Observability: `migrate` logs `applied` / `failed` with `error_class`; `serve` logs one `database_check` line without the URL.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
@@ -682,13 +691,14 @@ Notes for `/task-3-complete`: `paradedb.mdc` still lists the image's pgvector ve
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T07 S1 Add the ParadeDB Compose stack and image. | — |
-| S2 | F01 T07 S2 Add the schema v1 goose migrations. | — |
-| S3 | F01 T07 S3 Add the sqlc store and integration tests. | — |
-| S4 | F01 T07 S4 Apply migrations from the migrate command. | — |
-| S5 | F01 T07 S5 Check the database from readyz. | — |
-| S6 | F01 T07 S6 Run integration tests on the ParadeDB service. | — |
-| S7 | F01 T07 S7 Document the local database stack. | — |
+| S1 | F01 T07 S1 Add the ParadeDB Compose stack and image. | 1567ed5 |
+| S2 | F01 T07 S2 Add the schema v1 goose migrations. | df2483a |
+| S3 | F01 T07 S3 Add the sqlc store and integration tests. | b3a0913 |
+| S4 | F01 T07 S4 Apply migrations from the migrate command. | ef75f7b |
+| S5 | F01 T07 S5 Check the database from readyz. | 7f177e4 |
+| S6 | F01 T07 S6 Run integration tests on the ParadeDB service. | acfb662 |
+| S7 | F01 T07 S7 Document the local database stack. | 8722876 |
+| S8 | F01 T07 S8 Record close-out for the local database stack. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -702,12 +712,25 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```bash
+make stack-up
+docker compose -f deploy/compose/compose.yaml ps        # db (healthy) and tributary (Up)
+TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable' \
+  go run ./cmd/tributary migrate --config tributary.example.yaml   # exit 0, JSON log outcome=applied version=1; rerun is also 0
+curl -s -w ' %{http_code}\n' http://127.0.0.1:8080/readyz          # {"checks":[{"name":"db","status":"ok"}]} 200
+docker compose -f deploy/compose/compose.yaml stop db
+curl -s -w ' %{http_code}\n' http://127.0.0.1:8080/readyz          # status "unavailable", 503
+docker compose -f deploy/compose/compose.yaml start db
+make test-integration                                              # store cases pass, rows cleaned up
+make stack-down                                                    # volume stays
+```
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- `database.mdc`: **Untyped computed column from sqlc**. Cast `pdb.score(id)` and `<=>` results to `::float8`, or sqlc emits `interface{}`. sqlc v1.31.1 parses the ParadeDB DDL and operators.
+- `paradedb.mdc`: the pinned image runs pgvector 0.8.6 and pg_search 0.27.1. This replaces the unverified line.
+- `pgvector-go.mdc` (from S3) already records the separate `github.com/pgvector/pgvector-go/pgx` v0.4.1 module.
+- Reality notes were added to T08 (embedding-set store API, 1024-dim CHECK), T09 (insert-only `CreateDocument`, `embedding_state` values), and T11 (only `migrate` migrates).
 
 ## Reality notes
 
