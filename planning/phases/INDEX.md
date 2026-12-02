@@ -47,7 +47,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T21 | F03 | [Chat streaming API](./T21-chat-streaming-api.md) | ✅ | T20 | T22 | L6 | Path: ask → cited answer. SSE protocol, persistence |
 | T22 | F03 | [Web chat UI](./T22-web-chat-ui.md) | ✅ | T21 | T23 | L7 | Path: ask → cited answer. Astro islands, embedded build |
 | T23 | F03 | [Citation deep links](./T23-citation-deep-links.md) | ✅ | T22 | T24 | L7 | Path: ask → cited answer. Player seek, text fragments |
-| T24 | F03 | [Reader view](./T24-reader-view.md) | Pending | T23 | T25 | L7 | Path: ask → cited answer. Policy-aware passage view |
+| T24 | F03 | [Reader view](./T24-reader-view.md) | ✅ | T23 | T25 | L7 | Path: ask → cited answer. Policy-aware passage view |
 | T25 | F03 | [Chat proof](./T25-chat-proof.md) | Pending | T24 | T26 | L8 | Holistic proof of F03 |
 | T26 | F04 | [Token validation](./T26-token-validation.md) | Pending | T25 | T27 | L2 | Path: authenticated API call. OIDC/JWKS, permissions — irreversible (auth) |
 | T27 | F04 | [Usage metering](./T27-usage-metering.md) | Pending | T26 | T28 | L4 | Path: metered, limited answer. Ledger, daily limits, monthly cap |
