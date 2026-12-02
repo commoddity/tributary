@@ -73,7 +73,7 @@ func TestSearch(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := &api.FakeRetriever{MaxQueryBytes: 2000}
+			fake := &search.FakeRetriever{MaxQueryBytes: 2000}
 			if tt.search != nil {
 				fake.SearchFn = func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 					return tt.search(req)
@@ -151,7 +151,7 @@ func TestSearch(t *testing.T) {
 
 	t.Run("get and post share filters", func(t *testing.T) {
 		var got []search.SearchRequest
-		fake := &api.FakeRetriever{SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+		fake := &search.FakeRetriever{SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 			got = append(got, req)
 			return search.SearchResponse{Hits: []search.Hit{}, Warnings: []string{}}, nil
 		}}
