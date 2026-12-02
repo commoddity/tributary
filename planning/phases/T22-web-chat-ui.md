@@ -1,6 +1,6 @@
 # T22 — Web chat UI
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F03
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T21
@@ -20,18 +20,19 @@ Path: ask → cited answer. This task proves the ask step in a browser: a user o
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | branch `T22-web-chat-ui` from `T21-chat-streaming-api`; eleven slices | task-1-plan |
 | 2026-12-02 | execute | Planned | InProgress | task-2-execute | agent |
+| 2026-12-02 | complete | InProgress | Done | close-out S11; push `T22-web-chat-ui` | task-3-complete |
 
 ## Requirements
 
-- [ ] `web/` Astro project, TypeScript, Yarn 4 via corepack (no npm/npx/pnpm), `output: 'static'`; no analytics or third-party trackers (F03 D9, Constraint)
-- [ ] `make web-build` builds `web/` and copies output into `internal/webui/dist`; `internal/webui` embeds it with `go:embed`; served by the Go server with SPA-style fallback for client routes when `http.serve_web_ui` is true, and never shadows `/v1/*`, `/mcp`, `/healthz`, `/readyz` (F03 D9; F01 D20)
-- [ ] `make verify` runs the web build plus lint and type check (`astro check` or equivalent) before `go build` (F03 Quality bar; F01 D20)
-- [ ] Chat view: message stream rendering `token` events incrementally, composer, `status` indicator, numbered citation markers opening cards (quote, source, author, date, deep link), `warning` and `error` display (F03 D9)
-- [ ] Conversation list view backed by the T21 read endpoints (F03 D9)
-- [ ] Interactive islands in vanilla TypeScript or a small UI library chosen during `/task-1-plan` (F03 D9)
-- [ ] SSE over `fetch` + `ReadableStream` (POST body; `EventSource` cannot POST); how the browser presents the dev token until F04 chosen during `/task-1-plan` (F03 Constraint)
-- [ ] Keyboard operable, labelled controls, visible empty/loading/error states (F03 Quality bar)
-- [ ] Model output rendered without HTML injection (escape or sanitize; renderer chosen during `/task-1-plan`) (security.mdc)
+- [x] `web/` Astro project, TypeScript, Yarn 4 via corepack (no npm/npx/pnpm), `output: 'static'`; no analytics or third-party trackers (F03 D9, Constraint)
+- [x] `make web-build` builds `web/` and copies output into `internal/webui/dist`; `internal/webui` embeds it with `go:embed`; served by the Go server with SPA-style fallback for client routes when `http.serve_web_ui` is true, and never shadows `/v1/*`, `/mcp`, `/healthz`, `/readyz` (F03 D9; F01 D20)
+- [x] `make verify` runs the web build plus lint and type check (`astro check` or equivalent) before `go build` (F03 Quality bar; F01 D20)
+- [x] Chat view: message stream rendering `token` events incrementally, composer, `status` indicator, numbered citation markers opening cards (quote, source, author, date, deep link), `warning` and `error` display (F03 D9)
+- [x] Conversation list view backed by the T21 read endpoints (F03 D9)
+- [x] Interactive islands in vanilla TypeScript or a small UI library chosen during `/task-1-plan` (F03 D9)
+- [x] SSE over `fetch` + `ReadableStream` (POST body; `EventSource` cannot POST); how the browser presents the dev token until F04 chosen during `/task-1-plan` (F03 Constraint)
+- [x] Keyboard operable, labelled controls, visible empty/loading/error states (F03 Quality bar)
+- [x] Model output rendered without HTML injection (escape or sanitize; renderer chosen during `/task-1-plan`) (security.mdc)
 
 ## Implementation Plan
 
@@ -169,15 +170,15 @@ Deliver the browser client for quick chat: build a static Astro app in `web/`, r
 
 ## Acceptance Criteria
 
-- [ ] `tributary serve` serves the web app at `/`; client routes fall back to the app; API routes are unaffected
-- [ ] A question typed in the composer streams an answer with numbered citations that open cards showing quote, source, author, date and link
-- [ ] The conversation list shows earlier conversations and reopens them
-- [ ] Empty, loading and error states are visible and all controls work by keyboard; docs site getting-started and configuration pages describe the web app and `make web-build`
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `tributary serve` serves the web app at `/`; client routes fall back to the app; API routes are unaffected
+- [x] A question typed in the composer streams an answer with numbered citations that open cards showing quote, source, author, date and link
+- [x] The conversation list shows earlier conversations and reopens them
+- [x] Empty, loading and error states are visible and all controls work by keyboard; docs site getting-started and configuration pages describe the web app and `make web-build`
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -188,26 +189,36 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` — green (lint, Go tests, `yarn test` in `web/`, `web-build`, Go build)
+- `cd web && yarn test` — SSE parser table tests pass
+- `make web-build` — copies static output into `internal/webui/dist`
+- `go test ./internal/webui/ -count=1` — index, SPA fallback, API not shadowed
+- Definition of done: acceptance criteria checked; security reviewed (sessionStorage dev token, `createTextNode` for model text, Bearer on fetches); observability — Nothing to observe; static UI on existing HTTP server
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `web/` — Astro app (pages, islands, SSE parser, API client, styles)
+- `internal/webui/webui_test.go`, `internal/webui/dist/index.html`
+- `Makefile` — `web-test` in `verify`
+- `.github/workflows/ci.yml`, `.github/dependabot.yml`
+- `docs/src/content/docs/getting-started.md`, `docs/src/content/docs/reference/configuration.md`
+- `planning/phases/T22-web-chat-ui.md`, `planning/phases/INDEX.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F03 T22 S1 Scaffold the Astro web application project. | — |
-| S2 | F03 T22 S2 Add failing SSE parser unit tests. | — |
-| S3 | F03 T22 S3 Implement the browser SSE stream parser. | — |
-| S4 | F03 T22 S4 Add failing SPA fallback tests for the web UI. | — |
-| S5 | F03 T22 S5 Add typed fetch helpers for the chat API. | — |
-| S6 | F03 T22 S6 Implement the chat view and citation cards. | — |
-| S7 | F03 T22 S7 Implement the conversation list view. | — |
-| S8 | F03 T22 S8 Wire Node setup into CI for the web build. | — |
-| S9 | F03 T22 S9 Document the embedded web app in getting started. | — |
-| S10 | F03 T22 S10 Hook web unit tests into the verify gate. | — |
+| S1 | F03 T22 S1 Scaffold the Astro web application project. | f6e06a5 |
+| S2 | F03 T22 S2 Add failing SSE parser unit tests. | 485b27d |
+| S3 | F03 T22 S3 Implement the browser SSE stream parser. | 10c50b9 |
+| S4 | F03 T22 S4 Add failing SPA fallback tests for the web UI. | 6863478 |
+| S5 | F03 T22 S5 Add typed fetch helpers for the chat API. | 5ff7bc4 |
+| S6 | F03 T22 S6 Implement the chat view and citation cards. | be90057 |
+| S7 | F03 T22 S7 Implement the conversation list view. | a447cbd |
+| S8 | F03 T22 S8 Wire Node setup into CI for the web build. | 2ca40d8 |
+| S9 | F03 T22 S9 Document the embedded web app in getting started. | 7d9d696 |
+| S10 | F03 T22 S10 Hook web unit tests into the verify gate. | 3d3bb76 |
+| S11 | F03 T22 S11 Record close-out for the web chat UI. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -221,12 +232,23 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Prereqs: local stack with migrations and sample corpus (as for T21), `TRIBUTARY_AUTH__DEV_TOKEN` set, a working `models.chat_chain` in config, and `make web-build` already run (or use a binary built via `make verify`).
+
+```bash
+export TRIBUTARY_AUTH__DEV_TOKEN=dev
+export TRIBUTARY_HTTP__SERVE_WEB_UI=true
+make web-build
+tributary serve
+```
+
+Open `http://127.0.0.1:8080/`, enter `dev` in **Access token**, ask a short question. Success: status text advances (`Searching…` / `Reading…` / `Writing…`), answer tokens appear in the stream, citation superscripts open cards with quote and deep link, and **Conversations** lists the thread with reopen via `/?conversation_id=…`.
+
+Keyboard: Tab reaches composer, token field, and citation buttons; `aria-live` announces new answer text.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- `go:embed` serves whatever is in `internal/webui/dist` at build time; run `make web-build` before `go test ./internal/webui/` when UI markup changes.
+- Dialectic: routine session; `astro.mdc` and getting-started docs already cover static embed, dev proxy, and token field pattern.
 
 ## Reality notes
 
