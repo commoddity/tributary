@@ -18,6 +18,7 @@ export default defineConfig({
         {
           label: 'Concepts',
           items: [
+            'concepts/chunking',
             'concepts/retrieval',
             'concepts/display-policy',
             'concepts/research',
