@@ -1,0 +1,20 @@
+---
+title: Usage limits and machine tokens
+description: The usage ledger, daily limits, the monthly cap, and machine clients.
+sidebar:
+  order: 20
+---
+
+## Context
+
+Answers cost money, and machine clients need a token that is not the browser session.
+
+## Decision
+
+`usage_events` records subject, kind, conversation or job, provider, model, token counts, estimated cost, and status. Before an answer or a report, the service checks the person's daily count and the instance's month-to-date spend plus a reservation against the cap (default US$20). A breach returns HTTP 429 with `code`, `message`, and `resets_at`, and an SSE error. An admin can raise a person's limits and the global cap. Machine clients use client-credentials tokens with `mcp:read` or `ingest:write`. The development token remains only for tests, not in a running server.
+
+## Consequences
+
+Task T27 fills the limits section of the configuration page and the limit event on the SSE page. The ledger is the source for daily and monthly totals.
+
+Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 6, 7, and 8.

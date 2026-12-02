@@ -7,4 +7,4 @@ A provider pushes documents. Tributary validates them, stores sections or transc
 
 What exists today is the HTTP process: configuration, JSON logs, health routes, and a development-token check. The database, ingest API, search, chat, accounts, research mode, and evaluation runner are later tasks. Their pages in this site are marked planned.
 
-The settled choices are recorded in the decision-record section of this site.
+The settled choices are in the [decision records](/tributary/decisions/).

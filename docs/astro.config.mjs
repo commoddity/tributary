@@ -38,6 +38,10 @@ export default defineConfig({
           ],
         },
         { label: 'Evaluation', slug: 'evaluation' },
+        {
+          label: 'Decisions',
+          items: [{ autogenerate: { directory: 'decisions' } }],
+        },
         { label: 'Roadmap', slug: 'roadmap' },
       ],
     }),
