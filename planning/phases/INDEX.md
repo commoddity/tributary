@@ -40,7 +40,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T14 | F02 | [Display policy](./T14-display-policy.md) | ✅ | T13 | T15 | L3 | `quotes_only` / `no_external_original` / `all` |
 | T15 | F02 | [Reranking](./T15-reranking.md) | ✅ | T14 | T16 | L5 | Voyage `rerank-3-lite`; degrade to fused order |
 | T16 | F02 | [Search HTTP API](./T16-search-api.md) | ✅ | T15 | T17 | L6 | `/v1/search`, content paging, facets, OpenAPI |
-| T17 | F02 | [MCP server](./T17-mcp-server.md) | Pending | T16 | T18 | L6 | go-sdk stateless HTTP; search/fetch/expand/list_facets |
+| T17 | F02 | [MCP server](./T17-mcp-server.md) | InProgress | T16 | T18 | L6 | go-sdk stateless HTTP; search/fetch/expand/list_facets |
 | T18 | F02 | [Retrieval proof](./T18-retrieval-proof.md) | Pending | T17 | T19 | L8 | Holistic proof of F02 |
 | T19 | F03 | [Model layer](./T19-model-layer.md) | Pending | T18 | T20 | L5 | Path: ask → cited answer. Genkit stable APIs, provider chain, refusals |
 | T20 | F03 | [Quick-chat engine](./T20-chat-engine.md) | Pending | T19 | T21 | L5 | Path: ask → cited answer. Retrieve, assemble, generate, verify citations |
