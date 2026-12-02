@@ -15,6 +15,7 @@ import (
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
+	"github.com/commoddity/tributary/internal/webui"
 )
 
 func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck) (*server.Server, error) {
@@ -85,5 +86,8 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		Instructions: cfg.MCPInstructions,
 		Log:          slog.New(handler),
 	})
+	if cfg.ServeWebUI {
+		webui.Register(srv)
+	}
 	return srv, nil
 }

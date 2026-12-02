@@ -22,7 +22,7 @@ Path: ask → cited answer. This task proves the ask step in a browser: a user o
 ## Requirements
 
 - [ ] `web/` Astro project, TypeScript, Yarn 4 via corepack (no npm/npx/pnpm), `output: 'static'`; no analytics or third-party trackers (F03 D9, Constraint)
-- [ ] `make web-build` builds `web/` and copies output into `internal/webui/dist`; `internal/webui` embeds it with `go:embed`; served by the Go server with SPA-style fallback for client routes that never shadows `/v1/*`, `/mcp`, `/healthz`, `/readyz` (F03 D9; F01 D20)
+- [ ] `make web-build` builds `web/` and copies output into `internal/webui/dist`; `internal/webui` embeds it with `go:embed`; served by the Go server with SPA-style fallback for client routes when `http.serve_web_ui` is true, and never shadows `/v1/*`, `/mcp`, `/healthz`, `/readyz` (F03 D9; F01 D20)
 - [ ] `make verify` runs the web build plus lint and type check (`astro check` or equivalent) before `go build` (F03 Quality bar; F01 D20)
 - [ ] Chat view: message stream rendering `token` events incrementally, composer, `status` indicator, numbered citation markers opening cards (quote, source, author, date, deep link), `warning` and `error` display (F03 D9)
 - [ ] Conversation list view backed by the T21 read endpoints (F03 D9)

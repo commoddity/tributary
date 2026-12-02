@@ -65,6 +65,12 @@ func TestLoad(t *testing.T) {
 			want:    with(func(c *Config) { c.ShutdownTimeout = 3 * time.Second }),
 		},
 		{
+			name:    "env serve web ui",
+			environ: []string{"TRIBUTARY_HTTP__SERVE_WEB_UI=true"},
+			want:    with(func(c *Config) { c.ServeWebUI = true }),
+		},
+		{name: "invalid serve web ui", yaml: "http:\n  serve_web_ui: maybe\n", errHas: []string{"http.serve_web_ui"}},
+		{
 			name: "document byte limit from file",
 			yaml: "ingest:\n  max_document_bytes: 2000000\n",
 			want: with(func(c *Config) { c.MaxDocumentBytes = 2000000 }),
