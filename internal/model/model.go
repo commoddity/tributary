@@ -32,12 +32,14 @@ type GenerateRequest struct {
 	MaxTokens        int
 	Role             Role
 	StructuredSchema string
+	Tools            []string
 	Extra            map[string]any
 }
 
 // GenerateResponse is a non-streaming result.
 type GenerateResponse struct {
 	Text         string
+	ToolCalls    []ToolCall
 	Usage        Usage
 	Provider     string
 	Model        string

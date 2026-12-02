@@ -54,7 +54,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 			}
 			continue
 		}
-		c.record(ctx, req.Role, resp)
+		c.record(ctx, req.Role, resp, req)
 		return resp, nil
 	}
 	if lastErr == nil {
@@ -136,6 +136,9 @@ func (c *Chain) shouldFailover(ctx context.Context, resp GenerateResponse, err e
 	if err != nil {
 		return true, err
 	}
+	if len(resp.ToolCalls) > 0 {
+		return false, nil
+	}
 	if len([]rune(strings.TrimSpace(resp.Text))) < c.minLen() {
 		return true, fmt.Errorf("near-empty answer")
 	}
@@ -151,16 +154,22 @@ func (c *Chain) shouldFailover(ctx context.Context, resp GenerateResponse, err e
 	return false, nil
 }
 
-func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse) {
+func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, req GenerateRequest) {
 	if c.Recorder == nil {
 		return
 	}
-	_ = c.Recorder.Record(ctx, UsageRecord{
+	rec := UsageRecord{
 		Usage:    resp.Usage,
 		Provider: resp.Provider,
 		Model:    resp.Model,
 		Role:     role,
-	})
+	}
+	if req.Extra != nil {
+		if v, ok := req.Extra["prompt_version"].(string); ok {
+			rec.PromptVersion = v
+		}
+	}
+	_ = c.Recorder.Record(ctx, rec)
 }
 
 type chainStream struct {
@@ -195,6 +204,6 @@ func (s *chainStream) Complete() GenerateResponse {
 	if s.head != "" && !strings.Contains(resp.Text, s.head) {
 		resp.Text = s.head + resp.Text
 	}
-	s.chain.record(s.ctx, s.role, resp)
+	s.chain.record(s.ctx, s.role, resp, GenerateRequest{Role: s.role})
 	return resp
 }

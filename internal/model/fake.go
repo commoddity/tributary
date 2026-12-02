@@ -10,6 +10,7 @@ import (
 // FakeStep is one scripted response for the fake model.
 type FakeStep struct {
 	Text         string
+	ToolCalls    []ToolCall
 	StreamTokens []string
 	Usage        Usage
 	Provider     string
@@ -66,6 +67,7 @@ func (f *Fake) Generate(ctx context.Context, req GenerateRequest) (GenerateRespo
 	f.record(ctx, step, req.Role)
 	return GenerateResponse{
 		Text:         step.Text,
+		ToolCalls:    append([]ToolCall(nil), step.ToolCalls...),
 		Usage:        step.Usage,
 		Provider:     step.Provider,
 		Model:        step.Model,
