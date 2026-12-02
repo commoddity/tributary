@@ -318,7 +318,7 @@ the task requires them.
 - Definition of done: acceptance criteria checked; selection, link, assemble, config, and integration tests cover the behavior; the diff stays inside this task; no secrets or debug output; subjects match the machine check; `reading.transcript_pad` and `links.deny_hosts` are in the slice; `Expand` is in-process and has no HTTP caller yet.
 - Security: reviewed. Corpus URLs and passage text are untrusted. `Link` drops empty, relative, and non-http(s) URLs. Host denial compares IDNA lookup forms and a subdomain suffix, and never emits a denied host. Config rejects a bad deny-host token and does not echo the value. Reading SQL uses bound parameters. Expand logs `chunk_id` and `took_ms` only. No auth change: the library has no network boundary; the HTTP route is T16. The new module is `golang.org/x/net/idna`, named in `idna.mdc` with its docs URL. No migration. `git revert` undoes the branch.
 - Observability: Nothing to observe — Expand is a library call, not a server, daemon, or worker. The call still logs success and failure with `took_ms` and `chunk_id`, and a failure adds `outcome`, `operation`, and `error_class`.
-- Dialectic: nothing to capture — session was routine. Graph absent.
+- Dialectic: nothing to capture — session was routine. The code graph is current. `.expand()` calls `Select()` (EXTRACTED). No new rule.
 - Downstream: later stubs are not stale. README lists the IDNA dependency. `FUTURE.md` does not state a reading-unit fact. The retrieval, configuration, and architecture pages match the units and keys this task shipped. Feature sweep: not last task.
 - Manual integration run: `TestExpandMatchesSelect` and `TestSearchHitsCarryLinks` passed against the local Compose database.
 - Push skipped by human override. The branch stays local.
@@ -342,7 +342,8 @@ the task requires them.
 | S4 | F02 T13 S4 Attach locators and deep links to search hits. | 724c558 |
 | S5 | F02 T13 S5 Add the reading and link configuration keys. | c5405e9 |
 | S6 | F02 T13 S6 Document reading units and deep links. | 9484b2f |
-| S7 | F02 T13 S7 Record close-out for reading units. | — |
+| S7 | F02 T13 S7 Record close-out for reading units. | a45b6d8 |
+| S8 | F02 T13 S8 Record the code graph disposition. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -369,7 +370,7 @@ Without a database, `go test ./internal/reading/ -count=1` covers unit selection
 
 ## Learnings
 
-- Dialectic: nothing to capture — session was routine. Graph absent. Host denial is already in `idna.mdc`. Retrieval already requires a locator on every hit and forbids a link to a denied host.
+- Dialectic: nothing to capture — session was routine. The code graph is current. `.expand()` calls `Select()` (EXTRACTED). No new rule. Host denial is already in `idna.mdc`. Retrieval already requires a locator on every hit and forbids a link to a denied host.
 
 ## Reality notes
 
