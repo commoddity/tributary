@@ -25,12 +25,19 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The evaluation runner (F06).
 - **How to start:** Measure it on the public set first. Share one detector with the F02 twin-detection item.
 
+### Documents in languages other than English
+
+- **What:** Ingest, chunk, and search documents in languages other than English.
+- **Why:** The MVP stores and searches English text. The sample corpus is the English edition of each work, with `language` set to `en`.
+- **Depends on:** F01 through F06 are done. This add-on starts only after that.
+- **How to start:** Add a non-English path for ingest, chunking, and search. The tokenizer item below belongs to this add-on. Leave English as the only stored language until then.
+
 ### Multilingual tokenizers beyond English stemming
 
-- **What:** BM25 tokenizers for languages other than English.
-- **Why:** The corpus is treated as English-dominant. The embedding model is already multilingual.
-- **Depends on:** A non-English corpus and the ParadeDB analyzer for that language.
-- **How to start:** Add a per-language analyzer beside the English stemming tokenizer. Leave English as the default.
+- **What:** BM25 tokenizers for languages other than English, as part of "Documents in languages other than English" above.
+- **Why:** The MVP stems English only. A second analyzer belongs to that add-on.
+- **Depends on:** The add-on above, which starts only after F01 through F06 are done.
+- **How to start:** When that add-on starts, add a per-language analyzer beside the English stemming tokenizer. Leave English as the default.
 
 ### Public hosting, TLS, and container publishing beyond GHCR tags
 

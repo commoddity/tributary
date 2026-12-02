@@ -287,3 +287,24 @@ One entry per choice. Dialectic failure notes stay in the domain or file spoke t
 - Why: The intent requires size limits, not a latency cap. Chunker v1 is locked by its golden files. A route timeout would be a new product limit the intent does not set.
 - Rejected: a chunker v2 in T09; `WriteTimeout` on the HTTP server; a push client deadline that fails a slow but valid document.
 - Binds tasks: T10, T11, and any later chunking change. They do not expect ingest to have aborted a slow split, and they do not bump `chunk.Version` to add a time cap.
+
+### 2026-12-02 — Sample corpus catalog
+
+- Choice: Every sample's original author is from Africa, Latin America, the Caribbean, South Asia, or Southeast Asia. A work authored in the United States or Western Europe is not a sample. A public-domain English translation may be stored when the Gutenberg ebook says it is public domain in the USA and `samples/PROVENANCE.md` names the translator. Provider is `sample`. Books, kind `book`: `pg-7166` Rabindranath Tagore, *The Home and the World*, ebook 7166, translator Surendranath Tagore; `pg-6737` José Rizal, *The Social Cancer*, ebook 6737, translator Charles E. Derbyshire; `pg-549` Mariano Azuela, *The Underdogs*, ebook 549, translator E. Munguía, Jr. Articles, kind `article`: `pg-6885` Rizal, *The Indolence of the Filipino* (Derbyshire); `pg-35899` Rizal, *The Philippines a Century Hence* (Derbyshire); `pg-40766` Tagore, *Nationalism*; `pg-6842` Tagore, *Sadhana*; and six stories from ebook 21040, *Brazilian Tales*, translator Isaac Goldberg: `pg-21040-attendants-confession`, `pg-21040-fortune-teller`, and `pg-21040-life` by Machado de Assis; `pg-21040-vengeance-of-felix` by José Medeiros e Albuquerque; `pg-21040-pigeons` by Henrique Coelho Netto; `pg-21040-aunt-zezes-tears` by Carmen Dolores. No other external id is part of this corpus. Every sample body is the English edition, and `language` is `en` on every document. Ingest, chunk, and search for other languages is the `FUTURE.md` add-on "Documents in languages other than English", which starts only after F01 through F06 are done.
+- Why: The human rejected a catalog whose authors were from the United States or Western Europe and named the Tagore and Rizal ebooks. Ebook 549 is the verified third book: English, chaptered, and the Gutenberg text says it is not protected by U.S. copyright. The article set stays inside 5–10 and uses the same author rule. F06 gold questions need these ids to stay put. The human then required the stored text to be English.
+- Rejected: swapping in a book whose author is from the United States or Western Europe; counting Tagore's essays as extra novels; adding Plaatje or a Portuguese Machado novel on top of the three books; leaving the translator unnamed; a sample whose `language` is not `en`; a tokenizer, analyzer, or language switch in T10.
+- Binds tasks: T11, T39. They use these provider and external ids, keep `language` `en`, and do not add another sample work. A new sample is a new decision. They do not start the multilingual add-on.
+
+### 2026-12-02 — Sample corpus has no timed audio
+
+- Choice: T10 adds no `segments` document. No redistributable word-timed transcript was found whose recording and author meet the catalog rule and whose licence is public domain or CC BY. Invented timings, a new forced alignment, LibriSpeech, and a paid transcription are not part of this task.
+- Why: The contract requires word times that already exist. The human forbade inventing them and did not approve a paid transcription.
+- Rejected: even word spacing; running an aligner in the task; a CC BY-NC-SA speech set.
+- Binds tasks: T11, T23. They must not expect a sample transcript or a `media_url` seek target from T10. A later audio sample needs its own decision.
+
+### 2026-12-02 — Sample push proof database
+
+- Choice: The T10 runtime check of `make samples-push` uses this project's Compose database only. It creates database `tributary_t10` and does not write the operator database `tributary`. `serve` points `embed.base_url` at `http://127.0.0.1:8099/v1` with model `fake-sample` and endpoint label `fake-sample`, served by `scripts/fakeembed`, which returns 1024-d non-zero vectors. `serve` does not grow a fake-embedder flag. The check does not call a paid host and does not start or reconfigure an external embedding server.
+- Why: `make samples-push` exits 1 when embed fails, and the Compose app has no embed URL. Activating `fake-sample` on a database that already has another active set is a 409. T11's semantic proof needs a fresh database and a real model.
+- Rejected: a paid embedding call; pointing the check at a shared embedding server; dropping the operator database; a fake switch inside `serve`.
+- Binds tasks: T11. It does not treat `fake-sample` vectors as the production set. It starts from a fresh database when it needs real embeddings.
