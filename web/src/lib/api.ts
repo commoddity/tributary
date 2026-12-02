@@ -1,0 +1,137 @@
+import { feedSSE, type SSEMessage } from './sse';
+
+export const AUTH_TOKEN_KEY = 'tributary.auth_token';
+
+export type CitationPayload = {
+  n: number;
+  quote: string;
+  title?: string;
+  source?: string;
+  published_at?: string;
+  deep_link?: string;
+};
+
+export type ConversationSummary = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ConversationMessage = {
+  id: string;
+  role: string;
+  content: string;
+  created_at: string;
+  citations?: CitationPayload[];
+};
+
+export type ConversationDetail = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  messages: ConversationMessage[];
+};
+
+export class APIError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function getToken(): string {
+  return sessionStorage.getItem(AUTH_TOKEN_KEY) ?? '';
+}
+
+export function setToken(value: string): void {
+  if (value) {
+    sessionStorage.setItem(AUTH_TOKEN_KEY, value);
+  } else {
+    sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  }
+}
+
+export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  const token = getToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+async function readAPIError(res: Response): Promise<APIError> {
+  let code = 'unknown';
+  let message = res.statusText || 'request failed';
+  try {
+    const body = (await res.json()) as { error?: string; message?: string };
+    if (body.error) {
+      code = body.error;
+    }
+    if (body.message) {
+      message = body.message;
+    }
+  } catch {
+    // keep defaults
+  }
+  return new APIError(res.status, code, message);
+}
+
+export async function listConversations(limit = 20): Promise<ConversationSummary[]> {
+  const res = await fetch(`/v1/conversations?limit=${limit}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  const data = (await res.json()) as { conversations: ConversationSummary[] };
+  return data.conversations ?? [];
+}
+
+export async function getConversation(id: string): Promise<ConversationDetail> {
+  const res = await fetch(`/v1/conversations/${encodeURIComponent(id)}`, {
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as ConversationDetail;
+}
+
+export type PostChatInput = {
+  message: string;
+  conversationId?: string;
+  signal?: AbortSignal;
+  onEvent: (ev: SSEMessage) => void | Promise<void>;
+};
+
+export async function postChat(input: PostChatInput): Promise<void> {
+  const body: { message: string; conversation_id?: string } = { message: input.message };
+  if (input.conversationId) {
+    body.conversation_id = input.conversationId;
+  }
+  const res = await fetch('/v1/chat', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
+    body: JSON.stringify(body),
+    signal: input.signal,
+  });
+  if (!res.ok) {
+    const ctype = res.headers.get('Content-Type') ?? '';
+    if (ctype.includes('application/json')) {
+      throw await readAPIError(res);
+    }
+    throw new APIError(res.status, 'http_error', res.statusText || 'chat failed');
+  }
+  if (!res.body) {
+    throw new APIError(502, 'no_body', 'empty response body');
+  }
+  const reader = res.body.getReader();
+  for await (const ev of feedSSE(reader)) {
+    await input.onEvent(ev);
+  }
+}
