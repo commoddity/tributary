@@ -19,13 +19,14 @@ var ErrNotFound = errors.New("reading: chunk not found")
 
 // Unit is the parent text for one chunk, with its locator and deep link.
 type Unit struct {
-	ChunkID  int64
-	Kind     contract.Kind
-	Title    string
-	Text     string
-	Locator  Locator
-	DeepLink string
-	Citation string
+	ChunkID      int64
+	Kind         contract.Kind
+	Title        string
+	Text         string
+	CanonicalURL string
+	Locator      Locator
+	DeepLink     string
+	Citation     string
 }
 
 // Chapter is an optional transcript chapter that can replace the time window.

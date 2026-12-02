@@ -337,6 +337,10 @@ func (m *memStore) ListReadingSegments(context.Context, int64) ([]store.ReadingS
 	return nil, nil
 }
 
+func (m *memStore) GetDocumentMeta(context.Context, int64) (store.DocumentMeta, error) {
+	return store.DocumentMeta{}, nil
+}
+
 func (m *memStore) CountDocuments(context.Context) (int64, error) { return 0, nil }
 
 func (m *memStore) FacetTopics(context.Context) ([]store.TopicFacet, error) { return nil, nil }

@@ -34,6 +34,7 @@ const (
 	CodeInvalidDocumentID Code = "invalid_document_id"
 	CodeInvalidDates      Code = "invalid_dates"
 	CodeInvalidLimit      Code = "invalid_limit"
+	CodeInvalidSection    Code = "invalid_section"
 )
 
 // Error is one rejected search request.
