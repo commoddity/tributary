@@ -1,0 +1,44 @@
+[
+  {
+    "ordinal": 0,
+    "header": "report | A Short Article | Ada Lovelace | Example Gazette | 2020-01-02 | Part I \u003e Chapter 1",
+    "text": "The ship left the harbor.",
+    "search_text": "report | A Short Article | Ada Lovelace | Example Gazette | 2020-01-02 | Part I \u003e Chapter 1\nThe ship left the harbor.",
+    "token_count": 6,
+    "content_hash": "2cbea240d0d1536528116ab419cde3f1c6285bb57cc71c7fd1aaafdf8ca88735",
+    "chunker_version": "v1",
+    "section_path": [
+      "Part I",
+      "Chapter 1"
+    ],
+    "section_index": 0,
+    "start_char": 0,
+    "end_char": 25,
+    "start_ms": null,
+    "end_ms": null,
+    "segment_start": null,
+    "segment_end": null,
+    "words": null
+  },
+  {
+    "ordinal": 1,
+    "header": "report | A Short Article | Ada Lovelace | Example Gazette | 2020-01-02 | Part I \u003e Chapter 2",
+    "text": "The sea was calm.",
+    "search_text": "report | A Short Article | Ada Lovelace | Example Gazette | 2020-01-02 | Part I \u003e Chapter 2\nThe sea was calm.",
+    "token_count": 5,
+    "content_hash": "dda7756c1dcc8c8f28f54b3d822409293c5616cc8b75499a2b34365c2043716a",
+    "chunker_version": "v1",
+    "section_path": [
+      "Part I",
+      "Chapter 2"
+    ],
+    "section_index": 1,
+    "start_char": 27,
+    "end_char": 44,
+    "start_ms": null,
+    "end_ms": null,
+    "segment_start": null,
+    "segment_end": null,
+    "words": null
+  }
+]

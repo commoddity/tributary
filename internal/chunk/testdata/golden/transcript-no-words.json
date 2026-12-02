@@ -1,0 +1,20 @@
+[
+  {
+    "ordinal": 0,
+    "header": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:00:00–00:00:01",
+    "text": "No words.",
+    "search_text": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:00:00–00:00:01\nNo words.",
+    "token_count": 3,
+    "content_hash": "97e4f6da5ca9e92eb0eb9ff514ff670f66279e0f125f908b804ad78515da7cd6",
+    "chunker_version": "v1",
+    "section_path": null,
+    "section_index": null,
+    "start_char": null,
+    "end_char": null,
+    "start_ms": 0,
+    "end_ms": 1000,
+    "segment_start": 0,
+    "segment_end": 1,
+    "words": null
+  }
+]

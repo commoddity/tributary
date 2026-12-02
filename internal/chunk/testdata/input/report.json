@@ -1,0 +1,38 @@
+{
+  "provider": "example-press",
+  "external_id": "article-1",
+  "kind": "report",
+  "title": "A Short Article",
+  "authors": [
+    "Ada Lovelace"
+  ],
+  "source": {
+    "id": "example-gazette",
+    "name": "Example Gazette",
+    "url": "https://example.com/gazette"
+  },
+  "published_at": "2020-01-02",
+  "canonical_url": null,
+  "media_url": null,
+  "duration_s": null,
+  "topics": [],
+  "updated_at": "2020-01-02T03:04:05Z",
+  "sections": [
+    {
+      "path": [
+        "Part I",
+        "Chapter 1"
+      ],
+      "title": "Departure",
+      "text": "The ship left the harbor."
+    },
+    {
+      "path": [
+        "Part I",
+        "Chapter 2"
+      ],
+      "title": "Open water",
+      "text": "The sea was calm."
+    }
+  ]
+}
