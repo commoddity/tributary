@@ -683,7 +683,8 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F01 T05 S1 Record the document contract plan. | 8eaeed8 |
 | S2 | F01 T05 S2 Add the document byte limit. | c072769 |
-| S3 | F01 T05 S3 Add document validation and normalization. | — |
+| S3 | F01 T05 S3 Add document validation and normalization. | 45a5120 |
+| S4 | F01 T05 S4 Add the document JSON Schema. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

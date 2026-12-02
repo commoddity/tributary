@@ -1,0 +1,18 @@
+---
+description: golang.org/x/text for Unicode NFC and BCP 47 language tags in the document contract
+globs:
+  - "internal/contract/**"
+alwaysApply: false
+---
+
+# golang.org/x/text
+
+Docs: https://pkg.go.dev/golang.org/x/text/unicode/norm
+
+- Module `golang.org/x/text` v0.44.0, BSD-3-Clause, pure Go. `CGO_ENABLED=0` stays valid.
+- NFC is `norm.NFC.String(s)`. Check `utf8.Valid` before calling `norm`.
+- Floor v0.39.0: `norm` before it loops on invalid UTF-8 (GO-2026-5970). Keep the direct require at v0.44.0 even when a dependency asks for less.
+- Language tags: `language.Parse(s)` then `tag.String()` gives the canonical form (`en-us` → `en-US`). `language.Und` is not a language.
+- Do not import `golang.org/x/text/secure/precis`.
+
+<!-- last-verified: 2026-12 -->

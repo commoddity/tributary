@@ -1,0 +1,19 @@
+---
+description: santhosh-tekuri/jsonschema for the document schema agreement test
+globs:
+  - "internal/contract/**"
+  - "schemas/**"
+alwaysApply: false
+---
+
+# jsonschema
+
+Docs: https://pkg.go.dev/github.com/santhosh-tekuri/jsonschema/v6
+
+- Module `github.com/santhosh-tekuri/jsonschema/v6` v6.0.3, Apache-2.0, pure Go. Brings in indirect `github.com/dlclark/regexp2`. Its own `x/text` require is older; the direct `golang.org/x/text` require stays v0.44.0.
+- Compile with `jsonschema.NewCompiler().Compile(absPath)`. Decode instances with `jsonschema.UnmarshalJSON`, then `Schema.Validate`. Draft 2020-12 metaschemas are embedded, so no loader and no network.
+- Do not call `AssertFormat`. Format assertions are off by default, and the schema relies on patterns.
+- Integers are checked exactly (`1.0` and `1e2` are integers). The Go validator follows that rule.
+- Segment order, overlap, and word bounds are not expressible in the schema. They stay in Go.
+
+<!-- last-verified: 2026-12 -->
