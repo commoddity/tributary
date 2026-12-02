@@ -16,7 +16,7 @@ Docs: https://docs.astro.build/en/reference/configuration-reference/ · https://
 - UI: labelled, keyboard-operable controls; visible empty, loading and error states for every request a view makes.
 - `web/` is static: `output: 'static'`, no adapter, no server endpoints, no `server:defer`. API calls use relative paths (`/v1/...`, `/mcp`); no API host env var, no CORS.
 - Env vars are inlined at build time (`import.meta.env`); only `PUBLIC_*` reaches the client and changes need a rebuild + re-embed. Never put a secret there; runtime settings come from a Go endpoint.
-- `"build": "astro check && astro build"`; `tsconfig.json` extends `astro/tsconfigs/strict`.
+- `"build": "tsc --noEmit && astro build"` in `web/` and `docs/` (`astro check` does not support TypeScript 7.x yet); `tsconfig.json` extends `astro/tsconfigs/strict`.
 - Component JS is stripped unless a `client:*` directive is set. Use the lowest that works: `client:load` (composer, stream), `client:idle`, `client:visible`; avoid `client:only`. One island technology, never mixed. `define:vars` forces `is:inline`.
 - No analytics, trackers, external fonts, CDNs or remote scripts in either site.
 - `web/` keeps `build.format: 'directory'` with `trailingSlash: 'always'`; hashed assets live under `/_astro/`.
