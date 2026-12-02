@@ -11,7 +11,9 @@ import (
 
 func TestLoad(t *testing.T) {
 	defaults := Config{
-		HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second,
+		HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo,
+		MaxDocumentBytes: 10000000, MaxDocuments: 100, MaxRequestBytes: 25000000,
+		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
 		EmbedEndpointLabel: "local", EmbedBatchSize: 32, EmbedConcurrency: 4, EmbedRequestTimeout: 30 * time.Second, EmbedMaxRetries: 3, EmbedMaxInputTokens: 3072,
 		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
 	}
@@ -69,6 +71,42 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES=canary-bytes"},
 			errHas:  []string{"ingest.max_document_bytes"},
 			errNot:  "canary-bytes",
+		},
+		{
+			name: "batch document limit from file",
+			yaml: "ingest:\n  max_documents: 50\n",
+			want: with(func(c *Config) { c.MaxDocuments = 50 }),
+		},
+		{
+			name: "batch request bytes from file",
+			yaml: "ingest:\n  max_request_bytes: 5000000\n",
+			want: with(func(c *Config) { c.MaxRequestBytes = 5000000 }),
+		},
+		{
+			name:    "env max documents",
+			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENTS=200"},
+			want:    with(func(c *Config) { c.MaxDocuments = 200 }),
+		},
+		{
+			name:    "env max request bytes",
+			environ: []string{"TRIBUTARY_INGEST__MAX_REQUEST_BYTES=30000000"},
+			want:    with(func(c *Config) { c.MaxRequestBytes = 30000000 }),
+		},
+		{name: "zero max documents", yaml: "ingest:\n  max_documents: 0\n", errHas: []string{"ingest.max_documents"}},
+		{name: "max documents above ceiling", yaml: "ingest:\n  max_documents: 1001\n", errHas: []string{"ingest.max_documents"}},
+		{name: "zero max request bytes", yaml: "ingest:\n  max_request_bytes: 0\n", errHas: []string{"ingest.max_request_bytes"}},
+		{name: "max request bytes above ceiling", yaml: "ingest:\n  max_request_bytes: 100000001\n", errHas: []string{"ingest.max_request_bytes"}},
+		{
+			name:    "non-integer max documents",
+			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENTS=canary-docs"},
+			errHas:  []string{"ingest.max_documents"},
+			errNot:  "canary-docs",
+		},
+		{
+			name:    "non-integer max request bytes",
+			environ: []string{"TRIBUTARY_INGEST__MAX_REQUEST_BYTES=canary-req"},
+			errHas:  []string{"ingest.max_request_bytes"},
+			errNot:  "canary-req",
 		},
 		{name: "chunking from file", yaml: "chunk:\n  max_tokens: 350\n  transcript_window: 75s\n", want: chunking(350, 75*time.Second)},
 		{name: "chunk max tokens 300", yaml: "chunk:\n  max_tokens: 300\n", want: chunking(300, 90*time.Second)},
