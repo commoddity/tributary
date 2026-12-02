@@ -225,23 +225,25 @@ func pushBatch(ctx context.Context, client *http.Client, base, token string, bat
 	allOK := true
 	if resp.StatusCode == http.StatusOK {
 		var res struct {
-			Documents []struct {
-				Status  string `json:"status"`
-				Reasons []struct {
-					Code string `json:"code"`
-				} `json:"reasons"`
-			} `json:"documents"`
+			Documents []json.RawMessage `json:"documents"`
 		}
 		if json.Unmarshal(raw, &res) == nil {
-			for _, d := range res.Documents {
-				line, _ := json.Marshal(d)
-				lines = append(lines, string(line))
-				if d.Status == "rejected" {
-					allOK = false
+			for _, doc := range res.Documents {
+				lines = append(lines, string(doc))
+				var d struct {
+					Status  string `json:"status"`
+					Reasons []struct {
+						Code string `json:"code"`
+					} `json:"reasons"`
 				}
-				for _, r := range d.Reasons {
-					if r.Code == "embed_failed" {
+				if json.Unmarshal(doc, &d) == nil {
+					if d.Status == "rejected" {
 						allOK = false
+					}
+					for _, r := range d.Reasons {
+						if r.Code == "embed_failed" {
+							allOK = false
+						}
 					}
 				}
 			}
