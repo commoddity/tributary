@@ -245,3 +245,45 @@ One entry per choice. Dialectic failure notes stay in the domain or file spoke t
 - Why: `CreateEmbeddingSet` inserts a new inactive row on every call, and T09 needs create-or-lookup. The partial unique index already allows only one active row. Dimensions other than 1024 cannot be stored.
 - Rejected: lookup by model id alone; activating inside `EnsureEmbeddingSet`; a second vector type; deleting duplicate rows to force the index.
 - Binds tasks: T09. T09 calls `EnsureEmbeddingSet` with `embed.model` and `embed.endpoint_label`, then `ActivateEmbeddingSet` when that set should become the one queried. It does not invent another identity. Changing the endpoint without a passed compatibility check means a new `endpoint_label`.
+
+### 2026-12-02 — Ingest batch limits
+
+- Choice: `ingest.max_documents` defaults to `100` (integer 1–1000, env `TRIBUTARY_INGEST__MAX_DOCUMENTS`). `ingest.max_request_bytes` defaults to `25000000` (integer 1–100000000, env `TRIBUTARY_INGEST__MAX_REQUEST_BYTES`). Any other value fails startup with `config: invalid ingest.max_documents` or `config: invalid ingest.max_request_bytes`, and the error does not contain the value. `ingest.max_document_bytes` stays the per-document raw JSON cap and is not renamed. A request over either batch cap is HTTP 413 before any document is written. A document inside a legal request that exceeds `max_document_bytes` is that document's `rejected` / `too_large`, not a 413.
+- Why: F01 D7 requires a configurable batch of 100 documents or 25 MB. Decimal 25000000 matches the existing 10 MB document key. The ceilings stop a config typo from buffering an unbounded body.
+- Rejected: tying the request cap to `max_document_bytes` (the two limits stay independent; an operator who raises only the document cap cannot fit that document in the default request); a 25 MiB default; one key that means both limits.
+- Binds tasks: T10, T16. T10's push reads these two keys and does not rename them. T16 documents them and does not add a third batch cap.
+
+### 2026-12-02 — Ingest write and retry
+
+- Choice: Embedding runs in the upsert request after that document's transaction commits, never inside the transaction. The upsert JSON says `"embedding":"synchronous"`. There is no background worker and no second retry route. `unchanged` means the ordered chunk `content_hash` list matches, the metadata compared by the T09 plan matches, and every chunk has a vector in the active set: zero `EmbedDocuments` calls. A content change copies stored vectors for hashes that still exist and calls `EmbedDocuments` only with the `SearchText` of chunks whose hash is new. An embed error leaves the document stored as `pending_embedding`. That item is not `rejected`. Its reason code is `embed_failed`. The retry is the next `PUT` of that document. If hashes and metadata still match, that PUT embeds only chunks that lack a vector. `GET /v1/ingest/runs/{id}` reads the run that PUT wrote. Run status is `completed` or `completed_with_errors`. A crashed request can leave `running`. Nothing resumes it.
+- Why: D7 says the response tells whether embedding is asynchronous, and that a failed embed is kept. A worker would be a second long-running path. Re-push is the retry the provider already does.
+- Rejected: a timer or startup sweep; embedding inside the database transaction; a `failed` embedding_state; treating an embed error as `rejected` (that would mean no row).
+- Binds tasks: T10, T11, T16. They expect a synchronous upsert, `pending_embedding` until a later PUT, and no ingest worker. T16's OpenAPI uses these status strings.
+
+### 2026-12-02 — Ingest route bodies
+
+- Choice: `PUT /v1/documents` and `DELETE /v1/documents` take `{"documents":[...]}`. PUT elements are raw contract documents. DELETE elements are `{"provider","external_id"}`. PUT item statuses are `created`, `updated`, `unchanged`, `rejected`. DELETE item statuses are `deleted`, `not_found`, `rejected`. Reconcile is `POST /v1/providers/{provider}/reconcile` with `{"external_ids":["..."],"allow_empty":false}`. Omitting `allow_empty` means false. An empty `external_ids` without `allow_empty: true` is HTTP 400 and deletes nothing. Reconcile deletes only that provider's documents whose external ids are absent. It does not delete providers, sources, or topics. All four routes use the existing dev-token middleware. A batch that contains rejected documents is HTTP 200. Request-level errors stay `{"error","message"}`: `invalid_body` (400), `too_large` (413), `embedding_set_mismatch` (409), `not_configured` (503), `unavailable` (503), `not_found` (404). Per-document reasons are `{"code","path","message"}` copied from `contract.Validate`, plus `embed_failed`.
+- Why: D7 leaves the list encoding to this task. One JSON object per route holds the first corpus (about 26k ids fits in 25 MB). The empty-list guard is what stops a truncated body from wiping a provider.
+- Rejected: a bare JSON array; NDJSON streaming; deleting when the id list is empty unless `allow_empty` is true; a second auth scheme.
+- Binds tasks: T10, T16. T10's push sends this PUT body. T16 copies these routes into OpenAPI and does not rename the statuses or the empty-list guard.
+
+### 2026-12-02 — Push command
+
+- Choice: `tributary push` takes `--config` and `--url` (default `http://127.0.0.1:8080`) and exactly one path. The token is `TRIBUTARY_AUTH__DEV_TOKEN` through `config.Load`. There is no push URL config key and no second token variable. A directory is walked for `*.json` in lexical path order, skipping directories whose name starts with `.`. A `.json` file is one document. A `.jsonl` file is one document per non-empty line. Push batches with the two ingest batch keys and PUTs `/v1/documents`. Stdout is one JSON object per document, in order, with no document text. Exit 0 when every status is `created`, `updated`, or `unchanged` and none carries `embed_failed`. Exit 1 on config, a missing token, transport, an HTTP error, a rejection, or an embed failure. Exit 2 on usage. `--help` exits 0. `serve`, `migrate`, and `embed` stay as they are. No-arg and `version` stay exit 0. An unknown command stays exit 2.
+- Why: D8 is a client of the ingest API. The process listen address is not always a client URL (`0.0.0.0` inside Compose). The token is already the dev-token secret.
+- Rejected: a YAML `push.url`; a token flag (it would show up in the process list); a third-party CLI package.
+- Binds tasks: T10. `make samples-push` stays `tributary push samples/`. T10 uses the default URL, the dev-token env, and directory walking of `*.json`. It does not add a push config key.
+
+### 2026-12-02 — Ingest embedding set
+
+- Choice: Upsert calls `EnsureEmbeddingSet(embed.model, embed.endpoint_label)` and embeds each needed chunk's `SearchText` with `EmbedDocuments`. It does not call `EmbedQuery`. If no embedding set is active, upsert activates the ensured set. If a different set is active, the request is 409 `embedding_set_mismatch` and writes nothing. `EnsureEmbeddingSet` itself still does not activate. Empty `embed.base_url` or `embed.model` makes PUT return 503 `not_configured`. Delete, reconcile, and run reads still work. `serve` still does not migrate.
+- Why: The embedding-set decision tells T09 to activate a set only when it should become the one queried. Activating over a different set would point later search at an empty set without the compatibility check.
+- Rejected: activating on every model change; embedding inside the document transaction; a fake-embedder switch in `serve`.
+- Binds tasks: T12. Search keeps using the active set. Changing `embed.model` or `embed.endpoint_label` does not move `active` until `ActivateEmbeddingSet` is called. T12 does not add a second document embed path.
+
+### 2026-12-02 — Chunker time bound
+
+- Choice: T09 does not cap chunking time and does not add a chunker v2. The only caps are `ingest.max_document_bytes`, `ingest.max_documents`, and `ingest.max_request_bytes`. A spaceless document can still spend about 1.2 s per 1,000 code points inside `chunk.Split`. A wall-clock bound waits for a later decision, and that decision comes before any chunker v2.
+- Why: The intent requires size limits, not a latency cap. Chunker v1 is locked by its golden files. A route timeout would be a new product limit the intent does not set.
+- Rejected: a chunker v2 in T09; `WriteTimeout` on the HTTP server; a push client deadline that fails a slow but valid document.
+- Binds tasks: T10, T11, and any later chunking change. They do not expect ingest to have aborted a slow split, and they do not bump `chunk.Version` to add a time cap.
