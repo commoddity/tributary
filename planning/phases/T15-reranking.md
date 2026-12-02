@@ -414,6 +414,7 @@ the task requires them.
 | S2 | F02 T15 S2 Add the rerank interface and fake. | — |
 | S3 | F02 T15 S3 Add the Voyage rerank client. | — |
 | S4 | F02 T15 S4 Rerank fused candidates before diversity. | — |
+| S5 | F02 T15 S5 Add the rerank configuration keys. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
