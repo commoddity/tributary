@@ -73,15 +73,62 @@ func TestEngine_providerFallback(t *testing.T) {
 func TestEngine_notCovered(t *testing.T) {
 	runEngineTest(t, `Wrong [1] "no match here."`, func(events []Event) {
 		var body strings.Builder
+		var cites int
 		for _, e := range events {
 			if e.Type == EventToken {
 				body.WriteString(e.Text)
 			}
+			if e.Type == EventCitation {
+				cites++
+			}
+		}
+		if cites != 0 {
+			t.Fatalf("cites=%d", cites)
 		}
 		if !strings.Contains(body.String(), NotCoveredAnswer) {
 			t.Fatalf("body=%q", body.String())
 		}
 	})
+}
+
+func TestEngine_toolExpandThenAnswer(t *testing.T) {
+	rec := &model.MemRecorder{}
+	var expanded bool
+	fake := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{{
+				ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",
+				Kind: contract.KindArticle, Source: "src",
+			}}}, nil
+		},
+		ExpandFn: func(_ context.Context, id int64) (reading.Unit, error) {
+			expanded = true
+			return reading.Unit{ChunkID: id, Text: "Alpha bravo delta."}, nil
+		},
+	}
+	chat := &model.Chain{
+		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: `{"rewrites":[]}`},
+		}, rec)}}},
+		Chat: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{ToolCalls: []model.ToolCall{{Name: model.ToolExpand, Arguments: `{"chunk_id":10}`}}},
+			{Text: `Answer [1] "Alpha bravo delta."`, Provider: "p", Model: "m"},
+		}, rec)}}},
+		Recorder: rec,
+	}
+	eng := NewEngine(fake, chat, nil, 4)
+	var readPhase bool
+	if err := eng.Answer(context.Background(), "question long enough", search.SearchRequest{}, func(e Event) error {
+		if e.Type == EventStatus && e.Phase == StatusReading {
+			readPhase = true
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !expanded || !readPhase {
+		t.Fatalf("expanded=%v readPhase=%v", expanded, readPhase)
+	}
 }
 
 func TestEngine_shortSkipsUnderstand(t *testing.T) {
