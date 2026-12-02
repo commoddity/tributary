@@ -325,6 +325,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F02 T12 S1 Record the hybrid search plan. | — |
+| S2 | F02 T12 S2 Add fusion diversity and filter checks. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
