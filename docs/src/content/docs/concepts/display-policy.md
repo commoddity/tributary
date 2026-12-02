@@ -16,3 +16,7 @@ With no hit span, the window starts at the first word. A hit span is a half-open
 A quote needs a deep link that is not blank after trimming. The stored link is the original string, spaces included. A reader link such as `/read/7` is a valid deep link. Full text does not require a link.
 
 In-process search and expand return the full parent text. Display policy does not trim them. MCP `search` snippets, `fetch`, and `expand` use this trim.
+
+## Reader view
+
+The web reader at `/read/{document_id}` loads document metadata from `GET /v1/documents/{id}` and passage text from `POST /v1/expand` when the URL carries `chunk_id`, otherwise from `GET /v1/documents/{id}/content` with the `section` query repeated once per path segment (`display.full_text` still applies). Under `quotes_only`, the page shows the same shortened quote the API would return elsewhere and highlights all of that visible text. Under `no_external_original` or `all`, when the passage is not truncated, the highlight uses `char_start` and `char_end` from the URL or expand locator against the returned passage. When `deep_link` points at an external `http` or `https` URL, an **Open original** link appears below the passage.
