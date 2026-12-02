@@ -1,0 +1,34 @@
+{
+  "provider": "example-audio",
+  "external_id": "episode-1",
+  "kind": "podcast_episode",
+  "title": "A Sample Episode",
+  "authors": [],
+  "source": {
+    "id": "example-radio",
+    "name": "Example Radio",
+    "url": "https://example.com/radio"
+  },
+  "published_at": "2021-03-04T15:04:05Z",
+  "language": "en",
+  "canonical_url": null,
+  "media_url": "https://example.com/audio/episode-1.mp3",
+  "duration_s": 5,
+  "topics": [],
+  "summary": null,
+  "updated_at": "2021-03-04T16:00:00.5Z",
+  "segments": [
+    {
+      "start_ms": 0,
+      "end_ms": 30000,
+      "speaker": null,
+      "text": "First."
+    },
+    {
+      "start_ms": 80000,
+      "end_ms": 100000,
+      "speaker": null,
+      "text": "Second."
+    }
+  ]
+}

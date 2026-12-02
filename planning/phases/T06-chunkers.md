@@ -474,6 +474,7 @@ the task requires them.
 | S3 | F01 T06 S3 Add the approximate token counter. | — |
 | S4 | F01 T06 S4 Add the section text chunker. | — |
 | S5 | F01 T06 S5 Add the transcript window chunker. | — |
+| S6 | F01 T06 S6 Pin chunk boundaries with golden files. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

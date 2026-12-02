@@ -1,0 +1,20 @@
+[
+  {
+    "ordinal": 0,
+    "header": "article | A Short Article | Ada Lovelace | Example Gazette | 2020-01-02 | ",
+    "text": "Hello world.\n\nSecond paragraph.",
+    "search_text": "article | A Short Article | Ada Lovelace | Example Gazette | 2020-01-02 | \nHello world.\n\nSecond paragraph.",
+    "token_count": 6,
+    "content_hash": "1a6ec0b6d0aee20ed5ba80974dc57e905d7a64b3f3c5ce4f53a55f272b7c2d14",
+    "chunker_version": "v1",
+    "section_path": [],
+    "section_index": 0,
+    "start_char": 0,
+    "end_char": 31,
+    "start_ms": null,
+    "end_ms": null,
+    "segment_start": null,
+    "segment_end": null,
+    "words": null
+  }
+]

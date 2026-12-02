@@ -1,0 +1,38 @@
+[
+  {
+    "ordinal": 0,
+    "header": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:00:00–00:00:30",
+    "text": "First.",
+    "search_text": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:00:00–00:00:30\nFirst.",
+    "token_count": 2,
+    "content_hash": "53722fb476c2a611410d183d6c55ce4b6335234eea3c1ce2bbb28959a70f39e7",
+    "chunker_version": "v1",
+    "section_path": null,
+    "section_index": null,
+    "start_char": null,
+    "end_char": null,
+    "start_ms": 0,
+    "end_ms": 30000,
+    "segment_start": 0,
+    "segment_end": 1,
+    "words": null
+  },
+  {
+    "ordinal": 1,
+    "header": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:01:20–00:01:40",
+    "text": "Second.",
+    "search_text": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:01:20–00:01:40\nSecond.",
+    "token_count": 2,
+    "content_hash": "680bc8e743d6e41427d870b3ee47f582ecd0e5cd0e704d534d05fcd1cc420335",
+    "chunker_version": "v1",
+    "section_path": null,
+    "section_index": null,
+    "start_char": null,
+    "end_char": null,
+    "start_ms": 80000,
+    "end_ms": 100000,
+    "segment_start": 1,
+    "segment_end": 2,
+    "words": null
+  }
+]

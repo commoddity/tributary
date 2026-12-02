@@ -1,0 +1,31 @@
+[
+  {
+    "ordinal": 0,
+    "header": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:00:00–00:00:02",
+    "text": "Hello world.\n\nA second line.",
+    "search_text": "podcast_episode | A Sample Episode |  | Example Radio | 2021-03-04 | 00:00:00–00:00:02\nHello world.\n\nA second line.",
+    "token_count": 7,
+    "content_hash": "d34408284169db73b4c75de5db8dafddf10b40fa0405a141e124e771ed9c4345",
+    "chunker_version": "v1",
+    "section_path": null,
+    "section_index": null,
+    "start_char": null,
+    "end_char": null,
+    "start_ms": 0,
+    "end_ms": 2500,
+    "segment_start": 0,
+    "segment_end": 2,
+    "words": [
+      {
+        "text": "Hello",
+        "start_ms": 0,
+        "end_ms": 400
+      },
+      {
+        "text": "world.",
+        "start_ms": 400,
+        "end_ms": 900
+      }
+    ]
+  }
+]
