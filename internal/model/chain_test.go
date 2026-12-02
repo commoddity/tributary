@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 )
 
 func TestChain_failover(t *testing.T) {
@@ -31,6 +32,59 @@ func TestChain_allFail(t *testing.T) {
 	_, err := chain.Generate(ctx, GenerateRequest{Role: RoleChat})
 	if !errors.Is(err, ErrAllProvidersFailed) {
 		t.Fatalf("err=%v", err)
+	}
+}
+
+func TestChain_rateLimitBackoffThenSuccess(t *testing.T) {
+	old := rateLimitSleep
+	rateLimitSleep = func(context.Context, time.Duration) error { return nil }
+	t.Cleanup(func() { rateLimitSleep = old })
+
+	ctx := context.Background()
+	chain := &Chain{
+		Chat: []Hop{{
+			Provider: "a",
+			Model:    "m",
+			Caller: FakeCaller{Fake: NewFake([]FakeStep{
+				{Err: &StatusError{Status: 429}},
+				{Err: &StatusError{Status: 429}},
+				{Text: "valid answer text here", Provider: "a", Model: "m"},
+			}, nil)},
+		}},
+	}
+	resp, err := chain.Generate(ctx, GenerateRequest{Role: RoleChat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Provider != "a" {
+		t.Fatalf("provider=%q", resp.Provider)
+	}
+}
+
+func TestChain_rateLimitExhaustedFailover(t *testing.T) {
+	old := rateLimitSleep
+	rateLimitSleep = func(context.Context, time.Duration) error { return nil }
+	t.Cleanup(func() { rateLimitSleep = old })
+
+	ctx := context.Background()
+	chain := &Chain{
+		Chat: []Hop{
+			{Provider: "a", Model: "m", Caller: FakeCaller{Fake: NewFake([]FakeStep{
+				{Err: &StatusError{Status: 429}},
+				{Err: &StatusError{Status: 429}},
+				{Err: &StatusError{Status: 429}},
+			}, nil)}},
+			{Provider: "b", Model: "m", Caller: FakeCaller{Fake: NewFake([]FakeStep{
+				{Text: "second provider answer here", Provider: "b", Model: "m"},
+			}, nil)}},
+		},
+	}
+	resp, err := chain.Generate(ctx, GenerateRequest{Role: RoleChat})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.Provider != "b" {
+		t.Fatalf("provider=%q", resp.Provider)
 	}
 }
 

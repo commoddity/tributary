@@ -41,7 +41,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 				continue
 			}
 		}
-		resp, err := hop.Caller.Generate(ctx, hop.Model, req)
+		resp, err := c.callGenerate(ctx, hop, req)
 		if hop.Limit != nil {
 			hop.Limit.Release()
 		}
@@ -77,7 +77,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 				continue
 			}
 		}
-		stream, err := hop.Caller.Stream(ctx, hop.Model, req)
+		stream, err := c.callStream(ctx, hop, req)
 		if err != nil {
 			if hop.Limit != nil {
 				hop.Limit.Release()
