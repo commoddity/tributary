@@ -651,16 +651,16 @@ PY
 
 ## Acceptance Criteria
 
-- [ ] A valid article, book and transcript fixture validate and normalize to the expected section tree or segment list
-- [ ] Each validation rule rejects its fixture with a distinct machine code and a message
-- [ ] Normalization yields NFC, collapsed inner whitespace, preserved paragraph breaks and original case, with correct char offsets
-- [ ] The committed JSON Schema and the Go validator agree on every fixture
-- [ ] Docs site: Concepts → Document contract page and the published schema are updated
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] A valid article, book and transcript fixture validate and normalize to the expected section tree or segment list
+- [x] Each validation rule rejects its fixture with a distinct machine code and a message
+- [x] Normalization yields NFC, collapsed inner whitespace, preserved paragraph breaks and original case, with correct char offsets
+- [x] The committed JSON Schema and the Go validator agree on every fixture
+- [x] Docs site: Concepts → Document contract page and the published schema are updated
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -673,9 +673,25 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+2026-12-02, `/task-2-execute`:
+
+- `make verify` green before every commit (golangci-lint 0 issues, `go test ./...`, `go build ./...`).
+- `go test ./internal/contract/ ./internal/config/ -count=1` passes: `TestLoad` (default `10000000`, YAML `2000000`, env override, `0`, `-1`, `50000001`, non-integer canary not echoed), `TestValidateAccept`, `TestValidateRejectFixtures`, `TestValidateReject` (Go-only table), `TestValidateMessages`, `TestValidateDoesNotNormalize`, `TestNormalizeProse`, `TestNormalize`, `TestSchemaAgrees`, `TestPublishedSchema`.
+- Red runs seen first: config wants failed on `MaxDocumentBytes` 0 and `unknown key "ingest"`; contract tests failed with no package; the 2^53 fraction row failed before the fix; `TestSchemaAgrees` failed on the missing schema; `TestPublishedSchema` failed on the missing public copy.
+- `grep 'golang.org/x/text v0.44.0' go.mod` matches.
+- `make docs` exits 0 with no `broken link` line; the link check prints `links ok`; `docs/dist/schemas/document.v1.json` equals the source; `docs/dist/reference/document-contract/index.html` has the schema href, `ingest.max_document_bytes`, and `10000000`, and no `Status: planned`.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
+
+- `internal/config/config.go`, `internal/config/config_test.go`, `tributary.example.yaml`
+- `internal/contract/document.go`, `validate.go`, `normalize.go`, `validate_test.go`, `normalize_test.go`, `schema_test.go`, `testdata/accept/*.json`, `testdata/reject/*.json`
+- `schemas/document.v1.json`, `docs/public/schemas/document.v1.json`
+- `docs/src/content/docs/reference/configuration.md`, `docs/src/content/docs/reference/document-contract.md`
+- `go.mod`, `go.sum`
+- `.cursor/rules/text.mdc`, `.cursor/rules/jsonschema.mdc`, `.cursor/rules/general.mdc`, `README.md`
+- `planning/phases/T05-document-contract.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc` (S1)
 
 ## Commits
 
@@ -684,7 +700,8 @@ the task requires them.
 | S1 | F01 T05 S1 Record the document contract plan. | 8eaeed8 |
 | S2 | F01 T05 S2 Add the document byte limit. | c072769 |
 | S3 | F01 T05 S3 Add document validation and normalization. | 45a5120 |
-| S4 | F01 T05 S4 Add the document JSON Schema. | — |
+| S4 | F01 T05 S4 Add the document JSON Schema. | 7c03549 |
+| S5 | F01 T05 S5 Publish the document contract page. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
