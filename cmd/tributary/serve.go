@@ -90,9 +90,6 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		Instructions: cfg.MCPInstructions,
 		Log:          slog.New(handler),
 	})
-	if cfg.ServeWebUI {
-		webui.Register(srv)
-	}
 	var chatEng *chat.Engine
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
 		chain, err := model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, model.NopRecorder{})
@@ -110,6 +107,9 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
 			Log: slog.New(handler),
 		})
+	}
+	if cfg.ServeWebUI {
+		webui.Register(srv)
 	}
 	return srv, nil
 }

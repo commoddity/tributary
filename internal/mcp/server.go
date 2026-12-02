@@ -63,5 +63,5 @@ func Register(srv *server.Server, opts Options) {
 	handler := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server { return session }, &sdkmcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true,
 	})
-	srv.Handle("/mcp", handler)
+	srv.Handle("POST /mcp", handler)
 }

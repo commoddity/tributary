@@ -25,7 +25,7 @@ func TestHTTP(t *testing.T) {
 		Retriever: sc, Policy: policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60},
 		Keep: 12, Name: "tributary", Instructions: instructions, Log: slog.New(slog.DiscardHandler),
 	})
-	if !contains(srv.Patterns(), "/mcp") {
+	if !contains(srv.Patterns(), "POST /mcp") {
 		t.Fatalf("patterns %v", srv.Patterns())
 	}
 	ts := httptest.NewServer(srv.Handler())

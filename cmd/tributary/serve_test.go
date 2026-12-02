@@ -18,6 +18,24 @@ import (
 
 const defaultMCPInstructions = "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage."
 
+func TestServeWebUI(t *testing.T) {
+	cfg := config.Config{HTTPListen: "127.0.0.1:8080", ServeWebUI: true}
+	handler := logx.NewHandler(discard{}, cfg.LogLevel)
+	srv, err := buildServer(cfg, handler, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "<main") {
+		t.Fatalf("body=%q", rec.Body.String()[:min(200, rec.Body.Len())])
+	}
+}
+
 func TestServeIngest(t *testing.T) {
 	cfg := config.Config{
 		HTTPListen: "127.0.0.1:8080", MaxDocuments: 100, MaxRequestBytes: 25000000,
