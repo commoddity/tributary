@@ -12,6 +12,7 @@ alwaysApply: false
 Tooling: `astro.mdc`, `ci.mdc`. This file is about content.
 
 - Docs change in the same task as the behavior they describe (endpoint, config key, CLI flag, SSE event → matching reference page).
+- A page, the README, or `FUTURE.md` that states a command, flag, config key, route, status, exit code, or default is updated in the same change that makes that statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` do this check when they run. `/audit-rules` flags a stale page and does not rewrite it.
 - Site sections: Overview · Getting started · Architecture · Concepts · Reference (ingest, search, MCP, SSE, config, CLI) · Evaluation · Decisions (ADRs) · Roadmap.
 - An ADR is context, decision, consequences and a link to the intent. A changed decision gets a new ADR that supersedes the old one.
 - Neutral and generic only. Examples use the sample corpus (`private-material.mdc`).

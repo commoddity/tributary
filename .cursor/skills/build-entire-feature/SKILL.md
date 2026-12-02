@@ -12,11 +12,23 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task, AskQuestion
 
 # /build-entire-feature — Plan, execute and close every task of a feature
 
-You are the **orchestrator**. You do not plan, write product code or close out
-tasks yourself. Each phase runs in a fresh subagent that reads and follows the
-phase skill, so your context stays small and every task gets the same
-verifiable process. Invoking this skill is the human's explicit invocation of
-the three phase skills for this feature.
+You are the **orchestrator**. You do not plan, write product code, or close
+out a task yourself. For every task, in order, you **call** these three skills
+and no others. Naming them is not enough. Each call is a fresh subagent whose
+prompt contains the skill's file path and orders that subagent to read that
+file in full and follow it. These skills set `disable-model-invocation: true`,
+so they do not start themselves when their names appear. You start them.
+
+| Order | Skill | File the subagent must read |
+| --- | --- | --- |
+| 1 | `/task-1-plan` | `.cursor/skills/task-1-plan/SKILL.md` |
+| 2 | `/task-2-execute` | `.cursor/skills/task-2-execute/SKILL.md` |
+| 3 | `/task-3-complete` | `.cursor/skills/task-3-complete/SKILL.md` |
+
+Do not start 2 until 1 returns `PLANNED`. Do not start 3 until 2 returns
+`EXECUTED`. Do not start the next task until 3 returns `COMPLETED`. Invoking
+this skill is the human's explicit invocation of those three skills for this
+feature.
 
 Run on a **large** model. Phase subagents: large for plan, medium for execute
 and complete (the hub's model split).
@@ -29,9 +41,11 @@ and complete (the hub's model split).
 
 1. One task at a time, in INDEX order. Never start a task whose Depends-on is
    not `✅` (or `—`). Never run two phases in parallel.
-2. Every phase is a subagent (`Task`, `generalPurpose`, foreground) that reads
-   `.cursor/skills/<phase>/SKILL.md` in full and follows it in **autonomous
-   mode**. You never shortcut a phase.
+2. Every phase is one subagent (`Task`, `generalPurpose`, foreground). Its
+   prompt must contain the absolute skill path from the table above, the task
+   id, the feature id, `autonomous mode`, and this sentence: "Read that
+   SKILL.md in full and follow it. Do not invent a shorter procedure." You
+   never plan, implement, or close out in this chat.
 3. Gates stay gates: `make verify` green per commit, failing test first for
    behavior changes, commit machine check, Definition of Done, dialectic,
    feature sweep. A subagent that reports success without them has failed.
@@ -58,18 +72,36 @@ slices), stale stub text (fix the stub).
 
 ## Subagent contract
 
-Prompt each subagent with: repo path, phase skill path, task id, feature id,
-`autonomous mode`, and any human answer to apply. Require
-the last line of its reply to be exactly one of:
+The prompt for a call is this, with the path and ids filled in. Do not shorten it.
+
+```text
+Repo: /home/pascal/local-code/tributary
+Follow this skill and no other procedure. Read it in full first:
+/home/pascal/local-code/tributary/.cursor/skills/task-1-plan/SKILL.md
+Task: Tnn
+Feature: Fnn
+Mode: autonomous
+Human answer, if this resumes a NEEDS_HUMAN: none
+Your last line must be exactly one status line:
+PLANNED, EXECUTED, COMPLETED, REPLAN, BLOCKED, or NEEDS_HUMAN.
+```
+
+Swap the skill path for the call. The only legal paths are:
+
+- `/home/pascal/local-code/tributary/.cursor/skills/task-1-plan/SKILL.md`
+- `/home/pascal/local-code/tributary/.cursor/skills/task-2-execute/SKILL.md`
+- `/home/pascal/local-code/tributary/.cursor/skills/task-3-complete/SKILL.md`
+
+A prompt that does not contain one of those three paths is not a call. Require the last line of the reply to be exactly one of:
 
 | Status line | Meaning → your action |
 | --- | --- |
-| `PLANNED Tnn` | plan written, Status Planned → execute |
-| `EXECUTED Tnn` | acceptance passed, commits made → complete |
-| `COMPLETED Tnn` | ✅, close-out committed and pushed, still on that task branch → next task |
-| `REPLAN Tnn: <why>` | from execute → run plan again with the reason |
-| `BLOCKED Tnn: <why>` | gate can't pass → one replan, then ask the human |
-| `NEEDS_HUMAN Tnn: <question> \| <option A> \| <option B> …` | ask via `AskQuestion`, then resume the same phase in a new subagent with the answer |
+| `PLANNED Tnn` | `/task-1-plan` finished → call `/task-2-execute` |
+| `EXECUTED Tnn` | `/task-2-execute` finished → call `/task-3-complete` |
+| `COMPLETED Tnn` | `/task-3-complete` finished (✅, pushed, still on that branch) → next task starts again at `/task-1-plan` |
+| `REPLAN Tnn: <why>` | `/task-2-execute` rejected the plan → call `/task-1-plan` again with the reason |
+| `BLOCKED Tnn: <why>` | gate failed → call `/task-1-plan` once more, then ask the human |
+| `NEEDS_HUMAN Tnn: <question> \| <option A> \| <option B> …` | ask via `AskQuestion`, then call the **same** skill again with the answer |
 
 An unparseable reply counts as `BLOCKED`.
 
@@ -91,18 +123,28 @@ Fail fast. Do not plan, branch, or execute until every item below passes.
 - The first feature (no lower id) starts on `main`. If `origin/main` exists, fast-forward it. If `main` has no commits yet, stay on it.
 - Tell the user, in one line, which tasks will run.
 
-### 1. Loop
+### 1. Loop — call the three skills, in this order, for every open task
 
-For each `Fnn` INDEX row not `✅`, in order:
+For each `Fnn` INDEX row not `✅`, in order. Do not skip a skill because the
+task looks small or already obvious.
 
-1. Status `Pending` or plan missing → plan subagent.
-2. `Planned` or `InProgress` → execute subagent.
-3. After `EXECUTED` → complete subagent.
-4. After `COMPLETED` → re-read INDEX (completion may have edited later stubs)
-   and confirm the task is `✅` and `git log` has its commits. Then tell the user
-   one line: `Tnn ✅ — <n> commits — next Tmm`.
+1. Call `/task-1-plan` (`.cursor/skills/task-1-plan/SKILL.md`) unless that
+   task's file already contains an execution plan and its Status is `Planned`.
+   Wait for `PLANNED Tnn`.
+2. Call `/task-2-execute` (`.cursor/skills/task-2-execute/SKILL.md`). Wait for
+   `EXECUTED Tnn`.
+3. Call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`). Wait
+   for `COMPLETED Tnn`.
+4. Re-read INDEX (the complete skill may have edited later stubs). Confirm
+   the task is `✅` and `git log` has its commits. Confirm `docs/`, `README.md`,
+   and `FUTURE.md` match the facts that task changed. If a page still states
+   the old command, flag, config key, route, status, exit code, or default,
+   call `/task-3-complete` again. Tell the user one line:
+   `Tnn ✅ — <n> commits — next Tmm`.
 
-Handle `REPLAN`, `BLOCKED` and `NEEDS_HUMAN` per the contract.
+`REPLAN` goes back to step 1. `BLOCKED` goes back to step 1 once, then to the
+human. `NEEDS_HUMAN` repeats the same step after the answer. Never answer a
+`NEEDS_HUMAN` yourself.
 
 ### 2. Finish — push and open the pull request
 
@@ -110,9 +152,9 @@ When no `Fnn` row is open, the last `/task-3-complete` has already committed
 and pushed. Confirm that, then open the pull request. Do not commit from this
 skill.
 
-1. `git status --porcelain` is empty. If it is not, re-run `/task-3-complete` for the last task and stop this step until that returns `COMPLETED`.
+1. `git status --porcelain` is empty. If it is not, call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
 2. The feature sweep left only exempt `Fnn` hits: `rg -n '\bFnn\b' .cursor/rules/`.
-3. `README.md` Status names `Fnn` as done.
+3. `README.md` Status names `Fnn` as done. `docs/`, `README.md`, and `FUTURE.md` state the code this feature shipped. A page that still states an old command, flag, route, or default means call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) again.
 4. `git push -u origin HEAD` so the branch matches what will be reviewed.
 5. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature.
 6. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
@@ -155,14 +197,18 @@ pull request.
 
 | Excuse | Required action |
 | ------ | --------------- |
-| "Faster if I implement the small task myself." | Every phase runs as a subagent following its skill. |
+| "Faster if I implement the small task myself." | Call `/task-1-plan`, then `/task-2-execute`, then `/task-3-complete`. Each call's prompt contains that skill's file path. |
+| "I know what those skills say, so I'll follow them here." | They run in a subagent that has read the file. This chat does not. |
 | "It's autonomous, so I'll approve the auth step." | Irreversible steps always go to the human via `AskQuestion`. |
 | "The plan is ambiguous; I'll ask the human." | Resolve it from the intent and record it. Ask only if it changes scope, cost or security. |
 | "Verify is flaky; mark it done and move on." | `BLOCKED` → replan once → ask. Never ✅ on red. |
 | "Run two independent tasks in parallel." | Sequential only; branches and S ids depend on order. |
+| "Docs can be refreshed in a later feature." | The complete skill updates the page that states the old fact before the next task starts. |
 
 ## Red flags
 
+- A phase whose subagent prompt did not contain the skill file path
+- Planning, editing product code, or committing from this chat
 - A question to the human in plain text instead of `AskQuestion`
 - A task marked ✅ without its commits in `git log`
 - A subagent that skipped dialectic, the DoD or the sweep
@@ -170,6 +216,7 @@ pull request.
 - Starting a feature while the previous feature's pull request is open or missing
 - A finished feature with no pull request into `main`
 - Pausing for a non-critical choice
+- A completed task whose docs still state a fact that task made false
 
 ## Under pressure
 
@@ -178,9 +225,10 @@ pull request.
 
 ## Verification
 
-- [ ] Every `Fnn` task ran plan → execute → complete in INDEX order
+- [ ] Every open `Fnn` task called `/task-1-plan`, then `/task-2-execute`, then `/task-3-complete`, each by a subagent whose prompt named that skill's `SKILL.md`
 - [ ] Every pause was a critical decision, asked via `AskQuestion`
 - [ ] All `Fnn` rows are `✅`, `make verify` is green
 - [ ] Feature sweep left only exempt `Fnn` hits in rules
 - [ ] Previous feature's pull request was merged before this feature started
 - [ ] The working tree was clean, the branch was pushed, and a pull request into `main` was opened
+- [ ] Docs, README, and `FUTURE.md` match the code this feature shipped
