@@ -1,0 +1,13 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+<BaseLayout title="Reader — Tributary">
+  <main id="reader-app" class="page-main reader-page"></main>
+  <script>
+    import { mountReaderApp } from '../../components/ReaderApp';
+    const root = document.getElementById('reader-app');
+    if (root) {
+      mountReaderApp(root);
+    }
+  </script>
+</BaseLayout>

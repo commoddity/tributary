@@ -2,6 +2,21 @@ import type { CitationPayload } from '../lib/api';
 import { citationPresentation } from '../lib/links';
 import { mountAudioPlayer, mountYouTubeEmbed } from './MediaPlayer';
 
+function withChunkId(href: string, chunkId?: number): string {
+  if (!chunkId) {
+    return href;
+  }
+  try {
+    const u = new URL(href, 'http://local');
+    if (!u.searchParams.has('chunk_id')) {
+      u.searchParams.set('chunk_id', String(chunkId));
+    }
+    return `${u.pathname}${u.search}`;
+  } catch {
+    return href;
+  }
+}
+
 function citationActionLabel(citation: CitationPayload): string {
   const title = citation.title ?? 'Source';
   return `Citation ${citation.n}: ${title}`;
@@ -32,7 +47,7 @@ function renderCitationAction(card: HTMLElement, citation: CitationPayload): voi
     }
     case 'reader': {
       const link = document.createElement('a');
-      link.href = presentation.href;
+      link.href = withChunkId(presentation.href, citation.chunk_id);
       link.textContent = 'Open in reader';
       card.append(link);
       return;
