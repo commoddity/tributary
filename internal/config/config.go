@@ -24,6 +24,8 @@ type Config struct {
 	ShutdownTimeout  time.Duration
 	LogLevel         slog.Level
 	MaxDocumentBytes int
+	MaxTokens        int
+	TranscriptWindow time.Duration
 	DatabaseURL      string
 	DevToken         string
 }
@@ -39,6 +41,7 @@ var allowed = map[string][]string{
 	"http":   {"listen", "shutdown_timeout"},
 	"log":    {"level"},
 	"ingest": {"max_document_bytes"},
+	"chunk":  {"max_tokens", "transcript_window"},
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -50,6 +53,8 @@ var envKeys = map[string]string{
 	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":     "http.shutdown_timeout",
 	"TRIBUTARY_LOG__LEVEL":                 "log.level",
 	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES": "ingest.max_document_bytes",
+	"TRIBUTARY_CHUNK__MAX_TOKENS":          "chunk.max_tokens",
+	"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW":   "chunk.transcript_window",
 }
 
 var defaults = map[string]string{
@@ -57,9 +62,17 @@ var defaults = map[string]string{
 	"http.shutdown_timeout":     "10s",
 	"log.level":                 "info",
 	"ingest.max_document_bytes": "10000000",
+	"chunk.max_tokens":          "400",
+	"chunk.transcript_window":   "90s",
 }
 
-const maxDocumentBytesCeiling = 50000000
+const (
+	maxDocumentBytesCeiling = 50000000
+	minChunkTokens          = 300
+	maxChunkTokens          = 500
+	minTranscriptWindow     = 60 * time.Second
+	maxTranscriptWindow     = 120 * time.Second
+)
 
 var levels = map[string]slog.Level{
 	"debug": slog.LevelDebug,
@@ -145,6 +158,16 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, fmt.Errorf("config: invalid ingest.max_document_bytes")
 	}
 	cfg.MaxDocumentBytes = int(maxBytes)
+	maxTokens, err := strconv.ParseInt(values["chunk.max_tokens"], 10, 64)
+	if err != nil || maxTokens < minChunkTokens || maxTokens > maxChunkTokens {
+		return Config{}, fmt.Errorf("config: invalid chunk.max_tokens")
+	}
+	cfg.MaxTokens = int(maxTokens)
+	window, err := time.ParseDuration(values["chunk.transcript_window"])
+	if err != nil || window < minTranscriptWindow || window > maxTranscriptWindow {
+		return Config{}, fmt.Errorf("config: invalid chunk.transcript_window")
+	}
+	cfg.TranscriptWindow = window
 	return cfg, nil
 }
 
