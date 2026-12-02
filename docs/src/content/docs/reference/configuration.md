@@ -16,7 +16,7 @@ Unknown YAML keys fail startup. Unknown `TRIBUTARY_*` variables fail startup. Th
 | `http.serve_web_ui` | `false` | `TRIBUTARY_HTTP__SERVE_WEB_UI` |
 | `log.level` | `info` | `TRIBUTARY_LOG__LEVEL` |
 
-`log.level` is one of `debug`, `info`, `warn`, `error`. `http.shutdown_timeout` is a Go duration and must be greater than zero. `http.listen` is `host:port`. `http.serve_web_ui` is a boolean (`true`/`false`). When true, the process serves the embedded static web app with SPA-style fallback; when false, only API, MCP, and health routes are mounted (headless).
+`log.level` is one of `debug`, `info`, `warn`, `error`. `http.shutdown_timeout` is a Go duration and must be greater than zero. `http.listen` is `host:port`. `http.serve_web_ui` is a boolean (`true`/`false`). When true, the process serves the embedded static web app with SPA-style fallback; when false, only API, MCP, and health routes are mounted (headless). Run `make web-build` before release so `go:embed` picks up the latest UI assets.
 
 Logs are JSON. Each line has a component. Request logs carry a request id. Document text, tokens, and keys are not written at info level.
 
