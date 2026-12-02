@@ -10,11 +10,18 @@ import (
 )
 
 func TestLoad(t *testing.T) {
-	defaults := Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second}
-	chunking := func(maxTokens int, window time.Duration) Config {
+	defaults := Config{
+		HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second,
+		EmbedEndpointLabel: "local", EmbedBatchSize: 32, EmbedConcurrency: 4, EmbedRequestTimeout: 30 * time.Second, EmbedMaxRetries: 3, EmbedMaxInputTokens: 3072,
+		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
+	}
+	with := func(f func(*Config)) Config {
 		c := defaults
-		c.MaxTokens, c.TranscriptWindow = maxTokens, window
+		f(&c)
 		return c
+	}
+	chunking := func(maxTokens int, window time.Duration) Config {
+		return with(func(c *Config) { c.MaxTokens, c.TranscriptWindow = maxTokens, window })
 	}
 	tests := []struct {
 		name    string
@@ -31,28 +38,28 @@ func TestLoad(t *testing.T) {
 		{
 			name: "log level from file",
 			yaml: "log:\n  level: debug\n",
-			want: Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelDebug, MaxDocumentBytes: 10000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second},
+			want: with(func(c *Config) { c.LogLevel = slog.LevelDebug }),
 		},
 		{
 			name:    "env overrides listen",
 			yaml:    "http:\n  listen: 127.0.0.1:8080\n",
 			environ: []string{"TRIBUTARY_HTTP__LISTEN=127.0.0.1:9090"},
-			want:    Config{HTTPListen: "127.0.0.1:9090", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second},
+			want:    with(func(c *Config) { c.HTTPListen = "127.0.0.1:9090" }),
 		},
 		{
 			name:    "env shutdown timeout",
 			environ: []string{"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT=3s"},
-			want:    Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 3 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 10000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second},
+			want:    with(func(c *Config) { c.ShutdownTimeout = 3 * time.Second }),
 		},
 		{
 			name: "document byte limit from file",
 			yaml: "ingest:\n  max_document_bytes: 2000000\n",
-			want: Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 2000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second},
+			want: with(func(c *Config) { c.MaxDocumentBytes = 2000000 }),
 		},
 		{
 			name:    "env document byte limit",
 			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES=3000000"},
-			want:    Config{HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo, MaxDocumentBytes: 3000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second},
+			want:    with(func(c *Config) { c.MaxDocumentBytes = 3000000 }),
 		},
 		{name: "zero document byte limit", yaml: "ingest:\n  max_document_bytes: 0\n", errHas: []string{"ingest.max_document_bytes"}},
 		{name: "negative document byte limit", yaml: "ingest:\n  max_document_bytes: -1\n", errHas: []string{"ingest.max_document_bytes"}},
@@ -102,11 +109,71 @@ func TestLoad(t *testing.T) {
 		{
 			name:    "secrets from env",
 			environ: []string{"TRIBUTARY_DB__URL=postgres://db.example/app", "TRIBUTARY_AUTH__DEV_TOKEN=dev-token-value"},
-			want: Config{
-				HTTPListen: "127.0.0.1:8080", ShutdownTimeout: 10 * time.Second, LogLevel: slog.LevelInfo,
-				DatabaseURL: "postgres://db.example/app", DevToken: "dev-token-value", MaxDocumentBytes: 10000000, MaxTokens: 400, TranscriptWindow: 90 * time.Second,
-			},
+			want:    with(func(c *Config) { c.DatabaseURL, c.DevToken = "postgres://db.example/app", "dev-token-value" }),
 		},
+		{
+			name: "embed endpoint from file",
+			yaml: "embed:\n  base_url: http://127.0.0.1:11434/v1/\n  model: qwen3-embedding:0.6b-fp16\n  endpoint_label: ollama-fp16\n",
+			want: with(func(c *Config) {
+				c.EmbedBaseURL, c.EmbedModel, c.EmbedEndpointLabel = "http://127.0.0.1:11434/v1", "qwen3-embedding:0.6b-fp16", "ollama-fp16"
+			}),
+		},
+		{
+			name: "embed limits from file",
+			yaml: "embed:\n  batch_size: 128\n  concurrency: 8\n  request_timeout: 2m\n  max_retries: 0\n  max_input_tokens: 30000\n  query_instruction: Find it\n",
+			want: with(func(c *Config) {
+				c.EmbedBatchSize, c.EmbedConcurrency, c.EmbedRequestTimeout, c.EmbedMaxRetries, c.EmbedMaxInputTokens, c.EmbedQueryInstruction = 128, 8, 2*time.Minute, 0, 30000, "Find it"
+			}),
+		},
+		{name: "embed batch size 1", yaml: "embed:\n  batch_size: 1\n", want: with(func(c *Config) { c.EmbedBatchSize = 1 })},
+		{
+			name: "embed env",
+			environ: []string{
+				"TRIBUTARY_EMBED__BASE_URL=https://api.deepinfra.com/v1/openai", "TRIBUTARY_EMBED__MODEL=Qwen/Qwen3-Embedding-0.6B",
+				"TRIBUTARY_EMBED__CONCURRENCY=2",
+			},
+			want: with(func(c *Config) {
+				c.EmbedBaseURL, c.EmbedModel, c.EmbedConcurrency = "https://api.deepinfra.com/v1/openai", "Qwen/Qwen3-Embedding-0.6B", 2
+			}),
+		},
+		{
+			name:    "embed keys from env",
+			environ: []string{"TRIBUTARY_EMBED__API_KEY=process-key", "TRIBUTARY_EMBED__LOCAL_API_KEY=local-key", "TRIBUTARY_EMBED__BULK_API_KEY=bulk-key"},
+			want: with(func(c *Config) {
+				c.EmbedAPIKey, c.EmbedLocalAPIKey, c.EmbedBulkAPIKey = "process-key", "local-key", "bulk-key"
+			}),
+		},
+		{name: "embed model without url", yaml: "embed:\n  model: m\n", errHas: []string{"embed.base_url"}},
+		{name: "embed url without model", yaml: "embed:\n  base_url: http://127.0.0.1:11434/v1\n", errHas: []string{"embed.model"}},
+		{name: "embed bad url", yaml: "embed:\n  base_url: ftp://canary-host/v1\n  model: m\n", errHas: []string{"embed.base_url"}, errNot: "canary-host"},
+		{name: "embed url ends in embeddings", yaml: "embed:\n  base_url: http://127.0.0.1:11434/v1/embeddings\n  model: m\n", errHas: []string{"embed.base_url"}},
+		{name: "embed batch size 0", yaml: "embed:\n  batch_size: 0\n", errHas: []string{"embed.batch_size"}},
+		{name: "embed batch size 129", yaml: "embed:\n  batch_size: 129\n", errHas: []string{"embed.batch_size"}},
+		{name: "embed concurrency 0", yaml: "embed:\n  concurrency: 0\n", errHas: []string{"embed.concurrency"}},
+		{name: "embed concurrency 9", yaml: "embed:\n  concurrency: 9\n", errHas: []string{"embed.concurrency"}},
+		{name: "embed timeout 0s", yaml: "embed:\n  request_timeout: 0s\n", errHas: []string{"embed.request_timeout"}},
+		{name: "embed timeout 3m", yaml: "embed:\n  request_timeout: 3m\n", errHas: []string{"embed.request_timeout"}},
+		{name: "embed retries -1", yaml: "embed:\n  max_retries: -1\n", errHas: []string{"embed.max_retries"}},
+		{name: "embed retries 9", yaml: "embed:\n  max_retries: 9\n", errHas: []string{"embed.max_retries"}},
+		{name: "embed max tokens 255", yaml: "embed:\n  max_input_tokens: 255\n", errHas: []string{"embed.max_input_tokens"}},
+		{name: "embed max tokens 30001", yaml: "embed:\n  max_input_tokens: 30001\n", errHas: []string{"embed.max_input_tokens"}},
+		{name: "embed instruction with newline", yaml: "embed:\n  query_instruction: \"one\\ntwo\"\n", errHas: []string{"embed.query_instruction"}},
+		{name: "embed empty instruction", environ: []string{"TRIBUTARY_EMBED__QUERY_INSTRUCTION="}, errHas: []string{"embed.query_instruction"}},
+		{name: "embed label with space", yaml: "embed:\n  endpoint_label: canary label\n", errHas: []string{"embed.endpoint_label"}, errNot: "canary label"},
+		{
+			name:    "embed invalid key does not leak api key",
+			yaml:    "embed:\n  batch_size: 0\n",
+			environ: []string{"TRIBUTARY_EMBED__API_KEY=canary-api-key"},
+			errHas:  []string{"config: invalid embed.batch_size"},
+			errNot:  "canary-api-key",
+		},
+		{
+			name:   "embed api key in yaml",
+			yaml:   "embed:\n  api_key: canary-yaml-secret\n",
+			errHas: []string{`config: secret key "embed.api_key" is not allowed in YAML`},
+			errNot: "canary-yaml-secret",
+		},
+		{name: "unknown embed env", environ: []string{"TRIBUTARY_EMBED__NOPE=canary-env"}, errHas: []string{"TRIBUTARY_EMBED__NOPE"}, errNot: "canary-env"},
 		{name: "db secret in yaml", yaml: "db:\n  url: canary-yaml-secret\n", errHas: []string{"secret key", "db"}, errNot: "canary-yaml-secret"},
 		{name: "auth secret in yaml", yaml: "auth:\n  dev_token: canary-yaml-secret\n", errHas: []string{"secret key", "auth"}, errNot: "canary-yaml-secret"},
 		{name: "missing file", path: "does-not-exist.yaml", errHas: []string{"config: open"}},
