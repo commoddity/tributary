@@ -24,7 +24,7 @@ func writeConfig(t *testing.T) string {
 }
 
 func TestRun(t *testing.T) {
-	const usageText = "Usage: tributary <command>\n\nCommands:\n  serve    start the HTTP service\n  migrate  apply database migrations\n  push     push documents\n  embed    embedding tools\n  version  print the version\n\nServe flags:\n  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n\nMigrate flags:\n  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n\nEmbed check flags:\n  --config PATH         config file (env TRIBUTARY_CONFIG, default tributary.yaml)\n  --local-base-url URL  local embedding base URL\n  --local-model ID      local model id\n  --bulk-base-url URL   bulk embedding base URL\n  --bulk-model ID       bulk model id\n"
+	const usageText = usage
 	checkFlags := []string{"--config", "", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1", "--bulk-model", "m"}
 	without := func(flag string) []string {
 		out := []string{"embed", "check"}
@@ -62,7 +62,7 @@ func TestRun(t *testing.T) {
 		{name: "migrate bad flag", args: []string{"migrate", "--bogus"}, code: 2, stderrHas: "tributary: migrate flags:"},
 		{name: "migrate extra arg", args: []string{"migrate", "--config", cfg, "extra"}, code: 2, stderr: "tributary: migrate does not take arguments\n"},
 		{name: "migrate no url", args: []string{"migrate", "--config", cfg}, code: 1, stderr: "tributary: database url is not configured\n"},
-		{name: "push", args: []string{"push"}, code: 1, stderr: "tributary: push is not implemented\n"},
+		{name: "push", args: []string{"push"}, code: 2, stderr: "tributary: push requires exactly one path\n"},
 		{name: "unknown", args: []string{"eval"}, code: 2, stderr: "tributary: unknown command \"eval\"\n\n" + usageText},
 		{name: "embed no subcommand", args: []string{"embed"}, code: 2, stderrHas: "tributary: embed needs a subcommand"},
 		{name: "embed unknown subcommand", args: []string{"embed", "nope"}, code: 2, stderrHas: "tributary: unknown embed command \"nope\""},
