@@ -439,16 +439,16 @@ S2 stages `internal/config/config.go`, `internal/config/config_test.go`, `tribut
 
 ## Acceptance Criteria
 
-- [ ] Golden files cover article, book/report and transcript inputs plus empty sections, giant paragraphs, transcript gaps and missing word timings
-- [ ] No text chunk crosses a section boundary; no transcript chunk splits a segment; transcript chunks carry `start_ms`/`end_ms` and their word timings
-- [ ] Headers match the D11 format exactly and are deterministic
-- [ ] Chunking the same document twice yields identical `content_hash` values; editing one paragraph changes only the affected chunk hashes
-- [ ] Docs site: Concepts → Chunking page (targets, header format, approximate token counts, `chunker_version`) is updated
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] Golden files cover article, book/report and transcript inputs plus empty sections, giant paragraphs, transcript gaps and missing word timings
+- [x] No text chunk crosses a section boundary; no transcript chunk splits a segment; transcript chunks carry `start_ms`/`end_ms` and their word timings
+- [x] Headers match the D11 format exactly and are deterministic
+- [x] Chunking the same document twice yields identical `content_hash` values; editing one paragraph changes only the affected chunk hashes
+- [x] Docs site: Concepts → Chunking page (targets, header format, approximate token counts, `chunker_version`) is updated
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -461,9 +461,26 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+- Presence check passed before every commit (`Makefile` `verify`, `lefthook.yml`, `.golangci.yml`). `make verify` exit 0 before S2–S7 (golangci-lint 0 issues, `go test ./...` ok, `go build ./...`); the pre-commit hook re-ran it.
+- S2 red: `go test ./internal/config/ -run TestLoad` failed with `config: unknown key "chunk"` and `unknown environment variable "TRIBUTARY_CHUNK__MAX_TOKENS"`. Green: `go test ./internal/config/ ./internal/server/ -count=1` ok.
+- S3 red: `go test ./internal/chunk/` failed to build (no `chunk.Count`). Green: `CGO_ENABLED=0 go test ./internal/chunk/ -count=1` ok. `go.mod` requires `github.com/weaviate/tiktoken-go v0.0.4`; `golang.org/x/text` v0.44.0 and `github.com/dlclark/regexp2` v1.11.0 kept; no `toolchain` line. Docs URL opened this session.
+- S4 red: article and book got 0 chunks from the stub; then the giant-paragraph and hard-split groups failed with `TokenCount > max` and one chunk. Green after the sentence scan and hard split. The boundary test for "Dr." and "A. B." fails with suppression disabled and passes with it.
+- S5 red: every transcript case got 0 chunks. Green after the window algorithm.
+- S6 red: `TestGolden` failed reading missing golden files. `-update` wrote nine goldens; structural checks hold (article 1 chunk; book 2 with `Part I > Chapter 2`; report header `report |`; empty-section 1 chunk, `section_index` 1; giant-paragraph 2 chunks, token counts 397 and 24; gap 2 chunks; long 1 chunk, `end_ms` 150000; no-words `"words": null`). Second run without `-update` ok.
+- S7: `make docs` exit 0, no `broken link` line; T04 link check `links ok`; `docs/dist/concepts/chunking/index.html` has `chunk.max_tokens`, `v1`, `cl100k`, `href="/tributary/reference/configuration/"`, no `Status: planned`; `docs/dist/reference/configuration/index.html` has `TRIBUTARY_CHUNK__MAX_TOKENS` and `href="/tributary/concepts/chunking/"`.
+- Reviewer passes on S4 and S5 (with `security.mdc` and `planning/checklists/security.md`): no bugs; test-strength and table-style findings folded in before each commit.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
+
+- `internal/config/config.go`, `internal/config/config_test.go`, `tributary.example.yaml`
+- `go.mod`, `go.sum`
+- `internal/chunk/count.go`, `internal/chunk/count_test.go`, `internal/chunk/chunk.go`, `internal/chunk/text.go`, `internal/chunk/transcript.go`, `internal/chunk/chunk_test.go`, `internal/chunk/golden_test.go`
+- `internal/chunk/testdata/input/*.json` (6), `internal/chunk/testdata/golden/*.json` (9)
+- `.cursor/rules/tiktoken.mdc` (new), `.cursor/rules/general.mdc` (routing rows), `README.md` (Dependencies row)
+- `docs/src/content/docs/concepts/chunking.md` (new), `docs/astro.config.mjs`, `docs/src/content/docs/reference/configuration.md`
+- `planning/phases/T06-chunkers.md`, `planning/phases/INDEX.md`, `.cursor/rules/decisions.mdc` (S1 only)
 
 ## Commits
 
@@ -475,6 +492,7 @@ the task requires them.
 | S4 | F01 T06 S4 Add the section text chunker. | — |
 | S5 | F01 T06 S5 Add the transcript window chunker. | — |
 | S6 | F01 T06 S6 Pin chunk boundaries with golden files. | — |
+| S7 | F01 T06 S7 Document the chunking rules. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
