@@ -283,6 +283,7 @@ the task requires them.
 | S3 | F01 T09 S3 Add store queries for document replace. | — |
 | S4 | F01 T09 S4 Add the document upsert pipeline. | — |
 | S5 | F01 T09 S5 Add delete and provider reconcile. | — |
+| S6 | F01 T09 S6 Add the ingest HTTP routes. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
