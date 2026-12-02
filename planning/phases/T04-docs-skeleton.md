@@ -1468,18 +1468,18 @@ PY
 
 ## Acceptance Criteria
 
-- [ ] `make docs` builds the site from a clean install with `yarn install --immutable`
-- [ ] Built HTML links to this site include `/tributary/` (the link check prints `links ok`)
-- [ ] The site has the F01 D18 pages in the sidebar, and the roadmap links `FUTURE.md`
-- [ ] One ADR per decision group, each linking its intent file; private-term scan passes over `docs/`
-- [ ] `docs.yml` builds on pull request and deploys to Pages from `main` (`actionlint` or recorded review)
-- [ ] `FUTURE.md` lists every Deferred item from F01–F06 with what / why / depends on / how to start
-- [ ] README links the docs site, `make docs`, and the Dependencies & docs table (docs.mdc 6)
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] `make docs` builds the site from a clean install with `yarn install --immutable`
+- [x] Built HTML links to this site include `/tributary/` (the link check prints `links ok`)
+- [x] The site has the F01 D18 pages in the sidebar, and the roadmap links `FUTURE.md`
+- [x] One ADR per decision group, each linking its intent file; private-term scan passes over `docs/`
+- [x] `docs.yml` builds on pull request and deploys to Pages from `main` (`actionlint` or recorded review)
+- [x] `FUTURE.md` lists every Deferred item from F01–F06 with what / why / depends on / how to start
+- [x] README links the docs site, `make docs`, and the Dependencies & docs table (docs.mdc 6)
+- [x] Tests added or updated for new behavior (none: no behavior change; proof is `make docs`, the link check, actionlint, the future count, and the private-term scan)
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -1503,9 +1503,20 @@ the task requires them.
 - S6: `docs.yml` and the Dependabot block copied from step 4. actionlint v1.7.12 (installed into gitignored `tmp/actionlint-bin`) on `docs.yml` and `ci.yml`: exit 0, no output. The forbidden-pattern grep prints nothing. Build job permissions `contents: read` + `actions: write`; deploy job `contents: read` + `pages: write` + `id-token: write`. One `directory: "/docs"` line, no `/web`. `make docs` exit 0; link check `links ok`.
 - S7: `FUTURE.md` copied from the Deferred list. Count script `future ok 23`; the intents' Deferred sections list 5 + 5 + 4 + 3 + 4 + 2 = 23 items, one heading each. `scripts/check-private-terms.sh --all` exit 0 (clean). `make docs` exit 0; link check `links ok`.
 
+- S8 (final, from a clean `docs/node_modules`, `docs/dist`, `docs/.astro`): `make docs` exit 0, no `broken link` line, only the expected `i18n` and `docs → 404` warnings, no `docs/package-lock.json`; link check `links ok`; built `index.html` sidebar has Overview, Getting started, Architecture, Self-hosting, Concepts, Reference, Evaluation, Decisions (25 record links), Roadmap; `roadmap/index.html` links `FUTURE.md`. actionlint v1.7.12 exit 0. Future count `future ok 23`. `make verify` exit 0. `scripts/check-private-terms.sh --all` exit 0. README contains `https://commoddity.github.io/tributary/`, `make docs`, and `#-dependencies--docs`. A live `yarn dev` browser click-through was not run (out of scope; the built HTML is the check).
+- Review: no blocking findings. Two nits left as planned: the build job's `actions: write` (the plan grants it for `upload-pages-artifact` v5.0.0) and no `paths:` filter on `docs.yml` (the plan builds on every pull request).
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
+
+- `docs/astro.config.mjs` (full sidebar plus the Decisions group)
+- `docs/src/content/docs/index.md`, `getting-started.md`, `architecture.md`, `evaluation.md`, `roadmap.md`
+- `docs/src/content/docs/self-hosting/` (2 pages), `concepts/` (3 pages), `reference/` (9 pages)
+- `docs/src/content/docs/decisions/` (index plus 25 records)
+- `.github/workflows/docs.yml`, `.github/dependabot.yml`
+- `FUTURE.md`, `README.md`
+- `.cursor/rules/decisions.mdc` (S3), `planning/phases/T04-docs-skeleton.md`
 
 ## Commits
 
