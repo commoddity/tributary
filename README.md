@@ -27,6 +27,7 @@ one Postgres database, and runs locally in v1.
 - [📊 Status](#-status)
 - [🚦 Getting started](#-getting-started)
 - [✅ Continuous integration](#-continuous-integration)
+- [📚 Documentation](#-documentation)
 - [📂 Repo layout](#-repo-layout)
 - [📚 Dependencies & docs](#-dependencies--docs)
 - [🔁 Building with Turboplan](#-building-with-turboplan)
@@ -113,14 +114,15 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 `GET /healthz` is 200 when the process is up. `GET /readyz` is 503 with check `db` set to `not_configured` until the database task. `GET /v1/whoami` with header `Authorization: Bearer` and the dev token returns the development identity; a missing or wrong token is 401.
 
 The commands below work once the tasks that build them are complete
-(`T07`, `T09`, `T10` and `T04`):
+(`T07`, `T09`, and `T10`):
 
 ```bash
 docker compose -f deploy/compose/compose.yaml up -d   # local ParadeDB + tributary
 make test-integration  # DB-backed tests against the local stack
 make samples-push      # push the public-domain sample corpus
-make docs              # build the Starlight docs site
 ```
+
+Build the docs site with `make docs`. See [Documentation](#-documentation).
 
 ## ✅ Continuous integration
 
@@ -136,7 +138,17 @@ make docs              # build the Starlight docs site
 
 The workflow is proven locally. The first push of a branch that contains it is the first live run, and that run is expected to be green.
 
-[`.github/dependabot.yml`](.github/dependabot.yml) checks Go modules and GitHub Actions once a week. Yarn directories are added when `docs/` and `web/` exist.
+[`.github/dependabot.yml`](.github/dependabot.yml) checks Go modules and GitHub Actions at `/`, and Yarn at `/docs`, once a week. The `/web` Yarn directory is added when that package exists. The docs workflow is in [Documentation](#-documentation).
+
+## 📚 Documentation
+
+The docs site is an Astro Starlight project in [`docs/`](docs/). Build it with `make docs` (Yarn 4 via corepack: `yarn install --immutable`, then `yarn build`). Node 24.
+
+Until a custom domain is attached, the Pages URL is <https://commoddity.github.io/tributary/>. [`.github/workflows/docs.yml`](.github/workflows/docs.yml) builds the site on every pull request and deploys it from `main` after the repository Pages source is set to GitHub Actions.
+
+Deferred work is listed in [`FUTURE.md`](FUTURE.md).
+
+The [Dependencies & docs](#-dependencies--docs) table lists every dependency and the agent rule that matches it.
 
 ## 📂 Repo layout
 
