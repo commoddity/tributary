@@ -1,0 +1,176 @@
+# Future work
+
+Deferred items from the confirmed intents. Each item says what it is, why it was deferred, what it depends on, and how to start. These items are not scheduled.
+
+## F01 — Foundation and ingest
+
+### LLM-written contextual chunk headers
+
+- **What:** A model writes a short header for each chunk before embedding, in place of the deterministic header.
+- **Why:** The deterministic header ships first. An A/B test waits until evaluation can run it.
+- **Depends on:** The evaluation runner (F06) and the chunker version plus content hash.
+- **How to start:** Add the header as an experiment that changes the chunker version, and compare it on the public eval set. See also the F06 experiments item.
+
+### Late chunking, multi-vector indexes, and binary quantization
+
+- **What:** Late chunking, multi-vector or ColBERT-style indexes, and binary quantization with rescoring.
+- **Why:** v1 is one `halfvec(1024)` index plus BM25. These add index types before that index is measured.
+- **Depends on:** Schema v1, and an evaluation comparison before any of them becomes the default.
+- **How to start:** Add a new embedding set or index. Leave the v1 chunk hash unchanged until a measured comparison says to switch.
+
+### Twin detection of one work in two media
+
+- **What:** Detect the same work published once as an article and once as a video.
+- **Why:** Whether it changes answers is an evaluation question.
+- **Depends on:** The evaluation runner (F06).
+- **How to start:** Measure it on the public set first. Share one detector with the F02 twin-detection item.
+
+### Multilingual tokenizers beyond English stemming
+
+- **What:** BM25 tokenizers for languages other than English.
+- **Why:** The corpus is treated as English-dominant. The embedding model is already multilingual.
+- **Depends on:** A non-English corpus and the ParadeDB analyzer for that language.
+- **How to start:** Add a per-language analyzer beside the English stemming tokenizer. Leave English as the default.
+
+### Public hosting, TLS, and container publishing beyond GHCR tags
+
+- **What:** A public deployment with TLS, and container publishing beyond version tags on GHCR.
+- **Why:** v1 runs on one machine. Image tags on GHCR belong to the release workflow.
+- **Depends on:** The release workflow, a domain, and an operator decision to host.
+- **How to start:** Treat this and the F04 public-hosting item as one change. The local listen address stays on loopback.
+
+## F02 — Retrieval and MCP
+
+### MCP OAuth and consumer connectors
+
+- **What:** Protected Resource Metadata, client registration, and consumer AI connectors for MCP.
+- **Why:** v1 authenticates MCP with a bearer token. Public client registration waits for public hosting.
+- **Depends on:** Public hosting and the auth server.
+- **How to start:** Implement this once, together with the F04 MCP OAuth item. Keep the bearer middleware until that work replaces it.
+
+### MCP Apps
+
+- **What:** Rendered citation cards inside AI clients.
+- **Why:** v1 tools return structured JSON and the same JSON as text.
+- **Depends on:** The MCP tool results and a client that can render them.
+- **How to start:** Add a presentation of the existing citation fields. Leave the tool names as they are.
+
+### Tuned convex fusion
+
+- **What:** Learned weights that merge BM25 and vector ranks, in place of reciprocal rank fusion.
+- **Why:** Reciprocal rank fusion with k = 60 is the v1 rule. Tuning needs labelled data.
+- **Depends on:** The evaluation runner (F06).
+- **How to start:** Keep reciprocal rank fusion as the default. Fit weights on the public set and add a config switch only if the public report prefers it.
+
+### Late-interaction reranking and graph retrieval
+
+- **What:** ColBERT-style reranking, and graph retrieval such as GraphRAG or HippoRAG.
+- **Why:** These are candidates only if evaluation shows multi-hop or temporal gaps.
+- **Depends on:** An evaluation report that shows those gaps.
+- **How to start:** Leave them out of the retrieval tasks. Reopen the question from that report.
+
+### Twin detection across content kinds
+
+- **What:** The same twin detection as the F01 item, applied while retrieving.
+- **Why:** The measurement comes first.
+- **Depends on:** The F01 twin-detection measurement.
+- **How to start:** Use one detector. Apply it as a retrieval cluster or filter after the public-set measurement.
+
+## F03 — Chat and web UI
+
+### OpenAI-compatible chat completions facade
+
+- **What:** An HTTP facade that lets another app call Tributary as a chat model.
+- **Why:** v1 clients are the web app and MCP.
+- **Depends on:** The quick-chat engine and its citation check.
+- **How to start:** Add a route that calls the existing engine. The citation check still runs.
+
+### Conversation sharing and transcript export
+
+- **What:** Share a conversation, or export its transcript.
+- **Why:** The v1 path ends at the cited answer on screen.
+- **Depends on:** Conversation persistence. Sharing also needs an access decision.
+- **How to start:** Export the messages and citations the owner can already read.
+
+### Answer caching and prompt-cache tuning
+
+- **What:** Cache answers, and tune provider prompt caches.
+- **Why:** Citation checks and usage capture come first. Cached-token counts are already recorded when a provider reports them.
+- **Depends on:** The model layer's usage fields.
+- **How to start:** Measure repeated questions before adding a cache. A corpus change invalidates cached answers.
+
+### Multilingual interface
+
+- **What:** Translate the web app chrome.
+- **Why:** Answers already follow the language of the question. v1 chrome is one language.
+- **Depends on:** The web app.
+- **How to start:** Translate the interface strings. Leave the answer-language behaviour as it is.
+
+## F04 — Accounts and quotas
+
+### MCP OAuth for consumer AI clients
+
+- **What:** Protected Resource Metadata and client registration through the auth server, for consumer MCP clients.
+- **Why:** v1 machine clients use client-credentials tokens.
+- **Depends on:** Public hosting and the auth server.
+- **How to start:** Build the same feature as the F02 MCP OAuth item. Do not add a second token path.
+
+### Public hosting of Tributary and the auth server
+
+- **What:** Run Tributary and the auth server on a public network.
+- **Why:** v1 is local.
+- **Depends on:** A domain, TLS, and an operator decision to host.
+- **How to start:** Plan it with the F01 hosting item. The local default stays on loopback.
+
+### Per-person monthly budgets in currency
+
+- **What:** A monthly money budget for each person.
+- **Why:** v1 limits are daily counts plus one instance-wide monthly cap.
+- **Depends on:** The usage ledger and the price table.
+- **How to start:** Add the per-person monthly check beside the existing cap. Keep the daily counts.
+
+## F05 — Research mode
+
+### Typed concept graph
+
+- **What:** A curated graph of relations such as contradicts, mediates, and transforms into, with time periods and split senses of a term.
+- **Why:** v1 stores a concept skeleton on each job. It is not a curated graph.
+- **Depends on:** Research jobs and a way for a person to curate relations.
+- **How to start:** Extend the stored skeleton after a curation workflow exists. Report writing does not wait for it.
+
+### Timeline tool and timeline views
+
+- **What:** A tool and views that place events on a timeline.
+- **Why:** v1 can ask for a timeline in prose through a method document. A dedicated view is extra.
+- **Depends on:** Research harvest and the report UI.
+- **How to start:** Add a view over dated evidence the report already cites.
+
+### Cross-tradition comparison as a built-in feature
+
+- **What:** Comparison across traditions as a product feature.
+- **Why:** v1 ships neutral method documents, including a compare-sources example.
+- **Depends on:** Method documents.
+- **How to start:** Add or revise a method document. Promote it to a built-in feature only if the public eval set requires it.
+
+### Report sharing
+
+- **What:** Let someone other than the owner read a research report.
+- **Why:** v1 export is Markdown, a print page, and EPUB for the owner.
+- **Depends on:** Report export and accounts.
+- **How to start:** Reuse an export the owner can already download. Sharing needs an access decision.
+
+## F06 — Evaluation
+
+### Scheduled regression runs
+
+- **What:** Run the public eval set on a schedule.
+- **Why:** v1 runs are manual and stop at a cost cap. Pull-request CI does not call a paid API.
+- **Depends on:** The eval runner and an explicit cost cap.
+- **How to start:** Use a workflow that a person starts, with a max cost. Leave it off the pull-request CI workflow.
+
+### Contextual-header and fusion-tuning experiments
+
+- **What:** The evaluation sweeps for the F01 contextual-header item and the F02 fusion item.
+- **Why:** The runner has to exist before those sweeps are worth running.
+- **Depends on:** The eval runner, the chunker default, and the fusion default.
+- **How to start:** Run them as sweeps on the public set. Change a default only when the public report says so.
