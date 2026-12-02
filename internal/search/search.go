@@ -23,7 +23,9 @@ import (
 // Retriever is the internal search surface.
 type Retriever interface {
 	Search(ctx context.Context, req SearchRequest) (SearchResponse, error)
+	Fetch(ctx context.Context, req FetchRequest) (FetchResult, error)
 	Expand(ctx context.Context, chunkID int64) (reading.Unit, error)
+	ListFacets(ctx context.Context) (Facets, error)
 }
 
 // SearchResponse is one diversified result list.
@@ -67,6 +69,7 @@ type searchStore interface {
 	ListReadingSections(ctx context.Context, documentID int64) ([]store.ReadingSection, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]store.ReadingSegment, error)
 	ListChunkTexts(ctx context.Context, ids []int64) ([]store.ChunkText, error)
+	GetDocumentMeta(ctx context.Context, id int64) (store.DocumentMeta, error)
 	CountDocuments(ctx context.Context) (int64, error)
 	FacetTopics(ctx context.Context) ([]store.TopicFacet, error)
 	FacetSources(ctx context.Context) ([]store.SourceFacet, error)
@@ -253,6 +256,9 @@ func (s *Service) attachLinks(ctx context.Context, hits []Hit) ([]Hit, error) {
 }
 
 func (s *Service) vectorCandidates(ctx context.Context, query string, filter store.Filter) ([]store.CandidateRow, error) {
+	if s.embed == nil {
+		return nil, ErrNotConfigured
+	}
 	set, err := s.store.ActiveEmbeddingSet(ctx)
 	if err != nil {
 		return nil, err
@@ -303,7 +309,7 @@ func (s *Service) expand(ctx context.Context, chunkID int64) (reading.Unit, erro
 		DenyHosts: s.options.DenyHosts, OmitReaderLink: s.options.OmitReaderLink,
 	})
 	return reading.Unit{
-		ChunkID: chunkID, Kind: row.Kind, Title: row.Title, Text: text,
+		ChunkID: chunkID, Kind: row.Kind, Title: row.Title, Text: text, CanonicalURL: row.CanonicalURL,
 		Locator: reading.LocatorFrom(row.DocumentID, span), DeepLink: link, Citation: cite,
 	}, nil
 }
