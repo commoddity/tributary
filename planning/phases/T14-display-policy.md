@@ -23,13 +23,13 @@ Delivers `internal/policy`: the one shared helper that decides how much verbatim
 
 ## Requirements
 
-- [ ] Config `display.full_text` ∈ {`quotes_only` (default), `no_external_original`, `all`}; unknown value fails startup (F02 D8; F01 D3)
-- [ ] `quotes_only`: verbatim output limited to a quote of at most 60 words per passage (configurable, e.g. `display.quote_words`) plus the deep link (F02 D8)
-- [ ] `no_external_original`: full text only for documents without `canonical_url`, else quote + link (F02 D8)
-- [ ] `all`: full text everywhere (F02 D8)
-- [ ] The helper is the only code that trims text; outbound types can only be built through it (F02 D8)
-- [ ] Internal harness reads (`Retriever` used in-process) are never trimmed (F02 D8)
-- [ ] Quote selection rule (which 60 words: hit span vs passage start) chosen during `/task-1-plan`
+- [x] Config `display.full_text` ∈ {`quotes_only` (default), `no_external_original`, `all`}; unknown value fails startup (F02 D8; F01 D3)
+- [x] `quotes_only`: verbatim output limited to a quote of at most 60 words per passage (configurable, e.g. `display.quote_words`) plus the deep link (F02 D8)
+- [x] `no_external_original`: full text only for documents without `canonical_url`, else quote + link (F02 D8)
+- [x] `all`: full text everywhere (F02 D8)
+- [x] The helper is the only code that trims text; outbound types can only be built through it (F02 D8)
+- [x] Internal harness reads (`Retriever` used in-process) are never trimmed (F02 D8)
+- [x] Quote selection rule (which 60 words: hit span vs passage start) chosen during `/task-1-plan`
 
 ## Implementation Plan
 
@@ -252,15 +252,15 @@ No integration tag and no `make test-integration` for this task. `TestExpandMatc
 
 ## Acceptance Criteria
 
-- [ ] Each policy value yields the output in the retrieval.mdc reference table for both document shapes
-- [ ] Quotes never exceed the configured word cap and always carry the deep link
-- [ ] Internal reads stay untrimmed under every policy value
-- [ ] Docs site display-policy concept page and configuration reference describe `display.full_text` and the quote cap
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] Each policy value yields the output in the retrieval.mdc reference table for both document shapes
+- [x] Quotes never exceed the configured word cap and always carry the deep link
+- [x] Internal reads stay untrimmed under every policy value
+- [x] Docs site display-policy concept page and configuration reference describe `display.full_text` and the quote cap
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -271,11 +271,22 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `go test ./internal/policy/ ./internal/search/ ./internal/config/ -count=1` passed
+- `make docs` exited 0 with no `broken link` line
+- `make verify` green (lint, test, build) before each commit
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/policy/policy.go`
+- `internal/policy/policy_test.go`
+- `internal/search/untrimmed_test.go`
+- `internal/search/search.go`
+- `internal/config/config.go`
+- `internal/config/config_test.go`
+- `tributary.example.yaml`
+- `docs/src/content/docs/concepts/display-policy.md`
+- `docs/src/content/docs/reference/configuration.md`
+- `docs/src/content/docs/architecture.md`
 
 ## Commits
 
@@ -284,6 +295,7 @@ the task requires them.
 | S1 | F02 T14 S1 Record the display policy plan. | — |
 | S2 | F02 T14 S2 Add the display policy helper. | — |
 | S3 | F02 T14 S3 Add the display configuration keys. | — |
+| S4 | F02 T14 S4 Document the display policy. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

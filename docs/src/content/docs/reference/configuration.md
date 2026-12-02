@@ -89,6 +89,15 @@ Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed
 
 `links.deny_hosts` is one comma-separated string of hostnames. A YAML sequence is invalid. An empty string means no denied hosts. Names are trimmed, lowercased, and empty pieces are dropped. A name must be letters, digits, dots, and hyphens, must not start or end with a dot or hyphen, and must not contain `..`. A link is omitted when its host equals a listed name or is a subdomain of one. The [retrieval](/tributary/concepts/retrieval/) page describes the link each kind gets.
 
+## Display
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `display.full_text` | `quotes_only` | `TRIBUTARY_DISPLAY__FULL_TEXT` |
+| `display.quote_words` | `60` | `TRIBUTARY_DISPLAY__QUOTE_WORDS` |
+
+`display.full_text` is `quotes_only`, `no_external_original`, or `all`. `display.quote_words` is an integer from 1 through 200. Any other value fails startup with `config: invalid display.full_text` or `config: invalid display.quote_words`, and the error does not include the value. The [display policy](/tributary/concepts/display-policy/) page describes how the quote is chosen.
+
 ## Secrets
 
 These values are environment variables. Putting the `db` or `auth` namespace in the YAML file fails startup.
@@ -121,7 +130,6 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Display. Task T14.
 - Reranking. Task T15.
 - Models. Task T19.
 - Accounts. Task T26.
