@@ -344,6 +344,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F01 T11 S1 Record the foundation proof plan. | — |
+| S2 | F01 T11 S2 Add unique hash vectors and a request counter to fakeembed. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
