@@ -72,6 +72,15 @@ describe('citationPresentation', () => {
       },
     },
     {
+      name: 'book reader path with chunk_id',
+      kind: 'book',
+      deepLink: '/read/42?chunk_id=5&section=Part+I',
+      want: {
+        kind: 'reader',
+        href: '/read/42?chunk_id=5&section=Part+I',
+      },
+    },
+    {
       name: 'book empty link with section',
       kind: 'book',
       deepLink: '',
