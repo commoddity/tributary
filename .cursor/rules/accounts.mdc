@@ -15,7 +15,7 @@ Auth server specifics: `zeroauthy.mdc`.
 - Every non-health route declares exactly one permission through the route helper; a test enumerates the router and fails on a route without one.
 - Permissions: `chat:use`, `research:run`, `admin:manage`, `mcp:read`, `ingest:write`. Roles map to permission sets in the auth server.
 - JWT checks: RS256 signature via cached JWKS (refetch on unknown `kid`), `iss`, `aud`, `exp`, `nbf`, permissions.
-- Dev token until F04; once JWT validation lands it exists only in tests and a running server never accepts it. How the web UI authenticates before web sign-in exists is a planning choice in `decisions.mdc`, not a dev-token exception.
+- Dev token until F04; once JWT validation lands it exists only in tests and a running server never accepts it. How the web UI authenticates before web sign-in exists is written in that task's plan, not a dev-token exception.
 - Limits: reserve an estimate atomically before the model call, settle after. Concurrent requests may overshoot by at most one in-flight estimate.
 - Limit hit → HTTP 429 `{code: "limit_reached", message, resets_at}` (SSE: `error` event), never 500.
 - Quota overrides live in the auth server's `app_metadata.tributary`, cached briefly. Tributary stores no passwords or auth-server secrets.

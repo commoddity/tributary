@@ -48,7 +48,9 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Feature ids:** an `Fnn` in rules for a feature whose INDEX rows are all ✅
   (other than commit-syntax examples) is `STALE` — the close-out sweep missed it.
 - Moment spokes `debug.mdc`, `review.mdc`, and `decisions.mdc` exist, have
-  `alwaysApply: false` and no `globs`. Absence is `BROKEN`.
+  `alwaysApply: false` and no `globs`. Absence is `BROKEN`. A dated journal
+  entry in `decisions.mdc` (`### YYYY-MM-DD`) is `GAP`. That file is a
+  procedure. The archive is gitignored `.private/decisions.md` and is not tracked.
 - `planning/spoke-seeds/deprecation.mdc` exists. A missing seed is `BROKEN`.
   A live `deprecation.mdc` with no removal task is `GAP`.
 - Skills inventory in hub ↔ `.cursor/skills/*/`
