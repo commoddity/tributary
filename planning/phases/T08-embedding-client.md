@@ -1,6 +1,6 @@
 # T08 — Embedding client
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F01
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T07
@@ -20,6 +20,7 @@ Delivers the OpenAI-compatible embedding client (batched, bounded concurrency, r
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan for the embedding client | task-1-plan |
 | 2026-12-02 | started | Planned | InProgress | execute in autonomous mode | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | verify, dialectic, close-out S8 | task-3-complete |
 
 ## Requirements
 
@@ -270,12 +271,15 @@ the task requires them.
 
 ## Verification
 
-- `make verify`: green (lint, `go test ./...`, build)
+- `make verify`: green (lint, `go test ./...`, build) at close-out 2026-12-02
 - `make test-integration`: green at S5 (Compose DB)
-- `make docs`: green at S7
+- `make docs`: green at S7 and close-out 2026-12-02
 - `go test ./internal/embed/ -run TestClient`: httptest only, no live endpoint
 - `go test ./cmd/tributary/ -run 'TestRun|TestEmbedCheck'`: httptest only
-- Security checklist: secrets env-only; no keys in logs or commits; compat check keys scoped per host
+- Security checklist: secrets env-only; no keys in logs or commits; compat check keys scoped per host; reviewed 2026-12-02
+- Observability: batch `embed_batch` slog JSON exercised in client tests; no new daemon — nothing else to observe
+- Definition of done (`planning/checklists/definition-of-done.md`): applied 2026-12-02
+- Docs check: configuration, CLI, self-hosting, architecture, and ADR 0026 match code (`embed.base_url` version prefix + `/embeddings` join, `embed check` does not write the database, cosine 0.99). ADR 0008 URL sentence is superseded by [0026](/tributary/decisions/0026-embedding-endpoint/) per S7; not edited in place.
 
 ## Files Modified
 
@@ -289,13 +293,14 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F01 T08 S1 Add the embedding configuration keys. | — |
-| S2 | F01 T08 S2 Add the fake embedder and cosine check. | — |
-| S3 | F01 T08 S3 Add the embedding request and response checks. | — |
-| S4 | F01 T08 S4 Retry failed embedding requests with backoff. | — |
-| S5 | F01 T08 S5 Look up an embedding set by model and endpoint. | — |
-| S6 | F01 T08 S6 Add the embedding compatibility command. | — |
-| S7 | F01 T08 S7 Document the embedding client and compatibility check. | — |
+| S1 | F01 T08 S1 Add the embedding configuration keys. | 9ba5b03 |
+| S2 | F01 T08 S2 Add the fake embedder and cosine check. | c3260d4 |
+| S3 | F01 T08 S3 Add the embedding request and response checks. | bcc40ff |
+| S4 | F01 T08 S4 Retry failed embedding requests with backoff. | 613c670 |
+| S5 | F01 T08 S5 Look up an embedding set by model and endpoint. | e70a626 |
+| S6 | F01 T08 S6 Add the embedding compatibility command. | 2a00bf9 |
+| S7 | F01 T08 S7 Document the embedding client and compatibility check. | b586b1b |
+| S8 | F01 T08 S8 Record close-out for the embedding client. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -309,12 +314,24 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+**Automated (close-out):** `go test ./cmd/tributary/ -run TestEmbedCheck -count=1` — httptest servers, pass and refuse paths, no network.
+
+**Operator (optional, paid bulk host):** not run at close-out — no cost cap approved for a live API call.
+
+```bash
+TRIBUTARY_EMBED__BULK_API_KEY="$TRIBUTARY_EMBED__BULK_API_KEY" \
+  go run ./cmd/tributary embed check --config tributary.yaml \
+  --local-base-url 'http://127.0.0.1:11434/v1' \
+  --local-model 'qwen3-embedding:0.6b-fp16' \
+  --bulk-base-url 'https://api.deepinfra.com/v1/openai' \
+  --bulk-model 'Qwen/Qwen3-Embedding-0.6B'
+```
+
+Success: exit 0 and stdout `{"outcome":"pass",…,"threshold":0.99,"pairs":5}`. Below 0.99: exit 1 with `outcome` `refused` — use a separate `embed.endpoint_label` for the bulk host.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: graph absent; Mode A no debugging triggers; Mode B — **Nothing to capture — session was routine.** Spokes `embeddings.mdc`, `ingest.mdc`, and `decisions.mdc` already encode URL join, check keys, and formatter choices from plan time.
 
 ## Reality notes
 
