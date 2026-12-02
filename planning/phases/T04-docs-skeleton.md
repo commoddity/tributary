@@ -1501,6 +1501,7 @@ the task requires them.
 - S4 green: after prefixing those hrefs with `/tributary`, `make docs` exit 0 with no `broken link` line; link check `links ok`; `docs/dist/index.html` has `href="/tributary/getting-started/"` and no `href="/getting-started/"`; `getting-started/index.html` has `href="/tributary/reference/configuration/"` and no unprefixed form; 13 `Status: planned` stubs; config has `base: '/tributary'` and no `tributary.sh`.
 - S5: the 25 record bodies and the index were extracted verbatim from the ADR catalog above. `find docs/src/content/docs/decisions -name '*.md' | wc -l` is 26; every record has `## Context`, `## Decision`, `## Consequences`, and an `Intent:` line. `make docs` exit 0, no `broken link` line; link check `links ok`; `docs/dist/decisions/index.html` contains `href="/tributary/decisions/0001-repository/"`.
 - S6: `docs.yml` and the Dependabot block copied from step 4. actionlint v1.7.12 (installed into gitignored `tmp/actionlint-bin`) on `docs.yml` and `ci.yml`: exit 0, no output. The forbidden-pattern grep prints nothing. Build job permissions `contents: read` + `actions: write`; deploy job `contents: read` + `pages: write` + `id-token: write`. One `directory: "/docs"` line, no `/web`. `make docs` exit 0; link check `links ok`.
+- S7: `FUTURE.md` copied from the Deferred list. Count script `future ok 23`; the intents' Deferred sections list 5 + 5 + 4 + 3 + 4 + 2 = 23 items, one heading each. `scripts/check-private-terms.sh --all` exit 0 (clean). `make docs` exit 0; link check `links ok`.
 
 ## Files Modified
 
