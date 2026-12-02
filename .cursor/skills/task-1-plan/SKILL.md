@@ -21,9 +21,6 @@ size-check failure becomes more slices inside this task, not a split. Return
 `NEEDS_HUMAN` (see that skill) only when the intent cannot settle a choice that
 changes scope, cost or security.
 
-> Model sizing is a recommendation. See the project README under Model
-> recommendations.
-
 ## Arguments
 
 - Task id: `T01` … `Tnn` (or a path like `planning/phases/T03-….md`)

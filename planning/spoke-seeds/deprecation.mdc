@@ -9,6 +9,6 @@ alwaysApply: false
 - List the old surface's callers before removing it.
 - Name the replacement, or cite the intent saying there is none.
 - Remove only in the task that owns the removal, never beside an unrelated edit.
-- A break for external callers is a recorded decision (intent or `decisions.mdc`).
+- A break for external callers is written into the intent or that task's execution plan. Do not append it to `decisions.mdc`.
 
 <!-- last-verified: YYYY-MM -->

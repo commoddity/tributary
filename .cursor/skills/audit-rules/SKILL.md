@@ -81,6 +81,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Audience split:** named deps appear in both `.cursor/rules/*.mdc` and README
   Dependencies & docs (flag one-sided coverage as `GAP`)
 - **Docs sync:** `docs.mdc` says a page that states a command, flag, config key, route, status, exit code, or default changes in the same change that makes the statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` each run that check. A missing check is `GAP`. When this audit runs, compare `docs/`, `README.md`, and `FUTURE.md` with the code they name and flag a stale statement as `STALE`. Do not rewrite the page.
+- **README:** `README.md` does not name a feature id, a task id, or a path under `planning/`. The one exception is a short Turboplan note linking to `https://github.com/commoddity/turboplan`. A feature-status table, any other `planning/` reference, or a missing Turboplan note is `GAP`.
 - **Methodology v2:** hub missing `turboplan-methodology: 2` is `GAP`. Dialectic
   skill missing the `turboplan:disposition` marker is `GAP`. A sentence that
   only restates `make verify`, or a verify check whose failure text does not

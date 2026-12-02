@@ -18,5 +18,6 @@ Tooling: `astro.mdc`, `ci.mdc`. This file is about content.
 - Neutral and generic only. Examples use the sample corpus (`private-material.mdc`).
 - Each `FUTURE.md` item says what it is, why it was deferred, what it depends on and how to start.
 - The README's Dependencies & docs table lists every dependency spoke.
+- `README.md` describes the code a reader can run. It does not name a feature id, a task, or a file under `planning/`. The one exception is a short note that the repo is developed with the [Turboplan](https://github.com/commoddity/turboplan) methodology. Update the README when a command, flag, config key, route, status, exit code, or default in it changes. Do not add a feature-status table.
 
 <!-- last-verified: 2026-12 -->

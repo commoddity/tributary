@@ -23,9 +23,6 @@ encode, small for a routine close-out. When dialectic looks like a novel
 failure mode, say so and offer a large-model rerun of dialectic. Do not block
 a green close-out on that offer.
 
-> Model sizing is a recommendation. See the project README under Model
-> recommendations.
-
 **Autonomous mode** (launched by `/build-entire-feature`): never ask. A step
 that would wait for a human returns `NEEDS_HUMAN` instead. Push is still
 required.
@@ -148,21 +145,22 @@ When no page stated the fact, say so.
 Run this when, after this task is marked ✅, no INDEX row of this task's
 feature (`Fnn`) is still open. Otherwise write **Feature sweep: not last task**.
 
-1. `rg -n '\bFnn\b' .cursor/rules/ .cursor/skills/ README.md`
-2. For each hit in rules and README:
+1. `rg -n '\bFnn\b' .cursor/rules/`
+2. For each hit in rules:
    - A temporary note ("dev token until F04", "from F04 on") → rewrite as a
      present-tense fact, or delete it if it no longer constrains anything.
    - A pointer to `planning/intents/Fnn.md` → point to the docs ADR for that
      decision when one exists, or remove the pointer.
-   - README **Status** table: set this feature's row to `✅ Done`, the next
-     feature's to `⏳ Next`, and update the Product code line. Add a
-     user-facing line to Getting started only when this feature made a new
-     command work. Keep the README short and human-readable; detail belongs in
-     rules or `docs/`.
-3. Leave commit-syntax examples (`F01 T05 S1 …`) and skills' procedure text
+3. README: when this feature changed a command, flag, config key, route,
+   status, exit code, or default the README states, update that sentence.
+   Delete a feature id, a task id, or a `planning/` path from the README.
+   Do not add a feature-status table. The Turboplan note and its link stay.
+   Add a user-facing line to Getting started only when this feature made a
+   new command work.
+4. Leave commit-syntax examples (`F01 T05 S1 …`) and skills' procedure text
    alone. Never delete `planning/intents/Fnn.md`; it is history.
-4. Re-run the grep. Only exempt hits may remain. List them in the output.
-5. The edited rules and README are close-out paths for step 8.
+5. Re-run the rules grep. Only exempt hits may remain. List them in the output.
+6. The edited rules and README are close-out paths for step 8.
 
 ### 6. Product files still dirty
 
