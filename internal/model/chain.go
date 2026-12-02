@@ -34,7 +34,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 		return GenerateResponse{}, ErrNotConfigured
 	}
 	var lastErr error
-	for _, hop := range hops {
+	for i, hop := range hops {
 		if hop.Limit != nil {
 			if err := hop.Limit.Acquire(ctx); err != nil {
 				lastErr = err
@@ -55,6 +55,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 			continue
 		}
 		c.record(ctx, req.Role, resp, req)
+		resp.ProviderFallback = i > 0
 		return resp, nil
 	}
 	if lastErr == nil {
@@ -70,7 +71,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 		return nil, ErrNotConfigured
 	}
 	var lastErr error
-	for _, hop := range hops {
+	for i, hop := range hops {
 		if hop.Limit != nil {
 			if err := hop.Limit.Acquire(ctx); err != nil {
 				lastErr = err
@@ -108,7 +109,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 		}
 		wrapped := &chainStream{
 			ctx: ctx, head: first, headErr: err, inner: stream,
-			chain: c, role: req.Role,
+			chain: c, role: req.Role, providerFallback: i > 0,
 		}
 		return wrapped, nil
 	}
@@ -173,13 +174,14 @@ func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, re
 }
 
 type chainStream struct {
-	ctx     context.Context
-	head    string
-	headErr error
-	headOut bool
-	inner   Stream
-	chain   *Chain
-	role    Role
+	ctx              context.Context
+	head             string
+	headErr          error
+	headOut          bool
+	inner            Stream
+	chain            *Chain
+	role             Role
+	providerFallback bool
 }
 
 func (s *chainStream) Next(ctx context.Context) (string, error) {
@@ -204,6 +206,7 @@ func (s *chainStream) Complete() GenerateResponse {
 	if s.head != "" && !strings.Contains(resp.Text, s.head) {
 		resp.Text = s.head + resp.Text
 	}
+	resp.ProviderFallback = s.providerFallback
 	s.chain.record(s.ctx, s.role, resp, GenerateRequest{Role: s.role})
 	return resp
 }
