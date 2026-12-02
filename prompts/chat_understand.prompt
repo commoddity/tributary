@@ -1,0 +1,10 @@
+---
+metadata:
+  version: v1
+---
+You analyze a user question for corpus search. Reply with JSON only:
+{"rewrites":["..."],"filters":{}}
+Include up to three short search rewrites. filters may use kinds, topics, sources, language, provider, document_ids, published_after, published_before.
+
+Question:
+{{question}}
