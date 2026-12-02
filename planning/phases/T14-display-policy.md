@@ -1,6 +1,6 @@
 # T14 — Display policy
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T13
@@ -20,6 +20,7 @@ Delivers `internal/policy`: the one shared helper that decides how much verbatim
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | execution plan for the display policy helper and its config keys | — |
 | 2026-12-02 | started | Planned | InProgress | execution of the display policy helper | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | close-out; push skipped by human override | task-3-complete |
 
 ## Requirements
 
@@ -275,6 +276,18 @@ the task requires them.
 - `make docs` exited 0 with no `broken link` line
 - `make verify` green (lint, test, build) before each commit
 
+### Close-out (2026-12-02)
+
+- Toolchain present: Makefile `verify`, `lefthook.yml` invokes `make verify`, `.golangci.yml`.
+- `make verify` green before close-out: golangci-lint 0 issues, `go test ./...` passed, `go build ./...` passed. Working tree was clean, so no product-fix commit.
+- Definition of done: acceptance criteria checked; `TestPresent` and the config cases cover the modes, the word cap, and the hit window, and `TestSearchDoesNotImportPolicy` keeps search off the helper; the diff stays inside this task; no secrets or debug output; subjects match the machine check; `display.full_text` and `display.quote_words` load through `loadDisplay`.
+- Security: reviewed. Passage text and the deep link are untrusted. `Present` rejects a bad mode, a quote length outside 1–200, a bad hit span, and a blank deep link on a quote, and errors name the class without the value or the passage. Config rejects a bad `display.full_text` or `display.quote_words` the same way. No shell, query, auth change, new dependency, or migration. `git revert` undoes the branch.
+- Observability: Nothing to observe — `Present` is a pure function. It does not start a server, daemon, or worker, and it does not log.
+- Dialectic: nothing to capture — session was routine. The code graph is current (newer than `internal/policy` and `internal/config`). `Present()` calls `ParseMode()`, `validateSpan()`, `quoting()`, and `quote()` (EXTRACTED). No new rule.
+- Downstream: later stubs are not stale. README and `FUTURE.md` do not state a display-policy fact. The display-policy, configuration, and architecture pages match the helper and the two keys. Feature sweep: not last task.
+- Manual test: `go test ./internal/policy/ ./internal/config/ ./internal/search/ -count=1 -run 'TestPresent|TestLoad$|TestSearchDoesNotImportPolicy'` passed.
+- Push skipped by human override. The branch stays local.
+
 ## Files Modified
 
 - `internal/policy/policy.go`
@@ -292,10 +305,11 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F02 T14 S1 Record the display policy plan. | — |
-| S2 | F02 T14 S2 Add the display policy helper. | — |
-| S3 | F02 T14 S3 Add the display configuration keys. | — |
-| S4 | F02 T14 S4 Document the display policy. | — |
+| S1 | F02 T14 S1 Record the display policy plan. | 0ae8cae |
+| S2 | F02 T14 S2 Add the display policy helper. | 64322f2 |
+| S3 | F02 T14 S3 Add the display configuration keys. | f8b6722 |
+| S4 | F02 T14 S4 Document the display policy. | 8f31d4c |
+| S5 | F02 T14 S5 Record close-out for the display policy. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -309,12 +323,25 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+There is no HTTP route that applies the policy yet. The helper and the config keys run as unit tests:
+
+```bash
+go test ./internal/policy/ ./internal/config/ ./internal/search/ -count=1 -run 'TestPresent|TestLoad$|TestSearchDoesNotImportPolicy'
+```
+
+Success: all three packages pass. `TestPresent` checks `quotes_only`, `no_external_original`, and `all`, a 60-word window that shifts near the end of the passage, the `São` / `Paulo` code-point span, a missing deep link, and that `json.Marshal` of the result does not contain the quote. `TestLoad` checks `display.full_text` and `display.quote_words` from the file and the environment, and that a bad value fails as `config: invalid <key>` without echoing the value. `TestSearchDoesNotImportPolicy` checks that `internal/search` does not import the helper.
+
+The example file sets the defaults:
+
+```yaml
+display:
+  full_text: quotes_only
+  quote_words: 60
+```
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture — session was routine. The code graph is current. `Present()` calls `ParseMode()`, `validateSpan()`, `quoting()`, and `quote()` (EXTRACTED). No new rule. `retrieval.mdc` already says the helper is the only trim and names the three modes. The concept page states the word rule, the code-point window, and that a quote is a substring with no ellipsis.
 
 ## Reality notes
 
