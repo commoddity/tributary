@@ -3,6 +3,7 @@ import type { HTMLAttributes } from 'vue'
 import { cn } from '@/lib/utils'
 import { computed, useSlots } from 'vue'
 import { Markdown } from 'vue-stream-markdown'
+import { escapeModelHtml, modelHardenOptions } from './model-markdown'
 import { useMarkdownExtensions } from './useMarkdownExtensions'
 import 'vue-stream-markdown/index.css'
 
@@ -34,7 +35,8 @@ const { extensions } = useMarkdownExtensions()
 
 <template>
   <Markdown
-    :content="md"
+    :content="escapeModelHtml(md)"
+    :harden-options="modelHardenOptions"
     :extensions="extensions"
     :class="
       cn(
