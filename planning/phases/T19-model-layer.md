@@ -280,11 +280,18 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green (lint, unit tests, build)
+- `go test ./internal/model/... -count=1`
+- `go test ./internal/config/ -count=1`
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/config/` models section and tests
+- `internal/model/` interface, Genkit and raw backends, chain, refusal, limits, fakes
+- `prompts/refusal-classifier.prompt`
+- `docs/src/content/docs/reference/configuration.md`
+- `tributary.example.yaml`, `go.mod`, `go.sum`
+- `internal/webui/` (S1 scaffold)
 
 ## Commits
 
@@ -292,6 +299,12 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F03 T19 S1 Land the serve_web_ui flag and placeholder static UI. | — |
 | S2 | F03 T19 S2 Add the models configuration section and validation tests. | — |
+| S3 | F03 T19 S3 Define the Model interface usage types and scripted fake. | — |
+| S4 | F03 T19 S4 Wire Genkit OpenAI-compatible generation against httptest fakes. | — |
+| S5 | F03 T19 S5 Add the raw openai-go v3 generation fallback path. | — |
+| S6 | F03 T19 S6 Implement the provider chain with failover rules. | — |
+| S7 | F03 T19 S7 Add refusal detection and per-provider concurrency limiters. | — |
+| S8 | F03 T19 S8 Document model chains limits and prices in the configuration reference. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
