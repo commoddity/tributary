@@ -1539,6 +1539,10 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+- S2 install: Yarn 4.18.0 refused to install because a stray `package.json`/`yarn.lock` in the user's home directory claimed `docs/` as a workspace. Following Yarn's message, an empty `docs/yarn.lock` was created first; `yarn install` then wrote it (exit 0, `YN0086` peer notice only). The home-directory files were not touched.
+- S2 ignore: the root `.gitignore` entry `.yarn/*` is anchored to the repository root, so `docs/.yarn/install-state.gz` showed as untracked. The Yarn entries now use `**/.yarn/*` and the matching `!**/.yarn/...` exceptions.
+- S2 build: `rm -rf docs/node_modules docs/dist docs/.astro && make docs` exit 0; no `broken link` line; only the expected `i18n` and `docs → 404` warnings; `docs/dist/index.html` contains `https://commoddity.github.io/tributary/` and `/tributary/_astro/`; no `docs/package-lock.json`.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
@@ -1548,6 +1552,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F01 T04 S1 Record the docs site plan. | — |
+| S2 | F01 T04 S2 Add the Starlight docs project. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
