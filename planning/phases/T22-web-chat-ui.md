@@ -204,6 +204,7 @@ the task requires them.
 | S4 | F03 T22 S4 Add failing SPA fallback tests for the web UI. | — |
 | S5 | F03 T22 S5 Add typed fetch helpers for the chat API. | — |
 | S6 | F03 T22 S6 Implement the chat view and citation cards. | — |
+| S7 | F03 T22 S7 Implement the conversation list view. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
