@@ -106,8 +106,8 @@ Config (`internal/config`; `yaml.mdc`):
 
 ```yaml
 models:
-  chat_chain: [{provider: deepseek, model: deepseek-chat}]
-  utility_chain: [{provider: deepseek, model: deepseek-chat}]
+  chat_chain: [{provider: deepseek, model: deepseek-flash}]
+  utility_chain: [{provider: deepseek, model: deepseek-flash}]
   providers:
     deepseek: {kind: deepseek}
     kimi: {kind: kimi}
@@ -118,7 +118,7 @@ models:
   limits:
     thaura: {concurrency: 8, requests_per_minute: 60}
   prices:
-    - {provider: deepseek, model: deepseek-chat, input_per_mtok: 0.14, output_per_mtok: 0.28}
+    - {provider: deepseek, model: deepseek-flash, input_per_mtok: 0.14, output_per_mtok: 0.28}
 ```
 
 - `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, `googlegenai`. `openai_compatible` requires validated `base_url` (same rules as `embed.ParseBaseURL` host/https). `implementation: raw|genkit` optional (default `genkit`).

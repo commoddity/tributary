@@ -64,10 +64,10 @@ mcp:
 # models:
 #   chat_chain:
 #     - provider: deepseek
-#       model: deepseek-chat
+#       model: deepseek-flash
 #   utility_chain:
 #     - provider: deepseek
-#       model: deepseek-chat
+#       model: deepseek-flash
 #   providers:
 #     deepseek:
 #       kind: deepseek
