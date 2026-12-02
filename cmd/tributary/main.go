@@ -74,15 +74,28 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	}
 
 	handler := logx.NewHandler(stderr, cfg.LogLevel)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	var st *store.Store
+	checks := readyChecks(ctx, cfg.DatabaseURL, func(ctx context.Context, url string) (readier, error) {
+		s, err := store.Open(ctx, url)
+		if err != nil {
+			return nil, err
+		}
+		st = s
+		return s, nil
+	})
+	if st != nil {
+		defer st.Close()
+	}
+	logx.WithComponent(handler, "server").Info("database_check", "outcome", "database_check", "status", checks[0].Status(ctx))
 	srv := server.New(server.Options{
 		Listen:          cfg.HTTPListen,
 		ShutdownTimeout: cfg.ShutdownTimeout,
 		Handler:         handler,
 		Auth:            auth.NewDevToken(cfg.DevToken),
-		Ready:           []server.ReadyCheck{server.NotConfigured("db")},
+		Ready:           checks,
 	})
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	if err := srv.Run(ctx); err != nil {
 		return 1
 	}

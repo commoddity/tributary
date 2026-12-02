@@ -80,16 +80,26 @@ func (s *Store) Migrate(ctx context.Context) error {
 // is applied, "migrations_pending" when it answers but is behind, and
 // "unavailable" otherwise.
 func (s *Store) Ready(ctx context.Context) string {
-	if err := s.pool.Ping(ctx); err != nil {
-		return "unavailable"
-	}
-	var current int64
-	err := s.pool.QueryRow(ctx, "SELECT coalesce(max(version_id), 0) FROM goose_db_version WHERE is_applied").Scan(&current)
-	if err != nil {
-		return "unavailable"
-	}
 	target, err := migrations.Target()
 	if err != nil {
+		return "unavailable"
+	}
+	if err := s.pool.Ping(ctx); err != nil {
+		return readyStatus(err, nil, 0, target)
+	}
+	var current int64
+	err = s.pool.QueryRow(ctx, "SELECT coalesce(max(version_id), 0) FROM goose_db_version WHERE is_applied").Scan(&current)
+	return readyStatus(nil, err, current, target)
+}
+
+func readyStatus(pingErr, queryErr error, current, target int64) string {
+	if pingErr != nil {
+		return "unavailable"
+	}
+	if queryErr != nil {
+		if pgErr, ok := errors.AsType[*pgconn.PgError](queryErr); ok && pgErr.Code == "42P01" {
+			return "migrations_pending"
+		}
 		return "unavailable"
 	}
 	if current == target && target > 0 {
