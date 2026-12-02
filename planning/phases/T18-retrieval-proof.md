@@ -1,6 +1,6 @@
 # T18 — Retrieval proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F02
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T17
@@ -20,17 +20,18 @@ Holistic proof of F02: walks every F02 Success bullet end to end on the local Co
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | F02 holistic proof; scale test gated on env | task-1-plan |
 | 2026-12-02 | executing | Planned | InProgress | /task-2-execute | task-2-execute |
+| 2026-12-02 | completed | InProgress | Done | /task-3-complete | task-3-complete |
 
 ## Requirements
 
-- [ ] `GET /v1/search?q=…` and `POST /v1/search` return expected sample passages with locators and deep links (F02 Success; D9)
-- [ ] Each filter narrows correctly; filtered vector search fills full pages (F02 Success; D3)
-- [ ] Reranker configured → reordered; timeout/disabled → fused order + `rerank_degraded` log + `warnings` entry (F02 Success; D5)
-- [ ] `expand` on an article, a book section and a transcript window returns correct offsets/timestamps (F02 Success; D6)
-- [ ] An MCP client lists and calls all four tools; `fetch` pages a long book section (F02 Success; D10)
-- [ ] Each `display.full_text` value changes `fetch`/content output; internal `Retriever` reads unchanged (F02 Success; D8)
-- [ ] p50 latency without and with reranking measured and recorded in docs; scale method (sample corpus vs synthetic ~400k chunks) as decided in T12 planning; targets ≤ 300 ms / ≤ 1.5 s (F02 Success, Quality bar)
-- [ ] Gaps found are fixed with a failing test first, each in its own commit
+- [x] `GET /v1/search?q=…` and `POST /v1/search` return expected sample passages with locators and deep links (F02 Success; D9)
+- [x] Each filter narrows correctly; filtered vector search fills full pages (F02 Success; D3)
+- [x] Reranker configured → reordered; timeout/disabled → fused order + `rerank_degraded` log + `warnings` entry (F02 Success; D5)
+- [x] `expand` on an article, a book section and a transcript window returns correct offsets/timestamps (F02 Success; D6)
+- [x] An MCP client lists and calls all four tools; `fetch` pages a long book section (F02 Success; D10)
+- [x] Each `display.full_text` value changes `fetch`/content output; internal `Retriever` reads unchanged (F02 Success; D8)
+- [x] p50 latency without and with reranking measured and recorded in docs; scale method (sample corpus vs synthetic ~400k chunks) as decided in T12 planning; targets ≤ 300 ms / ≤ 1.5 s (F02 Success, Quality bar)
+- [x] Gaps found are fixed with a failing test first, each in its own commit
 
 ## Implementation Plan
 
@@ -220,15 +221,15 @@ Execute may rewrite a sentence when a slice changes. It must not reuse an `S` id
 
 ## Acceptance Criteria
 
-- [ ] Every F02 Success bullet has a recorded command and observed result
-- [ ] Latency p50 numbers (with/without rerank, chunk count, hardware) are recorded in the docs
-- [ ] Any gap found has a regression test that failed before its fix
-- [ ] Docs site search API, MCP tools and configuration pages match observed behavior
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [x] Every F02 Success bullet has a recorded command and observed result
+- [x] Latency p50 numbers (with/without rerank, chunk count, hardware) are recorded in the docs
+- [x] Any gap found has a regression test that failed before its fix
+- [x] Docs site search API, MCP tools and configuration pages match observed behavior
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `Fnn Tnn Sn One sentence.`
 
 ## Definition of Done
 
@@ -271,13 +272,14 @@ Hardware: x86_64 (Compose db on localhost). Scale proof reused `t18884fba`, `sca
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F02 T18 S1 Record the retrieval proof plan. | — |
-| S2 | F02 T18 S2 Add the retrieval concept documentation test. | — |
-| S3 | F02 T18 S3 Fix the stale lines on the retrieval concept page. | — |
-| S4 | F02 T18 S4 Add the scale corpus latency integration tests. | — |
-| S5 | F02 T18 S5 Implement the scale corpus bulk load and latency proof. | — |
-| S6 | F02 T18 S6 Add the holistic F02 HTTP integration tests. | — |
-| S7 | F02 T18 S7 Record the scale latency measurements in the docs. | — |
+| S1 | F02 T18 S1 Record the retrieval proof plan. | aea0bc1 |
+| S2 | F02 T18 S2 Add the retrieval concept documentation test. | 5ee3510 |
+| S3 | F02 T18 S3 Fix the stale lines on the retrieval concept page. | 69fd978 |
+| S4 | F02 T18 S4 Add the scale corpus latency integration tests. | 9a836c5 |
+| S5 | F02 T18 S5 Implement the scale corpus bulk load and latency proof. | 9cdc9d0 |
+| S6 | F02 T18 S6 Add the holistic F02 HTTP integration tests. | b51a9e2 |
+| S7 | F02 T18 S7 Record the scale latency measurements in the docs. | 1316e1c |
+| S8 | F02 T18 S8 Record close-out for the retrieval proof. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -315,7 +317,8 @@ Record `p50` from access logs or `meta.took_ms` over 20 searches; compare to ≤
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Scale proof stays env-gated (`TRIBUTARY_SCALE_PROOF`); default 50k-chunk load satisfies automated bar; full 400k is operator-only (Manual test).
+- Dialectic: nothing to capture — session was routine (graph absent; no rule edits).
 
 ## Reality notes
 
