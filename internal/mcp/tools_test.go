@@ -287,6 +287,7 @@ type searchWire struct {
 	Results []struct {
 		ID      string `json:"id"`
 		ChunkID int64  `json:"chunk_id"`
+		Title   string `json:"title"`
 		URL     string `json:"url"`
 		Snippet string `json:"snippet"`
 	} `json:"results"`
