@@ -96,7 +96,7 @@ Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed
 | `display.full_text` | `quotes_only` | `TRIBUTARY_DISPLAY__FULL_TEXT` |
 | `display.quote_words` | `60` | `TRIBUTARY_DISPLAY__QUOTE_WORDS` |
 
-`display.full_text` is `quotes_only`, `no_external_original`, or `all`. `display.quote_words` is an integer from 1 through 200. Any other value fails startup with `config: invalid display.full_text` or `config: invalid display.quote_words`, and the error does not include the value. Search snippets, document content, and expand use `display.full_text`. The [display policy](/tributary/concepts/display-policy/) page describes how the quote is chosen.
+`display.full_text` is `quotes_only`, `no_external_original`, or `all`. `display.quote_words` is an integer from 1 through 200. Any other value fails startup with `config: invalid display.full_text` or `config: invalid display.quote_words`, and the error does not include the value. Search snippets, document content, expand, and MCP `search` snippets, `fetch`, and `expand` use `display.full_text`. The [display policy](/tributary/concepts/display-policy/) page describes how the quote is chosen.
 
 ## Reranking
 
@@ -110,6 +110,23 @@ Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed
 | `rerank.max_query_tokens` | `1000` | `TRIBUTARY_RERANK__MAX_QUERY_TOKENS` |
 
 `rerank.provider` is `none` or `voyage`. `none` does not call a reranker. `voyage` calls Voyage `rerank-3-lite` at `POST {rerank.base_url}/rerank`. `rerank.model` must be non-empty. `rerank.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, with no userinfo, query, or fragment, and the path must not end in `/rerank`. `rerank.timeout` is a positive Go duration up to `3s`. `rerank.max_doc_tokens` is from 1 to 2000. `rerank.max_query_tokens` is from 1 to 4000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes the window, the keep cut, and the fallback.
+
+## MCP
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `mcp.name` | `tributary` | `TRIBUTARY_MCP__NAME` |
+| `mcp.instructions` | See below | `TRIBUTARY_MCP__INSTRUCTIONS` |
+
+`mcp.name` is 1–64 bytes. Every byte must be a letter, digit, hyphen, underscore, or period. Any other value fails startup with `config: invalid mcp.name` and the error does not include the value.
+
+`mcp.instructions` is trimmed. After trim it must be 1–2000 bytes. Any other value fails startup with `config: invalid mcp.instructions` and the error does not include the value.
+
+Default instructions:
+
+`Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.`
+
+The [MCP tools](/tributary/reference/mcp/) page describes `POST /mcp` and the four read-only tools.
 
 ## Secrets
 
@@ -145,6 +162,7 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 | `GET /v1/documents/{id}/content` | One page of document text. |
 | `POST /v1/expand` | Reading unit for one chunk. |
 | `GET /v1/facets` | Corpus counts. |
+| `POST /mcp` | MCP streamable HTTP endpoint. Bearer dev token. See [MCP tools](/tributary/reference/mcp/). |
 
 ## Later sections
 

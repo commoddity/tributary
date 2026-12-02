@@ -15,4 +15,4 @@ With no hit span, the window starts at the first word. A hit span is a half-open
 
 A quote needs a deep link that is not blank after trimming. The stored link is the original string, spaces included. A reader link such as `/read/7` is a valid deep link. Full text does not require a link.
 
-In-process search and expand return the full parent text. Display policy does not trim them.
+In-process search and expand return the full parent text. Display policy does not trim them. MCP `search` snippets, `fetch`, and `expand` use this trim.
