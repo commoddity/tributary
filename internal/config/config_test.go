@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ func TestLoad(t *testing.T) {
 		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
 		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 100,
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
+		ReadingTranscriptPad: 120 * time.Second,
 	}
 	with := func(f func(*Config)) Config {
 		c := defaults
@@ -141,6 +143,15 @@ func TestLoad(t *testing.T) {
 			errHas:  []string{"chunk.transcript_window"},
 			errNot:  "canary-window",
 		},
+		{name: "reading pad 601s", yaml: "reading:\n  transcript_pad: 601s\n", errHas: []string{"config: invalid reading.transcript_pad"}, errNot: "601"},
+		{name: "reading pad 0s", yaml: "reading:\n  transcript_pad: 0s\n", want: with(func(c *Config) { c.ReadingTranscriptPad = 0 })},
+		{
+			name: "deny hosts",
+			yaml: "links:\n  deny_hosts: \"Example.COM, files.example\"\n",
+			want: with(func(c *Config) { c.LinksDenyHosts = []string{"example.com", "files.example"} }),
+		},
+		{name: "deny hosts sequence", yaml: "links:\n  deny_hosts:\n    - example.com\n", errHas: []string{"config: invalid links.deny_hosts"}},
+		{name: "unknown links key", yaml: "links:\n  nope: 1\n", errHas: []string{"config: unknown key \"links.nope\""}},
 		{name: "unknown search key", yaml: "search:\n  nope: 1\n", errHas: []string{"search.nope"}},
 		{name: "search keep 9", yaml: "search:\n  keep: 9\n", errHas: []string{"config: invalid search.keep"}},
 		{name: "search rerank candidates 40", yaml: "search:\n  rerank_candidates: 40\n", errHas: []string{"config: invalid search.rerank_candidates"}},
@@ -260,7 +271,7 @@ func TestLoad(t *testing.T) {
 			if err != nil {
 				t.Fatalf("err = %v", err)
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("got %+v, want %+v", got, tt.want)
 			}
 		})

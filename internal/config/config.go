@@ -54,6 +54,9 @@ type Config struct {
 	SearchMaxPerDocument   int
 	SearchMaxPerSource     int
 	SearchMaxQueryBytes    int
+
+	ReadingTranscriptPad time.Duration
+	LinksDenyHosts       []string
 }
 
 const (
@@ -76,6 +79,8 @@ var allowed = map[string][]string{
 		"bm25_limit", "vector_limit", "rrf_k", "rerank_candidates", "keep",
 		"max_per_document", "max_per_source", "max_query_bytes",
 	},
+	"reading": {"transcript_pad"},
+	"links":   {"deny_hosts"},
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -111,6 +116,8 @@ var envKeys = map[string]string{
 	"TRIBUTARY_SEARCH__MAX_PER_DOCUMENT":   "search.max_per_document",
 	"TRIBUTARY_SEARCH__MAX_PER_SOURCE":     "search.max_per_source",
 	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":    "search.max_query_bytes",
+	"TRIBUTARY_READING__TRANSCRIPT_PAD":    "reading.transcript_pad",
+	"TRIBUTARY_LINKS__DENY_HOSTS":          "links.deny_hosts",
 }
 
 var defaults = map[string]string{
@@ -139,6 +146,8 @@ var defaults = map[string]string{
 	"search.max_per_document":   "3",
 	"search.max_per_source":     "4",
 	"search.max_query_bytes":    "2000",
+	"reading.transcript_pad":    "120s",
+	"links.deny_hosts":          "",
 }
 
 const (
@@ -164,6 +173,7 @@ const (
 	maxSearchPerDocument    = 20
 	maxSearchPerSource      = 50
 	maxSearchQueryBytes     = 8000
+	maxReadingTranscriptPad = 600 * time.Second
 	labelChars              = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 )
 
@@ -283,7 +293,63 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadSearch(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadReading(&cfg, values); err != nil {
+		return Config{}, err
+	}
+	if err := loadLinks(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func loadReading(cfg *Config, values map[string]string) error {
+	pad, err := time.ParseDuration(values["reading.transcript_pad"])
+	if err != nil || pad < 0 || pad > maxReadingTranscriptPad {
+		return fmt.Errorf("config: invalid reading.transcript_pad")
+	}
+	cfg.ReadingTranscriptPad = pad
+	return nil
+}
+
+func loadLinks(cfg *Config, values map[string]string) error {
+	hosts, err := denyHosts(values["links.deny_hosts"])
+	if err != nil {
+		return err
+	}
+	cfg.LinksDenyHosts = hosts
+	return nil
+}
+
+func denyHosts(raw string) ([]string, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(raw, ",") {
+		host := strings.ToLower(strings.TrimSpace(part))
+		if host == "" {
+			continue
+		}
+		if !hostName(host) {
+			return nil, fmt.Errorf("config: invalid links.deny_hosts")
+		}
+		out = append(out, host)
+	}
+	return out, nil
+}
+
+func hostName(host string) bool {
+	if strings.HasPrefix(host, ".") || strings.HasPrefix(host, "-") || strings.HasSuffix(host, ".") || strings.HasSuffix(host, "-") || strings.Contains(host, "..") {
+		return false
+	}
+	for i := 0; i < len(host); i++ {
+		c := host[i]
+		if c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' {
+			continue
+		}
+		return false
+	}
+	return host != ""
 }
 
 func loadSearch(cfg *Config, values map[string]string) error {
