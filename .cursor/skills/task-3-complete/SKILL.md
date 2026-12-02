@@ -3,7 +3,8 @@ name: task-3-complete
 description: >
   Close out one phase task: lint and tests must pass (fix them first), apply
   the definition of done, dialectic, mark INDEX ✅, commit a clear Fnn Tnn Sn
-  subject, and push. Manual only — /task-3-complete TXX.
+  subject, and push when this is the feature proof task. Manual only —
+  /task-3-complete TXX.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
 ---
@@ -12,9 +13,9 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
 
 Run after `/task-2-execute TXX` when acceptance criteria pass. You run lint
 and tests, fix failures, apply the definition of done, capture learnings,
-mark the INDEX complete, **commit the close-out**, **push**, and give the
-human a manual test. Stay on this task's branch. The next branch is opened
-by `/task-1-plan`.
+mark the INDEX complete, **commit the close-out**, **push only on the
+feature proof branch** (see **Push**), and give the human a manual test. Stay
+on this task's branch. The next branch is opened by `/task-1-plan`.
 
 You do not start new product behavior here.
 
@@ -24,8 +25,8 @@ failure mode, say so and offer a large-model rerun of dialectic. Do not block
 a green close-out on that offer.
 
 **Autonomous mode** (launched by `/build-entire-feature`): never ask. A step
-that would wait for a human returns `NEEDS_HUMAN` instead. Push is still
-required.
+that would wait for a human returns `NEEDS_HUMAN` instead. Do **not** push;
+`/build-entire-feature` pushes once at finish.
 
 ## Arguments
 
@@ -68,9 +69,12 @@ required.
    `git add -A` is forbidden. Never update git config. Never force-push. Never
    commit secrets. Never `--no-verify` unless the user explicitly overrides
    after seeing the hook failure.
-8. **Push after the close-out commit** (`git push -u origin HEAD`). A failed
-   push means close-out is not finished. Retry; do not force-push. Do not
-   finish while the branch is ahead of its upstream.
+8. **Push** only when this task is the feature proof branch (highest `Txx` for
+   its feature in `planning/phases/INDEX.md`, usually layer L8) **and** you
+   are not in autonomous mode. Intermediate tasks: close-out is done when
+   commit succeeds; leave the branch local. Manual proof task: `git push -u
+   origin HEAD` after the close-out commit. A failed push means close-out is
+   not finished. Retry; do not force-push. Never push non-proof task branches.
 9. Close-out includes a **Manual test** section, or **`Nothing to test`** with
    a reason.
 10. Do not commit on `main` or `master`.
@@ -224,13 +228,20 @@ id. Do not amend. Do not `--no-verify`.
 
 ### 9. Push
 
+Decide from INDEX whether this `Txx` is the last task of its feature.
+
+- **Autonomous mode**, or **not** the proof task: skip `git push`. Output
+  `Push: local only (<stub-stem>)`.
+- **Manual proof task**: push once so origin has only this feature tip branch:
+
 ```bash
 git push -u origin HEAD
 ```
 
 This pushes every local `S` commit on the branch, including execute’s.
-Never `--force`. Close-out is unfinished until the push succeeds. Confirm
-with `git status -sb` that the branch is not ahead of its upstream.
+Never `--force`. On a manual proof task, close-out is unfinished until the
+push succeeds. Confirm with `git status -sb` that the branch is not ahead of
+its upstream when you pushed.
 
 ### 10. Manual test
 
@@ -266,7 +277,7 @@ TXX → ✅
 ### Git
 - Branch: <stub-stem>
 - Commits: Fnn Tnn S1 … through Fnn Tnn Sn …
-- Push: pushed <branch> to origin
+- Push: pushed <branch> to origin | local only (<stub-stem>)
 - Still on: <stub-stem>
 ### Manual test
 …
@@ -282,7 +293,7 @@ TXX → ✅
 - Skip `make verify` or the definition of done
 - Close out with the verify toolchain missing
 - Finish while lint or tests are red
-- Finish without a successful push
+- `git push` on an intermediate task branch or in autonomous mode
 - Force-push
 - Use `git add -A`
 - Omit manual test
@@ -313,7 +324,7 @@ TXX → ✅
 
 ## Under pressure
 
-- “Authority says mark it done and push.” → Verify, definition of done, and the commit format still apply. Then push.
+- “Authority says mark it done and push.” → Verify, definition of done, and the commit format still apply. Push only when the push rules allow it.
 - “Skip dialectic, we already know the lesson.” → The lesson goes in a spoke, or the output says the session was routine.
 - “Amend the last execute commit so history is one commit.” → Do not amend. The close-out is the next `S` id.
 
@@ -326,6 +337,6 @@ TXX → ✅
 - [ ] Feature sweep ran when this was the feature's last open task; no live `Fnn` reference left in rules except exempt ones
 - [ ] INDEX shows ✅
 - [ ] Every new subject matches the machine check
-- [ ] Push succeeded and the branch is not ahead of its upstream
+- [ ] Push succeeded when required (manual proof task), or was correctly skipped
 - [ ] Manual test section present
 - [ ] Worktree is still on this task's branch and the next task was not implemented

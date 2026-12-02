@@ -215,7 +215,7 @@ Fill **Verification** and **Files Modified**. Leave INDEX as `InProgress`.
 
 Tell the user:
 
-> Run `/task-3-complete TXX` — lint and tests, fix failures, close-out commit, push, manual test. Stay on this branch.
+> Run `/task-3-complete TXX` — lint and tests, fix failures, close-out commit, push if proof task, manual test. Stay on this branch.
 
 When the user already asked to execute and complete in one go, run
 `/task-3-complete` now.

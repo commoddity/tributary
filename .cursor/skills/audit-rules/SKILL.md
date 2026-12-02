@@ -59,7 +59,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
   **Rules hygiene** and the skills list. Missing → `MISSING`. The rule-growth
   procedure lives in `/dialectic-of-cognition`; the ponytail size rule in
   `/task-2-execute`.
-- **Commit subjects:** execute and complete forbid `git add -A` and never use it as a step. Mentioning the phrase in a “do not” list is expected. Execute commits locally and does not push. Complete pushes. Both contain the machine check `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`.
+- **Commit subjects:** execute and complete forbid `git add -A` and never use it as a step. Mentioning the phrase in a “do not” list is expected. Execute commits locally and does not push. Complete pushes only the feature proof branch (manual) or skips push in autonomous mode. Both contain the machine check `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`.
 - **Intent:** `planning/intents/` exists. A missing `Fnn.md` before `/grill-me`
   is `PENDING_SCAFFOLD`. Grill’s skill requires an explicit yes before writing
   one
@@ -72,8 +72,9 @@ Extract from every skill: frontmatter, path refs, tool allowances.
   is present. Go projects: `.golangci.yml`. Flag absence as `BROKEN`
   (execute/complete must hard-abort)
 - **Complete skill:** `/task-3-complete` runs lint and tests, fixes failures
-  before committing, pushes, and does not open the next branch. It documents
-  the definition of done and a mandatory Manual test / Nothing to test.
+  before committing, pushes only when allowed (proof branch, manual), and does
+  not open the next branch. It documents the definition of done and a mandatory
+  Manual test / Nothing to test.
 - **Execute skill:** `/task-2-execute` documents the verify presence abort,
   red-then-green for behavior changes, local `Fnn Tnn Sn` commits, and the
   irreversible pause
