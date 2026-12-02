@@ -509,3 +509,89 @@ func TestSplitBook(t *testing.T) {
 		t.Errorf("chunk path aliases the document path")
 	}
 }
+
+func TestSplitLongChaptersStayApart(t *testing.T) {
+	harbor := grow(t, "", "The harbor bell rang.", 400)
+	mountain := grow(t, "", "The mountain road climbed.", 400)
+	if count(t, harbor) <= 400 || count(t, mountain) <= 400 {
+		t.Fatalf("chapters are not over the token max")
+	}
+	doc := fixture(t, "book.json")
+	doc.Sections = []contract.Section{
+		{Path: []string{"Part I", "Chapter 1"}, Title: "Departure", Text: harbor},
+		{Path: []string{"Part I", "Chapter 2"}, Title: "The climb", Text: mountain},
+	}
+	doc = contract.Normalize(doc)
+	chunks := split(t, doc, defaultConfig)
+	if len(chunks) < 4 {
+		t.Fatalf("got %d chunks, want each chapter split", len(chunks))
+	}
+	saw := [2]int{}
+	for _, c := range chunks {
+		switch {
+		case strings.Contains(c.Text, "harbor") && !strings.Contains(c.Text, "mountain"):
+			saw[0]++
+		case strings.Contains(c.Text, "mountain") && !strings.Contains(c.Text, "harbor"):
+			saw[1]++
+		default:
+			t.Fatalf("chunk crosses chapters: %q", c.Text)
+		}
+		if c.TokenCount > 400 {
+			t.Fatalf("token count %d exceeds 400", c.TokenCount)
+		}
+	}
+	if saw[0] < 2 || saw[1] < 2 {
+		t.Fatalf("chapter chunk counts = %v", saw)
+	}
+	assertSectionTiles(t, doc, chunks)
+}
+
+func assertSectionTiles(t *testing.T, doc contract.Document, chunks []chunk.Chunk) {
+	t.Helper()
+	grouped := map[int][]chunk.Chunk{}
+	for _, c := range chunks {
+		if c.SectionIndex == nil || c.StartChar == nil || c.EndChar == nil {
+			t.Fatal("text chunk missing a section locator")
+		}
+		idx := *c.SectionIndex
+		if idx < 0 || idx >= len(doc.Sections) {
+			t.Fatalf("section index %d", idx)
+		}
+		sec := doc.Sections[idx]
+		if *c.StartChar < sec.StartChar || *c.EndChar > sec.EndChar {
+			t.Fatalf("chunk %d range %d-%d outside section %d-%d", c.Ordinal, *c.StartChar, *c.EndChar, sec.StartChar, sec.EndChar)
+		}
+		runes := []rune(sec.Text)
+		a, b := *c.StartChar-sec.StartChar, *c.EndChar-sec.StartChar
+		if a < 0 || b > len(runes) || string(runes[a:b]) != c.Text {
+			t.Fatalf("chunk %d text is not that section slice", c.Ordinal)
+		}
+		grouped[idx] = append(grouped[idx], c)
+	}
+	for i, sec := range doc.Sections {
+		cs := grouped[i]
+		if sec.Text == "" {
+			if len(cs) != 0 {
+				t.Fatalf("empty section %d produced a chunk", i)
+			}
+			continue
+		}
+		if len(cs) == 0 || *cs[0].StartChar != sec.StartChar || *cs[len(cs)-1].EndChar != sec.EndChar {
+			t.Fatalf("section %d is not fully tiled", i)
+		}
+		prev := sec.StartChar
+		runes := []rune(sec.Text)
+		for _, c := range cs {
+			if *c.StartChar < prev {
+				t.Fatalf("section %d chunks overlap", i)
+			}
+			if *c.StartChar > prev {
+				gap := string(runes[prev-sec.StartChar : *c.StartChar-sec.StartChar])
+				if strings.Trim(gap, "\n") != "" {
+					t.Fatalf("section %d left %q uncovered", i, gap)
+				}
+			}
+			prev = *c.EndChar
+		}
+	}
+}
