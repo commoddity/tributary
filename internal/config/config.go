@@ -26,6 +26,7 @@ import (
 type Config struct {
 	HTTPListen       string
 	ShutdownTimeout  time.Duration
+	ServeWebUI       bool
 	LogLevel         slog.Level
 	MaxDocumentBytes int
 	MaxDocuments     int
@@ -83,7 +84,7 @@ const (
 
 // allowed maps each non-secret YAML section to its keys.
 var allowed = map[string][]string{
-	"http":   {"listen", "shutdown_timeout"},
+	"http":   {"listen", "shutdown_timeout", "serve_web_ui"},
 	"log":    {"level"},
 	"ingest": {"max_document_bytes", "max_documents", "max_request_bytes"},
 	"chunk":  {"max_tokens", "transcript_window"},
@@ -112,6 +113,7 @@ var secretKeys = map[string]bool{"embed.api_key": true, "rerank.api_key": true}
 var envKeys = map[string]string{
 	"TRIBUTARY_HTTP__LISTEN":               "http.listen",
 	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":     "http.shutdown_timeout",
+	"TRIBUTARY_HTTP__SERVE_WEB_UI":         "http.serve_web_ui",
 	"TRIBUTARY_LOG__LEVEL":                 "log.level",
 	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES": "ingest.max_document_bytes",
 	"TRIBUTARY_INGEST__MAX_DOCUMENTS":      "ingest.max_documents",
@@ -152,6 +154,7 @@ var envKeys = map[string]string{
 var defaults = map[string]string{
 	"http.listen":               "127.0.0.1:8080",
 	"http.shutdown_timeout":     "10s",
+	"http.serve_web_ui":         "false",
 	"log.level":                 "info",
 	"ingest.max_document_bytes": "10000000",
 	"ingest.max_documents":      "100",
@@ -190,9 +193,9 @@ var defaults = map[string]string{
 }
 
 const (
-	maxDocumentBytesCeiling = 50000000
-	maxDocumentsCeiling     = 1000
-	maxRequestBytesCeiling  = 100000000
+	maxDocumentBytesCeiling = 50_000_000
+	maxDocumentsCeiling     = 1_000
+	maxRequestBytesCeiling  = 100_000_000
 	minChunkTokens          = 300
 	maxChunkTokens          = 500
 	minTranscriptWindow     = 60 * time.Second
@@ -202,20 +205,20 @@ const (
 	maxEmbedRequestTimeout  = 2 * time.Minute
 	maxEmbedRetries         = 8
 	minEmbedInputTokens     = 256
-	maxEmbedInputTokens     = 30000
+	maxEmbedInputTokens     = 30_000
 	maxSearchCandidateLimit = 500
-	maxSearchRRFK           = 1000
+	maxSearchRRFK           = 1_000
 	minSearchRerank         = 50
 	maxSearchRerank         = 150
 	minSearchKeep           = 10
 	maxSearchKeep           = 20
 	maxSearchPerDocument    = 20
 	maxSearchPerSource      = 50
-	maxSearchQueryBytes     = 8000
+	maxSearchQueryBytes     = 8_000
 	maxReadingTranscriptPad = 600 * time.Second
 	labelChars              = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 	maxMCPNameBytes         = 64
-	maxMCPInstructionBytes  = 2000
+	maxMCPInstructionBytes  = 2_000
 )
 
 var levels = map[string]slog.Level{
@@ -300,6 +303,11 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, fmt.Errorf("config: invalid http.shutdown_timeout")
 	}
 	cfg.ShutdownTimeout = timeout
+	serveUI, err := strconv.ParseBool(values["http.serve_web_ui"])
+	if err != nil {
+		return Config{}, fmt.Errorf("config: invalid http.serve_web_ui")
+	}
+	cfg.ServeWebUI = serveUI
 	level, ok := levels[values["log.level"]]
 	if !ok {
 		return Config{}, fmt.Errorf("config: invalid log.level")

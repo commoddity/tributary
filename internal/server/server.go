@@ -81,6 +81,12 @@ func (s *Server) Handle(pattern string, h http.Handler) {
 	s.mux.Handle(pattern, s.opts.Auth.Wrap(h))
 }
 
+// HandlePublic registers h without authentication (static assets, browser shell).
+func (s *Server) HandlePublic(pattern string, h http.Handler) {
+	s.patterns = append(s.patterns, pattern)
+	s.mux.Handle(pattern, h)
+}
+
 // Patterns returns a copy of the registered method and path pairs.
 func (s *Server) Patterns() []string {
 	return append([]string{}, s.patterns...)
