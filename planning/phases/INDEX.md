@@ -33,7 +33,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T07 | F01 | [Local database stack](./T07-local-database.md) | ✅ | T06 | T08 | L4 | Compose + ParadeDB, goose, sqlc, schema v1, store |
 | T08 | F01 | [Embedding client](./T08-embedding-client.md) | ✅ | T07 | T09 | L5 | OpenAI-compatible embeddings, sets, compatibility check |
 | T09 | F01 | [Ingest API](./T09-ingest-api.md) | ✅ | T08 | T10 | L5 | Upsert/delete/reconcile, dev-token auth, `push` CLI |
-| T10 | F01 | [Sample corpus](./T10-sample-corpus.md) | InProgress | T09 | T11 | L7 | Global-south public-domain books and articles; no timed audio |
+| T10 | F01 | [Sample corpus](./T10-sample-corpus.md) | ✅ | T09 | T11 | L7 | Global-south public-domain books and articles; no timed audio |
 | T11 | F01 | [Foundation proof](./T11-foundation-proof.md) | Pending | T10 | T12 | L8 | Holistic proof of F01 |
 | T12 | F02 | [Hybrid search core](./T12-hybrid-search.md) | Pending | T11 | T13 | L3 | BM25 ∥ vector, RRF k=60, filters, diversity |
 | T13 | F02 | [Reading units](./T13-reading-units.md) | Pending | T12 | T14 | L3 | Parent expansion, locators, deep links |
