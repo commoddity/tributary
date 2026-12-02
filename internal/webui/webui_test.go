@@ -37,6 +37,28 @@ func TestRegister_spaFallback(t *testing.T) {
 	}
 }
 
+func TestRegister_contentSecurityPolicy(t *testing.T) {
+	s := server.New(server.Options{
+		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,
+		Handler: logx.NewHandler(io.Discard, 0),
+		Auth:    auth.NewDevToken("tok"),
+	})
+	Register(s)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d", rec.Code)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "frame-src") {
+		t.Fatalf("csp=%q", csp)
+	}
+	if !strings.Contains(csp, "https://www.youtube-nocookie.com") {
+		t.Fatalf("csp=%q", csp)
+	}
+}
+
 func TestRegister_servesIndex(t *testing.T) {
 	s := server.New(server.Options{
 		Listen: "127.0.0.1:0", ShutdownTimeout: time.Second,
