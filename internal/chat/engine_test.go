@@ -1,0 +1,111 @@
+package chat
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/commoddity/tributary/internal/api"
+	"github.com/commoddity/tributary/internal/contract"
+	"github.com/commoddity/tributary/internal/model"
+	"github.com/commoddity/tributary/internal/reading"
+	"github.com/commoddity/tributary/internal/search"
+)
+
+func TestEngine_citedAnswer(t *testing.T) {
+	text := `Alpha bravo delta. See [1] "Alpha bravo delta."`
+	runEngineTest(t, text, func(events []Event) {
+		if last(events).Type != EventDone {
+			t.Fatalf("events=%+v", events)
+		}
+		var cites int
+		for _, e := range events {
+			if e.Type == EventCitation {
+				cites++
+			}
+		}
+		if cites != 1 {
+			t.Fatalf("cites=%d", cites)
+		}
+	})
+}
+
+func TestEngine_notCovered(t *testing.T) {
+	runEngineTest(t, `Wrong [1] "no match here."`, func(events []Event) {
+		var body strings.Builder
+		for _, e := range events {
+			if e.Type == EventToken {
+				body.WriteString(e.Text)
+			}
+		}
+		if !strings.Contains(body.String(), NotCoveredAnswer) {
+			t.Fatalf("body=%q", body.String())
+		}
+	})
+}
+
+func TestEngine_shortSkipsUnderstand(t *testing.T) {
+	rec := &model.MemRecorder{}
+	fake := &api.FakeRetriever{SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+		return search.SearchResponse{Hits: []search.Hit{{ChunkIDs: []int64{1}, Score: 1, DocumentID: 1, Title: "T"}}}, nil
+	}, ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+		return reading.Unit{ChunkID: 1, Text: "Alpha bravo delta."}, nil
+	}}
+	utility := model.NewFake([]model.FakeStep{{Text: `{"rewrites":["should-not-use"]}`}}, rec)
+	chat := model.NewFake([]model.FakeStep{{Text: `Answer [1] "Alpha bravo delta."`, Provider: "p", Model: "m"}}, rec)
+	eng := NewEngine(fake, &model.Chain{
+		Utility:  []model.Hop{{Caller: model.FakeCaller{Fake: utility}}},
+		Chat:     []model.Hop{{Caller: model.FakeCaller{Fake: chat}}},
+		Recorder: rec,
+	}, nil, 4)
+	_ = eng.Answer(context.Background(), "why run", search.SearchRequest{}, func(Event) error { return nil })
+	for _, r := range rec.Records {
+		if r.Role == model.RoleUtility {
+			t.Fatal("utility called")
+		}
+	}
+}
+
+func runEngineTest(t *testing.T, answer string, check func([]Event)) {
+	t.Helper()
+	rec := &model.MemRecorder{}
+	fake := &api.FakeRetriever{
+		SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{{
+				ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",
+				Kind: contract.KindArticle, Source: "src",
+			}}}, nil
+		},
+		ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+			return reading.Unit{ChunkID: 10, Text: "Alpha bravo delta."}, nil
+		},
+	}
+	chat := &model.Chain{
+		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: `{"rewrites":[]}`},
+		}, rec)}}},
+		Chat: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: answer, Provider: "prov", Model: "mod"},
+		}, rec)}}},
+		Recorder: rec,
+	}
+	eng := NewEngine(fake, chat, nil, 4)
+	var evs []Event
+	if err := eng.Answer(context.Background(), "question long enough", search.SearchRequest{}, func(e Event) error {
+		evs = append(evs, e)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check(evs)
+	if len(rec.Records) == 0 {
+		t.Fatal("no usage")
+	}
+}
+
+func last(events []Event) Event {
+	if len(events) == 0 {
+		return Event{}
+	}
+	return events[len(events)-1]
+}
