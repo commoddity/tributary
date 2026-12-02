@@ -331,6 +331,7 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F02 T17 S1 Record the MCP server plan. | — |
 | S2 | F02 T17 S2 Add the MCP server name and instructions. | — |
+| S3 | F02 T17 S3 Add the read-only MCP tools. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
