@@ -1,6 +1,6 @@
 # T40 — Extraction adapters
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T39
@@ -25,6 +25,7 @@ sequences extraction per item.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
+| 2026-12-03 | planned | Pending | Planned | extraction plan written; 4 slices; toolchain bump approved | agent |
 
 ## Requirements
 
@@ -68,33 +69,68 @@ sequences extraction per item.
 **Irreversible:** no
 
 ### Context for executor
-- …
+- Goal: a pure adapter layer in `internal/corpus` that turns a resolved `Item` into a contract `Document` body (ordered `sections` xor timed `segments`). Includes the guarded HTTP fetcher for `url` items. No database, no `cmd/` binary.
+- Depends on `T39`'s `Item` (from `internal/corpus/load.go`). Read it first.
+- New files: `internal/corpus/extract.go` (interface + dispatch), `extract_html.go`, `extract_epub.go`, `extract_pdf.go`, `extract_text.go`, `fetch.go`, and tests beside each, plus fixtures under `internal/corpus/testdata/`.
+- Reuse, do not reinvent: `contract.ValidURL` (T39) for URL rules, `internal/reading/links.go`'s `normalizeHost` for host comparison, and `cfg.LinksDenyHosts` as the deny list the guards honour.
+
+### Reality check
+- `internal/corpus` exists with the loader only (confirmed). No extractors.
+- `contract.Document` has `Sections []Section` and `Segments []Segment`, exactly one non-nil; `contract.Normalize` fills char offsets. Build the body, then let `contract.Validate` judge it — never hand-roll a body the contract would reject.
+- `go-trafilatura/v2` v2.2.6 returns `*ExtractResult{ContentNode, ContentText, Metadata{Title, Author, Date, Language, …}}`. It does **not** fetch.
+- `go-pdfkit/document` v0.2.0 returns `*richdoc.Document` with `Blocks []richdoc.Block`; concrete types are **values** (`richdoc.Heading`, not `*richdoc.Heading`) — a pointer type switch silently matches nothing. Established the hard way in the probe.
+- Toolchain: `go-pdfkit/reader` needs `go >= 1.27.4`; this repo declares `go 1.27`. The bump is approved. `go.mod` goes to `go 1.27.4`.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+1. Raise `go.mod` to `go 1.27.4` and add the two modules (`go get`); confirm `CGO_ENABLED=0 go build ./...`. → verify: build succeeds and `go test ./internal/contract/` still passes.
+2. Write dependency spokes: extend `.cursor/rules/corpus-import.mdc` with the two verified pins (already recorded from the probe) and confirm the Docs URLs were opened (they were, this session). → verify: `wc -l .cursor/rules/corpus-import.mdc` stays under ~60 lines; if not, compress.
+3. Behavior change: write failing tests for the extractor interface and each adapter's happy path (HTML fixture → sections with text; EPUB fixture → spine-ordered sections; PDF fixture → sections from headings; text → one section). → verify: tests fail with "undefined: Extract".
+4. Implement `Extract` dispatch on `Item.Kind` + locator: HTML (URL or file), EPUB (file), PDF (file or URL), text (file), `other` passthrough. → verify: step 3 passes.
+5. Behavior change: failing tests for the fetch guards (`http`/`https` only, private range, loopback, deny-listed host, oversized body, timeout, cross-host redirect, book content type not EPUB/PDF). → verify: each fails for the intended reason.
+6. Implement `fetch.go` with those guards; wire the book content-type check. → verify: step 5 passes.
+7. Behavior change: failing test for a scanned PDF (no text layer) producing a typed error, distinguishable from a parse failure. → verify: fails first.
+8. Implement the empty-text check; return a `ScannedPDFError`. → verify: it passes.
+9. Behavior change: failing test that the built body passes `contract.Validate` for one fixture per kind, including `translator`/`edition` carried from the manifest item onto the book document. → verify: fails first.
+10. Implement the manifest-item → `contract.Document` mapping (metadata overrides applied, provenance carried). → verify: passes, and `make verify` green.
 
 ### Tests to add
-- …
+- `TestExtractHTML` — fixture HTML with nav and script; assert body text excludes them and sections are non-empty.
+- `TestExtractEPUB` — fixture EPUB whose OPF spine order differs from filename order; assert reading order follows the spine.
+- `TestExtractPDF` — fixture PDF with numbered sections; assert a section exists per heading title, in order, `level >= 1` and never an exact level.
+- `TestExtractPDFScanned` — a PDF with no text layer returns `ScannedPDFError`.
+- `TestExtractText` — plain file becomes exactly one section.
+- `TestFetchGuards` — table over the seven guard cases.
+- `TestBookContentType` — EPUB content type accepted, `text/html` rejected.
+- `TestDocumentFromItem` — each kind's body validates via `contract.Validate`, and a book carries `translator`/`edition`.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+1. `F06 T40 S1 Raise the toolchain for the PDF reader.`
+2. `F06 T40 S2 Extract article and book bodies with pure-Go adapters.`
+3. `F06 T40 S3 Guard outbound fetches and reject non-book downloads.`
+4. `F06 T40 S4 Build contract documents from resolved items.`
 
 ### Verify commands
+- `CGO_ENABLED=0 go build ./...`
+- `go test ./internal/corpus/`
 - `make verify`
 
 ### Risks / pitfalls
-- …
+- Pointer vs value type switch on `richdoc.Block` matches nothing; use value cases.
+- `go-trafilatura` is a library; never call its CLI downloader. Feed it bytes the guard already fetched.
+- Do not assert exact PDF heading levels — the level is inferred from font size. Assert title and order only.
+- The deny list comes from config, so the fetcher takes it as an argument; do not read the environment here (`go.mdc`: only `internal/config` reads env).
+- Bound the response body with `io.LimitReader` **and** check `Content-Length` when present; a missing length must still be bounded.
+- EPUB reading is not `epub.mdc`'s subject (that is writing); read the OPF directly and say so in a comment.
+- The PDF adapter must not log or return page text in an error message (`D8`).
 
 ### Pause points
-- none
+- none — the toolchain bump is approved by the human and `git revert` handles it.
 
 ### Out of scope
-- …
-
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- `cmd/tributary-import` and the cache/resume state (`T41`).
+- Contract schema changes for provenance (`T42`).
+- Any export endpoint (`T43`).
+- OCR. A scanned PDF is a named failure, not an OCR job.
 
 ## Test Plan
 
