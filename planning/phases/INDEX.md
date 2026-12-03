@@ -53,7 +53,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T26 | F04 | [App skeleton](./T26-app-skeleton.md) | ✅ | T25 | T27 | L7 | Path: open the app. Vite + Vue in Compose; the API no longer embeds the UI |
 | T27 | F04 | [Chat stream](./T27-chat-stream.md) | ✅ | T26 | T28 | L7 | Path: ask → streamed answer. AI Elements chat, stop, copy, token |
 | T28 | F04 | [Inline citations](./T28-inline-citations.md) | ✅ | T27 | T29 | L7 | Path: cited answer. Chips, unverified markers, facet filters |
-| T29 | F04 | [Source pane and reader](./T29-source-pane.md) | Pending | T28 | T30 | L7 | Path: open a passage. Books and articles at the cited span |
+| T29 | F04 | [Source pane and reader](./T29-source-pane.md) | InProgress | T28 | T30 | L7 | Path: open a passage. Books and articles at the cited span |
 | T30 | F04 | [Media playback](./T30-media-playback.md) | Pending | T29 | T31 | L7 | Path: play from the citation. YouTube seek, audio, video |
 | T31 | F04 | [Search view](./T31-search-view.md) | Pending | T30 | T32 | L7 | Path: search → open a hit in the source pane |
 | T32 | F04 | [Proof fixtures](./T32-proof-fixtures.md) | Pending | T31 | T33 | L7 | Path: prove seek and highlight. Timed samples, Playwright |
