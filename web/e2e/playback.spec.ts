@@ -200,7 +200,7 @@ async function openSource(page: Page, citation: CitationBody, document: Document
   await page.goto('/')
   await page.getByPlaceholder('What would you like to know?').fill('hello')
   await page.getByRole('button', { name: 'Submit' }).click()
-  await page.getByRole('button', { name: /\[1\] River Notes/ }).click()
+  await page.getByRole('button', { name: /Open source River Notes/ }).click()
   await expect(page.locator('aside[aria-label="Source"]')).toBeVisible()
   return { forbidden, seen }
 }

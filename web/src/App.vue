@@ -12,7 +12,7 @@ onMounted(() => {
   void (async () => {
     try {
       const body = await getRuntime()
-      chatRuntime.value = body.chat
+      chatRuntime.value = body.chat ?? null
       runtimeError.value = ''
     } catch {
       runtimeError.value = 'Could not load API chat mode.'
