@@ -121,7 +121,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `internal/model/**`, `prompts/**` | `genkit.mdc`, `harness.mdc` |
 | `internal/chat/**`, `internal/research/**`, `internal/skills/**` | `harness.mdc` |
 | `internal/report/**` | `harness.mdc`, `epub.mdc` |
-| `internal/auth/**`, `internal/identity/**`, `internal/usage/**`, `internal/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `security.mdc` |
+| `internal/auth/**`, `internal/identity/**`, `internal/usage/**`, `internal/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
 | `internal/server/**`, `web/src/**` | `security.mdc` |
 | `web/**` | `vue.mdc` |
 | `docs/**`, `README.md`, `FUTURE.md` | `astro.mdc`, `docs.mdc` |

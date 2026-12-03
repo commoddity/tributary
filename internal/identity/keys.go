@@ -65,30 +65,35 @@ func newKeySetFromSettings(s keySettings) *keySet {
 	}
 }
 
-// key returns the signing key for kid, refreshing at most once per interval.
-// A lookup that cannot reach the issuer with no usable cached key fails closed
-// with auth.ErrUnavailable so the caller answers 503, not 401.
+// key returns the signing key for kid. It refetches when the cached set has
+// passed its TTL or when kid is unknown, at most once per refresh interval. A
+// successful refresh is authoritative: a kid it drops is gone. When the refresh
+// fails, a key we already hold is still served, and with nothing cached the
+// lookup fails closed with auth.ErrUnavailable so the caller answers 503.
 func (k *keySet) key(ctx context.Context, kid string) (*rsa.PublicKey, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 
-	if key, ok := k.keys[kid]; ok && k.fresh() {
-		return key, nil
+	cached, known := k.keys[kid]
+	if known && k.fresh() {
+		return cached, nil
 	}
+	// Unknown kid, or a stale set: refetch once, rate limited.
 	refreshErr := error(nil)
-	switch {
-	case k.limiter.Allow():
+	if k.limiter.Allow() {
 		refreshErr = k.refreshLocked(ctx)
-		if refreshErr == nil {
-			if key, ok := k.keys[kid]; ok {
-				return key, nil
-			}
-		}
 	}
 	if key, ok := k.keys[kid]; ok {
 		return key, nil
 	}
-	if !k.loaded || refreshErr != nil {
+	if !k.loaded {
+		return nil, auth.ErrUnavailable
+	}
+	if refreshErr != nil {
+		// The issuer was unreachable: keep serving a key we already hold.
+		if known {
+			return cached, nil
+		}
 		return nil, auth.ErrUnavailable
 	}
 	return nil, &auth.TokenError{Reason: "unknown_key"}

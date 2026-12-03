@@ -438,6 +438,7 @@ steps 6–19 (S6–S11) remain.
 | S4 | F05 T34 S4 Add a fixed-token authenticator for tests only. | — |
 | S5 | F05 T34 S5 Register every route with its required permission. | — |
 | S6 | F05 T34 S6 Add the discovered JWKS cache with rate-limited refresh. | — |
+| S7 | F05 T34 S7 Validate RS256 access tokens and read their permissions. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
