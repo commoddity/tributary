@@ -198,6 +198,47 @@ func TestUsageConcurrentReservations(t *testing.T) {
 	}
 }
 
+func TestUsageDailyCountsBySubject(t *testing.T) {
+	st := testStore
+	resetUsage(t, st)
+	ctx := t.Context()
+
+	// Two subjects, one with two quick requests today and one utility row that
+	// must not count; a third subject's row is backdated to yesterday.
+	for _, r := range []struct {
+		subject string
+		kind    string
+		req     uuid.UUID
+		age     time.Duration
+	}{
+		{"subject-count-a", "quick", uuid.New(), 0},
+		{"subject-count-a", "quick", uuid.New(), 0},
+		{"subject-count-a", "utility", uuid.New(), 0},
+		{"subject-count-b", "quick", uuid.New(), 0},
+		{"subject-count-c", "quick", uuid.New(), 30 * time.Hour},
+	} {
+		if _, err := st.pool.Exec(ctx,
+			`INSERT INTO usage_events (subject, kind, request_id, created_at) VALUES ($1, $2, $3, now() - $4::interval)`,
+			r.subject, r.kind, r.req, r.age.String()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := st.DailyCountsBySubject(ctx, dayStart(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["subject-count-a"] != 2 {
+		t.Fatalf("a = %d, want 2 (utility excluded, duplicates not double counted)", got["subject-count-a"])
+	}
+	if got["subject-count-b"] != 1 {
+		t.Fatalf("b = %d, want 1", got["subject-count-b"])
+	}
+	if _, ok := got["subject-count-c"]; ok {
+		t.Fatalf("yesterday's row counted: %v", got)
+	}
+}
+
 // resetUsage clears the instance-wide sums these tests measure. The cap and the
 // outstanding total are not per subject, so each test starts from an empty ledger.
 func resetUsage(t *testing.T, st *Store) {

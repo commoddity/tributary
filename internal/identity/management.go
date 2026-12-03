@@ -144,6 +144,25 @@ func (m *Management) ListUsers(ctx context.Context) ([]User, error) {
 	return out, nil
 }
 
+// User returns one user by id, including its app_metadata limits.
+func (m *Management) User(ctx context.Context, id string) (User, error) {
+	var body struct {
+		UserID        string         `json:"user_id"`
+		Email         string         `json:"email"`
+		EmailVerified bool           `json:"email_verified"`
+		Name          string         `json:"name"`
+		Blocked       bool           `json:"blocked"`
+		AppMetadata   map[string]any `json:"app_metadata"`
+	}
+	if err := m.do(ctx, http.MethodGet, "/api/v2/users/"+url.PathEscape(id), nil, &body); err != nil {
+		return User{}, err
+	}
+	return User{
+		ID: body.UserID, Email: body.Email, EmailVerified: body.EmailVerified,
+		Name: body.Name, Blocked: body.Blocked, Limits: limitsFrom(body.AppMetadata),
+	}, nil
+}
+
 // ListRoles returns the auth server's roles.
 func (m *Management) ListRoles(ctx context.Context) ([]Role, error) {
 	var roles []Role

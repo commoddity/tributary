@@ -315,6 +315,7 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F05 T37 S1 Record the admin screen plan. | — |
 | S2 | F05 T37 S2 Add the Management API client with a cached token. | — |
+| S3 | F05 T37 S3 Read per-user usage and quota overrides. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

@@ -192,6 +192,30 @@ func (s *Store) DailyQuickRequests(ctx context.Context, subject string, dayStart
 	return int(count), err
 }
 
+// DailyCountsBySubject returns each subject's distinct answered questions since
+// dayStart, in one query so the admin user list never becomes N+1.
+func (s *Store) DailyCountsBySubject(ctx context.Context, dayStart time.Time) (map[string]int, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT subject, count(DISTINCT request_id)::bigint
+		   FROM usage_events
+		  WHERE kind = 'quick' AND created_at >= $1
+		  GROUP BY subject`, timestamptz(dayStart))
+	if err != nil {
+		return nil, fmt.Errorf("store: daily counts: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var subject string
+		var count int64
+		if err := rows.Scan(&subject, &count); err != nil {
+			return nil, fmt.Errorf("store: daily counts: %w", err)
+		}
+		out[subject] = int(count)
+	}
+	return out, rows.Err()
+}
+
 // MonthlySpend sums settled spend since monthStart. An empty subject sums the
 // whole instance.
 func (s *Store) MonthlySpend(ctx context.Context, monthStart time.Time, subject string) (float64, error) {
