@@ -188,5 +188,5 @@ Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
 - Accounts. Task T34.
-- Research. Task T40.
-- Evaluation. Task T49.
+- Research. Task T45.
+- Evaluation. Task T54.

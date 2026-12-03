@@ -156,7 +156,7 @@ Deliver the browser client for quick chat: build a static Astro app in `web/`, r
 
 ### Out of scope
 
-- Citation deep-link player seek (T23), reader view (T24), JWT auth UI (F05), research UI (F06), changing SSE protocol or DB schema, OpenAPI edits unless docs drift forces none.
+- Citation deep-link player seek (T23), reader view (T24), JWT auth UI (F05), research UI (F07), changing SSE protocol or DB schema, OpenAPI edits unless docs drift forces none.
 
 ### Execute model recommendation
 

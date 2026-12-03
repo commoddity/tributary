@@ -1,17 +1,17 @@
-# T49 — Baseline comparison
+# T54 — Baseline comparison
 
 **Status**: Pending
-**Feature**: F07
+**Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T48
-**Next**: T50
+**Depends-on**: T53
+**Next**: T55
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
 
 ## Description
 
-Make one `eval run` compare Tributary against baselines and against itself across components: plain LLM with no retrieval, a generic external search API adapter, Tributary quick mode, and Tributary research mode on a subset; plus sweeps over lists of chat models and rerankers ranked by quality per cost in a single report. It follows T48 because comparisons rank judged scores and T47 retrieval metrics, and precedes T50, which uses these reports to pick and record defaults.
+Make one `eval run` compare Tributary against baselines and against itself across components: plain LLM with no retrieval, a generic external search API adapter, Tributary quick mode, and Tributary research mode on a subset; plus sweeps over lists of chat models and rerankers ranked by quality per cost in a single report. It follows T53 because comparisons rank judged scores and T52 retrieval metrics, and precedes T55, which uses these reports to pick and record defaults.
 
 ## Status History
 
@@ -21,13 +21,13 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 
 ## Requirements
 
-- [ ] `--baselines` accepts `plain_llm`, `external_search`, `quick`, `research`; unknown names rejected (F07 D6, D8)
-- [ ] `plain_llm`: same model as Tributary, no retrieval; judged on the quick rubric (citation dimensions score as absent) (F07 D6a)
-- [ ] `external_search`: configurable HTTP endpoint returning item ids, mapped to `{provider, external_id}`; retrieval metrics only; endpoint URL and credentials from config, never logged or written to reports (F07 D6b)
-- [ ] `quick` and `research` (subset: `mode: research` questions) run through Tributary; research runs proceed without a human checkpoint in eval mode and stay inside the research budget (F07 D6c–d)
-- [ ] `--models` and a reranker list sweep components; report ranks variants by quality per cost and shows side-by-side retrieval and judged scores (F07 D7)
-- [ ] Combined dry-run estimate across all baselines × variants; one `--max-cost` cap for the whole run, default US$2 (F07 Constraint, D8)
-- [ ] Reports stay deterministic (stable variant and baseline order, fixed rounding) and record every variant's model, provider, reranker, prompt and config versions; private-set comparisons only under `evals/out/` (F07 Quality bar, D2)
+- [ ] `--baselines` accepts `plain_llm`, `external_search`, `quick`, `research`; unknown names rejected (F08 D6, D8)
+- [ ] `plain_llm`: same model as Tributary, no retrieval; judged on the quick rubric (citation dimensions score as absent) (F08 D6a)
+- [ ] `external_search`: configurable HTTP endpoint returning item ids, mapped to `{provider, external_id}`; retrieval metrics only; endpoint URL and credentials from config, never logged or written to reports (F08 D6b)
+- [ ] `quick` and `research` (subset: `mode: research` questions) run through Tributary; research runs proceed without a human checkpoint in eval mode and stay inside the research budget (F08 D6c–d)
+- [ ] `--models` and a reranker list sweep components; report ranks variants by quality per cost and shows side-by-side retrieval and judged scores (F08 D7)
+- [ ] Combined dry-run estimate across all baselines × variants; one `--max-cost` cap for the whole run, default US$2 (F08 Constraint, D8)
+- [ ] Reports stay deterministic (stable variant and baseline order, fixed rounding) and record every variant's model, provider, reranker, prompt and config versions; private-set comparisons only under `evals/out/` (F08 Quality bar, D2)
 
 ## Implementation Plan
 
@@ -38,15 +38,15 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - Files: `internal/evals/` (baseline interface + adapters, sweep runner, ranking, report comparison tables), config keys for the external search adapter and sweep lists, `cmd/tributary` eval flags.
 - Spokes: `evals.mdc`, `harness.mdc` (research job engine, checkpoint), `retrieval.mdc` + `reranker.mdc` (per-run reranker override), `genkit.mdc` (per-run model override), `security.mdc`/ not needed unless the adapter grows an inbound surface; `private-material.mdc`, `go.mdc`.
 - Pitfall: "Private questions leak into tracked outputs" — the external search endpoint likely identifies the operator's existing search; keep it in private config only and out of reports' tracked copies.
-- Pitfall: research mode has a human plan checkpoint (F06); eval mode needs an explicit auto-approve path that is unreachable from the user-facing API.
+- Pitfall: research mode has a human plan checkpoint (F07); eval mode needs an explicit auto-approve path that is unreachable from the user-facing API.
 - Pitfall: sweeps multiply cost; estimate must be computed for the full matrix before any call.
-- Reference: `planning/intents/F07.md` (D6–D8), `planning/intents/F06.md`, `.cursor/rules/evals.mdc`.
+- Reference: `planning/intents/F08.md` (D6–D8), `planning/intents/F07.md`, `.cursor/rules/evals.mdc`.
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F07
+**Feature:** F08
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -63,7 +63,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - …
 
 ### Commit subjects
-1. `F07 T49 S1 One imperative sentence.`
+1. `F08 T54 S1 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -102,7 +102,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [ ] Each commit subject is `F08 T54 Sn One sentence.`
 
 ## Definition of Done
 

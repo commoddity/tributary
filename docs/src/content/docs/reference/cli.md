@@ -72,4 +72,4 @@ The token is `TRIBUTARY_AUTH__DEV_TOKEN` from config. Stdout is one JSON object 
 
 ## Later commands
 
-`eval` (task T47) is not a command yet, so it exits 2 as unknown.
+`eval` (task T52) is not a command yet, so it exits 2 as unknown.

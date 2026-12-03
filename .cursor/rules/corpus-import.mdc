@@ -1,0 +1,36 @@
+---
+description: Corpus import manifest, extraction adapters, fetch guards, the tributary-import command, cache and resume state
+globs:
+  - "internal/corpus/**"
+  - "cmd/tributary-import/**"
+alwaysApply: false
+---
+
+# Corpus import
+
+Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
+`security.mdc`.
+
+- `cmd/tributary-import` fetches and extracts. `cmd/tributary` never does. The
+  server keeps its no-fetch property; do not move fetching into `internal/api`,
+  `internal/ingest` or any server path.
+- The manifest is the operator contract and the only source of a locator's
+  meaning. Never derive a locator from `provider` or any document field.
+- The manifest, the intermediate cache, the resume state and any corpus text stay
+  outside tracked files. Never default the state or cache path inside the repo.
+- Every item except `kind: other` resolves a `canonical_url`. A `book` is refused
+  unless its URL serves a downloadable EPUB or PDF; check the content type, not
+  the file name alone.
+- Fetch guards are mandatory for `url` locators: http and https only, private and
+  loopback ranges denied, the outbound deny list honoured, bounded timeout,
+  bounded body, no cross-host redirect.
+- Adapters are chosen per locator kind and content, never per host name.
+  Extraction returns exactly one of `sections[]` or `segments[]`.
+- Never log extracted text, a document title, or a source URL. Log the item's
+  position, stage, and outcome.
+- Failures are per item: report and skip. One bad locator never aborts a batch.
+- The extraction fingerprint covers the locator, the extractor name and version,
+  and the extracted byte length. A changed fingerprint is the only reason to
+  re-extract.
+
+<!-- last-verified: 2026-12 -->

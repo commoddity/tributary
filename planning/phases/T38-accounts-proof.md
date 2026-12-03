@@ -11,7 +11,7 @@
 
 ## Description
 
-Path: end-to-end walk (holistic proof of F05). Walk every F05 Success bullet on the local stack with the operator's local auth server: invite → sign in → chat → 21st quick answer refused → admin raises limit → next request succeeds; monthly cap pauses model calls while retrieval works; 401/403 and dev-token refusal; M2M MCP search and ingest push. Fix small gaps found; record results. Last in F05 because it needs every prior F05 task, and F06 builds per-user research state on this identity model.
+Path: end-to-end walk (holistic proof of F05). Walk every F05 Success bullet on the local stack with the operator's local auth server: invite → sign in → chat → 21st quick answer refused → admin raises limit → next request succeeds; monthly cap pauses model calls while retrieval works; 401/403 and dev-token refusal; M2M MCP search and ingest push. Fix small gaps found; record results. Last in F05 because it needs every prior F05 task, and F07 builds per-user research state on this identity model.
 
 ## Status History
 

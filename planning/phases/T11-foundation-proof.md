@@ -293,7 +293,7 @@ Execute may rewrite a sentence when a slice changes. It must not reuse an `S` id
 ### Out of scope
 
 - Hybrid search, reading units, display policy, rerank, search HTTP, MCP (T12–T18).
-- A `segments` sample, invented word timings, a non-English sample, multilingual analyzers (`FUTURE.md` after F01–F07).
+- A `segments` sample, invented word timings, a non-English sample, multilingual analyzers (`FUTURE.md` after F01–F08).
 - Dropping database `tributary`, removing volume `tributary_tributary-db`, `compose down -v`.
 - Starting or reconfiguring Ollama or any shared embedding server; paid embedding or transcription calls.
 - Creating or merging the F01 pull request; GitHub Pages source and DNS; pushing `main`.

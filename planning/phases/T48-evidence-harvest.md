@@ -1,10 +1,10 @@
-# T43 — Evidence harvest
+# T48 — Evidence harvest
 
 **Status**: Pending
-**Feature**: F06
+**Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T42
-**Next**: T44
+**Depends-on**: T47
+**Next**: T49
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
@@ -15,8 +15,8 @@ Path: question → plan review → cited report → export. This task proves tha
 approved plan turns into verified evidence: parallel sub-agents, one per
 sub-question, run bounded search/expand loops within provider concurrency caps and
 store deduplicated evidence items whose quotes are checked against passage text at
-retrieval time. It follows T42 because only an approved job enters `harvesting`,
-and precedes T44 because the writer cites only stored evidence. It also adds live
+retrieval time. It follows T47 because only an approved job enters `harvesting`,
+and precedes T49 because the writer cites only stored evidence. It also adds live
 progress over SSE, since harvest is the first long-running step a user waits on.
 
 ## Status History
@@ -27,14 +27,14 @@ progress over SSE, since harvest is the first long-running step a user waits on.
 
 ## Requirements
 
-- [ ] Fan-out per sub-question with `errgroup` (`SetLimit`) and the shared per-provider limiters from F03 (process-wide, not per job), so concurrent jobs together respect provider caps (e.g. 8 concurrent per key) (F06 D6; F03 D3).
-- [ ] Each sub-agent runs a bounded tool loop over the internal retrieval interface (`Search`, `Expand`; `Fetch` only within budget), seeded by the plan's strategies; default max 8 tool calls, configurable (F06 D6; F02 D11).
-- [ ] Sub-agent output: evidence items `{chunk_id, locator, quote, note}`; `chunk_id` must have been returned by a tool call in that loop; quote must be found in the passage text after normalization (reuse the F03 citation verifier); failures dropped and logged (F06 D6, D7).
-- [ ] Evidence stored in a new table (name chosen during /task-1-plan) with a unique key `(job_id, sub_question_id, chunk_id)` and upsert semantics; cross-sub-question dedup for the writer view chosen during /task-1-plan (F06 D6; "Research job runs a step twice after restart").
-- [ ] Per-sub-question completion is recorded; a resumed harvest runs only unfinished sub-questions; final evidence + `harvesting → writing` commit in one transaction (F06 D1).
-- [ ] Budget checked before each model call; exhaustion stops harvest and moves to `writing` (usable evidence) or `failed` (none) per T40 (F06 D2).
-- [ ] Targeted mode: harvest accepts a gap list (from T44 self-review) and searches only for those gaps (F06 D8).
-- [ ] SSE progress stream for a job (route chosen during /task-1-plan): events per state change and per sub-question progress, `warning`, `error`, `done`; heartbeat every 15 s; events derived from `research_events`; reconnect/replay semantics chosen during /task-1-plan. Research page shows live progress (F06 D10; F03 D7).
+- [ ] Fan-out per sub-question with `errgroup` (`SetLimit`) and the shared per-provider limiters from F03 (process-wide, not per job), so concurrent jobs together respect provider caps (e.g. 8 concurrent per key) (F07 D6; F03 D3).
+- [ ] Each sub-agent runs a bounded tool loop over the internal retrieval interface (`Search`, `Expand`; `Fetch` only within budget), seeded by the plan's strategies; default max 8 tool calls, configurable (F07 D6; F02 D11).
+- [ ] Sub-agent output: evidence items `{chunk_id, locator, quote, note}`; `chunk_id` must have been returned by a tool call in that loop; quote must be found in the passage text after normalization (reuse the F03 citation verifier); failures dropped and logged (F07 D6, D7).
+- [ ] Evidence stored in a new table (name chosen during /task-1-plan) with a unique key `(job_id, sub_question_id, chunk_id)` and upsert semantics; cross-sub-question dedup for the writer view chosen during /task-1-plan (F07 D6; "Research job runs a step twice after restart").
+- [ ] Per-sub-question completion is recorded; a resumed harvest runs only unfinished sub-questions; final evidence + `harvesting → writing` commit in one transaction (F07 D1).
+- [ ] Budget checked before each model call; exhaustion stops harvest and moves to `writing` (usable evidence) or `failed` (none) per T45 (F07 D2).
+- [ ] Targeted mode: harvest accepts a gap list (from T49 self-review) and searches only for those gaps (F07 D8).
+- [ ] SSE progress stream for a job (route chosen during /task-1-plan): events per state change and per sub-question progress, `warning`, `error`, `done`; heartbeat every 15 s; events derived from `research_events`; reconnect/replay semantics chosen during /task-1-plan. Research page shows live progress (F07 D10; F03 D7).
 - [ ] Logs: per sub-question tool-call count, evidence kept/dropped counts, limiter waits; no document text at info level (`go.mdc` logging).
 
 ## Implementation Plan
@@ -48,13 +48,13 @@ progress over SSE, since harvest is the first long-running step a user waits on.
 - Pitfall: limiters must be shared across jobs; a per-job limiter lets two jobs exceed a provider's per-key cap.
 - Pitfall: a mid-stream provider error inside a sub-agent is an error, not a finished loop (`harness.mdc`).
 - Consider splitting during /task-1-plan: harvest engine, then SSE progress + UI.
-- Reference: `planning/intents/F06.md` (D6, D8, D10), `planning/intents/F03.md` (D2, D3, D7).
+- Reference: `planning/intents/F07.md` (D6, D8, D10), `planning/intents/F03.md` (D2, D3, D7).
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F06
+**Feature:** F07
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -113,7 +113,7 @@ progress over SSE, since harvest is the first long-running step a user waits on.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F06 T43 Sn One sentence.`
+- [ ] Each commit subject is `F07 T48 Sn One sentence.`
 
 ## Definition of Done
 

@@ -30,9 +30,9 @@ Creates the Astro Starlight docs site in `docs/` (Yarn 4 via corepack), with the
 - [ ] `docs/` is an Astro Starlight project on Node 24 with Yarn 4 via corepack (`packageManager` field, committed `yarn.lock`); never `npm`, `npx` or `pnpm` (F01 D18, hub toolchain).
 - [ ] `make docs` builds the site (the existing target runs `yarn install --immutable && yarn build`) (F01 D20).
 - [ ] Initial pages (F01 D18; sections per docs.mdc 2): overview, architecture, decision records, document contract and ingest API reference, self-hosting (local stack), configuration reference (from T02), and a link to `FUTURE.md`. Pages whose behavior is not built yet (contract T05, ingest API T09, local stack T07) are marked planned and filled by those tasks. Placeholders for later-feature sections chosen during /task-1-plan.
-- [ ] ADRs: one per settled decision group, derived from `planning/intents/`. Each has context, decision, consequences, and a link to the intent file (docs.mdc 3). Grouping and whether F02–F07 groups land now chosen during /task-1-plan.
+- [ ] ADRs: one per settled decision group, derived from `planning/intents/`. Each has context, decision, consequences, and a link to the intent file (docs.mdc 3). Grouping and whether F02–F08 groups land now chosen during /task-1-plan.
 - [ ] `.github/workflows/docs.yml`: build on pull request; deploy to GitHub Pages from `main` (F01 D17).
-- [ ] `FUTURE.md` at the repo root: every Deferred item from F01–F07 intents, each with what it is, why deferred, what it depends on, how to start (docs.mdc 5).
+- [ ] `FUTURE.md` at the repo root: every Deferred item from F01–F08 intents, each with what it is, why deferred, what it depends on, how to start (docs.mdc 5).
 - [ ] Neutral wording: no operator corpus, sources or other projects named; examples use the sample corpus (docs.mdc 4, F01 D21).
 - [ ] Custom domain `tributary.sh`: purchase and DNS are a human step, out of scope. Site `site`/`base` settings must work without it; values chosen during /task-1-plan.
 
@@ -375,7 +375,7 @@ sidebar:
 
 Each record has context, the decision, consequences, and a link to the intent. A later change adds a new record that supersedes the old one. The old record stays.
 
-The groups below cover F01 through F07. Behaviour that is not built yet is still a settled decision; the reference page for it is marked planned.
+The groups below cover F01 through F08. Behaviour that is not built yet is still a settled decision; the reference page for it is marked planned.
 
 - [Repository, layout, and agent ground rules](/tributary/decisions/0001-repository/)
 - [Process configuration and logging](/tributary/decisions/0002-configuration/)
@@ -1100,7 +1100,7 @@ A long report is a job that a person can stop, and it needs a method for the kin
 
 Task T40 starts the [research](/tributary/concepts/research/) page. Task T39 fills the [method documents](/tributary/reference/method-documents/) page. Private method files are never committed.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1, 2, and 3.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 1, 2, and 3.
 ```
 
 #### 23. `docs/src/content/docs/decisions/0023-research-writing.md`
@@ -1125,7 +1125,7 @@ The planner produces 3–7 sub-questions, a concept skeleton grounded in corpus 
 
 Task T43 extends the research page with harvest, limits, and resume behaviour, and adds research events to the SSE page. The concept skeleton is per job. It is not a curated graph.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 4, 5, 6, 7, and 8.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 4, 5, 6, 7, and 8.
 ```
 
 #### 24. `docs/src/content/docs/decisions/0024-research-export.md`
@@ -1150,7 +1150,7 @@ Exports are Markdown with footnotes, a print-friendly HTML page the browser can 
 
 The export task picks the EPUB library from current maintainer docs and records it. Sharing a report with someone else is deferred.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 9 and 10.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 9 and 10.
 ```
 
 #### 25. `docs/src/content/docs/decisions/0025-evaluation.md`
@@ -1175,7 +1175,7 @@ A question set is YAML with id, question, kind, content types, gold documents, n
 
 Eval tasks fill the [evaluation](/tributary/evaluation/) page from the public set only. A run is manual and stops at its cost cap. CI does not start one.
 
-Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 1 through 9.
+Intent: [F08](https://github.com/commoddity/tributary/blob/main/planning/intents/F08.md) decisions 1 through 9.
 ```
 
 ### Deferred list
@@ -1193,8 +1193,8 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** A model writes a short header for each chunk before embedding, in place of the deterministic header.
 - **Why:** The deterministic header ships first. An A/B test waits until evaluation can run it.
-- **Depends on:** The evaluation runner (F07) and the chunker version plus content hash.
-- **How to start:** Add the header as an experiment that changes the chunker version, and compare it on the public eval set. See also the F07 experiments item.
+- **Depends on:** The evaluation runner (F08) and the chunker version plus content hash.
+- **How to start:** Add the header as an experiment that changes the chunker version, and compare it on the public eval set. See also the F08 experiments item.
 
 ### Late chunking, multi-vector indexes, and binary quantization
 
@@ -1207,7 +1207,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** Detect the same work published once as an article and once as a video.
 - **Why:** Whether it changes answers is an evaluation question.
-- **Depends on:** The evaluation runner (F07).
+- **Depends on:** The evaluation runner (F08).
 - **How to start:** Measure it on the public set first. Share one detector with the F02 twin-detection item.
 
 ### Multilingual tokenizers beyond English stemming
@@ -1244,7 +1244,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** Learned weights that merge BM25 and vector ranks, in place of reciprocal rank fusion.
 - **Why:** Reciprocal rank fusion with k = 60 is the v1 rule. Tuning needs labelled data.
-- **Depends on:** The evaluation runner (F07).
+- **Depends on:** The evaluation runner (F08).
 - **How to start:** Keep reciprocal rank fusion as the default. Fit weights on the public set and add a config switch only if the public report prefers it.
 
 ### Late-interaction reranking and graph retrieval
@@ -1314,7 +1314,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The usage ledger and the price table.
 - **How to start:** Add the per-person monthly check beside the existing cap. Keep the daily counts.
 
-## F06 — Research mode
+## F07 — Research mode
 
 ### Typed concept graph
 
@@ -1344,7 +1344,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** Report export and accounts.
 - **How to start:** Reuse an export the owner can already download. Sharing needs an access decision.
 
-## F07 — Evaluation
+## F08 — Evaluation
 
 ### Scheduled regression runs
 
@@ -1474,7 +1474,7 @@ PY
 - [x] The site has the F01 D18 pages in the sidebar, and the roadmap links `FUTURE.md`
 - [x] One ADR per decision group, each linking its intent file; private-term scan passes over `docs/`
 - [x] `docs.yml` builds on pull request and deploys to Pages from `main` (`actionlint` or recorded review)
-- [x] `FUTURE.md` lists every Deferred item from F01–F07 with what / why / depends on / how to start
+- [x] `FUTURE.md` lists every Deferred item from F01–F08 with what / why / depends on / how to start
 - [x] README links the docs site, `make docs`, and the Dependencies & docs table (docs.mdc 6)
 - [x] Tests added or updated for new behavior (none: no behavior change; proof is `make docs`, the link check, actionlint, the future count, and the private-term scan)
 - [x] `make verify` green
