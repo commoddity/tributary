@@ -63,7 +63,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T35 | F05 | [Usage metering](./T35-usage-metering.md) | ✅ | T34 | T36 | L4 | Path: metered, limited answer. Ledger, daily limits, monthly cap |
 | T36 | F05 | [Web sign-in](./T36-web-sign-in.md) | ✅ | T35 | T37 | L7 | Path: browser sign-in. PKCE — irreversible (auth) |
 | T37 | F05 | [Admin screen](./T37-admin-screen.md) | ✅ | T36 | T38 | L7 | Path: admin invites and limits. Management API — irreversible (auth) |
-| T38 | F05 | [Accounts proof](./T38-accounts-proof.md) | Pending | T37 | T39 | L8 | Holistic proof of F05 |
+| T38 | F05 | [Accounts proof](./T38-accounts-proof.md) | Planned | T37 | T39 | L8 | Holistic proof of F05 |
 | T39 | F06 | [Corpus manifest](./T39-corpus-manifest.md) | Pending | T38 | T40 | L3 | Path: manifest → extracted text. Locators, overrides, required canonical URL |
 | T40 | F06 | [Extraction adapters](./T40-extraction-adapters.md) | Pending | T39 | T41 | L5 | Path: manifest → extracted text. Pure-Go adapters, optional sidecar, fetch guards |
 | T41 | F06 | [Import command](./T41-import-command.md) | Pending | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |
