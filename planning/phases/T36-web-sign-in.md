@@ -1,6 +1,6 @@
 # T36 — Web sign-in
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T35
@@ -20,6 +20,7 @@ Path: browser sign-in. The Vue web app from F04 signs users in with authorizatio
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): six slices, pause before S5; minimal PKCE client, in-memory tokens, public `/v1/auth/config` | |
 | 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
+| 2026-12-03 | completed | InProgress | Done | /task-3-complete: 19 commits, verify green, browser sign-in verified end to end, dialectic encoded in `zeroauthy.mdc`, `pkce.mdc`, `accounts.mdc`, `local-stack.mdc` | |
 
 ## Requirements
 
@@ -301,6 +302,33 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+All six planned slices landed, then seven more after a real browser session exposed defects
+the unit tests could not see. Nineteen commits on `T36-web-sign-in`.
+
+- `make verify` green at `6faded2`: golangci-lint 0 issues, every Go package passes, web 205
+  tests in 36 files, web build ok, `go build ./cmd/... ./internal/...` ok.
+- `make docs` builds 53 pages.
+- Browser sign-in verified end to end in a real Chromium against the local zeroauthy stack:
+  Sign in → auth server login page → `/callback?code=…&state=…` → token exchange 200 →
+  `/v1/runtime`, `/v1/conversations`, `/v1/facets` all 200 → chat view renders with the
+  composer. Before S18 the same run bounced back to the sign-in screen.
+- Regression proofs, each reverted after it failed: writing the access token to
+  `sessionStorage` fails the storage test; replacing the app gate with a constant fails the
+  signed-out gate test; dropping the PKCE persistence fails the reload test; removing the
+  in-flight promise cache fails the concurrent-`session()` test.
+- `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` confirmed present in the running container and
+  `/v1/runtime` reporting `mode: live, provider: deepseek, ready: true` after
+  `make dev-up-auth` was fixed to load `.env.local`.
+- The irreversible step (removing the pasted token field) paused for and received an explicit
+  human yes before the commit.
+- Security checklist: no secrets committed (the auth seed holds published local-development
+  values only, and `deploy/auth/certs/` is gitignored); access tokens never reach
+  `localStorage`/`sessionStorage` (only the transient PKCE challenge does, and it is cleared on
+  success); the callback validates `state` and the `id_token` nonce before exchanging; the
+  public `/v1/auth/config` route carries no secret and is pinned as public in the golden map.
+- Observability: the auth path logs `outcome` for every request, and the identity component logs
+  `jwks_refresh` with a key count or an error class. No token text in any line.
+
 All six planned slices are landed on `T36-web-sign-in` across seven commits (the plan's step
 numbering and the commit ids diverged slightly; the commits table records what shipped).
 
@@ -327,13 +355,33 @@ numbering and the commit ids diverged slightly; the commits table records what s
 | --- | ------- | --- |
 | S1 | F05 T36 S1 Record the web sign-in plan. | — |
 | S2 | F05 T36 S2 Add the PKCE and discovery helpers to the web app. | — |
-| S3 | F05 T36 S3 Serve the public browser auth config. | — |
-| S4 | F05 T36 S4 Hold the browser session in memory with explicit states. | — |
-| S5 | F05 T36 S5 Add the sign-in, callback and sign-out views. | — |
-| S6 | F05 T36 S6 Sign in from the browser and drop the pasted token field. | — |
-| S7 | F05 T36 S7 Document browser sign-in and the SPA application. | — |
-| S9 | F05 T36 S9 Verify the id_token nonce on the sign-in callback. | — |
-| | | |
+| S1 | F05 T36 S1 Record the web sign-in plan. | 52aec84 |
+| S2 | F05 T36 S2 Add the PKCE and discovery helpers to the web app. | 04a63c0 |
+| S3 | F05 T36 S3 Serve the public browser auth config. | 59ea8c8 |
+| S4 | F05 T36 S4 Hold the browser session in memory with explicit states. | 5159978 |
+| S5 | F05 T36 S5 Add the sign-in, callback and sign-out views. | 89de906 |
+| S6 | F05 T36 S6 Sign in from the browser and drop the pasted token field. | 48e3822 |
+| S7 | F05 T36 S7 Document browser sign-in and the SPA application. | 6fe9197 |
+| S8 | F05 T36 S8 Record the web sign-in verification. | 35a06d6 |
+| S9 | F05 T36 S9 Verify the id_token nonce on the sign-in callback. | 57e4296 |
+| S10 | F05 T36 S10 Add an optional local auth server stack. | a757299 |
+| S11 | F05 T36 S11 Recover from a failed sign-in start and trust the auth CA. | bb6d4c5 |
+| S12 | F05 T36 S12 Document trusting the local auth certificate. | 0e49db0 |
+| S13 | F05 T36 S13 Trust the auth CA in the snap Chromium store too. | 1d7cc21 |
+| S14 | F05 T36 S14 Name the failing step when sign-in cannot start. | 51eece1 |
+| S15 | F05 T36 S15 Serve the local auth server from a stable dev CA. | f9e0213 |
+| S16 | F05 T36 S16 Offer system-wide trust for the local dev CA. | 971b1c4 |
+| S17 | F05 T36 S17 Publish the local auth server on the IPv6 loopback too. | b64b166 |
+| S18 | F05 T36 S18 Complete browser sign-in across the redirect and the session. | 38bbafe |
+| S19 | F05 T36 S19 Fix the session menu layout and the offline chat notice. | 6faded2 |
+| S20 | F05 T36 S20 Record close-out for web sign-in. | — |
+
+S8–S19 landed after the first close-out attempt because a real browser session exposed
+defects the unit tests could not: the PKCE challenge did not survive the auth server's
+redirect, the callback route was unreachable behind the sign-in gate, two session
+instances were built concurrently, and the access token never reached the API client.
+The local auth server stack (S10) was added because the feature could not be verified
+without a real issuer.
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -347,12 +395,88 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. Start the local auth server and the stack with authentication:
+
+   ```bash
+   make auth-up       # zeroauthy, copies the CA, assigns roles
+   make dev-up-auth   # API + Vite with auth wired and .env.local loaded
+   ```
+
+   Success: `API ready. UI: http://127.0.0.1:5173/`, and `make auth-status` prints the issuer.
+
+2. Confirm the browser trusts the certificate. Open `https://localhost:8443/healthz` in the
+   same browser you will sign in with.
+
+   Success: `{"status":"ok"}` with no security warning. If you see
+   `ERR_CERT_AUTHORITY_INVALID`, run `make auth-trust-system` (needs sudo) or accept the
+   certificate once; a snap-packaged Chromium cannot read `~/.pki/nssdb`, so
+   `make auth-up` writes to `~/snap/chromium/current/.pki/nssdb` too. Restart the browser
+   afterwards — it loads the certificate store at startup.
+
+3. Sign in. Open `http://127.0.0.1:5173/` and press **Sign in**.
+
+   Success: you land on the auth server's login page (URL `https://localhost:8443/u/login`),
+   then return to `/callback` and the chat view appears with the composer.
+   Credentials: `reader@example.test` / `Local-Reader-Password-1`.
+
+4. Confirm the session is real, not just the view:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/v1/whoami     # 401 without a token
+   ```
+
+   Success: 401. In the browser, open the settings menu — it shows the `auth0|…` subject and
+   **Sign out**, and the button sits inside the popover without clipping.
+
+5. Confirm the token is not persisted. Reload the page.
+
+   Success: you are signed out and see the **Sign in** view again. `sessionStorage` holds only
+   `tributary.pkce` (cleared after sign-in), never a token.
+
+6. Sign out. Use the settings menu.
+
+   Success: you return to the sign-in view, and the auth server shows its logout confirmation
+   (`/oidc/logout?client_id=tributary-web&post_logout_redirect_uri=…`).
+
+7. Confirm the dev token is gone:
+
+   ```bash
+   TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.example.yaml
+   ```
+
+   Success: exit 1 with `config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: Mode A triggered strongly — four defects in one feature, each invisible to unit tests
+and only exposed by a real browser against a real issuer.
+
+- Encoded `.cursor/rules/zeroauthy.mdc`: **a container cannot reach another container as
+  `localhost`.** glibc reads `/etc/hosts` before Docker's DNS, and `localhost` is that
+  container's own loopback. The issuer stays `https://localhost:8443/` for the browser, so the
+  API needs an `extra_hosts` entry pointing the name at the auth server's fixed address.
+- Encoded `.cursor/rules/zeroauthy.mdc`: **the seed assigns no roles to users.** `internal/seed`
+  creates roles and permissions but `applyUser` takes no role field, so a seeded user gets
+  `permissions: []` and every route answers 403. Membership is a Management API call.
+- Encoded `.cursor/rules/zeroauthy.mdc`: **each start rotates the signing key set**, so an API
+  holding the old JWKS answers 503 `auth_unavailable` until it restarts.
+- Encoded `.cursor/rules/zeroauthy.mdc`: the published image tag has **no leading `v`**
+  (`1.0.0-rc.2`); discovery reports the issuer with a trailing slash.
+- New spoke `.cursor/rules/pkce.mdc`: **the PKCE challenge must outlive the redirect.** `verifier`,
+  `state` and `nonce` in memory are destroyed by the auth server's redirect back to the app,
+  because that is a full page load. They belong in `sessionStorage`; the access token never does.
+- New spoke `.cursor/rules/pkce.mdc`: **an async singleton assigned after an `await` is not a
+  singleton.** Two callers on one page load each build their own instance; cache the in-flight
+  promise, not just the result.
+- New spoke `.cursor/rules/pkce.mdc`: **a route that completes sign-in must render before the auth
+  gate.** A gate wrapping `router-view` makes `/callback` unreachable exactly when it is needed.
+- `.cursor/rules/accounts.mdc`: the dev token is stated in the present tense as test-only, and the
+  web app has no autofill.
+- `.cursor/rules/local-stack.mdc`: `deploy/auth/` is a separate optional Compose project;
+  `deploy/compose/compose.auth.yaml` is the tracked overlay that joins the API to it.
+- Process learning worth keeping: **a passing unit suite did not mean the feature worked.** Every
+  one of the four defects was invisible to `make verify` and obvious within one browser session.
+  The regression tests added at S18 now fail if any of them returns.
 
 ## Reality notes
 

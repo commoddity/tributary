@@ -1,0 +1,22 @@
+---
+description: Browser sign-in with authorization code + PKCE — session lifetime, redirect survival, and the route that completes it
+globs:
+  - "web/src/lib/oidc.ts"
+  - "web/src/lib/auth.ts"
+  - "web/src/lib/session.ts"
+  - "web/src/App.vue"
+  - "web/src/views/CallbackView.vue"
+
+Docs: https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth · https://www.rfc-editor.org/rfc/rfc7636
+
+# Browser sign-in (PKCE)
+
+- Authorization code + PKCE S256, no SDK. `crypto.subtle` for the challenge, `crypto.getRandomValues` for state and nonce. Works on `http://127.0.0.1` and `http://localhost`; a LAN address is not a secure context and `crypto.subtle` is absent.
+- **The PKCE challenge must outlive the redirect.** Symptom: sign-in returns to the app and lands back on the sign-in screen with no error. Cause: `verifier`/`state`/`nonce` held in module memory are destroyed because the auth server's redirect back to `/callback` is a full page load. Fix: keep them in `sessionStorage` under one key, and clear that key on success and on every failure path. Never put the access token there.
+- **An async singleton assigned after an `await` is not a singleton.** Symptom: the token exchange returns 200 but the shell still shows signed out. Cause: the shell and the callback page both call the session getter while it is still awaiting config, so each builds its own auth instance; the callback signs in on the object the shell never sees. Fix: cache the in-flight promise, not just the resolved value.
+- **A route that completes sign-in must render before the auth gate.** Symptom: `/callback?code=…` renders the sign-in view and the code is never exchanged. Cause: the gate wraps `<router-view>`, so a signed-out shell never mounts the callback component. Fix: special-case the callback path above the gate.
+- The access token reaches the API through one accessor pair in `lib/api.ts`. Whatever holds the session must push the token into it whenever the session state changes; otherwise every request is unauthenticated, answers 401, and the session is marked expired straight after a successful sign-in.
+- Validate `state` **and** the `id_token` nonce before exchanging; reject a callback that carries an `error` parameter. A failed start must return to the signed-out view with a message naming the failing step, never leave a "Signing in…" button that does nothing.
+- A browser hides a rejected certificate behind a bare `TypeError` from `fetch`. The fetch never leaves the machine, so the server log shows nothing — that absence is the diagnostic.
+
+<!-- last-verified: 2026-12 -->
