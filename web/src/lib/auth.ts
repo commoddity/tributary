@@ -77,12 +77,12 @@ export function createAuth(deps: AuthDeps) {
       expectedState = deps.randomString()
       expectedNonce = deps.randomString()
       challenge = await deps.challengeFor(verifier)
-    } catch {
-      // Never strand the button on "Signing in…": return to sign-in with a
-      // reason. The usual causes are an untrusted certificate and an offline
-      // issuer, both of which make the fetch reject.
-      failSignIn()
-      throw new Error('could not reach the sign-in server')
+    } catch (err) {
+      // Never strand the button on "Signing in…". Name the failing step: a
+      // rejected certificate, an offline issuer and a missing secure context
+      // all look alike from the outside but need different fixes.
+      failSignIn(signInReason(err, deps.config))
+      throw err
     }
     deps.navigate(
       authorizeURL({ config: deps.config, discovery, state: expectedState, nonce: expectedNonce, challenge }),
@@ -90,11 +90,11 @@ export function createAuth(deps: AuthDeps) {
   }
 
   // failSignIn returns to the signed-out view with a message the view shows.
-  function failSignIn(): void {
+  function failSignIn(message = 'Sign-in could not start.'): void {
     verifier = ''
     expectedState = ''
     expectedNonce = ''
-    setState({ kind: 'signed-out', message: 'Could not reach the sign-in server.' })
+    setState({ kind: 'signed-out', message })
   }
 
   /** completeSignIn validates the callback and exchanges the code. */
@@ -202,6 +202,17 @@ export function createAuth(deps: AuthDeps) {
     markForbidden,
     markLimit,
   }
+}
+
+// signInReason turns a failed sign-in start into one actionable sentence. The
+// browser hides the reason for a rejected certificate behind a bare TypeError,
+// so the message names the likely cause and the check to run.
+function signInReason(err: unknown, config: { issuer: string }): string {
+  const text = err instanceof Error ? err.message : String(err)
+  if (/subtle|secure context/i.test(text) || typeof crypto === 'undefined' || !crypto.subtle) {
+    return 'Sign-in needs a secure context. Open the app at http://127.0.0.1:5173/ or http://localhost:5173/, not a LAN address.'
+  }
+  return `Could not reach the auth server at ${config.issuer}. If the certificate is not trusted the browser refuses silently: open that address in a new tab and confirm there is no security warning.`
 }
 
 // nonceMatches reports whether the id_token carries the nonce this sign-in

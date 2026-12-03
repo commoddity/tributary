@@ -194,7 +194,8 @@ describe('createAuth', () => {
     const auth = createAuth(d)
     await expect(auth.beginSignIn()).rejects.toThrow()
     expect(auth.state.kind).toBe('signed-out')
-    expect(auth.state.message).toMatch(/could not reach/i)
+    expect(auth.state.message).toMatch(/could not reach the auth server/i)
+    expect(auth.state.message).toContain(config.issuer)
   })
 
   it('leaves the sign-in view when the challenge cannot be computed', async () => {
@@ -203,7 +204,7 @@ describe('createAuth', () => {
     const auth = createAuth(d)
     await expect(auth.beginSignIn()).rejects.toThrow()
     expect(auth.state.kind).toBe('signed-out')
-    expect(auth.state.message).toMatch(/could not reach/i)
+    expect(auth.state.message).toMatch(/secure context/i)
   })
 
   it('reports a callback error instead of signing in', async () => {
