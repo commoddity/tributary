@@ -407,6 +407,23 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+Progress at the pause, on `T34-token-validation`. Plan steps 1–5 (S1–S5) are landed;
+steps 6–19 (S6–S11) remain.
+
+- `make verify` green after S4 and after S5 at `52bd75e`: golangci-lint 0 issues,
+  `go test ./cmd/... ./internal/...` ok on every package, web 164 tests pass, web build ok,
+  `go build ./cmd/... ./internal/...` ok.
+- `go vet -tags integration ./cmd/... ./internal/...` clean after S5 (the integration-tagged
+  files only changed their authenticator).
+- `golangci-lint config verify` passes. The depguard rule was proven to bite: adding
+  `_ "github.com/commoddity/tributary/internal/auth/authtest"` to `cmd/tributary/serve.go`
+  fails lint with `fixed-token authentication is for tests only`, then reverted.
+- `TestHTTPForbidden` was proven to catch a regression: switching `POST /mcp` to
+  `auth.ChatUse` makes it fail (400 instead of 403), then reverted.
+- Security checklist for S1–S5: no secrets; the token is never logged (canary assertions in
+  `require_test.go` and `server_test.go`); every non-health route declares exactly one
+  permission; no new dependency yet; nothing irreversible in these slices.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
@@ -420,6 +437,7 @@ the task requires them.
 | S3 | F05 T34 S3 Keep phase skills in the current chat. | — |
 | S4 | F05 T34 S4 Add a fixed-token authenticator for tests only. | — |
 | S5 | F05 T34 S5 Register every route with its required permission. | — |
+| S6 | F05 T34 S6 Add the discovered JWKS cache with rate-limited refresh. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
