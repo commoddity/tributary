@@ -23,11 +23,11 @@ Path: open a passage. Clicking a book or article chip opens the source pane on t
 
 ## Requirements
 
-- [ ] Three columns: conversations, chat, source pane. On a narrow window the pane is an overlay. `/read/:id` is a full-page route that reads the same query as today's reader (F04 D5, D7).
-- [ ] The client builds `/read/{document_id}` from `document_id`, `chunk_id` and `locator` for every kind. `deep_link` is only the Open original link. No new server field (F04 D7).
-- [ ] The reader loads `GET /v1/documents/{id}` and `GET /v1/documents/{id}/content`, scrolls the cited span into view and highlights it (F04 D8).
-- [ ] When the content response is trimmed, the pane says so and still offers the original link (F04 D8, D9).
-- [ ] `tributary.dev.yaml` sets `display.full_text: all`. The shipped default stays `quotes_only` (F04 D9).
+- [x] Three columns: conversations, chat, source pane. On a narrow window the pane is an overlay. `/read/:id` is a full-page route that reads the same query as today's reader (F04 D5, D7).
+- [x] The client builds `/read/{document_id}` from `document_id`, `chunk_id` and `locator` for every kind. `deep_link` is only the Open original link. No new server field (F04 D7).
+- [x] The reader loads `GET /v1/documents/{id}` and `GET /v1/documents/{id}/content`, scrolls the cited span into view and highlights it (F04 D8).
+- [x] When the content response is trimmed, the pane says so and still offers the original link (F04 D8, D9).
+- [x] `tributary.dev.yaml` sets `display.full_text: all`. The shipped default stays `quotes_only` (F04 D9).
 
 ## Implementation Plan
 
@@ -276,15 +276,15 @@ Work the slices in order. Each slice ends with its commit, and that commit must 
 
 ## Acceptance Criteria
 
-- [ ] Clicking a book or article chip opens the reader at the cited passage with the span highlighted.
-- [ ] Pasting a `/read/:id` URL opens the same reader full page.
-- [ ] Under `quotes_only`, the pane says the text was trimmed and links to the original.
-- [ ] Local dev config asks for full text. The shipped default is unchanged.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F04 T29 Sn One sentence.`
+- [x] Clicking a book or article chip opens the reader at the cited passage with the span highlighted.
+- [x] Pasting a `/read/:id` URL opens the same reader full page.
+- [x] Under `quotes_only`, the pane says the text was trimmed and links to the original.
+- [x] Local dev config asks for full text. The shipped default is unchanged.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F04 T29 Sn One sentence.`
 
 ## Definition of Done
 
@@ -295,11 +295,35 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green before each commit (lint, `go test`, web tests, web build, `go build`).
+- `cd web && yarn test src/lib/reader-url.test.ts` failed on a null book href, then passed. `yarn typecheck` passed.
+- `cd web && yarn test src/components/ReaderPanel.test.ts` failed because the mark was missing, then passed. `yarn typecheck` passed.
+- `cd web && yarn test src/views/ChatView.test.ts src/views/ReadView.test.ts` failed because the mark was missing, then passed. `yarn typecheck` passed.
+- `go test ./internal/config/ -run TestDevYAMLFullText` failed with dev `DisplayFullText` `quotes_only`, then `go test ./internal/config/ -run 'TestDevYAMLFullText|TestLoad'` passed.
+- Doc checks: `later release`, `when the URL carries`, and `does not build` are absent from the pages this slice rewrote. No new Go UI embed.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `web/src/lib/api.ts`
+- `web/src/lib/reader-url.ts`
+- `web/src/lib/reader-url.test.ts`
+- `web/src/components/ReaderPanel.vue`
+- `web/src/components/ReaderPanel.test.ts`
+- `web/src/composables/useSourcePane.ts`
+- `web/src/components/CitationChip.vue`
+- `web/src/components/CitedAnswer.vue`
+- `web/src/views/ChatView.vue`
+- `web/src/views/ChatView.test.ts`
+- `web/src/views/ReadView.vue`
+- `web/src/views/ReadView.test.ts`
+- `web/src/router.ts`
+- `docs/src/content/docs/getting-started.md`
+- `docs/src/content/docs/concepts/display-policy.md`
+- `docs/src/content/docs/concepts/citations.md`
+- `tributary.dev.yaml`
+- `internal/config/config_test.go`
+- `planning/phases/T29-source-pane.md`
+- `planning/phases/INDEX.md`
 
 ## Commits
 
@@ -309,6 +333,7 @@ the task requires them.
 | S2 | F04 T29 S2 Build reader links from citations. | — |
 | S3 | F04 T29 S3 Show the cited span in the reader. | — |
 | S4 | F04 T29 S4 Open the source pane from a chip. | — |
+| S5 | F04 T29 S5 Set local dev display to full text. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

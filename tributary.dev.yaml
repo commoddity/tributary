@@ -20,3 +20,6 @@ models:
   providers:
     dev:
       kind: fake
+
+display:
+  full_text: all

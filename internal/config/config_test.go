@@ -399,3 +399,23 @@ func TestPathFromFlag(t *testing.T) {
 		})
 	}
 }
+
+func TestDevYAMLFullText(t *testing.T) {
+	dev, err := load(filepath.Join("..", "..", "tributary.dev.yaml"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dev.DisplayFullText != policy.All {
+		t.Errorf("dev DisplayFullText = %q, want %q", dev.DisplayFullText, policy.All)
+	}
+	if dev.DisplayQuoteWords != policy.DefaultQuoteWords {
+		t.Errorf("dev DisplayQuoteWords = %d, want %d", dev.DisplayQuoteWords, policy.DefaultQuoteWords)
+	}
+	example, err := load(filepath.Join("..", "..", "tributary.example.yaml"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if example.DisplayFullText != policy.QuotesOnly {
+		t.Errorf("example DisplayFullText = %q, want %q", example.DisplayFullText, policy.QuotesOnly)
+	}
+}
