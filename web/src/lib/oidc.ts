@@ -23,6 +23,8 @@ export type Tokens = {
   accessToken: string
   refreshToken: string
   expiresIn: number
+  /** The OIDC ID token, when the auth server returned one. */
+  idToken?: string
 }
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
@@ -152,9 +154,11 @@ async function tokenRequest(
     const code = typeof body.error === 'string' ? body.error : String(res.status)
     throw new Error(`token request failed: ${code}`)
   }
+  const idToken = typeof body.id_token === 'string' ? body.id_token : undefined
   return {
     accessToken: String(body.access_token ?? ''),
     refreshToken: String(body.refresh_token ?? ''),
     expiresIn: Number(body.expires_in ?? 0),
+    idToken,
   }
 }

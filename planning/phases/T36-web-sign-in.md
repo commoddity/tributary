@@ -332,6 +332,7 @@ numbering and the commit ids diverged slightly; the commits table records what s
 | S5 | F05 T36 S5 Add the sign-in, callback and sign-out views. | — |
 | S6 | F05 T36 S6 Sign in from the browser and drop the pasted token field. | — |
 | S7 | F05 T36 S7 Document browser sign-in and the SPA application. | — |
+| S9 | F05 T36 S9 Verify the id_token nonce on the sign-in callback. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

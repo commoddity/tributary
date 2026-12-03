@@ -5,6 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAuth, type AuthDeps } from './auth'
 import type { Discovery, OIDCConfig, Tokens } from './oidc'
 
+// idToken builds an unsigned JWT carrying the claims a nonce check reads. The
+// browser never verifies the signature; the API validates the access token.
+function idToken(claims: { nonce?: string }): string {
+  const part = btoa(JSON.stringify(claims)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+  return `header.${part}.signature`
+}
+
 const config: OIDCConfig = {
   issuer: 'https://auth.example.test/',
   clientId: 'spa-client',
@@ -25,7 +32,13 @@ function deps(overrides: Partial<AuthDeps> = {}): AuthDeps {
   return {
     config,
     discover: vi.fn(async () => discovery),
-    exchangeCode: vi.fn(async (): Promise<Tokens> => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 })),
+    exchangeCode: vi.fn(async (): Promise<Tokens> => ({
+      accessToken: 'at',
+      refreshToken: 'rt',
+      expiresIn: 3600,
+      // randomString() is 'state-nonce' for every call, so this matches.
+      idToken: idToken({ nonce: 'state-nonce' }),
+    })),
     refresh: vi.fn(async (): Promise<Tokens> => ({ accessToken: 'at2', refreshToken: 'rt2', expiresIn: 3600 })),
     navigate: vi.fn(),
     now: () => 1_000_000,
@@ -122,6 +135,56 @@ describe('createAuth', () => {
     await auth.completeSignIn('http://127.0.0.1:5173/callback?code=abc&state=state-nonce')
     expect(d.exchangeCode).toHaveBeenCalledTimes(1)
     expect(auth.state.kind).toBe('signed-in')
+  })
+
+  it('rejects an id_token whose nonce does not match the request', async () => {
+    const d = deps({
+      exchangeCode: vi.fn(async (): Promise<Tokens> => ({
+        accessToken: 'at',
+        refreshToken: 'rt',
+        expiresIn: 3600,
+        // randomString() returns 'state-nonce' for both state and nonce, so a
+        // different id_token nonce must be refused.
+        idToken: idToken({ nonce: 'a-different-nonce' }),
+      })),
+    })
+    const auth = createAuth(d)
+    await auth.beginSignIn()
+    await expect(
+      auth.completeSignIn('http://127.0.0.1:5173/callback?code=abc&state=state-nonce'),
+    ).rejects.toThrow(/nonce/)
+    expect(auth.state.kind).toBe('signed-out')
+  })
+
+  it('accepts an id_token whose nonce matches the request', async () => {
+    const d = deps({
+      exchangeCode: vi.fn(async (): Promise<Tokens> => ({
+        accessToken: 'at',
+        refreshToken: 'rt',
+        expiresIn: 3600,
+        idToken: idToken({ nonce: 'state-nonce' }),
+      })),
+    })
+    const auth = createAuth(d)
+    await auth.beginSignIn()
+    await auth.completeSignIn('http://127.0.0.1:5173/callback?code=abc&state=state-nonce')
+    expect(auth.state.kind).toBe('signed-in')
+  })
+
+  it('refuses a sign-in whose id_token carries no nonce', async () => {
+    const d = deps({
+      exchangeCode: vi.fn(async (): Promise<Tokens> => ({
+        accessToken: 'at',
+        refreshToken: 'rt',
+        expiresIn: 3600,
+        idToken: idToken({}),
+      })),
+    })
+    const auth = createAuth(d)
+    await auth.beginSignIn()
+    await expect(
+      auth.completeSignIn('http://127.0.0.1:5173/callback?code=abc&state=state-nonce'),
+    ).rejects.toThrow(/nonce/)
   })
 
   it('reports a callback error instead of signing in', async () => {

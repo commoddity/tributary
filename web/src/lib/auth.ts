@@ -52,6 +52,7 @@ export function createAuth(deps: AuthDeps) {
   // The in-flight PKCE pair, valid only between beginSignIn and the callback.
   let verifier = ''
   let expectedState = ''
+  let expectedNonce = ''
 
   function token(at: number = deps.now()): string {
     if (state.kind !== 'signed-in') {
@@ -70,9 +71,11 @@ export function createAuth(deps: AuthDeps) {
     const discovery = await deps.discover(deps.config.issuer)
     verifier = deps.randomString()
     expectedState = deps.randomString()
-    const nonce = deps.randomString()
+    expectedNonce = deps.randomString()
     const challenge = await deps.challengeFor(verifier)
-    deps.navigate(authorizeURL({ config: deps.config, discovery, state: expectedState, nonce, challenge }))
+    deps.navigate(
+      authorizeURL({ config: deps.config, discovery, state: expectedState, nonce: expectedNonce, challenge }),
+    )
   }
 
   /** completeSignIn validates the callback and exchanges the code. */
@@ -94,6 +97,14 @@ export function createAuth(deps: AuthDeps) {
       code,
       verifier,
     })
+    if (!nonceMatches(tokens.idToken, expectedNonce)) {
+      // A mismatched or missing nonce is a replayed or forged response.
+      setState({ kind: 'signed-out' })
+      verifier = ''
+      expectedState = ''
+      expectedNonce = ''
+      throw new Error('id_token nonce does not match the sign-in request')
+    }
     onSignInOk(tokens, tokens.expiresIn)
   }
 
@@ -179,9 +190,19 @@ export function createAuth(deps: AuthDeps) {
   }
 }
 
-// subjectOf reads the `sub` claim without verifying the signature: the API
-// verifies every token, and this is only for display.
-function subjectOf(jwt: string): string {
+// nonceMatches reports whether the id_token carries the nonce this sign-in
+// sent. The signature is not checked here: the API validates the access token,
+// and the id_token is only used to bind the response to this request.
+function nonceMatches(idToken: string | undefined, want: string): boolean {
+  if (!idToken || !want) {
+    return false
+  }
+  return claimOf(idToken, 'nonce') === want
+}
+
+// claimOf decodes one claim from a JWT payload without verifying the
+// signature. The API verifies every token it receives.
+function claimOf(jwt: string, name: string): string {
   const part = jwt.split('.')[1]
   if (!part) {
     return ''
@@ -194,9 +215,14 @@ function subjectOf(jwt: string): string {
         .map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, '0')}`)
         .join(''),
     )
-    const claims = JSON.parse(json) as { sub?: string }
-    return claims.sub ?? ''
+    const claims = JSON.parse(json) as Record<string, unknown>
+    const value = claims[name]
+    return typeof value === 'string' ? value : ''
   } catch {
     return ''
   }
+}
+
+function subjectOf(jwt: string): string {
+  return claimOf(jwt, 'sub')
 }
