@@ -13,7 +13,7 @@ func TestF03GettingStartedMentionsReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := string(raw)
-	for _, sub := range []string{"/read/", "Access token", "Conversations"} {
+	for _, sub := range []string{"/read/", "Sign in", "Conversations"} {
 		if !strings.Contains(body, sub) {
 			t.Fatalf("missing %q", sub)
 		}

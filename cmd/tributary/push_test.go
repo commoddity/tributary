@@ -31,7 +31,7 @@ func TestPush(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "one.json"), book, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("TRIBUTARY_AUTH__DEV_TOKEN", "canary-token")
+	t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "canary-token")
 	var stdout, stderr bytes.Buffer
 	code := pushCmd([]string{"--config", cfg, "--url", srv.URL, dir}, &stdout, &stderr)
 	if code != 0 || called != 1 {
@@ -81,12 +81,16 @@ func TestPush(t *testing.T) {
 func TestPushErrors(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	cfg := writeConfig(t)
-	t.Setenv("TRIBUTARY_AUTH__DEV_TOKEN", "canary-token")
+	t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "canary-token")
 	if code := pushCmd([]string{"--config", cfg, "--url", "ftp://bad", "x.json"}, &stdout, &stderr); code != 2 {
 		t.Fatalf("bad url code=%d", code)
 	}
-	t.Setenv("TRIBUTARY_AUTH__DEV_TOKEN", "")
+	t.Setenv("TRIBUTARY_AUTH__PUSH_TOKEN", "")
+	stderr.Reset()
 	if code := pushCmd([]string{"--config", cfg, "missing"}, &stdout, &stderr); code != 1 {
 		t.Fatalf("no token code=%d", code)
+	}
+	if got := strings.TrimSpace(stderr.String()); got != "tributary: push token is not configured" {
+		t.Fatalf("no token stderr = %q", got)
 	}
 }

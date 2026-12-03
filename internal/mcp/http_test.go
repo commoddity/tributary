@@ -11,6 +11,7 @@ import (
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/mcp"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/server"
@@ -19,7 +20,7 @@ import (
 func TestHTTP(t *testing.T) {
 	sc := &script{passage: "pigeons"}
 	srv := server.New(server.Options{
-		Listen: "127.0.0.1:8080", Auth: auth.NewDevToken("dev-token"), Handler: slog.DiscardHandler,
+		Listen: "127.0.0.1:8080", Auth: authtest.DevToken("dev-token"), Handler: slog.DiscardHandler,
 	})
 	mcp.Register(srv, mcp.Options{
 		Retriever: sc, Policy: policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60},
@@ -70,6 +71,33 @@ func TestHTTP(t *testing.T) {
 	defer func() { _ = got.Body.Close() }()
 	if got.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("GET status=%d", got.StatusCode)
+	}
+}
+
+// TestHTTPForbidden proves POST /mcp requires mcp:read: a valid token carrying
+// only chat:use is rejected before any tool runs.
+func TestHTTPForbidden(t *testing.T) {
+	sc := &script{passage: "pigeons"}
+	srv := server.New(server.Options{
+		Listen: "127.0.0.1:8080", Handler: slog.DiscardHandler,
+		Auth: authtest.Token("chat-only", auth.ChatUse),
+	})
+	mcp.Register(srv, mcp.Options{
+		Retriever: sc, Policy: policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60},
+		Keep: 12, Name: "tributary", Instructions: instructions, Log: slog.New(slog.DiscardHandler),
+	})
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+
+	status, body := postMCP(t, ts, "chat-only")
+	if status != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body %s", status, body)
+	}
+	if body != `{"error":"forbidden","message":"token lacks the required permission"}` {
+		t.Fatalf("body = %s", body)
+	}
+	if sc.called != 0 {
+		t.Fatalf("a tool ran for a forbidden request: %d calls", sc.called)
 	}
 }
 

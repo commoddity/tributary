@@ -1,14 +1,19 @@
 package api_test
 
 import (
+	"context"
 	"io"
 	"log/slog"
 	"os"
 	"testing"
+	"time"
 
+	"github.com/commoddity/tributary/internal/admin"
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
+	"github.com/commoddity/tributary/internal/identity"
 	"github.com/commoddity/tributary/internal/ingest"
+	"github.com/commoddity/tributary/internal/mcp"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
@@ -51,13 +56,63 @@ func TestRoutesMatchSpec(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv := server.New(server.Options{Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
+		srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
 		ingest.Register(srv, ingest.Deps{Service: &ingest.FakeService{}, MaxDocuments: 1, MaxRequestBytes: 1, MaxDocumentBytes: 1})
 		api.Register(srv, api.Deps{Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12})
 		api.RegisterRuntime(srv, api.RuntimeDeps{})
 		api.RegisterChat(srv, api.ChatDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}})
+		// Register every remaining route family, or the spec check silently
+		// skips it: an undocumented route then ships without a failing test.
+		mcp.Register(srv, mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"})
+		admin.Register(srv, admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}})
+		admin.RegisterWrites(srv, admin.WriteDeps{
+			Writer: adminFakeWriter{}, Overrides: nil, Settings: adminFakeSettings{},
+		})
 		if err := api.CheckRoutes(spec, srv.Patterns()); err != nil {
 			t.Fatal(err)
 		}
 	})
 }
+
+// The admin fakes exist only so the route-coverage check sees every admin
+// route. They answer nothing; no request is made in this test.
+type adminFakeDirectory struct{}
+
+func (adminFakeDirectory) ListUsers(context.Context) ([]identity.User, error) { return nil, nil }
+func (adminFakeDirectory) ListRoles(context.Context) ([]identity.Role, error) { return nil, nil }
+func (adminFakeDirectory) RoleMembers(context.Context, []string) (map[string][]string, error) {
+	return nil, nil
+}
+
+type adminFakeUsage struct{}
+
+func (adminFakeUsage) DailyCountsBySubject(context.Context, time.Time) (map[string]int, error) {
+	return nil, nil
+}
+func (adminFakeUsage) MonthlySpend(context.Context, time.Time) (float64, error) { return 0, nil }
+func (adminFakeUsage) OutstandingReservations(context.Context, time.Time) (float64, error) {
+	return 0, nil
+}
+func (adminFakeUsage) Settings(context.Context) (admin.UsageSettings, error) {
+	return admin.UsageSettings{}, nil
+}
+
+type adminFakeWriter struct{}
+
+func (adminFakeWriter) CreateUser(context.Context, string, string, identity.Limits) (string, error) {
+	return "", nil
+}
+func (adminFakeWriter) SetRoles(context.Context, string, []string) error { return nil }
+func (adminFakeWriter) UpdateLimits(context.Context, string, identity.Limits) error {
+	return nil
+}
+func (adminFakeWriter) PasswordChangeTicket(context.Context, string, string) (string, error) {
+	return "", nil
+}
+
+type adminFakeSettings struct{}
+
+func (adminFakeSettings) Settings(context.Context) (admin.UsageSettings, error) {
+	return admin.UsageSettings{}, nil
+}
+func (adminFakeSettings) SaveSettings(context.Context, admin.UsageSettings) error { return nil }

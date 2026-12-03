@@ -5,7 +5,7 @@ description: The read-only tools exposed to MCP clients.
 
 The MCP server is a stateless streamable HTTP endpoint at `POST /mcp`. Each request uses a temporary session with JSON responses (`Stateless: true`, `JSONResponse: true`). There is no `Mcp-Session-Id` header.
 
-All tool calls require `Authorization: Bearer` plus `TRIBUTARY_AUTH__DEV_TOKEN`. A missing or wrong token is HTTP 401 `{"error":"unauthorized","message":"missing or invalid token"}`. The MCP handler never runs, so no tool is called.
+All tool calls require `Authorization: Bearer` plus an access token carrying `mcp:read`. A missing or invalid token is HTTP 401 `{"error":"unauthorized","message":"missing or invalid token"}`; a valid token without `mcp:read` is 403 `{"error":"forbidden","message":"token lacks the required permission"}`. In both cases the MCP handler never runs, so no tool is called.
 
 The server name and instructions come from [`mcp.name`](/tributary/reference/configuration/) and [`mcp.instructions`](/tributary/reference/configuration/). Initialization returns them to the client.
 
@@ -71,6 +71,6 @@ No arguments. Result matches `GET /v1/facets`: `topics`, `sources`, `kinds`, `da
 
 Example endpoint URL: `http://127.0.0.1:8080/mcp`.
 
-Header: `Authorization: Bearer` plus a placeholder token. In local development set `TRIBUTARY_AUTH__DEV_TOKEN` and send that value (for example `dev-token`).
+Header: `Authorization: Bearer` plus a machine-to-machine access token granted `mcp:read`. See [local auth setup](/tributary/self-hosting/auth/).
 
 Use the official Go SDK (`github.com/modelcontextprotocol/go-sdk`, v1.9+) with `StreamableClientTransport` and `DisableStandaloneSSE: true` when the server is stateless. Do not hand-roll JSON-RPC.

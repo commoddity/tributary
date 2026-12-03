@@ -15,6 +15,8 @@ type Querier interface {
 	ClearActiveEmbeddingSets(ctx context.Context) error
 	CountActiveEmbeddingSets(ctx context.Context) (int64, error)
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)
+	// One answered question counts once, however many model calls it made.
+	CountDailyQuickRequests(ctx context.Context, arg CountDailyQuickRequestsParams) (int64, error)
 	CountDocumentTopicsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountDocuments(ctx context.Context) (int64, error)
 	CountDocumentsByProvider(ctx context.Context, slug string) (int64, error)
@@ -33,6 +35,7 @@ type Querier interface {
 	DeleteSectionsByDocument(ctx context.Context, documentID int64) error
 	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
+	DeleteUsageReservation(ctx context.Context, requestID pgtype.UUID) error
 	FacetKinds(ctx context.Context) ([]FacetKindsRow, error)
 	FacetMonths(ctx context.Context) ([]FacetMonthsRow, error)
 	FacetSources(ctx context.Context) ([]FacetSourcesRow, error)
@@ -47,6 +50,7 @@ type Querier interface {
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
+	GetUsageSettings(ctx context.Context) (UsageSetting, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) error
 	InsertConversation(ctx context.Context, arg InsertConversationParams) (InsertConversationRow, error)
@@ -59,6 +63,7 @@ type Querier interface {
 	InsertMessageCitation(ctx context.Context, arg InsertMessageCitationParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
+	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
 	ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error)
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
 	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)
@@ -71,15 +76,21 @@ type Querier interface {
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
+	// The guard is evaluated in the same statement as the insert, so a concurrent
+	// request cannot slip past a check made a moment earlier.
+	ReserveUsage(ctx context.Context, arg ReserveUsageParams) (UsageReservation, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
+	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
+	SumOutstandingReservations(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
 	TouchConversation(ctx context.Context, arg TouchConversationParams) error
 	UpdateAssistantMessage(ctx context.Context, arg UpdateAssistantMessageParams) error
 	UpdateChunkFilters(ctx context.Context, id int64) error
 	UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error
 	UpdateEmbeddingFilters(ctx context.Context, documentID int64) error
+	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)
 	UpsertTopic(ctx context.Context, arg UpsertTopicParams) (int64, error)

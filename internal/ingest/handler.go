@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
 )
@@ -39,10 +40,10 @@ func Register(srv *server.Server, d Deps) {
 		d.Log = slog.Default()
 	}
 	h := &handler{deps: d}
-	srv.Handle("PUT /v1/documents", http.HandlerFunc(h.putDocuments))
-	srv.Handle("DELETE /v1/documents", http.HandlerFunc(h.deleteDocuments))
-	srv.Handle("POST /v1/providers/{provider}/reconcile", http.HandlerFunc(h.reconcile))
-	srv.Handle("GET /v1/ingest/runs/{id}", http.HandlerFunc(h.getRun))
+	srv.Handle("PUT /v1/documents", auth.IngestWrite, http.HandlerFunc(h.putDocuments))
+	srv.Handle("DELETE /v1/documents", auth.IngestWrite, http.HandlerFunc(h.deleteDocuments))
+	srv.Handle("POST /v1/providers/{provider}/reconcile", auth.IngestWrite, http.HandlerFunc(h.reconcile))
+	srv.Handle("GET /v1/ingest/runs/{id}", auth.IngestWrite, http.HandlerFunc(h.getRun))
 }
 
 type handler struct{ deps Deps }

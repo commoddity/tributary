@@ -1,0 +1,87 @@
+# Local auth server for Tributary: zeroauthy, an Auth0-compatible identity server.
+#
+# This is an OPTIONAL stack. Tributary runs without it when identity.issuer and
+# identity.audience are unset, but then the web app cannot sign in and every
+# authenticated route answers 401. To use authentication, run this stack and
+# point Tributary at it.
+#
+#   make auth-up      # start it and print the values to put in .env.local
+#   make auth-down    # stop it and discard its data
+#
+# It lives in its own Compose project (deploy/auth), separate from
+# deploy/compose, so it never disturbs the Tributary stack or the operator's
+# Postgres data.
+#
+# Storage is memory:// and the seed is re-applied at every start, so each run
+# begins from the same known tenant, applications and users. Values here are
+# published local-development values, never for a real deployment.
+
+name: tributary-auth
+
+services:
+  zeroauthy:
+    # Pinned by digest; the tag is 1.0.0-rc.2 (prerelease). The published tag
+    # has no leading "v".
+    image: ghcr.io/occupysaas/zeroauthy:1.0.0-rc.2@sha256:6f6236cf33d5b46b5be8337285dc9d05dd23ab5ce79a3ecda92b694b1a088a21
+    # A fixed address on this stack's own network. The API reaches the issuer
+    # through it (see deploy/compose/compose.auth.yaml) because the issuer is
+    # https://localhost:8443/ for the browser, and `localhost` inside a
+    # container always means that container. Keeping the address stable means
+    # the API's hosts entry is deterministic across restarts.
+    networks:
+      default:
+        ipv4_address: 172.28.0.10
+    ports:
+      # The web app runs in the browser at 127.0.0.1:5173, so it needs the
+      # issuer on a host the browser can reach. Loopback only — but on BOTH
+      # stacks: `localhost` resolves to ::1 as well as 127.0.0.1 on many
+      # systems, and a browser that tries ::1 first reports "Could not reach
+      # localhost:8443" when only IPv4 is published.
+      - "127.0.0.1:8443:8443"
+      - "[::1]:8443:8443"
+    environment:
+      ZEROAUTHY_SERVER__LISTEN: ":8443"
+      ZEROAUTHY_SERVER__SYSTEM_HOST: "system.localhost:8443"
+      # A stable certificate from the local dev CA in deploy/auth/certs/, so
+      # the browser trusts it once instead of on every restart. Regenerate with
+      # `make auth-certs`; the files are gitignored.
+      ZEROAUTHY_SERVER__TLS_CERT_FILE: /certs/server-cert.pem
+      ZEROAUTHY_SERVER__TLS_KEY_FILE: /certs/server-key.pem
+      # Nothing persists, so the master key is ephemeral.
+      ZEROAUTHY_STORAGE__DSN: "memory://"
+      ZEROAUTHY_SEED: /seed/seed.yaml
+      # Invitation and verification emails go to the container log with their
+      # links intact: docker compose -f deploy/auth/compose.yaml logs zeroauthy
+      ZEROAUTHY_EMAIL__DRIVER: log
+      ZEROAUTHY_EMAIL__LOG_LINKS: "true"
+      ZEROAUTHY_LOG__FORMAT: json
+    volumes:
+      - ./seed.yaml:/seed/seed.yaml:ro
+      - ./certs/server-cert.pem:/certs/server-cert.pem:ro
+      - ./certs/server-key.pem:/certs/server-key.pem:ro
+      - ./certs/ca.pem:/certs/tributary-ca.pem:ro
+      # Holds the generated CA at /data/zeroauthy-ca.pem. Tributary mounts this
+      # same volume read-only to trust the issuer.
+      - zeroauthy-data:/data
+    healthcheck:
+      # The image has Node but no curl. Trusting the CA also proves it was written.
+      # Trust the local dev CA: the certificate is no longer self-signed, so a
+      # bare fetch would fail verification and report the service unhealthy.
+      test:
+        [
+          "CMD-SHELL",
+          "NODE_EXTRA_CA_CERTS=/certs/tributary-ca.pem node -e \"fetch('https://localhost:8443/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))\"",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 2s
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+
+volumes:
+  zeroauthy-data:

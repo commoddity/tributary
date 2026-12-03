@@ -26,6 +26,8 @@ func TestLoad(t *testing.T) {
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
 		RerankProvider: rerank.ProviderNone, RerankModel: rerank.DefaultModel, RerankBaseURL: rerank.DefaultBaseURL,
 		RerankTimeout: rerank.DefaultTimeout, RerankMaxDocTokens: rerank.DefaultMaxDocTokens, RerankMaxQueryTokens: rerank.DefaultMaxQueryTokens,
+		IdentityJWKSCacheTTL: 10 * time.Minute, IdentityLeeway: 30 * time.Second,
+		UsageDailyQuick: 20, UsageDailyResearch: 1, UsageMonthlyCapUSD: 20, UsageEstimateOutputTokens: 800,
 		MCPName: "tributary", MCPInstructions: "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 		Models:       ModelsConfig{Providers: map[string]ProviderConfig{}, Limits: map[string]LimitConfig{}},
 		ModelAPIKeys: map[string]string{},
@@ -196,6 +198,112 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_SEARCH__KEEP=15"},
 			want:    with(func(c *Config) { c.SearchKeep = 15 }),
 		},
+		{
+			name: "identity from file",
+			yaml: "identity:\n  issuer: https://auth.example.test/\n  audience: https://api.example.test\n",
+			want: with(func(c *Config) {
+				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
+			}),
+		},
+		{
+			name: "identity from env",
+			environ: []string{
+				"TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/",
+				"TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test",
+			},
+			want: with(func(c *Config) {
+				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
+			}),
+		},
+		{
+			name:    "identity cache ttl from env",
+			environ: []string{"TRIBUTARY_IDENTITY__JWKS_CACHE_TTL=2m"},
+			want:    with(func(c *Config) { c.IdentityJWKSCacheTTL = 2 * time.Minute }),
+		},
+		{
+			name:    "identity leeway from env",
+			environ: []string{"TRIBUTARY_IDENTITY__LEEWAY=45s"},
+			want:    with(func(c *Config) { c.IdentityLeeway = 45 * time.Second }),
+		},
+		{
+			name:    "identity ca file from env",
+			environ: []string{"TRIBUTARY_IDENTITY__CA_FILE=/etc/tributary/ca.pem"},
+			want:    with(func(c *Config) { c.IdentityCAFile = "/etc/tributary/ca.pem" }),
+		},
+		{name: "identity issuer must be https", yaml: "identity:\n  issuer: http://auth.example.test/\n", errHas: []string{"config: invalid identity.issuer"}},
+		{name: "identity issuer must have no userinfo", yaml: "identity:\n  issuer: https://user@auth.example.test/\n", errHas: []string{"config: invalid identity.issuer"}},
+		{name: "identity issuer must have no query", yaml: "identity:\n  issuer: https://auth.example.test/?a=b\n", errHas: []string{"config: invalid identity.issuer"}},
+		{name: "identity issuer must be a url", yaml: "identity:\n  issuer: not a url\n", errHas: []string{"config: invalid identity.issuer"}},
+		{
+			name:   "identity issuer error never echoes the value",
+			yaml:   "identity:\n  issuer: http://canary-issuer.test/\n",
+			errHas: []string{"config: invalid identity.issuer"},
+			errNot: "canary-issuer",
+		},
+		{name: "identity audience without issuer", yaml: "identity:\n  audience: https://api.example.test\n", errHas: []string{"config: invalid identity.issuer"}},
+		{
+			name:   "identity issuer without audience",
+			yaml:   "identity:\n  issuer: https://auth.example.test/\n",
+			errHas: []string{"config: invalid identity.audience"},
+		},
+		{name: "identity cache ttl too small", yaml: "identity:\n  jwks_cache_ttl: 30s\n", errHas: []string{"config: invalid identity.jwks_cache_ttl"}},
+		{name: "identity cache ttl too large", yaml: "identity:\n  jwks_cache_ttl: 25h\n", errHas: []string{"config: invalid identity.jwks_cache_ttl"}},
+		{name: "identity leeway negative", yaml: "identity:\n  leeway: -1s\n", errHas: []string{"config: invalid identity.leeway"}},
+		{name: "identity leeway too large", yaml: "identity:\n  leeway: 6m\n", errHas: []string{"config: invalid identity.leeway"}},
+		{
+			name:    "push token from env",
+			environ: []string{"TRIBUTARY_AUTH__PUSH_TOKEN=canary-push"},
+			want:    with(func(c *Config) { c.PushToken = "canary-push" }),
+		},
+		{
+			name:    "dev token is refused",
+			environ: []string{"TRIBUTARY_AUTH__DEV_TOKEN=x"},
+			errHas:  []string{"config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience"},
+		},
+		{
+			name: "usage from file",
+			yaml: "usage:\n  daily_quick: 30\n  daily_research: 2\n  monthly_cap_usd: 15.5\n  estimate_output_tokens: 1200\n",
+			want: with(func(c *Config) {
+				c.UsageDailyQuick, c.UsageDailyResearch = 30, 2
+				c.UsageMonthlyCapUSD, c.UsageEstimateOutputTokens = 15.5, 1200
+			}),
+		},
+		{
+			name:    "usage daily quick from env",
+			environ: []string{"TRIBUTARY_USAGE__DAILY_QUICK=5"},
+			want:    with(func(c *Config) { c.UsageDailyQuick = 5 }),
+		},
+		{
+			name: "usage daily quick may be zero",
+			yaml: "usage:\n  daily_quick: 0\n",
+			want: with(func(c *Config) { c.UsageDailyQuick = 0 }),
+		},
+		{name: "usage negative daily quick", yaml: "usage:\n  daily_quick: -1\n", errHas: []string{"config: invalid usage.daily_quick"}},
+		{name: "usage negative daily research", yaml: "usage:\n  daily_research: -1\n", errHas: []string{"config: invalid usage.daily_research"}},
+		{name: "usage negative cap", yaml: "usage:\n  monthly_cap_usd: -1\n", errHas: []string{"config: invalid usage.monthly_cap_usd"}},
+		{name: "usage zero output tokens", yaml: "usage:\n  estimate_output_tokens: 0\n", errHas: []string{"config: invalid usage.estimate_output_tokens"}},
+		{name: "usage output tokens above ceiling", yaml: "usage:\n  estimate_output_tokens: 100000\n", errHas: []string{"config: invalid usage.estimate_output_tokens"}},
+		{
+			name: "web_auth from file",
+			yaml: "web_auth:\n  issuer: https://auth.example.test/\n  client_id: spa\n  audience: https://api.example.test\n  redirect_uri: http://127.0.0.1:5173/callback\n  logout_redirect_uri: http://127.0.0.1:5173/\n",
+			want: with(func(c *Config) {
+				c.WebAuth = WebAuthConfig{
+					Issuer: "https://auth.example.test/", ClientID: "spa",
+					Audience:          "https://api.example.test",
+					RedirectURI:       "http://127.0.0.1:5173/callback",
+					LogoutRedirectURI: "http://127.0.0.1:5173/",
+				}
+			}),
+		},
+		{
+			name:    "web_auth client id from env",
+			environ: []string{"TRIBUTARY_WEB_AUTH__CLIENT_ID=spa-env"},
+			want:    with(func(c *Config) { c.WebAuth.ClientID = "spa-env" }),
+		},
+		{name: "web_auth issuer must be https", yaml: "web_auth:\n  issuer: http://auth.example.test/\n", errHas: []string{"config: invalid web_auth.issuer"}},
+		{name: "web_auth client id is required", yaml: "web_auth:\n  issuer: https://auth.example.test/\n", errHas: []string{"config: invalid web_auth.client_id"}},
+		{name: "web_auth redirect must be an absolute url", yaml: "web_auth:\n  redirect_uri: nowhere\n", errHas: []string{"config: invalid web_auth.redirect_uri"}},
+		{name: "web_auth rejects a secret key", yaml: "web_auth:\n  client_secret: canary-secret\n", errHas: []string{"web_auth.client_secret"}, errNot: "canary-secret"},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},
 		{name: "duplicate key", yaml: "http:\n  listen: 127.0.0.1:8080\n  listen: canary-dup\n", errHas: []string{"listen"}, errNot: "canary-dup"},
@@ -203,8 +311,8 @@ func TestLoad(t *testing.T) {
 		{name: "config path env is allowed", yaml: "log:\n  level: info\n", environ: []string{"TRIBUTARY_CONFIG=/tmp/unused"}, want: defaults},
 		{
 			name:    "secrets from env",
-			environ: []string{"TRIBUTARY_DB__URL=postgres://db.example/app", "TRIBUTARY_AUTH__DEV_TOKEN=dev-token-value"},
-			want:    with(func(c *Config) { c.DatabaseURL, c.DevToken = "postgres://db.example/app", "dev-token-value" }),
+			environ: []string{"TRIBUTARY_DB__URL=postgres://db.example/app"},
+			want:    with(func(c *Config) { c.DatabaseURL = "postgres://db.example/app" }),
 		},
 		{
 			name: "embed endpoint from file",

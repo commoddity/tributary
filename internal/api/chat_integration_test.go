@@ -16,7 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/chat"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/model"
@@ -47,7 +47,7 @@ func TestChatPersistence(t *testing.T) {
 		Chat:    []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: `Answer [1] "Alpha bravo delta."`, Provider: "p", Model: "m"}}, rec)}}},
 	}
 	eng := chat.NewEngine(fake, chain, slog.New(slog.DiscardHandler), 4)
-	srv := server.New(server.Options{Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
 	api.RegisterChat(srv, api.ChatDeps{
 		Engine: eng, Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
 		MaxMessageBytes: 2000, Prompts: prompts.Loader{},

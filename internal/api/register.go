@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/search"
@@ -38,10 +39,10 @@ func Register(srv *server.Server, d Deps) {
 		d.Log = slog.New(slog.DiscardHandler)
 	}
 	h := &handler{deps: d, log: logx.WithComponent(d.Log.Handler(), "api")}
-	srv.Handle("GET /v1/search", http.HandlerFunc(h.getSearch))
-	srv.Handle("POST /v1/search", http.HandlerFunc(h.postSearch))
-	srv.Handle("GET /v1/documents/{id}/content", http.HandlerFunc(h.getContent))
-	srv.Handle("GET /v1/documents/{id}", http.HandlerFunc(h.getDocument))
-	srv.Handle("POST /v1/expand", http.HandlerFunc(h.postExpand))
-	srv.Handle("GET /v1/facets", http.HandlerFunc(h.getFacets))
+	srv.Handle("GET /v1/search", auth.ChatUse, http.HandlerFunc(h.getSearch))
+	srv.Handle("POST /v1/search", auth.ChatUse, http.HandlerFunc(h.postSearch))
+	srv.Handle("GET /v1/documents/{id}/content", auth.ChatUse, http.HandlerFunc(h.getContent))
+	srv.Handle("GET /v1/documents/{id}", auth.ChatUse, http.HandlerFunc(h.getDocument))
+	srv.Handle("POST /v1/expand", auth.ChatUse, http.HandlerFunc(h.postExpand))
+	srv.Handle("GET /v1/facets", auth.ChatUse, http.HandlerFunc(h.getFacets))
 }

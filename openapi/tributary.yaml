@@ -14,6 +14,23 @@ components:
       properties:
         error: {type: string}
         message: {type: string}
+    AdminUser:
+      type: object
+      properties:
+        id: {type: string}
+        email: {type: string}
+        email_verified: {type: boolean}
+        blocked: {type: boolean}
+        role: {type: string}
+        daily_quick_used: {type: integer}
+        daily_quick_limit: {type: integer}
+        limit_is_override: {type: boolean}
+    AdminSettings:
+      type: object
+      properties:
+        daily_quick: {type: integer}
+        daily_research: {type: integer}
+        monthly_cap_usd: {type: number}
     RankBranch:
       type: [object, "null"]
       properties:
@@ -214,6 +231,233 @@ paths:
           description: Dependencies that are configured are ready.
         "503":
           description: A configured dependency is not ready.
+  /v1/admin/users:
+    get:
+      summary: List users with their role and today's usage.
+      description: Requires the admin:manage permission.
+      responses:
+        "200":
+          description: The user list.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items: {$ref: "#/components/schemas/AdminUser"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "502":
+          description: The identity provider is unavailable.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    post:
+      summary: Invite a user and return a one-time password-change link.
+      description: Requires the admin:manage permission.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: {type: string}
+                role: {type: string, enum: [reader, researcher, admin]}
+      responses:
+        "201":
+          description: The created user and its ticket URL.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: {type: string}
+                  ticket: {type: string}
+        "400":
+          description: The email or role is not valid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: A user with that email already exists.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/users/{id}/roles:
+    put:
+      summary: Replace one user's role.
+      description: Requires admin:manage. Changing your own role is refused.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: {type: string, enum: [reader, researcher, admin]}
+      responses:
+        "204":
+          description: The role was replaced.
+        "400":
+          description: The role is not valid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the permission, or the target is the caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/users/{id}/limits:
+    put:
+      summary: Set one user's daily limits.
+      description: Requires admin:manage. Zero or absent means the instance default.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                daily_quick: {type: integer}
+                daily_research: {type: integer}
+      responses:
+        "204":
+          description: The limits were written.
+        "400":
+          description: A limit is out of range.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/settings:
+    get:
+      summary: Return the instance defaults and the monthly cap.
+      description: Requires the admin:manage permission.
+      responses:
+        "200":
+          description: The instance settings.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminSettings"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    put:
+      summary: Change the instance defaults and the monthly cap.
+      description: Requires the admin:manage permission. Takes effect without a restart.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AdminSettings"}
+      responses:
+        "204":
+          description: The settings were written.
+        "400":
+          description: A value is out of range.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/admin/spend:
+    get:
+      summary: Return month-to-date spend against the cap.
+      description: Requires the admin:manage permission.
+      responses:
+        "200":
+          description: Spend, outstanding reservations and the cap.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  spend_usd: {type: number}
+                  outstanding_usd: {type: number}
+                  cap_usd: {type: number}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /mcp:
+    post:
+      summary: MCP streamable HTTP endpoint.
+      description: Requires the mcp:read permission.
+      responses:
+        "200":
+          description: An MCP JSON-RPC response.
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/whoami:
     get:
       summary: Return the authenticated subject.
@@ -222,6 +466,11 @@ paths:
           description: The token subject.
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -263,6 +512,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "413":
           description: The body is too large.
           content:
@@ -296,6 +550,11 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -346,6 +605,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/ingest/runs/{id}:
     get:
       summary: Return one ingest run.
@@ -377,6 +641,11 @@ paths:
                         Outcome: {type: string}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -412,6 +681,11 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -463,6 +737,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "413":
           description: The body is too large.
           content:
@@ -486,6 +765,11 @@ paths:
               schema: {$ref: "#/components/schemas/Document"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -515,6 +799,11 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -551,6 +840,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: The chunk does not exist.
           content:
@@ -575,6 +869,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/facets:
     get:
       summary: Return corpus counts.
@@ -586,6 +885,11 @@ paths:
               schema: {$ref: "#/components/schemas/Facets"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -639,6 +943,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: The conversation does not exist.
           content:
@@ -665,6 +974,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "503":
           description: Chat is not configured.
           content:
@@ -683,6 +997,11 @@ paths:
               schema: {type: object}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -725,6 +1044,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: The conversation does not exist.
           content:
@@ -739,6 +1063,11 @@ paths:
           description: The conversation was deleted.
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

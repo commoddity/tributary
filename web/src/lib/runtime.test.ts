@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 
-import { AUTH_TOKEN_KEY, getRuntime, setToken } from './api'
+import { getRuntime, setToken } from './api'
 
 describe('getRuntime', () => {
   it('returns chat mode from the API', async () => {
@@ -25,6 +25,6 @@ describe('getRuntime', () => {
     )
 
     vi.unstubAllGlobals()
-    sessionStorage.removeItem(AUTH_TOKEN_KEY)
+    setToken('')
   })
 })

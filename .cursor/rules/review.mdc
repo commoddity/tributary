@@ -1,11 +1,11 @@
 ---
-description: Moment spoke. The reviewer subagent reads this when /task-2-execute launches it. The parent agent does not.
+description: Moment spoke. The chat running /task-2-execute reads this before a commit. Do not spawn a reviewer.
 alwaysApply: false
 ---
 
 # Review
 
-Read this only as the reviewer subagent. The parent does not open it.
+Read this in the chat that is about to commit. Do not spawn a reviewer subagent to apply it.
 
 Look at the diff for this slice:
 

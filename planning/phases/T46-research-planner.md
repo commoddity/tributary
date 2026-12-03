@@ -35,6 +35,9 @@ request, not only by a unit test.
 - [ ] Valid plan stored on the job and `planning → awaiting_review` committed in one transaction with its event; re-running the step after a crash does not store a second plan (F07 D1).
 - [ ] Prompt in `prompts/` as a versioned Dotprompt file; version stored with the plan and logged; model role (`utility` vs `chat`) chosen during /task-1-plan (F03 D6).
 - [ ] Every model call goes through the F03 `Model` interface (provider chain, refusal fallback) and records usage tagged with the job id; spend counts against the job budget (F03 D3, D4; F07 D2).
+- [ ] Skeleton relations are constrained to the closed vocabulary held in `internal/research` (`contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, `expresses`); an unknown relation is a validation error, not free text (F07 D12).
+- [ ] Skeleton concept nodes support an optional `period` and an optional `sense`; two nodes may share a term with different senses and are never merged (F07 D12).
+- [ ] The validated plan — relations and periods included — is what T47 renders and what authorises harvest; nothing is retrieved before approval (F07 D13).
 
 ## Implementation Plan
 

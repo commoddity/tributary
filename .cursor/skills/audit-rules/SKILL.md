@@ -10,6 +10,9 @@ allowed-tools: Bash, Read, Grep, Glob
 
 # /audit-rules — Rules + skills audit
 
+Run this audit in the current chat. Do not spawn a subagent, and do not
+switch models.
+
 **Principles**: `.cursor/rules/general.mdc`  
 **Store**: `.cursor/rules/*.mdc` only  
 
@@ -78,7 +81,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Execute skill:** `/task-2-execute` documents the verify presence abort,
   red-then-green for behavior changes, local `Fnn Tnn Sn` commits, and the
   irreversible pause
-- **Orchestrator:** `/build-entire-feature` calls `.cursor/skills/task-1-plan/SKILL.md`, then `task-2-execute/SKILL.md`, then `task-3-complete/SKILL.md` by path in every task's subagent prompt. A missing path is `GAP`. It asks the human only through `AskQuestion`, refuses to start when the previous feature's pull request is not merged, and opens a pull request into `main` when the feature is done. After the last task it writes `planning/learnings/Fnn.md`, runs a fresh claim-check subagent, then runs this audit. A finish sequence that still writes `.private/learnings/` is `GAP`.
+- **Orchestrator:** `/build-entire-feature` reads `.cursor/skills/task-1-plan/SKILL.md`, then `task-2-execute/SKILL.md`, then `task-3-complete/SKILL.md` and follows each in the same chat. A missing path is `GAP`. It does not hand a phase, a review, or the claim check to a subagent, and it does not set a subagent model. It asks the human only through `AskQuestion`, refuses to start when the previous feature's pull request is not merged, and opens a pull request into `main` when the feature is done. After the last task it writes `planning/learnings/Fnn.md`, runs the claim check in that chat, then runs this audit. A finish sequence that still writes `.private/learnings/` is `GAP`. A skill that tells the agent to run on a large model, or to pass a model into a subagent, is `GAP`.
 - **Audience split:** named deps live in `.cursor/rules/*.mdc` spokes; README
   links to spokes/docs, not a full dep table (flag spokes missing for a new lib as `GAP`)
 - **Docs sync:** `docs.mdc` says a page that states a command, flag, config key, route, status, exit code, or default changes in the same change that makes the statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` each run that check. A missing check is `GAP`. When this audit runs, compare `docs/`, `README.md`, and `FUTURE.md` with the code they name and flag a stale statement as `STALE`. Do not rewrite the page.

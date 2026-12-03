@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/reading"
@@ -92,7 +92,7 @@ func TestSearch(t *testing.T) {
 			if pol.FullText == "" {
 				pol = policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60}
 			}
-			srv := server.New(server.Options{Auth: auth.NewDevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
+			srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
 			api.Register(srv, api.Deps{Retriever: ret, Policy: pol, Keep: keep, Log: slog.New(slog.NewJSONHandler(logs, nil))})
 			req := httptest.NewRequest(tt.method, "http://test"+tt.target, strings.NewReader(tt.body))
 			if tt.auth {
@@ -155,7 +155,7 @@ func TestSearch(t *testing.T) {
 			got = append(got, req)
 			return search.SearchResponse{Hits: []search.Hit{}, Warnings: []string{}}, nil
 		}}
-		srv := server.New(server.Options{Auth: auth.NewDevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
+		srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
 		api.Register(srv, api.Deps{
 			Retriever: fake, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12,
 			Log: slog.New(slog.DiscardHandler),

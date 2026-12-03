@@ -89,7 +89,15 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	}
 	srvLog := logx.WithComponent(handler, "server")
 	srvLog.Info("database_check", "outcome", "database_check", "status", checks[0].Status(ctx))
-	srv, err := buildServer(cfg, handler, st, checks)
+	authn, err := newAuthenticator(cfg, logx.WithComponent(handler, "identity"))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	// A failed startup load is logged by the identity component; the
+	// validator fails closed per request and retries on the next lookup.
+	_ = authn.Refresh(ctx)
+	srv, err := buildServer(cfg, handler, st, checks, authn)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: embed: invalid configuration\n")
 		return 1

@@ -16,8 +16,16 @@ linters:
     - misspell
     - unconvert
     - revive
+    - depguard
 
   settings:
+    depguard:
+      rules:
+        authtest:
+          files: ["!$test"]
+          deny:
+            - pkg: github.com/commoddity/tributary/internal/auth/authtest
+              desc: fixed-token authentication is for tests only
     revive:
       rules:
         - name: blank-imports

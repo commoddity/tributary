@@ -30,6 +30,9 @@ render the stored report. It adds the report view to the research page.
 - [ ] Model output cites evidence ids; code renders them as footnotes numbered by first use, each with source, locator and deep link (F07 D7; F02 D7).
 - [ ] Footnote validation in code: each cited id is evidence of this job; quote re-checked against passage text after normalization; invalid citations dropped and logged; claims left without a valid citation removed or flagged (policy chosen during /task-1-plan); a contradiction entry needs at least one valid citation per side (F07 D7; `harness.mdc`).
 - [ ] Writer instructions: attribute claims to sources; label general knowledge; keep tensions open rather than resolving them (F07 D7; F03 D5).
+- [ ] Contradictions are structured `{claim_a, evidence_a, claim_b, evidence_b, note}`; code validates each side against this job's evidence before rendering, so "keep tensions open" is enforced rather than instructed (F07 D14).
+- [ ] The writer prompt includes the method body and glossary, so a contested term is used in its declared sense (F07 D11).
+- [ ] A footnote whose source section was truncated at the context budget is marked as such in the rendered report (F07 D15).
 - [ ] Report stored (structured form + canonical Markdown; storage shape chosen during /task-1-plan), versioned per revision; report write + transition in one transaction (F07 D1).
 - [ ] Self-review: reviewer prompt returns unsupported claims and gaps as JSON; gaps + round < 2 + budget left → `reviewing → harvesting` (T48 targeted mode) → `writing` revision; else → `done` (F07 D1, D8).
 - [ ] Budget exhaustion yields a partial report with a clear status shown to the user; how the writer's own spend is reserved when harvest exhausts the budget chosen during /task-1-plan (F07 D2, Success).

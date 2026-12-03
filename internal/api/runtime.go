@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/model"
 )
 
@@ -17,10 +18,10 @@ type runtimeHandler struct {
 
 // RegisterRuntime mounts GET /v1/runtime.
 func RegisterRuntime(srv interface {
-	Handle(pattern string, h http.Handler)
+	Handle(pattern string, perm auth.Permission, h http.Handler)
 }, d RuntimeDeps) {
 	h := &runtimeHandler{chat: d.Chat}
-	srv.Handle("GET /v1/runtime", http.HandlerFunc(h.getRuntime))
+	srv.Handle("GET /v1/runtime", auth.ChatUse, http.HandlerFunc(h.getRuntime))
 }
 
 func (h *runtimeHandler) getRuntime(w http.ResponseWriter, _ *http.Request) {

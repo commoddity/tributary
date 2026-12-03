@@ -59,11 +59,11 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T31 | F04 | [Search view](./T31-search-view.md) | ✅ | T30 | T32 | L7 | Path: search → open a hit in the source pane |
 | T32 | F04 | [Proof fixtures](./T32-proof-fixtures.md) | ✅ | T31 | T33 | L7 | Path: prove seek and highlight. Timed samples, Playwright |
 | T33 | F04 | [Vue app proof](./T33-vue-app-proof.md) | ✅ | T32 | T34 | L8 | Holistic proof of F04 |
-| T34 | F05 | [Token validation](./T34-token-validation.md) | Pending | T33 | T35 | L2 | Path: authenticated API call. OIDC/JWKS, permissions — irreversible (auth) |
-| T35 | F05 | [Usage metering](./T35-usage-metering.md) | Pending | T34 | T36 | L4 | Path: metered, limited answer. Ledger, daily limits, monthly cap |
-| T36 | F05 | [Web sign-in](./T36-web-sign-in.md) | Pending | T35 | T37 | L7 | Path: browser sign-in. PKCE — irreversible (auth) |
-| T37 | F05 | [Admin screen](./T37-admin-screen.md) | Pending | T36 | T38 | L7 | Path: admin invites and limits. Management API — irreversible (auth) |
-| T38 | F05 | [Accounts proof](./T38-accounts-proof.md) | Pending | T37 | T39 | L8 | Holistic proof of F05 |
+| T34 | F05 | [Token validation](./T34-token-validation.md) | ✅ | T33 | T35 | L2 | Path: authenticated API call. OIDC/JWKS, permissions — irreversible (auth) |
+| T35 | F05 | [Usage metering](./T35-usage-metering.md) | ✅ | T34 | T36 | L4 | Path: metered, limited answer. Ledger, daily limits, monthly cap |
+| T36 | F05 | [Web sign-in](./T36-web-sign-in.md) | ✅ | T35 | T37 | L7 | Path: browser sign-in. PKCE — irreversible (auth) |
+| T37 | F05 | [Admin screen](./T37-admin-screen.md) | ✅ | T36 | T38 | L7 | Path: admin invites and limits. Management API — irreversible (auth) |
+| T38 | F05 | [Accounts proof](./T38-accounts-proof.md) | ✅ | T37 | T39 | L8 | Holistic proof of F05 |
 | T39 | F06 | [Corpus manifest](./T39-corpus-manifest.md) | Pending | T38 | T40 | L3 | Path: manifest → extracted text. Locators, overrides, required canonical URL |
 | T40 | F06 | [Extraction adapters](./T40-extraction-adapters.md) | Pending | T39 | T41 | L5 | Path: manifest → extracted text. Pure-Go adapters, optional sidecar, fetch guards |
 | T41 | F06 | [Import command](./T41-import-command.md) | Pending | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |

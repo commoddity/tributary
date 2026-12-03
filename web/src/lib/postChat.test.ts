@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AUTH_TOKEN_KEY, postChat, setToken } from './api';
+import { postChat, setToken } from './api';
 
 function sseBody(events: { event: string; data: string }[]): ReadableStream<Uint8Array> {
   const text = events.map((e) => `event: ${e.event}\ndata: ${e.data}\n\n`).join('');
@@ -67,7 +67,7 @@ describe('postChat', () => {
         storage.delete(key);
       },
     });
-    storage.set(AUTH_TOKEN_KEY, 'canary');
+    setToken('canary');
     const fetchMock = vi.fn(async () => new Response(sseBody([]), {
       status: 200,
       headers: { 'Content-Type': 'text/event-stream' },

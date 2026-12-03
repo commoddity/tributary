@@ -1,5 +1,5 @@
-# Dev overlay for the API container. The dev token and the host fake embedder
-# stay here so compose.yaml can run without them.
+# Dev overlay for the API container. The host fake embedder stays here so
+# compose.yaml can run without it. Identity values come from .env.local.
 services:
   tributary:
     extra_hosts:
@@ -10,6 +10,8 @@ services:
       TRIBUTARY_CONFIG: /config/tributary.active.yaml
       TRIBUTARY_MODELS__DEEPSEEK_API_KEY: ${TRIBUTARY_MODELS__DEEPSEEK_API_KEY:-}
       TRIBUTARY_EMBED__BASE_URL: http://host.docker.internal:8099/v1
-      TRIBUTARY_AUTH__DEV_TOKEN: dev
+      TRIBUTARY_IDENTITY__ISSUER: ${TRIBUTARY_IDENTITY__ISSUER:-}
+      TRIBUTARY_IDENTITY__AUDIENCE: ${TRIBUTARY_IDENTITY__AUDIENCE:-}
+      TRIBUTARY_IDENTITY__CA_FILE: ${TRIBUTARY_IDENTITY__CA_FILE:-}
       TRIBUTARY_DB__URL: postgres://tributary:tributary@db:5432/tributary?sslmode=disable
       TRIBUTARY_HTTP__LISTEN: 0.0.0.0:8080

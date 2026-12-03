@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+
+import AdminView from './AdminView.vue'
+import type { AdminSpend, AdminUser, AdminSettings } from '@/lib/admin'
+
+const users: AdminUser[] = [
+  {
+    id: 'auth0|a',
+    email: 'a@example.test',
+    role: 'reader',
+    daily_quick_used: 2,
+    daily_quick_limit: 20,
+    limit_is_override: false,
+    blocked: false,
+    email_verified: true,
+  },
+  {
+    id: 'auth0|b',
+    email: 'b@example.test',
+    role: '',
+    daily_quick_used: 0,
+    daily_quick_limit: 5,
+    limit_is_override: true,
+    blocked: false,
+    email_verified: false,
+  },
+]
+
+const spend: AdminSpend = { spend_usd: 3.25, outstanding_usd: 0.5, cap_usd: 20 }
+const settings: AdminSettings = { daily_quick: 20, daily_research: 1, monthly_cap_usd: 20 }
+
+function mountAdmin(overrides: Record<string, unknown> = {}) {
+  return mount(AdminView, {
+    props: {
+      loadUsers: async () => users,
+      loadSpend: async () => spend,
+      loadSettings: async () => settings,
+      invite: async () => ({ id: 'auth0|new', ticket: 'https://auth.test/ticket/1' }),
+      setRole: async () => {},
+      setLimits: async () => {},
+      saveSettings: async () => {},
+      ...overrides,
+    },
+  })
+}
+
+describe('AdminView', () => {
+  it('lists users with their role and today\'s usage', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    const text = wrapper.text()
+    expect(text).toContain('a@example.test')
+    expect(text).toContain('reader')
+    expect(text).toContain('2')
+    expect(text).toContain('20')
+  })
+
+  it('marks a per-user override so it is distinguishable from the default', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    // b has an override; the row must say so rather than looking like a default.
+    expect(wrapper.text().toLowerCase()).toMatch(/custom|override/)
+  })
+
+  it('shows month-to-date spend and the cap', async () => {
+    const wrapper = mountAdmin()
+    await flushPromises()
+    expect(wrapper.text()).toContain('3.25')
+    expect(wrapper.text()).toContain('20')
+  })
+
+  it('invites a user and shows the one-time ticket link', async () => {
+    const invite = vi.fn(async () => ({ id: 'auth0|new', ticket: 'https://auth.test/ticket/1' }))
+    const wrapper = mountAdmin({ invite })
+    await flushPromises()
+    await wrapper.find('[data-testid="invite-email"]').setValue('new@example.test')
+    await wrapper.find('[data-testid="invite-submit"]').trigger('submit')
+    await flushPromises()
+    expect(invite).toHaveBeenCalledWith('new@example.test', 'reader')
+    expect(wrapper.find('[data-testid="invite-ticket"]').text()).toContain('https://auth.test/ticket/1')
+  })
+
+  it('rejects a malformed email before calling the API', async () => {
+    const invite = vi.fn()
+    const wrapper = mountAdmin({ invite })
+    await flushPromises()
+    await wrapper.find('[data-testid="invite-email"]').setValue('not-an-email')
+    await wrapper.find('[data-testid="invite-submit"]').trigger('submit')
+    await flushPromises()
+    expect(invite).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="invite-error"]').text()).toMatch(/valid email/i)
+  })
+
+  it('shows an error state when loading fails', async () => {
+    const wrapper = mountAdmin({
+      loadUsers: async () => {
+        throw new Error('boom')
+      },
+    })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="admin-error"]').text()).toMatch(/could not load/i)
+  })
+
+  it('shows a loading state before data arrives', () => {
+    const wrapper = mountAdmin()
+    expect(wrapper.find('[data-testid="admin-loading"]').exists()).toBe(true)
+  })
+
+  it('saves a changed cap', async () => {
+    const saveSettings = vi.fn(async () => {})
+    const wrapper = mountAdmin({ saveSettings })
+    await flushPromises()
+    await wrapper.find('[data-testid="cap-input"]').setValue('25')
+    await wrapper.find('[data-testid="cap-submit"]').trigger('submit')
+    await flushPromises()
+    expect(saveSettings).toHaveBeenCalledWith({ daily_quick: 20, daily_research: 1, monthly_cap_usd: 25 })
+  })
+})
