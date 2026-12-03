@@ -26,6 +26,22 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
   bounded body, no cross-host redirect.
 - Adapters are chosen per locator kind and content, never per host name.
   Extraction returns exactly one of `sections[]` or `segments[]`.
+- Default adapters are pure Go and `CGO_ENABLED=0`. Pins, each re-confirmed when
+  touched and cited by its `Docs:` URL:
+  - HTML: `github.com/markusmobius/go-trafilatura/v2` v2.2.6 (Apache-2.0, Go
+    1.26.0). Docs: https://github.com/markusmobius/go-trafilatura. Library calls
+    never fetch; do not use its CLI downloader.
+  - PDF: `github.com/giraffesyo/pdf` v0.9.0 (Apache-2.0, zero dependencies, Go
+    1.27.3). Docs: https://giraffesyo.io/pdf. Text only, no headings.
+  - EPUB: `archive/zip` plus XHTML, ordered by the OPF spine. `epub.mdc` covers
+    writing EPUB for reports, not reading it.
+- docling is an optional sidecar by base URL, used only for PDF books. Absent means
+  a flat single section. Configured but unreachable is a per-item error, never a
+  silent fallback. Never add it to `make verify` or CI.
+- Rejected, do not reintroduce without a new record: `go-shiori/go-readability`
+  (archived), `pdfcpu` (no text extraction), `ledongthuc/pdf` (Form XObject and
+  Identity-H failures), marker-pdf (OpenRAIL-M weights), and the hosted parsers
+  Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine).
 - Never log extracted text, a document title, or a source URL. Log the item's
   position, stage, and outcome.
 - Failures are per item: report and skip. One bad locator never aborts a batch.
