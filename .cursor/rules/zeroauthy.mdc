@@ -17,14 +17,13 @@ Docs: https://github.com/occupysaas/zeroauthy/blob/main/docs/compatibility.md ·
 - Unknown `kid` → refresh JWKS once, rate-limited (the server also rate-limits JWKS per IP); keep the old set on failure.
 - The API must have RBAC on (`enforce_policies: true`, `token_dialect: access_token_authz`), or tokens carry `scope` without `permissions`; only tokens issued after the change get it. A missing claim is 403, not 500.
 - `scope` and `permissions` are not interchangeable for users.
-- Open question: M2M tokens carry granted permissions in `scope`; whether they also carry `permissions` is unverified → decide the claim rule in planning and test both shapes.
+- M2M claim rule (resolved): a token with `gty: client-credentials` reads permissions from the space-separated `scope`; every other token reads the `permissions` array. Never mix the two for one token. The API needs `token_dialect: access_token_authz` (the `rfc9068_*` dialects omit `gty`).
 - Management API token: client credentials, audience `https://<tenant-host>/api/v2/`, least scopes, cached until expiry.
 - `PATCH` replaces whole objects: connection `options` (e.g. `disable_signup: true`) and `app_metadata.tributary` → GET, modify, PATCH the full object.
 - No tenant-level invitation endpoint (Organizations only): an invite is a passwordless user + roles, or a user + `POST /api/v2/tickets/password-change`.
 - SPA: code + PKCE S256, request the API `audience`, refresh rotation on.
 - HTTPS locally too; trust the local CA via a configured CA file, never `InsecureSkipVerify`.
 - Unit tests sign with local RSA keys served by an `httptest` JWKS.
-- JWT library candidates (pick in planning): `lestrrat-go/jwx/v3` v3.5.0 · `MicahParks/keyfunc/v3` v3.9.2 + `golang-jwt/jwt/v5` v5.4.0 · `coreos/go-oidc/v3` v3.21.0.
-- Unverified: M2M `permissions` claim (above).
+- JWT library: `golang-jwt/jwt/v5` v5.4.0 for signature and claim checks (`jwt.mdc`); Tributary's own `internal/identity` does discovery and the JWKS cache. Rejected: `keyfunc/v3` + `jwkset` (extra modules and a background goroutine), `lestrrat-go/jwx/v3` (too large), `coreos/go-oidc/v3` (built for ID tokens).
 
 <!-- last-verified: 2026-12 -->

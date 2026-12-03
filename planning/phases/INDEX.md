@@ -59,7 +59,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T31 | F04 | [Search view](./T31-search-view.md) | ✅ | T30 | T32 | L7 | Path: search → open a hit in the source pane |
 | T32 | F04 | [Proof fixtures](./T32-proof-fixtures.md) | ✅ | T31 | T33 | L7 | Path: prove seek and highlight. Timed samples, Playwright |
 | T33 | F04 | [Vue app proof](./T33-vue-app-proof.md) | ✅ | T32 | T34 | L8 | Holistic proof of F04 |
-| T34 | F05 | [Token validation](./T34-token-validation.md) | InProgress | T33 | T35 | L2 | Path: authenticated API call. OIDC/JWKS, permissions — irreversible (auth) |
+| T34 | F05 | [Token validation](./T34-token-validation.md) | ✅ | T33 | T35 | L2 | Path: authenticated API call. OIDC/JWKS, permissions — irreversible (auth) |
 | T35 | F05 | [Usage metering](./T35-usage-metering.md) | Pending | T34 | T36 | L4 | Path: metered, limited answer. Ledger, daily limits, monthly cap |
 | T36 | F05 | [Web sign-in](./T36-web-sign-in.md) | Pending | T35 | T37 | L7 | Path: browser sign-in. PKCE — irreversible (auth) |
 | T37 | F05 | [Admin screen](./T37-admin-screen.md) | Pending | T36 | T38 | L7 | Path: admin invites and limits. Management API — irreversible (auth) |

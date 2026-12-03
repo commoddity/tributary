@@ -1,6 +1,6 @@
 # T34 — Token validation
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T33
@@ -21,6 +21,7 @@ Path: authenticated API call. Replace F01's dev-token middleware (behind the sam
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): nine slices, pause before S7; golang-jwt v5.4.0 + own JWKS cache; push reads `TRIBUTARY_AUTH__PUSH_TOKEN` | |
 | 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
 | 2026-12-03 | resumed | InProgress | InProgress | resumed after a paused run; S3 was an operating-file commit (skills), so product slices continue at S4 | |
+| 2026-12-03 | completed | InProgress | Done | /task-3-complete: thirteen commits, verify green, dialectic encoded in `accounts.mdc`, `zeroauthy.mdc`, `local-stack.mdc`, new `jwt.mdc` | |
 
 ## Requirements
 
@@ -434,26 +435,45 @@ operating-file commit (skills) recorded by the human, so product slices run S1, 
   which agents must not touch. `go build`, `go mod verify` and `make verify` are green with
   the require moved to the direct block by hand.
 
+Close-out re-ran the gate at `082b017`: `make verify` green (golangci-lint 0 issues, every
+package ok, web 165 tests in 31 files, web build ok, `go build ./cmd/... ./internal/...` ok).
+- Definition of Done: every item checked. Security checklist applied for an auth change.
+  Observability: the auth path logs `auth` lines with `outcome` in
+  `ok|invalid_token|forbidden|unavailable`, route, subject and permission, and the identity
+  path logs `jwks_refresh` with a key count or an `error_class`; no token text in any line.
+- `go test -race ./internal/identity/ ./internal/auth/...` green.
+
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/auth/auth.go`, `auth_test.go`, `require_test.go`, `authtest/authtest.go`, `authtest/authtest_test.go`
+- `internal/identity/keys.go`, `client.go`, `validator.go` and their tests (new package)
+- `internal/server/server.go`, `server_test.go` (route helper, `Route`, `Routes`, `Handle` permission)
+- `internal/api/register.go`, `runtime.go`, `chat.go`; `internal/ingest/handler.go`; `internal/mcp/server.go`
+- `internal/config/config.go`, `config_test.go` (identity section, push token, dev-token refusal)
+- `cmd/tributary/serve.go`, `main.go`, `routes_test.go`, `auth_test.go`, `serve_test.go`, `push.go`, `push_test.go`
+- `go.mod`, `go.sum` (golang-jwt v5.4.0)
+- `.golangci.yml` (depguard), `.cursor/rules/jwt.mdc` (new), `general.mdc`, `accounts.mdc`, `zeroauthy.mdc`, `local-stack.mdc`
+- `deploy/compose/compose.dev.yaml`, `scripts/dev-up.sh`, `.env.local.example`, `tributary.dev.yaml`, `tributary.example.yaml`, `Makefile`
+- `web/src/components/TokenField.vue`, `TokenField.test.ts` (deleted `web/src/lib/dev-token.*`)
+- `openapi/tributary.yaml` (403 responses), `README.md`, `docs/src/content/docs/getting-started.md`, `reference/{configuration,cli,mcp,ingest-api,search-api,sse}.md`, `self-hosting/auth.md`, `decisions/{0006,0019}`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F05 T34 S1 Record the token validation plan. | — |
-| S2 | F05 T34 S2 Add permissions and a bearer middleware behind an authenticator. | — |
-| S3 | F05 T34 S3 Keep phase skills in the current chat. | — |
-| S4 | F05 T34 S4 Add a fixed-token authenticator for tests only. | — |
-| S5 | F05 T34 S5 Register every route with its required permission. | — |
-| S6 | F05 T34 S6 Add the discovered JWKS cache with rate-limited refresh. | — |
-| S7 | F05 T34 S7 Validate RS256 access tokens and read their permissions. | — |
-| S8 | F05 T34 S8 Add the identity issuer and audience settings. | — |
-| S9 | F05 T34 S9 Send the push token from its own variable. | — |
-| S10 | F05 T34 S10 Authenticate the running server with access tokens instead of the dev token. | — |
-| S11 | F05 T34 S11 Document access tokens and stop autofilling the dev token. | — |
-| S12 | F05 T34 S12 Record the token validation verification. | — |
+| S1 | F05 T34 S1 Record the token validation plan. | 7a99b87 |
+| S2 | F05 T34 S2 Add permissions and a bearer middleware behind an authenticator. | 9fabc05 |
+| S3 | F05 T34 S3 Keep phase skills in the current chat. | 3eef7c8 |
+| S4 | F05 T34 S4 Add a fixed-token authenticator for tests only. | 7fafd21 |
+| S5 | F05 T34 S5 Register every route with its required permission. | 52bd75e |
+| S6 | F05 T34 S6 Add the discovered JWKS cache with rate-limited refresh. | b92bad7 |
+| S7 | F05 T34 S7 Validate RS256 access tokens and read their permissions. | 19a5e3b |
+| S8 | F05 T34 S8 Add the identity issuer and audience settings. | ec204da |
+| S9 | F05 T34 S9 Send the push token from its own variable. | d49e846 |
+| S10 | F05 T34 S10 Authenticate the running server with access tokens instead of the dev token. | 16ac02f |
+| S11 | F05 T34 S11 Document access tokens and stop autofilling the dev token. | 90ae326 |
+| S12 | F05 T34 S12 Record the token validation verification. | c97af6d |
+| S14 | F05 T34 S14 Record close-out for token validation. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -467,12 +487,90 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Needs the local auth server (its own Compose project) with an API whose identifier is your
+audience, RBAC on, `token_dialect: access_token_authz`, and a machine-to-machine application
+granted `chat:use` and `ingest:write`.
+
+1. Start the stack with the identity settings from `.env.local`:
+
+   ```bash
+   TRIBUTARY_IDENTITY__ISSUER='https://<issuer-host>/' \
+   TRIBUTARY_IDENTITY__AUDIENCE='https://api.example.test' \
+     docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml up -d tributary
+   ```
+   Success: the container stays up, and `docker compose ... logs tributary` shows a
+   `jwks_refresh` line with `"outcome":"success"` and a `keys` count.
+
+2. Mint a token:
+
+   ```bash
+   curl -s https://<issuer-host>/oauth/token -H 'content-type: application/json' \
+     -d '{"grant_type":"client_credentials","client_id":"<id>","client_secret":"<secret>","audience":"https://api.example.test"}'
+   ```
+   Success: JSON with `access_token`.
+
+3. No token → 401, permission missing → 403:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/v1/whoami      # 401
+   curl -s -D- http://127.0.0.1:8080/v1/whoami | grep -i www-authenticate          # Bearer
+   curl -s -H "Authorization: Bearer $MCP_ONLY_TOKEN" http://127.0.0.1:8080/v1/whoami  # 403 forbidden
+   ```
+   Success: exactly those statuses and `{"error":"forbidden","message":"token lacks the required permission"}`.
+
+4. Valid `chat:use` token → 200 with `subject`:
+
+   ```bash
+   curl -s -H "Authorization: Bearer $CHAT_TOKEN" http://127.0.0.1:8080/v1/whoami
+   ```
+   Success: `{"subject":"...","name":""}`.
+
+5. Health stays open:
+
+   ```bash
+   curl -s http://127.0.0.1:8080/healthz   # {"status":"ok"}
+   ```
+
+6. `push` with an `ingest:write` token:
+
+   ```bash
+   TRIBUTARY_AUTH__PUSH_TOKEN="$INGEST_TOKEN" TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable' \
+     go run ./cmd/tributary push samples/
+   ```
+   Success: one JSON line per document, exit 0. With the variable unset, stderr is
+   `tributary: push token is not configured` and the exit code is 1.
+
+7. The dev token is gone:
+
+   ```bash
+   TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.example.yaml
+   ```
+   Success: exit 1 with `config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience`.
+
+8. Web app: open `http://127.0.0.1:5173/`, confirm **Access token** is empty (no `dev`
+   autofill), paste the `chat:use` token, ask a question. Success: streamed answer with
+   citations; clearing the field and reloading returns a 401 banner.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: Mode A had triggers (multiple corrective attempts on the JWKS cache semantics and
+on the jwt reason mapping), so one recognition class was encoded; Mode B was otherwise
+routine.
+
+- Encoded `.cursor/rules/accounts.mdc`: **Refresh must not outrank a known key.** The cache
+  served a known key past its TTL, so a rotated-out key still verified; and an early version
+  dropped a known key after an unreachable issuer. The rule now states: serve a cached key
+  while fresh, refetch on TTL or unknown `kid` under the limiter, a successful refresh is
+  authoritative, and only a failed refresh falls back to the key already held.
+- Encoded `.cursor/rules/zeroauthy.mdc`: the M2M claim question is resolved (client-credentials
+  reads `scope`, everything else reads `permissions`), and the JWT library choice replaces the
+  candidate list.
+- New spoke `.cursor/rules/jwt.mdc` (golang-jwt v5): bound the parser with `WithValidMethods`
+  and `WithExpirationRequired`; algorithm failures share a sentinel with signature failures
+  and must be told apart by message; a keyfunc error arrives wrapped in
+  `ErrTokenUnverifiable`, so capture it in a closure.
+- `.cursor/rules/accounts.mdc` and `.cursor/rules/local-stack.mdc` now state the dev token as
+  test-only in the present tense, and name `TRIBUTARY_AUTH__PUSH_TOKEN`.
 
 ## Reality notes
 
