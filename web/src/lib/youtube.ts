@@ -7,6 +7,7 @@ const YOUTUBE_HOSTS = new Set([
   'youtu.be',
   'youtube-nocookie.com',
   'www.youtube-nocookie.com',
+  'music.youtube.com',
 ]);
 
 function normalizeHost(host: string): string {
@@ -107,6 +108,7 @@ export function youtubeNocookieEmbed(deepLink: string, locator?: CitationLocator
   }
   const start = startSecondsFromDeepLink(deepLink, locator);
   const u = new URL(`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}`);
+  u.searchParams.set('enablejsapi', '1');
   if (start > 0) {
     u.searchParams.set('start', String(start));
   }

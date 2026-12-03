@@ -15,6 +15,6 @@ Answers cost money, and machine clients need a token that is not the browser ses
 
 ## Consequences
 
-Task T27 fills the limits section of the configuration page and the limit event on the SSE page. The ledger is the source for daily and monthly totals.
+Task T35 fills the limits section of the configuration page and the limit event on the SSE page. The ledger is the source for daily and monthly totals.
 
-Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 6, 7, and 8.
+Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 6, 7, and 8.

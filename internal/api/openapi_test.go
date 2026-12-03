@@ -54,6 +54,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 		srv := server.New(server.Options{Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
 		ingest.Register(srv, ingest.Deps{Service: &ingest.FakeService{}, MaxDocuments: 1, MaxRequestBytes: 1, MaxDocumentBytes: 1})
 		api.Register(srv, api.Deps{Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12})
+		api.RegisterRuntime(srv, api.RuntimeDeps{})
 		api.RegisterChat(srv, api.ChatDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}})
 		if err := api.CheckRoutes(spec, srv.Patterns()); err != nil {
 			t.Fatal(err)

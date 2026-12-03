@@ -80,6 +80,8 @@ jobs:
         with:
           go-version-file: go.mod
           cache-dependency-path: go.sum
+      - name: Build web
+        run: make web-build
       - name: Build packages
         run: make build
       - name: Build static binary
@@ -135,3 +137,20 @@ jobs:
           fetch-depth: 0
       - name: Private-term scan
         run: make check-private-terms
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Enable Corepack
+        run: corepack enable
+      - name: Browser tests
+        run: make test-e2e

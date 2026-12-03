@@ -42,9 +42,9 @@ Delivers the runtime every later endpoint stands on: YAML + environment configur
 
 - Packages: `internal/config`, `internal/logx`, `internal/server`, `internal/auth`; `cmd/tributary` wires `serve` (F01 D2).
 - Consider splitting: this task carries five behavior areas (config, logging, server shell, error shape, auth). Keep it to ≤5 behavior ACs. If the plan grows, give auth its own commit slices at minimum, or ask the human to split it into a separate INDEX row. Do not widen the ACs.
-- Auth note: the hub lists "authentication or authorization changes" as irreversible. The INDEX and F01 intent mark only F04 auth tasks irreversible, and the dev token is local-only. /task-1-plan should confirm with the human whether adding the dev-token middleware needs a pause point.
+- Auth note: the hub lists "authentication or authorization changes" as irreversible. The INDEX and F01 intent mark only F05 auth tasks irreversible, and the dev token is local-only. /task-1-plan should confirm with the human whether adding the dev-token middleware needs a pause point.
 - YAML needs a dependency (stdlib has none). Strict decoding (known fields only) gives "unknown keys fail". Unknown `TRIBUTARY_*` env vars must also fail. Library chosen during /task-1-plan; a new dependency needs a reason and a docs spoke or README row (go.mdc 9, security.mdc 5).
-- Spokes: `go.mdc`, `security.mdc` (internal/server, internal/auth) logging (cmd, internal/server), `accounts.mdc` (the middleware hook F04 replaces; interface stays).
+- Spokes: `go.mdc`, `security.mdc` (internal/server, internal/auth) logging (cmd, internal/server), `accounts.mdc` (the middleware hook F05 replaces; interface stays).
 - Reference: F01 D2–D5, D9; `planning/checklists/security.md`, `planning/checklists/observability.md`.
 
 ## Execution plan (filled by /task-1-plan)
@@ -85,7 +85,7 @@ Invariants:
 - Neutral names only. Do not read `.private/`.
 - Stage named paths. Never `git add -A`, never `--no-verify`, never a commit on `main`.
 - Two dirty files are not this task: `.cursor/skills/audit-rules/SKILL.md` and `.cursor/skills/build-entire-feature/SKILL.md`. Do not stage, revert, edit, or fold them into a commit.
-- Do not pause and do not return `NEEDS_HUMAN` for the dev-token middleware. The 2026-12-01 development-token decision is the resolution (intent beats `accounts.mdc` / `zeroauthy.mdc` on this point). T26 is the auth pause.
+- Do not pause and do not return `NEEDS_HUMAN` for the dev-token middleware. The 2026-12-01 development-token decision is the resolution (intent beats `accounts.mdc` / `zeroauthy.mdc` on this point). T34 is the auth pause.
 - Size check passed. The title is one capability. The five behavior areas are slices of one `serve` path, not an INDEX split. Do not start T03.
 
 Docs opened 2026-12-01: https://pkg.go.dev/go.yaml.in/yaml/v4 — default module version `v4.0.0`, Apache-2.0 (libyaml-derived files MIT). The documented strict call is `yaml.Load(data, &dst, yaml.WithKnownFields(), yaml.WithUniqueKeys())`. Open that URL again in the execute session before writing `yaml.mdc`. Durations are not taken from the library: store them as strings and parse with `time.ParseDuration`.
@@ -188,7 +188,7 @@ func (s *Server) Run(ctx context.Context) error
 func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error
 ```
 
-`New` registers `GET /healthz`, `GET /readyz`, and `GET /v1/whoami`. `Handle` wraps `h` with `opts.Auth` and panics if `Auth` is nil. `whoami` reads `IdentityFromContext` and writes 200 `{"subject":"dev","name":"Development"}`. A comment on that registration says T26 attaches a permission through the route helper. Do not add permission constants.
+`New` registers `GET /healthz`, `GET /readyz`, and `GET /v1/whoami`. `Handle` wraps `h` with `opts.Auth` and panics if `Auth` is nil. `whoami` reads `IdentityFromContext` and writes 200 `{"subject":"dev","name":"Development"}`. A comment on that registration says T34 attaches a permission through the route helper. Do not add permission constants.
 
 `GET /healthz` writes 200 `{"status":"ok"}` with no auth. `GET /readyz` writes `{"checks":[{"name":"...","status":"..."}]}` in slice order. Status 200 only when every status is `ok`. An empty slice is 200 and `{"checks":[]}`. Any other status, including `not_configured`, is 503. `NotConfigured(name).Status` returns `not_configured` and ignores the context.
 
@@ -636,7 +636,7 @@ Back in terminal 1, press Ctrl-C: a `shutdown` `success` line, exit 0. Each requ
 
 - Execute consulted the yaml/v4 docs and found that decoding into `yaml.Node` ignores `WithUniqueKeys` and that `yaml.Load` rejects comments-only input. Both are already in [`yaml.mdc`](../../.cursor/rules/yaml.mdc), and the duplicate-key and comments-only cases in `TestLoad` refuse a regression, so the destination is the verify gate and no new rule was added.
 - Dialectic: Nothing to capture — session was routine (graph fresh; `yaml.Node` has only `EXTRACTED` edges inside `config.go`; no new problem class beyond the existing spoke bullet).
-- Downstream: no stale stubs. T07, T09, T16, T17, T21, and T26 already match the bindings in `decisions.mdc`. Feature sweep: not last task.
+- Downstream: no stale stubs. T07, T09, T16, T17, T21, and T34 already match the bindings in `decisions.mdc`. Feature sweep: not last task.
 
 ## Reality notes
 
@@ -644,6 +644,6 @@ Recorded by `/task-1-plan` on 2026-12-01. T01 is done on `T01-skeleton` at `d06a
 
 T01 left `serve`, `migrate`, and `push` as exit 1 `tributary: <command> is not implemented`. `fmt` print errors are discarded with `_, _ =` because errcheck is on. `internal/config`, `internal/logx`, `internal/server`, and `internal/auth` do not exist. There is no `go.sum` and no `tributary.example.yaml`. The README does not yet mention `serve` or the config file.
 
-T01's close-out said downstream stubs were not stale. The open items in this stub (secret-in-YAML, listen key, `/readyz` status, auth header, unset token, YAML library, and whether the dev token pauses) are settled in the execution plan and in `.cursor/rules/decisions.mdc`. `accounts.mdc` still says every non-health route declares a permission and that any auth change pauses. F01 decision 9 is token-only until F04, and the pause stays on T26. Do not add a permission map in this task.
+T01's close-out said downstream stubs were not stale. The open items in this stub (secret-in-YAML, listen key, `/readyz` status, auth header, unset token, YAML library, and whether the dev token pauses) are settled in the execution plan and in `.cursor/rules/decisions.mdc`. `accounts.mdc` still says every non-health route declares a permission and that any auth change pauses. F01 decision 9 is token-only until F05, and the pause stays on T34. Do not add a permission map in this task.
 
 `go.yaml.in/yaml/v4` v4.0.0 was checked at https://pkg.go.dev/go.yaml.in/yaml/v4 on 2026-12-01. `WithKnownFields` and `WithUniqueKeys` are the documented strict options. Duration decoding by the library was not on that page; the plan parses duration strings itself.

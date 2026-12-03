@@ -15,6 +15,6 @@ The planner produces 3–7 sub-questions, a concept skeleton grounded in corpus 
 
 ## Consequences
 
-Task T35 extends the research page with harvest, limits, and resume behaviour, and adds research events to the SSE page. The concept skeleton is per job. It is not a curated graph.
+Task T43 extends the research page with harvest, limits, and resume behaviour, and adds research events to the SSE page. The concept skeleton is per job. It is not a curated graph.
 
-Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 4, 5, 6, 7, and 8.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 4, 5, 6, 7, and 8.

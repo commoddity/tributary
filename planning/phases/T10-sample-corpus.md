@@ -11,7 +11,7 @@
 
 ## Description
 
-Adds a small, neutral, public-domain sample corpus in contract JSON under `samples/`: 3 books with chapter structure and 10 articles, plus `samples/PROVENANCE.md`. Original authors are from South Asia, Southeast Asia, and Latin America. It also adds a docs quick start that uses `make samples-push`. No word-timed recording met the author rule, so this task adds no `segments` file. Behavior change is `no`: `make samples-push` already exists and `tributary push` is T09. This task adds data, a validation test over that data, a localhost fake embeddings server for the push proof, and docs. The samples are pushed through the ingest API and feed the foundation proof (T11) and the public evaluation set (F06).
+Adds a small, neutral, public-domain sample corpus in contract JSON under `samples/`: 3 books with chapter structure and 10 articles, plus `samples/PROVENANCE.md`. Original authors are from South Asia, Southeast Asia, and Latin America. It also adds a docs quick start that uses `make samples-push`. No word-timed recording met the author rule, so this task adds no `segments` file. Behavior change is `no`: `make samples-push` already exists and `tributary push` is T09. This task adds data, a validation test over that data, a localhost fake embeddings server for the push proof, and docs. The samples are pushed through the ingest API and feed the foundation proof (T11) and the public evaluation set (F07).
 
 ## Status History
 
@@ -19,7 +19,7 @@ Adds a small, neutral, public-domain sample corpus in contract JSON under `sampl
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-02 | planned | Pending | Planned | global-south catalog; no timed audio; fake-sample push proof | agent |
-| 2026-12-02 | planned | Planned | Planned | English sample text only; multilingual ingest after F06 | agent |
+| 2026-12-02 | planned | Planned | Planned | English sample text only; multilingual ingest after F07 | agent |
 | 2026-12-02 | execute | Planned | InProgress | /task-2-execute | agent |
 | 2026-12-02 | close-out | InProgress | Done | S6 close-out | agent |
 
@@ -30,7 +30,7 @@ Adds a small, neutral, public-domain sample corpus in contract JSON under `sampl
 - [ ] 1–2 public-domain audio recordings with timestamped transcripts as `segments` with word timings (F01 D19). Human decision 2026-12-02: no qualifying word-timed source. Do not invent timings. This item stays open. No `segments` file.
 - [x] Specific sources chosen during /task-1-plan. Each must be verifiably public domain or openly licensed, neutral in topic, and contain nothing identifying (F01 D21, private-material.mdc 2–3).
 - [x] `samples/PROVENANCE.md`: source URL and licence per file, plus attribution where CC BY requires it (F01 D19, ingest.mdc 11).
-- [x] Every sample file validates against the contract (a unit test runs `samples/` through the T05 validator) and has a stable `provider`/`external_id`, because F06 reuses them.
+- [x] Every sample file validates against the contract (a unit test runs `samples/` through the T05 validator) and has a stable `provider`/`external_id`, because F07 reuses them.
 - [x] `make samples-push` (= `tributary push samples/`) ingests all samples on a running local stack and reports per-document counts (F01 Success).
 - [x] Docs site quick start: stack up → migrate → `make samples-push` (F01 D18, D19).
 
@@ -45,7 +45,7 @@ Adds a small, neutral, public-domain sample corpus in contract JSON under `sampl
 - Size budget: tracked files under `samples/` total at most 4,000,000 bytes. Do not commit audio. The three novels are stored whole, not excerpted.
 - The pre-commit private-term scan covers `samples/**`; do not draw examples from operator material or `.private/`. Do not read `.private/banned-terms.txt` into the samples.
 - Spokes: `ingest.mdc`, `private-material.mdc`, `docs.mdc`.
-- Reference: F01 D6, D8, D19, D21; F06 intent (public evaluation set reuses samples).
+- Reference: F01 D6, D8, D19, D21; F07 intent (public evaluation set reuses samples).
 - Size check (autonomous, 2026-12-02): the title is one capability. The requirement list is longer than five bullets (books, articles, audio, provenance, validation, push, docs). Those stay in this task as slices S2–S5. Do not split the INDEX row.
 - Human decision 2026-12-02: original authors are from Africa, Latin America, the Caribbean, South Asia, or Southeast Asia. The catalog and the audio gap are in `decisions.mdc`.
 
@@ -160,7 +160,7 @@ Docs body links stay `/tributary/<slug>/` with a trailing slash. Do not change `
 ### Out of scope
 
 - A `segments` sample, invented word timings, LibriSpeech, and a paid transcription.
-- A non-English sample file, a tokenizer, an analyzer, or a language switch. Those wait for the `FUTURE.md` add-on "Documents in languages other than English", which starts only after F01 through F06. The F03 "Multilingual interface" item stays as it is.
+- A non-English sample file, a tokenizer, an analyzer, or a language switch. Those wait for the `FUTURE.md` add-on "Documents in languages other than English", which starts only after F01 through F07. The F03 "Multilingual interface" item stays as it is.
 - Changing `cmd/tributary/push.go`, the `samples-push` Makefile recipe, the contract, or `chunk.Version`.
 - A fake-embedder flag in `serve`.
 - Search, eval questions, and T11's semantic proof.
@@ -250,4 +250,4 @@ Nothing to capture — session was routine. Catalog and audio gap are recorded i
 
 Recorded by `/task-1-plan` on 2026-12-02. `make samples-push` is `go run ./cmd/tributary push samples/`. `push` reads `*.json` only, so `PROVENANCE.md` and `corpus_test.go` are not uploaded. The Compose `tributary` service sets no dev token and no embed URL, so a push to that container returns 503. `serve` embeds only when `embed.base_url` and `embed.model` are both set, and the first upsert activates that set when none is active.
 
-The human rejected a catalog of works from the United States and Western Europe. The replacement catalog is the table in the execution plan. Ebook 7166 and ebook 6737 are the two named books. Ebook 549 (*The Underdogs*, Mariano Azuela) is the third book: English, `PART` plus roman chapters, and the file says the print edition is not protected by U.S. copyright. Every stored body is that English edition, with `language` `en`. No word-timed public-domain or CC BY recording by an author from the allowed regions was found. LibriSpeech and a CC BY-NC-SA speech collection were not used. T10 therefore adds no audio file. Other-language ingest, chunk, and search is the `FUTURE.md` add-on that starts only after F01 through F06.
+The human rejected a catalog of works from the United States and Western Europe. The replacement catalog is the table in the execution plan. Ebook 7166 and ebook 6737 are the two named books. Ebook 549 (*The Underdogs*, Mariano Azuela) is the third book: English, `PART` plus roman chapters, and the file says the print edition is not protected by U.S. copyright. Every stored body is that English edition, with `language` `en`. No word-timed public-domain or CC BY recording by an author from the allowed regions was found. LibriSpeech and a CC BY-NC-SA speech collection were not used. T10 therefore adds no audio file. Other-language ingest, chunk, and search is the `FUTURE.md` add-on that starts only after F01 through F07.

@@ -232,7 +232,7 @@ Execute may rewrite a sentence when a slice changes. It must not reuse an `S` id
 - Activating an embedding set over a different active set, and an operator command that switches sets.
 - Deleting providers, sources, or topic rows.
 - Search, BM25 queries, and `/v1/whoami` behavior.
-- A second auth scheme or a permission map (T26).
+- A second auth scheme or a permission map (T34).
 - Paid APIs and any container that is not this project's Compose database.
 
 ### Execute model recommendation

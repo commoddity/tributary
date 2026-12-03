@@ -1,32 +1,23 @@
 ---
-description: Read when working on the Astro web app (web/, static build embedded in the Go binary) or the Starlight docs site (docs/) — config, islands, env vars, dev proxy, Yarn 4 via corepack
+description: Read when working on the Starlight docs site (docs/) — config, content, Yarn 4 via corepack
 globs:
-  - "web/**"
   - "docs/**"
 alwaysApply: false
 ---
 
-# Astro web app and Starlight docs
+# Starlight docs
 
 Docs: https://docs.astro.build/en/reference/configuration-reference/ · https://starlight.astro.build/manual-setup/ · https://yarnpkg.com/corepack
 
 - Astro 7 / Starlight 0.43 (Starlight peers on `astro ^7.2.10`); Astro needs Node ≥ 22.23.4, project uses Node 24. Upgrade with `yarn dlx @astrojs/upgrade`.
 - Yarn 4 via corepack only; `yarn dlx` where docs say `npx`. Each project commits `packageManager`, `yarn.lock` and `.yarnrc.yml` with `nodeLinker: node-modules`. Make/CI use `yarn install --immutable`.
 - Run `corepack enable` first (otherwise Yarn 1.x is used).
-- UI: labelled, keyboard-operable controls; visible empty, loading and error states for every request a view makes.
-- `web/` is static: `output: 'static'`, no adapter, no server endpoints, no `server:defer`. API calls use relative paths (`/v1/...`, `/mcp`); no API host env var, no CORS.
-- Env vars are inlined at build time (`import.meta.env`); only `PUBLIC_*` reaches the client and changes need a rebuild + re-embed. Never put a secret there; runtime settings come from a Go endpoint.
-- `"build": "tsc --noEmit && astro build"` in `web/` and `docs/` (`astro check` does not support TypeScript 7.x yet); `tsconfig.json` extends `astro/tsconfigs/strict`.
-- Component JS is stripped unless a `client:*` directive is set. Use the lowest that works: `client:load` (composer, stream), `client:idle`, `client:visible`; avoid `client:only`. One island technology, never mixed. `define:vars` forces `is:inline`.
-- No analytics, trackers, external fonts, CDNs or remote scripts in either site.
-- `web/` keeps `build.format: 'directory'` with `trailingSlash: 'always'`; hashed assets live under `/_astro/`.
-- `internal/webui` uses `//go:embed all:dist` so gitignored `dist/_astro/*` still ships in the binary after `make web-build` (plain `embed dist` omits ignored files).
-- Go SPA fallback: exact file, else `<path>/index.html`, else app shell `index.html` (200) for extensionless paths outside `/v1/`, `/mcp`, `/_astro/`. Assets and API paths stay 404 (else MIME errors). Changing `build.format` changes this contract.
-- Dev proxy: `vite.server.proxy` for `/v1` and `/mcp` → `http://localhost:<go-port>`, `changeOrigin: true`. Astro dev listens on 4321.
+- `"build": "tsc --noEmit && astro build"` in `docs/` (`astro check` does not support TypeScript 7.x yet); `tsconfig.json` extends `astro/tsconfigs/strict`.
+- No analytics, trackers, external fonts, CDNs or remote scripts.
 - Starlight: content in `src/content/docs/`; `src/content.config.ts` uses `docsLoader()` + `docsSchema()`. Pagefind search exists only after build → check with `yarn build && yarn preview`.
 - Docs `site`/`base` must match the live URL: `*.github.io/<repo>` needs `base: '/<repo>'`; with a custom domain set `site` to it and drop `base`.
 - **Base missing from Markdown body links** — Symptom: build passes with no `broken link`, but body links in built HTML are `/<slug>/` and 404 on project Pages while sidebar links carry the base. Cause: Starlight adds `base` to sidebar, assets and canonical URLs, never to Markdown body links (config reference: URLs "should add the base as a prefix"). Fix: write body links as `/<base>/<slug>/`, leave sidebar `slug`/`link` unprefixed, grep `docs/dist` for root hrefs without the base; dropping `base` later means rewriting those links. <!-- verified: 2026-12 -->
-- Never commit `web/dist`, `docs/dist`, `node_modules`, `.astro/`.
-- Unverified: SSE streaming through the Vite dev proxy; doc-version switching in Starlight.
+- Never commit `docs/dist`, `node_modules`, `.astro/`.
+- Unverified: doc-version switching in Starlight.
 
 <!-- last-verified: 2026-12 -->

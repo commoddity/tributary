@@ -137,7 +137,7 @@ Extend T22 citation cards so each kind's check action matches F03 D10 and F02 D7
 
 ### Out of scope
 
-- T24 reader view implementation; F04 auth; building or rewriting `deep_link` in the browser; non-YouTube iframe embeds; paid API or live model tests.
+- T24 reader view implementation; F05 auth; building or rewriting `deep_link` in the browser; non-YouTube iframe embeds; paid API or live model tests.
 
 ### Execute model recommendation
 

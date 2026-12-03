@@ -19,7 +19,6 @@ import (
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
-	"github.com/commoddity/tributary/internal/webui"
 )
 
 func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck) (*server.Server, error) {
@@ -91,8 +90,10 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		Log:          slog.New(handler),
 	})
 	var chatEng *chat.Engine
+	var chain *model.Chain
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
-		chain, err := model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, model.NopRecorder{})
+		var err error
+		chain, err = model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, model.NopRecorder{})
 		if err != nil {
 			return nil, err
 		}
@@ -100,6 +101,8 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			chatEng = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
 		}
 	}
+	chatDescribe := model.DescribeChat(cfg.Models, cfg.ModelAPIKeys, chain)
+	api.RegisterRuntime(srv, api.RuntimeDeps{Chat: chatDescribe})
 	if st != nil {
 		api.RegisterChat(srv, api.ChatDeps{
 			Engine: chatEng, Store: st,
@@ -107,11 +110,6 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
 			Log: slog.New(handler),
 		})
-	}
-	if cfg.ServeWebUI {
-		webui.Register(srv)
-	} else {
-		webui.RegisterOffHint(srv)
 	}
 	return srv, nil
 }

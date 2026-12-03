@@ -7,7 +7,7 @@ sidebar:
 
 Each record has context, the decision, consequences, and a link to the intent. A later change adds a new record that supersedes the old one. The old record stays.
 
-The groups below cover F01 through F06. Behaviour that is not built yet is still a settled decision; the reference page for it is marked planned.
+The groups below cover F01 through F07. Behaviour that is not built yet is still a settled decision; the reference page for it is marked planned.
 
 - [Repository, layout, and agent ground rules](/tributary/decisions/0001-repository/)
 - [Process configuration and logging](/tributary/decisions/0002-configuration/)
@@ -35,3 +35,4 @@ The groups below cover F01 through F06. Behaviour that is not built yet is still
 - [Research export and UI](/tributary/decisions/0024-research-export/)
 - [Evaluation method](/tributary/decisions/0025-evaluation/)
 - [Embedding endpoint URL and compatibility check](/tributary/decisions/0026-embedding-endpoint/)
+- [Separate web app](/tributary/decisions/0027-separate-web-app/)

@@ -1,0 +1,309 @@
+import { readFileSync } from 'node:fs'
+
+import { expect, test, type Page, type Route } from '@playwright/test'
+
+const toneWav = readFileSync(new URL('./media/tone.wav', import.meta.url))
+const toneWebm = readFileSync(new URL('./media/tone.webm', import.meta.url))
+
+async function fulfillMedia(route: Route, body: Buffer, contentType: string) {
+  const range = route.request().headers().range
+  if (range) {
+    const match = /^bytes=(\d+)-(\d*)$/.exec(range)
+    if (!match) {
+      await route.fulfill({ status: 416, body: '' })
+      return
+    }
+    const start = Number(match[1])
+    const end = match[2] === '' ? body.length - 1 : Number(match[2])
+    const slice = body.subarray(start, end + 1)
+    await route.fulfill({
+      status: 206,
+      contentType,
+      headers: {
+        'accept-ranges': 'bytes',
+        'content-range': `bytes ${start}-${end}/${body.length}`,
+        'content-length': String(slice.length),
+      },
+      body: slice,
+    })
+    return
+  }
+  await route.fulfill({
+    status: 200,
+    contentType,
+    headers: {
+      'accept-ranges': 'bytes',
+      'content-length': String(body.length),
+    },
+    body,
+  })
+}
+
+const stubHtml = `<!DOCTYPE html>
+<script>
+  window.__cmds = []
+  window.addEventListener('message', (event) => {
+    window.__cmds.push(String(event.data))
+    parent.postMessage(JSON.stringify({ event: 'onReady', id: 1 }), '*')
+  })
+</script>
+`
+
+const forbiddenHosts = new Set(['youtube.com', 'www.youtube.com', 'googlevideo.com'])
+
+test.use({ viewport: { width: 800, height: 600 } })
+
+type DocumentBody = {
+  id: number
+  title: string
+  kind: string
+  authors: string[]
+  source: { id: string; name: string }
+  published_at: string
+  language: string
+  canonical_url: string
+  media_url: string
+}
+
+type CitationBody = {
+  n: number
+  quote: string
+  title: string
+  source: string
+  kind: string
+  document_id: number
+  chunk_id: number
+  locator: {
+    section_path?: string[]
+    char_start?: number
+    char_end?: number
+    start_ms?: number
+  }
+}
+
+function baseDocument(kind: string, mediaURL: string, canonicalURL: string): DocumentBody {
+  return {
+    id: 42,
+    title: 'River Notes',
+    kind,
+    authors: [],
+    source: { id: 'pg-1', name: 'Public Domain Shelf' },
+    published_at: '1912-01-01T00:00:00Z',
+    language: 'en',
+    canonical_url: canonicalURL,
+    media_url: mediaURL,
+  }
+}
+
+function citedText(): { text: string; charStart: number; charEnd: number } {
+  const text = `${Array.from({ length: 80 }, () => 'padding line of text').join('\n')}\nCITED token here\n`
+  const charStart = text.indexOf('CITED')
+  return { text, charStart, charEnd: charStart + 'CITED'.length }
+}
+
+function sse(events: { event: string; data: string }[]): string {
+  return events.map((frame) => `event: ${frame.event}\ndata: ${frame.data}\n\n`).join('')
+}
+
+function json(body: unknown) {
+  return {
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+  }
+}
+
+async function fulfillApi(route: Route, citation: CitationBody, document: DocumentBody, text: string) {
+  const url = new URL(route.request().url())
+  const path = url.pathname
+  if (path === '/v1/facets') {
+    await route.fulfill(json({
+      topics: [],
+      sources: [{ id: 'pg-1', name: 'Public Domain Shelf', count: 1 }],
+      kinds: [{ kind: 'book', count: 1 }],
+      dates: [],
+      counts: { documents: 1 },
+    }))
+    return
+  }
+  if (path === '/v1/conversations') {
+    await route.fulfill(json({
+      conversations: [{ id: 'abc', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' }],
+    }))
+    return
+  }
+  if (path === '/v1/chat') {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: sse([
+        { event: 'token', data: '{"text":"See [1]."}' },
+        { event: 'citation', data: JSON.stringify(citation) },
+        { event: 'done', data: '{}' },
+      ]),
+    })
+    return
+  }
+  if (path === '/v1/documents/42') {
+    await route.fulfill(json(document))
+    return
+  }
+  if (path === '/v1/documents/42/content') {
+    await route.fulfill(json({
+      document_id: 42,
+      section: ['Part I'],
+      offset: 0,
+      text,
+      truncated: false,
+      deep_link: 'https://example.com/river',
+    }))
+    return
+  }
+  await route.fulfill(json({}))
+}
+
+async function openSource(page: Page, citation: CitationBody, document: DocumentBody, text: string) {
+  const forbidden: string[] = []
+  const seen: string[] = []
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    seen.push(url.href)
+    const host = url.hostname
+    if (forbiddenHosts.has(host)) {
+      forbidden.push(url.href)
+      await route.abort()
+      return
+    }
+    if (host !== '127.0.0.1' && host !== 'www.youtube-nocookie.com') {
+      forbidden.push(url.href)
+      await route.abort()
+      return
+    }
+    if (host === 'www.youtube-nocookie.com') {
+      await route.fulfill({ status: 200, contentType: 'text/html', body: stubHtml })
+      return
+    }
+    if (url.pathname === '/e2e/tone.wav') {
+      await fulfillMedia(route, toneWav, 'audio/wav')
+      return
+    }
+    if (url.pathname === '/e2e/tone.webm') {
+      await fulfillMedia(route, toneWebm, 'video/webm')
+      return
+    }
+    if (url.pathname.startsWith('/v1/')) {
+      await fulfillApi(route, citation, document, text)
+      return
+    }
+    await route.continue()
+  })
+  await page.goto('/')
+  await page.getByPlaceholder('What would you like to know?').fill('hello')
+  await page.getByRole('button', { name: 'Submit' }).click()
+  await page.getByRole('button', { name: /Open source River Notes/ }).click()
+  await expect(page.locator('aside[aria-label="Source"]')).toBeVisible()
+  return { forbidden, seen }
+}
+
+test('highlight is in view', async ({ page }) => {
+  const passage = citedText()
+  const { forbidden } = await openSource(
+    page,
+    {
+      n: 1,
+      quote: 'quoted span',
+      title: 'River Notes',
+      source: 'pg-1',
+      kind: 'book',
+      document_id: 42,
+      chunk_id: 9,
+      locator: { section_path: ['Part I'], char_start: passage.charStart, char_end: passage.charEnd },
+    },
+    baseDocument('book', '', 'https://example.com/river'),
+    passage.text,
+  )
+  const mark = page.locator('mark')
+  await expect(mark).toHaveText('CITED')
+  await expect(mark).toBeInViewport()
+  expect(forbidden).toEqual([])
+})
+
+function nearOne(page: Page, selector: 'audio' | 'video') {
+  return expect.poll(async () => {
+    const current = await page.locator(selector).evaluate((el) => (el as HTMLMediaElement).currentTime)
+    return Math.abs(current - 1)
+  }).toBeLessThanOrEqual(0.05)
+}
+
+test('audio seeks to the cited second', async ({ page }) => {
+  const { forbidden, seen } = await openSource(
+    page,
+    {
+      n: 1,
+      quote: 'quoted span',
+      title: 'River Notes',
+      source: 'pg-1',
+      kind: 'podcast_episode',
+      document_id: 42,
+      chunk_id: 9,
+      locator: { start_ms: 1000 },
+    },
+    baseDocument('podcast_episode', 'http://127.0.0.1:4173/e2e/tone.wav', 'https://example.com/river'),
+    'alpha beta gamma',
+  )
+  await nearOne(page, 'audio')
+  expect(seen.some((url) => url.includes('gutenberg.org'))).toBe(false)
+  expect(forbidden).toEqual([])
+})
+
+test('video seeks to the cited second', async ({ page }) => {
+  const { forbidden } = await openSource(
+    page,
+    {
+      n: 1,
+      quote: 'quoted span',
+      title: 'River Notes',
+      source: 'pg-1',
+      kind: 'video',
+      document_id: 42,
+      chunk_id: 9,
+      locator: { start_ms: 1000 },
+    },
+    baseDocument('video', 'http://127.0.0.1:4173/e2e/tone.webm', 'https://example.com/river'),
+    'alpha beta gamma',
+  )
+  await nearOne(page, 'video')
+  expect(forbidden).toEqual([])
+})
+
+test('youtube iframe seeks without a live call', async ({ page }) => {
+  const { forbidden } = await openSource(
+    page,
+    {
+      n: 1,
+      quote: 'quoted span',
+      title: 'River Notes',
+      source: 'pg-1',
+      kind: 'video',
+      document_id: 42,
+      chunk_id: 9,
+      locator: { start_ms: 45000 },
+    },
+    baseDocument('video', 'https://www.youtube.com/watch?v=e2eProofVid', 'https://example.com/river'),
+    'alpha beta gamma',
+  )
+  const frame = page.locator('iframe[title="Video"]')
+  await expect(frame).toHaveAttribute('src', /https:\/\/www\.youtube-nocookie\.com\/embed\/e2eProofVid/)
+  const src = await frame.getAttribute('src')
+  expect(src).toContain('enablejsapi=1')
+  expect(src).toContain('start=45')
+  const player = page.frameLocator('iframe[title="Video"]')
+  const commands = () => player.locator('html').evaluate(() => {
+    return (window as unknown as { __cmds?: string[] }).__cmds ?? []
+  })
+  await expect.poll(commands).toEqual(expect.arrayContaining([expect.stringMatching(/"func":"seekTo"/)]))
+  const cmds = await commands()
+  expect(cmds.some((cmd) => cmd.includes('"func":"seekTo"') && cmd.includes('45'))).toBe(true)
+  expect(await page.content()).not.toContain('iframe_api')
+  expect(forbidden).toEqual([])
+})

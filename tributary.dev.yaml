@@ -1,10 +1,9 @@
-# Local interactive dev: make dev-up (DB, fakeembed, serve with UI, sample corpus).
+# Local interactive dev: make dev-up (DB, fakeembed, API, sample corpus).
 # Secrets: TRIBUTARY_DB__URL, TRIBUTARY_AUTH__DEV_TOKEN (set by scripts/dev-up.sh).
 # Override path with TRIBUTARY_CONFIG or --config.
 
 http:
   listen: 127.0.0.1:8080
-  serve_web_ui: true
 
 embed:
   base_url: http://127.0.0.1:8099/v1
@@ -21,3 +20,6 @@ models:
   providers:
     dev:
       kind: fake
+
+display:
+  full_text: all

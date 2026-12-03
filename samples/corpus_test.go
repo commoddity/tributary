@@ -21,20 +21,23 @@ const maxSamplesBytes = 4_000_000
 
 var wantFiles = map[string]struct {
 	sections int
+	segments int
 }{
-	"books/pg-7166.json":                           {12},
-	"books/pg-6737.json":                           {63},
-	"books/pg-549.json":                            {42},
-	"articles/pg-6885.json":                        {5},
-	"articles/pg-35899.json":                       {1},
-	"articles/pg-40766.json":                       {4},
-	"articles/pg-6842.json":                        {9},
-	"articles/pg-21040-attendants-confession.json": {1},
-	"articles/pg-21040-fortune-teller.json":        {1},
-	"articles/pg-21040-life.json":                  {1},
-	"articles/pg-21040-vengeance-of-felix.json":    {1},
-	"articles/pg-21040-pigeons.json":               {1},
-	"articles/pg-21040-aunt-zezes-tears.json":      {1},
+	"books/pg-7166.json":                           {12, 0},
+	"books/pg-6737.json":                           {63, 0},
+	"books/pg-549.json":                            {42, 0},
+	"articles/pg-6885.json":                        {5, 0},
+	"articles/pg-35899.json":                       {1, 0},
+	"articles/pg-40766.json":                       {4, 0},
+	"articles/pg-6842.json":                        {9, 0},
+	"articles/pg-21040-attendants-confession.json": {1, 0},
+	"articles/pg-21040-fortune-teller.json":        {1, 0},
+	"articles/pg-21040-life.json":                  {1, 0},
+	"articles/pg-21040-vengeance-of-felix.json":    {1, 0},
+	"articles/pg-21040-pigeons.json":               {1, 0},
+	"articles/pg-21040-aunt-zezes-tears.json":      {1, 0},
+	"audio/pg-23901-raven.json":                    {segments: 3},
+	"video/nasa-apollo11-one-small-step.json":      {segments: 2},
 }
 
 var forbiddenSuffix = []string{".mp3", ".flac", ".wav", ".ogg", ".mp4"}
@@ -115,11 +118,23 @@ func TestSampleCorpus(t *testing.T) {
 		if tag != language.English {
 			t.Fatalf("%s: language = %q, want canonical en", rel, tag)
 		}
-		if doc.Segments != nil {
-			t.Errorf("%s: must not use segments", rel)
-		}
-		if len(doc.Sections) != want.sections {
-			t.Errorf("%s: sections = %d, want %d", rel, len(doc.Sections), want.sections)
+		if want.segments > 0 {
+			if doc.Sections != nil {
+				t.Errorf("%s: sections must be absent", rel)
+			}
+			if len(doc.Segments) != want.segments {
+				t.Errorf("%s: segments = %d, want %d", rel, len(doc.Segments), want.segments)
+			}
+			if bytes.Contains(raw, []byte(`"words"`)) {
+				t.Errorf("%s: JSON must not contain words", rel)
+			}
+		} else {
+			if doc.Segments != nil {
+				t.Errorf("%s: must not use segments", rel)
+			}
+			if len(doc.Sections) != want.sections {
+				t.Errorf("%s: sections = %d, want %d", rel, len(doc.Sections), want.sections)
+			}
 		}
 
 		norm := contract.Normalize(doc)

@@ -53,16 +53,16 @@ node_modules/
 .pnp.*
 .astro/
 web/dist/
+web/test-results/
+web/playwright-report/
 docs/dist/
-
-# --- embedded web build copied into the Go tree at build time ---
-internal/webui/dist/*
-!internal/webui/dist/index.html
 
 # --- local stack overrides and data ---
 deploy/compose/compose.override.yaml
 deploy/compose/data/
 /tributary.yaml
+/tributary.local.yaml
+!tributary.local.yaml.example
 
 # --- evaluation outputs (private sets write here) ---
 evals/out/

@@ -12,14 +12,16 @@ make docs     # install docs dependencies and build this site
 
 Start the local database, apply the migrations, and run the HTTP service. The [local stack](/tributary/self-hosting/) page describes the Compose project.
 
-**One command** (database, migrate, fake embedder, `serve` with UI, sample corpus — no API keys):
+**One command** (database, migrate, fake embedder, API, Vite app, sample corpus — no API keys):
 
 ```bash
-make dev-up    # open http://127.0.0.1:8080/ and use token dev
-make dev-down  # stop serve and fakeembed; make stack-down stops the database
+make dev-up    # open http://127.0.0.1:5173/ and use token dev
+make dev-down  # stop the API, Vite, and fakeembed; make stack-down stops the database
 ```
 
-Uses tracked `tributary.dev.yaml` (`http.serve_web_ui`, fake embeddings, `models.providers.dev.kind: fake`). Override with `TRIBUTARY_CONFIG`.
+Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses tracked `tributary.dev.yaml` (fake embeddings, `models.providers.dev.kind: fake`). Override with `TRIBUTARY_CONFIG`.
+
+**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.local.yaml.example` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` in `.env.local` (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
 
 Manual steps:
 
@@ -38,9 +40,9 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 `GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
 
-The browser chat UI is a static Astro app in `web/`. Build it into the Go binary with `make web-build` (also run as part of `make verify`). The web UI is on by default. Set `http.serve_web_ui: false` or `TRIBUTARY_HTTP__SERVE_WEB_UI=false` for API/MCP only, then run `serve` as above. Open the root URL, paste the development token into the **Access token** field, and ask a question. Earlier threads appear under **Conversations**. Book citations open the reader at `/read/{document_id}` with policy-trimmed passage text and a highlight; see [display policy](/tributary/concepts/display-policy/).
+The browser UI is the Vite app at `http://127.0.0.1:5173/`. `make web-build` builds that image's input and does not copy it into the Go binary. Paste the development token into the **Access token** field, and ask a question. Earlier threads appear under **Conversations**. A book or article citation opens the source pane on that passage. The span is highlighted when the content response is not shortened. When the display policy shortens the text, the pane says so and links to the original. Pasting /read/{document_id} opens the same reader as a full page. Opening `http://127.0.0.1:5173/search` lists hits from `POST /v1/search`, the kind and source filters are the facet buttons, and choosing a hit opens the same source pane and stays on `/search`. See [display policy](/tributary/concepts/display-policy/). The [web app](/tributary/concepts/web-app/) page describes chat, the source pane, playback, and search.
 
-`make test-integration` runs the database tests against the local stack.
+`make test-integration` runs the database tests against the local stack. `make test-e2e` is the browser proof and is not part of `make verify`.
 
 The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) are available. The public-domain sample corpus lives under `samples/`; sources and licences are in [`samples/PROVENANCE.md`](https://github.com/commoddity/tributary/blob/main/samples/PROVENANCE.md).
 

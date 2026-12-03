@@ -17,4 +17,4 @@ A question set is YAML with id, question, kind, content types, gold documents, n
 
 Eval tasks fill the [evaluation](/tributary/evaluation/) page from the public set only. A run is manual and stops at its cost cap. CI does not start one.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1 through 9.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 1 through 9.

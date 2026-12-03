@@ -135,6 +135,22 @@ components:
             char_end: {type: integer}
         deep_link: {type: string}
         truncated: {type: boolean}
+    ChatRuntime:
+      type: object
+      required: [mode, ready]
+      properties:
+        mode: {type: string, enum: [fake, live, unconfigured]}
+        provider: {type: string}
+        model: {type: string}
+        missing_api_keys:
+          type: array
+          items: {type: string}
+        ready: {type: boolean}
+    RuntimeResponse:
+      type: object
+      required: [chat]
+      properties:
+        chat: {$ref: "#/components/schemas/ChatRuntime"}
     Facets:
       type: object
       required: [topics, sources, kinds, dates, counts]
@@ -545,6 +561,20 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/runtime:
+    get:
+      summary: Return non-secret runtime capabilities for the web UI.
+      responses:
+        "200":
+          description: Chat wiring (fake, live, or unconfigured).
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/RuntimeResponse"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/facets:
     get:
       summary: Return corpus counts.
@@ -626,7 +656,7 @@ paths:
         - {name: limit, in: query, schema: {type: integer}}
       responses:
         "200":
-          description: Conversation summaries.
+          description: Conversation summaries. Each item includes id, title, created_at, updated_at, and archived. Title is the first question, shortened.
           content:
             application/json:
               schema: {type: object}
@@ -663,6 +693,57 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "503":
           description: Chat is not configured.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    patch:
+      summary: Archive or restore a conversation.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [archived]
+              properties:
+                archived: {type: boolean}
+      responses:
+        "200":
+          description: The conversation's new archived state.
+          content:
+            application/json:
+              schema: {type: object}
+        "400":
+          description: The body is not a valid archive request.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The conversation does not exist.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    delete:
+      summary: Delete a conversation and its messages.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: The conversation was deleted.
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The conversation does not exist.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

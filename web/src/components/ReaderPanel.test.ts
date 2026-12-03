@@ -1,0 +1,413 @@
+// @vitest-environment jsdom
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { setToken } from '@/lib/api'
+import ReaderPanel from './ReaderPanel.vue'
+
+const documentJson = {
+  id: 42,
+  title: 'River Notes',
+  kind: 'book',
+  authors: [],
+  source: { id: 'pg-1', name: 'Public Domain Shelf' },
+  published_at: '1912-01-01T00:00:00Z',
+  language: 'en',
+  canonical_url: 'https://example.com/river',
+  media_url: '',
+}
+
+const spanProps = {
+  documentId: 42,
+  chunkId: 9,
+  sectionPath: ['Part I', 'Chapter 2'],
+  charStart: 6,
+  charEnd: 10,
+}
+
+const requests: { url: string; headers: Headers }[] = []
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function stubFetch(content: unknown, documentStatus = 200) {
+  requests.length = 0
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    const target = String(url)
+    requests.push({ url: target, headers: new Headers(init?.headers) })
+    if (target.includes('/content')) {
+      return jsonResponse(content)
+    }
+    return jsonResponse(documentJson, documentStatus)
+  }))
+}
+
+describe('ReaderPanel', () => {
+  beforeEach(() => {
+    setToken('dev')
+    if (!Element.prototype.scrollIntoView) {
+      Element.prototype.scrollIntoView = () => {}
+    }
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('loads the document and content and marks the cited span', async () => {
+    const content = {
+      document_id: 42,
+      section: ['Part I', 'Chapter 2'],
+      offset: 0,
+      text: 'alpha beta gamma',
+      truncated: false,
+      deep_link: 'https://example.com/river#:~:text=beta',
+    }
+    stubFetch(content)
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(wrapper.get('mark').text()).toBe('beta')
+    const passageEl = wrapper.get('mark').element.parentElement
+    expect(passageEl?.childNodes[0]?.textContent).toBe('alpha ')
+    expect(passageEl?.childNodes[1]?.nodeName).toBe('MARK')
+    expect(passageEl?.childNodes[2]?.textContent).toBe(' gamma')
+    const urls = requests.map((r) => r.url)
+    expect(urls.some((url) => new URL(url, 'http://local').pathname === '/v1/documents/42')).toBe(true)
+    const contentUrl = urls.find((url) => url.includes('/content'))
+    expect(contentUrl).toBeTruthy()
+    const parsed = new URL(contentUrl!, 'http://local')
+    expect(parsed.pathname).toBe('/v1/documents/42/content')
+    expect(parsed.searchParams.getAll('section')).toEqual(['Part I', 'Chapter 2'])
+    expect(parsed.searchParams.get('max_chars')).toBe('20000')
+    expect(parsed.searchParams.get('offset')).toBeNull()
+    expect(parsed.searchParams.has('chunk_id')).toBe(false)
+    expect(urls.some((url) => url.includes('/v1/expand'))).toBe(false)
+    for (const request of requests) {
+      expect(request.headers.get('Authorization')).toBe('Bearer dev')
+    }
+    expect(wrapper.text()).toContain('River Notes')
+    const anchor = wrapper.get('a')
+    expect(anchor.text()).toBe('Open original')
+    expect(anchor.attributes('href')).toBe(content.deep_link)
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(wrapper.html()).not.toMatch(/<script/i)
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('requests content only after the document returns', async () => {
+    let release: (response: Response) => void = () => {}
+    const document = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    requests.length = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      requests.push({ url: target, headers: new Headers(init?.headers) })
+      if (target.includes('/content')) {
+        return jsonResponse({
+          document_id: 42,
+          section: ['Part I', 'Chapter 2'],
+          offset: 0,
+          text: 'alpha beta gamma',
+          truncated: false,
+          deep_link: '',
+        })
+      }
+      return document
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(requests.some((request) => request.url.includes('/content'))).toBe(false)
+    release(jsonResponse(documentJson))
+    await flushPromises()
+    expect(requests.some((request) => request.url.includes('/content'))).toBe(true)
+    expect(wrapper.get('mark').text()).toBe('beta')
+  })
+
+  it('discards a document response from an older load', async () => {
+    let releaseFirst: (response: Response) => void = () => {}
+    const first = new Promise<Response>((resolve) => {
+      releaseFirst = resolve
+    })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(String(url), 'http://local').pathname
+      if (path === '/v1/documents/42') {
+        return first
+      }
+      if (path === '/v1/documents/43') {
+        return jsonResponse({ ...documentJson, id: 43, title: 'Second Notes' })
+      }
+      if (path.endsWith('/content')) {
+        const id = path.includes('/43/') ? 43 : 42
+        return jsonResponse({
+          document_id: id,
+          section: [],
+          offset: 0,
+          text: id === 43 ? 'second passage' : 'first passage',
+          truncated: true,
+          deep_link: '',
+        })
+      }
+      return jsonResponse(documentJson)
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    await wrapper.setProps({ documentId: 43 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Second Notes')
+    expect(wrapper.get('mark').text()).toBe('second passage')
+    releaseFirst(jsonResponse({ ...documentJson, title: 'Stale Notes' }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Second Notes')
+    expect(wrapper.text()).not.toContain('Stale Notes')
+    expect(wrapper.text()).not.toContain('first passage')
+  })
+
+  it('says the passage was shortened and falls back to the canonical URL', async () => {
+    stubFetch({
+      document_id: 42,
+      section: null,
+      offset: 0,
+      text: 'alpha beta',
+      truncated: true,
+      deep_link: '/read/42?chunk_id=9',
+    })
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(wrapper.text()).toContain('This passage was shortened.')
+    expect(wrapper.get('mark').text()).toBe('alpha beta')
+    const href = wrapper.get('a').attributes('href')
+    expect(href).toBe('https://example.com/river')
+    expect(href).not.toBe('/read/42')
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('drops unsafe links and renders passage text as text', async () => {
+    const unsafeDoc = { ...documentJson, canonical_url: 'javascript:alert(1)' }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url: String(url), headers: new Headers(init?.headers) })
+      if (String(url).includes('/content')) {
+        return jsonResponse({
+          document_id: 42,
+          section: null,
+          offset: 0,
+          text: '<script>alert(1)</script>',
+          truncated: true,
+          deep_link: 'javascript:alert(1)',
+        })
+      }
+      return jsonResponse(unsafeDoc)
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.html()).not.toMatch(/javascript:/i)
+    expect(wrapper.text()).toContain('This passage was shortened.')
+    expect(wrapper.html()).not.toMatch(/<script/i)
+    expect(wrapper.text()).toContain('alert(1)')
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('shows the API message when the document is missing', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url: String(url), headers: new Headers(init?.headers) })
+      return jsonResponse({ error: 'not_found', message: 'document not found' }, 404)
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toContain('document not found')
+    expect(wrapper.find('mark').exists()).toBe(false)
+  })
+
+  it('does not fetch when the document id is missing', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    const wrapper = mount(ReaderPanel, {
+      props: { ...spanProps, documentId: null },
+    })
+    await flushPromises()
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="alert"]').text()).toContain('No document id in this URL.')
+  })
+
+  const passage = {
+    document_id: 42,
+    section: ['Part I', 'Chapter 2'],
+    offset: 0,
+    text: 'alpha beta gamma',
+    truncated: false,
+    deep_link: '',
+  }
+
+  function mediaDocument(kind: string, mediaUrl: string, id = 42) {
+    return { ...documentJson, id, kind, media_url: mediaUrl }
+  }
+
+  function stubMedia(docs: Record<number, unknown>) {
+    requests.length = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      requests.push({ url: target, headers: new Headers(init?.headers) })
+      const path = new URL(target, 'http://local').pathname
+      if (path.endsWith('/content')) {
+        return jsonResponse(passage)
+      }
+      const match = /\/v1\/documents\/(\d+)$/.exec(path)
+      const id = match ? Number(match[1]) : 0
+      return jsonResponse(docs[id] ?? documentJson)
+    }))
+  }
+
+  function documentGets(id: number) {
+    return requests.filter((request) => new URL(request.url, 'http://local').pathname === `/v1/documents/${id}`)
+  }
+
+  it('seeks a podcast and plays from here again', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', 'https://cdn.example.com/ep.mp3'),
+      43: mediaDocument('video', 'https://cdn.example.com/other.mp4', 43),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    const audio = wrapper.get('audio').element as HTMLAudioElement
+    expect(audio.currentTime).toBe(0)
+    audio.dispatchEvent(new Event('loadedmetadata'))
+    expect(audio.currentTime).toBe(12)
+    const passageEl = wrapper.get('mark').element.parentElement
+    expect(passageEl?.tagName).toBe('P')
+    expect(audio.compareDocumentPosition(passageEl!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    const play = wrapper.findAll('button').find((button) => button.text() === 'Play from here')
+    expect(play).toBeTruthy()
+    audio.currentTime = 0
+    await play!.trigger('click')
+    expect(audio.currentTime).toBe(12)
+
+    await wrapper.setProps({ startMs: 4000 })
+    expect(wrapper.get('audio').element).toBe(audio)
+    expect(audio.currentTime).toBe(4)
+    expect(documentGets(42)).toHaveLength(1)
+
+    await wrapper.setProps({ documentId: 43 })
+    await flushPromises()
+    expect(wrapper.find('audio').exists()).toBe(false)
+  })
+
+  it('remounts a player when the media URL or video id changes', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', 'https://cdn.example.com/ep.mp3'),
+      43: mediaDocument('podcast_episode', 'https://cdn.example.com/other.mp3', 43),
+      44: mediaDocument('video', 'https://www.youtube.com/watch?v=abc123', 44),
+      45: mediaDocument('video', 'https://www.youtube.com/watch?v=def456', 45),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    const audio = wrapper.get('audio').element
+    await wrapper.setProps({ startMs: 4000 })
+    expect(wrapper.get('audio').element).toBe(audio)
+    await wrapper.setProps({ documentId: 43 })
+    await flushPromises()
+    const nextAudio = wrapper.get('audio').element
+    expect(nextAudio).not.toBe(audio)
+    expect(nextAudio.getAttribute('src')).toBe('https://cdn.example.com/other.mp3')
+
+    await wrapper.setProps({ documentId: 44, startMs: 45000 })
+    await flushPromises()
+    const frame = wrapper.get('iframe').element
+    expect(frame.getAttribute('src')).toContain('abc123')
+    await wrapper.setProps({ startMs: 1000 })
+    expect(wrapper.get('iframe').element).toBe(frame)
+    await wrapper.setProps({ documentId: 45 })
+    await flushPromises()
+    const nextFrame = wrapper.get('iframe').element
+    expect(nextFrame).not.toBe(frame)
+    expect(nextFrame.getAttribute('src')).toContain('def456')
+  })
+
+  it('embeds a YouTube citation without a remote script', async () => {
+    stubMedia({
+      42: mediaDocument('video', 'https://www.youtube.com/watch?v=abc123'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 45000 } })
+    await flushPromises()
+    const src = wrapper.get('iframe').attributes('src') ?? ''
+    expect(src).toContain('https://www.youtube-nocookie.com/embed/abc123')
+    expect(src).toContain('enablejsapi=1')
+    expect(wrapper.html().toLowerCase()).not.toContain(`${'iframe'}_${'api'}`)
+    expect(wrapper.find('video').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('plays a direct video file', async () => {
+    stubMedia({
+      42: mediaDocument('video', 'https://cdn.example.com/clip.mp4'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.get('video').attributes('src')).toBe('https://cdn.example.com/clip.mp4')
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('opens another video host at the cited second', async () => {
+    stubMedia({
+      42: mediaDocument('video', 'https://vimeo.com/12345'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 30000 } })
+    await flushPromises()
+    const anchor = wrapper.get('a')
+    expect(anchor.text()).toBe('Open video')
+    expect(anchor.attributes('target')).toBe('_blank')
+    expect(anchor.attributes('rel')).toBe('noopener noreferrer')
+    expect(anchor.attributes('href')).toBe('https://vimeo.com/12345#t=30')
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(false)
+    expect(wrapper.findAll('a').some((link) => link.text() === 'Open original')).toBe(false)
+  })
+
+  it('links a cross-origin http podcast instead of playing it', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', 'http://cdn.example.com/ep.mp3'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.get('a').attributes('href')).toBe('http://cdn.example.com/ep.mp3#t=12')
+  })
+
+  it('renders nothing for a javascript media URL', async () => {
+    stubMedia({
+      42: {
+        ...mediaDocument('podcast_episode', 'javascript:alert(1)'),
+        canonical_url: '',
+      },
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.html()).not.toMatch(/javascript:/i)
+  })
+
+  it('plays a same-origin http podcast', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', `${window.location.origin}/ep.mp3`),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.get('audio').attributes('src')).toMatch(/\/ep\.mp3$/)
+  })
+})

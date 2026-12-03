@@ -1,0 +1,33 @@
+# Copy to tributary.local.yaml (gitignored) for live chat in `make dev-up`.
+# API keys are environment variables only — set them in .env.local (see .env.local.example).
+#
+#   cp tributary.local.yaml.example tributary.local.yaml
+#   cp .env.local.example .env.local
+#   # edit .env.local: TRIBUTARY_MODELS__DEEPSEEK_API_KEY=...
+#   make dev-up
+
+http:
+  listen: 127.0.0.1:8080
+
+embed:
+  base_url: http://127.0.0.1:8099/v1
+  model: fake-sample
+  endpoint_label: fake-sample
+
+models:
+  chat_chain:
+    - provider: deepseek
+      model: deepseek-flash
+  utility_chain:
+    - provider: deepseek
+      model: deepseek-flash
+  providers:
+    deepseek:
+      kind: deepseek
+  limits:
+    deepseek:
+      concurrency: 4
+      requests_per_minute: 60
+
+display:
+  full_text: all

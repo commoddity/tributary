@@ -61,7 +61,7 @@ Path: ask → cited answer. This task proves the transport step: a `curl` client
 
 ### Size note
 
-Seven requirement bullets, one vertical path (ask → cited answer over HTTP), but schema + sqlc + SSE + read API + docs is wide. Nine commit slices below; do not widen into `web/` (T22), reader/deep-link UI (T23–T24), or F04 auth changes.
+Seven requirement bullets, one vertical path (ask → cited answer over HTTP), but schema + sqlc + SSE + read API + docs is wide. Nine commit slices below; do not widen into `web/` (T22), reader/deep-link UI (T23–T24), or F05 auth changes.
 
 ### Reality notes
 
@@ -79,7 +79,7 @@ Seven requirement bullets, one vertical path (ask → cited answer over HTTP), b
 ### Binding choices (later tasks must copy these lines)
 
 - **Routes:** `POST /v1/chat` (SSE), `GET /v1/conversations`, `GET /v1/conversations/{id}`. T22 conversation list uses `GET /v1/conversations`; reopen uses `GET /v1/conversations/{id}`.
-- **Owner:** `conversations.owner_subject` = `auth.Identity.Subject` from request context (dev token → `"dev"` until F04).
+- **Owner:** `conversations.owner_subject` = `auth.Identity.Subject` from request context (dev token → `"dev"` until F05).
 - **Request body:** JSON max **16_384** bytes (`maxChatBody` in `internal/api/chat.go`). Fields: optional `conversation_id` (UUID string), required `message` (string), optional `filters` (object, same shape as POST `/v1/search` body minus `q`).
 - **Message validation:** `strings.TrimSpace(message)` non-empty; byte length ≤ `ChatDeps.MaxMessageBytes` (wired from `cfg.SearchMaxQueryBytes` in `serve.go`).
 - **conversation_id:** If omitted, create a new conversation. If present, parse as UUID; not found for this owner → 404 `conversation_not_found`. Wrong owner must not leak existence (same 404).
@@ -160,7 +160,7 @@ Ship the HTTP transport for quick chat: authenticated `POST /v1/chat` streams en
 
 ### Out of scope
 
-- Astro `web/` UI (T22), citation player seek (T23), reader view (T24), JWT auth (F04), usage limits (T27), research SSE events (T35).
+- Astro `web/` UI (T22), citation player seek (T23), reader view (T24), JWT auth (F05), usage limits (T35), research SSE events (T43).
 
 ### Execute model recommendation
 

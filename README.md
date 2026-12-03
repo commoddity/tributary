@@ -4,7 +4,7 @@
 video transcripts — with passage-level search, citations, and optional chat. One Go
 binary (`tributary`) plus Postgres (ParadeDB: BM25 + pgvector).
 
-[Documentation](docs/) · [Getting started](docs/src/content/docs/getting-started.md) · [Configuration reference](docs/src/content/docs/reference/configuration.md) · [FUTURE.md](FUTURE.md)
+[Documentation](docs/) · [Getting started](docs/src/content/docs/getting-started.md) · [Web app](docs/src/content/docs/concepts/web-app.md) · [Configuration reference](docs/src/content/docs/reference/configuration.md) · [FUTURE.md](FUTURE.md)
 
 ---
 
@@ -26,7 +26,7 @@ provider ──PUT /v1/documents──▶ ingest ─▶ chunk ─▶ embed ─�
 
 - **CLI:** `serve`, `migrate`, `push`, `embed check`
 - **HTTP:** health, ingest, search, expand, facets, `POST /v1/chat` (SSE when a chat model chain is configured), conversations, `POST /mcp`
-- **UI:** embedded Astro app at `/` by default (`http.serve_web_ui`); set `false` for API/MCP-only
+- **UI:** Vue app from the Compose web service at `http://127.0.0.1:5173/`; the API stays on `127.0.0.1:8080`
 - **Sample corpus:** English public-domain material under `samples/`
 
 `migrate` is separate from `serve` — run it once against your database URL before serving.
@@ -46,9 +46,11 @@ make verify            # lint + unit tests + build (required on every commit)
 **Local dev (UI + samples, one command):**
 
 ```bash
-make dev-up    # DB, migrate, fakeembed, serve with UI, samples-push — token `dev`
-make dev-down  # stop background serve and fakeembed
+make dev-up    # DB, migrate, fakeembed, API, Vite — UI http://127.0.0.1:5173/ token `dev`
+make dev-down  # stop the API, Vite, and fakeembed
 ```
+
+For live DeepSeek chat (not the fake demo), copy `tributary.local.yaml.example` → `tributary.local.yaml` and `.env.local.example` → `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` in `.env.local`, then `make dev-up` again. The UI banner tells you when chat is still offline.
 
 **Manual stack and serve:**
 
@@ -70,7 +72,6 @@ go run ./cmd/tributary serve --config tributary.yaml
 
 | Flag / env | Meaning |
 | ---------- | ------- |
-| `http.serve_web_ui` / `TRIBUTARY_HTTP__SERVE_WEB_UI` | Serve the embedded web UI at `/` (default `true`). Set `false` for API/MCP only. Run `make web-build` so `go:embed` has UI assets. |
 | `GET /readyz` | `db`: `not_configured`, `migrations_pending`, `unavailable`, or `ok` (200); otherwise 503. |
 
 **Auth:** protected routes need `Authorization: Bearer` + dev token. `GET /v1/whoami` checks it.
@@ -91,7 +92,7 @@ make samples-push
 | ---- | ---- |
 | `cmd/`, `internal/` | Service code |
 | `migrations/`, `queries/`, `schemas/` | Database and contracts |
-| `web/`, `docs/` | Embedded UI and Starlight docs |
+| `web/`, `docs/` | Vue app and Starlight docs |
 | `deploy/compose/` | Local ParadeDB + optional containerized app |
 | `samples/` | Public-domain sample corpus ([provenance](samples/PROVENANCE.md)) |
 | `.cursor/rules/`, `.cursor/skills/` | Agent conventions and skills |
@@ -110,7 +111,7 @@ The service is Go + Postgres (sqlc, goose, pgx). Search uses ParadeDB and pgvect
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every push and PR: lint, unit tests, build, integration tests against digest-pinned ParadeDB, and `make check-private-terms`. No repository secrets; no paid APIs in CI. Dependabot watches Go modules, Actions, and Yarn (`docs/`, and `web/` when present).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every push and PR: lint, unit tests, build, integration tests against digest-pinned ParadeDB, and `make check-private-terms`. The `e2e` job runs `make test-e2e`. No repository secrets; no paid APIs in CI. Dependabot watches Go modules, Actions, and Yarn (`docs/`, and `web/` when present).
 
 ---
 

@@ -30,7 +30,7 @@ Path: ask → cited answer. This task proves the ask step in a browser: a user o
 - [x] Chat view: message stream rendering `token` events incrementally, composer, `status` indicator, numbered citation markers opening cards (quote, source, author, date, deep link), `warning` and `error` display (F03 D9)
 - [x] Conversation list view backed by the T21 read endpoints (F03 D9)
 - [x] Interactive islands in vanilla TypeScript or a small UI library chosen during `/task-1-plan` (F03 D9)
-- [x] SSE over `fetch` + `ReadableStream` (POST body; `EventSource` cannot POST); how the browser presents the dev token until F04 chosen during `/task-1-plan` (F03 Constraint)
+- [x] SSE over `fetch` + `ReadableStream` (POST body; `EventSource` cannot POST); how the browser presents the dev token until F05 chosen during `/task-1-plan` (F03 Constraint)
 - [x] Keyboard operable, labelled controls, visible empty/loading/error states (F03 Quality bar)
 - [x] Model output rendered without HTML injection (escape or sanitize; renderer chosen during `/task-1-plan`) (security.mdc)
 
@@ -57,7 +57,7 @@ Path: ask → cited answer. This task proves the ask step in a browser: a user o
 
 ### Size note
 
-Nine requirement bullets and scaffold + SSE client + two views + CI + docs — wide but one vertical path (ask in browser). Eleven commit slices below; do not widen into citation player seek (T23), reader view (T24), or F04 auth.
+Nine requirement bullets and scaffold + SSE client + two views + CI + docs — wide but one vertical path (ask in browser). Eleven commit slices below; do not widen into citation player seek (T23), reader view (T24), or F05 auth.
 
 ### Reality notes
 
@@ -75,7 +75,7 @@ Nine requirement bullets and scaffold + SSE client + two views + CI + docs — w
 
 - **Islands:** vanilla TypeScript only (`client:load`); no React/Preact/Vue/Svelte mix (`astro.mdc`).
 - **Pages:** `web/src/pages/index.astro` = chat (query `conversation_id` optional UUID to reopen); `web/src/pages/conversations/index.astro` = conversation list. Static URLs use `trailingSlash: 'always'` (`/conversations/`).
-- **Dev token until F04:** `sessionStorage` key `tributary.auth_token`; header field `AuthTokenField` (type `password`, `aria-label` "Access token") persists on change; all `fetch` calls use `Authorization: Bearer ${token}`; on 401 show inline error + focus token field. **No** `import.meta.env` / `PUBLIC_*` for secrets (`astro.mdc`).
+- **Dev token until F05:** `sessionStorage` key `tributary.auth_token`; header field `AuthTokenField` (type `password`, `aria-label` "Access token") persists on change; all `fetch` calls use `Authorization: Bearer ${token}`; on 401 show inline error + focus token field. **No** `import.meta.env` / `PUBLIC_*` for secrets (`astro.mdc`).
 - **Model text:** append streamed answer with `document.createTextNode` only — never `innerHTML` for model tokens or historical assistant `content`.
 - **SSE transport:** `fetch('/v1/chat', { method: 'POST', headers, body, signal })` then `response.body.getReader()`; parser in `web/src/lib/sse.ts` buffers UTF-8, splits on blank line, ignores comment lines starting with `:`, parses `event:` + `data:` (JSON).
 - **Citation UI:** in-memory `Map<number, CitationPayload>` from `citation` events; inline superscript **buttons** `[n]` inserted after stream completes (parse `[digits]` in plain text optional — prefer buttons beside cards list); card shows `quote`, `title`, `source`, `published_at`, link `deep_link` as normal `<a href>` (no embedded player — T23).
@@ -156,7 +156,7 @@ Deliver the browser client for quick chat: build a static Astro app in `web/`, r
 
 ### Out of scope
 
-- Citation deep-link player seek (T23), reader view (T24), JWT auth UI (F04), research UI (F05), changing SSE protocol or DB schema, OpenAPI edits unless docs drift forces none.
+- Citation deep-link player seek (T23), reader view (T24), JWT auth UI (F05), research UI (F06), changing SSE protocol or DB schema, OpenAPI edits unless docs drift forces none.
 
 ### Execute model recommendation
 

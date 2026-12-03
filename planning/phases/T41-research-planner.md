@@ -1,0 +1,154 @@
+# T41 — Research planner
+
+**Status**: Pending
+**Feature**: F06
+**Parent INDEX**: [INDEX.md](./INDEX.md)
+**Depends-on**: T40
+**Next**: T42
+**Layer**: L5
+**Behavior change**: yes
+**Irreversible**: no
+
+## Description
+
+Path: question → plan review → cited report → export. This task proves the first
+user-visible step: a submitted research question becomes a stored, validated plan
+(sub-questions, concept skeleton, method, search strategies) and the job pauses in
+`awaiting_review`. It follows T40 because the planner is the first real step
+handler plugged into the engine, and precedes T42 because the checkpoint UI needs a
+plan to show. It adds the create/read research API so the step is provable by a
+request, not only by a unit test.
+
+## Status History
+
+| Timestamp | Event | From | To | Details | User |
+| --------- | ----- | ---- | -- | ------- | ---- |
+| 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+
+## Requirements
+
+- [ ] `POST /v1/research` (question; optional method name; optional filters) creates a job in `planning` after the T40 limit reservation; requires permission `research:run`; input validated at the boundary (question length, filter values per F02 D3); `GET /v1/research/{id}` returns state + plan to the owner only (F06 D1, D4; F05 D2).
+- [ ] Planner step produces JSON via structured output: 3–7 sub-questions (stable ids); concept skeleton (concepts, actors, places, periods, relations between them); chosen method `name`; per sub-question search strategies (queries + filters) (F06 D4).
+- [ ] Skeleton grounded in corpus: planner input includes `ListFacets` topics/sources and a light `Search` on the question through the internal retrieval interface (F06 D4; F02 D11).
+- [ ] Method chosen from T39 summaries; a user-supplied method is honoured; an unknown method name is a validation error (F06 D3, D4).
+- [ ] Plan validated in code (sub-question count, method exists, filters valid, strategy per sub-question); repair policy for invalid model output (one retry vs fail) chosen during /task-1-plan (F06 D4).
+- [ ] Valid plan stored on the job and `planning → awaiting_review` committed in one transaction with its event; re-running the step after a crash does not store a second plan (F06 D1).
+- [ ] Prompt in `prompts/` as a versioned Dotprompt file; version stored with the plan and logged; model role (`utility` vs `chat`) chosen during /task-1-plan (F03 D6).
+- [ ] Every model call goes through the F03 `Model` interface (provider chain, refusal fallback) and records usage tagged with the job id; spend counts against the job budget (F03 D3, D4; F06 D2).
+
+## Implementation Plan
+
+*(Filled by `/task-1-plan` — do not invent during bootstrap beyond high-level notes.)*
+
+### High-level notes (bootstrap)
+
+- Files: `internal/research/` (planner step, plan types + validator shared with T42), `prompts/research_plan.prompt` (name chosen during /task-1-plan), `internal/api/` (research handlers), `openapi/tributary.yaml`.
+- Spokes: `harness.mdc`, `genkit.mdc` (structured output; Z.ai rejects forced `tool_choice`), `retrieval.mdc` (internal interface, filters), `security.mdc`, `accounts.mdc` (permission + limits), `go.mdc` logging.
+- Pitfall: the plan validator is the trust boundary for both model output (here) and user edits (T42) — one function, not two.
+- Pitfall: "Research job runs a step twice after restart" — plan write + transition in one transaction.
+- Reference: `planning/intents/F06.md` (D3, D4), `planning/intents/F03.md` (D1–D6).
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:**
+**Codebase snapshot:**
+**Feature:** F06
+**Execute model:** medium/small (default) | large (only if justified)
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+- …
+
+### Steps
+1. … → verify: …
+2. Behavior change: failing test → verify: it fails for the intended reason
+3. Implementation → verify: the test passes
+
+### Tests to add
+- …
+
+### Commit subjects
+1. `Fnn Tnn S1 One imperative sentence.`
+
+### Verify commands
+- `make verify`
+
+### Risks / pitfalls
+- …
+
+### Pause points
+- none
+
+### Out of scope
+- …
+
+### Execute model recommendation
+- medium/small (default) | large — rationale: …
+
+## Test Plan
+
+- Fake model (scripted structured outputs) + fixture facets/search results; no network.
+- Validator table: 2 and 8 sub-questions rejected; 3 and 7 accepted; unknown method; invalid filter; sub-question without strategy; missing skeleton fields.
+- Planner step: valid output → plan stored, state `awaiting_review`, one event; invalid output → repair policy behaviour; provider refusal → next provider used.
+- Idempotency: run the planner step twice for the same job → one plan, one transition.
+- Usage: each fake call recorded with the job id and prompt version.
+- Handler tests: 401 without token, 403 without `research:run`, 429 `limit_reached` when reservation fails, 404 for another user's job, 400 on oversized question; OpenAPI route-coverage test passes.
+- Commands: `make verify` (lint + tests, and build when the Makefile wires it); `make test-integration` for store paths
+- Behavior changes: a test that fails before the production edit
+
+## Acceptance Criteria
+
+- [ ] `POST /v1/research` with a sample-corpus question yields a job that reaches `awaiting_review` with a valid plan (fake model).
+- [ ] Invalid model plans never reach `awaiting_review` unvalidated.
+- [ ] Plan contains 3–7 sub-questions, a grounded skeleton, an existing method and strategies per sub-question.
+- [ ] Docs: research API reference (create/read) and OpenAPI updated; research mode concept page gains the planning step.
+- [ ] Tests added or updated for new behavior
+- [ ] `make verify` green
+- [ ] Verification commands recorded and passing
+- [ ] No secrets committed
+- [ ] Each commit subject is `F06 T41 Sn One sentence.`
+
+## Definition of Done
+
+Standing bar, separate from the acceptance criteria above:
+[`planning/checklists/definition-of-done.md`](../checklists/definition-of-done.md).
+`/task-3-complete` checks it. Security and observability checklists load when
+the task requires them.
+
+## Verification
+
+*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+
+## Files Modified
+
+*(Filled by `/task-2-execute`)*
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| | | |
+
+Next sub-task id is one greater than the highest `S` for this task. The first
+commit is `S1` when the table and `git log` are empty. The close-out row’s
+SHA stays `—`. Earlier SHAs are filled from `git log` at close-out.
+
+Subject machine check:
+
+```
+^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+```
+
+## Manual test (for humans)
+
+*(Filled by `/task-3-complete` — runnable commands and what to look for, or
+`Nothing to test — <why>`)*
+
+## Learnings
+
+*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+
+## Reality notes
+
+*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*

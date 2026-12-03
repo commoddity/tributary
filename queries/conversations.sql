@@ -14,11 +14,29 @@ FROM conversations
 WHERE id = $1 AND owner_subject = $2;
 
 -- name: ListConversations :many
-SELECT id, owner_subject, created_at, updated_at
-FROM conversations
-WHERE owner_subject = $1
-ORDER BY updated_at DESC, id ASC
+SELECT c.id, c.owner_subject, c.created_at, c.updated_at,
+  (c.archived_at IS NOT NULL)::bool AS archived,
+  COALESCE((
+    SELECT left(regexp_replace(m.content, '[[:space:]]+', ' ', 'g'), 80)
+    FROM messages m
+    WHERE m.conversation_id = c.id AND m.role = 'user'
+    ORDER BY m.created_at ASC, m.id ASC
+    LIMIT 1
+  ), '')::text AS title
+FROM conversations c
+WHERE c.owner_subject = $1
+ORDER BY c.updated_at DESC, c.id ASC
 LIMIT $2;
+
+-- name: SetConversationArchived :one
+UPDATE conversations
+SET archived_at = CASE WHEN sqlc.arg(archived)::bool THEN now() ELSE NULL END
+WHERE id = sqlc.arg(id) AND owner_subject = sqlc.arg(owner_subject)
+RETURNING id, (archived_at IS NOT NULL)::bool AS archived;
+
+-- name: DeleteConversation :execrows
+DELETE FROM conversations
+WHERE id = $1 AND owner_subject = $2;
 
 -- name: InsertMessage :one
 INSERT INTO messages (id, conversation_id, role, content)
@@ -53,7 +71,7 @@ SELECT id, conversation_id, role, content, model, provider, prompt_version,
   input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, created_at
 FROM messages
 WHERE conversation_id = $1
-ORDER BY created_at ASC, id ASC;
+ORDER BY created_at ASC, (role = 'user') DESC, id ASC;
 
 -- name: ListCitationsByMessage :many
 SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link

@@ -8,7 +8,7 @@ type Usage struct {
 	CachedInputTokens int
 }
 
-// UsageRecord is one persisted usage event for the F04 ledger.
+// UsageRecord is one persisted usage event for the F05 ledger.
 type UsageRecord struct {
 	Usage
 	Provider      string

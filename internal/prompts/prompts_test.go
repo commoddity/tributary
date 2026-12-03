@@ -5,10 +5,15 @@ import (
 )
 
 func TestVersion_chatPrompts(t *testing.T) {
+	want := map[string]string{
+		"chat_understand.prompt":    "v1",
+		"chat_answer.prompt":        "v2",
+		"refusal-classifier.prompt": "v1",
+	}
 	var l Loader
-	for _, name := range []string{"chat_understand.prompt", "chat_answer.prompt", "refusal-classifier.prompt"} {
+	for name, version := range want {
 		v, err := l.Version(name)
-		if err != nil || v != "v1" {
+		if err != nil || v != version {
 			t.Fatalf("%s: version=%q err=%v", name, v, err)
 		}
 	}

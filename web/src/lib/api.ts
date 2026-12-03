@@ -4,7 +4,10 @@ export const AUTH_TOKEN_KEY = 'tributary.auth_token';
 
 export type CitationLocator = {
   start_ms?: number;
+  end_ms?: number;
   section_path?: string[];
+  char_start?: number;
+  char_end?: number;
 };
 
 export type CitationPayload = {
@@ -22,8 +25,10 @@ export type CitationPayload = {
 
 export type ConversationSummary = {
   id: string;
+  title?: string;
   created_at: string;
   updated_at: string;
+  archived?: boolean;
 };
 
 export type ConversationMessage = {
@@ -39,6 +44,18 @@ export type ConversationDetail = {
   created_at: string;
   updated_at: string;
   messages: ConversationMessage[];
+};
+
+export type ChatRuntime = {
+  mode: 'fake' | 'live' | 'unconfigured';
+  provider?: string;
+  model?: string;
+  missing_api_keys?: string[];
+  ready: boolean;
+};
+
+export type RuntimeResponse = {
+  chat: ChatRuntime;
 };
 
 export class APIError extends Error {
@@ -111,12 +128,59 @@ export async function getConversation(id: string): Promise<ConversationDetail> {
   return (await res.json()) as ConversationDetail;
 }
 
+export async function setConversationArchived(id: string, archived: boolean): Promise<void> {
+  const res = await fetch(`/v1/conversations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ archived }),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  const res = await fetch(`/v1/conversations/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+}
+
 export type PostChatInput = {
   message: string;
   conversationId?: string;
+  kinds?: string[];
+  sources?: string[];
   signal?: AbortSignal;
   onEvent: (ev: SSEMessage) => void | Promise<void>;
 };
+
+export type FacetsResponse = {
+  topics: { slug: string; name: string; category: string; count: number }[];
+  sources: { id: string; name: string; count: number }[];
+  kinds: { kind: string; count: number }[];
+  dates: { month: string; count: number }[];
+  counts: { documents: number };
+};
+
+export async function listFacets(): Promise<FacetsResponse> {
+  const res = await fetch('/v1/facets', { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as FacetsResponse;
+}
+
+export async function getRuntime(): Promise<RuntimeResponse> {
+  const res = await fetch('/v1/runtime', { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as RuntimeResponse;
+}
 
 export type DocumentMeta = {
   id: number;
@@ -199,10 +263,81 @@ export async function expandChunk(chunkId: number): Promise<ExpandUnit> {
   return (await res.json()) as ExpandUnit;
 }
 
+export type SearchRank = {
+  rank: number;
+  score: number;
+};
+
+export type SearchHit = {
+  chunk_id: number;
+  document_id: number;
+  title: string;
+  kind: string;
+  source: string;
+  authors: string[];
+  published_at: string;
+  snippet: string;
+  locator: {
+    document_id: number;
+    section_path?: string[];
+    char_start?: number;
+    char_end?: number;
+    start_ms?: number;
+    end_ms?: number;
+  };
+  deep_link: string;
+  score: number;
+  rank_sources: {
+    bm25: SearchRank | null;
+    vector: SearchRank | null;
+    rerank: SearchRank | null;
+  };
+};
+
+export type SearchResponse = {
+  results: SearchHit[];
+  warnings: string[];
+  meta: {
+    took_ms: number;
+    reranked: boolean;
+  };
+};
+
+export async function postSearch(input: {
+  q: string;
+  kinds?: string[];
+  sources?: string[];
+}): Promise<SearchResponse> {
+  const body: { q: string; kinds?: string[]; sources?: string[] } = { q: input.q };
+  if (input.kinds && input.kinds.length > 0) {
+    body.kinds = input.kinds;
+  }
+  if (input.sources && input.sources.length > 0) {
+    body.sources = input.sources;
+  }
+  const res = await fetch('/v1/search', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as SearchResponse;
+}
+
 export async function postChat(input: PostChatInput): Promise<void> {
-  const body: { message: string; conversation_id?: string } = { message: input.message };
+  const body: { message: string; conversation_id?: string; kinds?: string[]; sources?: string[] } = {
+    message: input.message,
+  };
   if (input.conversationId) {
     body.conversation_id = input.conversationId;
+  }
+  if (input.kinds && input.kinds.length > 0) {
+    body.kinds = input.kinds;
+  }
+  if (input.sources && input.sources.length > 0) {
+    body.sources = input.sources;
   }
   const res = await fetch('/v1/chat', {
     method: 'POST',

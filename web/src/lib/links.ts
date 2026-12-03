@@ -12,10 +12,13 @@ export type CitationPresentation =
   | { kind: 'external'; href: string; label: string }
   | { kind: 'youtube-embed'; embedUrl: string }
   | { kind: 'audio'; src: string; startSec: number }
+  | { kind: 'video'; src: string; startSec: number }
   | { kind: 'reader'; href: string }
   | { kind: 'text-only'; sectionPath: string[] };
 
 export { youtubeNocookieEmbed, youtubeVideoId };
+
+const VIDEO_EXTENSIONS = new Set(['mp4', 'm4v', 'webm', 'ogv', 'ogg', 'mov']);
 
 function audioSrcWithoutFragment(deepLink: string): string {
   try {
@@ -33,6 +36,38 @@ function isBookKind(kind?: string): boolean {
 
 function isTimedMediaKind(kind?: string): boolean {
   return kind === 'video' || kind === 'documentary' || kind === 'podcast_episode';
+}
+
+function isDirectVideoFile(link: string): boolean {
+  try {
+    const u = new URL(link);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+      return false;
+    }
+    const segments = u.pathname.split('/').filter((part) => part.length > 0);
+    const last = segments[segments.length - 1] ?? '';
+    const dot = last.lastIndexOf('.');
+    if (dot <= 0 || dot === last.length - 1) {
+      return false;
+    }
+    return VIDEO_EXTENSIONS.has(last.slice(dot + 1).toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function timedExternalHref(link: string, locator?: CitationLocator): string {
+  const seconds = startSecondsFromDeepLink(link, locator);
+  if (seconds <= 0) {
+    return link;
+  }
+  try {
+    const u = new URL(link);
+    u.hash = `t=${seconds}`;
+    return u.toString();
+  } catch {
+    return link;
+  }
 }
 
 export function citationPresentation(
@@ -69,8 +104,16 @@ export function citationPresentation(
     };
   }
 
+  if ((kind === 'video' || kind === 'documentary') && isDirectVideoFile(link)) {
+    return {
+      kind: 'video',
+      src: audioSrcWithoutFragment(link),
+      startSec: startSecondsFromDeepLink(link, locator),
+    };
+  }
+
   if (isTimedMediaKind(kind)) {
-    return { kind: 'external', href: link, label: 'Open video' };
+    return { kind: 'external', href: timedExternalHref(link, locator), label: 'Open video' };
   }
 
   if (link.startsWith('http://') || link.startsWith('https://')) {

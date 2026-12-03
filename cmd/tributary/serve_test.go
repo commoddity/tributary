@@ -18,21 +18,35 @@ import (
 
 const defaultMCPInstructions = "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage."
 
-func TestServeWebUI(t *testing.T) {
-	cfg := config.Config{HTTPListen: "127.0.0.1:8080", ServeWebUI: true}
+func TestServe_rootIsNotTheWebApp(t *testing.T) {
+	cfg := config.Config{HTTPListen: "127.0.0.1:8080"}
 	handler := logx.NewHandler(discard{}, cfg.LogLevel)
 	srv, err := buildServer(cfg, handler, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Accept", "text/html")
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
+	if rec.Code != http.StatusNotFound {
 		t.Fatalf("code=%d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "<main") {
-		t.Fatalf("body=%q", rec.Body.String()[:min(200, rec.Body.Len())])
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body is not JSON: %v: %q", err, rec.Body.String())
+	}
+	if body["error"] != "not_found" || body["message"] != "not found" {
+		t.Fatalf("body = %#v", body)
+	}
+	if strings.Contains(rec.Body.String(), "<main") {
+		t.Fatalf("body=%q", rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Security-Policy"); got != "" {
+		t.Fatalf("csp=%q", got)
 	}
 }
 

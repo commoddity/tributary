@@ -151,7 +151,7 @@ feature (`Fnn`) is still open. Otherwise write **Feature sweep: not last task**.
 
 1. `rg -n '\bFnn\b' .cursor/rules/`
 2. For each hit in rules:
-   - A temporary note ("dev token until F04", "from F04 on") → rewrite as a
+   - A temporary note ("dev token until F05", "from F05 on") → rewrite as a
      present-tense fact, or delete it if it no longer constrains anything.
    - A pointer to `planning/intents/Fnn.md` → point to the docs ADR for that
      decision when one exists, or remove the pointer.

@@ -268,7 +268,16 @@ func TestListFacetsSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Counts.Documents != 2 {
+	// Facets count the whole shared test database, and every integration
+	// package seeds it concurrently, so only this provider's share is asserted.
+	mine, err := st.CountDocumentsByProvider(t.Context(), provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mine != 2 {
+		t.Fatalf("documents %d", mine)
+	}
+	if got.Counts.Documents < 2 {
 		t.Fatalf("documents %d", got.Counts.Documents)
 	}
 	foundTopic := false

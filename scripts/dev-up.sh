@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start local DB, fakeembed, serve (with UI), migrate, and load samples/.
+# Start the Compose database, migrate, fakeembed, the API container, and the Vite app.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -7,7 +7,21 @@ cd "$ROOT"
 STATE_DIR="${TRIBUTARY_DEV_STATE:-$ROOT/.tributary-dev}"
 mkdir -p "$STATE_DIR"
 
-export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-tributary.dev.yaml}"
+if [[ -f "$ROOT/.env.local" ]]; then
+	set -a
+	# shellcheck source=/dev/null
+	source "$ROOT/.env.local"
+	set +a
+	echo "→ loaded .env.local"
+fi
+
+if [[ -f "$ROOT/tributary.local.yaml" ]]; then
+	export DEV_ACTIVE_CONFIG=tributary.local.yaml
+	echo "→ config tributary.local.yaml (set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local for live chat)"
+else
+	export DEV_ACTIVE_CONFIG=tributary.dev.yaml
+fi
+export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
 export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable}"
 export TRIBUTARY_AUTH__DEV_TOKEN="${TRIBUTARY_AUTH__DEV_TOKEN:-dev}"
 export CGO_ENABLED="${CGO_ENABLED:-0}"
@@ -17,16 +31,13 @@ if [[ ! -f "$TRIBUTARY_CONFIG" ]]; then
 	exit 1
 fi
 
-COMPOSE=(docker compose -f deploy/compose/compose.yaml)
+COMPOSE=(docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml)
 
-echo "→ database (Compose, db only — not the container app on :8080)"
+echo "→ database (Compose db only)"
 make stack-db
 
 echo "→ migrate"
 go run ./cmd/tributary migrate --config "$TRIBUTARY_CONFIG"
-
-echo "→ web UI embed"
-make web-build
 
 wait_http() {
 	local url=$1 tries=$2
@@ -53,12 +64,15 @@ stop_pidfile() {
 }
 
 start_fakeembed() {
+	# API in Compose reaches the host via host.docker.internal; loopback-only bind breaks search.
+	export FAKEEMBED_LISTEN="${FAKEEMBED_LISTEN:-0.0.0.0:8099}"
+	stop_pidfile fakeembed
 	if wait_http "http://127.0.0.1:8099/healthz" 1; then
-		echo "→ fakeembed already on :8099"
-		return
+		echo "dev-up: :8099 in use (not managed by $STATE_DIR/fakeembed.pid); free it or set FAKEEMBED_LISTEN" >&2
+		exit 1
 	fi
-	echo "→ fakeembed (background, log: $STATE_DIR/fakeembed.log)"
-	nohup go run ./scripts/fakeembed >>"$STATE_DIR/fakeembed.log" 2>&1 &
+	echo "→ fakeembed on $FAKEEMBED_LISTEN (background, log: $STATE_DIR/fakeembed.log)"
+	nohup env FAKEEMBED_LISTEN="$FAKEEMBED_LISTEN" go run ./scripts/fakeembed >>"$STATE_DIR/fakeembed.log" 2>&1 &
 	echo $! >"$STATE_DIR/fakeembed.pid"
 	if ! wait_http "http://127.0.0.1:8099/healthz" 40; then
 		echo "dev-up: fakeembed not ready" >&2
@@ -66,54 +80,56 @@ start_fakeembed() {
 	fi
 }
 
-start_serve() {
-	# Always restart after web-build so go:embed picks up fresh _astro bundles.
-	stop_pidfile serve
-	"${COMPOSE[@]}" stop tributary 2>/dev/null || true
-	if wait_http "http://127.0.0.1:8080/healthz" 1; then
-		echo "dev-up: port 8080 is still in use (not this script's serve pid file)." >&2
-		echo "        Stop the other listener, e.g. Ctrl+C on manual serve, or: fuser -k 8080/tcp" >&2
-		exit 1
-	fi
-	echo "→ serve (background, log: $STATE_DIR/serve.log)"
-	nohup go run ./cmd/tributary serve --config "$TRIBUTARY_CONFIG" >>"$STATE_DIR/serve.log" 2>&1 &
-	echo $! >"$STATE_DIR/serve.pid"
-	for _ in $(seq 1 80); do
-		if curl -sf -H "Authorization: Bearer ${TRIBUTARY_AUTH__DEV_TOKEN}" \
-			"http://127.0.0.1:8080/readyz" | grep -q '"status":"ok"'; then
-			break
-		fi
-		sleep 0.25
-	done
-	if ! wait_http "http://127.0.0.1:8080/healthz" 1; then
-		echo "dev-up: serve not ready — see $STATE_DIR/serve.log" >&2
-		tail -30 "$STATE_DIR/serve.log" >&2 || true
-		exit 1
-	fi
-	verify_ui_assets
-}
-
-verify_ui_assets() {
-	local js
-	js=$(find internal/webui/dist/_astro -maxdepth 1 -name '*.js' -print -quit 2>/dev/null)
-	if [[ -z "$js" ]]; then
-		echo "dev-up: no JS under internal/webui/dist/_astro — make web-build failed?" >&2
-		exit 1
-	fi
-	local name url code
-	name=$(basename "$js")
-	url="http://127.0.0.1:8080/_astro/${name}"
-	code=$(curl -sf -o /dev/null -w '%{http_code}' "$url" || echo "000")
-	if [[ "$code" != "200" ]]; then
-		echo "dev-up: UI bundle GET /_astro/${name} → HTTP ${code} (expected 200)" >&2
-		echo "        Stale serve process or old binary without go:embed all:dist — see $STATE_DIR/serve.log" >&2
-		exit 1
-	fi
-	echo "→ UI assets OK (/_astro/${name})"
-}
-
 start_fakeembed
-start_serve
+
+stop_pidfile serve
+if wait_http "http://127.0.0.1:8080/healthz" 1; then
+	echo "dev-up: port 8080 is still in use." >&2
+	echo "        Stop the other listener, then run make dev-up again." >&2
+	exit 1
+fi
+
+echo "→ API and Vite"
+"${COMPOSE[@]}" up -d --build tributary web
+
+ready=0
+for _ in $(seq 1 120); do
+	if curl -sf -H "Authorization: Bearer ${TRIBUTARY_AUTH__DEV_TOKEN}" \
+		"http://127.0.0.1:8080/readyz" | grep -q '"status":"ok"'; then
+		ready=1
+		break
+	fi
+	sleep 0.5
+done
+if [[ "$ready" != "1" ]]; then
+	echo "dev-up: API /readyz did not report status ok" >&2
+	exit 1
+fi
+
+shell_ok=0
+for _ in $(seq 1 180); do
+	if curl -sf "http://127.0.0.1:5173/search" | grep -q 'id="app"'; then
+		shell_ok=1
+		break
+	fi
+	sleep 1
+done
+if [[ "$shell_ok" != "1" ]]; then
+	echo "dev-up: http://127.0.0.1:5173/search did not serve the app shell" >&2
+	exit 1
+fi
+
+asset_code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:5173/assets/missing.js" || echo "000")
+if [[ "$asset_code" != "404" ]]; then
+	echo "dev-up: missing asset HTTP ${asset_code} (expected 404)" >&2
+	exit 1
+fi
+
+root_code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8080/" || echo "000")
+if [[ "$root_code" != "404" ]]; then
+	echo "dev-up: API root HTTP ${root_code} (expected 404)" >&2
+	exit 1
+fi
 
 if [[ "${DEV_UP_SKIP_PUSH:-}" != "1" ]]; then
 	echo "→ samples-push"
@@ -125,9 +141,13 @@ fi
 cat <<EOF
 
 Tributary dev stack is up.
-  UI:    http://127.0.0.1:8080/  (use this URL, not http://localhost without :8080)
-  Token: ${TRIBUTARY_AUTH__DEV_TOKEN}
+  UI:    http://127.0.0.1:5173/
+  Token: dev
   Stop:  make dev-down
 
-Chat uses kind: fake (no API keys). For real models, use tributary.yaml and provider API keys.
+Chat mode is shown in the UI banner.
+  Fake answers: default tributary.dev.yaml only (no tributary.local.yaml).
+  Live RAG chat: cp tributary.local.yaml.example tributary.local.yaml
+                 cp .env.local.example .env.local
+                 set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local, then make dev-up again.
 EOF

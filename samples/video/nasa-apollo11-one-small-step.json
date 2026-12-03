@@ -1,0 +1,35 @@
+{
+  "provider": "sample",
+  "external_id": "nasa-apollo11-one-small-step",
+  "kind": "video",
+  "title": "One Small Step",
+  "authors": ["Neil Armstrong"],
+  "source": {
+    "id": "nasa-apollo11",
+    "name": "NASA",
+    "url": "https://www.youtube.com/watch?v=t-Sm4kTUGCc"
+  },
+  "published_at": "1969-07-21",
+  "updated_at": "1969-07-21T00:00:00Z",
+  "language": "en",
+  "canonical_url": "https://www.youtube.com/watch?v=t-Sm4kTUGCc",
+  "media_url": "https://www.youtube.com/watch?v=t-Sm4kTUGCc",
+  "duration_s": null,
+  "topics": [
+    {"slug": "history", "name": "History", "category": "History"}
+  ],
+  "segments": [
+    {
+      "start_ms": 0,
+      "end_ms": 30000,
+      "speaker": "Neil Armstrong",
+      "text": "Neil Armstrong descends the ladder."
+    },
+    {
+      "start_ms": 30000,
+      "end_ms": 60000,
+      "speaker": "Neil Armstrong",
+      "text": "That's one small step for man, one giant leap for mankind."
+    }
+  ]
+}

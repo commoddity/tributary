@@ -15,6 +15,6 @@ The auth server is its own Compose project. The docs describe the tenant, API id
 
 ## Consequences
 
-Tasks T29 and T30 finish the auth setup page and add the [admin](/tributary/reference/admin/) page. The auth server is not the Tributary Compose project.
+Tasks T37 and T38 finish the auth setup page and add the [admin](/tributary/reference/admin/) page. The auth server is not the Tributary Compose project.
 
-Intent: [F04](https://github.com/commoddity/tributary/blob/main/planning/intents/F04.md) decisions 9 and 10.
+Intent: [F05](https://github.com/commoddity/tributary/blob/main/planning/intents/F05.md) decisions 9 and 10.
