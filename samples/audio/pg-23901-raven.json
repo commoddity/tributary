@@ -1,0 +1,41 @@
+{
+  "provider": "sample",
+  "external_id": "pg-23901-raven",
+  "kind": "podcast_episode",
+  "title": "The Raven",
+  "authors": ["Edgar Allan Poe"],
+  "source": {
+    "id": "librivox-23901",
+    "name": "LibriVox",
+    "url": "https://librivox.org/the-raven-by-edgar-allan-poe/"
+  },
+  "published_at": "2005-11-05",
+  "updated_at": "2005-11-05T00:00:00Z",
+  "language": "en",
+  "canonical_url": "https://www.gutenberg.org/files/23901/23901-index.html",
+  "media_url": "https://www.gutenberg.org/files/23901/mp3/23901-01.mp3",
+  "duration_s": 570,
+  "topics": [
+    {"slug": "poetry", "name": "Poetry", "category": "Literature"}
+  ],
+  "segments": [
+    {
+      "start_ms": 0,
+      "end_ms": 40000,
+      "speaker": null,
+      "text": "Once upon a midnight dreary, while I pondered, weak and weary,"
+    },
+    {
+      "start_ms": 40000,
+      "end_ms": 80000,
+      "speaker": null,
+      "text": "Ah, distinctly I remember it was in the bleak December;"
+    },
+    {
+      "start_ms": 80000,
+      "end_ms": 120000,
+      "speaker": null,
+      "text": "And the silken, sad, uncertain rustling of each purple curtain"
+    }
+  ]
+}
