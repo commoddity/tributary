@@ -187,6 +187,25 @@ describe('createAuth', () => {
     ).rejects.toThrow(/nonce/)
   })
 
+  it('leaves the sign-in view when discovery fails', async () => {
+    // A rejected fetch (an untrusted certificate, an offline issuer) must not
+    // strand the button on "Signing in…".
+    const d = deps({ discover: vi.fn(async () => Promise.reject(new Error('failed to fetch'))) })
+    const auth = createAuth(d)
+    await expect(auth.beginSignIn()).rejects.toThrow()
+    expect(auth.state.kind).toBe('signed-out')
+    expect(auth.state.message).toMatch(/could not reach/i)
+  })
+
+  it('leaves the sign-in view when the challenge cannot be computed', async () => {
+    // crypto.subtle is unavailable outside a secure context.
+    const d = deps({ challengeFor: async () => Promise.reject(new Error('subtle unavailable')) })
+    const auth = createAuth(d)
+    await expect(auth.beginSignIn()).rejects.toThrow()
+    expect(auth.state.kind).toBe('signed-out')
+    expect(auth.state.message).toMatch(/could not reach/i)
+  })
+
   it('reports a callback error instead of signing in', async () => {
     const auth = createAuth(deps())
     await auth.beginSignIn()

@@ -12,7 +12,8 @@ import { authorizeURL, parseCallback } from './oidc'
 
 /** The states the app shell renders. */
 export type AuthState =
-  | { kind: 'signed-out' }
+  // message explains a failed sign-in attempt so the view can show it.
+  | { kind: 'signed-out'; message?: string }
   | { kind: 'signing-in' }
   | { kind: 'signed-in'; subject: string; expiresAt: number }
   | { kind: 'expired' }
@@ -68,14 +69,32 @@ export function createAuth(deps: AuthDeps) {
 
   async function beginSignIn(): Promise<void> {
     setState({ kind: 'signing-in' })
-    const discovery = await deps.discover(deps.config.issuer)
-    verifier = deps.randomString()
-    expectedState = deps.randomString()
-    expectedNonce = deps.randomString()
-    const challenge = await deps.challengeFor(verifier)
+    let discovery: Discovery
+    let challenge: string
+    try {
+      discovery = await deps.discover(deps.config.issuer)
+      verifier = deps.randomString()
+      expectedState = deps.randomString()
+      expectedNonce = deps.randomString()
+      challenge = await deps.challengeFor(verifier)
+    } catch {
+      // Never strand the button on "Signing in…": return to sign-in with a
+      // reason. The usual causes are an untrusted certificate and an offline
+      // issuer, both of which make the fetch reject.
+      failSignIn()
+      throw new Error('could not reach the sign-in server')
+    }
     deps.navigate(
       authorizeURL({ config: deps.config, discovery, state: expectedState, nonce: expectedNonce, challenge }),
     )
+  }
+
+  // failSignIn returns to the signed-out view with a message the view shows.
+  function failSignIn(): void {
+    verifier = ''
+    expectedState = ''
+    expectedNonce = ''
+    setState({ kind: 'signed-out', message: 'Could not reach the sign-in server.' })
   }
 
   /** completeSignIn validates the callback and exchanges the code. */
@@ -85,9 +104,7 @@ export function createAuth(deps: AuthDeps) {
       code = parseCallback(href, expectedState).code
     } catch (err) {
       // A rejected callback leaves the user signed out, not half-signed-in.
-      setState({ kind: 'signed-out' })
-      verifier = ''
-      expectedState = ''
+      failSignIn()
       throw err
     }
     const discovery = await deps.discover(deps.config.issuer)
@@ -99,10 +116,7 @@ export function createAuth(deps: AuthDeps) {
     })
     if (!nonceMatches(tokens.idToken, expectedNonce)) {
       // A mismatched or missing nonce is a replayed or forged response.
-      setState({ kind: 'signed-out' })
-      verifier = ''
-      expectedState = ''
-      expectedNonce = ''
+      failSignIn()
       throw new Error('id_token nonce does not match the sign-in request')
     }
     onSignInOk(tokens, tokens.expiresIn)

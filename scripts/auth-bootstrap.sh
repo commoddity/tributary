@@ -104,6 +104,25 @@ for u in users:
 print(f"auth-bootstrap: {assigned} role assignment(s) applied")
 PY
 
+# The browser must trust the CA that zeroauthy regenerates on every start.
+# Install it into the user's NSS store when certutil is available; Chromium and
+# Chrome read that store, and Firefox uses its own.
+if command -v certutil >/dev/null 2>&1; then
+	NSSDB="$HOME/.pki/nssdb"
+	mkdir -p "$NSSDB"
+	[[ -f "$NSSDB/cert9.db" ]] || certutil -d "sql:$NSSDB" -N --empty-password >/dev/null 2>&1 || true
+	# Delete the previous certificate under this nickname, then add the new one:
+	# the CA changes on every start, so a stale entry would not match.
+	certutil -d "sql:$NSSDB" -D -n "tributary-auth local CA" >/dev/null 2>&1 || true
+	if certutil -d "sql:$NSSDB" -A -t "C,," -n "tributary-auth local CA" -i "$CA" >/dev/null 2>&1; then
+		echo "auth-bootstrap: trusted the auth CA in $NSSDB (restart the browser to pick it up)"
+	else
+		echo "auth-bootstrap: could not write to $NSSDB; import $CA into your browser manually" >&2
+	fi
+else
+	echo "auth-bootstrap: certutil not found; import $CA into your browser's trust store." >&2
+fi
+
 cat <<EOF
 
 The local auth server is ready.

@@ -84,7 +84,17 @@ async function signOut() {
       </p>
     </main>
 
-    <SignInView v-else-if="view === 'sign-in'" :on-sign-in="signIn" :busy="state?.kind === 'signing-in'" />
+    <div v-else-if="view === 'sign-in'">
+      <SignInView :on-sign-in="signIn" :busy="state?.kind === 'signing-in'" />
+      <p
+        v-if="state && 'message' in state && state.message"
+        class="text-destructive mx-auto max-w-md px-4 pb-8 text-sm"
+        role="alert"
+      >
+        {{ state.message }} Check that the auth server is running and that your browser trusts its
+        certificate, then try again.
+      </p>
+    </div>
 
     <main v-else-if="view === 'forbidden'" class="mx-auto max-w-md px-4 py-16 text-sm" role="alert">
       <p class="font-medium">No access.</p>
