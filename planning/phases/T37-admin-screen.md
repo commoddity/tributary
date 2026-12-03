@@ -1,6 +1,6 @@
 # T37 — Admin screen
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T36
@@ -20,6 +20,7 @@ Path: admin invites and limits. Web views behind `admin:manage` let the operator
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): six slices, pause before the write paths; narrow consumer interfaces, app_metadata overrides, grouped usage query | |
 | 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
+| 2026-12-03 | completed | InProgress | Done | /task-3-complete: ten commits, verify green, all endpoints verified against the live auth server, dialectic encoded in `zeroauthy.mdc` | |
 
 ## Requirements
 
@@ -305,14 +306,68 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+- `make verify` green at `acf6556`: golangci-lint 0 issues, every package passes, web 221
+  tests in 38 files, web build ok, `go build ./cmd/... ./internal/...` ok. `make docs` builds
+  53 pages. `go test -tags integration ./internal/store/` green.
+- **Every endpoint verified against the live local auth server**, not only fakes:
+  - `GET /v1/admin/users` returned real users with real roles (`admin`, `reader`) and today's
+    usage.
+  - `POST /v1/admin/users` created `invited@example.test` with role `reader` and returned a
+    ticket URL; a repeat correctly answered 409 `user_exists`.
+  - `PUT /v1/admin/users/{id}/limits` with `{"daily_quick":3}` read back as
+    `limit=3, limit_is_override=true`.
+  - `PUT /v1/admin/users/{id}/roles` against the caller's own subject answered 403
+    `cannot_change_own_role`.
+  - `PUT /v1/admin/settings` with `{"monthly_cap_usd":12.5}` read back through both
+    `/v1/admin/settings` and `/v1/admin/spend`, then restored to 20.
+- Regression proofs, each reverted after it failed: removing the self-role guard makes
+  `TestSetRolesRefusesSelf` return 400 instead of 403.
+- Two real defects found only by running against the live server rather than documentation:
+  a database connection's Management API refuses a user with no password
+  (`400 invalid_body: Missing required property: password`), which forced the throwaway-password
+  invite; and the seed silently ignores a `strategy: email` connection. Both recorded in
+  `zeroauthy.mdc`.
+- Security checklist: the Management client secret is env-only; the ticket URL is returned once
+  and never logged; audit lines carry actor, action and user id but no email or token; every
+  route declares `admin:manage` and the golden map pins them; no secrets committed (the local
+  compose overlay interpolates a published dev value with an env override).
+- Observability: one audit line per admin mutation (`component=admin`, `action`, `actor`,
+  `target`, `outcome`); reads log at debug.
+
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/identity/management.go`, `management_test.go`, `overrides.go`, `overrides_test.go`
+- `internal/admin/admin.go`, `writes.go`, `admin_test.go`, `writes_test.go`
+- `internal/store/usage.go`, `usage_integration_test.go` (`DailyCountsBySubject`, `SaveSettings`)
+- `internal/usage/limiter.go` (`Config.Overrides`)
+- `internal/config/config.go` (management client id/secret, connection)
+- `cmd/tributary/serve.go`, `routes_test.go`
+- `web/src/lib/admin.ts`, `web/src/lib/auth.ts` (`hasPermission`), `web/src/router.ts`
+- `web/src/views/AdminView.vue`, `AdminPage.vue`, `AdminView.test.ts`
+- `docs/src/content/docs/self-hosting/auth.md`, `reference/configuration.md`
+- `deploy/auth/seed.yaml`, `deploy/compose/compose.auth.yaml`
+- `planning/intents/F05.md`, `F07.md`, `F08.md`, `F06.md`, `FUTURE.md`,
+  `planning/learnings/dialectical-research-methodology.md`,
+  `planning/phases/{T38,T40,T44,T46,T48,T49}*.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
+| S1 | F05 T37 S1 Record the admin screen plan. | fd7b921 |
+| S2 | F05 T37 S2 Add the Management API client with a cached token. | 59c9947 |
+| S3 | F05 T37 S3 Read per-user usage and quota overrides. | 5834069 |
+| S4 | F05 T37 S4 Record the dialectical-research methodology assessment. | 3f57856 |
+| S5 | F05 T37 S5 Require dialectical reading structure in research mode. | 44c7c7b |
+| S6 | F05 T37 S6 Serve the admin read endpoints. | 04a27d9 |
+| S7 | F05 T37 S7 Invite users and change roles, limits and the cap. | f02cabf |
+| S8 | F05 T37 S8 Generate a throwaway password when inviting a user. | 193648b |
+| S9 | F05 T37 S9 Add the admin screen to the web app. | 01e2676 |
+| S10 | F05 T37 S10 Document the admin screen and the management client. | acf6556 |
+| S11 | F05 T37 S11 Record close-out for the admin screen. | — |
+
+S4 and S5 are the dialectical-research methodology work (intents, task stubs, FUTURE.md),
+carried on this branch at the human's request rather than as admin-screen code.
 | S1 | F05 T37 S1 Record the admin screen plan. | — |
 | S2 | F05 T37 S2 Add the Management API client with a cached token. | — |
 | S3 | F05 T37 S3 Read per-user usage and quota overrides. | — |
@@ -322,7 +377,6 @@ the task requires them.
 | S7 | F05 T37 S7 Invite users and change roles, limits and the cap. | — |
 | S8 | F05 T37 S8 Generate a throwaway password when inviting a user. | — |
 | S9 | F05 T37 S9 Add the admin screen to the web app. | — |
-| S10 | F05 T37 S10 Document the admin screen and the management client. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
@@ -337,12 +391,86 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Needs the local stack with auth (`make auth-up`, `make dev-up-auth`) and an admin user.
+
+1. Get an admin token and open the screen:
+
+   ```bash
+   curl -s --cacert deploy/auth/certs/ca.pem https://localhost:8443/oauth/token \
+     -d grant_type=password -d username=admin@example.test \
+     -d password=Local-Admin-Password-1 -d client_id=tributary-local-user \
+     -d client_secret=local-user-secret-not-for-production \
+     -d audience=https://api.example.test -d 'scope=openid profile'
+   ```
+
+   In the browser, sign in as `admin@example.test` and open `http://127.0.0.1:5173/admin`.
+
+   Success: the users table lists both seeded users with their roles, today's count and daily
+   limit; the spend panel shows `$0.00 of $20.00`. Signed in as `reader@example.test` the page
+   says you do not have permission.
+
+2. Invite a user:
+
+   ```bash
+   curl -s -X POST -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
+     -d '{"email":"someone@example.test","role":"reader"}' http://127.0.0.1:8080/v1/admin/users
+   ```
+
+   Success: `201` with `{"id":"auth0|…","ticket":"https://localhost:8443/lo/reset?…"}`. The
+   ticket is a one-time password-change link. Repeating the same call answers
+   `409 {"error":"user_exists"}`.
+
+3. Raise a user's limit and confirm the next answer uses it:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" \
+     -H 'content-type: application/json' -d '{"daily_quick":3}' \
+     "http://127.0.0.1:8080/v1/admin/users/<user id>/limits"
+   ```
+
+   Success: `204`, and `GET /v1/admin/users` shows that user with `"limit_is_override": true`
+   and `"daily_quick_limit": 3`.
+
+4. Try to change your own role:
+
+   ```bash
+   curl -s -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
+     -d '{"role":"reader"}' "http://127.0.0.1:8080/v1/admin/users/<your subject>/roles"
+   ```
+
+   Success: `403 {"error":"cannot_change_own_role"}`. This is what stops the instance locking
+   itself out.
+
+5. Change the cap and confirm it applies without a restart:
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" \
+     -H 'content-type: application/json' -d '{"monthly_cap_usd":5}' \
+     http://127.0.0.1:8080/v1/admin/settings
+   curl -s -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:8080/v1/admin/spend
+   ```
+
+   Success: `204`, then `"cap_usd": 5`. Set it back to `20` when done.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: Mode A triggered twice, both times because the live server disagreed with the
+documentation.
+
+- Encoded `.cursor/rules/zeroauthy.mdc`: **creating a user on a database connection requires a
+  password.** `400 invalid_body: Missing required property: password`. An invite therefore
+  generates a throwaway high-entropy password and immediately issues a password-change ticket;
+  the value is never shown or stored.
+- Encoded `.cursor/rules/zeroauthy.mdc`: **MFA seeds; a passwordless connection does not.** A
+  `guardian:` block applies and enforces (`403 mfa_required`), while a `connections:` entry
+  with `strategy: email` is accepted without error and never appears. Creating a connection
+  needs `create:connections`, which the local management client lacks.
+- Encoded `.cursor/rules/zeroauthy.mdc`: role membership is one call per role
+  (`GET /api/v2/roles/{id}/users`), not one per user, so the admin table never becomes N+1.
+- Design note worth keeping: the admin handlers declare three narrow consumer interfaces
+  (`UserDirectory`, `UserWriter`, `SettingsWriter`) instead of importing a wide provider type.
+  That kept the fakes tiny and the tests fast, and it is what made the live verification a
+  matter of swapping one implementation.
 
 ## Reality notes
 
