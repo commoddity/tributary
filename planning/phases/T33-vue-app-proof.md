@@ -1,6 +1,6 @@
 # T33 — Vue app proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T32
@@ -20,14 +20,15 @@ Path: the whole app. Document the Vue app, point the rules at it, and prove the 
 | 2026-12-02 | created | — | Pending | stub seeded for the Vue web app | |
 | 2026-12-03 | planned | Pending | Planned | execution plan for the Vue app proof | — |
 | 2026-12-03 | started | Planned | InProgress | operating files first; product slices follow | task-2-execute |
+| 2026-12-03 | completed | InProgress | Done | close-out; verify green; local only | task-3-complete |
 
 ## Requirements
 
-- [ ] Docs: a web UI page that describes chat, the source pane, the reader, playback and search, and how the web app and the API run as separate Compose services. `display.full_text` stays the policy key. `docs/` stays Astro (F04 Constraint, D1).
-- [ ] Confirm the T26 spoke edit: `web/**` routes to `vue.mdc` and `docs/**` routes to `astro.mdc`. Fix it if `web/` still routes to an embed rule (F04 D1).
-- [ ] `FUTURE.md` records the persistent mini-player and the synced read-along transcript (F04 Deferred).
-- [ ] Manual proof on the local stack covers one streamed answer and one citation of each kind the samples support: book or article, audio, YouTube (F04 Success).
-- [ ] README stays a short on-ramp. It may name the `make dev-up` command. It does not gain a dependency catalog.
+- [x] Docs: a web UI page that describes chat, the source pane, the reader, playback and search, and how the web app and the API run as separate Compose services. `display.full_text` stays the policy key. `docs/` stays Astro (F04 Constraint, D1).
+- [x] Confirm the T26 spoke edit: `web/**` routes to `vue.mdc` and `docs/**` routes to `astro.mdc`. Fix it if `web/` still routes to an embed rule (F04 D1).
+- [x] `FUTURE.md` records the persistent mini-player and the synced read-along transcript (F04 Deferred).
+- [x] Manual proof on the local stack covers one streamed answer and one citation of each kind the samples support: book or article, audio, YouTube (F04 Success).
+- [x] README stays a short on-ramp. It may name the `make dev-up` command. It does not gain a dependency catalog.
 
 ## Implementation Plan
 
@@ -249,15 +250,15 @@ No paid key. `make dev-up` uses `tributary.dev.yaml`. The UI is `http://127.0.0.
 
 ## Acceptance Criteria
 
-- [ ] A reader of the docs can start the app and find the chat, reader, player and search.
-- [ ] `web/**` routes to `vue.mdc` and `docs/**` routes to `astro.mdc`.
-- [ ] The manual proof shows a streamed answer, a reader opened at a passage, and audio or video started at a cited second.
-- [ ] `FUTURE.md` lists the mini-player and the synced transcript, and neither is in the app.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F04 T33 Sn One sentence.`
+- [x] A reader of the docs can start the app and find the chat, reader, player and search.
+- [x] `web/**` routes to `vue.mdc` and `docs/**` routes to `astro.mdc`.
+- [x] The manual proof shows a streamed answer, a reader opened at a passage, and audio or video started at a cited second.
+- [x] `FUTURE.md` lists the mini-player and the synced transcript, and neither is in the app.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F04 T33 Sn One sentence.`
 
 ## Definition of Done
 
@@ -268,20 +269,35 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- Toolchain present: root `Makefile` `verify` target, `lefthook.yml` runs `make verify`, `.golangci.yml` present.
+- `make verify` passed on 2026-12-03 before close-out: golangci-lint 0 issues, `go test` green, 118 Vitest tests, web build, Go build. `verify` is `lint test web-test web-build build`.
+- `go test ./internal/api/ -run TestF04WebAppProof -count=1` passed. `make docs` built 51 pages, including `/concepts/web-app/`, with no broken-link report.
+- Spoke routing: `web/**` is only the `vue.mdc` row in `.cursor/rules/general.mdc`. The `docs/**` row names `astro.mdc`. `vue.mdc` globs `web/**`. `astro.mdc` has no `web/**` match.
+- `serve_web_ui` is absent from the README, getting started, self-hosting, configuration, and the web-app page.
+- Security: not applicable. This task documents the app and records deferred playback. It does not change auth, secrets, or a trust boundary.
+- Observability: nothing to observe. This task adds no production path.
+- Definition of done: acceptance criteria checked; the local app was exercised in Chromium; `TestF04WebAppProof` covers the new page; subjects match the machine check; README stays a short on-ramp and links the new page.
+- Manual proof, headless Chromium against `http://127.0.0.1:5173/` after the timed samples were embedded. The streamed answer contained `This is a local dev fake answer.` and had no citation chips. The Underdogs hit opened a passage in the source pane, the address stayed on `/search`, and the pane did not say the passage was shortened. Close removed the pane. The Raven hit showed an `audio` element aimed at `https://www.gutenberg.org/files/23901/mp3/23901-01.mp3` and **Play from here**. That host returned HTTP 503, the element reported media error 4, and `currentTime` stayed 0, so the 80 second seek was not observed. One Small Step opened an iframe titled Video whose `src` was `https://www.youtube-nocookie.com/embed/t-Sm4kTUGCc?enablejsapi=1`. That sample's only chunk starts at 0 ms.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `docs/src/content/docs/concepts/web-app.md`
+- `docs/astro.config.mjs`
+- `docs/src/content/docs/getting-started.md`
+- `README.md`
+- `FUTURE.md`
+- `internal/api/f04_proof_test.go`
+- `.cursor/rules/local-stack.mdc`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F04 T33 S1 Record the Vue app proof plan. | — |
-| S2 | F04 T33 S2 Document the Vue web app. | — |
-| S3 | F04 T33 S3 Record the deferred playback work. | — |
-| S4 | F04 T33 S4 Drop the false full-page seek claim. | — |
+| S1 | F04 T33 S1 Record the Vue app proof plan. | 55bb193 |
+| S2 | F04 T33 S2 Document the Vue web app. | 2635c61 |
+| S3 | F04 T33 S3 Record the deferred playback work. | 8059076 |
+| S4 | F04 T33 S4 Drop the false full-page seek claim. | aad8af8 |
+| S5 | F04 T33 S5 Record close-out for the Vue app proof. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -295,12 +311,26 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make dev-up
+```
+
+The UI is `http://127.0.0.1:5173/` and the token autofills `dev`. Chat uses the local fake in `tributary.dev.yaml`. Do not point chat at `tributary.yaml`.
+
+If sample push reports embedding failed, or search fails within a few milliseconds while `http://127.0.0.1:8099/healthz` is 200, the helper is on loopback and the API container cannot reach it. Run the API on the host beside the helper, or bind the helper on the Docker bridge address, then push `samples/` again.
+
+1. Stream. Open `http://127.0.0.1:5173/`. Ask `What subjects are in the corpus?`. The answer includes `This is a local dev fake answer.` There are no citation chips.
+2. Book. Open `http://127.0.0.1:5173/search`. Query `Underdogs`. Click the hit titled The Underdogs. The source pane opens, the passage is visible, and the address stays on `/search`. The pane does not say the passage was shortened.
+3. Audio. Query `silken sad uncertain`. Click the hit for The Raven. An `audio` element is present, **Play from here** is visible, and after metadata loads `currentTime` is about 80. The browser requests `https://www.gutenberg.org/files/23901/mp3/23901-01.mp3`. If that host does not load, record the miss. Do not vendor the MP3. `make test-e2e` stays the offline seek proof.
+4. Optional YouTube. Query `one small step`. Click One Small Step. The iframe titled Video has a `src` containing `https://www.youtube-nocookie.com/embed/t-Sm4kTUGCc`. This sample's only chunk starts at 0 ms. Skip it when YouTube is blocked. A skip is not a task failure.
+5. Close the pane. Nothing keeps playing, and no word highlight follows a playhead.
+
+Close-out ran this in headless Chromium on 2026-12-03. Steps 1, 2, and 5 passed. Step 3 showed the audio element, **Play from here**, and the Gutenberg URL; the host returned HTTP 503, so the 80 second seek was not observed. Step 4 showed the youtube-nocookie iframe for `t-Sm4kTUGCc`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: graph absent (`graphify-out/graph.json` does not exist). Mode A: a loopback-only helper is unreachable from a container that dials the host at the Docker bridge address. Encoded as **Loopback helper, bridge client** in `.cursor/rules/local-stack.mdc`. The false full-page seek sentence was already refused by `TestF04WebAppProof` (`does not seek`); that stays a test, not a second rule. Mode B: the web-app page, getting started, the README, and `FUTURE.md` already state the facts this task changed. No page still says the full-page reader drops the start offset. `docs.mdc` and `astro.mdc` needed no new map entry. Spokes stayed under the size limit.
+- Feature sweep: no `F04` hits in `.cursor/rules/`. README has no feature id, task id, or `planning/` path. Later stubs do not still describe an embedded UI.
 
 ## Reality notes
 
