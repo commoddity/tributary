@@ -52,8 +52,8 @@ func TestDevToken(t *testing.T) {
 				if !called || !gotOK {
 					t.Fatalf("next called = %v, identity ok = %v; want both true", called, gotOK)
 				}
-				if want := (Identity{Subject: "dev", Name: "Development"}); got != want {
-					t.Fatalf("identity = %+v, want %+v", got, want)
+				if got.Subject != "dev" || got.Name != "Development" {
+					t.Fatalf("identity = %+v, want the development identity", got)
 				}
 				return
 			}

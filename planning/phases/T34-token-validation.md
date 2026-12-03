@@ -415,6 +415,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F05 T34 S1 Record the token validation plan. | — |
+| S2 | F05 T34 S2 Add permissions and a bearer middleware behind an authenticator. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
