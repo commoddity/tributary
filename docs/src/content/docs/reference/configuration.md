@@ -159,6 +159,8 @@ The `identity` section is non-secret. `issuer` and `audience` are set together o
 | `jwks_cache_ttl` | `10m` | `TRIBUTARY_IDENTITY__JWKS_CACHE_TTL` | How long a key set is reused before a refetch. Between `1m` and `24h`. |
 | `leeway` | `30s` | `TRIBUTARY_IDENTITY__LEEWAY` | Clock skew allowed for `exp` and `nbf`. Between `0s` and `5m`. |
 | `ca_file` | empty | `TRIBUTARY_IDENTITY__CA_FILE` | Extra PEM certificate for the issuer's TLS. Empty trusts the system pool. |
+| `management_client_id` | empty | `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID` | The Management API client that mounts the admin routes. Non-secret. Empty leaves the admin screen off. Its secret is env-only: `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET`. |
+| `connection` | `Username-Password-Authentication` | `TRIBUTARY_IDENTITY__CONNECTION` | The auth-server connection a new invited user is created on. |
 
 Validation errors never echo the configured value. An invalid issuer reports `config: invalid identity.issuer`; a good issuer with no audience reports `config: invalid identity.audience`; a cache TTL or leeway outside its range reports `config: invalid identity.jwks_cache_ttl` or `config: invalid identity.leeway`.
 
@@ -176,6 +178,25 @@ Every answered question is metered. Before the model call, Tributary reserves a 
 These values seed the database on first migration; the admin API changes them at runtime without a restart. A negative value fails startup with `config: invalid usage.<key>`.
 
 A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. If the cap is reached, model calls pause for everyone, but search, document fetch, expand, facets and MCP keep working.
+
+## Admin
+
+The admin routes exist only when `identity.management_client_id` and
+`TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET` are both set. Every one requires
+`admin:manage`.
+
+| Route | Behaviour |
+| --- | --- |
+| `GET /v1/admin/users` | Every user with their role, today's answered questions, and their effective daily limit. `limit_is_override` is true when the limit came from `app_metadata.tributary` rather than the instance default. |
+| `GET /v1/admin/settings` | The instance defaults: `daily_quick`, `daily_research`, `monthly_cap_usd`. |
+| `GET /v1/admin/spend` | `spend_usd`, `outstanding_usd`, `cap_usd` for the current UTC month. |
+| `POST /v1/admin/users` | Invite: `{email, role}`. Returns `{id, ticket}`; the ticket is a one-time password-change link. A duplicate email is 409 `user_exists`. |
+| `PUT /v1/admin/users/{id}/roles` | `{role}`, one of `reader`, `researcher`, `admin`. Refuses to change the caller's own role: 403 `cannot_change_own_role`. |
+| `PUT /v1/admin/users/{id}/limits` | `{daily_quick, daily_research}`. Absent or zero means the instance default. Invalidates that user's cached limits, so the next request uses the new value. |
+| `PUT /v1/admin/settings` | `{daily_quick, daily_research, monthly_cap_usd}`. The limiter picks the change up without a restart. |
+
+An auth-server outage on a read answers 502 `identity_unavailable`; it never breaks chat,
+because the limiter falls back to the configured limits.
 
 ## Routes that read this configuration
 

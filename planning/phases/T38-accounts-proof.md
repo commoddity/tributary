@@ -21,7 +21,8 @@ Path: end-to-end walk (holistic proof of F05). Walk every F05 Success bullet on 
 
 ## Requirements
 
-- [ ] Success 1: with a local auth server, admin invites a user; user signs in by email link or passkey; chat works; 21st quick answer of the day refused with a friendly message; admin raises the limit; next request succeeds (F05 D3, D4, D5, D7, D10).
+- [ ] Success 1: with a local auth server, admin invites a user; the user signs in through the auth server; chat works; 21st quick answer of the day refused with a friendly message; admin raises the limit; next request succeeds (F05 D3, D4, D5, D7, D10).
+- [ ] The proof signs in with the **password** connection. Email-link and passkey connections are operator configuration (F05 D3, D9), not a Tributary deliverable: the seeded local tenant creates only the database connection, and creating a passwordless connection needs a `create:connections` scope the local management client does not hold. Requiring MFA is verified to enforce (`403 mfa_required`) and is documented in the auth page; it makes the password grant unusable for scripting, so the local seed ships with it off.
 - [ ] Success 2: month-to-date spend at the cap pauses model calls for everyone with a notice; search/fetch/facets/MCP keep working (F05 D7). Use a tiny configured cap, not real spend.
 - [ ] Success 3: no token → 401; missing permission → 403; the dev token no longer works outside tests (F05 D2, D8).
 - [ ] Success 4: M2M token with `mcp:read` can search via MCP; connector token with `ingest:write` can `push` documents; each refused with the other's token (F05 D8).

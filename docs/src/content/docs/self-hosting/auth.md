@@ -131,6 +131,70 @@ Enable an email-link connection and a passkey connection, and leave public sign-
 disabled: an admin invites people. `http://127.0.0.1` and `http://localhost` count as
 secure contexts, so PKCE works there; a LAN address does not.
 
+## The admin screen
+
+An operator holding `admin:manage` gets a screen at `/admin`: users with their role and
+today's usage, an invite form, a role select, per-user daily limits, month-to-date spend and
+the instance cap.
+
+The backend calls the auth server's Management API, so it needs a machine-to-machine client
+with these scopes on the Management API (`https://<issuer-host>/api/v2/`):
+
+| Scope | Used for |
+| --- | --- |
+| `read:users`, `read:roles` | listing users and roles |
+| `create:users`, `update:users` | inviting a user |
+| `update:users_app_metadata`, `read:users_app_metadata` | per-user limits |
+| `create:user_tickets` | the invite's password-change link |
+
+```yaml
+identity:
+  management_client_id: tributary-admin   # non-secret
+```
+
+```bash
+TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET=<the client's secret>
+```
+
+Without both, the admin routes are not mounted at all and the rest of the service behaves
+exactly as before.
+
+**An invite generates a throwaway password.** A database connection's Management API refuses
+a user with no password (`400 invalid_body: Missing required property: password`), so the
+invite creates the user with a random high-entropy password, assigns the role, and returns a
+password-change ticket URL. The generated password is never shown, logged or stored — share
+the ticket link and the invitee sets their own.
+
+## Requiring two-factor authentication
+
+MFA is configured in the auth server, not in Tributary. The local stack ships with it **off**
+so that scripted verification can obtain a token. To require an authenticator app, add this to
+`deploy/auth/seed.yaml` under the tenant and restart (`make auth-down && make auth-up`):
+
+```yaml
+    guardian:
+      factors:
+        otp: true
+        recovery-code: true
+      policies: [all-applications]
+```
+
+`otp` is standard RFC 6238 TOTP, so any authenticator app works. `recovery-code` is the
+fallback when a phone is lost — leave it on. `policies: [all-applications]` makes the
+challenge mandatory for every login.
+
+With MFA required:
+
+- the **browser** flow prompts for enrolment on first sign-in (scan the QR, enter a code) and
+  for a code on every later login. First enrolment shows a recovery code once; store it.
+- **the password grant stops issuing tokens** and answers
+  `403 {"error":"mfa_required","mfa_token":"…"}`. Any script that obtained a user token that
+  way must use the browser instead. Machine-to-machine tokens are unaffected, so MCP, ingest
+  and `push` keep working.
+
+Set the same block in a real tenant through **Security → Multi-factor auth**, or the Guardian
+Management API.
+
 ## Configure Tributary
 
 The identity settings are non-secret, so they may live in YAML. Secrets stay in
