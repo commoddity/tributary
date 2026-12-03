@@ -2,7 +2,6 @@
 # Copy to tributary.yaml. Secrets are environment variables, never keys in this file.
 #
 #   TRIBUTARY_DB__URL          database URL (no default; empty means the DB is not configured)
-#   TRIBUTARY_AUTH__DEV_TOKEN    development token (no default; empty rejects protected routes)
 #   TRIBUTARY_AUTH__PUSH_TOKEN   bearer token that tributary push sends (ingest:write)
 #   TRIBUTARY_EMBED__API_KEY   embedding endpoint key (empty sends no Authorization header)
 #   TRIBUTARY_EMBED__LOCAL_API_KEY, TRIBUTARY_EMBED__BULK_API_KEY  keys for `tributary embed check` only

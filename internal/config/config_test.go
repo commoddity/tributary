@@ -254,6 +254,11 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_AUTH__PUSH_TOKEN=canary-push"},
 			want:    with(func(c *Config) { c.PushToken = "canary-push" }),
 		},
+		{
+			name:    "dev token is refused",
+			environ: []string{"TRIBUTARY_AUTH__DEV_TOKEN=x"},
+			errHas:  []string{"config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience"},
+		},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},
 		{name: "duplicate key", yaml: "http:\n  listen: 127.0.0.1:8080\n  listen: canary-dup\n", errHas: []string{"listen"}, errNot: "canary-dup"},
@@ -261,8 +266,8 @@ func TestLoad(t *testing.T) {
 		{name: "config path env is allowed", yaml: "log:\n  level: info\n", environ: []string{"TRIBUTARY_CONFIG=/tmp/unused"}, want: defaults},
 		{
 			name:    "secrets from env",
-			environ: []string{"TRIBUTARY_DB__URL=postgres://db.example/app", "TRIBUTARY_AUTH__DEV_TOKEN=dev-token-value"},
-			want:    with(func(c *Config) { c.DatabaseURL, c.DevToken = "postgres://db.example/app", "dev-token-value" }),
+			environ: []string{"TRIBUTARY_DB__URL=postgres://db.example/app"},
+			want:    with(func(c *Config) { c.DatabaseURL = "postgres://db.example/app" }),
 		},
 		{
 			name: "embed endpoint from file",

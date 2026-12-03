@@ -441,6 +441,7 @@ steps 6–19 (S6–S11) remain.
 | S7 | F05 T34 S7 Validate RS256 access tokens and read their permissions. | — |
 | S8 | F05 T34 S8 Add the identity issuer and audience settings. | — |
 | S9 | F05 T34 S9 Send the push token from its own variable. | — |
+| S10 | F05 T34 S10 Authenticate the running server with access tokens instead of the dev token. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

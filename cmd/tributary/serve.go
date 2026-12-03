@@ -2,13 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/commoddity/tributary/internal/api"
 	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/chat"
 	"github.com/commoddity/tributary/internal/config"
 	"github.com/commoddity/tributary/internal/embed"
+	"github.com/commoddity/tributary/internal/identity"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/mcp"
@@ -20,6 +24,29 @@ import (
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
 )
+
+// jwksMinRefresh bounds how often an unknown kid may force a JWKS refresh.
+const jwksMinRefresh = 30 * time.Second
+
+// newAuthenticator builds the access-token validator from the identity
+// settings. serve refuses to start when they are missing.
+func newAuthenticator(cfg config.Config, log *slog.Logger) (*identity.Validator, error) {
+	if cfg.IdentityIssuer == "" {
+		return nil, errors.New("identity.issuer is not configured")
+	}
+	if cfg.IdentityAudience == "" {
+		return nil, errors.New("identity.audience is not configured")
+	}
+	client, err := identity.NewHTTPClient(cfg.IdentityCAFile)
+	if err != nil {
+		return nil, fmt.Errorf("identity.ca_file: %w", err)
+	}
+	return identity.New(identity.Settings{
+		Issuer: cfg.IdentityIssuer, Audience: cfg.IdentityAudience,
+		CacheTTL: cfg.IdentityJWKSCacheTTL, Leeway: cfg.IdentityLeeway,
+		MinRefresh: jwksMinRefresh, Client: client, Log: log,
+	})
+}
 
 func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck, authn auth.Authenticator) (*server.Server, error) {
 	var emb *embed.Client

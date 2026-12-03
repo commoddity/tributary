@@ -23,8 +23,6 @@ else
 fi
 export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
 export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable}"
-export TRIBUTARY_AUTH__DEV_TOKEN="${TRIBUTARY_AUTH__DEV_TOKEN:-dev}"
-export TRIBUTARY_AUTH__PUSH_TOKEN="${TRIBUTARY_AUTH__PUSH_TOKEN:-$TRIBUTARY_AUTH__DEV_TOKEN}"
 export CGO_ENABLED="${CGO_ENABLED:-0}"
 
 if [[ ! -f "$TRIBUTARY_CONFIG" ]]; then
@@ -33,6 +31,11 @@ if [[ ! -f "$TRIBUTARY_CONFIG" ]]; then
 fi
 
 COMPOSE=(docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml)
+# compose.override.yaml is gitignored: it carries CA mounts and extra_hosts for
+# the operator's auth host.
+if [[ -f deploy/compose/compose.override.yaml ]]; then
+	COMPOSE+=(-f deploy/compose/compose.override.yaml)
+fi
 
 echo "→ database (Compose db only)"
 make stack-db
@@ -95,8 +98,7 @@ echo "→ API and Vite"
 
 ready=0
 for _ in $(seq 1 120); do
-	if curl -sf -H "Authorization: Bearer ${TRIBUTARY_AUTH__DEV_TOKEN}" \
-		"http://127.0.0.1:8080/readyz" | grep -q '"status":"ok"'; then
+	if curl -sf "http://127.0.0.1:8080/readyz" | grep -q '"status":"ok"'; then
 		ready=1
 		break
 	fi
@@ -104,6 +106,9 @@ for _ in $(seq 1 120); do
 done
 if [[ "$ready" != "1" ]]; then
 	echo "dev-up: API /readyz did not report status ok" >&2
+	"${COMPOSE[@]}" logs --tail 20 tributary >&2 || true
+	echo "  serve needs identity.issuer and identity.audience from the auth server;" >&2
+	echo "  see docs/src/content/docs/self-hosting/auth.md" >&2
 	exit 1
 fi
 
@@ -132,18 +137,20 @@ if [[ "$root_code" != "404" ]]; then
 	exit 1
 fi
 
-if [[ "${DEV_UP_SKIP_PUSH:-}" != "1" ]]; then
+if [[ "${DEV_UP_SKIP_PUSH:-}" == "1" ]]; then
+	echo "→ samples-push skipped (DEV_UP_SKIP_PUSH=1)"
+elif [[ -n "${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]]; then
 	echo "→ samples-push"
 	make samples-push
 else
-	echo "→ samples-push skipped (DEV_UP_SKIP_PUSH=1)"
+	echo "→ samples-push skipped (set TRIBUTARY_AUTH__PUSH_TOKEN to an ingest:write token)"
 fi
 
 cat <<EOF
 
 Tributary dev stack is up.
   UI:    http://127.0.0.1:5173/
-  Token: dev
+  Token: paste an access token with chat:use into Access token (docs: self-hosting/auth)
   Stop:  make dev-down
 
 Chat mode is shown in the UI banner.

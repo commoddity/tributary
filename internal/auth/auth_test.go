@@ -1,49 +1,27 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"slices"
 	"testing"
 )
 
-// TestDevToken covers the fixed-token Authenticator. Header parsing is
-// bearerToken's job and is covered by the Require table.
-func TestDevToken(t *testing.T) {
-	const token = "dev-token-value"
-	tests := []struct {
-		name       string
-		configured string
-		presented  string
-		wantOK     bool
-	}{
-		{name: "wrong token", configured: token, presented: "wrong"},
-		{name: "unset token", configured: "", presented: token},
-		{name: "unset token empty presented", configured: "", presented: ""},
-		{name: "empty configured empty presented", configured: "", presented: ""},
-		{name: "match", configured: token, presented: token, wantOK: true},
+func TestPermissionSet(t *testing.T) {
+	if len(All) != 5 || !slices.IsSorted(All) {
+		t.Fatalf("All = %v, want five sorted permissions", All)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			id, err := NewDevToken(tt.configured).Authenticate(context.Background(), tt.presented)
-			if !tt.wantOK {
-				if !errors.Is(err, ErrInvalidToken) {
-					t.Fatalf("err = %v, want ErrInvalidToken", err)
-				}
-				if id.Subject != "" || len(id.Permissions) != 0 {
-					t.Fatalf("identity = %+v, want the zero identity", id)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("err = %v, want nil", err)
-			}
-			if id.Subject != "dev" || id.Name != "Development" {
-				t.Fatalf("identity = %+v, want the development identity", id)
-			}
-			if !slices.Equal(id.Permissions, All) {
-				t.Fatalf("permissions = %v, want all five", id.Permissions)
-			}
-		})
+	var none Identity
+	for _, p := range All {
+		if none.Has(p) {
+			t.Fatalf("an identity with no permissions claims %q", p)
+		}
+	}
+	id := Identity{Subject: "u", Permissions: []Permission{ChatUse}}
+	if !id.Has(ChatUse) || id.Has(MCPRead) {
+		t.Fatalf("Has is wrong for %v", id.Permissions)
+	}
+	var err error = &TokenError{Reason: "expired"}
+	if !errors.Is(err, ErrInvalidToken) || errors.Is(err, ErrUnavailable) {
+		t.Fatal("TokenError does not match ErrInvalidToken only")
 	}
 }

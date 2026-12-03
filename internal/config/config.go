@@ -34,7 +34,6 @@ type Config struct {
 	MaxTokens        int
 	TranscriptWindow time.Duration
 	DatabaseURL      string
-	DevToken         string
 	PushToken        string
 
 	EmbedBaseURL          string
@@ -308,7 +307,7 @@ func load(path string, environ []string) (Config, error) {
 		case "TRIBUTARY_DB__URL":
 			cfg.DatabaseURL = value
 		case "TRIBUTARY_AUTH__DEV_TOKEN":
-			cfg.DevToken = value
+			return Config{}, errors.New("config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience")
 		case "TRIBUTARY_AUTH__PUSH_TOKEN":
 			cfg.PushToken = value
 		case "TRIBUTARY_EMBED__API_KEY":

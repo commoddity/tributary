@@ -1,5 +1,6 @@
 # Local interactive dev: make dev-up (DB, fakeembed, API, sample corpus).
-# Secrets: TRIBUTARY_DB__URL, TRIBUTARY_AUTH__DEV_TOKEN (set by scripts/dev-up.sh).
+# Secrets: TRIBUTARY_DB__URL, TRIBUTARY_AUTH__PUSH_TOKEN (set by scripts/dev-up.sh).
+# Identity settings (issuer, audience, ca_file) are non-secret and come from .env.local.
 # Override path with TRIBUTARY_CONFIG or --config.
 
 http:

@@ -3,8 +3,6 @@ package auth
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -141,29 +139,4 @@ func writeError(w http.ResponseWriter, status int, body string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(body + "\n"))
-}
-
-var devIdentity = Identity{Subject: "dev", Name: "Development", Permissions: All}
-
-type devToken struct {
-	token string
-}
-
-// NewDevToken returns an Authenticator that accepts exactly token and grants
-// every permission. An empty token rejects every request. Only serve uses it,
-// and only until F05 switches the running server to access-token validation.
-func NewDevToken(token string) Authenticator {
-	return devToken{token: token}
-}
-
-func (d devToken) Authenticate(_ context.Context, token string) (Identity, error) {
-	if d.token == "" || token == "" {
-		return Identity{}, ErrInvalidToken
-	}
-	want := sha256.Sum256([]byte(d.token))
-	got := sha256.Sum256([]byte(token))
-	if subtle.ConstantTimeCompare(want[:], got[:]) != 1 {
-		return Identity{}, ErrInvalidToken
-	}
-	return devIdentity, nil
 }
