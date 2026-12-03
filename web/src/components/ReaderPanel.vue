@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 
+import MediaElement from '@/components/MediaElement.vue'
+import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
 import { highlightRange } from '@/lib/highlight'
+import { citationPresentation } from '@/lib/links'
+import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
 
 const props = defineProps<{
   documentId: number | null
@@ -10,6 +14,7 @@ const props = defineProps<{
   sectionPath: string[]
   charStart?: number
   charEnd?: number
+  startMs?: number
 }>()
 
 const status = ref('')
@@ -17,6 +22,7 @@ const error = ref('')
 const meta = ref<DocumentMeta | null>(null)
 const page = ref<ContentPage | null>(null)
 const passage = ref<HTMLElement | null>(null)
+const player = ref<{ seek: (seconds: number) => void } | null>(null)
 
 let loadId = 0
 
@@ -40,6 +46,92 @@ function externalHref(value: string | undefined): string | null {
 }
 
 const original = computed(() => externalHref(page.value?.deep_link) ?? externalHref(meta.value?.canonical_url))
+
+const sourceUrl = computed(() => {
+  const media = meta.value?.media_url?.trim() ?? ''
+  if (media !== '') {
+    return media
+  }
+  return meta.value?.canonical_url?.trim() ?? ''
+})
+
+const timeLocator = computed(() => (
+  props.startMs === undefined ? undefined : { start_ms: props.startMs }
+))
+
+const presentation = computed(() => citationPresentation(
+  meta.value?.kind,
+  sourceUrl.value,
+  timeLocator.value,
+))
+
+function allowsPlayback(src: string): boolean {
+  try {
+    const url = new URL(src, window.location.origin)
+    return url.protocol === 'https:' || url.origin === window.location.origin
+  } catch {
+    return false
+  }
+}
+
+function isHttp(value: string): boolean {
+  return value.startsWith('http://') || value.startsWith('https://')
+}
+
+function withTime(src: string, startSec: number): string {
+  if (startSec <= 0) {
+    return src
+  }
+  try {
+    const url = new URL(src)
+    url.hash = `t=${startSec}`
+    return url.toString()
+  } catch {
+    return src
+  }
+}
+
+const playable = computed(() => {
+  const current = presentation.value
+  if ((current.kind !== 'audio' && current.kind !== 'video') || !allowsPlayback(current.src)) {
+    return null
+  }
+  return current
+})
+
+const openVideoHref = computed(() => {
+  const current = presentation.value
+  if (current.kind === 'external' && current.label === 'Open video' && isHttp(current.href)) {
+    return current.href
+  }
+  if ((current.kind === 'audio' || current.kind === 'video') && !allowsPlayback(current.src) && isHttp(current.src)) {
+    return withTime(current.src, current.startSec)
+  }
+  return null
+})
+
+const videoId = computed(() => (
+  presentation.value.kind === 'youtube-embed' ? youtubeVideoId(sourceUrl.value) : ''
+))
+
+const seconds = computed(() => {
+  const current = presentation.value
+  if (current.kind === 'audio' || current.kind === 'video') {
+    return current.startSec
+  }
+  if (current.kind === 'youtube-embed') {
+    return startSecondsFromDeepLink(sourceUrl.value, timeLocator.value)
+  }
+  return 0
+})
+
+const showPlayer = computed(() => playable.value !== null || videoId.value !== '')
+
+const showOriginal = computed(() => Boolean(original.value) && !showPlayer.value && openVideoHref.value === null)
+
+function playFromHere() {
+  player.value?.seek(seconds.value)
+}
 
 async function load() {
   const current = ++loadId
@@ -101,8 +193,30 @@ watch(
   <p v-else-if="error" role="alert">{{ error }}</p>
   <template v-else-if="meta && page && parts">
     <h2>{{ meta.title }}</h2>
+    <MediaElement
+      v-if="playable"
+      ref="player"
+      :key="`${playable.kind}:${playable.src}`"
+      :kind="playable.kind"
+      :src="playable.src"
+      :start-sec="playable.startSec"
+    />
+    <YouTubePlayer
+      v-else-if="videoId"
+      ref="player"
+      :key="'yt:' + videoId"
+      :video-id="videoId"
+      :start-sec="seconds"
+    />
+    <a
+      v-else-if="openVideoHref"
+      :href="openVideoHref"
+      target="_blank"
+      rel="noopener noreferrer"
+    >Open video</a>
     <p ref="passage" class="whitespace-pre-wrap">{{ parts.before }}<mark v-if="parts.mark !== ''">{{ parts.mark }}</mark>{{ parts.after }}</p>
     <p v-if="page.truncated">This passage was shortened.</p>
-    <a v-if="original" :href="original" target="_blank" rel="noopener noreferrer">Open original</a>
+    <a v-if="showOriginal" :href="original!" target="_blank" rel="noopener noreferrer">Open original</a>
+    <button v-if="showPlayer" type="button" @click="playFromHere">Play from here</button>
   </template>
 </template>

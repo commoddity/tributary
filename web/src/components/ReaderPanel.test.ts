@@ -94,6 +94,9 @@ describe('ReaderPanel', () => {
     expect(anchor.attributes('href')).toBe(content.deep_link)
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
     expect(wrapper.html()).not.toMatch(/<script/i)
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
   })
 
   it('says the passage was shortened and falls back to the canonical URL', async () => {
@@ -112,6 +115,9 @@ describe('ReaderPanel', () => {
     const href = wrapper.get('a').attributes('href')
     expect(href).toBe('https://example.com/river')
     expect(href).not.toBe('/read/42')
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
   })
 
   it('drops unsafe links and renders passage text as text', async () => {
@@ -137,6 +143,9 @@ describe('ReaderPanel', () => {
     expect(wrapper.text()).toContain('This passage was shortened.')
     expect(wrapper.html()).not.toMatch(/<script/i)
     expect(wrapper.text()).toContain('alert(1)')
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
   })
 
   it('shows the API message when the document is missing', async () => {
@@ -159,5 +168,142 @@ describe('ReaderPanel', () => {
     await flushPromises()
     expect(fetchMock).not.toHaveBeenCalled()
     expect(wrapper.get('[role="alert"]').text()).toContain('No document id in this URL.')
+  })
+
+  const passage = {
+    document_id: 42,
+    section: ['Part I', 'Chapter 2'],
+    offset: 0,
+    text: 'alpha beta gamma',
+    truncated: false,
+    deep_link: '',
+  }
+
+  function mediaDocument(kind: string, mediaUrl: string, id = 42) {
+    return { ...documentJson, id, kind, media_url: mediaUrl }
+  }
+
+  function stubMedia(docs: Record<number, unknown>) {
+    requests.length = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      requests.push({ url: target, headers: new Headers(init?.headers) })
+      const path = new URL(target, 'http://local').pathname
+      if (path.endsWith('/content')) {
+        return jsonResponse(passage)
+      }
+      const match = /\/v1\/documents\/(\d+)$/.exec(path)
+      const id = match ? Number(match[1]) : 0
+      return jsonResponse(docs[id] ?? documentJson)
+    }))
+  }
+
+  function documentGets(id: number) {
+    return requests.filter((request) => new URL(request.url, 'http://local').pathname === `/v1/documents/${id}`)
+  }
+
+  it('seeks a podcast and plays from here again', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', 'https://cdn.example.com/ep.mp3'),
+      43: mediaDocument('video', 'https://cdn.example.com/other.mp4', 43),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    const audio = wrapper.get('audio').element as HTMLAudioElement
+    expect(audio.currentTime).toBe(0)
+    audio.dispatchEvent(new Event('loadedmetadata'))
+    expect(audio.currentTime).toBe(12)
+    const passageEl = wrapper.get('mark').element.parentElement
+    expect(passageEl?.tagName).toBe('P')
+    expect(audio.compareDocumentPosition(passageEl!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    const play = wrapper.findAll('button').find((button) => button.text() === 'Play from here')
+    expect(play).toBeTruthy()
+    audio.currentTime = 0
+    await play!.trigger('click')
+    expect(audio.currentTime).toBe(12)
+
+    await wrapper.setProps({ startMs: 4000 })
+    expect(wrapper.get('audio').element).toBe(audio)
+    expect(audio.currentTime).toBe(4)
+    expect(documentGets(42)).toHaveLength(1)
+
+    await wrapper.setProps({ documentId: 43 })
+    await flushPromises()
+    expect(wrapper.find('audio').exists()).toBe(false)
+  })
+
+  it('embeds a YouTube citation without a remote script', async () => {
+    stubMedia({
+      42: mediaDocument('video', 'https://www.youtube.com/watch?v=abc123'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 45000 } })
+    await flushPromises()
+    const src = wrapper.get('iframe').attributes('src') ?? ''
+    expect(src).toContain('https://www.youtube-nocookie.com/embed/abc123')
+    expect(src).toContain('enablejsapi=1')
+    expect(wrapper.html().toLowerCase()).not.toContain(`${'iframe'}_${'api'}`)
+    expect(wrapper.find('video').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('plays a direct video file', async () => {
+    stubMedia({
+      42: mediaDocument('video', 'https://cdn.example.com/clip.mp4'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.get('video').attributes('src')).toBe('https://cdn.example.com/clip.mp4')
+    expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('opens another video host at the cited second', async () => {
+    stubMedia({
+      42: mediaDocument('video', 'https://vimeo.com/12345'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 30000 } })
+    await flushPromises()
+    const anchor = wrapper.get('a')
+    expect(anchor.text()).toBe('Open video')
+    expect(anchor.attributes('target')).toBe('_blank')
+    expect(anchor.attributes('rel')).toBe('noopener noreferrer')
+    expect(anchor.attributes('href')).toBe('https://vimeo.com/12345#t=30')
+    expect(wrapper.find('video').exists()).toBe(false)
+    expect(wrapper.find('iframe').exists()).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(false)
+    expect(wrapper.findAll('a').some((link) => link.text() === 'Open original')).toBe(false)
+  })
+
+  it('links a cross-origin http podcast instead of playing it', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', 'http://cdn.example.com/ep.mp3'),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.get('a').attributes('href')).toBe('http://cdn.example.com/ep.mp3#t=12')
+  })
+
+  it('renders nothing for a javascript media URL', async () => {
+    stubMedia({
+      42: {
+        ...mediaDocument('podcast_episode', 'javascript:alert(1)'),
+        canonical_url: '',
+      },
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.find('audio').exists()).toBe(false)
+    expect(wrapper.find('a').exists()).toBe(false)
+    expect(wrapper.html()).not.toMatch(/javascript:/i)
+  })
+
+  it('plays a same-origin http podcast', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', `${window.location.origin}/ep.mp3`),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    expect(wrapper.get('audio').attributes('src')).toMatch(/\/ep\.mp3$/)
   })
 })

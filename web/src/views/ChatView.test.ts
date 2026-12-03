@@ -351,12 +351,38 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
-  it('does not open the reader for a podcast chip', async () => {
+  it('opens the source pane for a podcast chip and stays on the chat route', async () => {
     stubStorage()
-    const requested: string[] = []
+    const documentJson = {
+      id: 42,
+      title: 'River Notes',
+      kind: 'podcast_episode',
+      authors: [],
+      source: { id: 'pg-1', name: 'Public Domain Shelf' },
+      published_at: '1912-01-01T00:00:00Z',
+      language: 'en',
+      canonical_url: 'https://example.com/river',
+      media_url: 'https://cdn.example.com/ep.mp3',
+    }
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const target = String(url)
-      requested.push(target)
+      const path = new URL(target, 'http://local').pathname
+      if (path === '/v1/documents/42') {
+        return new Response(JSON.stringify(documentJson), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (path.endsWith('/content')) {
+        return new Response(JSON.stringify({
+          document_id: 42,
+          section: ['Part I'],
+          offset: 0,
+          text: 'alpha beta gamma',
+          truncated: false,
+          deep_link: '',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
       if (target.startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -373,8 +399,8 @@ describe('ChatView', () => {
               kind: 'podcast_episode',
               document_id: 42,
               chunk_id: 9,
-              locator: { section_path: ['Part I'], char_start: 6, char_end: 10 },
-              deep_link: 'https://example.com/original',
+              locator: { section_path: ['Part I'], char_start: 6, char_end: 10, start_ms: 12000 },
+              deep_link: 'https://cdn.example.com/ep.mp3#t=12',
             }),
           },
           { event: 'done', data: '{}' },
@@ -392,8 +418,10 @@ describe('ChatView', () => {
     const chip = wrapper.findAll('button').find((button) => button.text() === '[1] River Notes')
     await chip?.trigger('click')
     await flushPromises()
-    expect(wrapper.find('mark').exists()).toBe(false)
-    expect(requested.some((url) => url.includes('/v1/documents/'))).toBe(false)
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.get('mark').text()).toBe('beta')
+    expect(wrapper.get('audio').attributes('src')).toBe('https://cdn.example.com/ep.mp3')
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(true)
     wrapper.unmount()
   })
 })

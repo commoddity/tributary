@@ -28,7 +28,7 @@ import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { useChat } from '@/composables/useChat'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { listFacets, type CitationPayload, type FacetsResponse } from '@/lib/api'
-import { readerHref } from '@/lib/reader-url'
+import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
 const router = useRouter()
@@ -83,7 +83,7 @@ function toggleSource(id: string) {
 }
 
 function openSource(citation: CitationPayload) {
-  const href = readerHref(citation)
+  const href = sourceHref(citation)
   if (href !== null) {
     open(href)
   }
@@ -246,6 +246,7 @@ function copyAnswer(content: string) {
         :section-path="location.sectionPath"
         :char-start="location.charStart"
         :char-end="location.charEnd"
+        :start-ms="location.startMs"
       />
     </aside>
   </div>

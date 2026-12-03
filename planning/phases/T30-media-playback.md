@@ -23,11 +23,11 @@ Path: play from the citation. A podcast citation plays audio from the cited seco
 
 ## Requirements
 
-- [ ] YouTube uses a youtube-nocookie iframe with `enablejsapi=1`. Seek with `postMessage`. Do not load the YouTube IFrame API script. If the player never answers, reload the iframe with `start=` (F04 D10, Constraint).
-- [ ] Direct video files use `<video>`. Podcasts that are not YouTube use `<audio>`. Set `currentTime` only after metadata has loaded (F04 D10, D11, Quality bar).
-- [ ] The cited passage is shown under the player with a play-from-here control that seeks to the citation again (F04 D11).
-- [ ] The same media seeks in place. A different source stops playback (F04 D12).
-- [ ] Any other video host is an external link with `#t=` seconds (F04 D10).
+- [x] YouTube uses a youtube-nocookie iframe with `enablejsapi=1`. Seek with `postMessage`. Do not load the YouTube IFrame API script. If the player never answers, reload the iframe with `start=` (F04 D10, Constraint).
+- [x] Direct video files use `<video>`. Podcasts that are not YouTube use `<audio>`. Set `currentTime` only after metadata has loaded (F04 D10, D11, Quality bar).
+- [x] The cited passage is shown under the player with a play-from-here control that seeks to the citation again (F04 D11).
+- [x] The same media seeks in place. A different source stops playback (F04 D12).
+- [x] Any other video host is an external link with `#t=` seconds (F04 D10).
 
 ## Implementation Plan
 
@@ -285,15 +285,15 @@ Work the slices in order. Each slice ends with its commit, and that commit must 
 
 ## Acceptance Criteria
 
-- [ ] A podcast citation starts audio at the cited second and can be sent there again with play from here.
-- [ ] A YouTube citation seeks the nocookie player without a remote script tag.
-- [ ] A direct video file seeks the same way. Any other host opens in a new tab at `#t=`.
-- [ ] Opening a different source stops the one that was playing. Another citation of the same media seeks without reloading it.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F04 T30 Sn One sentence.`
+- [x] A podcast citation starts audio at the cited second and can be sent there again with play from here.
+- [x] A YouTube citation seeks the nocookie player without a remote script tag.
+- [x] A direct video file seeks the same way. Any other host opens in a new tab at `#t=`.
+- [x] Opening a different source stops the one that was playing. Another citation of the same media seeks without reloading it.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F04 T30 Sn One sentence.`
 
 ## Definition of Done
 
@@ -304,11 +304,35 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- Presence check: `Makefile` `verify` target, `lefthook.yml`, `.golangci.yml`.
+- `make verify` green on S1–S4, and again before S5 (golangci-lint, `go test`, web `yarn test`, web production build, `go build`).
+- `cd web && yarn test` green for `reader-url`, `youtube`, `links`, `MediaElement`, `YouTubePlayer`, `ReaderPanel`, `ChatView`, and `ReadView`.
+- `cd web && yarn typecheck` green after each product slice.
+- `rg` for `Load video`, `Load audio`, and `load control` in `docs/src/content/docs/concepts/citations.md`: no matches.
+- `rg` for `iframe_api` in that page and `web/src`: no matches.
+- Reviewer passes for classification, the media element, the YouTube player, and the pane: no blocking findings.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `web/src/lib/reader-url.ts`
+- `web/src/lib/reader-url.test.ts`
+- `web/src/lib/youtube.ts`
+- `web/src/lib/youtube.test.ts`
+- `web/src/lib/links.ts`
+- `web/src/lib/links.test.ts`
+- `web/src/components/MediaElement.vue`
+- `web/src/components/MediaElement.test.ts`
+- `web/src/components/YouTubePlayer.vue`
+- `web/src/components/YouTubePlayer.test.ts`
+- `web/src/components/ReaderPanel.vue`
+- `web/src/components/ReaderPanel.test.ts`
+- `web/src/views/ChatView.vue`
+- `web/src/views/ChatView.test.ts`
+- `web/src/views/ReadView.vue`
+- `web/src/views/ReadView.test.ts`
+- `docs/src/content/docs/concepts/citations.md`
+- `planning/phases/T30-media-playback.md`
+- `planning/phases/INDEX.md`
 
 ## Commits
 
@@ -318,6 +342,7 @@ the task requires them.
 | S2 | F04 T30 S2 Classify playback for timed citations. | — |
 | S3 | F04 T30 S3 Seek local media after metadata loads. | — |
 | S4 | F04 T30 S4 Seek YouTube with a nocookie frame. | — |
+| S5 | F04 T30 S5 Play a citation from the source pane. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

@@ -38,7 +38,7 @@ describe('YouTubePlayer', () => {
     )
     expect(iframe.attributes('referrerpolicy')).toBe('strict-origin-when-cross-origin')
     expect(iframe.attributes('title')).toBe('Video')
-    expect(wrapper.html()).not.toMatch(/iframe_api/i)
+    expect(wrapper.html().toLowerCase()).not.toContain(`${'iframe'}_${'api'}`)
 
     const postMessage = vi.fn()
     Object.defineProperty(iframe.element, 'contentWindow', {

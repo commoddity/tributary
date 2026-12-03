@@ -76,6 +76,7 @@ describe('ReadView', () => {
     const wrapper = mount(App, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.get('mark').text()).toBe('beta')
+    expect(wrapper.find('audio').exists()).toBe(false)
     expect(wrapper.find('[aria-label="Conversations"]').exists()).toBe(false)
     expect(wrapper.findAll('button').some((button) => button.text() === 'Close')).toBe(false)
     wrapper.unmount()
@@ -96,6 +97,45 @@ describe('ReadView', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('No document id in this URL.')
     expect(fetchMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('plays podcast audio from the reader URL and hides conversations', async () => {
+    stubStorage()
+    const podcast = {
+      ...documentJson,
+      kind: 'podcast_episode',
+      media_url: 'https://cdn.example.com/ep.mp3',
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(String(url), 'http://local').pathname
+      if (path === '/v1/documents/42') {
+        return jsonResponse(podcast)
+      }
+      if (path.endsWith('/content')) {
+        return jsonResponse({
+          document_id: 42,
+          section: ['Part I'],
+          offset: 0,
+          text: 'alpha beta gamma',
+          truncated: false,
+          deep_link: '',
+        })
+      }
+      return jsonResponse({})
+    }))
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    await router.push('/read/42?start_ms=12000&char_start=6&char_end=10')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.find('audio').exists()).toBe(true)
+    expect(wrapper.find('[aria-label="Conversations"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

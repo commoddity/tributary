@@ -35,15 +35,16 @@ The HTTP layer adds `meta` and `error` events documented on the [SSE reference](
 
 ## Deep links in the web app
 
-The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locator`. `deep_link` is not that path. Text fragments and timed media URLs stay on the server, so the host deny-list stays there.
+The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locator`. It does not copy `deep_link` onto that path. The player uses the document `media_url`, or `canonical_url` when `media_url` is empty, and `start_ms` from the reader URL. The host deny-list stays on the server.
 
-| Kind | When `deep_link` is set | When it is empty |
+| Kind | When the chip opens the pane | When `deep_link` is empty |
 | --- | --- | --- |
 | Article / other (http(s)) | An article chip opens that same reader. **Open original** uses the `http` or `https` `deep_link`. A kind of `other` does not open the pane. | No outbound link. |
-| Video on YouTube | Click **Load video**, then an embedded `youtube-nocookie.com` player with `start` from `locator.start_ms` or the link’s time query/hash. | No embed. |
-| Video on other hosts | **Open video** opens the exact `deep_link` in a new tab. | No link. |
-| Podcast (direct audio) | Click **Load audio**, then `<audio controls>` and **Play from here** seeks to `locator.start_ms` (or the link’s `#t=`). | No player. |
-| Podcast on YouTube | Same click-to-load YouTube embed as video. | No embed. |
+| Video on YouTube | A `youtube-nocookie.com` iframe with `enablejsapi=1`. Seeking uses `postMessage`. The page does not load the YouTube IFrame API script. | The pane still plays the document media URL when that URL is set. |
+| Direct video file | `<video controls>` seeks after metadata loads. **Play from here** seeks to that second again. | The pane still plays the document media URL when that URL is set. |
+| Video on other hosts | **Open video** opens a new tab at `#t=` seconds. | No link when the document has no playable media URL. |
+| Podcast (direct audio) | `<audio controls>`. **Play from here** seeks to that second again. | The pane still plays the document media URL when that URL is set. |
+| Podcast on YouTube | The same nocookie player as video. | The pane still plays the document media URL when that URL is set. |
 | Book / report (`/read/…`) | The chip opens the source pane at the client-built reader URL. A pasted URL opens the full page. | Title plus `locator.section_path` joined with ` > ` when the reader is denied or omitted. |
 
-Nothing loads a third-party iframe or streams audio until the user clicks a load control. The web server sets a conservative `Content-Security-Policy` on HTML responses so YouTube embeds are limited to `https://www.youtube-nocookie.com`.
+The chip click mounts the player. Nothing loads a remote YouTube script. The web server sets a conservative `Content-Security-Policy` on HTML responses so YouTube embeds are limited to `https://www.youtube-nocookie.com`.

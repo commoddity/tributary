@@ -17,6 +17,7 @@ const parsed = computed(() => parseReaderLocation(route.fullPath))
       :section-path="parsed.sectionPath"
       :char-start="parsed.charStart"
       :char-end="parsed.charEnd"
+      :start-ms="parsed.startMs"
     />
   </main>
 </template>
