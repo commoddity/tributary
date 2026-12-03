@@ -71,7 +71,10 @@ async function load() {
     if (current !== loadId) {
       return
     }
-    passage.value?.querySelector('mark')?.scrollIntoView({ block: 'nearest' })
+    const mark = passage.value?.querySelector('mark')
+    if (mark && typeof mark.scrollIntoView === 'function') {
+      mark.scrollIntoView({ block: 'nearest' })
+    }
   } catch (err) {
     if (current !== loadId) {
       return

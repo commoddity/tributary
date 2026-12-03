@@ -12,6 +12,8 @@ const props = defineProps<{
   citations: CitationPayload[]
 }>()
 
+const emit = defineEmits<{ open: [citation: CitationPayload] }>()
+
 const parts = computed(() => {
   return splitCitationMarkers(props.content).map((segment) => {
     if (segment.kind === 'markdown') {
@@ -34,7 +36,7 @@ const parts = computed(() => {
   <template v-for="(part, index) in parts" :key="index">
     <MessageResponse v-if="part.kind === 'markdown' && part.block" :content="part.text" />
     <span v-else-if="part.kind === 'markdown'" class="whitespace-pre-wrap">{{ part.text }}</span>
-    <CitationChip v-else-if="part.kind === 'chip'" :citation="part.citation" />
+    <CitationChip v-else-if="part.kind === 'chip'" :citation="part.citation" @open="emit('open', part.citation)" />
     <span v-else class="text-muted-foreground">[{{ part.n }}]</span>
   </template>
   <Sources v-if="citations.length > 0">

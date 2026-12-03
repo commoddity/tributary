@@ -16,6 +16,8 @@ const props = defineProps<{
   citation: CitationPayload
 }>()
 
+const emit = defineEmits<{ open: [] }>()
+
 const open = ref(false)
 const describedBy = useId()
 const label = computed(() => citationLabel(props.citation.n, props.citation.title))
@@ -28,6 +30,7 @@ const label = computed(() => citationLabel(props.citation.n, props.citation.titl
         :label="label"
         :aria-describedby="describedBy"
         @focus="open = true"
+        @click="emit('open')"
       />
       <span :id="describedBy" class="sr-only">
         <template v-if="citation.title">{{ citation.title }}</template>

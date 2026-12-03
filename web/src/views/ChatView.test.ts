@@ -3,6 +3,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { useSourcePane } from '@/composables/useSourcePane'
 import { setToken } from '@/lib/api'
 import App from '@/App.vue'
 import { router } from '@/router'
@@ -69,6 +70,7 @@ async function mountChat() {
 
 describe('ChatView', () => {
   afterEach(() => {
+    useSourcePane().close()
     vi.unstubAllGlobals()
   })
 
@@ -268,6 +270,130 @@ describe('ChatView', () => {
     await suggestion?.trigger('click')
     await flushPromises()
     expect(bodies[0]).toEqual({ message: 'What subjects are in the corpus?' })
+    wrapper.unmount()
+  })
+
+  it('opens the source pane for a book chip and stays on the chat route', async () => {
+    stubStorage()
+    const documentJson = {
+      id: 42,
+      title: 'River Notes',
+      kind: 'book',
+      authors: [],
+      source: { id: 'pg-1', name: 'Public Domain Shelf' },
+      published_at: '1912-01-01T00:00:00Z',
+      language: 'en',
+      canonical_url: 'https://example.com/river',
+      media_url: '',
+    }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      const path = new URL(target, 'http://local').pathname
+      if (path === '/v1/documents/42') {
+        return new Response(JSON.stringify(documentJson), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      if (path.endsWith('/content')) {
+        return new Response(JSON.stringify({
+          document_id: 42,
+          section: ['Part I'],
+          offset: 0,
+          text: 'alpha beta gamma',
+          truncated: false,
+          deep_link: 'https://example.com/river',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.startsWith('/v1/chat')) {
+        return sse([
+          { event: 'token', data: '{"text":"See [1]."}' },
+          {
+            event: 'citation',
+            data: JSON.stringify({
+              n: 1,
+              quote: 'quoted span',
+              title: 'River Notes',
+              source: 'pg-1',
+              kind: 'book',
+              document_id: 42,
+              chunk_id: 9,
+              locator: { section_path: ['Part I'], char_start: 6, char_end: 10 },
+              deep_link: 'https://example.com/original',
+            }),
+          },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1] River Notes')).toBe(true)
+    })
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1] River Notes')
+    await chip?.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.get('mark').text()).toBe('beta')
+    const source = wrapper.get('aside[aria-label="Source"]')
+    expect(source.classes()).toContain('fixed')
+    expect(source.classes()).toContain('lg:static')
+    const close = wrapper.findAll('button').find((button) => button.text() === 'Close')
+    await close?.trigger('click')
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('does not open the reader for a podcast chip', async () => {
+    stubStorage()
+    const requested: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      requested.push(target)
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.startsWith('/v1/chat')) {
+        return sse([
+          { event: 'token', data: '{"text":"See [1]."}' },
+          {
+            event: 'citation',
+            data: JSON.stringify({
+              n: 1,
+              quote: 'quoted span',
+              title: 'River Notes',
+              source: 'pg-1',
+              kind: 'podcast_episode',
+              document_id: 42,
+              chunk_id: 9,
+              locator: { section_path: ['Part I'], char_start: 6, char_end: 10 },
+              deep_link: 'https://example.com/original',
+            }),
+          },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1] River Notes')).toBe(true)
+    })
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1] River Notes')
+    await chip?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('mark').exists()).toBe(false)
+    expect(requested.some((url) => url.includes('/v1/documents/'))).toBe(false)
     wrapper.unmount()
   })
 })

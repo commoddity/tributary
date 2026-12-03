@@ -3,6 +3,8 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import ChatFilters from '@/components/ChatFilters.vue'
+import CitedAnswer from '@/components/CitedAnswer.vue'
+import ReaderPanel from '@/components/ReaderPanel.vue'
 
 import {
   Conversation,
@@ -15,7 +17,6 @@ import {
   MessageActions,
   MessageContent,
 } from '@/components/ai-elements/message'
-import CitedAnswer from '@/components/CitedAnswer.vue'
 import {
   PromptInput,
   PromptInputFooter,
@@ -25,7 +26,9 @@ import {
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { useChat } from '@/composables/useChat'
-import { listFacets, type FacetsResponse } from '@/lib/api'
+import { useSourcePane } from '@/composables/useSourcePane'
+import { listFacets, type CitationPayload, type FacetsResponse } from '@/lib/api'
+import { readerHref } from '@/lib/reader-url'
 
 const route = useRoute()
 const router = useRouter()
@@ -43,6 +46,7 @@ const {
   stop,
   newConversation,
 } = useChat()
+const { location, open, close } = useSourcePane()
 
 const facetKinds = ref<FacetsResponse['kinds']>([])
 const facetSources = ref<FacetsResponse['sources']>([])
@@ -76,6 +80,13 @@ function toggleKind(kind: string) {
 
 function toggleSource(id: string) {
   selectedSources.value = toggleValue(selectedSources.value, id)
+}
+
+function openSource(citation: CitationPayload) {
+  const href = readerHref(citation)
+  if (href !== null) {
+    open(href)
+  }
 }
 
 function ask(text: string) {
@@ -190,6 +201,7 @@ function copyAnswer(content: string) {
                 v-if="message.content !== ''"
                 :content="message.content"
                 :citations="message.citations"
+                @open="openSource"
               />
               <Shimmer v-else-if="message.streaming">
                 {{ phaseWord(message.phase) }}
@@ -222,5 +234,19 @@ function copyAnswer(content: string) {
         </PromptInputFooter>
       </PromptInput>
     </section>
+    <aside
+      v-if="location"
+      aria-label="Source"
+      class="fixed inset-0 z-40 flex min-h-0 flex-col overflow-y-auto bg-background lg:static lg:inset-auto lg:z-auto lg:w-96 lg:shrink-0 lg:border-l"
+    >
+      <button type="button" @click="close()">Close</button>
+      <ReaderPanel
+        :document-id="location.documentId"
+        :chunk-id="location.chunkId"
+        :section-path="location.sectionPath"
+        :char-start="location.charStart"
+        :char-end="location.charEnd"
+      />
+    </aside>
   </div>
 </template>

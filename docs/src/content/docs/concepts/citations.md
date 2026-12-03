@@ -35,15 +35,15 @@ The HTTP layer adds `meta` and `error` events documented on the [SSE reference](
 
 ## Deep links in the web app
 
-Citation cards consume the server `deep_link` and `locator` fields only. The browser does not build text fragments, timed media URLs, or reader paths from document metadata, so the host deny-list stays on the server.
+The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locator`. `deep_link` is not that path. Text fragments and timed media URLs stay on the server, so the host deny-list stays there.
 
 | Kind | When `deep_link` is set | When it is empty |
 | --- | --- | --- |
-| Article / other (http(s)) | **Open passage** opens the exact `deep_link` in a new tab (`noopener noreferrer`). The quote block stays visible if the browser ignores text fragments. | No outbound link. |
+| Article / other (http(s)) | The chip opens that same reader. **Open original** uses the `http` or `https` `deep_link`. | No outbound link. |
 | Video on YouTube | Click **Load video**, then an embedded `youtube-nocookie.com` player with `start` from `locator.start_ms` or the link’s time query/hash. | No embed. |
 | Video on other hosts | **Open video** opens the exact `deep_link` in a new tab. | No link. |
 | Podcast (direct audio) | Click **Load audio**, then `<audio controls>` and **Play from here** seeks to `locator.start_ms` (or the link’s `#t=`). | No player. |
 | Podcast on YouTube | Same click-to-load YouTube embed as video. | No embed. |
-| Book / report (`/read/…`) | **Open in reader** follows the relative path (the route is implemented in a later release). | Title plus `locator.section_path` joined with ` > ` when the reader is denied or omitted. |
+| Book / report (`/read/…`) | The chip opens the source pane at the client-built reader URL. A pasted URL opens the full page. | Title plus `locator.section_path` joined with ` > ` when the reader is denied or omitted. |
 
 Nothing loads a third-party iframe or streams audio until the user clicks a load control. The web server sets a conservative `Content-Security-Policy` on HTML responses so YouTube embeds are limited to `https://www.youtube-nocookie.com`.

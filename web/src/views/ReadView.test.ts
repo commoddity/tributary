@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { setToken } from '@/lib/api'
+import App from '@/App.vue'
+import { router } from '@/router'
+
+function stubStorage() {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      storage.set(key, value)
+    },
+    removeItem: (key: string) => {
+      storage.delete(key)
+    },
+  })
+  setToken('dev')
+}
+
+const documentJson = {
+  id: 42,
+  title: 'River Notes',
+  kind: 'book',
+  authors: [],
+  source: { id: 'pg-1', name: 'Public Domain Shelf' },
+  published_at: '1912-01-01T00:00:00Z',
+  language: 'en',
+  canonical_url: 'https://example.com/river',
+  media_url: '',
+}
+
+function jsonResponse(body: unknown) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+describe('ReadView', () => {
+  afterEach(async () => {
+    await router.push('/')
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the cited span on the full page', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(String(url), 'http://local').pathname
+      if (path === '/v1/documents/42') {
+        return jsonResponse(documentJson)
+      }
+      if (path.endsWith('/content')) {
+        return jsonResponse({
+          document_id: 42,
+          section: ['Part I'],
+          offset: 0,
+          text: 'alpha beta gamma',
+          truncated: false,
+          deep_link: 'https://example.com/river',
+        })
+      }
+      return jsonResponse({})
+    }))
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    await router.push('/read/42?chunk_id=9&section=Part+I&char_start=6&char_end=10')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.get('mark').text()).toBe('beta')
+    expect(wrapper.find('[aria-label="Conversations"]').exists()).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Close')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows a missing document id and does not fetch', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    class ResizeObserverStub {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    await router.push('/read/nope')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('No document id in this URL.')
+    expect(fetchMock).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+})
