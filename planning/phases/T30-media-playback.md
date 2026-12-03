@@ -1,6 +1,6 @@
 # T30 — Media playback
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T29
@@ -20,6 +20,7 @@ Path: play from the citation. A podcast citation plays audio from the cited seco
 | 2026-12-02 | created | — | Pending | stub seeded for the Vue web app | |
 | 2026-12-03 | planned | Pending | Planned | execution plan for citation playback | task-1-plan |
 | 2026-12-03 | started | Planned | InProgress | operating files first; product slices follow | task-2-execute |
+| 2026-12-03 | completed | InProgress | Done | close-out; verify green; local only | task-3-complete |
 
 ## Requirements
 
@@ -311,6 +312,11 @@ the task requires them.
 - `rg` for `Load video`, `Load audio`, and `load control` in `docs/src/content/docs/concepts/citations.md`: no matches.
 - `rg` for `iframe_api` in that page and `web/src`: no matches.
 - Reviewer passes for classification, the media element, the YouTube player, and the pane: no blocking findings.
+- Close-out `make verify` green on 2026-12-03 (golangci-lint 0 issues, `go test` ok, Vitest 98 passed, web production build, `go build`). Toolchain present: root `Makefile` `verify`, `lefthook.yml` runs `make verify`, `.golangci.yml`.
+- Definition of done: acceptance criteria checked. Seek after metadata, the nocookie `postMessage` seek, the direct file, the external `#t=` link, in-place seek, and unmount on a new document id are covered by Vitest. Those behavior tests were written to fail before the production edit. Subjects S1–S5 match the machine check. The diff stays in the Vue playback path and the citations page. No debug output or secrets. No migration and no new server field. The chat SSE protocol and the CSP are unchanged.
+- Security: reviewed. A playable `src` must be `https:` or the page origin; other `http:` URLs are **Open video** anchors; `javascript:` renders neither a player nor an anchor. YouTube messages are accepted only from `https://www.youtube-nocookie.com`. Passage text stays Vue text. No shell, eval, or new dependency. The document GET keeps the existing bearer header; this task adds no server route. No irreversible step. Revertible with `git revert`.
+- Observability: nothing to observe — playback is a browser element on the web origin T26 already runs, and this task adds no server, daemon, or worker.
+- Docs: `docs/src/content/docs/concepts/citations.md` matches the pane (nocookie iframe, `postMessage`, no IFrame API script, `<audio>` and `<video>` after metadata, **Play from here**, **Open video** at `#t=`). README and `FUTURE.md` state no command, flag, route, or default this task made false.
 
 ## Files Modified
 
@@ -333,16 +339,18 @@ the task requires them.
 - `docs/src/content/docs/concepts/citations.md`
 - `planning/phases/T30-media-playback.md`
 - `planning/phases/INDEX.md`
+- `planning/phases/T31-search-view.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F04 T30 S1 Record the operating files and phase stubs. | — |
-| S2 | F04 T30 S2 Classify playback for timed citations. | — |
-| S3 | F04 T30 S3 Seek local media after metadata loads. | — |
-| S4 | F04 T30 S4 Seek YouTube with a nocookie frame. | — |
-| S5 | F04 T30 S5 Play a citation from the source pane. | — |
+| S1 | F04 T30 S1 Record the operating files and phase stubs. | fa068b0 |
+| S2 | F04 T30 S2 Classify playback for timed citations. | 3e5fb48 |
+| S3 | F04 T30 S3 Seek local media after metadata loads. | 5c2737d |
+| S4 | F04 T30 S4 Seek YouTube with a nocookie frame. | bdc4044 |
+| S5 | F04 T30 S5 Play a citation from the source pane. | 68b1164 |
+| S6 | F04 T30 S6 Record close-out for media playback. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -356,12 +364,17 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make dev-up
+```
+
+Open `http://127.0.0.1:5173/`. The public samples have no podcast or YouTube document, so a chip from that corpus will not start a player. The proof fixtures add those documents later.
+
+When a document's `media_url` is https audio, a direct video file, or a YouTube watch URL, open `http://127.0.0.1:5173/read/{document_id}?start_ms=12000`. Success: the player sits above the passage and starts at 12 seconds (audio and video after metadata; YouTube in a `youtube-nocookie.com` frame, with no YouTube script tag). **Play from here** returns to that second. A different document id removes the previous player. Another video host shows **Open video** in a new tab at `#t=12`. A `javascript:` media URL shows neither a player nor a link.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture. The session was routine. Graph absent (`graphify-out/graph.json` is missing). Mode A had no debugging trigger. Mode B read `vue.mdc`, `security.mdc`, `docs.mdc`, and `astro.mdc`. Those spokes already forbid a remote script and already name the nocookie frame source. Seek-before-metadata, a second YouTube remount, a foreign `postMessage` origin, and a `javascript:` media URL are refused by Vitest inside `make verify`, so the destination is that gate. No spoke edit. The spokes are under the size limit and were verified in 2026-12. The citations page already matches the pane. README and `FUTURE.md` stated no fact this diff made false. T31's reality note now says the pane plays media through `sourceHref`.
 
 ## Reality notes
 

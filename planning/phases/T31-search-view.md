@@ -136,3 +136,5 @@ Subject machine check:
 ## Reality notes
 
 Checked on 2026-12-03 after T29. `/search` still renders `Shell.vue`. The pane is the module-level `useSourcePane` shared with chat. A text hit should call `open` with the same `readerHref` rules. `ReaderPanel` is the passage view. Playback is not in the pane yet. No Pinia.
+
+Checked on 2026-12-03 after T30. Playback is in that same pane. Chat opens it with `sourceHref`. Books, articles, and reports still use the reader path. `podcast_episode`, `video`, and `documentary` use `/read/{document_id}` with `start_ms`, and `readerHref` stays null for those kinds. `ReaderPanel` renders `<audio>`, `<video>`, or a youtube-nocookie iframe, plus **Play from here** when a player is shown. A different document id unmounts the player. `/search` still renders `Shell.vue`. No Pinia. `samples/` still has no timed audio or YouTube document.
