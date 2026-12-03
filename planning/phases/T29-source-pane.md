@@ -342,7 +342,8 @@ the task requires them.
 | S3 | F04 T29 S3 Show the cited span in the reader. | cb9a963 |
 | S4 | F04 T29 S4 Open the source pane from a chip. | a068bee |
 | S5 | F04 T29 S5 Set local dev display to full text. | c8e50a2 |
-| S6 | F04 T29 S6 Record close-out for the source pane. | — |
+| S6 | F04 T29 S6 Record close-out for the source pane. | bb3d9c0 |
+| S7 | F04 T29 S7 Correct the close-out graph note. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -373,7 +374,7 @@ A book, article, or report chip on `/` opens an aside labeled Source and leaves 
 
 ## Learnings
 
-- Dialectic: nothing to capture. The session was routine. Graph absent (`graphify-out/graph.json` is not in the tree). Mode A had no debugging trigger. Mode B: `vue.mdc`, `yaml.mdc`, `docs.mdc`, and `security.mdc` already cover the pins, the shipped `quotes_only` boundary is a config test, and the pane's link and highlight rules are refused by Vitest inside `make verify`. No spoke edit. Those spokes are under the size limit and were verified in 2026-12. Getting started, display policy, and citations were updated with the pane. README and `FUTURE.md` stated no fact this diff made false. The article row's `other` kind was corrected in this close-out.
+- Dialectic: nothing to capture. The session was routine. Graph current. EXTRACTED edges link `openSource` to `readerHref` and chat to `useSourcePane` and `ReaderPanel`. No INFERRED edge was encoded. Mode A had no debugging trigger. Mode B: `vue.mdc`, `yaml.mdc`, `docs.mdc`, and `security.mdc` already cover the pins, the shipped `quotes_only` boundary is a config test, and the pane's link and highlight rules are refused by Vitest inside `make verify`. No spoke edit. Those spokes are under the size limit and were verified in 2026-12. Getting started, display policy, and citations were updated with the pane. README and `FUTURE.md` stated no fact this diff made false. The article row's `other` kind was corrected in this close-out.
 
 ## Reality notes
 
