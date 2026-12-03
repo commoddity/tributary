@@ -1,6 +1,6 @@
 # T36 — Web sign-in
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T35
@@ -19,6 +19,7 @@ Path: browser sign-in. The Vue web app from F04 signs users in with authorizatio
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): six slices, pause before S5; minimal PKCE client, in-memory tokens, public `/v1/auth/config` | |
+| 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
 
 ## Requirements
 
@@ -309,6 +310,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F05 T36 S1 Record the web sign-in plan. | — |
+| S2 | F05 T36 S2 Add the PKCE and discovery helpers to the web app. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
