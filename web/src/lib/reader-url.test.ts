@@ -81,6 +81,26 @@ describe('readerHref', () => {
     expect(readerHref(missingId)).toBeNull();
   });
 
+  it('keeps finite offsets and drops the rest', () => {
+    const href = readerHref({
+      ...bookCitation,
+      locator: {
+        section_path: ['Part I'],
+        char_start: Number.NaN,
+        char_end: Number.POSITIVE_INFINITY,
+        start_ms: 0,
+        end_ms: 15000,
+      },
+    });
+    expect(href).toContain('section=Part+I');
+    expect(href).toContain('start_ms=0');
+    expect(href).toContain('end_ms=15000');
+    expect(href).not.toContain('char_start');
+    expect(href).not.toContain('char_end');
+    expect(href).not.toContain('Infinity');
+    expect(href).not.toContain('NaN');
+  });
+
   it('returns a bare path when a book has no locator or chunk', () => {
     const href = readerHref({ n: 1, quote: 'q', kind: 'book', document_id: 7 });
     expect(href).toBe('/read/7');

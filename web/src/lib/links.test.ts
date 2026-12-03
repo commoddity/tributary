@@ -102,6 +102,68 @@ describe('citationPresentation', () => {
       },
     },
     {
+      name: 'podcast start from the t fragment',
+      kind: 'podcast_episode',
+      deepLink: 'https://cdn.example.com/ep.mp3#t=15',
+      want: {
+        kind: 'audio',
+        src: 'https://cdn.example.com/ep.mp3',
+        startSec: 15,
+      },
+    },
+    {
+      name: 'podcast start from the start query',
+      kind: 'podcast_episode',
+      deepLink: 'https://cdn.example.com/ep.mp3?start=9',
+      want: {
+        kind: 'audio',
+        src: 'https://cdn.example.com/ep.mp3?start=9',
+        startSec: 9,
+      },
+    },
+    {
+      name: 'direct m4v video',
+      kind: 'video',
+      deepLink: 'https://cdn.example.com/clip.m4v',
+      locator: { start_ms: 1000 },
+      want: {
+        kind: 'video',
+        src: 'https://cdn.example.com/clip.m4v',
+        startSec: 1,
+      },
+    },
+    {
+      name: 'direct ogv documentary',
+      kind: 'documentary',
+      deepLink: 'https://cdn.example.com/clip.ogv',
+      locator: { start_ms: 2000 },
+      want: {
+        kind: 'video',
+        src: 'https://cdn.example.com/clip.ogv',
+        startSec: 2,
+      },
+    },
+    {
+      name: 'direct ogg video',
+      kind: 'video',
+      deepLink: 'https://cdn.example.com/clip.ogg',
+      want: {
+        kind: 'video',
+        src: 'https://cdn.example.com/clip.ogg',
+        startSec: 0,
+      },
+    },
+    {
+      name: 'direct mov video',
+      kind: 'video',
+      deepLink: 'https://cdn.example.com/clip.mov#t=4',
+      want: {
+        kind: 'video',
+        src: 'https://cdn.example.com/clip.mov',
+        startSec: 4,
+      },
+    },
+    {
       name: 'direct webm documentary',
       kind: 'documentary',
       deepLink: 'https://cdn.example.com/clip.webm',

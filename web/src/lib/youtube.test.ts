@@ -28,6 +28,12 @@ describe('youtube helpers', () => {
     ).toBe('https://www.youtube-nocookie.com/embed/abc123?enablejsapi=1&start=90');
   });
 
+  it('omits start when the second is zero', () => {
+    expect(youtubeNocookieEmbed('https://www.youtube.com/watch?v=abc123')).toBe(
+      'https://www.youtube-nocookie.com/embed/abc123?enablejsapi=1',
+    );
+  });
+
   it('treats music.youtube.com as YouTube', () => {
     expect(isYouTubeURL('https://music.youtube.com/watch?v=abc123')).toBe(true);
     expect(

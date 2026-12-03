@@ -24,6 +24,23 @@ describe('MediaElement', () => {
     expect(audio.currentTime).toBe(4)
   })
 
+  it('queues a seek until metadata loads, then follows a new start', async () => {
+    const wrapper = mount(MediaElement, {
+      props: {
+        kind: 'audio',
+        src: 'https://cdn.example.com/ep.mp3',
+        startSec: 12,
+      },
+    })
+    const audio = wrapper.get('audio').element as HTMLAudioElement
+    await (wrapper.vm as { seek: (seconds: number) => void }).seek(4)
+    expect(audio.currentTime).toBe(0)
+    audio.dispatchEvent(new Event('loadedmetadata'))
+    expect(audio.currentTime).toBe(4)
+    await wrapper.setProps({ startSec: 9 })
+    expect(audio.currentTime).toBe(9)
+  })
+
   it('renders a video element for a video file', () => {
     const wrapper = mount(MediaElement, {
       props: {

@@ -308,6 +308,15 @@ describe('SearchView', () => {
     expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(true)
   })
 
+  it('renders a source opened through the shared pane and stays on search', async () => {
+    stubStorage()
+    installFetch()
+    useSourcePane().open('/read/42?char_start=6&char_end=10')
+    wrapper = await mountSearch()
+    expect(router.currentRoute.value.path).toBe('/search')
+    expect(wrapper.get('mark').text()).toBe('beta')
+  })
+
   it('lists a kind other hit and does not open the pane', async () => {
     stubStorage()
     installFetch({

@@ -74,6 +74,10 @@ describe('ReaderPanel', () => {
     const wrapper = mount(ReaderPanel, { props: spanProps })
     await flushPromises()
     expect(wrapper.get('mark').text()).toBe('beta')
+    const passageEl = wrapper.get('mark').element.parentElement
+    expect(passageEl?.childNodes[0]?.textContent).toBe('alpha ')
+    expect(passageEl?.childNodes[1]?.nodeName).toBe('MARK')
+    expect(passageEl?.childNodes[2]?.textContent).toBe(' gamma')
     const urls = requests.map((r) => r.url)
     expect(urls.some((url) => new URL(url, 'http://local').pathname === '/v1/documents/42')).toBe(true)
     const contentUrl = urls.find((url) => url.includes('/content'))
@@ -92,11 +96,80 @@ describe('ReaderPanel', () => {
     const anchor = wrapper.get('a')
     expect(anchor.text()).toBe('Open original')
     expect(anchor.attributes('href')).toBe(content.deep_link)
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
     expect(wrapper.html()).not.toMatch(/<script/i)
     expect(wrapper.find('audio').exists()).toBe(false)
     expect(wrapper.find('video').exists()).toBe(false)
     expect(wrapper.find('iframe').exists()).toBe(false)
+  })
+
+  it('requests content only after the document returns', async () => {
+    let release: (response: Response) => void = () => {}
+    const document = new Promise<Response>((resolve) => {
+      release = resolve
+    })
+    requests.length = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      requests.push({ url: target, headers: new Headers(init?.headers) })
+      if (target.includes('/content')) {
+        return jsonResponse({
+          document_id: 42,
+          section: ['Part I', 'Chapter 2'],
+          offset: 0,
+          text: 'alpha beta gamma',
+          truncated: false,
+          deep_link: '',
+        })
+      }
+      return document
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    expect(requests.some((request) => request.url.includes('/content'))).toBe(false)
+    release(jsonResponse(documentJson))
+    await flushPromises()
+    expect(requests.some((request) => request.url.includes('/content'))).toBe(true)
+    expect(wrapper.get('mark').text()).toBe('beta')
+  })
+
+  it('discards a document response from an older load', async () => {
+    let releaseFirst: (response: Response) => void = () => {}
+    const first = new Promise<Response>((resolve) => {
+      releaseFirst = resolve
+    })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(String(url), 'http://local').pathname
+      if (path === '/v1/documents/42') {
+        return first
+      }
+      if (path === '/v1/documents/43') {
+        return jsonResponse({ ...documentJson, id: 43, title: 'Second Notes' })
+      }
+      if (path.endsWith('/content')) {
+        const id = path.includes('/43/') ? 43 : 42
+        return jsonResponse({
+          document_id: id,
+          section: [],
+          offset: 0,
+          text: id === 43 ? 'second passage' : 'first passage',
+          truncated: true,
+          deep_link: '',
+        })
+      }
+      return jsonResponse(documentJson)
+    }))
+    const wrapper = mount(ReaderPanel, { props: spanProps })
+    await flushPromises()
+    await wrapper.setProps({ documentId: 43 })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Second Notes')
+    expect(wrapper.get('mark').text()).toBe('second passage')
+    releaseFirst(jsonResponse({ ...documentJson, title: 'Stale Notes' }))
+    await flushPromises()
+    expect(wrapper.text()).toContain('Second Notes')
+    expect(wrapper.text()).not.toContain('Stale Notes')
+    expect(wrapper.text()).not.toContain('first passage')
   })
 
   it('says the passage was shortened and falls back to the canonical URL', async () => {
@@ -231,6 +304,37 @@ describe('ReaderPanel', () => {
     await wrapper.setProps({ documentId: 43 })
     await flushPromises()
     expect(wrapper.find('audio').exists()).toBe(false)
+  })
+
+  it('remounts a player when the media URL or video id changes', async () => {
+    stubMedia({
+      42: mediaDocument('podcast_episode', 'https://cdn.example.com/ep.mp3'),
+      43: mediaDocument('podcast_episode', 'https://cdn.example.com/other.mp3', 43),
+      44: mediaDocument('video', 'https://www.youtube.com/watch?v=abc123', 44),
+      45: mediaDocument('video', 'https://www.youtube.com/watch?v=def456', 45),
+    })
+    const wrapper = mount(ReaderPanel, { props: { ...spanProps, startMs: 12000 } })
+    await flushPromises()
+    const audio = wrapper.get('audio').element
+    await wrapper.setProps({ startMs: 4000 })
+    expect(wrapper.get('audio').element).toBe(audio)
+    await wrapper.setProps({ documentId: 43 })
+    await flushPromises()
+    const nextAudio = wrapper.get('audio').element
+    expect(nextAudio).not.toBe(audio)
+    expect(nextAudio.getAttribute('src')).toBe('https://cdn.example.com/other.mp3')
+
+    await wrapper.setProps({ documentId: 44, startMs: 45000 })
+    await flushPromises()
+    const frame = wrapper.get('iframe').element
+    expect(frame.getAttribute('src')).toContain('abc123')
+    await wrapper.setProps({ startMs: 1000 })
+    expect(wrapper.get('iframe').element).toBe(frame)
+    await wrapper.setProps({ documentId: 45 })
+    await flushPromises()
+    const nextFrame = wrapper.get('iframe').element
+    expect(nextFrame).not.toBe(frame)
+    expect(nextFrame.getAttribute('src')).toContain('def456')
   })
 
   it('embeds a YouTube citation without a remote script', async () => {

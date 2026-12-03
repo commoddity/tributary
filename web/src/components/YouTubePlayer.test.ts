@@ -54,6 +54,7 @@ describe('YouTubePlayer', () => {
       channel: 'widget',
     })
     expect(first?.[1]).toBe(TARGET)
+    expect(seekCalls(postMessage)).toHaveLength(0)
 
     window.dispatchEvent(new MessageEvent('message', {
       origin: TARGET,
@@ -117,5 +118,26 @@ describe('YouTubePlayer', () => {
     const seek = seekCalls(postMessage).at(-1)
     expect(JSON.parse(seek?.[0] as string).args).toEqual([7, true])
     expect(wrapper.get('iframe').attributes('data-reload')).toBe('1')
+  })
+
+  it('seeks after an alreadyInitialized reply', async () => {
+    mounted = mount(YouTubePlayer, {
+      props: { videoId: 'abc123', startSec: 8 },
+    })
+    const iframe = mounted.get('iframe')
+    const postMessage = vi.fn()
+    Object.defineProperty(iframe.element, 'contentWindow', {
+      configurable: true,
+      value: { postMessage },
+    })
+    iframe.element.dispatchEvent(new Event('load'))
+    expect(seekCalls(postMessage)).toHaveLength(0)
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: TARGET,
+      data: JSON.stringify({ event: 'alreadyInitialized', id: 1, channel: 'widget' }),
+    }))
+    const seek = seekCalls(postMessage).at(-1)
+    expect(JSON.parse(seek?.[0] as string).args).toEqual([8, true])
+    expect(seek?.[1]).toBe(TARGET)
   })
 })
