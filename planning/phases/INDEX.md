@@ -68,7 +68,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T40 | F06 | [Extraction adapters](./T40-extraction-adapters.md) | Pending | T39 | T41 | L5 | Path: manifest → extracted text. Go trafilatura, EPUB, document-tree PDF; no sidecar |
 | T41 | F06 | [Import command](./T41-import-command.md) | Pending | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |
 | T42 | F06 | [Citation source links](./T42-citation-source-links.md) | Pending | T41 | T43 | L7 | Path: cited answer → full source. Required URL, `sourceLink`, "Open original" |
-| T43 | F06 | [Corpus import proof](./T43-corpus-import-proof.md) | Pending | T42 | T44 | L8 | Holistic proof of F06 |
+| T43 | F06 | [Corpus import proof](./T43-corpus-import-proof.md) | Blocked — needs approved input | T42 | T44 | L8 | Holistic proof on approved JSONL; gated before start. Defines the paginated export contract |
 | T44 | F07 | [Method documents](./T44-method-documents.md) | Pending | T43 | T45 | L3 | Path: question → report. Loader + neutral examples |
 | T45 | F07 | [Research job engine](./T45-research-engine.md) | Pending | T44 | T46 | L4 | Path: question → report. Postgres state machine, workers, budgets |
 | T46 | F07 | [Research planner](./T46-research-planner.md) | Pending | T45 | T47 | L5 | Path: question → report. Sub-questions, concept skeleton, method |

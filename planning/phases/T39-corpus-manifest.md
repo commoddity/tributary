@@ -26,13 +26,100 @@ its output.
 
 ## Requirements
 
-- [ ] Manifest format: a list of items, each with a locator (`url` or `file`), an optional `kind`, and optional metadata overrides `title`, `authors`, `source`, `published_at`, `updated_at`, `topics`, `language`, `summary`, and — for books only — `translator` and `edition` (F06 D2, D7).
+- [ ] Manifest format: **JSONL** — one JSON object per line, blank lines and `#` comment lines ignored. Each object is a locator (`url` or `file`, exactly one), an optional `kind`, and optional metadata overrides `title`, `authors`, `source`, `published_at`, `updated_at`, `language`, `summary`, `topics`, and — for books only — `translator` and `edition`. Unknown fields are rejected by name, not ignored, so a typo cannot silently drop an override (F06 D2, D7).
+- [ ] `kind` is optional and defaults to `article`; it must be one of the contract's seven kinds. A `file` locator's extension may corroborate the kind (`.epub`/`.pdf` implies `book`) but never overrides an explicit `kind` (F06 D2).
+- [ ] The exact accepted shape is documented in this stub and in the example manifest, field by field, so the operator can write one without reading the loader (F06 D2).
+- [ ] A `#` comment line is allowed only at the start of a line; anything else non-blank that is not valid JSON is a per-line error naming the line number (F06 D6).
 - [ ] Locator resolution: `url` keeps the absolute URL; `file` resolves against the manifest's directory and must stay inside it. An unknown locator kind is rejected by name (F06 D2, D3).
 - [ ] `provider` and `external_id` derivation rules are deterministic and documented: an explicit override wins, otherwise they derive from the locator in one documented way, and two items that resolve to the same pair are a duplicate error (F06 D2).
 - [ ] Canonical URL rule enforced at load time: every item except `kind: other` must resolve a `canonical_url`, and a `book` item's URL must look like a downloadable EPUB or PDF (a `.epub`/`.pdf` path or an explicit download flag); the error names the item (F06 D4).
 - [ ] Per-item errors do not abort the whole load: the loader returns the valid items plus an error per rejected item, each naming the item's index and locator (F06 D6).
 - [ ] A committed neutral example manifest demonstrates every locator kind and override without naming any real corpus, site, or person (F06 D8).
 - [ ] Loader is pure: no network call and no file read of the locators themselves, only of the manifest and any `file` locator's existence check performed later in T40 (F06 D2).
+
+## Manifest format (the operator contract)
+
+The manifest is **JSONL**: one JSON object per line, one item per object. Blank
+lines and lines beginning with `#` are ignored. This is the input the operator
+hand-writes; nothing else is required to describe a corpus.
+
+| Field | Required | Type | Notes |
+| --- | --- | --- | --- |
+| `url` | one of `url`/`file` | string | Absolute `http`/`https`. Fetched by the importer. |
+| `file` | one of `url`/`file` | string | Path relative to the manifest's directory; must stay inside it. |
+| `kind` | no | string | `article` (default) · `book` · `podcast_episode` · `video` · `documentary` · `report` · `other` |
+| `title` | no | string | Overrides extracted title. |
+| `authors` | no | string[] | Overrides extracted authors. |
+| `source` | no | object | `{id, name, url}`. Overrides derived source. |
+| `published_at` | no | string | `YYYY-MM-DD` or RFC 3339. |
+| `updated_at` | no | string | RFC 3339. |
+| `language` | no | string | BCP 47, e.g. `en`, `pt-BR`. |
+| `summary` | no | string | Operator-written abstract. |
+| `topics` | no | object[] | `[{slug, name, category}]`. |
+| `translator` | **book only** | string | Never inferred. Rejected on any other kind. |
+| `edition` | **book only** | string | Never inferred. Rejected on any other kind. |
+| `canonical_url` | no | string | Usually resolved from the locator. An item may override it, but it must still point at a page, or an EPUB/PDF for a book. |
+
+Rules the loader enforces, each with an error naming the line:
+
+1. Exactly one of `url` or `file`. Two or none is an error.
+2. `canonical_url` must resolve for every kind except `other`; a `book`'s must be
+   a downloadable EPUB or PDF.
+3. `translator` and `edition` only on `kind: book`.
+4. `provider` and `external_id` derive deterministically from the locator unless
+   overridden; two items resolving to the same pair is a duplicate error.
+5. An unknown field is an error, not a silent drop.
+
+### Example: a mixed corpus
+
+```jsonl
+# Articles
+{"url":"https://example.org/articles/river-systems","title":"River Systems","authors":["A. Example"],"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
+{"url":"https://example.org/articles/wetlands","kind":"article","language":"en","summary":"A short operator-written abstract."}
+
+# A book, local EPUB, with provenance that was read and confirmed by hand
+{"file":"books/example-novel.epub","kind":"book","title":"Example Novel","authors":["B. Author"],"translator":"C. Translator","edition":"2nd revised","canonical_url":"https://example.org/downloads/example-novel.epub"}
+
+# A book supplied as a PDF download URL
+{"url":"https://example.org/downloads/example-monograph.pdf","kind":"book","title":"Example Monograph","published_at":"1998-05-01"}
+
+# A podcast episode and a video, both already transcribed elsewhere later
+{"url":"https://example.org/episodes/17","kind":"podcast_episode","title":"Episode 17"}
+{"url":"https://www.youtube.com/watch?v=example","kind":"video","title":"A Talk"}
+
+# Anything the contract does not model
+{"file":"misc/notes.txt","kind":"other","title":"Working notes"}
+```
+
+### Example: a full contract document (after extraction)
+
+The manifest is the *input*. After extraction the importer emits contract JSON,
+which is what `PUT /v1/documents` accepts and what `tributary push` already
+sends. This is the exact shape validated by `schemas/document.v1.json`:
+
+```json
+{
+  "provider": "example-corpus",
+  "external_id": "example-novel",
+  "kind": "book",
+  "title": "Example Novel",
+  "authors": ["B. Author"],
+  "source": {"id": "example", "name": "Example Press", "url": "https://example.org"},
+  "published_at": "1998-05-01",
+  "updated_at": "2026-12-03T00:00:00Z",
+  "language": "en",
+  "canonical_url": "https://example.org/downloads/example-novel.epub",
+  "sections": [
+    {"path": ["Chapter One"], "title": "Chapter One", "text": "The first paragraph of the chapter."},
+    {"path": ["Chapter Two"], "title": "Chapter Two", "text": "The second chapter begins here."}
+  ]
+}
+```
+
+Required at the contract level: `provider`, `external_id`, `kind`, `title`,
+`authors`, `source`, `published_at`, `topics`, `updated_at`, and exactly one of
+`sections` or `segments`. `translator` and `edition` join this shape in T42 as
+optional book-only fields.
 
 ## Implementation Plan
 
@@ -96,6 +183,9 @@ its output.
 ## Acceptance Criteria
 
 - [ ] A manifest with URL and file locators loads and validates without touching the network.
+- [ ] The documented field table and both examples in this stub describe exactly what the loader accepts: every field named there is accepted, every rule is enforced, and the examples load clean.
+- [ ] A `#` comment line and a blank line are ignored; a malformed line reports its line number.
+- [ ] An unknown field is rejected by name rather than ignored.
 - [ ] A `book` without a downloadable EPUB or PDF URL is rejected with a message naming the item.
 - [ ] A non-`other` item without a `canonical_url` is rejected with a message naming the item.
 - [ ] Duplicate `provider` and `external_id` pairs are rejected.

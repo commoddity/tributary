@@ -27,6 +27,7 @@ T42, which makes every resulting citation link back to its source.
 ## Requirements
 
 - [ ] `tributary-import` command with a manifest path, a server URL, a token, and an explicit cache and state directory that defaults outside the repository (F06 D2, D5, D8).
+- [ ] `--export <url>` as an alternative to `--manifest <path>`: walk the paginated export documented in T43 via `next_cursor` to exhaustion and feed each item to the same loader, so no hand-editing step sits between a corpus owner's system and the import (F06 D2).
 - [ ] Per item: load from manifest, extract if the fingerprint changed, write the intermediate to the cache, emit contract JSON, and PUT to `/v1/documents` in batches with the same request rules the `push` command uses (F06 D1, D2).
 - [ ] Extraction fingerprint: hash of the locator, the extractor name and version, and the extracted byte length. An unchanged fingerprint skips extraction and embedding and reports the item as unchanged (F06 D5).
 - [ ] Resume state: a local file records per-item status and fingerprint, so a killed run resumes without redoing finished items (F06 D5).

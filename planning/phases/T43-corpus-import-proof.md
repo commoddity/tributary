@@ -11,25 +11,146 @@
 
 ## Description
 
-Holistic proof of F06. One synthetic manifest proves the whole path without any
-real corpus text: manifest to intermediate to contract JSON to `chunk.Split` to
-`contract.Validate` to a fake server, and a citation from the resulting document
-linkable back to its canonical URL. The task closes with a manual operator
-checklist for a real import.
+Holistic proof of F06. It proves the whole path on **the operator's own approved
+input**, not on an invented fixture: manifest to intermediate to contract JSON to
+`chunk.Split` to `contract.Validate` to a fake server, and a citation from the
+resulting document linkable back to its canonical URL. The task closes with a
+manual operator checklist for a real import.
+
+**This task is gated on human approval.** The operator supplies a real JSONL
+manifest in `testdata/approved.jsonl` covering the kinds and locators the actual
+corpus uses, and signs it off. Until that approval is recorded below, this task
+does not start; see the pause point in its execution plan.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
+| — | gated | — | Blocked | Awaiting the operator's approved `testdata/approved.jsonl`; no execution before it | — |
 
 ## Requirements
 
+- [ ] **Blocking gate, before any work: the operator's real approved input file exists and is signed off.** The execution operator writes `testdata/approved.jsonl` — a JSONL manifest and, for `file` locators, the files beside it — covering every kind and locator the real corpus uses, and the human approves it. This task cannot start until that approval is recorded in Status History. The approved file is the acceptance oracle for the whole feature, not a made-up fixture (F06 Success).
+- [ ] The approved input is copied into the test tree under `testdata/`, so the proof runs from it directly rather than from a parallel synthetic fixture. Where the input names a real corpus, only a neutralised copy is committed and the real one stays outside tracked files (F06 D8).
 - [ ] One synthetic fixture set (fake manifest, fake extractor, fake server) proves manifest loading, extraction, cache, contract JSON, chunking and validation in a single test (F06 Success).
 - [ ] The same fixture proves the resume and unchanged paths: a second run makes no extraction call and no contract change (F06 Success).
 - [ ] The fixture proves a citation from the imported document carries a source link equal to the item's canonical URL (F06 D4).
+- [ ] The proof runs the approved manifest end to end against a fake `/v1/documents` server, so the operator's own input is what gets validated, chunked and citation-checked (F06 Success).
 - [ ] A manual checklist covers a real import: items created, a re-run reports unchanged, a kill and restart resumes, the private-term scan is clean, and `git status` is clean afterwards (F06 Constraint, D8).
+- [ ] The upstream export contract below is proven compatible: an export fixture with the documented response shape loads as a manifest without hand-editing, and a paginated export with `next_cursor` set is followed to completion. This is what makes the approved input producible by an external system rather than typed by hand (F06 D2).
 - [ ] Any gap found between the stub assumptions and the built code is recorded in the F06 task stubs' Reality notes rather than only in this task.
+
+## Upstream export contract
+
+The corpus owner is usually another system, not a text editor. This section is the
+contract that system implements so its output can be fed to `tributary-import`
+with no manual editing. It is deliberately versioned and small: an endpoint,
+a cursor, and one object per item.
+
+### Endpoint
+
+```
+GET /export/items?cursor=<opaque>&limit=<n>&kind=<kind>&since=<rfc3339>
+```
+
+| Query | Required | Meaning |
+| --- | --- | --- |
+| `cursor` | no | Opaque pagination token from the previous response. Absent means first page. |
+| `limit` | no | 1–500, default 100. The server may return fewer. |
+| `kind` | no | Filter to one contract kind. Repeatable for several. |
+| `since` | no | RFC 3339. Return items updated at or after this instant. |
+
+Auth: `Authorization: Bearer <token>`, the same shape as the rest of the system.
+A `401` or `403` is a hard stop for the importer, never a per-item failure.
+
+Response `200`:
+
+```json
+{
+  "items": [
+    {
+      "url": "https://example.org/articles/river-systems",
+      "kind": "article",
+      "title": "River Systems",
+      "authors": ["A. Example"],
+      "published_at": "1998-05-01",
+      "updated_at": "2026-12-03T10:00:00Z",
+      "language": "en",
+      "summary": "An operator-written abstract.",
+      "topics": [{"slug": "hydrology", "name": "Hydrology", "category": "science"}],
+      "canonical_url": "https://example.org/articles/river-systems"
+    },
+    {
+      "url": "https://example.org/downloads/example-novel.epub",
+      "kind": "book",
+      "title": "Example Novel",
+      "authors": ["B. Author"],
+      "translator": "C. Translator",
+      "edition": "2nd revised",
+      "updated_at": "2026-12-03T10:00:00Z",
+      "canonical_url": "https://example.org/downloads/example-novel.epub"
+    }
+  ],
+  "next_cursor": "eyJvZmZzZXQiOjEwMH0",
+  "total": 4217
+}
+```
+
+`next_cursor` is `null` or absent on the last page. `total` is advisory only.
+
+### Rules the export must satisfy
+
+1. **One field set, exactly the manifest's.** Every field name in an item is a
+   manifest field from `T39`'s table. No nested envelope, no renamed keys, no
+   wrapper per item. The importer can consume the response's `items` array and
+   the manifest file interchangeably.
+2. **`url` or `file` per item.** A remote export always uses `url`. `file` exists
+   for locally held books, which an HTTP export cannot serve, so an export may
+   alternatively return a `download_url` per item that the importer fetches —
+   chosen during `T39`'s `/task-1-plan` and documented there.
+3. **`kind` is always explicit.** Do not rely on the `article` default; an
+   export that omits `kind` is valid but ambiguous, and the importer cannot
+   infer `book` from a URL it has not fetched.
+4. **`canonical_url` is present for every kind except `other`**, per F06 D4. For
+   a book it must serve an EPUB or PDF. Emitting the item's own page for a book
+   is wrong and the importer will reject it.
+5. **`translator` and `edition` on books only.** Omit rather than guess. An
+   empty string is not "absent" and will be rejected.
+6. **Paginate by cursor, never by offset arithmetic the client performs.** The
+   export must be stable across pages: an item updated mid-walk may appear twice
+   and must not disappear. Sort by a stable key (`updated_at`, then `id`).
+7. **Determinism.** The same cursor and filters yield the same page for at least
+   the duration of a run, so a resumed import does not skip items.
+8. **Bounded responses.** One page stays under a few MB; `limit` is honoured.
+   Text bodies are never inlined — only metadata and a locator, because the
+   importer fetches and extracts the source itself.
+9. **Errors are structured**: `{"error":"<code>","message":"<human text>"}`, with
+   `429` carrying `Retry-After`. The importer retries `429` and `5xx` with
+   backoff and treats `4xx` as fatal for the run.
+10. **`since` filters on `updated_at`**, so a second import can pass the previous
+    run's start time and only re-check what changed. The importer's own
+    fingerprint remains the authority on whether to re-extract.
+
+### What the export must not do
+
+- Inline extracted text, chunk boundaries, or embeddings. The importer fetches
+  and extracts; a pre-extracted body bypasses the `T40` adapters and the
+  fingerprint that makes re-runs cheap.
+- Emit an item the importer would reject: a book whose `canonical_url` is a page,
+  an empty `authors` entry, a non-`http(s)` locator, a `kind` outside the seven.
+- Require a second call per item to resolve its metadata.
+
+### How the importer consumes it
+
+Two supported inputs, one loader:
+
+- `tributary-import --manifest corpus.jsonl` — a file of JSONL.
+- `tributary-import --export https://…/export/items --token-env VAR` — walks the
+  cursor to exhaustion and feeds each `items` entry to the same loader.
+
+The `--export` flag is T41's concern; this task proves the contract, and the
+fixture in the test tree is a real paginated response including a second page.
 
 ## Implementation Plan
 
@@ -72,7 +193,11 @@ checklist for a real import.
 - …
 
 ### Pause points
-- none
+- **P0 — hard gate, before any work.** Stop unless `testdata/approved.jsonl`
+  exists and its approval is recorded in Status History with a date and a `User`
+  value. Ask the operator for it if missing; do not write a stand-in and proceed.
+  Everything in this task is validated against that file, so starting without it
+  produces a proof of the wrong thing.
 
 ### Out of scope
 - …
@@ -82,18 +207,24 @@ checklist for a real import.
 
 ## Test Plan
 
-- End-to-end synthetic proof test as described above.
+- Approved-input proof: load `testdata/approved.jsonl`, run the whole pipeline against a fake `/v1/documents` server, and assert every item either imports or reports a named per-item error — the operator's file is the oracle, so any rejection is either a bug in the loader or a real defect in the input, and the test says which.
+- End-to-end synthetic proof test as described above, kept for the failure paths the approved file does not happen to contain.
+- Export-contract proof: a two-page paginated `httptest` export in the documented shape is walked via `next_cursor` to exhaustion, and every item it yields loads as a manifest item with identical fields — no translation layer in the test.
+- Export-rejection proof: an export item with a book `canonical_url` pointing at a page, an empty `authors` entry, a non-`http(s)` locator, and an unknown `kind` each produce a named per-item error; a `401` stops the run rather than being counted per item; a `429` with `Retry-After` is retried.
 - Resume and unchanged assertions inside the same test.
 - Source-link assertion on a citation built from the imported document.
+- A deterministic summary assertion: the same approved input twice yields identical counts.
 - Manual checklist executed once by the operator.
 - Commands: `make verify` (lint + tests, and build when the Makefile wires it)
 
 ## Acceptance Criteria
 
-- [ ] The synthetic proof covers manifest, extraction, cache, contract, chunking, validation and a source link in one run.
+- [ ] The operator's approved `testdata/approved.jsonl` exists, is approved in Status History, and is what the end-to-end proof runs on.
+- [ ] An export endpoint implementing the documented contract can produce that input: a paginated fixture is walked to exhaustion and every item loads unmodified.
+- [ ] The approved-input proof covers manifest, extraction, cache, contract, chunking, validation and a source link in one run.
 - [ ] A second run extracts nothing and changes nothing.
 - [ ] The manual checklist is recorded with its outcome.
-- [ ] No real corpus text, name, URL or filename enters tracked files.
+- [ ] Nothing in `testdata/approved.jsonl` or its committed fixtures identifies a real corpus beyond what the operator approved; the real file stays outside tracked files.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
