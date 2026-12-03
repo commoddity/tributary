@@ -32,6 +32,16 @@ func TestServe_rootIsNotTheWebApp(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("code=%d", rec.Code)
 	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+		t.Fatalf("Content-Type = %q", ct)
+	}
+	var body map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("body is not JSON: %v: %q", err, rec.Body.String())
+	}
+	if body["error"] != "not_found" || body["message"] != "not found" {
+		t.Fatalf("body = %#v", body)
+	}
 	if strings.Contains(rec.Body.String(), "<main") {
 		t.Fatalf("body=%q", rec.Body.String())
 	}

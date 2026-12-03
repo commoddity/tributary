@@ -40,6 +40,19 @@ func TestCompose_webService(t *testing.T) {
 	if !contains(apiPorts, "127.0.0.1:8080:8080") {
 		t.Fatalf("tributary ports = %#v", apiPorts)
 	}
+	if got := seqValues(t, mapGet(mapGet(services, "tributary"), "command")); !contains(got, "serve") || len(got) != 1 {
+		t.Fatalf("tributary command = %#v", got)
+	}
+	origin := "TRIBUTARY_API_ORIGIN"
+	webEnv := mapGet(web, "environment")
+	if got := mapGet(webEnv, origin); got == nil || got.Value != "http://tributary:8080" {
+		t.Fatalf("web %s = %#v", origin, got)
+	}
+	for _, name := range []string{"db", "tributary"} {
+		if mapGet(mapGet(mapGet(services, name), "environment"), origin) != nil {
+			t.Fatalf("%s sets %s", name, origin)
+		}
+	}
 }
 
 func docMap(t *testing.T, root *yaml.Node) *yaml.Node {
