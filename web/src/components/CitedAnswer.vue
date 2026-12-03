@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
+import { ChevronDownIcon } from '@lucide/vue'
 
 import { MessageResponse } from '@/components/ai-elements/message'
-import { Source, Sources, SourcesContent, SourcesTrigger } from '@/components/ai-elements/sources'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import type { CitationPayload } from '@/lib/api'
-import { citationLabel, splitCitationMarkers } from '@/lib/citation-markers'
-import CitationChip from './CitationChip.vue'
+import { citationContextKey, type CitationContext } from '@/lib/citation-context'
+import { linkCitationMarkers } from '@/lib/citation-markdown'
+import { citationLabel } from '@/lib/citation-markers'
 
 const props = defineProps<{
   content: string
@@ -14,42 +16,41 @@ const props = defineProps<{
 
 const emit = defineEmits<{ open: [citation: CitationPayload] }>()
 
-const parts = computed(() => {
-  return splitCitationMarkers(props.content).map((segment) => {
-    if (segment.kind === 'markdown') {
-      return {
-        kind: 'markdown' as const,
-        text: segment.text,
-        block: segment.text.includes('\n'),
-      }
-    }
-    const citation = props.citations.find((item) => item.n === segment.n)
-    if (citation) {
-      return { kind: 'chip' as const, citation }
-    }
-    return { kind: 'muted' as const, n: segment.n }
-  })
-})
+const linked = computed(() => linkCitationMarkers(props.content))
+
+const context: CitationContext = {
+  citations: props.citations,
+  open: (citation) => emit('open', citation),
+}
+
+provide(citationContextKey, context)
 </script>
 
 <template>
-  <template v-for="(part, index) in parts" :key="index">
-    <MessageResponse v-if="part.kind === 'markdown' && part.block" :content="part.text" />
-    <span v-else-if="part.kind === 'markdown'" class="whitespace-pre-wrap">{{ part.text }}</span>
-    <CitationChip v-else-if="part.kind === 'chip'" :citation="part.citation" @open="emit('open', part.citation)" />
-    <span v-else class="text-muted-foreground">[{{ part.n }}]</span>
-  </template>
-  <Sources v-if="citations.length > 0">
-    <SourcesTrigger :count="citations.length">
+  <div class="min-w-0">
+    <MessageResponse :content="linked" />
+  </div>
+  <Collapsible v-if="citations.length > 0" class="mt-3">
+    <CollapsibleTrigger
+      class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs data-[state=open]:[&>svg]:rotate-180"
+    >
       Sources ({{ citations.length }})
-    </SourcesTrigger>
-    <SourcesContent>
-      <Source
-        v-for="(citation, index) in citations"
-        :key="`${citation.n}-${index}`"
-        :title="citationLabel(citation.n, citation.title)"
-        :detail="citation.source"
-      />
-    </SourcesContent>
-  </Sources>
+      <ChevronDownIcon aria-hidden="true" class="size-3.5 transition-transform" />
+    </CollapsibleTrigger>
+    <CollapsibleContent>
+      <ul class="mt-1 flex flex-col gap-1">
+        <li v-for="(citation, index) in citations" :key="`${citation.n}-${index}`">
+          <button
+            type="button"
+            class="hover:bg-muted w-full rounded-md px-2 py-1 text-left text-sm"
+            :title="citation.quote"
+            @click="emit('open', citation)"
+          >
+            {{ citationLabel(citation.n, citation.title) }}
+            <span v-if="citation.source" class="text-muted-foreground"> {{ citation.source }}</span>
+          </button>
+        </li>
+      </ul>
+    </CollapsibleContent>
+  </Collapsible>
 </template>

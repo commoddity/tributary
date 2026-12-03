@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import { Source } from '@/components/ai-elements/sources'
 import MessageResponse from '@/components/ai-elements/message/MessageResponse.vue'
 import CitedAnswer from './CitedAnswer.vue'
 
@@ -12,36 +11,44 @@ const citations = [
   { n: 2, quote: 'second quote', title: '  ', source: 'shelf' },
 ]
 
+async function expand(wrapper: ReturnType<typeof mount>) {
+  const trigger = wrapper.findAll('button').find((button) => button.text().includes('Sources'))
+  await trigger?.trigger('click')
+  await flushPromises()
+}
+
 describe('CitedAnswer', () => {
-  it('keeps single-line prose in a span beside a chip and lists every payload', async () => {
+  it('renders one markdown block and keeps sources collapsed by default', () => {
     const wrapper = mount(CitedAnswer, {
       props: {
         content: 'He wrote [1] "a short quote" and [9].',
         citations,
       },
     })
-    const prose = wrapper.findAll('span.whitespace-pre-wrap').map((span) => span.text()).join('')
-    expect(prose).toContain('He wrote')
-    expect(prose).toContain('"a short quote"')
-    expect(wrapper.findComponent(MessageResponse).exists()).toBe(false)
-    expect(wrapper.get('button').text()).toBe('[1] River Notes')
-    const muted = wrapper.get('span.text-muted-foreground')
-    expect(muted.text()).toBe('[9]')
-    await muted.trigger('click')
-    expect(wrapper.emitted('open')).toBeUndefined()
-    await wrapper.get('button').trigger('click')
-    expect(wrapper.emitted('open')?.[0]?.[0]).toMatchObject({ n: 1, quote: 'model quote' })
-    const disclosure = wrapper.findAll('button').find((item) => item.text() === 'Sources (2)')
-    expect(disclosure).toBeTruthy()
-    await disclosure!.trigger('click')
-    expect(wrapper.findAllComponents(Source)).toHaveLength(2)
+    expect(wrapper.findComponent(MessageResponse).exists()).toBe(true)
+    expect(wrapper.text()).toContain('Sources (2)')
+    expect(wrapper.text()).not.toContain('[1] River Notes')
+  })
+
+  it('lists every payload once the sources are expanded', async () => {
+    const wrapper = mount(CitedAnswer, {
+      props: {
+        content: 'He wrote [1] "a short quote" and [9].',
+        citations,
+      },
+    })
+    await expand(wrapper)
     expect(wrapper.text()).toContain('[1] River Notes')
     expect(wrapper.text()).toContain('[2]')
     expect(wrapper.text()).toContain('pg-1')
     expect(wrapper.text()).toContain('shelf')
+    const source = wrapper.findAll('button').find((button) => button.text().includes('pg-1'))
+    expect(source?.attributes('title')).toBe('model quote')
+    await source?.trigger('click')
+    expect(wrapper.emitted('open')?.[0]?.[0]).toMatchObject({ n: 1, quote: 'model quote' })
   })
 
-  it('sends a multi-line answer through the markdown renderer', () => {
+  it('renders a multi-line answer through the markdown renderer', () => {
     const wrapper = mount(CitedAnswer, {
       props: {
         content: 'Line one\nLine two [1]',
@@ -49,6 +56,5 @@ describe('CitedAnswer', () => {
       },
     })
     expect(wrapper.findComponent(MessageResponse).exists()).toBe(true)
-    expect(wrapper.find('span.whitespace-pre-wrap').exists()).toBe(false)
   })
 })

@@ -91,7 +91,12 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	for _, p := range passages {
 		byN[p.Number] = p
 	}
+	seen := map[int]bool{}
 	for _, v := range ok {
+		if seen[v.PassageN] {
+			continue
+		}
+		seen[v.PassageN] = true
 		p := byN[v.PassageN]
 		when := p.PublishedAt
 		_ = emit(Event{

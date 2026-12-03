@@ -14,13 +14,16 @@ import { citationLabel } from '@/lib/citation-markers'
 
 const props = defineProps<{
   citation: CitationPayload
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{ open: [] }>()
 
 const open = ref(false)
 const describedBy = useId()
-const label = computed(() => citationLabel(props.citation.n, props.citation.title))
+const label = computed(() =>
+  props.compact ? `[${props.citation.n}]` : citationLabel(props.citation.n, props.citation.title),
+)
 </script>
 
 <template>
