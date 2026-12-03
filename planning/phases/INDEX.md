@@ -64,7 +64,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T36 | F05 | [Web sign-in](./T36-web-sign-in.md) | ✅ | T35 | T37 | L7 | Path: browser sign-in. PKCE — irreversible (auth) |
 | T37 | F05 | [Admin screen](./T37-admin-screen.md) | ✅ | T36 | T38 | L7 | Path: admin invites and limits. Management API — irreversible (auth) |
 | T38 | F05 | [Accounts proof](./T38-accounts-proof.md) | ✅ | T37 | T39 | L8 | Holistic proof of F05 |
-| T39 | F06 | [Corpus manifest](./T39-corpus-manifest.md) | InProgress | T38 | T40 | L3 | Path: manifest → extracted text. Locators, overrides, required canonical URL |
+| T39 | F06 | [Corpus manifest](./T39-corpus-manifest.md) | ✅ | T38 | T40 | L3 | Path: manifest → extracted text. Locators, overrides, required canonical URL |
 | T40 | F06 | [Extraction adapters](./T40-extraction-adapters.md) | Pending | T39 | T41 | L5 | Path: manifest → extracted text. Go trafilatura, EPUB, document-tree PDF; no sidecar |
 | T41 | F06 | [Import command](./T41-import-command.md) | Pending | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |
 | T42 | F06 | [Citation source links](./T42-citation-source-links.md) | Pending | T41 | T43 | L7 | Path: cited answer → full source. Required URL, `sourceLink`, "Open original" |

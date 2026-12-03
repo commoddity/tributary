@@ -1,6 +1,6 @@
 # T39 — Corpus manifest
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T38
@@ -25,6 +25,7 @@ its output.
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
 | 2026-12-03 | planned | Pending | Planned | execution plan written; 4 slices | agent |
 | 2026-12-03 | started | Planned | InProgress | implementation begun | agent |
+| 2026-12-03 | completed | InProgress | Done | verify green; 2 commits; library, no binary to run | agent |
 
 ## Requirements
 
@@ -133,9 +134,20 @@ optional book-only fields.
 
 - Files: `internal/corpus/manifest.go`, `internal/corpus/manifest_test.go`, an example manifest under `internal/corpus/testdata/` or `samples/`.
 - Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `private-material.mdc` (neutral example only), `jsonschema.mdc` if the manifest reuses the document schema shape.
-- Reuse `internal/contract` kinds and the contract's URL checks rather than writing a second URL validator.
+- Reuse `internal/contract` kinds and the contract's URL checks rather than writing a second URL validator. `contract.ValidURL` exists for exactly this (exported in this task).
 - Pitfall: never resolve a locator through `provider`; the manifest is the only source of truth for what a locator means.
 - Reference: `planning/intents/F06.md` decisions 2, 7, 8.
+
+## Learnings
+
+- **Manifest errors are values, not fatals.** Returning `([]Item, ItemErrors, error)` keeps "the file is unreadable" separate from "line 12 is wrong", which is what makes a per-item failure survivable. The `error` return is only for I/O.
+- **A second boundary needs the first boundary's predicate.** The manifest and the document contract both judge URLs. Exporting `contract.ValidURL` instead of copying the regex means the two can never drift, and the contract's own tests then cover the manifest's rule.
+- **Physical line numbers are part of the error contract**, so `bufio.Scanner` with a counting loop beats a streaming `json.Decoder`: the decoder reports byte offsets, which an operator cannot jump to.
+- **A non-object JSON line needs its own message.** Go's unmarshal error for `"string"` into a struct is unreadable in an operator-facing message; check the leading `{` first.
+
+## Reality notes
+
+- The plan proposed four slices; the implementation landed as one code slice plus one verification slice, because the types, loader, identity derivation and example manifest only make sense together and each alone would leave `make verify` unable to compile the tests. Recorded here rather than silently.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -235,6 +247,8 @@ the task requires them.
 - `go test ./internal/corpus/ -count=1` green: 9 test functions, 30 cases.
 - Failing test seen first: `undefined: LoadManifest` before `load.go` existed.
 - `go test ./internal/contract/ -run TestValidURL` green (11 cases) before the loader used it.
+- Security: not applicable — no auth, no secrets, no untrusted network input. The one boundary (a file locator escaping the manifest directory) is covered by `TestLoadManifestRejections/file_escapes_dir`.
+- Observability: **Nothing to observe** — a pure library with no long-running path and no logger.
 
 ## Files Modified
 
@@ -249,7 +263,8 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | `F06 T39 S1 Load the JSONL manifest with per-line errors.` | `16bdbb5` |
-| S2 | `F06 T39 S2 Accept the documented override fields and provenance.` | — |
+| S2 | `F06 T39 S2 Record the corpus manifest verification.` | `e521cf2` |
+| S3 | `F06 T39 S3 Record close-out for the corpus manifest.` | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -263,8 +278,19 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Nothing to test by hand yet — `internal/corpus` is a library with no binary. Its
+behaviour is covered by `go test ./internal/corpus/`. A runnable manifest arrives
+with the `tributary-import` command in T41.
+
+To see it work now:
+
+```bash
+go test ./internal/corpus/ -run TestLoadManifest -v
+```
+
+Success looks like every case passing, including `TestLoadManifestRejections`,
+which asserts that a missing `kind`, an unknown field and a file locator
+escaping the manifest directory are each reported against their line.
 
 ## Learnings
 
