@@ -17,7 +17,7 @@ COMPOSE ?= docker compose -f deploy/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint vet fmt test test-integration web-test build build-binary build-all web-build verify clean \
+.PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc
 
 help:
@@ -28,6 +28,7 @@ help:
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
 	@echo "  make test               - unit tests: go test ./..."
 	@echo "  make test-integration   - DB-backed tests (-tags integration) against the local stack"
+	@echo "  make test-e2e           - browser proof (Playwright); not part of verify"
 	@echo "  make build              - go build ./..."
 	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
@@ -64,6 +65,12 @@ web-test:
 
 test-integration:
 	$(GO) test -tags integration ./...
+
+test-e2e:
+	cd "$(WEB_DIR)" && yarn install --immutable && \
+	  if [ -n "$$CI" ]; then yarn playwright install --with-deps --only-shell; \
+	  else yarn playwright install --only-shell; fi && \
+	  yarn test:e2e
 
 sqlc:
 	$(GO) tool sqlc generate
