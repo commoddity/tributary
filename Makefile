@@ -19,7 +19,7 @@ GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc \
-	auth-up auth-down auth-status auth-certs dev-up-auth
+	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth
 
 help:
 	@echo "Targets:"
@@ -39,6 +39,7 @@ help:
 	@echo "  make dev-up             - DB + migrate + fakeembed + API + Vite + samples (one command)"
 	@echo "  make dev-down           - stop the API, Vite, and fakeembed (keeps the database)"
 	@echo "  make auth-certs         - create the local dev CA and server certificate (once)"
+	@echo "  make auth-trust-system  - trust the CA system-wide (needs sudo; fixes every browser)"
 	@echo "  make auth-up            - start the optional local auth server (zeroauthy) and assign roles"
 	@echo "  make auth-down          - stop the auth server and discard its data"
 	@echo "  make auth-status        - show the auth server and the values .env.local needs"
@@ -161,6 +162,14 @@ auth-certs:
 	    -days 3650 -extfile san.ext -out server-cert.pem 2>/dev/null && \
 	  rm -f server.csr san.ext ca.srl; \
 	fi
+
+# Installs the local dev CA into the system trust store, which every browser and
+# embedded webview reads. Needs sudo, so it is a separate explicit step.
+auth-trust-system: auth-certs
+	@echo "Installing the local dev CA into the system trust store (sudo required)."
+	sudo cp deploy/auth/certs/ca.pem /usr/local/share/ca-certificates/tributary-local-dev.crt
+	sudo update-ca-certificates
+	@echo "Done. Restart the browser (and the editor's embedded browser) to pick it up."
 
 auth-up: auth-certs
 	$(AUTH_COMPOSE) up -d --wait

@@ -51,6 +51,20 @@ A snap-packaged Chromium is confined and cannot read `~/.pki/nssdb`, so a CA
 added only there is ignored, and sign-in fails with `ERR_CERT_AUTHORITY_INVALID`.
 Restart the browser after the CA is added: it loads the store at startup.
 
+The most reliable fix is to trust the CA **system-wide**, which every browser
+and embedded webview reads:
+
+```bash
+make auth-trust-system   # sudo; installs the CA and runs update-ca-certificates
+```
+
+That also covers the editor's built-in browser, which keeps its own store and
+ignores the NSS ones. If the editor still shows `ERR_CERT_AUTHORITY_INVALID`,
+accept the certificate once in its dialog: the issuer should read
+`tributary local dev CA`, and the certificate is valid for ten years from
+creation. Some embedded browsers misread those dates as 1970; the served
+certificate is not affected.
+
 If your browser still rejects the certificate, open `https://localhost:8443/healthz`
 in it. A security warning names the problem; `{"status":"ok"}` means the CA is
 trusted. Import `deploy/auth/certs/ca.pem` by hand as a last resort.
