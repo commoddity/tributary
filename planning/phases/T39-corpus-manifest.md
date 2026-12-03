@@ -1,6 +1,6 @@
 # T39 — Corpus manifest
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T38
@@ -23,6 +23,8 @@ its output.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
+| 2026-12-03 | planned | Pending | Planned | execution plan written; 4 slices | agent |
+| 2026-12-03 | started | Planned | InProgress | implementation begun | agent |
 
 ## Requirements
 
@@ -140,38 +142,60 @@ optional book-only fields.
 **Date:**
 **Codebase snapshot:**
 **Feature:** F06
-**Execute model:** medium/small (default) | large (only if justified)
+**Execute model:** medium/small (default)
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+- Goal: a pure, testable loader for the JSONL manifest described in this stub's **Manifest format** section. It turns a file into `[]corpus.Item`, each resolved to a locator plus a `canonical_url`, with every rejection reported per item and naming its line. No network, no filesystem read of locators, no database.
+- New package `internal/corpus`. Nothing exists there yet.
+- Key facts verified in the codebase: `contract.Validate([]byte, maxBytes) (Document, *Error)` is the boundary validator; `contract.Kind` already has the seven kinds (`article`, `podcast_episode`, `video`, `book`, `report`, `documentary`, `other`); `internal/reading/links.go` owns URL and deny-host handling, so reuse its `normalizeHost`/denyz semantics rather than writing a second matcher.
+- Invariants: `kind` is required with no default; unknown fields are errors, not silent drops; a loader error never aborts the batch; the loader does no I/O beyond reading the manifest file and checking a `file` locator stays inside the manifest directory.
+
+### Reality check
+- `internal/corpus` does not exist (confirmed).
+- `contract.Validate` takes raw JSON and a byte limit and returns typed `*contract.Error` violations; the manifest is a *narrower* shape, so validate items with a hand-written decoder rather than `contract.Validate` (a manifest has no `provider`/`sections` yet).
+- No JSONL helper exists in the repo; use `bufio.Scanner` with an explicit buffer bound instead of `encoding/json.Decoder` streaming, because line numbers are part of the error contract.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+1. Write `internal/corpus/manifest.go` types: `Item` (URL, File, Kind, Title, Authors, Source, PublishedAt, UpdatedAt, Language, Summary, Topics, Translator, Edition), `Locator` (kind + resolved path or URL), `ItemError` (line, locator, message). → verify: `go build ./internal/corpus/` compiles.
+2. Behavior change: write failing tests in `internal/corpus/manifest_test.go` for the loader table below (valid URL item, valid file item, missing `kind`, unknown `kind`, both locators, neither locator, `file` escaping the manifest dir, missing `canonical_url` on a non-`other` kind, `other` without one accepted, `translator` on a non-book rejected, unknown field rejected, duplicate `provider`+`external_id`, `#` comment ignored, blank line ignored, malformed JSON reports its line). → verify: `go test ./internal/corpus/` fails for the intended reason.
+3. Implement `LoadManifest(r io.Reader, dir string) ([]Item, []ItemError, error)` and the per-line `parseItem`. → verify: step 2's tests pass.
+4. Add `cmd`-free derivation: `provider`/`external_id` from an explicit override, else a documented deterministic function of the locator (host + path for URLs, base name for files), normalised and hashed where needed; duplicate detection across the whole file. → verify: determinism test passes; duplicate test passes.
+5. Commit the neutral example manifest at `internal/corpus/testdata/example.jsonl` matching the stub's example block, and a test that it loads with zero errors. → verify: that test passes.
+6. Run `make verify`. → verify: green.
 
 ### Tests to add
-- …
+- Table-driven `TestLoadManifest` covering every row in step 2, asserting the returned item or the `ItemError.Line` and message.
+- `TestLoadManifestExample` — the committed `testdata/example.jsonl` loads with zero errors and yields the expected count.
+- `TestManifestDeterminism` — the same bytes produce identical derived `provider`/`external_id` across repeated loads.
+- `TestManifestFileEscape` — `{"file":"../x.epub"}` is rejected and the error names the line.
+- `TestManifestPathIndependence` — loading from two different working directories with an absolute manifest path yields identical items.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+1. `F06 T39 S1 Add the manifest item types and locator resolution.`
+2. `F06 T39 S2 Load the JSONL manifest with per-line errors.`
+3. `F06 T39 S3 Derive stable provider and external identifiers.`
+4. `F06 T39 S4 Commit the neutral example manifest and its test.`
 
 ### Verify commands
+- `go test ./internal/corpus/`
 - `make verify`
 
 ### Risks / pitfalls
-- …
+- Line numbers: a `Scanner` counts physical lines including comments and blanks. Report the physical line so an operator can jump to it.
+- Bound the scanner (`scanner.Buffer(make([]byte, 0, 64*1024), maxLineBytes)`) so a pathological line cannot exhaust memory; that is the same bounded-memory constraint the importer carries.
+- Do not resolve `file` against the process working directory; always against the manifest's directory.
+- Do not validate `canonical_url` with a second regex: reuse the contract's URL acceptance so the two cannot disagree.
+- Unknown-field rejection must not fire on `kind` or the locator fields; keep one allow-list derived from the field table.
 
 ### Pause points
 - none
 
 ### Out of scope
-- …
-
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- Fetching, extraction, chunking, the intermediate cache, and the export endpoint (`T40`, `T41`, `T43`).
+- Any `cmd/` binary; `T41` adds that.
+- `translator`/`edition` *contract* validation; `T42` adds the schema rule. This task only accepts and carries them.
 
 ## Test Plan
 
@@ -217,7 +241,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | `F06 T39 S1 Load the JSONL manifest with per-line errors.` | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

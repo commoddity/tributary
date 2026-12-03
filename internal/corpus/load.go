@@ -1,0 +1,305 @@
+package corpus
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/commoddity/tributary/internal/contract"
+)
+
+// maxLineBytes bounds one manifest line so a pathological file cannot exhaust
+// memory, mirroring the importer's bounded-memory constraint.
+const maxLineBytes = 1 << 20
+
+// rawItem is the manifest line as written. Unknown fields are rejected, so a
+// typo cannot silently drop an override.
+type rawItem struct {
+	URL          string   `json:"url"`
+	File         string   `json:"file"`
+	Kind         string   `json:"kind"`
+	Title        string   `json:"title"`
+	Authors      []string `json:"authors"`
+	Source       *Source  `json:"source"`
+	PublishedAt  string   `json:"published_at"`
+	UpdatedAt    string   `json:"updated_at"`
+	Language     string   `json:"language"`
+	Summary      string   `json:"summary"`
+	Topics       []Topic  `json:"topics"`
+	Translator   string   `json:"translator"`
+	Edition      string   `json:"edition"`
+	CanonicalURL string   `json:"canonical_url"`
+	Provider     string   `json:"provider"`
+	ExternalID   string   `json:"external_id"`
+}
+
+var allowedFields = map[string]bool{
+	"url": true, "file": true, "kind": true, "title": true, "authors": true,
+	"source": true, "published_at": true, "updated_at": true, "language": true,
+	"summary": true, "topics": true, "translator": true, "edition": true,
+	"canonical_url": true, "provider": true, "external_id": true,
+}
+
+// LoadManifestFile loads a manifest from disk. Errors are reported against the
+// file, not against the reader.
+func LoadManifestFile(path string) ([]Item, ItemErrors, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("corpus: open manifest: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	return LoadManifest(f, filepath.Dir(path))
+}
+
+// LoadManifest reads JSONL from r and resolves every line. dir is the manifest's
+// directory; a file locator resolves against it and may not escape it.
+//
+// A rejected line becomes an ItemError and never stops the file. The returned
+// error is non-nil only when the file cannot be read at all.
+func LoadManifest(r io.Reader, dir string) ([]Item, ItemErrors, error) {
+	absDir, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("corpus: resolve manifest directory: %w", err)
+	}
+
+	var (
+		items []Item
+		errs  ItemErrors
+		seen  = map[string]int{}
+	)
+
+	sc := bufio.NewScanner(r)
+	sc.Buffer(make([]byte, 0, 64*1024), maxLineBytes)
+	line := 0
+	for sc.Scan() {
+		line++
+		text := strings.TrimSpace(sc.Text())
+		if text == "" || strings.HasPrefix(text, "#") {
+			continue
+		}
+
+		item, ierr := parseItem(line, text, absDir)
+		if ierr != nil {
+			errs = append(errs, *ierr)
+			continue
+		}
+
+		key := item.Provider + "\x00" + item.ExternalID
+		if prev, dup := seen[key]; dup {
+			errs = append(errs, ItemError{
+				Line:    line,
+				Locator: locatorOf(item),
+				Message: fmt.Sprintf("duplicate provider %q and external_id %q, already used on line %d", item.Provider, item.ExternalID, prev),
+			})
+			continue
+		}
+		seen[key] = line
+
+		items = append(items, *item)
+	}
+	if err := sc.Err(); err != nil {
+		return nil, nil, fmt.Errorf("corpus: read manifest: %w", err)
+	}
+
+	sortItems(items)
+	return items, errs, nil
+}
+
+func locatorOf(it *Item) string {
+	if it.Locator == LocatorFile {
+		return it.File
+	}
+	return it.URL
+}
+
+// parseItem resolves one non-blank, non-comment line.
+func parseItem(line int, text, absDir string) (*Item, *ItemError) {
+	fail := func(format string, args ...any) *ItemError {
+		return &ItemError{Line: line, Locator: guessLocator(text), Message: fmt.Sprintf(format, args...)}
+	}
+
+	trimmed := strings.TrimSpace(text)
+	if !strings.HasPrefix(trimmed, "{") {
+		return nil, fail("line is not a JSON object")
+	}
+	if err := rejectUnknownFields(text); err != nil {
+		return nil, fail("%s", err)
+	}
+
+	var raw rawItem
+	if err := json.Unmarshal([]byte(text), &raw); err != nil {
+		return nil, fail("malformed JSON: %v", err)
+	}
+
+	kind, err := resolveKind(raw.Kind)
+	if err != nil {
+		return nil, fail("%s", err)
+	}
+
+	hasURL, hasFile := raw.URL != "", raw.File != ""
+	if hasURL == hasFile {
+		return nil, fail("exactly one of url or file is required, got %d", boolCount(hasURL, hasFile))
+	}
+
+	if raw.Translator != "" || raw.Edition != "" {
+		if kind != contract.KindBook {
+			return nil, fail("translator and edition are only valid on kind %q, got %q", contract.KindBook, kind)
+		}
+	}
+
+	item := &Item{
+		Line:        line,
+		Kind:        kind,
+		Title:       strings.TrimSpace(raw.Title),
+		Authors:     trimAll(raw.Authors),
+		PublishedAt: strings.TrimSpace(raw.PublishedAt),
+		UpdatedAt:   strings.TrimSpace(raw.UpdatedAt),
+		Language:    strings.TrimSpace(raw.Language),
+		Summary:     strings.TrimSpace(raw.Summary),
+		Topics:      raw.Topics,
+		Translator:  strings.TrimSpace(raw.Translator),
+		Edition:     strings.TrimSpace(raw.Edition),
+	}
+	if raw.Source != nil {
+		item.Source = *raw.Source
+	}
+
+	switch {
+	case hasURL:
+		item.Locator = LocatorURL
+		item.URL = strings.TrimSpace(raw.URL)
+		if !contract.ValidURL(item.URL) {
+			return nil, fail("invalid url %q", item.URL)
+		}
+	case hasFile:
+		item.Locator = LocatorFile
+		rel := strings.TrimSpace(raw.File)
+		if filepath.IsAbs(rel) {
+			return nil, fail("file locator must be relative to the manifest, got an absolute path")
+		}
+		resolved := filepath.Join(absDir, filepath.Clean(rel))
+		if !within(absDir, resolved) {
+			return nil, fail("file locator escapes the manifest directory")
+		}
+		item.File = resolved
+	}
+
+	canonical, err := canonicalFor(line, kind, strings.TrimSpace(raw.CanonicalURL), hasFile)
+	if err != nil {
+		return nil, fail("%s", err)
+	}
+	if canonical == "" && hasURL && kind != contract.KindOther {
+		canonical = item.URL
+	}
+	item.Canonical = canonical
+
+	provider, externalID, err := deriveIdentity(line, item.URL, item.File, raw.Provider, raw.ExternalID)
+	if err != nil {
+		return nil, fail("%s", err)
+	}
+	item.Provider, item.ExternalID = provider, externalID
+
+	return item, nil
+}
+
+// resolveKind requires an explicit kind. There is no default: the author states
+// intent and nothing infers it from an extension or a URL.
+func resolveKind(raw string) (contract.Kind, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return "", fmt.Errorf("kind is required")
+	}
+	for _, k := range []contract.Kind{
+		contract.KindArticle, contract.KindBook, contract.KindPodcastEpisode,
+		contract.KindVideo, contract.KindReport, contract.KindDocumentary,
+		contract.KindOther,
+	} {
+		if string(k) == s {
+			return k, nil
+		}
+	}
+	return "", fmt.Errorf("unknown kind %q", s)
+}
+
+// rejectUnknownFields fails on any key outside the manifest field table, so a
+// misspelled override is reported rather than ignored.
+func rejectUnknownFields(text string) error {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &obj); err != nil {
+		// Shape errors are reported by the typed decode that follows.
+		return nil
+	}
+	var unknown []string
+	for k := range obj {
+		if !allowedFields[k] {
+			unknown = append(unknown, k)
+		}
+	}
+	if len(unknown) > 0 {
+		sortStrings(unknown)
+		return fmt.Errorf("unknown field %q", unknown[0])
+	}
+	return nil
+}
+
+func within(dir, path string) bool {
+	rel, err := filepath.Rel(dir, path)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
+}
+
+func boolCount(vs ...bool) int {
+	n := 0
+	for _, v := range vs {
+		if v {
+			n++
+		}
+	}
+	return n
+}
+
+func trimAll(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]string, len(in))
+	for i, s := range in {
+		out[i] = strings.TrimSpace(s)
+	}
+	return out
+}
+
+func sortStrings(v []string) {
+	for i := 1; i < len(v); i++ {
+		for j := i; j > 0 && v[j] < v[j-1]; j-- {
+			v[j], v[j-1] = v[j-1], v[j]
+		}
+	}
+}
+
+// guessLocator extracts a best-effort locator from a line for the error
+// message, so an operator can find the item even when parsing failed.
+func guessLocator(text string) string {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &obj); err != nil {
+		if len(text) > 60 {
+			return text[:60] + "…"
+		}
+		return text
+	}
+	for _, key := range []string{"url", "file"} {
+		if v, ok := obj[key]; ok {
+			var s string
+			if json.Unmarshal(v, &s) == nil && s != "" {
+				return s
+			}
+		}
+	}
+	return ""
+}

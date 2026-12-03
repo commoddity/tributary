@@ -515,15 +515,31 @@ func (v *validator) text(path, s string, minLen, maxLen int, plain bool) bool {
 
 func isControl(r rune) bool { return r < 0x20 || r == 0x7f }
 
-func (v *validator) checkURL(path, s string) {
+// ValidURL reports whether s is an absolute http(s) URL under the same rules
+// the document contract enforces, so callers at another boundary (the corpus
+// manifest) cannot disagree with validation.
+func ValidURL(s string) bool {
 	u, err := url.Parse(s)
-	ok := err == nil && utf8.RuneCountInString(s) <= maxURLLen && urlPattern.MatchString(s) &&
-		(u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.User == nil
-	if ok && u.Port() != "" {
-		port, err := strconv.Atoi(u.Port())
-		ok = err == nil && port >= 1 && port <= 65535
+	if err != nil || utf8.RuneCountInString(s) > maxURLLen || !urlPattern.MatchString(s) {
+		return false
 	}
-	if !ok {
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	if u.Hostname() == "" || u.User != nil {
+		return false
+	}
+	if u.Port() != "" {
+		port, err := strconv.Atoi(u.Port())
+		if err != nil || port < 1 || port > 65535 {
+			return false
+		}
+	}
+	return true
+}
+
+func (v *validator) checkURL(path, s string) {
+	if !ValidURL(s) {
 		v.add(CodeInvalidURL, path, "invalid url at "+path)
 	}
 }

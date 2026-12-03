@@ -1,0 +1,150 @@
+package corpus
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/commoddity/tributary/internal/contract"
+)
+
+func load(t *testing.T, dir, body string) ([]Item, ItemErrors) {
+	t.Helper()
+	items, errs, err := LoadManifest(strings.NewReader(body), dir)
+	if err != nil {
+		t.Fatalf("LoadManifest: %v", err)
+	}
+	return items, errs
+}
+
+func TestLoadManifestValid(t *testing.T) {
+	dir := t.TempDir()
+	body := `{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","authors":["A. Example"]}
+{"file":"notes.txt","kind":"other","title":"Working notes"}
+`
+	items, errs := load(t, dir, body)
+	if len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %d, want 2", len(items))
+	}
+	if items[0].Kind != contract.KindArticle {
+		t.Fatalf("kind = %q", items[0].Kind)
+	}
+	if items[0].Canonical != "https://example.org/articles/river-systems" {
+		t.Fatalf("canonical = %q", items[0].Canonical)
+	}
+	if items[0].Provider != "example-org" && items[0].Provider != "example.org" {
+		t.Fatalf("provider = %q", items[0].Provider)
+	}
+	if items[1].Kind != contract.KindOther || items[1].Canonical != "" {
+		t.Fatalf("other item = %+v", items[1])
+	}
+}
+
+func TestLoadManifestRejections(t *testing.T) {
+	tests := []struct {
+		name     string
+		line     string
+		wantLine int
+		wantIn   string
+	}{
+		{"missing kind", `{"url":"https://example.org/a"}`, 1, "kind"},
+		{"unknown kind", `{"url":"https://example.org/a","kind":"podcast"}`, 1, "kind"},
+		{"both locators", `{"url":"https://example.org/a","file":"a.txt","kind":"article"}`, 1, "exactly one"},
+		{"neither locator", `{"kind":"article"}`, 1, "exactly one"},
+		{"bad url", `{"url":"ftp://example.org/a","kind":"article"}`, 1, "invalid url"},
+		{"book without canonical", `{"file":"b.epub","kind":"book"}`, 1, "canonical"},
+		{"translator on article", `{"url":"https://example.org/a","kind":"article","translator":"X"}`, 1, "book"},
+		{"unknown field", `{"url":"https://example.org/a","kind":"article","titel":"typo"}`, 1, "unknown"},
+		{"malformed json", `{"url":`, 1, "malformed"},
+		{"not an object", `"just a string"`, 1, "object"},
+		{"file escapes dir", `{"file":"../x.epub","kind":"book","canonical_url":"https://example.org/x.epub"}`, 1, "escapes"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			items, errs := load(t, t.TempDir(), tt.line+"\n")
+			if len(items) != 0 {
+				t.Fatalf("got %d items, want 0", len(items))
+			}
+			if len(errs) != 1 {
+				t.Fatalf("errors = %v, want exactly 1", errs)
+			}
+			if errs[0].Line != tt.wantLine {
+				t.Fatalf("line = %d, want %d", errs[0].Line, tt.wantLine)
+			}
+			if !strings.Contains(strings.ToLower(errs[0].Message), strings.ToLower(tt.wantIn)) {
+				t.Fatalf("message %q does not mention %q", errs[0].Message, tt.wantIn)
+			}
+		})
+	}
+}
+
+func TestLoadManifestPerItemErrorsDoNotAbort(t *testing.T) {
+	body := `{"url":"https://example.org/good","kind":"article"}
+{"url":"https://example.org/bad"}
+{"url":"https://example.org/also-good","kind":"article"}
+`
+	items, errs := load(t, t.TempDir(), body)
+	if len(items) != 2 {
+		t.Fatalf("items = %d, want 2", len(items))
+	}
+	if len(errs) != 1 || errs[0].Line != 2 {
+		t.Fatalf("errors = %v", errs)
+	}
+}
+
+func TestLoadManifestIgnoresCommentsAndBlanks(t *testing.T) {
+	body := `# a comment
+
+{"url":"https://example.org/a","kind":"article"}
+   # indented comment
+
+{"url":"https://example.org/b","kind":"article"}
+`
+	items, errs := load(t, t.TempDir(), body)
+	if len(errs) != 0 {
+		t.Fatalf("errors: %v", errs)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %d, want 2", len(items))
+	}
+	if items[0].Line != 3 || items[1].Line != 6 {
+		t.Fatalf("lines = %d,%d want 3,6", items[0].Line, items[1].Line)
+	}
+}
+
+func TestLoadManifestDuplicateIdentity(t *testing.T) {
+	body := `{"url":"https://example.org/a","kind":"article"}
+{"url":"https://example.org/a","kind":"article"}
+`
+	items, errs := load(t, t.TempDir(), body)
+	if len(items) != 1 {
+		t.Fatalf("items = %d, want 1", len(items))
+	}
+	if len(errs) != 1 || !strings.Contains(strings.ToLower(errs[0].Message), "duplicate") {
+		t.Fatalf("errors = %v", errs)
+	}
+}
+
+func TestLoadManifestDeterminism(t *testing.T) {
+	body := `{"url":"https://example.org/articles/x","kind":"article"}` + "\n"
+	a, _ := load(t, t.TempDir(), body)
+	b, _ := load(t, t.TempDir(), body)
+	if a[0].Provider != b[0].Provider || a[0].ExternalID != b[0].ExternalID {
+		t.Fatalf("identity not deterministic: %+v vs %+v", a[0], b[0])
+	}
+}
+
+func TestLoadManifestExample(t *testing.T) {
+	items, errs, err := LoadManifestFile("testdata/example.jsonl")
+	if err != nil {
+		t.Fatalf("LoadManifestFile: %v", err)
+	}
+	if len(errs) != 0 {
+		t.Fatalf("example has errors: %v", errs)
+	}
+	if len(items) != 7 {
+		t.Fatalf("items = %d, want 7", len(items))
+	}
+}
