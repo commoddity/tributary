@@ -10,21 +10,28 @@ alwaysApply: false
 
 Docs: https://github.com/occupysaas/zeroauthy/blob/main/docs/compatibility.md · https://github.com/occupysaas/zeroauthy/blob/main/docs/rbac.md · https://auth0.com/docs/api/management/v2
 
-- zeroauthy is `v1.0.0-rc.2` (prerelease); image `ghcr.io/occupysaas/zeroauthy:<tag>`. Agents don't run or reconfigure it; enabling or changing auth pauses for a human yes.
+- zeroauthy is `1.0.0-rc.2` (prerelease). The published image tag has **no leading `v`**: `ghcr.io/occupysaas/zeroauthy:1.0.0-rc.2`, pinned by digest in `deploy/auth/compose.yaml`. `v1.0.0-rc.2` does not exist.
+- Local development runs it from `deploy/auth/` as its own Compose project (`make auth-up`), seeded declaratively from `deploy/auth/seed.yaml`. That stack is optional: without it the API serves health and retrieval and every authenticated route answers 401. Changing authentication for a deployment still pauses for a human yes.
+- **The seed assigns no roles to users.** `internal/seed` creates roles and their permissions but `applyUser` takes no role field. Role membership is a Management API call: `scripts/auth-bootstrap.sh` (run by `make auth-up`) does it. A user with no role gets `permissions: []`, so every route answers 403.
+- **Each start generates a new signing key set** with `tls_self_signed`. An API holding the old JWKS answers 503 `auth_unavailable` until it restarts; `make auth-up` restarts it.
+- **A container cannot reach another container as `localhost`.** glibc reads `/etc/hosts` before Docker's DNS, and `localhost` is that container's own loopback. The issuer stays `https://localhost:8443/` for the browser, so the API gets an `extra_hosts` entry pointing the name at the auth server's fixed address on the shared network.
+- **Creating a user on a database connection requires a `password`.** The Management API answers `400 invalid_body: Missing required property: password`. An invite flow therefore generates a throwaway high-entropy password and immediately sends a password-change ticket; the generated value is never shown or stored. A passwordless `email` connection does not accept `POST /api/v2/users` for this purpose (`400 inexistent_connection` unless it was actually created, and the seed's `strategy: email` connection did not appear in `GET /api/v2/connections`).
+- **Role membership is one call per role, not per user.** `GET /api/v2/roles/{id}/users` gives a role's members; the admin user list reads each role once rather than calling `/users/{id}/roles` per row.
+- **MFA seeds; a passwordless connection does not.** `guardian: {factors: {otp: true, recovery-code: true}, policies: [all-applications]}` applies and enforces (`403 mfa_required` on the password grant). A `connections:` entry with `strategy: email` is accepted by the seed without error and never appears in `GET /api/v2/connections`. Creating a connection over the API needs `create:connections`, which the local management client does not hold.
+- Discovery reports the issuer with a trailing slash (`https://localhost:8443/`); configuring it without one rejects every token.
 - Discovery `issuer` must equal the configured issuer byte-for-byte (trailing slash: `https://<host>/`); take `jwks_uri` from discovery.
 - Accept RS256 only. zeroauthy can also sign HS256/PS256 API tokens → configure the API for RS256.
 - `aud` may be a string or an array → require the configured audience in either form. Test foreign, missing and array `aud`.
 - Unknown `kid` → refresh JWKS once, rate-limited (the server also rate-limits JWKS per IP); keep the old set on failure.
 - The API must have RBAC on (`enforce_policies: true`, `token_dialect: access_token_authz`), or tokens carry `scope` without `permissions`; only tokens issued after the change get it. A missing claim is 403, not 500.
 - `scope` and `permissions` are not interchangeable for users.
-- Open question: M2M tokens carry granted permissions in `scope`; whether they also carry `permissions` is unverified → decide the claim rule in planning and test both shapes.
+- M2M claim rule (resolved): a token with `gty: client-credentials` reads permissions from the space-separated `scope`; every other token reads the `permissions` array. Never mix the two for one token. The API needs `token_dialect: access_token_authz` (the `rfc9068_*` dialects omit `gty`).
 - Management API token: client credentials, audience `https://<tenant-host>/api/v2/`, least scopes, cached until expiry.
 - `PATCH` replaces whole objects: connection `options` (e.g. `disable_signup: true`) and `app_metadata.tributary` → GET, modify, PATCH the full object.
 - No tenant-level invitation endpoint (Organizations only): an invite is a passwordless user + roles, or a user + `POST /api/v2/tickets/password-change`.
 - SPA: code + PKCE S256, request the API `audience`, refresh rotation on.
 - HTTPS locally too; trust the local CA via a configured CA file, never `InsecureSkipVerify`.
 - Unit tests sign with local RSA keys served by an `httptest` JWKS.
-- JWT library candidates (pick in planning): `lestrrat-go/jwx/v3` v3.5.0 · `MicahParks/keyfunc/v3` v3.9.2 + `golang-jwt/jwt/v5` v5.4.0 · `coreos/go-oidc/v3` v3.21.0.
-- Unverified: M2M `permissions` claim (above).
+- JWT library: `golang-jwt/jwt/v5` v5.4.0 for signature and claim checks (`jwt.mdc`); Tributary's own `internal/identity` does discovery and the JWKS cache. Rejected: `keyfunc/v3` + `jwkset` (extra modules and a background goroutine), `lestrrat-go/jwx/v3` (too large), `coreos/go-oidc/v3` (built for ID tokens).
 
 <!-- last-verified: 2026-12 -->

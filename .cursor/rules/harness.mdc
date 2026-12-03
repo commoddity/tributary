@@ -30,5 +30,6 @@ Provider/Genkit specifics: `genkit.mdc`. EPUB: `epub.mdc`.
 - Fan-out respects per-provider concurrency limits.
 - Method documents are Markdown with front matter (`name`, `description`, `when_to_use`). The repo ships neutral examples; operator methods load from configured directories.
 - Tests use scripted fake models only.
+- **A fake for the dev stack must repeat.** `FakeStep.Repeat` keeps the step at the head of the queue. Without it the dev fake answers exactly once and the next request fails with `fake: script exhausted`, which surfaces as an opaque `answer_failed` stream error — and makes any "Nth call is refused" path impossible to walk. A finite script belongs to a unit test, which builds its own fake per case. <!-- verified: 2026-12 -->
 
 <!-- last-verified: 2026-12 -->

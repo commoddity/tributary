@@ -35,6 +35,8 @@ progress over SSE, since harvest is the first long-running step a user waits on.
 - [ ] Budget checked before each model call; exhaustion stops harvest and moves to `writing` (usable evidence) or `failed` (none) per T45 (F07 D2).
 - [ ] Targeted mode: harvest accepts a gap list (from T49 self-review) and searches only for those gaps (F07 D8).
 - [ ] SSE progress stream for a job (route chosen during /task-1-plan): events per state change and per sub-question progress, `warning`, `error`, `done`; heartbeat every 15 s; events derived from `research_events`; reconnect/replay semantics chosen during /task-1-plan. Research page shows live progress (F07 D10; F03 D7).
+- [ ] The method body and its glossary are included in the sub-agent prompt, so passages are interpreted with the declared senses rather than at plain-text face value (F07 D11).
+- [ ] Evidence records whether its source section was read whole or truncated at the context budget, so a later citation can be marked accordingly (F07 D15).
 - [ ] Logs: per sub-question tool-call count, evidence kept/dropped counts, limiter waits; no document text at info level (`go.mdc` logging).
 
 ## Implementation Plan

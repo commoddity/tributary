@@ -6,6 +6,7 @@ import (
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/search"
@@ -63,5 +64,5 @@ func Register(srv *server.Server, opts Options) {
 	handler := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server { return session }, &sdkmcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true,
 	})
-	srv.Handle("POST /mcp", handler)
+	srv.Handle("POST /mcp", auth.MCPRead, handler)
 }

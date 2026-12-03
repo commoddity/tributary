@@ -11,7 +11,8 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write
 # /dialectic-of-cognition — Capture session learnings into evolving rules
 
 This skill is the only way rules grow. Rules start lean: a problem class is
-written only after an agent actually hit it in a session.
+written only after an agent actually hit it in a session. Run it in this
+chat. Do not spawn a subagent, and do not switch to a larger model.
 
 **Store (this project)**: `.cursor/rules/*.mdc` only. The hub (`general.mdc`)
 gets no problem classes.

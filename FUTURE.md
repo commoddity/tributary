@@ -92,6 +92,20 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The quick-chat engine and its citation check.
 - **How to start:** Add a route that calls the existing engine. The citation check still runs.
 
+### Verify before streaming the answer
+
+- **What:** Buffer a draft answer, run the citation verifier, then stream. Today the draft streams
+  first and `chat.Verify` runs after, so an uncited or miscited answer reaches the reader before it is
+  checked, and "the corpus does not cover this" is appended rather than substituted.
+- **Why:** Strictness is currently a prompt property with a retrospective code check. Until this
+  lands, "strict" describes the intent, not the behaviour. Deferred from the strict/assisted work so
+  the latency trade-off is a deliberate choice, not a side effect.
+- **Depends on:** Nothing structural — the passages are already assembled before generation.
+- **How to start:** Verify the buffered draft, then either stream it or stream the abstention in its
+  place. Measure the added time to first token on the public eval set before making it the default;
+  a streaming-only fallback for long answers is the obvious escape hatch. Keep the citation events
+  emitted after verification, as they are today.
+
 ### Conversation sharing and transcript export
 
 - **What:** Share a conversation, or export its transcript.
@@ -176,6 +190,45 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Why:** v1 stores a concept skeleton on each job. It is not a curated graph.
 - **Depends on:** Research jobs and a way for a person to curate relations.
 - **How to start:** Extend the stored skeleton after a curation workflow exists. Report writing does not wait for it.
+
+### Answer grounding modes: strict and assisted
+
+- **What:** A per-request grounding mode. **Strict** (current, and the default) answers only from the
+  corpus: every substantive claim carries a validated citation and an uncited claim is removed.
+  **Assisted** keeps that rule for corpus claims and adds a clearly separated, visually distinct
+  **beyond the corpus** section in which the model may use its own knowledge, explicitly uncited and
+  labelled as such.
+- **Why:** Strict is right for research and for anything argued in public, and stays the default. But
+  a researcher often wants the system's own synthesis alongside the corpus, clearly marked. Deferred
+  from F07 so the strict contract is proven first, and so this is not built before there is evidence
+  it helps rather than merely reads better.
+- **Rejected on purpose:** a numeric "looseness" dial, and *blending* outside knowledge into cited
+  prose. Both destroy the audit trail that makes the corpus valuable — a claim you cannot trace is
+  worth less than no claim — and a single number puts provenance and content on one axis, which lets
+  "must still ground in the corpus" mean nothing. Recorded so a future change does not reintroduce
+  them.
+- **Depends on:** The F07 report contract and the F08 dialectical dimensions. Both are prerequisites:
+  without the rubric there is no way to show assisted mode is better rather than just looser.
+- **How to start:** Add a `grounding` field to the report request (`strict` default; unknown value
+  rejected). In the writer, generate the beyond-corpus section with an explicit prompt that forbids
+  citing it. Validate that every cited claim still resolves to job evidence, and that the beyond-corpus
+  section contains zero citation markers. Run the F08 comparison before making anything but `strict`
+  a default. Do not add it to quick chat in the same change.
+
+### Estimate the usage reservation from the assembled prompt
+
+- **What:** Compute the limit reservation from the assembled prompt, not the user's message.
+  `internal/api/chat.go` currently passes `PromptBytes: len(body)` where `body` is the question, so a
+  ~48k-token prompt reserves as ~25 tokens.
+- **Why:** `accounts.mdc` promises that concurrent requests overshoot the cap "by at most one
+  in-flight estimate". With the current estimate that guarantee does not hold: N concurrent requests
+  each reserve almost nothing and all pass the cap before settling at full cost. Latent today; worse
+  the moment the context budget grows.
+- **Depends on:** Nothing.
+- **How to start:** Assemble the passages before reserving (they already are, earlier in the same
+  request), count their tokens, and pass that. Add a test that a reservation for a large prompt is
+  refused when it would exceed the cap, and that two concurrent requests cannot both pass on a cap
+  that admits one.
 
 ### Timeline tool and timeline views
 

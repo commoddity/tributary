@@ -10,7 +10,7 @@ import (
 func TestF04WebOrigin(t *testing.T) {
 	root := filepath.Join("..", "..")
 	started := readDoc(t, filepath.Join(root, "docs", "src", "content", "docs", "getting-started.md"))
-	for _, sub := range []string{"http://127.0.0.1:5173/", "/read/", "Access token", "Conversations"} {
+	for _, sub := range []string{"http://127.0.0.1:5173/", "/read/", "Sign in", "Conversations"} {
 		if !strings.Contains(started, sub) {
 			t.Fatalf("getting started missing %q", sub)
 		}

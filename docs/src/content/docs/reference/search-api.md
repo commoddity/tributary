@@ -3,7 +3,7 @@ title: Search API
 description: Search, document reads, expand, and corpus facets.
 ---
 
-All routes require `Authorization: Bearer` plus `TRIBUTARY_AUTH__DEV_TOKEN`. Health routes stay public.
+All routes require `Authorization: Bearer` plus an access token carrying `chat:use`. Health routes stay public.
 
 Errors are JSON `{"error","message"}`. `error` is a stable code. `message` is a short fixed sentence.
 

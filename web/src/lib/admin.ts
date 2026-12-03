@@ -1,0 +1,98 @@
+// Admin API calls. Every one requires the admin:manage permission on the token;
+// the API is the authority and answers 403 otherwise.
+
+import { APIError, authHeaders } from './api'
+
+export type AdminUser = {
+  id: string
+  email: string
+  email_verified: boolean
+  blocked: boolean
+  role: string
+  daily_quick_used: number
+  daily_quick_limit: number
+  limit_is_override: boolean
+}
+
+export type AdminSpend = {
+  spend_usd: number
+  outstanding_usd: number
+  cap_usd: number
+}
+
+export type AdminSettings = {
+  daily_quick: number
+  daily_research: number
+  monthly_cap_usd: number
+}
+
+export type InviteResult = { id: string; ticket: string }
+
+async function readJSON<T>(res: Response): Promise<T> {
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const error = body as { error?: string; message?: string }
+    throw new APIError(res.status, error.error ?? 'unknown', error.message ?? 'request failed')
+  }
+  return body as T
+}
+
+/** loadUsers returns every user with their role and today's usage. */
+export async function loadUsers(): Promise<AdminUser[]> {
+  const res = await fetch('/v1/admin/users', { headers: authHeaders() })
+  const body = await readJSON<{ users: AdminUser[] | null }>(res)
+  return body.users ?? []
+}
+
+/** loadSpend returns month-to-date spend, outstanding reservations and the cap. */
+export async function loadSpend(): Promise<AdminSpend> {
+  return readJSON<AdminSpend>(await fetch('/v1/admin/spend', { headers: authHeaders() }))
+}
+
+/** loadSettings returns the instance defaults. */
+export async function loadSettings(): Promise<AdminSettings> {
+  return readJSON<AdminSettings>(await fetch('/v1/admin/settings', { headers: authHeaders() }))
+}
+
+/** inviteUser creates the user and returns a one-time ticket URL. */
+export async function inviteUser(email: string, role: string): Promise<InviteResult> {
+  const res = await fetch('/v1/admin/users', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ email, role }),
+  })
+  return readJSON<InviteResult>(res)
+}
+
+/** setUserRole replaces one user's role. */
+export async function setUserRole(id: string, role: string): Promise<void> {
+  const res = await fetch(`/v1/admin/users/${encodeURIComponent(id)}/roles`, {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ role }),
+  })
+  if (!res.ok) await readJSON(res)
+}
+
+/** setUserLimits writes a user's daily limits. Zero means "use the default". */
+export async function setUserLimits(
+  id: string,
+  limits: { daily_quick?: number; daily_research?: number },
+): Promise<void> {
+  const res = await fetch(`/v1/admin/users/${encodeURIComponent(id)}/limits`, {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(limits),
+  })
+  if (!res.ok) await readJSON(res)
+}
+
+/** saveSettings writes the instance defaults and the global cap. */
+export async function saveSettings(settings: AdminSettings): Promise<void> {
+  const res = await fetch('/v1/admin/settings', {
+    method: 'PUT',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(settings),
+  })
+  if (!res.ok) await readJSON(res)
+}

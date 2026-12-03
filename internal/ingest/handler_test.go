@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/server"
 )
@@ -17,7 +17,7 @@ import (
 func TestHandlers(t *testing.T) {
 	token := "canary-token"
 	fake := &ingest.FakeService{}
-	srv := server.New(server.Options{Auth: auth.NewDevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
 	ingest.Register(srv, ingest.Deps{
 		Service: fake, MaxDocuments: 100, MaxRequestBytes: 64, MaxDocumentBytes: 10_000_000,
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil)),

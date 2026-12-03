@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '@/App.vue'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { setToken } from '@/lib/api'
+import { createAuth } from '@/lib/auth'
+import { installSession, resetSession } from '@/lib/session'
 import { router } from '@/router'
 
 import type { VueWrapper } from '@vue/test-utils'
@@ -90,6 +92,7 @@ function stubStorage() {
     },
   })
   setToken('dev')
+  signIn()
 }
 
 function installFetch(options: {
@@ -145,10 +148,38 @@ async function submitQuery(wrapper: VueWrapper, value: string) {
   await flushPromises()
 }
 
+// signIn installs a session that is already signed in, so App.vue renders the
+// app rather than the sign-in view.
+function signIn() {
+  const auth = createAuth({
+    config: {
+      issuer: 'https://auth.test/',
+      clientId: 'spa',
+      audience: 'https://api.test',
+      redirectURI: 'http://127.0.0.1:5173/callback',
+      logoutRedirectURI: 'http://127.0.0.1:5173/',
+    },
+    discover: async () => ({
+      issuer: 'https://auth.test/',
+      authorization_endpoint: 'https://auth.test/authorize',
+      token_endpoint: 'https://auth.test/token',
+    }),
+    exchangeCode: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
+    refresh: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
+    navigate: () => {},
+    now: () => Date.now(),
+    challengeFor: async () => 'c',
+    randomString: () => 'r',
+  })
+  auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }, 3600)
+  installSession(auth)
+}
+
 describe('SearchView', () => {
   let wrapper: VueWrapper | undefined
 
   afterEach(() => {
+    resetSession()
     useSourcePane().close()
     wrapper?.unmount()
     wrapper = undefined

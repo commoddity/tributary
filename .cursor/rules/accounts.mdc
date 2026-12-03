@@ -15,10 +15,14 @@ Auth server specifics: `zeroauthy.mdc`.
 - Every non-health route declares exactly one permission through the route helper; a test enumerates the router and fails on a route without one.
 - Permissions: `chat:use`, `research:run`, `admin:manage`, `mcp:read`, `ingest:write`. Roles map to permission sets in the auth server.
 - JWT checks: RS256 signature via cached JWKS (refetch on unknown `kid`), `iss`, `aud`, `exp`, `nbf`, permissions.
-- Dev token until F05; once JWT validation lands it exists only in tests and a running server never accepts it. How the web UI authenticates before web sign-in exists is written in that task's plan, not a dev-token exception.
+- **Refresh must not outrank a known key** — Symptom: a key already in the cache is rejected as `unknown_key` after a refetch, or a rotated-out key keeps working forever. Cause: the cache either refetched on every hit or served a stale known key after a *successful* refresh that dropped it. Fix: serve a cached key while the set is fresh; refetch on TTL expiry or unknown `kid` (rate limited); a successful refresh is authoritative, and only a *failed* refresh falls back to the key already held. <!-- verified: 2026-12 -->
+- The dev token exists only in `internal/auth/authtest`; a depguard rule stops non-test code importing it, and `TRIBUTARY_AUTH__DEV_TOKEN` fails startup. The web app signs in with authorization code + PKCE and holds the access token in memory only (`pkce.mdc`).
 - Limits: reserve an estimate atomically before the model call, settle after. Concurrent requests may overshoot by at most one in-flight estimate.
 - Limit hit → HTTP 429 `{code: "limit_reached", message, resets_at}` (SSE: `error` event), never 500.
-- Quota overrides live in the auth server's `app_metadata.tributary`, cached briefly. Tributary stores no passwords or auth-server secrets.
+- **The limit check sits between identity and the stream** — Symptom: a refusal arrives as a 200 with a broken SSE body, or a 500. Cause: `startSSE` ran before the limiter answered, or the limiter ran before the subject was known. Fix: reserve after `IdentityFromContext` and before `BeginChatTurn`/`startSSE`; a refusal is a plain JSON 429, and the limiter's own unavailability is 503 `usage_unavailable`. <!-- verified: 2026-12 -->
+- A non-positive monthly cap refuses every model call; never rely on `committed + estimate > cap` alone, because it admits a free call at a zero cap.
+- Quota overrides live in the auth server's `app_metadata.tributary` (`{"daily_quick", "daily_research"}`), read through `identity.Overrides` with a 5-minute per-subject cache, invalidated on write. Tributary stores no passwords or auth-server secrets.
+- The admin screen is the only writer: it talks to the Management API through narrow consumer interfaces (`UserDirectory`, `UserWriter`, `SettingsWriter`) and refuses to change the caller's own role.
 - Any auth/authorization change is irreversible: pause for a human yes.
 
 <!-- last-verified: 2026-12 -->

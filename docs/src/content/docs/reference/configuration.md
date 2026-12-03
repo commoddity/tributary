@@ -135,7 +135,7 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | Variable | Meaning |
 | --- | --- |
 | `TRIBUTARY_DB__URL` | Database URL. Empty means the database is not configured. |
-| `TRIBUTARY_AUTH__DEV_TOKEN` | Development token for protected routes. Empty rejects those routes. |
+| `TRIBUTARY_AUTH__PUSH_TOKEN` | Bearer token `tributary push` sends. Mint one with `ingest:write`. |
 | `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest. An empty value sends no `Authorization` header on embedding requests. |
 | `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary embed check` only. |
 | `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary embed check` only. |
@@ -146,13 +146,65 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 
 `TRIBUTARY_CONFIG` is only the file path. It is not a secret.
 
+`TRIBUTARY_AUTH__DEV_TOKEN` no longer exists. Setting it fails startup with `config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience`.
+
+## Identity
+
+The `identity` section is non-secret. `issuer` and `audience` are set together or both left empty; `serve` refuses to start without them. See [local auth setup](/tributary/self-hosting/auth/).
+
+| Key | Default | Environment | Meaning |
+| --- | --- | --- | --- |
+| `issuer` | empty | `TRIBUTARY_IDENTITY__ISSUER` | The auth server issuer. Must be an absolute `https` URL with no userinfo, query or fragment, and must equal discovery's `issuer` byte for byte, trailing slash included. |
+| `audience` | empty | `TRIBUTARY_IDENTITY__AUDIENCE` | The API identifier the token's `aud` must contain. At most 2048 bytes. |
+| `jwks_cache_ttl` | `10m` | `TRIBUTARY_IDENTITY__JWKS_CACHE_TTL` | How long a key set is reused before a refetch. Between `1m` and `24h`. |
+| `leeway` | `30s` | `TRIBUTARY_IDENTITY__LEEWAY` | Clock skew allowed for `exp` and `nbf`. Between `0s` and `5m`. |
+| `ca_file` | empty | `TRIBUTARY_IDENTITY__CA_FILE` | Extra PEM certificate for the issuer's TLS. Empty trusts the system pool. |
+| `management_client_id` | empty | `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID` | The Management API client that mounts the admin routes. Non-secret. Empty leaves the admin screen off. Its secret is env-only: `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET`. |
+| `connection` | `Username-Password-Authentication` | `TRIBUTARY_IDENTITY__CONNECTION` | The auth-server connection a new invited user is created on. |
+
+Validation errors never echo the configured value. An invalid issuer reports `config: invalid identity.issuer`; a good issuer with no audience reports `config: invalid identity.audience`; a cache TTL or leeway outside its range reports `config: invalid identity.jwks_cache_ttl` or `config: invalid identity.leeway`.
+
+## Usage and limits
+
+Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the instance's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost.
+
+| Key | Default | Environment | Meaning |
+| --- | --- | --- | --- |
+| `daily_quick` | `20` | `TRIBUTARY_USAGE__DAILY_QUICK` | Answers per subject per UTC day. `0` refuses every answer. |
+| `daily_research` | `1` | `TRIBUTARY_USAGE__DAILY_RESEARCH` | Research reports per subject per UTC day. Enforcement lands with research mode. |
+| `monthly_cap_usd` | `20` | `TRIBUTARY_USAGE__MONTHLY_CAP_USD` | Instance spending cap per UTC month. `0` refuses every model call. |
+| `estimate_output_tokens` | `800` | `TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS` | Output-token budget reserved before a call, between 1 and 8192. |
+
+These values seed the database on first migration; the admin API changes them at runtime without a restart. A negative value fails startup with `config: invalid usage.<key>`.
+
+A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. If the cap is reached, model calls pause for everyone, but search, document fetch, expand, facets and MCP keep working.
+
+## Admin
+
+The admin routes exist only when `identity.management_client_id` and
+`TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET` are both set. Every one requires
+`admin:manage`.
+
+| Route | Behaviour |
+| --- | --- |
+| `GET /v1/admin/users` | Every user with their role, today's answered questions, and their effective daily limit. `limit_is_override` is true when the limit came from `app_metadata.tributary` rather than the instance default. |
+| `GET /v1/admin/settings` | The instance defaults: `daily_quick`, `daily_research`, `monthly_cap_usd`. |
+| `GET /v1/admin/spend` | `spend_usd`, `outstanding_usd`, `cap_usd` for the current UTC month. |
+| `POST /v1/admin/users` | Invite: `{email, role}`. Returns `{id, ticket}`; the ticket is a one-time password-change link. A duplicate email is 409 `user_exists`. |
+| `PUT /v1/admin/users/{id}/roles` | `{role}`, one of `reader`, `researcher`, `admin`. Refuses to change the caller's own role: 403 `cannot_change_own_role`. |
+| `PUT /v1/admin/users/{id}/limits` | `{daily_quick, daily_research}`. Absent or zero means the instance default. Invalidates that user's cached limits, so the next request uses the new value. |
+| `PUT /v1/admin/settings` | `{daily_quick, daily_research, monthly_cap_usd}`. The limiter picks the change up without a restart. |
+
+An auth-server outage on a read answers 502 `identity_unavailable`; it never breaks chat,
+because the limiter falls back to the configured limits.
+
 ## Routes that read this configuration
 
 | Route | Behaviour |
 | --- | --- |
 | `GET /healthz` | 200 and `{"status":"ok"}` when the process is up. |
 | `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
-| `GET /v1/whoami` | With `Authorization: Bearer` and the development token, returns the development identity. A missing or wrong token is 401 `{"error":"unauthorized","message":"missing or invalid token"}`. |
+| `GET /v1/whoami` | With a valid access token carrying `chat:use`, returns `subject` and `name`. A missing or invalid token is 401; a token without the permission is 403. |
 | `PUT /v1/documents` | Batch upsert. See [ingest API](/tributary/reference/ingest-api/). |
 | `DELETE /v1/documents` | Batch delete by provider and external id. |
 | `POST /v1/providers/{provider}/reconcile` | Delete documents missing from the provider id list. |
@@ -163,7 +215,7 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 | `GET /v1/documents/{id}/content` | One page of document text. |
 | `POST /v1/expand` | Reading unit for one chunk. |
 | `GET /v1/facets` | Corpus counts. |
-| `POST /mcp` | MCP streamable HTTP endpoint. Bearer dev token. See [MCP tools](/tributary/reference/mcp/). |
+| `POST /mcp` | MCP streamable HTTP endpoint. Requires the `mcp:read` permission. See [MCP tools](/tributary/reference/mcp/). |
 
 ## Models
 

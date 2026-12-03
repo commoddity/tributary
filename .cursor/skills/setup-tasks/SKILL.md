@@ -43,7 +43,7 @@ to run `/grill-me` first. A vague one-liner is not a feature yet.
 - Read `planning/intents/Fnn.md` for this feature
 - Read `planning/phases/INDEX.md` — what exists, what is done, the next task id, the highest feature id
 - Read the spokes for the feature area
-- Delegate exploration to explorer subagents, one per independent area. Small greps may stay inline.
+- Search the repo in this chat. Spawn a subagent only when several independent areas can be searched at once, and each search is simple. Never pass a `model` argument. Never request Opus or any other large premium model. Small greps stay inline.
 
 ### 2. Use the intent
 

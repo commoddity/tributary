@@ -70,3 +70,25 @@ func TestFake_refusalAndError(t *testing.T) {
 		t.Fatalf("err=%v", err)
 	}
 }
+
+// TestDevFakeCallerRepeats proves the local dev fake can answer more than once.
+// A one-shot script makes the "Nth answer is refused" path impossible to walk.
+func TestDevFakeCallerRepeats(t *testing.T) {
+	c := DevFakeCaller("dev", "fake-chat")
+	for i := range 3 {
+		resp, err := c.Generate(t.Context(), "fake-chat", GenerateRequest{Role: RoleChat})
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		if resp.Text == "" {
+			t.Fatalf("call %d returned no text", i)
+		}
+	}
+	// The utility caller must repeat too: every answer makes one understand call.
+	u := DevFakeCaller("dev", "fake-utility")
+	for i := range 3 {
+		if _, err := u.Generate(t.Context(), "fake-utility", GenerateRequest{Role: RoleUtility}); err != nil {
+			t.Fatalf("utility call %d: %v", i, err)
+		}
+	}
+}

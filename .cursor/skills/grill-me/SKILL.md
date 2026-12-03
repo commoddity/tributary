@@ -2,7 +2,7 @@
 name: grill-me
 description: >-
   Stress-test an idea before planning. Interviews the human in rounds over a
-  design tree until an explicit yes, gathering facts itself via sub-agents.
+  design tree until an explicit yes, gathering facts in this chat.
   Writes planning/intents/Fnn.md and stops. Runs before /setup-tasks.
   Does not write plans, tasks, or code.
 disable-model-invocation: true
@@ -71,10 +71,12 @@ that question again. Do not record the recommendation as their decision.
 ### 4. Facts are your job, decisions are the human’s
 
 When a frontier question needs a **fact** (schema, file paths, library
-capabilities, existing behavior), dispatch a sub-agent. Do not ask the human
-for anything you can look up. A running exploration is an unsettled
-prerequisite: ask the rest of the frontier now, and hold only the questions
-downstream of that fact.
+capabilities, existing behavior), look it up in this chat. Do not ask the
+human for anything you can read. Spawn a subagent only when several
+independent lookups can run at once and each one is simple. Never pass a
+`model` argument. Never request Opus or any other large premium model.
+Hold only the questions that depend on a fact you do not have yet, and ask
+the rest of the frontier now.
 
 When a recommendation hinges on a fact you have not verified, verify it first.
 Do not recommend from a guess. If a library doc was not opened, call the
@@ -158,7 +160,7 @@ path of the intent file and that `/setup-tasks Fnn` consumes it (then
 
 - Run `/setup-tasks` in the same turn as confirmation
 - Treat silence or a hedged phrase as yes
-- Ask the human for facts a sub-agent can read
+- Ask the human for facts you can read in the repo or the docs
 - Record a decision the human did not make
 - Write phase stubs, execution plans, or product code
 - Write the intent file before the explicit yes

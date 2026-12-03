@@ -179,3 +179,37 @@ type Topic struct {
 	Name     string
 	Category string
 }
+
+type UsageEvent struct {
+	ID                int64
+	Subject           string
+	Kind              string
+	RequestID         pgtype.UUID
+	ConversationID    pgtype.UUID
+	JobID             pgtype.Text
+	Provider          string
+	Model             string
+	InputTokens       int32
+	OutputTokens      int32
+	ReasoningTokens   int32
+	CachedInputTokens int32
+	CostUsd           pgtype.Numeric
+	CreatedAt         pgtype.Timestamptz
+}
+
+type UsageReservation struct {
+	ID          pgtype.UUID
+	Subject     string
+	Kind        string
+	RequestID   pgtype.UUID
+	EstimateUsd pgtype.Numeric
+	CreatedAt   pgtype.Timestamptz
+}
+
+type UsageSetting struct {
+	ID            bool
+	DailyQuick    int32
+	DailyResearch int32
+	MonthlyCapUsd pgtype.Numeric
+	UpdatedAt     pgtype.Timestamptz
+}

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/reading"
@@ -252,7 +252,7 @@ func TestFacets(t *testing.T) {
 
 func serveAPI(t *testing.T, token string, fake *search.FakeRetriever, pol policy.Settings, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	srv := server.New(server.Options{Auth: auth.NewDevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
 	api.Register(srv, api.Deps{Retriever: fake, Policy: pol, Keep: 12, Log: slog.New(slog.DiscardHandler)})
 	var reader *strings.Reader
 	if body == "" {

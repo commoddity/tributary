@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/chunk"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/embed"
@@ -46,10 +46,10 @@ func TestF02Proof(t *testing.T) {
 		podID, podChunk := f02StoredChunk(t, st, provider, podcast.ExternalID, podChunks[0].ContentHash)
 		h := f02Handler(t, st, ret, policy.All)
 		for _, tc := range []struct {
-			name   string
-			id     int64
+			name    string
+			id      int64
 			hasChar bool
-			hasMS  bool
+			hasMS   bool
 		}{
 			{"article", chunkID, true, false},
 			{"book", bookChunk, true, false},
@@ -145,7 +145,7 @@ func TestF02Proof(t *testing.T) {
 func f02Handler(t *testing.T, st *store.Store, ret search.Retriever, mode policy.Mode) http.Handler {
 	t.Helper()
 	srv := server.New(server.Options{
-		Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
+		Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
 	api.Register(srv, api.Deps{
 		Retriever: ret,
@@ -191,8 +191,8 @@ func f02PodcastSample(t *testing.T, provider string) (json.RawMessage, contract.
 		"title": "Window Episode", "authors": []string{},
 		"source":       map[string]string{"id": "example-radio", "name": "Example Radio", "url": "https://example.com/radio"},
 		"published_at": "2021-03-04T15:04:05Z", "updated_at": "2021-03-04T16:00:00Z",
-		"topics":       []any{},
-		"media_url":    "https://example.com/audio/episode-window.mp3",
+		"topics":    []any{},
+		"media_url": "https://example.com/audio/episode-window.mp3",
 		"segments": []map[string]any{
 			{"start_ms": 0, "end_ms": 30_000, "text": "Alpha sentence about the river."},
 			{"start_ms": 100_000, "end_ms": 130_000, "text": "Bravo sentence about the boat."},

@@ -33,6 +33,8 @@ method documents.
 - [ ] Ship at least three neutral, generic examples: *build a timeline*, *compare sources*, *literature review*. No corpus, website, publisher or person names; private-term scan passes (F07 D3).
 - [ ] API for consumers: list summaries (`name`, `description`, `when_to_use`) for the planner prompt and method picker; get full body by `name` for harvest/writer prompts; unknown name → typed error (F07 D3, D4).
 - [ ] Directory reads are bounded: only `*.md` files directly in each configured directory; behaviour for missing directory (startup error vs warning) chosen during /task-1-plan (F07 D3).
+- [ ] Optional `glossary` front-matter block: a mapping of term → sense. Absent is valid. A non-mapping, an empty term or an empty sense is a validation error naming the file (F07 D11).
+- [ ] Method bodies are retrievable by `name` for injection into the harvest, writer and reviewer prompts, not only the planner (F07 D11).
 - [ ] Startup log: count of methods loaded per source at info level; never method bodies (F07 D3).
 
 ## Implementation Plan

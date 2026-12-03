@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -33,7 +34,7 @@ type Config struct {
 	MaxTokens        int
 	TranscriptWindow time.Duration
 	DatabaseURL      string
-	DevToken         string
+	PushToken        string
 
 	EmbedBaseURL          string
 	EmbedModel            string
@@ -74,6 +75,23 @@ type Config struct {
 	MCPName         string
 	MCPInstructions string
 
+	IdentityIssuer       string
+	IdentityAudience     string
+	IdentityJWKSCacheTTL time.Duration
+	IdentityLeeway       time.Duration
+	IdentityCAFile       string
+	// Management client id is non-secret; the secret is env-only.
+	ManagementClientID     string
+	IdentityConnection     string
+	ManagementClientSecret string
+
+	UsageDailyQuick           int
+	UsageDailyResearch        int
+	UsageMonthlyCapUSD        float64
+	UsageEstimateOutputTokens int
+
+	WebAuth WebAuthConfig
+
 	Models       ModelsConfig
 	ModelAPIKeys map[string]string
 }
@@ -98,12 +116,15 @@ var allowed = map[string][]string{
 		"bm25_limit", "vector_limit", "rrf_k", "rerank_candidates", "keep",
 		"max_per_document", "max_per_source", "max_query_bytes",
 	},
-	"reading": {"transcript_pad"},
-	"links":   {"deny_hosts"},
-	"display": {"full_text", "quote_words"},
-	"rerank":  {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
-	"mcp":     {"name", "instructions"},
-	"models":  nil,
+	"reading":  {"transcript_pad"},
+	"links":    {"deny_hosts"},
+	"display":  {"full_text", "quote_words"},
+	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
+	"mcp":      {"name", "instructions"},
+	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection"},
+	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
+	"web_auth": {"issuer", "client_id", "audience", "redirect_uri", "logout_redirect_uri"},
+	"models":   nil,
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -114,112 +135,147 @@ var secretKeys = map[string]bool{"embed.api_key": true, "rerank.api_key": true}
 
 // envKeys maps non-secret environment variables to dotted YAML keys.
 var envKeys = map[string]string{
-	"TRIBUTARY_HTTP__LISTEN":               "http.listen",
-	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":     "http.shutdown_timeout",
-	"TRIBUTARY_LOG__LEVEL":                 "log.level",
-	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES": "ingest.max_document_bytes",
-	"TRIBUTARY_INGEST__MAX_DOCUMENTS":      "ingest.max_documents",
-	"TRIBUTARY_INGEST__MAX_REQUEST_BYTES":  "ingest.max_request_bytes",
-	"TRIBUTARY_CHUNK__MAX_TOKENS":          "chunk.max_tokens",
-	"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW":   "chunk.transcript_window",
-	"TRIBUTARY_EMBED__BASE_URL":            "embed.base_url",
-	"TRIBUTARY_EMBED__MODEL":               "embed.model",
-	"TRIBUTARY_EMBED__ENDPOINT_LABEL":      "embed.endpoint_label",
-	"TRIBUTARY_EMBED__BATCH_SIZE":          "embed.batch_size",
-	"TRIBUTARY_EMBED__CONCURRENCY":         "embed.concurrency",
-	"TRIBUTARY_EMBED__REQUEST_TIMEOUT":     "embed.request_timeout",
-	"TRIBUTARY_EMBED__MAX_RETRIES":         "embed.max_retries",
-	"TRIBUTARY_EMBED__MAX_INPUT_TOKENS":    "embed.max_input_tokens",
-	"TRIBUTARY_EMBED__QUERY_INSTRUCTION":   "embed.query_instruction",
-	"TRIBUTARY_SEARCH__BM25_LIMIT":         "search.bm25_limit",
-	"TRIBUTARY_SEARCH__VECTOR_LIMIT":       "search.vector_limit",
-	"TRIBUTARY_SEARCH__RRF_K":              "search.rrf_k",
-	"TRIBUTARY_SEARCH__RERANK_CANDIDATES":  "search.rerank_candidates",
-	"TRIBUTARY_SEARCH__KEEP":               "search.keep",
-	"TRIBUTARY_SEARCH__MAX_PER_DOCUMENT":   "search.max_per_document",
-	"TRIBUTARY_SEARCH__MAX_PER_SOURCE":     "search.max_per_source",
-	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":    "search.max_query_bytes",
-	"TRIBUTARY_READING__TRANSCRIPT_PAD":    "reading.transcript_pad",
-	"TRIBUTARY_LINKS__DENY_HOSTS":          "links.deny_hosts",
-	"TRIBUTARY_DISPLAY__FULL_TEXT":         "display.full_text",
-	"TRIBUTARY_DISPLAY__QUOTE_WORDS":       "display.quote_words",
-	"TRIBUTARY_RERANK__PROVIDER":           "rerank.provider",
-	"TRIBUTARY_RERANK__MODEL":              "rerank.model",
-	"TRIBUTARY_RERANK__BASE_URL":           "rerank.base_url",
-	"TRIBUTARY_RERANK__TIMEOUT":            "rerank.timeout",
-	"TRIBUTARY_RERANK__MAX_DOC_TOKENS":     "rerank.max_doc_tokens",
-	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":   "rerank.max_query_tokens",
-	"TRIBUTARY_MCP__NAME":                  "mcp.name",
-	"TRIBUTARY_MCP__INSTRUCTIONS":          "mcp.instructions",
+	"TRIBUTARY_HTTP__LISTEN":                   "http.listen",
+	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":         "http.shutdown_timeout",
+	"TRIBUTARY_LOG__LEVEL":                     "log.level",
+	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES":     "ingest.max_document_bytes",
+	"TRIBUTARY_INGEST__MAX_DOCUMENTS":          "ingest.max_documents",
+	"TRIBUTARY_INGEST__MAX_REQUEST_BYTES":      "ingest.max_request_bytes",
+	"TRIBUTARY_CHUNK__MAX_TOKENS":              "chunk.max_tokens",
+	"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW":       "chunk.transcript_window",
+	"TRIBUTARY_EMBED__BASE_URL":                "embed.base_url",
+	"TRIBUTARY_EMBED__MODEL":                   "embed.model",
+	"TRIBUTARY_EMBED__ENDPOINT_LABEL":          "embed.endpoint_label",
+	"TRIBUTARY_EMBED__BATCH_SIZE":              "embed.batch_size",
+	"TRIBUTARY_EMBED__CONCURRENCY":             "embed.concurrency",
+	"TRIBUTARY_EMBED__REQUEST_TIMEOUT":         "embed.request_timeout",
+	"TRIBUTARY_EMBED__MAX_RETRIES":             "embed.max_retries",
+	"TRIBUTARY_EMBED__MAX_INPUT_TOKENS":        "embed.max_input_tokens",
+	"TRIBUTARY_EMBED__QUERY_INSTRUCTION":       "embed.query_instruction",
+	"TRIBUTARY_SEARCH__BM25_LIMIT":             "search.bm25_limit",
+	"TRIBUTARY_SEARCH__VECTOR_LIMIT":           "search.vector_limit",
+	"TRIBUTARY_SEARCH__RRF_K":                  "search.rrf_k",
+	"TRIBUTARY_SEARCH__RERANK_CANDIDATES":      "search.rerank_candidates",
+	"TRIBUTARY_SEARCH__KEEP":                   "search.keep",
+	"TRIBUTARY_SEARCH__MAX_PER_DOCUMENT":       "search.max_per_document",
+	"TRIBUTARY_SEARCH__MAX_PER_SOURCE":         "search.max_per_source",
+	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":        "search.max_query_bytes",
+	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
+	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
+	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
+	"TRIBUTARY_DISPLAY__QUOTE_WORDS":           "display.quote_words",
+	"TRIBUTARY_RERANK__PROVIDER":               "rerank.provider",
+	"TRIBUTARY_RERANK__MODEL":                  "rerank.model",
+	"TRIBUTARY_RERANK__BASE_URL":               "rerank.base_url",
+	"TRIBUTARY_RERANK__TIMEOUT":                "rerank.timeout",
+	"TRIBUTARY_RERANK__MAX_DOC_TOKENS":         "rerank.max_doc_tokens",
+	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":       "rerank.max_query_tokens",
+	"TRIBUTARY_MCP__NAME":                      "mcp.name",
+	"TRIBUTARY_MCP__INSTRUCTIONS":              "mcp.instructions",
+	"TRIBUTARY_IDENTITY__ISSUER":               "identity.issuer",
+	"TRIBUTARY_IDENTITY__AUDIENCE":             "identity.audience",
+	"TRIBUTARY_IDENTITY__JWKS_CACHE_TTL":       "identity.jwks_cache_ttl",
+	"TRIBUTARY_IDENTITY__LEEWAY":               "identity.leeway",
+	"TRIBUTARY_IDENTITY__CA_FILE":              "identity.ca_file",
+	"TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID": "identity.management_client_id",
+	"TRIBUTARY_IDENTITY__CONNECTION":           "identity.connection",
+	"TRIBUTARY_USAGE__DAILY_QUICK":             "usage.daily_quick",
+	"TRIBUTARY_USAGE__DAILY_RESEARCH":          "usage.daily_research",
+	"TRIBUTARY_USAGE__MONTHLY_CAP_USD":         "usage.monthly_cap_usd",
+	"TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS":  "usage.estimate_output_tokens",
+	"TRIBUTARY_WEB_AUTH__ISSUER":               "web_auth.issuer",
+	"TRIBUTARY_WEB_AUTH__CLIENT_ID":            "web_auth.client_id",
+	"TRIBUTARY_WEB_AUTH__AUDIENCE":             "web_auth.audience",
+	"TRIBUTARY_WEB_AUTH__REDIRECT_URI":         "web_auth.redirect_uri",
+	"TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI":  "web_auth.logout_redirect_uri",
 }
 
 var defaults = map[string]string{
-	"http.listen":               "127.0.0.1:8080",
-	"http.shutdown_timeout":     "10s",
-	"log.level":                 "info",
-	"ingest.max_document_bytes": "10000000",
-	"ingest.max_documents":      "100",
-	"ingest.max_request_bytes":  "25000000",
-	"chunk.max_tokens":          "400",
-	"chunk.transcript_window":   "90s",
-	"embed.base_url":            "",
-	"embed.model":               "",
-	"embed.endpoint_label":      "local",
-	"embed.batch_size":          "32",
-	"embed.concurrency":         "4",
-	"embed.request_timeout":     "30s",
-	"embed.max_retries":         "3",
-	"embed.max_input_tokens":    "3072",
-	"embed.query_instruction":   "Given a research question, retrieve passages that answer it",
-	"search.bm25_limit":         "100",
-	"search.vector_limit":       "100",
-	"search.rrf_k":              "60",
-	"search.rerank_candidates":  "100",
-	"search.keep":               "12",
-	"search.max_per_document":   "3",
-	"search.max_per_source":     "4",
-	"search.max_query_bytes":    "2000",
-	"reading.transcript_pad":    "120s",
-	"links.deny_hosts":          "",
-	"display.full_text":         string(policy.QuotesOnly),
-	"display.quote_words":       strconv.Itoa(policy.DefaultQuoteWords),
-	"rerank.provider":           "none",
-	"rerank.model":              "rerank-3-lite",
-	"rerank.base_url":           "https://api.voyageai.com/v1",
-	"rerank.timeout":            "3s",
-	"rerank.max_doc_tokens":     "500",
-	"rerank.max_query_tokens":   "1000",
-	"mcp.name":                  "tributary",
-	"mcp.instructions":          "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
+	"http.listen":                  "127.0.0.1:8080",
+	"http.shutdown_timeout":        "10s",
+	"log.level":                    "info",
+	"ingest.max_document_bytes":    "10000000",
+	"ingest.max_documents":         "100",
+	"ingest.max_request_bytes":     "25000000",
+	"chunk.max_tokens":             "400",
+	"chunk.transcript_window":      "90s",
+	"embed.base_url":               "",
+	"embed.model":                  "",
+	"embed.endpoint_label":         "local",
+	"embed.batch_size":             "32",
+	"embed.concurrency":            "4",
+	"embed.request_timeout":        "30s",
+	"embed.max_retries":            "3",
+	"embed.max_input_tokens":       "3072",
+	"embed.query_instruction":      "Given a research question, retrieve passages that answer it",
+	"search.bm25_limit":            "100",
+	"search.vector_limit":          "100",
+	"search.rrf_k":                 "60",
+	"search.rerank_candidates":     "100",
+	"search.keep":                  "12",
+	"search.max_per_document":      "3",
+	"search.max_per_source":        "4",
+	"search.max_query_bytes":       "2000",
+	"reading.transcript_pad":       "120s",
+	"links.deny_hosts":             "",
+	"display.full_text":            string(policy.QuotesOnly),
+	"display.quote_words":          strconv.Itoa(policy.DefaultQuoteWords),
+	"rerank.provider":              "none",
+	"rerank.model":                 "rerank-3-lite",
+	"rerank.base_url":              "https://api.voyageai.com/v1",
+	"rerank.timeout":               "3s",
+	"rerank.max_doc_tokens":        "500",
+	"rerank.max_query_tokens":      "1000",
+	"mcp.name":                     "tributary",
+	"identity.issuer":              "",
+	"identity.audience":            "",
+	"identity.jwks_cache_ttl":      "10m",
+	"identity.leeway":              "30s",
+	"identity.ca_file":             "",
+	"usage.daily_quick":            "20",
+	"usage.daily_research":         "1",
+	"usage.monthly_cap_usd":        "20",
+	"usage.estimate_output_tokens": "800",
+	"web_auth.issuer":              "",
+	"web_auth.client_id":           "",
+	"web_auth.audience":            "",
+	"web_auth.redirect_uri":        "",
+	"web_auth.logout_redirect_uri": "",
+	"mcp.instructions":             "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 }
 
 const (
-	maxDocumentBytesCeiling = 50_000_000
-	maxDocumentsCeiling     = 1_000
-	maxRequestBytesCeiling  = 100_000_000
-	minChunkTokens          = 300
-	maxChunkTokens          = 500
-	minTranscriptWindow     = 60 * time.Second
-	maxTranscriptWindow     = 120 * time.Second
-	maxEmbedBatchSize       = 128
-	maxEmbedConcurrency     = 8
-	maxEmbedRequestTimeout  = 2 * time.Minute
-	maxEmbedRetries         = 8
-	minEmbedInputTokens     = 256
-	maxEmbedInputTokens     = 30_000
-	maxSearchCandidateLimit = 500
-	maxSearchRRFK           = 1_000
-	minSearchRerank         = 50
-	maxSearchRerank         = 150
-	minSearchKeep           = 10
-	maxSearchKeep           = 20
-	maxSearchPerDocument    = 20
-	maxSearchPerSource      = 50
-	maxSearchQueryBytes     = 8_000
-	maxReadingTranscriptPad = 600 * time.Second
-	labelChars              = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
-	maxMCPNameBytes         = 64
-	maxMCPInstructionBytes  = 2_000
+	maxDocumentBytesCeiling      = 50_000_000
+	maxDocumentsCeiling          = 1_000
+	maxRequestBytesCeiling       = 100_000_000
+	minChunkTokens               = 300
+	maxChunkTokens               = 500
+	minTranscriptWindow          = 60 * time.Second
+	maxTranscriptWindow          = 120 * time.Second
+	maxEmbedBatchSize            = 128
+	maxEmbedConcurrency          = 8
+	maxEmbedRequestTimeout       = 2 * time.Minute
+	maxEmbedRetries              = 8
+	minEmbedInputTokens          = 256
+	maxEmbedInputTokens          = 30_000
+	maxSearchCandidateLimit      = 500
+	maxSearchRRFK                = 1_000
+	maxUsageEstimateOutputTokens = 8192
+	minJWKSCacheTTL              = time.Minute
+	maxJWKSCacheTTL              = 24 * time.Hour
+	maxIdentityLeeway            = 5 * time.Minute
+	maxIdentityAudienceBytes     = 2048
+	minSearchRerank              = 50
+	maxSearchRerank              = 150
+	minSearchKeep                = 10
+	maxSearchKeep                = 20
+	maxSearchPerDocument         = 20
+	maxSearchPerSource           = 50
+	maxSearchQueryBytes          = 8_000
+	maxReadingTranscriptPad      = 600 * time.Second
+	labelChars                   = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+	maxMCPNameBytes              = 64
+	maxMCPInstructionBytes       = 2_000
 )
 
 var levels = map[string]slog.Level{
@@ -285,7 +341,9 @@ func load(path string, environ []string) (Config, error) {
 		case "TRIBUTARY_DB__URL":
 			cfg.DatabaseURL = value
 		case "TRIBUTARY_AUTH__DEV_TOKEN":
-			cfg.DevToken = value
+			return Config{}, errors.New("config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience")
+		case "TRIBUTARY_AUTH__PUSH_TOKEN":
+			cfg.PushToken = value
 		case "TRIBUTARY_EMBED__API_KEY":
 			cfg.EmbedAPIKey = value
 		case "TRIBUTARY_EMBED__LOCAL_API_KEY":
@@ -294,6 +352,8 @@ func load(path string, environ []string) (Config, error) {
 			cfg.EmbedBulkAPIKey = value
 		case "TRIBUTARY_RERANK__API_KEY":
 			cfg.RerankAPIKey = value
+		case "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET":
+			cfg.ManagementClientSecret = value
 		default:
 			if provider, ok := modelAPIKeyEnv(name); ok {
 				cfg.ModelAPIKeys[provider] = value
@@ -373,6 +433,15 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadMCP(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadIdentity(&cfg, values); err != nil {
+		return Config{}, err
+	}
+	if err := loadUsage(&cfg, values); err != nil {
+		return Config{}, err
+	}
+	if err := loadWebAuth(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	if err := loadModels(&cfg, parsed.models); err != nil {
 		return Config{}, err
 	}
@@ -405,6 +474,135 @@ func loadMCP(cfg *Config, values map[string]string) error {
 	}
 	cfg.MCPName = name
 	cfg.MCPInstructions = instructions
+	return nil
+}
+
+// loadIdentity reads the non-secret identity settings. issuer and audience are
+// set together or both left empty; serve refuses to start without them.
+func loadIdentity(cfg *Config, values map[string]string) error {
+	issuer := values["identity.issuer"]
+	audience := values["identity.audience"]
+	ttl, err := time.ParseDuration(values["identity.jwks_cache_ttl"])
+	if err != nil || ttl < minJWKSCacheTTL || ttl > maxJWKSCacheTTL {
+		return fmt.Errorf("config: invalid identity.jwks_cache_ttl")
+	}
+	leeway, err := time.ParseDuration(values["identity.leeway"])
+	if err != nil || leeway < 0 || leeway > maxIdentityLeeway {
+		return fmt.Errorf("config: invalid identity.leeway")
+	}
+	// The issuer is checked first: a bad issuer, or an audience with no
+	// issuer to belong to, is an issuer error. Only a good issuer with no
+	// audience is an audience error.
+	if issuer == "" {
+		if audience != "" {
+			return fmt.Errorf("config: invalid identity.issuer")
+		}
+	} else {
+		if err := validateIssuer(issuer); err != nil {
+			return fmt.Errorf("config: invalid identity.issuer")
+		}
+		if audience == "" || len(audience) > maxIdentityAudienceBytes {
+			return fmt.Errorf("config: invalid identity.audience")
+		}
+	}
+	cfg.IdentityIssuer = issuer
+	cfg.IdentityAudience = audience
+	cfg.IdentityJWKSCacheTTL = ttl
+	cfg.IdentityLeeway = leeway
+	cfg.IdentityCAFile = values["identity.ca_file"]
+	cfg.ManagementClientID = values["identity.management_client_id"]
+	cfg.IdentityConnection = values["identity.connection"]
+	return nil
+}
+
+// validateIssuer accepts only an absolute https URL with no userinfo, query or
+// fragment, matching what OIDC discovery must report byte for byte.
+func validateIssuer(raw string) error {
+	if strings.ContainsAny(raw, " \t\r\n") {
+		return errors.New("whitespace")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	switch {
+	case u.Scheme != "https":
+		return errors.New("scheme")
+	case u.Host == "":
+		return errors.New("host")
+	case u.User != nil:
+		return errors.New("userinfo")
+	case u.RawQuery != "" || u.Fragment != "":
+		return errors.New("query or fragment")
+	}
+	return nil
+}
+
+// WebAuthConfig is the public browser sign-in config. It holds no secret: a
+// SPA client id is public by OpenID Connect design.
+type WebAuthConfig struct {
+	Issuer            string
+	ClientID          string
+	Audience          string
+	RedirectURI       string
+	LogoutRedirectURI string
+}
+
+// loadWebAuth reads the public browser sign-in settings. Every value is empty
+// until the operator configures the SPA application.
+func loadWebAuth(cfg *Config, values map[string]string) error {
+	issuer := values["web_auth.issuer"]
+	clientID := values["web_auth.client_id"]
+	audience := values["web_auth.audience"]
+	redirect := values["web_auth.redirect_uri"]
+	logout := values["web_auth.logout_redirect_uri"]
+	if issuer != "" {
+		if err := validateIssuer(issuer); err != nil {
+			return fmt.Errorf("config: invalid web_auth.issuer")
+		}
+	}
+	if issuer != "" && clientID == "" {
+		return fmt.Errorf("config: invalid web_auth.client_id")
+	}
+	for key, raw := range map[string]string{"redirect_uri": redirect, "logout_redirect_uri": logout} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return fmt.Errorf("config: invalid web_auth.%s", key)
+		}
+	}
+	cfg.WebAuth = WebAuthConfig{
+		Issuer: issuer, ClientID: clientID, Audience: audience,
+		RedirectURI: redirect, LogoutRedirectURI: logout,
+	}
+	return nil
+}
+
+// loadUsage reads the instance default limits. The database row seeds from
+// these on first migration and the admin API can change it at runtime.
+func loadUsage(cfg *Config, values map[string]string) error {
+	dailyQuick, err := strconv.Atoi(values["usage.daily_quick"])
+	if err != nil || dailyQuick < 0 {
+		return fmt.Errorf("config: invalid usage.daily_quick")
+	}
+	dailyResearch, err := strconv.Atoi(values["usage.daily_research"])
+	if err != nil || dailyResearch < 0 {
+		return fmt.Errorf("config: invalid usage.daily_research")
+	}
+	capUSD, err := strconv.ParseFloat(values["usage.monthly_cap_usd"], 64)
+	if err != nil || capUSD < 0 {
+		return fmt.Errorf("config: invalid usage.monthly_cap_usd")
+	}
+	outputTokens, err := strconv.Atoi(values["usage.estimate_output_tokens"])
+	if err != nil || outputTokens <= 0 || outputTokens > maxUsageEstimateOutputTokens {
+		return fmt.Errorf("config: invalid usage.estimate_output_tokens")
+	}
+	cfg.UsageDailyQuick = dailyQuick
+	cfg.UsageDailyResearch = dailyResearch
+	cfg.UsageMonthlyCapUSD = capUSD
+	cfg.UsageEstimateOutputTokens = outputTokens
 	return nil
 }
 

@@ -10,7 +10,9 @@ The binary is `tributary`. No arguments, `help`, `-h`, and `--help` print the ve
 `tributary serve` starts the HTTP process. `--config` sets the YAML path, as on the [configuration](/tributary/reference/configuration/) page.
 
 ```bash
-TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
+TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
+TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
+  go run ./cmd/tributary serve --config tributary.yaml
 ```
 
 ## migrate
@@ -68,7 +70,7 @@ Batch size, concurrency, timeouts, retries, max input tokens, and query instruct
 | `--config` | YAML path, same as `serve`. |
 | `--url` | Ingest API base URL (default `http://127.0.0.1:8080`). |
 
-The token is `TRIBUTARY_AUTH__DEV_TOKEN` from config. Stdout is one JSON object per input document, including `provider`, `external_id`, `status`, `counts` (`sections`, `segments`, `chunks`, `embedded`), and `embedding_state` when the server returns them. Exit 0 when every HTTP response is 200 and every status is `created`, `updated`, or `unchanged` with no `embed_failed`. Exit 1 on config, auth, transport, HTTP error, rejection, or embed failure. Exit 2 on usage.
+The token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment; it must carry `ingest:write`. Stdout is one JSON object per input document, including `provider`, `external_id`, `status`, `counts` (`sections`, `segments`, `chunks`, `embedded`), and `embedding_state` when the server returns them. Exit 0 when every HTTP response is 200 and every status is `created`, `updated`, or `unchanged` with no `embed_failed`. Exit 1 on config, auth, transport, HTTP error, rejection, or embed failure. Exit 2 on usage.
 
 ## Later commands
 

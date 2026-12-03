@@ -2,7 +2,7 @@
 name: task-1-plan
 description: >
   Plan or re-plan a single phase task from planning/phases/. Produce a
-  handoff-ready plan, including Fnn Tnn Sn commit subjects, so a lesser model
+  handoff-ready plan, including Fnn Tnn Sn commit subjects, so the next phase
   can run /task-2-execute. Manual only — /task-1-plan TXX.
 disable-model-invocation: true
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task
@@ -10,10 +10,14 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, WebFetch, WebSearch, Task
 
 # /task-1-plan — Plan one atomic phase task
 
-You refine **one** task file under `planning/phases/` so a **lesser agent**
-can run `/task-2-execute` without rediscovering the design. Use a **large**
-model (hub: plan expensive, execute cheap). You do **not** implement product
-code.
+You refine **one** task file under `planning/phases/` so the next phase can
+run `/task-2-execute` without rediscovering the design. Stay on the model
+the human selected. You do **not** implement product code.
+
+**Subagents.** Do the plan in this chat. Spawn a subagent only when several
+independent lookups can run at once and each one is simple (one directory,
+one doc). Never pass a `model` argument. Never request Opus or any other
+large premium model. A single-file read stays inline.
 
 **Autonomous mode** (launched by `/build-entire-feature`): do not ask the human.
 Resolve ambiguity from the intent; record a binding choice in this task's execution plan. A later task copies only the lines it must obey. Do not append to `decisions.mdc`. A
@@ -42,21 +46,19 @@ Tributary specifics:
    domain spokes.
 2. Stay inside this task’s acceptance criteria.
 3. Execution plan steps use `→ verify:` pairs.
-4. **Handoff fidelity.** A lesser model must be able to implement the plan
+4. **Handoff fidelity.** The next phase must be able to implement the plan
    without guessing paths or inventing design. Vague plans stay unplanned.
 5. Prefer the hub’s verify command. Plans include lint + test, and tests for
    new behavior.
 6. Study references in the stub. Reimplement. Do not vendor forbidden trees.
 7. Use the stack stated in the hub. Do not switch languages or toolchains.
 8. If the task is ambiguous, stop and ask.
-9. If execute needs a large model even with this plan, add
-   **`Execute model recommendation: large`** and one line why. Otherwise omit it.
-10. Commit subjects follow **Commit messages** in the hub:
+9. Commit subjects follow **Commit messages** in the hub:
     `F01 T04 S1 Add the tunnel URL parser.`
     Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
-11. Behavior changes plan a failing test before the production edit. Renames
+10. Behavior changes plan a failing test before the production edit. Renames
     and scaffolding do not.
-12. Any irreversible step (auth, destructive migration, deletion, payments,
+11. Any irreversible step (auth, destructive migration, deletion, payments,
     secrets, or anything `git revert` cannot undo) is marked **Pause** in the
     plan.
 
@@ -104,9 +106,9 @@ Later tasks of the same feature branch off the task branch you are already on.
 - When a choice will bind a later task and `planning/intents/Fnn.md` does not
   already record it, write it in this task's execution plan. Do not open
   `.cursor/rules/decisions.mdc` to append a journal entry. Leave that file closed.
-- Delegate the repo reality-check to explorer subagents, one per independent
-  area. Delegate doc lookups to a web-research subagent. A single-file read
-  may stay inline. If a doc was not opened, mark that claim unverified.
+- Check the repo yourself. Use a subagent only for several independent
+  areas at once, and do not set its model. If a doc was not opened, mark
+  that claim unverified.
 
 ### 2. Reality check
 
@@ -135,7 +137,6 @@ Write for a junior executor. No implied context.
 **Date:** YYYY-MM-DD
 **Codebase snapshot:** …
 **Feature:** Fnn
-**Execute model:** medium/small (default) | large (only if justified below)
 **Behavior change:** yes | no
 **Irreversible:** yes | no
 
@@ -171,12 +172,9 @@ pass condition. Otherwise do not add a measurement step.
 
 ### Out of scope
 - …
-
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
 ```
 
-Set Status to `Planned` only when a lesser agent could follow the plan cold,
+Set Status to `Planned` only when the next phase could follow the plan cold,
 including the commit subjects. Append a Status History row.
 
 Planned subjects are proposals. Execute may rewrite a sentence when the slice
@@ -184,7 +182,7 @@ changes. It may not reuse an `S` id.
 
 ### 5. Output to the user
 
-Ready / key steps / acceptance criteria / execute model / first commit subject /
+Ready / key steps / acceptance criteria / first commit subject /
 next: `/task-2-execute TXX`
 
 ## Do not
@@ -192,7 +190,7 @@ next: `/task-2-execute TXX`
 - Implement the task
 - Expand scope into later layers
 - Mark INDEX `✅`
-- Leave a plan that forces the execute model to redesign
+- Leave a plan that forces the next phase to redesign
 - Invent a commit subject that fails the machine check
 - Hide an irreversible step inside an ordinary step
 
@@ -218,9 +216,9 @@ next: `/task-2-execute TXX`
 
 ## Under pressure
 
-- “The user wants code now, planning is overhead.” → The plan is the task. Execute without it redesigns on a cheaper model.
+- “The user wants code now, planning is overhead.” → The plan is the task. Execute without it redesigns.
 - “Ship a thin plan and let execute explore.” → Exploration belongs here. Execute follows the plan or sends it back.
-- “Mark it Planned so the index looks active.” → Planned means a lesser agent can implement it cold.
+- “Mark it Planned so the index looks active.” → Planned means the next phase can implement it cold.
 
 ## Verification
 

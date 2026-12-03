@@ -15,8 +15,12 @@ Start the local database, apply the migrations, and run the HTTP service. The [l
 **One command** (database, migrate, fake embedder, API, Vite app, sample corpus — no API keys):
 
 ```bash
-make dev-up    # open http://127.0.0.1:5173/ and use token dev
+make dev-up    # open http://127.0.0.1:5173/ and press Sign in
 make dev-down  # stop the API, Vite, and fakeembed; make stack-down stops the database
+
+# With authentication (needs `make auth-up` first, see Local auth setup):
+make dev-up-auth
+def
 ```
 
 Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses tracked `tributary.dev.yaml` (fake embeddings, `models.providers.dev.kind: fake`). Override with `TRIBUTARY_CONFIG`.
@@ -35,12 +39,14 @@ go run ./cmd/tributary migrate --config tributary.yaml
 `make stack-up` already runs the service on port 8080. To run `serve` from source instead, stop that container with `docker compose -f deploy/compose/compose.yaml stop tributary`, then:
 
 ```bash
-TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.yaml
+TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
+TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
+  go run ./cmd/tributary serve --config tributary.yaml
 ```
 
-`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus the development token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
+`GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus an access token from the configured issuer, and each route needs one permission. `serve` refuses to start without `identity.issuer` and `identity.audience`; the [local auth setup](/tributary/self-hosting/auth/) page shows how to run the auth server and mint a token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
 
-The browser UI is the Vite app at `http://127.0.0.1:5173/`. `make web-build` builds that image's input and does not copy it into the Go binary. Paste the development token into the **Access token** field, and ask a question. Earlier threads appear under **Conversations**. A book or article citation opens the source pane on that passage. The span is highlighted when the content response is not shortened. When the display policy shortens the text, the pane says so and links to the original. Pasting /read/{document_id} opens the same reader as a full page. Opening `http://127.0.0.1:5173/search` lists hits from `POST /v1/search`, the kind and source filters are the facet buttons, and choosing a hit opens the same source pane and stays on `/search`. See [display policy](/tributary/concepts/display-policy/). The [web app](/tributary/concepts/web-app/) page describes chat, the source pane, playback, and search.
+The browser UI is the Vite app at `http://127.0.0.1:5173/`. `make web-build` builds that image's input and does not copy it into the Go binary. Press **Sign in** and authenticate at the auth server; the app keeps the access token in memory and asks the same question path as before. If it says "Sign-in is not configured", set the `web_auth` keys from the [local auth setup](/tributary/self-hosting/auth/) page. Earlier threads appear under **Conversations**. A book or article citation opens the source pane on that passage. The span is highlighted when the content response is not shortened. When the display policy shortens the text, the pane says so and links to the original. Pasting /read/{document_id} opens the same reader as a full page. Opening `http://127.0.0.1:5173/search` lists hits from `POST /v1/search`, the kind and source filters are the facet buttons, and choosing a hit opens the same source pane and stays on `/search`. See [display policy](/tributary/concepts/display-policy/). The [web app](/tributary/concepts/web-app/) page describes chat, the source pane, playback, and search.
 
 `make test-integration` runs the database tests against the local stack. `make test-e2e` is the browser proof and is not part of `make verify`.
 
@@ -52,7 +58,7 @@ To load every sample document on a local stack:
 make stack-up
 docker compose -f deploy/compose/compose.yaml stop tributary
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
-export TRIBUTARY_AUTH__DEV_TOKEN=dev-sample
+export TRIBUTARY_AUTH__PUSH_TOKEN=<an access token with ingest:write>
 go run ./cmd/tributary migrate --config tributary.yaml
 ```
 
@@ -60,7 +66,9 @@ In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.m
 
 ```bash
 go run ./scripts/fakeembed
-go run ./cmd/tributary serve --config tributary.yaml
+TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
+TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
+  go run ./cmd/tributary serve --config tributary.yaml
 ```
 
 Then push the corpus (thirteen contract JSON files, one line per document on stdout):

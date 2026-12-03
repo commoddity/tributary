@@ -23,7 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/ingest"
@@ -97,7 +97,7 @@ func TestContentPages(t *testing.T) {
 func searchHandler(t *testing.T, st *store.Store, mode policy.Mode) http.Handler {
 	t.Helper()
 	srv := server.New(server.Options{
-		Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
+		Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
 	api.Register(srv, api.Deps{
 		Retriever: search.New(st, embed.NewFake(queryInstruction), nil, search.Settings{

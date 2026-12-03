@@ -46,7 +46,7 @@ make verify            # lint + unit tests + build (required on every commit)
 **Local dev (UI + samples, one command):**
 
 ```bash
-make dev-up    # DB, migrate, fakeembed, API, Vite — UI http://127.0.0.1:5173/ token `dev`
+make dev-up    # DB, migrate, fakeembed, API, Vite — UI http://127.0.0.1:5173/
 make dev-down  # stop the API, Vite, and fakeembed
 ```
 
@@ -61,20 +61,21 @@ export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributar
 go run ./cmd/tributary migrate --config tributary.yaml
 
 docker compose -f deploy/compose/compose.yaml stop tributary
-export TRIBUTARY_AUTH__DEV_TOKEN=dev
+export TRIBUTARY_IDENTITY__ISSUER='https://auth.example.test/'
+export TRIBUTARY_IDENTITY__AUDIENCE='https://api.example.test'
 go run ./cmd/tributary serve --config tributary.yaml
 ```
 
 - `make stack-down` stops Compose and keeps the DB volume.
 - `make test-integration` — DB tests (optional `TEST_DATABASE_URL`).
 
-**Config:** `--config` or `TRIBUTARY_CONFIG` (default `tributary.yaml`). Non-secrets override as `TRIBUTARY_<SECTION>__<KEY>` (e.g. `TRIBUTARY_HTTP__LISTEN`). Secrets are **environment only**: `TRIBUTARY_DB__URL`, `TRIBUTARY_AUTH__DEV_TOKEN`, embedding and model API keys — never in YAML. See `tributary.example.yaml` for every key.
+**Config:** `--config` or `TRIBUTARY_CONFIG` (default `tributary.yaml`). Non-secrets override as `TRIBUTARY_<SECTION>__<KEY>` (e.g. `TRIBUTARY_HTTP__LISTEN`). Secrets are **environment only**: `TRIBUTARY_DB__URL`, `TRIBUTARY_AUTH__PUSH_TOKEN`, embedding and model API keys — never in YAML. See `tributary.example.yaml` for every key.
 
 | Flag / env | Meaning |
 | ---------- | ------- |
 | `GET /readyz` | `db`: `not_configured`, `migrations_pending`, `unavailable`, or `ok` (200); otherwise 503. |
 
-**Auth:** protected routes need `Authorization: Bearer` + dev token. `GET /v1/whoami` checks it.
+**Auth:** every non-health route needs `Authorization: Bearer` with an access token from the configured issuer, and one permission (`chat:use`, `mcp:read`, `ingest:write`, `admin:manage`). Users sign in with authorization code + PKCE; machine clients use client credentials. `serve` needs `identity.issuer` and `identity.audience`. Run the local auth server with `make auth-up`, then `make dev-up-auth`. See [Local auth setup](docs/src/content/docs/self-hosting/auth.md).
 
 **Load samples** (stack up, migrations done, `scripts/fakeembed` running, `embed.base_url` pointed at it — see [Getting started](docs/src/content/docs/getting-started.md)):
 

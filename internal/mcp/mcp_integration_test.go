@@ -22,7 +22,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/ingest"
@@ -102,7 +102,7 @@ func TestMCPSample(t *testing.T) {
 func mcpHandler(t *testing.T, st *store.Store) http.Handler {
 	t.Helper()
 	srv := server.New(server.Options{
-		Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
+		Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
 	mcp.Register(srv, mcp.Options{
 		Retriever: search.New(st, embed.NewFake(queryInstruction), nil, search.Settings{

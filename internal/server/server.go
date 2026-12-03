@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/commoddity/tributary/internal/auth"
@@ -37,17 +38,37 @@ type Options struct {
 	Listen          string
 	ShutdownTimeout time.Duration
 	Handler         slog.Handler
-	Auth            auth.Middleware
+	Auth            auth.Authenticator
 	Ready           []ReadyCheck
+}
+
+// Route is one registered route and the permission it requires.
+type Route struct {
+	Pattern    string
+	Permission auth.Permission
+	Public     bool
+}
+
+// Method returns the HTTP method of the route pattern.
+func (r Route) Method() string {
+	method, _, _ := strings.Cut(r.Pattern, " ")
+	return method
+}
+
+// Path returns the path of the route pattern.
+func (r Route) Path() string {
+	_, path, _ := strings.Cut(r.Pattern, " ")
+	return path
 }
 
 // Server routes requests and owns the listener lifecycle.
 type Server struct {
-	opts     Options
-	mux      *http.ServeMux
-	log      *slog.Logger
-	httpLog  *slog.Logger
-	patterns []string
+	opts    Options
+	mux     *http.ServeMux
+	log     *slog.Logger
+	httpLog *slog.Logger
+	authLog *slog.Logger
+	routes  []Route
 }
 
 // New returns a Server with the health, readiness and whoami routes registered.
@@ -57,39 +78,49 @@ func New(opts Options) *Server {
 		mux:     http.NewServeMux(),
 		log:     logx.WithComponent(opts.Handler, "server"),
 		httpLog: logx.WithComponent(opts.Handler, "http"),
+		authLog: logx.WithComponent(opts.Handler, "auth"),
 	}
 	// Health and readiness are public so probes work without a token.
-	s.patterns = append(s.patterns, "GET /healthz", "GET /readyz")
-	s.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+	s.HandlePublic("GET /healthz", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-	})
-	s.mux.HandleFunc("GET /readyz", s.readyz)
-	// T34 attaches a permission to this route through the route helper.
-	s.Handle("GET /v1/whoami", http.HandlerFunc(whoami))
+	}))
+	s.HandlePublic("GET /readyz", http.HandlerFunc(s.readyz))
+	s.Handle("GET /v1/whoami", auth.ChatUse, http.HandlerFunc(whoami))
 	return s
 }
 
 // Handler returns the root handler, including middleware and JSON errors.
 func (s *Server) Handler() http.Handler { return s }
 
-// Handle registers h behind the auth middleware.
-func (s *Server) Handle(pattern string, h http.Handler) {
+// Handle registers h behind the auth middleware, which requires perm.
+// It panics when perm is not in the closed set, or when Options.Auth is nil.
+func (s *Server) Handle(pattern string, perm auth.Permission, h http.Handler) {
 	if s.opts.Auth == nil {
 		panic("server: Handle requires Options.Auth")
 	}
-	s.patterns = append(s.patterns, pattern)
-	s.mux.Handle(pattern, s.opts.Auth.Wrap(h))
+	s.mux.Handle(pattern, auth.Require(s.opts.Auth, perm, pattern, s.authLog, h))
+	s.routes = append(s.routes, Route{Pattern: pattern, Permission: perm})
 }
 
-// HandlePublic registers h without authentication (static assets, browser shell).
+// HandlePublic registers h without authentication. Only health and readiness
+// probes use it, and the comment at the call site says why they are open.
 func (s *Server) HandlePublic(pattern string, h http.Handler) {
-	s.patterns = append(s.patterns, pattern)
 	s.mux.Handle(pattern, h)
+	s.routes = append(s.routes, Route{Pattern: pattern, Public: true})
+}
+
+// Routes returns a copy of the registered routes.
+func (s *Server) Routes() []Route {
+	return append([]Route{}, s.routes...)
 }
 
 // Patterns returns a copy of the registered method and path pairs.
 func (s *Server) Patterns() []string {
-	return append([]string{}, s.patterns...)
+	patterns := make([]string, 0, len(s.routes))
+	for _, r := range s.routes {
+		patterns = append(patterns, r.Pattern)
+	}
+	return patterns
 }
 
 // Run listens on Options.Listen and serves until ctx is done.

@@ -7,7 +7,7 @@ Quick chat answers stream from `POST /v1/chat` as [server-sent events](https://h
 
 ## Request
 
-Send JSON with a required `message` and an optional `conversation_id` (UUID) and search `filters` (same fields as `POST /v1/search` except `q`). The dev token uses the usual `Authorization: Bearer` header.
+Send JSON with a required `message` and an optional `conversation_id` (UUID) and search `filters` (same fields as `POST /v1/search` except `q`). Send a valid access token with `chat:use` in the usual `Authorization: Bearer` header. A request refused by a daily limit or the monthly cap before the stream opens gets HTTP 429 `limit_reached` instead; see [Usage and limits](/tributary/reference/configuration/#usage-and-limits).
 
 ## Response headers
 
@@ -24,7 +24,7 @@ Each event uses the form `event: <name>` followed by `data: <json>` and a blank 
 | `token` | Answer text delta | `text` |
 | `citation` | Verified citation | `n`, `chunk_id`, `document_id`, `title`, `kind`, `source`, `published_at`, `quote`, `locator`, `deep_link` |
 | `warning` | Non-fatal issue | `message` (for example `provider_fallback`) |
-| `error` | Stream failure | `code`, `message` |
+| `error` | Stream failure | `code`, `message`, and `resets_at` when `code` is `limit_reached` |
 | `done` | Success end | `usage`, `model`, `provider` |
 
 Citation `quote` values on the wire follow the [display policy](/tributary/reference/configuration/); full quotes are stored in the database.
