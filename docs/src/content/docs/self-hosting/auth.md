@@ -9,8 +9,38 @@ OIDC discovery, caches the JWKS, verifies RS256 signatures, and checks `iss`,
 the token. There is no development token: a running server never accepts one,
 and setting `TRIBUTARY_AUTH__DEV_TOKEN` fails startup.
 
-The auth server runs in its own Compose project. Tributary never starts, stops or
-reconfigures it.
+## Run it locally
+
+`deploy/auth/` runs zeroauthy, an Auth0-compatible server, as its own Compose
+project. It is optional: without it the API still serves health and retrieval,
+but every authenticated route answers 401 and the web app cannot sign in.
+
+```bash
+make auth-up       # start it, copy the generated CA, assign roles
+make dev-up-auth   # Tributary with authentication enabled
+```
+
+`make auth-up` is safe to re-run. Storage is `memory://` and the seed is applied
+at every start, so each run begins from the same tenant, applications, roles and
+users. Because the server generates a new signing key set on each start,
+`make auth-up` also restarts the API when it is already running so the API reloads
+the keys; without that, tokens answer 503 `auth_unavailable` until the API
+restarts.
+
+| | |
+| --- | --- |
+| Issuer | `https://localhost:8443/` |
+| Audience | `https://api.example.test` |
+| Sign-in user | `reader@example.test` / `Local-Reader-Password-1` |
+| Admin user | `admin@example.test` / `Local-Admin-Password-1` |
+
+`make auth-status` prints the values. `make auth-down` stops it and discards the
+data. The generated CA lives in the gitignored `deploy/auth/certs/`; the API
+trusts it through `deploy/compose/compose.auth.yaml`.
+
+The tenant is created from `deploy/auth/seed.yaml`, so the console and manual
+application setup below are only needed for a different auth server or a real
+deployment.
 
 ## Create the API
 

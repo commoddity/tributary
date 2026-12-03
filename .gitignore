@@ -66,3 +66,4 @@ deploy/compose/data/
 
 # --- evaluation outputs (private sets write here) ---
 evals/out/
+deploy/auth/certs/
