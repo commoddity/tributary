@@ -50,6 +50,15 @@ func TestF04WebAppProof(t *testing.T) {
 			want:   []string{"docs/src/content/docs/concepts/web-app.md"},
 			forbid: []string{"serve_web_ui"},
 		},
+		{
+			name: "future",
+			rel:  "FUTURE.md",
+			want: []string{
+				"## F04 — Vue web app",
+				"### Persistent mini-player",
+				"### Synced read-along transcript",
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

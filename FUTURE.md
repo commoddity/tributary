@@ -113,6 +113,22 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The web app.
 - **How to start:** Translate the interface strings. Leave the answer-language behaviour as it is.
 
+## F04 — Vue web app
+
+### Persistent mini-player
+
+- **What:** A player that keeps the current audio or video playing while another source is open.
+- **Why:** The source pane shows one source. Opening a different source stops playback. A persistent player waited until that pane existed.
+- **Depends on:** The in-pane audio player, video player, and YouTube iframe.
+- **How to start:** Keep the current media playing when the pane changes, with a small control that is not a second reader. Leave the one-source pane as it is until then.
+
+### Synced read-along transcript
+
+- **What:** A transcript that highlights words as the media plays.
+- **Why:** Playback seeks to a cited second and shows the cited passage under the player. Word-level follow waited.
+- **Depends on:** Word timings on the document. The timed samples use coarse segments, not word alignments.
+- **How to start:** Add word timings to a document, then highlight the word that contains the playback time. Leave the passage highlight as it is until then.
+
 ## F05 — Accounts and quotas
 
 ### MCP OAuth for consumer AI clients
