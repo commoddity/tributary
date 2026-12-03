@@ -33,6 +33,11 @@ services:
       TRIBUTARY_IDENTITY__ISSUER: https://localhost:8443/
       TRIBUTARY_IDENTITY__AUDIENCE: https://api.example.test
       TRIBUTARY_IDENTITY__CA_FILE: /certs/tributary-ca.pem
+      TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID: tributary-admin
+      # Published local-development value from deploy/auth/seed.yaml, exactly like
+      # the other test credentials there. Override it for any real deployment.
+      TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET: ${TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET:-local-admin-secret-not-for-production}
+      TRIBUTARY_IDENTITY__CONNECTION: Username-Password-Authentication
       TRIBUTARY_WEB_AUTH__ISSUER: https://localhost:8443/
       TRIBUTARY_WEB_AUTH__CLIENT_ID: tributary-web
       TRIBUTARY_WEB_AUTH__AUDIENCE: https://api.example.test

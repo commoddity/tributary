@@ -3,6 +3,8 @@ package identity
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -198,10 +200,21 @@ func (m *Management) RoleMembers(ctx context.Context, roleIDs []string) (map[str
 }
 
 // CreateUser creates a user on connection and returns its id.
+//
+// A database connection requires a password on create, so one is generated and
+// immediately superseded: the caller follows up with a password-change ticket,
+// and the generated value is never shown or stored. That keeps the invite flow
+// passwordless from the operator's side without leaving an account with no
+// credential.
 func (m *Management) CreateUser(ctx context.Context, email, connection string, limits Limits) (string, error) {
+	password, err := generatedPassword()
+	if err != nil {
+		return "", err
+	}
 	body := map[string]any{
 		"connection":     connection,
 		"email":          email,
+		"password":       password,
 		"email_verified": false,
 	}
 	if limits != (Limits{}) {
@@ -217,6 +230,16 @@ func (m *Management) CreateUser(ctx context.Context, email, connection string, l
 		return "", errors.New("identity: management create user returned no id")
 	}
 	return created.UserID, nil
+}
+
+// generatedPassword returns a high-entropy throwaway password. It never leaves
+// this function: the invitee sets their own via a ticket.
+func generatedPassword() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", fmt.Errorf("identity: generate invite password: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(buf), nil
 }
 
 // SetRoles replaces a user's roles with roleIDs.
@@ -242,7 +265,7 @@ func (m *Management) UpdateLimits(ctx context.Context, userID string, limits Lim
 
 // PasswordChangeTicket returns a one-time URL the operator sends to the invitee.
 func (m *Management) PasswordChangeTicket(ctx context.Context, userID, resultURL string) (string, error) {
-	body := map[string]any{"user_id": userID, "mark_email_as_verified": false}
+	body := map[string]any{"user_id": userID, "mark_email_as_verified": true}
 	if resultURL != "" {
 		body["result_url"] = resultURL
 	}
