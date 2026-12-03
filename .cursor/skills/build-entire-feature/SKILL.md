@@ -3,7 +3,7 @@ name: build-entire-feature
 description: >
   Build every open task of one feature end to end, with no human in the loop:
   for each task in INDEX order run /task-1-plan → /task-2-execute →
-  /task-3-complete as fresh subagents. Pauses only for decisions that critically
+  /task-3-complete in this chat. Pauses only for decisions that critically
   need a human, asked via the question UI. When the feature is done, push once
   on the proof branch and open a pull request into main. Manual only —
   /build-entire-feature Fnn.
@@ -13,26 +13,32 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task, AskQuestion
 
 # /build-entire-feature — Plan, execute and close every task of a feature
 
-You are the **orchestrator**. You do not plan, write product code, or close
-out a task yourself. For every task, in order, you **call** these three skills
-and no others. Naming them is not enough. Each call is a fresh subagent whose
-prompt contains the skill's file path and orders that subagent to read that
-file in full and follow it. These skills set `disable-model-invocation: true`,
-so they do not start themselves when their names appear. You start them.
+You are the **orchestrator in this chat**. For every task, in order, you
+**follow** these three skills and no others. Naming them is not enough. At
+the start of each phase, read that skill's file in full and follow it here.
+Do not hand the phase to a subagent. These skills set
+`disable-model-invocation: true`, so they do not start themselves when their
+names appear. You start them by reading the file.
 
-| Order | Skill | File the subagent must read |
+| Order | Skill | File to read before the phase |
 | --- | --- | --- |
 | 1 | `/task-1-plan` | `.cursor/skills/task-1-plan/SKILL.md` |
 | 2 | `/task-2-execute` | `.cursor/skills/task-2-execute/SKILL.md` |
 | 3 | `/task-3-complete` | `.cursor/skills/task-3-complete/SKILL.md` |
 
-Do not start 2 until 1 returns `PLANNED`. Do not start 3 until 2 returns
-`EXECUTED`. Do not start the next task until 3 returns `COMPLETED`. Invoking
-this skill is the human's explicit invocation of those three skills for this
-feature.
+Do not start 2 until this chat has finished 1 (`PLANNED`). Do not start 3
+until 2 is `EXECUTED`. Do not start the next task until 3 is `COMPLETED`.
+Invoking this skill is the human's explicit invocation of those three skills
+for this feature.
 
-Run on a **large** model. Phase subagents: large for plan, medium for execute
-and complete (the hub's model split).
+Stay on the model the human selected for this chat. Do not switch models.
+Do not spawn a subagent on a larger, slower, or more expensive model.
+
+**Subagents.** Default is this chat, one step after another. Spawn a
+subagent only when several independent lookups can run at once and each one
+is simple (search a directory, fetch a doc). Never pass a `model` argument.
+Never request Opus or any other large premium model. A phase of this skill
+is not one of those lookups.
 
 ## Arguments
 
@@ -42,23 +48,22 @@ and complete (the hub's model split).
 
 1. One task at a time, in INDEX order. Never start a task whose Depends-on is
    not `✅` (or `—`). Never run two phases in parallel.
-2. Every phase is one subagent (`Task`, `generalPurpose`, foreground). Its
-   prompt must contain the absolute skill path from the table above, the task
-   id, the feature id, `autonomous mode`, and this sentence: "Read that
-   SKILL.md in full and follow it. Do not invent a shorter procedure." You
-   never plan, implement, or close out a task in this chat. The finish
-   sequence below is the only other work, and its claim check is a fresh
-   subagent.
+2. Every phase runs in this chat. Before it starts, read the absolute skill
+   path from the table above. The phase is that task id, that feature id, in
+   `autonomous mode`. Follow the file. Do not invent a shorter procedure.
+   The finish sequence below is the only work outside those three skills,
+   and its claim check also runs in this chat.
 3. Gates stay gates: `make verify` green per commit, failing test first for
    behavior changes, commit machine check, Definition of Done, dialectic,
-   feature sweep. A subagent that reports success without them has failed.
+   feature sweep. A phase that claims success without them has failed.
 4. **Ask the human only when it is critical** (list below). Ask with
    `AskQuestion` — never as plain text — then wait. Everything else is decided
    from the intent and recorded in the task plan. Do not append to `decisions.mdc`.
 5. Never waive an irreversible pause, a cost cap, or the other-projects rail
    because the run is "autonomous".
-6. Task subagents never `git push`. Only the finish sequence pushes the proof
-   branch to `origin` (one feature tip branch on GitHub, not every `Txx`).
+6. Do not `git push` during the task loop. Only the finish sequence pushes
+   the proof branch to `origin` (one feature tip branch on GitHub, not every
+   `Txx`).
 
 ## Critical human decisions (the only pauses)
 
@@ -75,40 +80,27 @@ Not critical (decide and continue): naming, file layout, library choice already
 narrowed by a spoke, test design, slicing, a size-check failure (plan more
 slices), stale stub text (fix the stub).
 
-## Subagent contract
+## Phase contract
 
-The prompt for a call is this, with the path and ids filled in. Do not shorten it.
-
-```text
-Repo: /home/pascal/local-code/tributary
-Follow this skill and no other procedure. Read it in full first:
-/home/pascal/local-code/tributary/.cursor/skills/task-1-plan/SKILL.md
-Task: Tnn
-Feature: Fnn
-Mode: autonomous
-Human answer, if this resumes a NEEDS_HUMAN: none
-Your last line must be exactly one status line:
-PLANNED, EXECUTED, COMPLETED, REPLAN, BLOCKED, or NEEDS_HUMAN.
-```
-
-Swap the skill path for the call. The only legal paths are:
+Before a phase, read its skill file. The only legal paths are:
 
 - `/home/pascal/local-code/tributary/.cursor/skills/task-1-plan/SKILL.md`
 - `/home/pascal/local-code/tributary/.cursor/skills/task-2-execute/SKILL.md`
 - `/home/pascal/local-code/tributary/.cursor/skills/task-3-complete/SKILL.md`
 
-A prompt that does not contain one of those three paths is not a call. Require the last line of the reply to be exactly one of:
+A phase that did not start by reading one of those three files is not that
+skill. When the phase ends, record exactly one status, then act on it:
 
-| Status line | Meaning → your action |
+| Status | Meaning → your action |
 | --- | --- |
-| `PLANNED Tnn` | `/task-1-plan` finished → call `/task-2-execute` |
-| `EXECUTED Tnn` | `/task-2-execute` finished → call `/task-3-complete` |
+| `PLANNED Tnn` | `/task-1-plan` finished → read and follow `/task-2-execute` |
+| `EXECUTED Tnn` | `/task-2-execute` finished → read and follow `/task-3-complete` |
 | `COMPLETED Tnn` | `/task-3-complete` finished (✅, local commits, still on that branch) → next task starts again at `/task-1-plan` |
-| `REPLAN Tnn: <why>` | `/task-2-execute` rejected the plan → call `/task-1-plan` again with the reason |
-| `BLOCKED Tnn: <why>` | gate failed → call `/task-1-plan` once more, then ask the human |
-| `NEEDS_HUMAN Tnn: <question> \| <option A> \| <option B> …` | ask via `AskQuestion`, then call the **same** skill again with the answer |
+| `REPLAN Tnn: <why>` | `/task-2-execute` rejected the plan → read and follow `/task-1-plan` again with the reason |
+| `BLOCKED Tnn: <why>` | gate failed → read and follow `/task-1-plan` once more, then ask the human |
+| `NEEDS_HUMAN Tnn: <question> \| <option A> \| <option B> …` | ask via `AskQuestion`, then repeat the **same** skill with the answer |
 
-An unparseable reply counts as `BLOCKED`.
+An unparseable ending counts as `BLOCKED`. Tell the user the status in one line. Do not stop the feature between phases unless the status says to pause.
 
 ## Procedure
 
@@ -133,18 +125,18 @@ Fail fast. Do not plan, branch, or execute until every item below passes.
 For each `Fnn` INDEX row not `✅`, in order. Do not skip a skill because the
 task looks small or already obvious.
 
-1. Call `/task-1-plan` (`.cursor/skills/task-1-plan/SKILL.md`) unless that
-   task's file already contains an execution plan and its Status is `Planned`.
-   Wait for `PLANNED Tnn`.
-2. Call `/task-2-execute` (`.cursor/skills/task-2-execute/SKILL.md`). Wait for
-   `EXECUTED Tnn`.
-3. Call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`). Wait
-   for `COMPLETED Tnn`.
+1. Read and follow `/task-1-plan` (`.cursor/skills/task-1-plan/SKILL.md`) unless
+   that task's file already contains an execution plan and its Status is
+   `Planned`. Finish at `PLANNED Tnn`.
+2. Read and follow `/task-2-execute` (`.cursor/skills/task-2-execute/SKILL.md`).
+   Finish at `EXECUTED Tnn`.
+3. Read and follow `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`).
+   Finish at `COMPLETED Tnn`.
 4. Re-read INDEX (the complete skill may have edited later stubs). Confirm
    the task is `✅` and `git log` has its commits. Confirm `docs/`, `README.md`,
    and `FUTURE.md` match the facts that task changed. If a page still states
    the old command, flag, config key, route, status, exit code, or default,
-   call `/task-3-complete` again. Tell the user one line:
+   read and follow `/task-3-complete` again. Tell the user one line:
    `Tnn ✅ — <n> commits — next Tmm`.
 
 `REPLAN` goes back to step 1. `BLOCKED` goes back to step 1 once, then to the
@@ -155,15 +147,15 @@ human. `NEEDS_HUMAN` repeats the same step after the answer. Never answer a
 
 When no `Fnn` row is open, every task has local commits on the proof tip
 branch but nothing was pushed during the task loop. Confirm that, then run the
-finish sequence. Do not commit during the task loop. The finish sequence
-commits the study note, the claim-check subagent commits any tests it adds, and
+finish sequence. Slice commits happen inside the task skills. The finish sequence
+commits the study note, the claim check commits any tests it adds, and
 an audit fix is its own commit. The first `git push` for this feature is step 7.
 
-1. `git status --porcelain` is empty. If it is not, call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
+1. `git status --porcelain` is empty. If it is not, read and follow `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
 2. The feature sweep left only exempt `Fnn` hits: `rg -n '\bFnn\b' .cursor/rules/`.
-3. `docs/`, `README.md`, and `FUTURE.md` state the code this feature shipped. The README describes that code. It does not name a feature id, a task, or a file under `planning/`. The Turboplan note is the exception. Keep README terse: quick start + links, not dependency tables ([readme.md-best-practice](https://github.com/daverage/readme.md-best-practice)). A page that still states an old command, flag, config key, route, status, exit code, or default means call `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) again.
+3. `docs/`, `README.md`, and `FUTURE.md` state the code this feature shipped. The README describes that code. It does not name a feature id, a task, or a file under `planning/`. The Turboplan note is the exception. Keep README terse: quick start + links, not dependency tables ([readme.md-best-practice](https://github.com/daverage/readme.md-best-practice)). A page that still states an old command, flag, config key, route, status, exit code, or default means read and follow `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) again.
 4. Write `planning/learnings/Fnn.md` from the current `HEAD`. Do not read `.private/` to write it. If an older copy exists at `.private/learnings/Fnn.md`, delete that copy after the tracked file is written. Do not copy any other file out of `.private/`. The note is how a reader studies this feature: industry names for the RAG concepts this feature's code actually applies, why the code does it that way, and the file and line numbers to read. Cite lines at that SHA. Start the file with the feature id, the feature name, and the SHA. Include a mermaid diagram for each flow this feature built. Skip a concept the code does not implement. Include a **Glossary** section near the top, immediately after the opening summary paragraph and before the first deep technical section. Format it as a markdown table with columns `Term`, `Definition`, and `Learn more`. One row per RAG or retrieval term the feature uses. Definitions are one short sentence tied to what this repo’s code does. **Learn more** is a single intro-level link (official docs, specification, or a stable overview article). No paywalled links. End the file with a **Manual testing** section: numbered steps a human can run on this project's local stack (Compose, migrate, dev token, sample corpus where relevant). Each step is a copy-paste shell command or a short sequence (`curl`, `go run ./cmd/tributary serve`, MCP initialize, and so on). After each step, say what success looks like (HTTP status, JSON field, log line, visible UI). No paid API keys unless the step is explicitly optional and labeled optional. Do not reference feature or task ids in the commands. A later feature writes its own file and does not rewrite this one. Commit only that file. Subject: the next `Fnn Tnn Sn` sentence, where `Tnn` is this feature's last task.
-5. Open a fresh subagent (`Task`, `generalPurpose`, foreground) with an empty context. Its prompt is the claim-check prompt below, with the ids filled in. Wait for it. It writes a missing test before changing product code, and it changes product code only when a test fails because the code does not do what the note says. It commits each test slice itself. If it returns `BLOCKED`, stop and give the user its reason. Do not start the audit with a dirty tree.
+5. Run the claim check in this chat. Follow the claim-check prompt below, with the ids filled in. Do not spawn a subagent for it. Write a missing test before changing product code, and change product code only when a test fails because the code does not do what the note says. Commit each test slice. If the result is `BLOCKED`, stop and give the user the reason. Do not start the audit with a dirty tree.
 6. Run `/audit-rules` (`.cursor/skills/audit-rules/SKILL.md`) in this chat. It does not edit files. `PENDING_SCAFFOLD` is expected and stays. Any `BROKEN`, `STALE`, `MISSING`, `CONTRADICTION`, or `GAP` is fixed in a follow-up commit on this branch, then the audit is run again until only `PENDING_SCAFFOLD` remains.
 7. `git push -u origin HEAD` so the branch matches what will be reviewed.
 8. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature. `git status --porcelain` is empty.
@@ -232,8 +224,8 @@ and the claim that has no test.
 
 | Excuse | Required action |
 | ------ | --------------- |
-| "Faster if I implement the small task myself." | Call `/task-1-plan`, then `/task-2-execute`, then `/task-3-complete`. Each call's prompt contains that skill's file path. |
-| "I know what those skills say, so I'll follow them here." | They run in a subagent that has read the file. This chat does not. |
+| "Faster if I skip a phase." | Read `/task-1-plan`, then `/task-2-execute`, then `/task-3-complete`, each file in full, in this chat. |
+| "Hand each phase to a subagent so the context stays small." | Read the skill file and do the phase here. A subagent is only for several simple lookups at once, and it does not get a model override. |
 | "It's autonomous, so I'll approve the auth step." | Irreversible steps always go to the human via `AskQuestion`. |
 | "The plan is ambiguous; I'll ask the human." | Resolve it from the intent and record it. Ask only if it changes scope, cost or security. |
 | "Verify is flaky; mark it done and move on." | `BLOCKED` → replan once → ask. Never ✅ on red. |
@@ -243,12 +235,13 @@ and the claim that has no test.
 
 ## Red flags
 
-- A phase whose subagent prompt did not contain the skill file path
-- Planning or editing product code during the task loop, or committing anything except the study note and an audit fix
+- A phase that started without reading that skill's `SKILL.md`
+- A subagent launched to plan, implement, close out, review, or claim-check
+- A subagent launched with a model argument, or on a large premium model
+- Planning or editing product code during the task loop outside the skill you are following, or committing anything except the study note and an audit fix
 - A question to the human in plain text instead of `AskQuestion`
 - A task marked ✅ without its commits in `git log`
-- A subagent that skipped dialectic, the DoD or the sweep
-- The orchestrator editing product code, or committing a file other than the study note or an audit fix
+- A phase that skipped dialectic, the DoD or the sweep
 - Starting a feature while the previous feature's pull request is open or missing
 - A finished feature with no pull request into `main`
 - Pausing for a non-critical choice
@@ -264,7 +257,7 @@ and the claim that has no test.
 
 ## Verification
 
-- [ ] Every open `Fnn` task called `/task-1-plan`, then `/task-2-execute`, then `/task-3-complete`, each by a subagent whose prompt named that skill's `SKILL.md`
+- [ ] Every open `Fnn` task followed `/task-1-plan`, then `/task-2-execute`, then `/task-3-complete` in this chat, after reading that skill's `SKILL.md`
 - [ ] Every pause was a critical decision, asked via `AskQuestion`
 - [ ] All `Fnn` rows are `✅`, `make verify` is green
 - [ ] Feature sweep left only exempt `Fnn` hits in rules
@@ -272,5 +265,5 @@ and the claim that has no test.
 - [ ] The working tree was clean, the branch was pushed, and a pull request into `main` was opened
 - [ ] Docs, README, and `FUTURE.md` match the code this feature shipped
 - [ ] `planning/learnings/Fnn.md` is committed, cites this feature's code by file and line, includes a diagram for each flow the feature built, a **Glossary** with learn-more links near the top, and ends with copy-paste **Manual testing** steps
-- [ ] A fresh claim-check subagent reported `CLAIMS OK`
+- [ ] The claim check in this chat reported `CLAIMS OK`
 - [ ] `/audit-rules` reports nothing except `PENDING_SCAFFOLD`

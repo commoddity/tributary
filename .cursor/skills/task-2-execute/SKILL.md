@@ -14,11 +14,16 @@ You implement **exactly one** task from `planning/phases/`. Stop when the
 acceptance criteria pass, or the task is blocked. Closing the task is
 `/task-3-complete`.
 
-Run this on a **medium or small** model when the execution plan meets the hub
-handoff bar. Follow the plan. When the plan is too vague to proceed, **stop**
-and send it back to `/task-1-plan`. Do not invent a design. When the plan says
-**`Execute model recommendation: large`**, tell the user before heavy work if
-the current model is small.
+Follow the plan on the model the human selected. Do not switch models. When
+the plan is too vague to proceed, **stop** and send it back to
+`/task-1-plan`. Do not invent a design. Ignore any older plan line that
+recommends a large or premium model.
+
+**Subagents.** Implement in this chat, one slice after another. Do not spawn
+a reviewer, a test-runner, an implementer, or a refactorer. Spawn a subagent
+only when several independent lookups can run at once and each one is simple.
+Never pass a `model` argument. Never request Opus or any other large premium
+model.
 
 ## Arguments
 
@@ -86,7 +91,7 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
 9. **Irreversible steps pause.** Auth, destructive migration, deletion,
    payments, secrets, or anything `git revert` cannot undo: stop, name the
    risk, wait for an explicit yes. Load `planning/checklists/security.md` and
-   include it in the reviewer pass.
+   check the slice against it before the commit.
 
 ## Procedure
 
@@ -139,10 +144,7 @@ For each slice:
 2. Implement the smallest complete piece.
 3. Stay inside the plan. Note adjacent improvements; do not make them.
 4. **Pause** on an irreversible step even when the plan forgot to mark it.
-5. Delegate a bounded mechanical subtask (one clearly specified unit, or a
-   behavior-preserving rename) to an implementer or refactorer. Keep design
-   and cross-file coordination here.
-6. A new library gets a `.cursor/rules/<name>.mdc` spoke with a Docs URL you
+5. A new library gets a `.cursor/rules/<name>.mdc` spoke with a Docs URL you
    opened this session (README names it only when quick-start-relevant). Keep the spoke lean:
    frontmatter with globs, the `Docs:` line, the pin, and only the gotchas
    that would cause a wrong design. No more than ~40 lines and no problem classes. If you cannot do that
@@ -170,12 +172,13 @@ make verify
 Missing toolchain → Status `Blocked`. Do not commit. Do not treat package
 tests as the gate.
 
-After non-trivial edits, launch a code-reviewer and a test-runner in the
-background and fold their findings in before the commit. Tell the reviewer to
-read `.cursor/rules/review.mdc`. The parent does not read that file. When the
-slice is on the irreversible list, or it accepts untrusted input, also tell
-the reviewer to read `.cursor/rules/security.mdc` when that file exists, and
-`planning/checklists/security.md`. A reviewer bug blocks the commit until fixed.
+After non-trivial edits, review the diff in this chat before the commit.
+Read `.cursor/rules/review.mdc` and apply it yourself. Do not spawn a
+reviewer. When the slice is on the irreversible list, or it accepts
+untrusted input, also read `.cursor/rules/security.mdc` when that file
+exists, and `planning/checklists/security.md`. A bug that review would
+call a blocker stops the commit until fixed. Run the tests here; do not
+spawn a test-runner.
 
 After the new test is green, simplify only lines this task touched; tests stay
 green. A simplification that stands alone is its own `S` commit. Do not edit

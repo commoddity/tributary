@@ -19,10 +19,13 @@ on this task's branch. The next branch is opened by `/task-1-plan`.
 
 You do not start new product behavior here.
 
-Use a **medium or small** model: medium when dialectic has a real pattern to
-encode, small for a routine close-out. When dialectic looks like a novel
-failure mode, say so and offer a large-model rerun of dialectic. Do not block
-a green close-out on that offer.
+Stay on the model the human selected. Do not switch models, and do not
+offer a rerun on a larger model.
+
+**Subagents.** Close out in this chat. Do not spawn a doc-writer or a
+dialectic subagent. Spawn a subagent only when several independent lookups
+can run at once and each one is simple. Never pass a `model` argument.
+Never request Opus or any other large premium model.
 
 **Autonomous mode** (launched by `/build-entire-feature`): never ask. A step
 that would wait for a human returns `NEEDS_HUMAN` instead. Do **not** push;
@@ -136,7 +139,7 @@ Fully execute `.cursor/skills/dialectic-of-cognition/SKILL.md` (Modes A and B). 
 When this task changed layout, defaults, branding, or an abandoned approach,
 add **Reality notes** on later stubs. Do not mark them complete. When humans
 need to know (new deps, layout, how to run), update root `README.md`. Keep it
-short per [readme.md-best-practice](https://github.com/daverage/readme.md-best-practice): patch facts, link out to `docs/`, no dependency tables — new libs get spokes. A large README rewrite may go to a doc-writer subagent. When nothing is stale, say so.
+short per [readme.md-best-practice](https://github.com/daverage/readme.md-best-practice): patch facts, link out to `docs/`, no dependency tables — new libs get spokes. Edit the README in this chat. When nothing is stale, say so.
 
 Read `docs.mdc`. When this task changed a command, flag, config key, route,
 status, exit code, or default that a page in `docs/`, `README.md`, or
