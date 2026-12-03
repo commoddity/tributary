@@ -26,13 +26,13 @@ T42, which makes every resulting citation link back to its source.
 
 ## Requirements
 
-- [ ] `tributary-import` command with a manifest path, a server URL, a token, and an explicit cache and state directory that defaults outside the repository (F06 D2, D5, D7).
+- [ ] `tributary-import` command with a manifest path, a server URL, a token, and an explicit cache and state directory that defaults outside the repository (F06 D2, D5, D8).
 - [ ] Per item: load from manifest, extract if the fingerprint changed, write the intermediate to the cache, emit contract JSON, and PUT to `/v1/documents` in batches with the same request rules the `push` command uses (F06 D1, D2).
 - [ ] Extraction fingerprint: hash of the locator, the extractor name and version, and the extracted byte length. An unchanged fingerprint skips extraction and embedding and reports the item as unchanged (F06 D5).
 - [ ] Resume state: a local file records per-item status and fingerprint, so a killed run resumes without redoing finished items (F06 D5).
 - [ ] Bounded memory: items are processed one at a time and the intermediate is streamed to disk; the process never holds the whole corpus (F06 Constraint).
 - [ ] Failures are per item and reported, never aborting the batch; the exit code distinguishes a clean run from a run with failures and from a misconfiguration (F06 D6).
-- [ ] End-of-run summary: created, updated, unchanged, failed, and embedded counts, plus the state and cache paths, with no corpus text in any log line (F06 D7).
+- [ ] End-of-run summary: created, updated, unchanged, failed, and embedded counts, plus the state and cache paths, with no corpus text (F06 D8).
 
 ## Implementation Plan
 
@@ -44,7 +44,7 @@ T42, which makes every resulting citation link back to its source.
 - Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `private-material.mdc` (state path never inside the repo), `security.mdc` (token handling).
 - Reuse the `push` command's HTTP client and contract-JSON encoding from `cmd/tributary/push.go` rather than a second implementation.
 - Pitfall: a state path that defaults to the working directory can land inside the repo; make the default an explicit user cache directory and fail closed otherwise.
-- Reference: `planning/intents/F06.md` decisions 1, 2, 5, 6, 7.
+- Reference: `planning/intents/F06.md` decisions 1, 2, 5, 6, 7 (book provenance), 8.
 
 ## Execution plan (filled by /task-1-plan)
 

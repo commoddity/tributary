@@ -28,7 +28,7 @@ checklist for a real import.
 - [ ] One synthetic fixture set (fake manifest, fake extractor, fake server) proves manifest loading, extraction, cache, contract JSON, chunking and validation in a single test (F06 Success).
 - [ ] The same fixture proves the resume and unchanged paths: a second run makes no extraction call and no contract change (F06 Success).
 - [ ] The fixture proves a citation from the imported document carries a source link equal to the item's canonical URL (F06 D4).
-- [ ] A manual checklist covers a real import: items created, a re-run reports unchanged, a kill and restart resumes, the private-term scan is clean, and `git status` is clean afterwards (F06 Constraint, D7).
+- [ ] A manual checklist covers a real import: items created, a re-run reports unchanged, a kill and restart resumes, the private-term scan is clean, and `git status` is clean afterwards (F06 Constraint, D8).
 - [ ] Any gap found between the stub assumptions and the built code is recorded in the F06 task stubs' Reality notes rather than only in this task.
 
 ## Implementation Plan
@@ -40,7 +40,7 @@ checklist for a real import.
 - Files: a proof test under `internal/corpus/` or `internal/evals/`, plus a checklist section in this stub filled by `/task-1-plan`.
 - Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `evals.mdc` (if the proof lands beside the eval fixtures), `private-material.mdc`.
 - Pitfall: the proof must use synthetic text only; never add a real corpus excerpt to make it pass.
-- Reference: `planning/intents/F06.md` Success, decisions 4 and 7.
+- Reference: `planning/intents/F06.md` Success, decisions 4, 7 and 8.
 
 ## Execution plan (filled by /task-1-plan)
 

@@ -28,12 +28,13 @@ the rule enforceable on a real corpus.
 ## Requirements
 
 - [ ] Contract: `canonical_url` enters the required set for every kind except `other`, in both `schemas/document.v1.json` and the hand-written validator, with a violation at `/canonical_url`; the docs copy of the schema stays byte-identical (F06 D4).
-- [ ] Versioning: the rule lands inside `document.v1.json` with no version bump and no migration (F06 D4).
+- [ ] Contract: optional `translator` and `edition` join the metadata, accepted only on `kind: book` and rejected on any other kind, with a violation naming the path. Absent stays valid, and nothing infers or defaults them (F06 D7).
+- [ ] Versioning: both rules land inside `document.v1.json` with no version bump and no migration (F06 D4).
 - [ ] `reading.Link` returns the deep link, the citation and a third `sourceLink`. Books yield the canonical URL; other kinds equal their deep link; a deny-listed host yields empty (F06 D4).
 - [ ] The citation SSE event carries the source link; the search, expand, MCP and chat assemblers pass it through (F06 D4).
 - [ ] The Vue citation renders "Open original" beside the preview with `rel="noopener noreferrer"`, and a book citation shows `Title — Chapter` derived from the existing section path, with no new server field (F06 D4).
 - [ ] The UI never builds an outbound link from a raw document URL; it renders only the server's `sourceLink` (F06 D4).
-- [ ] Docs: the document-contract reference flips `canonical_url` to required, and the citations concept page states the always-linkable rule (F06 D4).
+- [ ] Docs: the document-contract reference flips `canonical_url` to required, documents the optional book-only `translator` and `edition`, and the citations concept page states the always-linkable rule (F06 D4, D7).
 
 ## Implementation Plan
 
@@ -45,7 +46,7 @@ the rule enforceable on a real corpus.
 - Fixtures: `internal/contract/testdata/accept/article.json` and `transcript.json` gain a URL; add `testdata/reject/missing-canonical-url.json` and register it in `validate_test.go`. All 15 sample documents already carry a `canonical_url`, so the sample corpus does not break.
 - Spokes: `ingest.mdc`, `jsonschema.mdc`, `retrieval.mdc`, `go.mdc`, `vue.mdc`, `security.mdc` (outbound link, `rel`), `docs.mdc`.
 - Pitfall: `schema_test.go` asserts the two schema copies are byte-identical; edit both.
-- Reference: `planning/intents/F06.md` decision 4.
+- Reference: `planning/intents/F06.md` decisions 4 and 7.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -88,6 +89,7 @@ the rule enforceable on a real corpus.
 ## Test Plan
 
 - Contract table test: every kind with a `canonical_url` accepted; every kind except `other` without one rejected at `/canonical_url`; `other` without one accepted.
+- Contract provenance test: `translator` and `edition` accepted on a `book`; either field rejected on an article, podcast, video or `other`; a book without them accepted unchanged.
 - `internal/reading/links_test.go`: a book yields its canonical URL as the source link and a `Title — Chapter` citation; a deny-listed host yields an empty source link; article, podcast and video equal their deep link.
 - SSE test: the citation event carries the source link.
 - `web/src/components/CitedAnswer.test.ts`: a citation renders "Open original" with the right `href` and `rel`, a book citation shows the chapter, and a citation with an empty source link renders no link.
@@ -97,10 +99,11 @@ the rule enforceable on a real corpus.
 ## Acceptance Criteria
 
 - [ ] A document of any kind except `other` without a `canonical_url` fails validation, and the sample corpus and fixtures still pass.
+- [ ] A book carries optional `translator` and `edition`; the same fields on any other kind fail validation; nothing invents them.
 - [ ] Every citation in the app is linkable to its full source; a book also shows its title and chapter.
 - [ ] A deny-listed host never reaches the UI as an outbound link.
 - [ ] The two schema copies stay byte-identical.
-- [ ] Docs state the required URL and the always-linkable rule.
+- [ ] Docs state the required URL, the optional book provenance, and the always-linkable rule.
 - [ ] Tests added or updated for new behavior
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing

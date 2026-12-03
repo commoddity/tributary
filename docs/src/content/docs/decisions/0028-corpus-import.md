@@ -35,6 +35,8 @@ Rejected for this decision, with reasons, so the question does not reopen:
 
 Every item except `kind: other` must resolve a canonical URL, and the importer refuses a `book` whose URL does not serve a downloadable EPUB or PDF. The URL is what makes a citation linkable back to the full original.
 
+Book metadata gains optional `translator` and `edition`. They are filled only when extraction reads them from EPUB or PDF front matter with confidence, or when the manifest overrides them, and they apply to books only: an article's provenance is its own URL. Absent is valid everywhere and nothing is inferred. This is a bonus, not a gate — no success criterion depends on it — because a wrong translator is worse than a missing one, and for a translation-heavy corpus it is actively misleading.
+
 Resume state and the extraction fingerprint are a local file outside the repository, keyed per item. The database schema does not grow for the importer's bookkeeping.
 
 ## Consequences
@@ -47,4 +49,4 @@ The manifest is the only place a locator's meaning comes from. Nothing derives a
 
 The extraction stack adds no second runtime. The Go trafilatura port replaced the Python tool the project originally assumed, and a pure-Go PDF reader replaced the docling sidecar the earlier plan kept for chapter structure. The common case and the book case are both one binary with no container and no version pin that can drift.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1 through 7.
+Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 1 through 8.

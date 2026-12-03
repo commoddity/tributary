@@ -15,7 +15,8 @@ Path: manifest → extracted text → searchable document. This task proves the
 extraction step: a resolved locator becomes structured `sections` or `segments`
 text under a narrow adapter interface. It delivers the extractor interface, the
 four pure-Go adapters (HTML via the Go trafilatura port, EPUB via ZIP plus XHTML,
-PDF via a document-tree reader, plain text), and the fetch guards. It follows T39
+PDF via a document-tree reader, plain text), the optional book provenance the
+adapters may read from front matter, and the fetch guards. It follows T39
 because it consumes the manifest's resolved locators, and precedes T41, which
 sequences extraction per item.
 
@@ -35,7 +36,7 @@ sequences extraction per item.
 - [ ] A PDF with no text layer (a scan) yields an empty result that the caller can distinguish from a failure, rather than plausible-looking noise; it is a per-item error naming the item as scanned (F06 D3).
 - [ ] Fetch guards for `url` locators: http and https only, deny private and loopback address ranges, honour the deny-host list already used for outbound citation links, bounded timeout, bounded response size, and no cross-host redirect (F06 D3).
 - [ ] A `book` item is accepted only when its canonical URL serves a downloadable EPUB or PDF (content type or extension); anything else is a typed per-item error (F06 D4).
-- [ ] Extraction never logs document text; errors name the item and the failure stage only (F06 D7).
+- [ ] Extraction never logs document text; errors name the item and the failure stage only (F06 D8).
 - [ ] Every adapter result is normalizable into a contract `Document` with the metadata overrides applied, so T41 can emit JSON without a second transformation (F06 D2, D3).
 
 - [ ] Books may carry optional `translator` and `edition` when the adapter can read them from EPUB or PDF front matter with confidence, or when the manifest overrides them. Never inferred, never required, and never applied to non-book kinds (F06 D7).
@@ -54,7 +55,7 @@ sequences extraction per item.
 - Recorded as rejected in 0028 and 0030: `go-shiori/go-readability` (archived), `pdfcpu` (no text extraction), `ledongthuc/pdf` (Form XObject and Identity-H failures), `giraffesyo/pdf` (text only, no headings), `sarek_pdf` (unpublished pseudo-version), marker-pdf (OpenRAIL-M weights), docling (4.4 GB sidecar, no longer needed once a pure-Go reader recovered headings), and the hosted parsers Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine, paid API).
 - Pitfall: EPUB spine order is not filename order; read the OPF.
 - Pitfall: PDF structure is inferred, so tests assert section boundaries and titles, never exact heading levels. A fixture with a two-column layout and numbered sections is the realistic case; do not tune on a single-column synthetic file.
-- Reference: `planning/intents/F06.md` decisions 3, 4, 7.
+- Reference: `planning/intents/F06.md` decisions 3, 4, 7 (book provenance), 8.
 
 ## Execution plan (filled by /task-1-plan)
 

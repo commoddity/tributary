@@ -26,12 +26,12 @@ its output.
 
 ## Requirements
 
-- [ ] Manifest format: a list of items, each with a locator (`url` or `file`), an optional `kind`, and optional metadata overrides `title`, `authors`, `source`, `published_at`, `updated_at`, `topics`, `language`, `summary` (F06 D2).
+- [ ] Manifest format: a list of items, each with a locator (`url` or `file`), an optional `kind`, and optional metadata overrides `title`, `authors`, `source`, `published_at`, `updated_at`, `topics`, `language`, `summary`, and — for books only — `translator` and `edition` (F06 D2, D7).
 - [ ] Locator resolution: `url` keeps the absolute URL; `file` resolves against the manifest's directory and must stay inside it. An unknown locator kind is rejected by name (F06 D2, D3).
 - [ ] `provider` and `external_id` derivation rules are deterministic and documented: an explicit override wins, otherwise they derive from the locator in one documented way, and two items that resolve to the same pair are a duplicate error (F06 D2).
 - [ ] Canonical URL rule enforced at load time: every item except `kind: other` must resolve a `canonical_url`, and a `book` item's URL must look like a downloadable EPUB or PDF (a `.epub`/`.pdf` path or an explicit download flag); the error names the item (F06 D4).
 - [ ] Per-item errors do not abort the whole load: the loader returns the valid items plus an error per rejected item, each naming the item's index and locator (F06 D6).
-- [ ] A committed neutral example manifest demonstrates every locator kind and override without naming any real corpus, site, or person (F06 D7).
+- [ ] A committed neutral example manifest demonstrates every locator kind and override without naming any real corpus, site, or person (F06 D8).
 - [ ] Loader is pure: no network call and no file read of the locators themselves, only of the manifest and any `file` locator's existence check performed later in T40 (F06 D2).
 
 ## Implementation Plan
@@ -44,7 +44,7 @@ its output.
 - Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `private-material.mdc` (neutral example only), `jsonschema.mdc` if the manifest reuses the document schema shape.
 - Reuse `internal/contract` kinds and the contract's URL checks rather than writing a second URL validator.
 - Pitfall: never resolve a locator through `provider`; the manifest is the only source of truth for what a locator means.
-- Reference: `planning/intents/F06.md` decisions 2, 4, 6, 7.
+- Reference: `planning/intents/F06.md` decisions 2, 7, 8.
 
 ## Execution plan (filled by /task-1-plan)
 
