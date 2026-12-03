@@ -109,9 +109,9 @@ Response `200`:
    for locally held books, which an HTTP export cannot serve, so an export may
    alternatively return a `download_url` per item that the importer fetches —
    chosen during `T39`'s `/task-1-plan` and documented there.
-3. **`kind` is always explicit.** Do not rely on the `article` default; an
-   export that omits `kind` is valid but ambiguous, and the importer cannot
-   infer `book` from a URL it has not fetched.
+3. **`kind` is required and always explicit.** An export item without `kind` is
+   rejected, exactly as a manifest line without it is. The importer never infers
+   a kind from a URL, an extension or a content type it has not fetched.
 4. **`canonical_url` is present for every kind except `other`**, per F06 D4. For
    a book it must serve an EPUB or PDF. Emitting the item's own page for a book
    is wrong and the importer will reject it.
@@ -137,8 +137,9 @@ Response `200`:
 - Inline extracted text, chunk boundaries, or embeddings. The importer fetches
   and extracts; a pre-extracted body bypasses the `T40` adapters and the
   fingerprint that makes re-runs cheap.
-- Emit an item the importer would reject: a book whose `canonical_url` is a page,
-  an empty `authors` entry, a non-`http(s)` locator, a `kind` outside the seven.
+- Emit an item the importer would reject: a missing `kind`, a book whose
+  `canonical_url` is a page, an empty `authors` entry, a non-`http(s)` locator, or
+  a `kind` outside the seven.
 - Require a second call per item to resolve its metadata.
 
 ### How the importer consumes it

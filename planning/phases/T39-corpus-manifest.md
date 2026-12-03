@@ -26,8 +26,8 @@ its output.
 
 ## Requirements
 
-- [ ] Manifest format: **JSONL** — one JSON object per line, blank lines and `#` comment lines ignored. Each object is a locator (`url` or `file`, exactly one), an optional `kind`, and optional metadata overrides `title`, `authors`, `source`, `published_at`, `updated_at`, `language`, `summary`, `topics`, and — for books only — `translator` and `edition`. Unknown fields are rejected by name, not ignored, so a typo cannot silently drop an override (F06 D2, D7).
-- [ ] `kind` is optional and defaults to `article`; it must be one of the contract's seven kinds. A `file` locator's extension may corroborate the kind (`.epub`/`.pdf` implies `book`) but never overrides an explicit `kind` (F06 D2).
+- [ ] Manifest format: **JSONL** — one JSON object per line, blank lines and `#` comment lines ignored. Each object is a locator (`url` or `file`, exactly one), a **required `kind`**, and optional metadata overrides `title`, `authors`, `source`, `published_at`, `updated_at`, `language`, `summary`, `topics`, and — for books only — `translator` and `edition`. Unknown fields are rejected by name, not ignored, so a typo cannot silently drop an override (F06 D2, D7).
+- [ ] `kind` is **required** and must be one of the contract's seven kinds. There is no default: an item without `kind` is rejected with an error naming the line, so the author states intent and nothing infers it from an extension or a URL (F06 D2).
 - [ ] The exact accepted shape is documented in this stub and in the example manifest, field by field, so the operator can write one without reading the loader (F06 D2).
 - [ ] A `#` comment line is allowed only at the start of a line; anything else non-blank that is not valid JSON is a per-line error naming the line number (F06 D6).
 - [ ] Locator resolution: `url` keeps the absolute URL; `file` resolves against the manifest's directory and must stay inside it. An unknown locator kind is rejected by name (F06 D2, D3).
@@ -40,14 +40,15 @@ its output.
 ## Manifest format (the operator contract)
 
 The manifest is **JSONL**: one JSON object per line, one item per object. Blank
-lines and lines beginning with `#` are ignored. This is the input the operator
-hand-writes; nothing else is required to describe a corpus.
+lines and lines beginning with `#` are ignored. Every object must carry `kind`.
+This is the input the operator hand-writes; nothing else is required to describe
+a corpus.
 
 | Field | Required | Type | Notes |
 | --- | --- | --- | --- |
 | `url` | one of `url`/`file` | string | Absolute `http`/`https`. Fetched by the importer. |
 | `file` | one of `url`/`file` | string | Path relative to the manifest's directory; must stay inside it. |
-| `kind` | no | string | `article` (default) · `book` · `podcast_episode` · `video` · `documentary` · `report` · `other` |
+| `kind` | **yes** | string | `article` · `book` · `podcast_episode` · `video` · `documentary` · `report` · `other`. No default; an item without it is rejected. |
 | `title` | no | string | Overrides extracted title. |
 | `authors` | no | string[] | Overrides extracted authors. |
 | `source` | no | object | `{id, name, url}`. Overrides derived source. |
@@ -62,19 +63,20 @@ hand-writes; nothing else is required to describe a corpus.
 
 Rules the loader enforces, each with an error naming the line:
 
-1. Exactly one of `url` or `file`. Two or none is an error.
-2. `canonical_url` must resolve for every kind except `other`; a `book`'s must be
+1. `kind` is present and is one of the seven. Absent is an error, not `article`.
+2. Exactly one of `url` or `file`. Two or none is an error.
+3. `canonical_url` must resolve for every kind except `other`; a `book`'s must be
    a downloadable EPUB or PDF.
-3. `translator` and `edition` only on `kind: book`.
-4. `provider` and `external_id` derive deterministically from the locator unless
+4. `translator` and `edition` only on `kind: book`.
+5. `provider` and `external_id` derive deterministically from the locator unless
    overridden; two items resolving to the same pair is a duplicate error.
-5. An unknown field is an error, not a silent drop.
+6. An unknown field is an error, not a silent drop.
 
 ### Example: a mixed corpus
 
 ```jsonl
 # Articles
-{"url":"https://example.org/articles/river-systems","title":"River Systems","authors":["A. Example"],"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
+{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","authors":["A. Example"],"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
 {"url":"https://example.org/articles/wetlands","kind":"article","language":"en","summary":"A short operator-written abstract."}
 
 # A book, local EPUB, with provenance that was read and confirmed by hand

@@ -1,12 +1,12 @@
 # Corpus import manifest — example
 #
 # One JSON object per line. Blank lines and lines starting with # are ignored.
-# Exactly one of "url" or "file" per line. "kind" defaults to "article".
+# Exactly one of "url" or "file" per line. "kind" is REQUIRED on every line.
 # See planning/phases/T39-corpus-manifest.md for the full field table.
 #
 # Replace every example.org value below with a real one before approving.
 
-{"url":"https://example.org/articles/river-systems","title":"River Systems","authors":["A. Example"],"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
+{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","authors":["A. Example"],"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
 {"url":"https://example.org/articles/wetlands","kind":"article","language":"en","summary":"A short operator-written abstract."}
 {"file":"books/example-novel.epub","kind":"book","title":"Example Novel","authors":["B. Author"],"translator":"C. Translator","edition":"2nd revised","canonical_url":"https://example.org/downloads/example-novel.epub"}
 {"url":"https://example.org/downloads/example-monograph.pdf","kind":"book","title":"Example Monograph","published_at":"1998-05-01"}
