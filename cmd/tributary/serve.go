@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
+	"github.com/commoddity/tributary/internal/admin"
 	"github.com/commoddity/tributary/internal/api"
 	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/chat"
@@ -46,6 +48,19 @@ func newAuthenticator(cfg config.Config, log *slog.Logger) (*identity.Validator,
 		Issuer: cfg.IdentityIssuer, Audience: cfg.IdentityAudience,
 		CacheTTL: cfg.IdentityJWKSCacheTTL, Leeway: cfg.IdentityLeeway,
 		MinRefresh: jwksMinRefresh, Client: client, Log: log,
+	})
+}
+
+// newManagement builds the Management API client the admin screen uses. It is
+// optional: without a client id and secret the admin routes are not mounted, and
+// the rest of the service behaves exactly as before.
+func newManagement(cfg config.Config, log *slog.Logger, client *http.Client) (*identity.Management, error) {
+	if cfg.ManagementClientID == "" || cfg.ManagementClientSecret == "" {
+		return nil, nil
+	}
+	return identity.NewManagement(identity.ManagementSettings{
+		Issuer: cfg.IdentityIssuer, ClientID: cfg.ManagementClientID,
+		ClientSecret: cfg.ManagementClientSecret, Client: client, Log: log,
 	})
 }
 
@@ -169,6 +184,20 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			Limiter: api.UsageAdapter{Limiter: limiter},
 			Log:     slog.New(handler),
 		})
+
+		// The admin screen needs the Management API. Without it the routes are
+		// simply absent, so an instance with no auth server still starts.
+		if mgmtClient, err := identity.NewHTTPClient(cfg.IdentityCAFile); err == nil {
+			if mgmt, merr := newManagement(cfg, logx.WithComponent(handler, "admin"), mgmtClient); merr != nil {
+				return nil, merr
+			} else if mgmt != nil {
+				admin.Register(srv, admin.Deps{
+					Directory: mgmt,
+					Usage:     admin.SettingsAdapter{Store: st},
+					Log:       slog.New(handler),
+				})
+			}
+		}
 	}
 	return srv, nil
 }

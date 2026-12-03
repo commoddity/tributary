@@ -80,6 +80,9 @@ type Config struct {
 	IdentityJWKSCacheTTL time.Duration
 	IdentityLeeway       time.Duration
 	IdentityCAFile       string
+	// Management client id is non-secret; the secret is env-only.
+	ManagementClientID     string
+	ManagementClientSecret string
 
 	UsageDailyQuick           int
 	UsageDailyResearch        int
@@ -117,7 +120,7 @@ var allowed = map[string][]string{
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
 	"mcp":      {"name", "instructions"},
-	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file"},
+	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
 	"web_auth": {"issuer", "client_id", "audience", "redirect_uri", "logout_redirect_uri"},
 	"models":   nil,
@@ -131,57 +134,58 @@ var secretKeys = map[string]bool{"embed.api_key": true, "rerank.api_key": true}
 
 // envKeys maps non-secret environment variables to dotted YAML keys.
 var envKeys = map[string]string{
-	"TRIBUTARY_HTTP__LISTEN":                  "http.listen",
-	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":        "http.shutdown_timeout",
-	"TRIBUTARY_LOG__LEVEL":                    "log.level",
-	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES":    "ingest.max_document_bytes",
-	"TRIBUTARY_INGEST__MAX_DOCUMENTS":         "ingest.max_documents",
-	"TRIBUTARY_INGEST__MAX_REQUEST_BYTES":     "ingest.max_request_bytes",
-	"TRIBUTARY_CHUNK__MAX_TOKENS":             "chunk.max_tokens",
-	"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW":      "chunk.transcript_window",
-	"TRIBUTARY_EMBED__BASE_URL":               "embed.base_url",
-	"TRIBUTARY_EMBED__MODEL":                  "embed.model",
-	"TRIBUTARY_EMBED__ENDPOINT_LABEL":         "embed.endpoint_label",
-	"TRIBUTARY_EMBED__BATCH_SIZE":             "embed.batch_size",
-	"TRIBUTARY_EMBED__CONCURRENCY":            "embed.concurrency",
-	"TRIBUTARY_EMBED__REQUEST_TIMEOUT":        "embed.request_timeout",
-	"TRIBUTARY_EMBED__MAX_RETRIES":            "embed.max_retries",
-	"TRIBUTARY_EMBED__MAX_INPUT_TOKENS":       "embed.max_input_tokens",
-	"TRIBUTARY_EMBED__QUERY_INSTRUCTION":      "embed.query_instruction",
-	"TRIBUTARY_SEARCH__BM25_LIMIT":            "search.bm25_limit",
-	"TRIBUTARY_SEARCH__VECTOR_LIMIT":          "search.vector_limit",
-	"TRIBUTARY_SEARCH__RRF_K":                 "search.rrf_k",
-	"TRIBUTARY_SEARCH__RERANK_CANDIDATES":     "search.rerank_candidates",
-	"TRIBUTARY_SEARCH__KEEP":                  "search.keep",
-	"TRIBUTARY_SEARCH__MAX_PER_DOCUMENT":      "search.max_per_document",
-	"TRIBUTARY_SEARCH__MAX_PER_SOURCE":        "search.max_per_source",
-	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":       "search.max_query_bytes",
-	"TRIBUTARY_READING__TRANSCRIPT_PAD":       "reading.transcript_pad",
-	"TRIBUTARY_LINKS__DENY_HOSTS":             "links.deny_hosts",
-	"TRIBUTARY_DISPLAY__FULL_TEXT":            "display.full_text",
-	"TRIBUTARY_DISPLAY__QUOTE_WORDS":          "display.quote_words",
-	"TRIBUTARY_RERANK__PROVIDER":              "rerank.provider",
-	"TRIBUTARY_RERANK__MODEL":                 "rerank.model",
-	"TRIBUTARY_RERANK__BASE_URL":              "rerank.base_url",
-	"TRIBUTARY_RERANK__TIMEOUT":               "rerank.timeout",
-	"TRIBUTARY_RERANK__MAX_DOC_TOKENS":        "rerank.max_doc_tokens",
-	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":      "rerank.max_query_tokens",
-	"TRIBUTARY_MCP__NAME":                     "mcp.name",
-	"TRIBUTARY_MCP__INSTRUCTIONS":             "mcp.instructions",
-	"TRIBUTARY_IDENTITY__ISSUER":              "identity.issuer",
-	"TRIBUTARY_IDENTITY__AUDIENCE":            "identity.audience",
-	"TRIBUTARY_IDENTITY__JWKS_CACHE_TTL":      "identity.jwks_cache_ttl",
-	"TRIBUTARY_IDENTITY__LEEWAY":              "identity.leeway",
-	"TRIBUTARY_IDENTITY__CA_FILE":             "identity.ca_file",
-	"TRIBUTARY_USAGE__DAILY_QUICK":            "usage.daily_quick",
-	"TRIBUTARY_USAGE__DAILY_RESEARCH":         "usage.daily_research",
-	"TRIBUTARY_USAGE__MONTHLY_CAP_USD":        "usage.monthly_cap_usd",
-	"TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS": "usage.estimate_output_tokens",
-	"TRIBUTARY_WEB_AUTH__ISSUER":              "web_auth.issuer",
-	"TRIBUTARY_WEB_AUTH__CLIENT_ID":           "web_auth.client_id",
-	"TRIBUTARY_WEB_AUTH__AUDIENCE":            "web_auth.audience",
-	"TRIBUTARY_WEB_AUTH__REDIRECT_URI":        "web_auth.redirect_uri",
-	"TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI": "web_auth.logout_redirect_uri",
+	"TRIBUTARY_HTTP__LISTEN":                   "http.listen",
+	"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT":         "http.shutdown_timeout",
+	"TRIBUTARY_LOG__LEVEL":                     "log.level",
+	"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES":     "ingest.max_document_bytes",
+	"TRIBUTARY_INGEST__MAX_DOCUMENTS":          "ingest.max_documents",
+	"TRIBUTARY_INGEST__MAX_REQUEST_BYTES":      "ingest.max_request_bytes",
+	"TRIBUTARY_CHUNK__MAX_TOKENS":              "chunk.max_tokens",
+	"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW":       "chunk.transcript_window",
+	"TRIBUTARY_EMBED__BASE_URL":                "embed.base_url",
+	"TRIBUTARY_EMBED__MODEL":                   "embed.model",
+	"TRIBUTARY_EMBED__ENDPOINT_LABEL":          "embed.endpoint_label",
+	"TRIBUTARY_EMBED__BATCH_SIZE":              "embed.batch_size",
+	"TRIBUTARY_EMBED__CONCURRENCY":             "embed.concurrency",
+	"TRIBUTARY_EMBED__REQUEST_TIMEOUT":         "embed.request_timeout",
+	"TRIBUTARY_EMBED__MAX_RETRIES":             "embed.max_retries",
+	"TRIBUTARY_EMBED__MAX_INPUT_TOKENS":        "embed.max_input_tokens",
+	"TRIBUTARY_EMBED__QUERY_INSTRUCTION":       "embed.query_instruction",
+	"TRIBUTARY_SEARCH__BM25_LIMIT":             "search.bm25_limit",
+	"TRIBUTARY_SEARCH__VECTOR_LIMIT":           "search.vector_limit",
+	"TRIBUTARY_SEARCH__RRF_K":                  "search.rrf_k",
+	"TRIBUTARY_SEARCH__RERANK_CANDIDATES":      "search.rerank_candidates",
+	"TRIBUTARY_SEARCH__KEEP":                   "search.keep",
+	"TRIBUTARY_SEARCH__MAX_PER_DOCUMENT":       "search.max_per_document",
+	"TRIBUTARY_SEARCH__MAX_PER_SOURCE":         "search.max_per_source",
+	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":        "search.max_query_bytes",
+	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
+	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
+	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
+	"TRIBUTARY_DISPLAY__QUOTE_WORDS":           "display.quote_words",
+	"TRIBUTARY_RERANK__PROVIDER":               "rerank.provider",
+	"TRIBUTARY_RERANK__MODEL":                  "rerank.model",
+	"TRIBUTARY_RERANK__BASE_URL":               "rerank.base_url",
+	"TRIBUTARY_RERANK__TIMEOUT":                "rerank.timeout",
+	"TRIBUTARY_RERANK__MAX_DOC_TOKENS":         "rerank.max_doc_tokens",
+	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":       "rerank.max_query_tokens",
+	"TRIBUTARY_MCP__NAME":                      "mcp.name",
+	"TRIBUTARY_MCP__INSTRUCTIONS":              "mcp.instructions",
+	"TRIBUTARY_IDENTITY__ISSUER":               "identity.issuer",
+	"TRIBUTARY_IDENTITY__AUDIENCE":             "identity.audience",
+	"TRIBUTARY_IDENTITY__JWKS_CACHE_TTL":       "identity.jwks_cache_ttl",
+	"TRIBUTARY_IDENTITY__LEEWAY":               "identity.leeway",
+	"TRIBUTARY_IDENTITY__CA_FILE":              "identity.ca_file",
+	"TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID": "identity.management_client_id",
+	"TRIBUTARY_USAGE__DAILY_QUICK":             "usage.daily_quick",
+	"TRIBUTARY_USAGE__DAILY_RESEARCH":          "usage.daily_research",
+	"TRIBUTARY_USAGE__MONTHLY_CAP_USD":         "usage.monthly_cap_usd",
+	"TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS":  "usage.estimate_output_tokens",
+	"TRIBUTARY_WEB_AUTH__ISSUER":               "web_auth.issuer",
+	"TRIBUTARY_WEB_AUTH__CLIENT_ID":            "web_auth.client_id",
+	"TRIBUTARY_WEB_AUTH__AUDIENCE":             "web_auth.audience",
+	"TRIBUTARY_WEB_AUTH__REDIRECT_URI":         "web_auth.redirect_uri",
+	"TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI":  "web_auth.logout_redirect_uri",
 }
 
 var defaults = map[string]string{
@@ -346,6 +350,8 @@ func load(path string, environ []string) (Config, error) {
 			cfg.EmbedBulkAPIKey = value
 		case "TRIBUTARY_RERANK__API_KEY":
 			cfg.RerankAPIKey = value
+		case "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET":
+			cfg.ManagementClientSecret = value
 		default:
 			if provider, ok := modelAPIKeyEnv(name); ok {
 				cfg.ModelAPIKeys[provider] = value
@@ -502,6 +508,7 @@ func loadIdentity(cfg *Config, values map[string]string) error {
 	cfg.IdentityJWKSCacheTTL = ttl
 	cfg.IdentityLeeway = leeway
 	cfg.IdentityCAFile = values["identity.ca_file"]
+	cfg.ManagementClientID = values["identity.management_client_id"]
 	return nil
 }
 

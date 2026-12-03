@@ -172,6 +172,27 @@ func (m *Management) ListRoles(ctx context.Context) ([]Role, error) {
 	return roles, nil
 }
 
+// RoleMembers returns each role's member user ids. It is one call per role,
+// not one per user, so the admin table never becomes N+1.
+func (m *Management) RoleMembers(ctx context.Context, roleIDs []string) (map[string][]string, error) {
+	out := make(map[string][]string, len(roleIDs))
+	for _, id := range roleIDs {
+		var users []struct {
+			UserID string `json:"user_id"`
+		}
+		if err := m.do(ctx, http.MethodGet,
+			"/api/v2/roles/"+url.PathEscape(id)+"/users?per_page=100", nil, &users); err != nil {
+			return nil, err
+		}
+		ids := make([]string, 0, len(users))
+		for _, u := range users {
+			ids = append(ids, u.UserID)
+		}
+		out[id] = ids
+	}
+	return out, nil
+}
+
 // CreateUser creates a user on connection and returns its id.
 func (m *Management) CreateUser(ctx context.Context, email, connection string, limits Limits) (string, error) {
 	body := map[string]any{

@@ -316,6 +316,9 @@ the task requires them.
 | S1 | F05 T37 S1 Record the admin screen plan. | — |
 | S2 | F05 T37 S2 Add the Management API client with a cached token. | — |
 | S3 | F05 T37 S3 Read per-user usage and quota overrides. | — |
+| S4 | F05 T37 S4 Record the dialectical-research methodology assessment. | — |
+| S5 | F05 T37 S5 Require dialectical reading structure in research mode. | — |
+| S6 | F05 T37 S6 Serve the admin read endpoints. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
