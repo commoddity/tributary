@@ -220,6 +220,69 @@ export async function expandChunk(chunkId: number): Promise<ExpandUnit> {
   return (await res.json()) as ExpandUnit;
 }
 
+export type SearchRank = {
+  rank: number;
+  score: number;
+};
+
+export type SearchHit = {
+  chunk_id: number;
+  document_id: number;
+  title: string;
+  kind: string;
+  source: string;
+  authors: string[];
+  published_at: string;
+  snippet: string;
+  locator: {
+    document_id: number;
+    section_path?: string[];
+    char_start?: number;
+    char_end?: number;
+    start_ms?: number;
+    end_ms?: number;
+  };
+  deep_link: string;
+  score: number;
+  rank_sources: {
+    bm25: SearchRank | null;
+    vector: SearchRank | null;
+    rerank: SearchRank | null;
+  };
+};
+
+export type SearchResponse = {
+  results: SearchHit[];
+  warnings: string[];
+  meta: {
+    took_ms: number;
+    reranked: boolean;
+  };
+};
+
+export async function postSearch(input: {
+  q: string;
+  kinds?: string[];
+  sources?: string[];
+}): Promise<SearchResponse> {
+  const body: { q: string; kinds?: string[]; sources?: string[] } = { q: input.q };
+  if (input.kinds && input.kinds.length > 0) {
+    body.kinds = input.kinds;
+  }
+  if (input.sources && input.sources.length > 0) {
+    body.sources = input.sources;
+  }
+  const res = await fetch('/v1/search', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as SearchResponse;
+}
+
 export async function postChat(input: PostChatInput): Promise<void> {
   const body: { message: string; conversation_id?: string; kinds?: string[]; sources?: string[] } = {
     message: input.message,
