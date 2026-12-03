@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { createAuth, type AuthDeps } from './auth'
+import type { Discovery, OIDCConfig, Tokens } from './oidc'
+
+const config: OIDCConfig = {
+  issuer: 'https://auth.example.test/',
+  clientId: 'spa-client',
+  audience: 'https://api.example.test',
+  redirectURI: 'http://127.0.0.1:5173/callback',
+  logoutRedirectURI: 'http://127.0.0.1:5173/',
+}
+
+const discovery: Discovery = {
+  issuer: 'https://auth.example.test/',
+  authorization_endpoint: 'https://auth.example.test/authorize',
+  token_endpoint: 'https://auth.example.test/oauth/token',
+  end_session_endpoint: 'https://auth.example.test/oidc/logout',
+}
+
+// deps builds a deterministic set of auth dependencies.
+function deps(overrides: Partial<AuthDeps> = {}): AuthDeps {
+  return {
+    config,
+    discover: vi.fn(async () => discovery),
+    exchangeCode: vi.fn(async (): Promise<Tokens> => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 })),
+    refresh: vi.fn(async (): Promise<Tokens> => ({ accessToken: 'at2', refreshToken: 'rt2', expiresIn: 3600 })),
+    navigate: vi.fn(),
+    now: () => 1_000_000,
+    challengeFor: async () => 'challenge',
+    randomString: () => 'state-nonce',
+    ...overrides,
+  }
+}
+
+describe('createAuth', () => {
+  let storageAccess: ReturnType<typeof vi.fn>
+  let storageSet: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    storageAccess = vi.fn()
+    storageSet = vi.fn()
+    vi.stubGlobal('localStorage', { getItem: storageAccess, setItem: storageSet, removeItem: storageAccess })
+    vi.stubGlobal('sessionStorage', { getItem: storageAccess, setItem: storageSet, removeItem: storageAccess })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('starts signed out with no token', () => {
+    const auth = createAuth(deps())
+    expect(auth.state.kind).toBe('signed-out')
+    expect(auth.token()).toBe('')
+  })
+
+  it('never writes the token to storage', async () => {
+    const d = deps()
+    const auth = createAuth(d)
+    await auth.beginSignIn()
+    auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt' }, 3600)
+    expect(storageSet).not.toHaveBeenCalled()
+    expect(storageAccess).not.toHaveBeenCalled()
+  })
+
+  it('beginSignIn navigates to the authorize URL', async () => {
+    const d = deps()
+    await createAuth(d).beginSignIn()
+    expect(d.navigate).toHaveBeenCalledTimes(1)
+    const url = new URL((d.navigate as ReturnType<typeof vi.fn>).mock.calls[0][0] as string)
+    expect(url.searchParams.get('response_type')).toBe('code')
+    expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+  })
+
+  it('onSignInOk holds the token in memory and expires it on time', () => {
+    const auth = createAuth(deps())
+    auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt' }, 60)
+    expect(auth.state.kind).toBe('signed-in')
+    expect(auth.token()).toBe('at')
+    // Time passes beyond the token's life.
+    expect(auth.token(1_000_000 + 61_000)).toBe('')
+    expect(auth.state.kind).toBe('expired')
+  })
+
+  it('marks expired, forbidden and limit states', () => {
+    const auth = createAuth(deps())
+    auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt' }, 3600)
+    auth.markExpired()
+    expect(auth.state.kind).toBe('expired')
+    auth.markForbidden()
+    expect(auth.state.kind).toBe('forbidden')
+    auth.markLimit('2027-01-01T00:00:00Z')
+    expect(auth.state).toMatchObject({ kind: 'limit', resetsAt: '2027-01-01T00:00:00Z' })
+  })
+
+  it('signOut clears memory and navigates to the end-session endpoint', async () => {
+    const d = deps()
+    const auth = createAuth(d)
+    auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt' }, 3600)
+    await auth.signOut()
+    expect(auth.state.kind).toBe('signed-out')
+    expect(auth.token()).toBe('')
+    const landed = (d.navigate as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]))
+    expect(landed.some((u) => u.includes('/oidc/logout'))).toBe(true)
+  })
+
+  it('signOut still signs out when discovery is unavailable', async () => {
+    const d = deps({ discover: vi.fn(async () => Promise.reject(new Error('offline'))) })
+    const auth = createAuth(d)
+    auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt' }, 3600)
+    await auth.signOut()
+    expect(auth.state.kind).toBe('signed-out')
+    expect(auth.token()).toBe('')
+  })
+
+  it('exchanges a callback code and signs in', async () => {
+    const d = deps()
+    const auth = createAuth(d)
+    await auth.beginSignIn()
+    await auth.completeSignIn('http://127.0.0.1:5173/callback?code=abc&state=state-nonce')
+    expect(d.exchangeCode).toHaveBeenCalledTimes(1)
+    expect(auth.state.kind).toBe('signed-in')
+  })
+
+  it('reports a callback error instead of signing in', async () => {
+    const auth = createAuth(deps())
+    await auth.beginSignIn()
+    await expect(
+      auth.completeSignIn('http://127.0.0.1:5173/callback?error=access_denied&state=state-nonce'),
+    ).rejects.toThrow()
+    expect(auth.state.kind).toBe('signed-out')
+  })
+})

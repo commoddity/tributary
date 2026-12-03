@@ -312,6 +312,7 @@ the task requires them.
 | S1 | F05 T36 S1 Record the web sign-in plan. | — |
 | S2 | F05 T36 S2 Add the PKCE and discovery helpers to the web app. | — |
 | S3 | F05 T36 S3 Serve the public browser auth config. | — |
+| S4 | F05 T36 S4 Hold the browser session in memory with explicit states. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

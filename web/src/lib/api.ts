@@ -69,16 +69,17 @@ export class APIError extends Error {
   }
 }
 
+// The access token lives in memory only, held by the auth store. These
+// accessors exist so every call site keeps its shape; setToken is for tests and
+// the legacy field during the sign-in migration.
+let memoryToken = '';
+
 export function getToken(): string {
-  return sessionStorage.getItem(AUTH_TOKEN_KEY) ?? '';
+  return memoryToken;
 }
 
 export function setToken(value: string): void {
-  if (value) {
-    sessionStorage.setItem(AUTH_TOKEN_KEY, value);
-  } else {
-    sessionStorage.removeItem(AUTH_TOKEN_KEY);
-  }
+  memoryToken = value;
 }
 
 export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
