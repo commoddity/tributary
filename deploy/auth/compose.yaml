@@ -33,8 +33,12 @@ services:
         ipv4_address: 172.28.0.10
     ports:
       # The web app runs in the browser at 127.0.0.1:5173, so it needs the
-      # issuer on a host the browser can reach. Loopback only.
+      # issuer on a host the browser can reach. Loopback only — but on BOTH
+      # stacks: `localhost` resolves to ::1 as well as 127.0.0.1 on many
+      # systems, and a browser that tries ::1 first reports "Could not reach
+      # localhost:8443" when only IPv4 is published.
       - "127.0.0.1:8443:8443"
+      - "[::1]:8443:8443"
     environment:
       ZEROAUTHY_SERVER__LISTEN: ":8443"
       ZEROAUTHY_SERVER__SYSTEM_HOST: "system.localhost:8443"

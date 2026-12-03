@@ -65,6 +65,10 @@ accept the certificate once in its dialog: the issuer should read
 creation. Some embedded browsers misread those dates as 1970; the served
 certificate is not affected.
 
+The auth server publishes on **both** loopback stacks (`127.0.0.1` and `::1`).
+`localhost` resolves to `::1` as well as `127.0.0.1`, and a browser that tries
+`::1` first reports "Could not reach localhost:8443" when only IPv4 is published.
+
 If your browser still rejects the certificate, open `https://localhost:8443/healthz`
 in it. A security warning names the problem; `{"status":"ok"}` means the CA is
 trusted. Import `deploy/auth/certs/ca.pem` by hand as a last resort.
