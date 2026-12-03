@@ -486,12 +486,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@lucide/vue@npm:^1.85.0":
-  version: 1.85.0
-  resolution: "@lucide/vue@npm:1.85.0"
+"@lucide/vue@npm:^1.86.0":
+  version: 1.86.0
+  resolution: "@lucide/vue@npm:1.86.0"
   peerDependencies:
     vue: ">=3.0.1"
-  checksum: 10c0/d37db5830aaad484c458b1f1a48d3a4a5a90a29350620fcb89f5aab736d511987ba098045500588711989288933e86cb092c1087e88307f8faa5dd5effb9d803
+  checksum: 10c0/fd4f9f336ddb64eb22a8ceb11c3b85f34259b7c2528504d1112f1b1a654f2947a3d406b05beb75f81919ded64325c5610800a7ff26669c75099b6dc9d3e00e63
   languageName: node
   linkType: hard
 
@@ -2685,6 +2685,34 @@ __metadata:
   version: 1.1.1
   resolution: "ee-first@npm:1.1.1"
   checksum: 10c0/b5bb125ee93161bc16bfe6e56c6b04de5ad2aa44234d8f644813cc95d861a6910903132b05093706de2b706599367c4130eb6d170f6b46895686b95f87d017b7
+  languageName: node
+  linkType: hard
+
+"embla-carousel-reactive-utils@npm:8.6.0":
+  version: 8.6.0
+  resolution: "embla-carousel-reactive-utils@npm:8.6.0"
+  peerDependencies:
+    embla-carousel: 8.6.0
+  checksum: 10c0/33d07e6df4d8dec9b4fc95858838ea2d5e5df078039c05b2a342c05ba4979d8d18564a1c607da445fed744daf969a0b5a90124ce487a854e86ced6f0458b51e9
+  languageName: node
+  linkType: hard
+
+"embla-carousel-vue@npm:^8.6.0":
+  version: 8.6.0
+  resolution: "embla-carousel-vue@npm:8.6.0"
+  dependencies:
+    embla-carousel: "npm:8.6.0"
+    embla-carousel-reactive-utils: "npm:8.6.0"
+  peerDependencies:
+    vue: ^3.2.37
+  checksum: 10c0/f7f4e09d8e03ada0375806d88ce597fd351b1354378110f82aaf278aa5343dd7be279d4a116e42bdd77391a96d8185989e75b944d35105aa0a99fb90666a1444
+  languageName: node
+  linkType: hard
+
+"embla-carousel@npm:8.6.0":
+  version: 8.6.0
+  resolution: "embla-carousel@npm:8.6.0"
+  checksum: 10c0/f4c598e7be28b70340d31ffd2bebb2472db370b0c81d9b089bf9555cf618695f35dc4a0694565c994c9ab972731123063f945aa09ff485df0df761d79c6a08ef
   languageName: node
   linkType: hard
 
@@ -5677,7 +5705,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "tributary-web@workspace:."
   dependencies:
-    "@lucide/vue": "npm:^1.85.0"
+    "@lucide/vue": "npm:^1.86.0"
     "@stream-markdown/code": "npm:2.2.0"
     "@tailwindcss/vite": "npm:4.3.5"
     "@types/node": "npm:^24"
@@ -5686,6 +5714,7 @@ __metadata:
     "@vueuse/core": "npm:15.1.0"
     class-variance-authority: "npm:^0.7.1"
     cn: "npm:^0.5.2"
+    embla-carousel-vue: "npm:^8.6.0"
     jsdom: "npm:31.0.1"
     motion-v: "npm:2.13.0"
     nanoid: "npm:6.0.2"
