@@ -4,6 +4,10 @@
 // Access tokens are never written to localStorage or sessionStorage. A reload
 // therefore requires a new sign-in; the refresh token lives with the auth
 // server, not in this module.
+//
+// The transient PKCE challenge is the exception. The auth server redirects the
+// browser back to /callback, which reloads this module, so the verifier, state
+// and nonce must outlive the reload or the callback can never be validated.
 
 import { reactive } from 'vue'
 
@@ -44,16 +48,55 @@ export type AuthDeps = {
 /** Auth is the store the app reads and the views call. */
 export type Auth = ReturnType<typeof createAuth>
 
+// pendingKey holds only the PKCE challenge, never a token.
+const pendingKey = 'tributary.pkce'
+
+type Pending = { verifier: string; state: string; nonce: string }
+
+function readPending(): Pending {
+  try {
+    const raw = sessionStorage.getItem(pendingKey)
+    if (!raw) {
+      return { verifier: '', state: '', nonce: '' }
+    }
+    const v = JSON.parse(raw) as Partial<Pending>
+    return { verifier: v.verifier ?? '', state: v.state ?? '', nonce: v.nonce ?? '' }
+  } catch {
+    return { verifier: '', state: '', nonce: '' }
+  }
+}
+
 export function createAuth(deps: AuthDeps) {
   const state = reactive<AuthState>({ kind: 'signed-out' })
   // In-memory only. These never leave this closure.
   let accessToken = ''
   let refreshToken = ''
   let expiresAt = 0
-  // The in-flight PKCE pair, valid only between beginSignIn and the callback.
-  let verifier = ''
-  let expectedState = ''
-  let expectedNonce = ''
+  // The in-flight PKCE challenge, valid only between beginSignIn and the
+  // callback. Kept in sessionStorage because the redirect reloads the page.
+  let verifier = readPending().verifier
+  let expectedState = readPending().state
+  let expectedNonce = readPending().nonce
+
+  function savePending(): void {
+    try {
+      sessionStorage.setItem(
+        pendingKey,
+        JSON.stringify({ verifier, state: expectedState, nonce: expectedNonce }),
+      )
+    } catch {
+      // Storage can be disabled; the callback then fails with state mismatch,
+      // which the view reports rather than hanging.
+    }
+  }
+
+  function clearPending(): void {
+    try {
+      sessionStorage.removeItem(pendingKey)
+    } catch {
+      // Nothing to clean up.
+    }
+  }
 
   function token(at: number = deps.now()): string {
     if (state.kind !== 'signed-in') {
@@ -77,6 +120,7 @@ export function createAuth(deps: AuthDeps) {
       expectedState = deps.randomString()
       expectedNonce = deps.randomString()
       challenge = await deps.challengeFor(verifier)
+      savePending()
     } catch (err) {
       // Never strand the button on "Signing in…". Name the failing step: a
       // rejected certificate, an offline issuer and a missing secure context
@@ -94,6 +138,7 @@ export function createAuth(deps: AuthDeps) {
     verifier = ''
     expectedState = ''
     expectedNonce = ''
+    clearPending()
     setState({ kind: 'signed-out', message })
   }
 
@@ -119,11 +164,17 @@ export function createAuth(deps: AuthDeps) {
       failSignIn()
       throw new Error('id_token nonce does not match the sign-in request')
     }
+    clearPending()
     onSignInOk(tokens, tokens.expiresIn)
   }
 
   /** onSignInOk holds a fresh token pair in memory. */
   function onSignInOk(tokens: Tokens, expiresIn: number): void {
+    // A completed sign-in never needs the challenge again.
+    verifier = ''
+    expectedState = ''
+    expectedNonce = ''
+    clearPending()
     accessToken = tokens.accessToken
     refreshToken = tokens.refreshToken
     expiresAt = deps.now() + Math.max(expiresIn, 0) * 1000
@@ -154,6 +205,8 @@ export function createAuth(deps: AuthDeps) {
     expiresAt = 0
     verifier = ''
     expectedState = ''
+    expectedNonce = ''
+    clearPending()
     setState({ kind: 'signed-out' })
     try {
       const discovery = await deps.discover(deps.config.issuer)

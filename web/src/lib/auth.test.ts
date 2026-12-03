@@ -49,14 +49,19 @@ function deps(overrides: Partial<AuthDeps> = {}): AuthDeps {
 }
 
 describe('createAuth', () => {
-  let storageAccess: ReturnType<typeof vi.fn>
-  let storageSet: ReturnType<typeof vi.fn>
+  let written: Map<string, string>
 
   beforeEach(() => {
-    storageAccess = vi.fn()
-    storageSet = vi.fn()
-    vi.stubGlobal('localStorage', { getItem: storageAccess, setItem: storageSet, removeItem: storageAccess })
-    vi.stubGlobal('sessionStorage', { getItem: storageAccess, setItem: storageSet, removeItem: storageAccess })
+    // A real map-backed store: the reload test needs the PKCE challenge to
+    // survive between two instances.
+    written = new Map()
+    const store = {
+      getItem: (k: string) => written.get(k) ?? null,
+      setItem: (k: string, v: string) => void written.set(k, v),
+      removeItem: (k: string) => void written.delete(k),
+    }
+    vi.stubGlobal('localStorage', store)
+    vi.stubGlobal('sessionStorage', store)
   })
 
   afterEach(() => {
@@ -73,9 +78,13 @@ describe('createAuth', () => {
     const d = deps()
     const auth = createAuth(d)
     await auth.beginSignIn()
-    auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt' }, 3600)
-    expect(storageSet).not.toHaveBeenCalled()
-    expect(storageAccess).not.toHaveBeenCalled()
+    auth.onSignInOk({ accessToken: 'canary-access-token', refreshToken: 'canary-refresh-token' }, 3600)
+    // Only the PKCE challenge may be stored, and it is cleared on success.
+    const stored = [...written.entries()].map(([k, v]) => `${k}=${v}`).join(' ')
+    expect(stored).not.toContain('canary-access-token')
+    expect(stored).not.toContain('canary-refresh-token')
+    // Nothing remains once sign-in succeeded.
+    expect(written.size).toBe(0)
   })
 
   it('beginSignIn navigates to the authorize URL', async () => {
@@ -205,6 +214,20 @@ describe('createAuth', () => {
     await expect(auth.beginSignIn()).rejects.toThrow()
     expect(auth.state.kind).toBe('signed-out')
     expect(auth.state.message).toMatch(/secure context/i)
+  })
+
+  it('survives a page reload between beginSignIn and the callback', async () => {
+    // The auth server redirects the browser back, which reloads the app and
+    // destroys in-memory state. The PKCE verifier and state must be stored so
+    // the callback can still be validated.
+    const d = deps()
+    const first = createAuth(d)
+    await first.beginSignIn()
+
+    // A fresh instance stands in for the reloaded page.
+    const second = createAuth(d)
+    await second.completeSignIn('http://127.0.0.1:5173/callback?code=abc&state=state-nonce')
+    expect(second.state.kind).toBe('signed-in')
   })
 
   it('reports a callback error instead of signing in', async () => {

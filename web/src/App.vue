@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
@@ -15,7 +16,17 @@ const auth = ref<Auth | null>(null)
 const configured = ref(false)
 const ready = ref(false)
 
+// The callback route completes sign-in, so it must render before the gate:
+// there is no session yet, and the PKCE challenge is validated on that page.
+// useRoute() needs a router, so fall back to the location when one is absent
+// (a test that mounts App on its own).
+const route = useRoute()
+const isCallback = computed(() => (route?.path ?? window.location.pathname) === '/callback')
+
 const view = computed(() => {
+  if (isCallback.value) {
+    return 'callback'
+  }
   if (!ready.value) {
     return 'loading'
   }
@@ -29,11 +40,22 @@ onMounted(() => {
     auth.value = await session()
     configured.value = auth.value !== null
     ready.value = true
-    if (view.value === 'app') {
-      await loadRuntime()
-    }
   })()
 })
+
+// Load the runtime whenever the app becomes visible, not only at mount: the
+// /callback page can finish sign-in after App has already mounted.
+let loadedRuntime = false
+watch(
+  view,
+  (v) => {
+    if (v === 'app' && !loadedRuntime) {
+      loadedRuntime = true
+      void loadRuntime()
+    }
+  },
+  { immediate: true },
+)
 
 async function loadRuntime() {
   try {
@@ -74,7 +96,9 @@ async function signOut() {
       />
     </header>
 
-    <p v-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
+    <router-view v-if="view === 'callback'" class="min-h-0 flex-1" />
+
+    <p v-else-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
 
     <main v-else-if="view === 'unconfigured'" class="mx-auto max-w-md px-4 py-16 text-sm" role="status">
       <p class="font-medium">Sign-in is not configured.</p>
