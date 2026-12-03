@@ -402,6 +402,26 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+All five slices are landed on `T35-usage-metering`; the plan's eight steps were folded into
+five commits because the estimate, decision and limiter are one unit of work.
+
+- `make verify` green at `6652870`: golangci-lint 0 issues, every package passes,
+  web 165 tests, web build ok, `go build ./cmd/... ./internal/...` ok.
+- `go vet -tags integration ./cmd/... ./internal/...` clean.
+- `go test -tags integration ./internal/store/` green against the local Compose DB, including
+  `TestUsageConcurrentReservations`: 20 goroutines against a cap that admits 5 reserved exactly 5.
+- `make docs` builds 53 pages.
+- Regression proofs, each reverted after it failed: skipping `Decide` makes both limiter refusal
+  tests fail; skipping the chat limiter makes `TestPostChat_limitedBeforeStream` return 200 with a
+  stream instead of 429.
+- Bugs found and fixed while implementing: `pgtype.Numeric.Scan(float64)` fails, so cost columns
+  were NULL and every reservation was refused (now scaled to micro-units); a zero cap allowed
+  free calls (`0 > 0` false); `StartOfUTCDay` was missing from the reservation call so the daily
+  window read NULL. Integration tests now reset the instance-wide ledger rows they measure.
+- `go test ./...` cannot run in this environment (the operator's Postgres bind mount is
+  unreadable to `go`); the explicit `./cmd/... ./internal/...` list is used instead, and the
+  Makefile target already uses that list.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
