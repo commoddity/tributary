@@ -1,6 +1,6 @@
 # T32 — Proof fixtures
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T31
@@ -20,13 +20,14 @@ Path: prove the highlight and the seek. Add one public-domain timed audio sample
 | 2026-12-02 | created | — | Pending | stub seeded for the Vue web app | |
 | 2026-12-03 | planned | Pending | Planned | execution plan for proof fixtures | — |
 | 2026-12-03 | started | Planned | InProgress | execution of proof fixtures | — |
+| 2026-12-03 | completed | InProgress | Done | close-out; verify green; local only | task-3-complete |
 
 ## Requirements
 
-- [ ] Add a public-domain audio document with kind `podcast_episode` and hand-timed segments, and a public-domain YouTube video document with timed segments. List both in `samples/PROVENANCE.md` with source URL and licence (F04 D17). Ingest rules apply: we do not download or transcribe; the files we commit are the document JSON plus a tiny local media file for the browser test.
-- [ ] Playwright, mocked `/v1/chat` SSE and content fixtures, plus tiny local audio and video files. Assert the reader highlight is in view, audio and video `currentTime` equal the cited second, and the YouTube iframe is created with `start` and a `postMessage` seek (F04 D17).
-- [ ] `make test-e2e` runs that suite. A CI job runs it with Chromium. `make verify` and the pre-commit hook do not (F04 D17, Constraint).
-- [ ] No paid API, and no live YouTube network call, in the suite (F04 Constraint).
+- [x] Add a public-domain audio document with kind `podcast_episode` and hand-timed segments, and a public-domain YouTube video document with timed segments. List both in `samples/PROVENANCE.md` with source URL and licence (F04 D17). Ingest rules apply: we do not download or transcribe; the files we commit are the document JSON plus a tiny local media file for the browser test.
+- [x] Playwright, mocked `/v1/chat` SSE and content fixtures, plus tiny local audio and video files. Assert the reader highlight is in view, audio and video `currentTime` equal the cited second, and the YouTube iframe is created with `start` and a `postMessage` seek (F04 D17).
+- [x] `make test-e2e` runs that suite. A CI job runs it with Chromium. `make verify` and the pre-commit hook do not (F04 D17, Constraint).
+- [x] No paid API, and no live YouTube network call, in the suite (F04 Constraint).
 
 ## Implementation Plan
 
@@ -258,6 +259,7 @@ the task requires them.
 - `make verify` passed. `verify` is `lint test web-test web-build build`. `lefthook.yml` does not mention `test-e2e`.
 - The YouTube watch page for `t-Sm4kTUGCc` is a NASA Goddard upload titled One Small Step. The Gutenberg index lists `mp3/23901-01.mp3`, so the audio `media_url` is `https://www.gutenberg.org/files/23901/mp3/23901-01.mp3`. Running time is 9 min 30 s.
 - The `e2e` job is in `.github/workflows/ci.yml`. This branch was not pushed, so GitHub has not run that job yet.
+- Close-out re-ran `make verify` on 2026-12-03: lint clean, `go test` green, 118 Vitest tests, web build, Go build. `verify` is still `lint test web-test web-build build`. `lefthook.yml` does not mention `test-e2e`.
 
 ## Files Modified
 
@@ -282,11 +284,12 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F04 T32 S1 Record the operating files and phase stubs. | — |
-| S2 | F04 T32 S2 Add the timed public-domain samples. | — |
-| S3 | F04 T32 S3 Add the Playwright playback suite. | — |
-| S4 | F04 T32 S4 Run the browser suite in CI. | — |
-| S5 | F04 T32 S5 Note the browser proof command. | — |
+| S1 | F04 T32 S1 Record the operating files and phase stubs. | 74e396c |
+| S2 | F04 T32 S2 Add the timed public-domain samples. | 60565dd |
+| S3 | F04 T32 S3 Add the Playwright playback suite. | 5fb3e5a |
+| S4 | F04 T32 S4 Run the browser suite in CI. | 2bec305 |
+| S5 | F04 T32 S5 Note the browser proof command. | a8d0195 |
+| S6 | F04 T32 S6 Record close-out for the proof fixtures. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -300,12 +303,15 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make test-e2e
+```
+
+Success: four Playwright tests pass. The book mark `CITED` is in the viewport, audio and video `currentTime` are near 1 second, and the YouTube stub records `seekTo` at 45. The run uses the local Vite server and tiny files under `web/e2e/media/`. It does not call a paid API, Gutenberg, LibriVox, or YouTube.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: graph absent (`graphify-out/graph.json` does not exist). Mode A had no failure to encode; the Playwright pages were opened to confirm a planned pin. Mode B added `@playwright/test@1.65.2` to the dev pins in `.cursor/rules/vue.mdc` (Docs: https://playwright.dev/docs/ci and https://playwright.dev/docs/browsers, opened 2026-12) and noted in `.cursor/rules/ci.mdc` that the `e2e` job runs `make test-e2e` outside `make verify`. No recognition class. Both spokes stay under the size limit. README, getting started, and ADR 0011 already state `make test-e2e`. `FUTURE.md` stated no fact this diff made false. T33 does not claim the suite or the timed samples are missing.
 
 ## Reality notes
 
