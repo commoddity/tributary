@@ -234,4 +234,87 @@ describe('useChat', () => {
     expect(bodies[0]).not.toHaveProperty('kinds')
     expect(bodies[0]).not.toHaveProperty('sources')
   })
+
+  it('stores searching, reading, and writing, and ignores other events', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/v1/chat')) {
+        return chatResponse([
+          { event: 'status', data: '{"phase":"searching"}' },
+          { event: 'status', data: '{"phase":"reading"}' },
+          { event: 'status', data: '{"phase":"writing"}' },
+          { event: 'status', data: '{"phase":"thinking"}' },
+          { event: 'token', data: '{"text":"Hi"}' },
+          { event: 'done', data: '{"message":"finished","text":"extra"}' },
+          { event: 'ping', data: '{"message":"nope"}' },
+        ])
+      }
+      return new Response(JSON.stringify({ conversations: [{ id: 'after', created_at: '', updated_at: '' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+    const chat = useChat()
+    await chat.send('question')
+    const assistant = chat.messages.value.find((m) => m.role === 'assistant')
+    expect(assistant?.phase).toBe('writing')
+    expect(assistant?.content).toBe('Hi')
+    expect(assistant?.error).toBe('')
+    expect(assistant?.warning).toBe('')
+    expect(chat.conversations.value.map((item) => item.id)).toEqual(['after'])
+  })
+
+  it('stores an error code when the message is empty', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/v1/chat')) {
+        return chatResponse([
+          { event: 'error', data: '{"code":"answer_failed","message":""}' },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return new Response(JSON.stringify({ conversations: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+    const chat = useChat()
+    await chat.send('question')
+    const assistant = chat.messages.value.find((m) => m.role === 'assistant')
+    expect(assistant?.error).toBe('answer_failed')
+  })
+
+  it('does not record an abort as an assistant error', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/v1/chat')) {
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Part"}\n\n'))
+            init?.signal?.addEventListener('abort', () => {
+              controller.error(new DOMException('aborted', 'AbortError'))
+            })
+          },
+        })
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        })
+      }
+      return new Response(JSON.stringify({ conversations: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+    const chat = useChat()
+    const pending = chat.send('question')
+    await vi.waitFor(() => {
+      expect(chat.messages.value.some((m) => m.content.includes('Part'))).toBe(true)
+    })
+    chat.stop()
+    await pending
+    const assistant = chat.messages.value.find((m) => m.role === 'assistant')
+    expect(assistant?.error).toBe('')
+    expect(assistant?.content).toContain('Part')
+  })
 })

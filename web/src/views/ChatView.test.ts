@@ -3,6 +3,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import TokenPopover from '@/components/TokenPopover.vue'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { setToken } from '@/lib/api'
 import App from '@/App.vue'
@@ -106,6 +107,10 @@ describe('ChatView', () => {
     })
     expect(wrapper.text()).toContain('hello corpus')
     expect(bodies[0]).toEqual({ message: 'hello corpus' })
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(router.currentRoute.value.query.conversation_id).toBe('c1')
+    expect(wrapper.findComponent(TokenPopover).exists()).toBe(true)
+    expect(wrapper.get('[aria-label="Access token"]').text()).toBe('Token')
     expect(wrapper.text()).not.toContain('sealed citation quote')
     const copy = wrapper.findAll('button').find((b) => b.text() === 'Copy')
     expect(copy).toBeTruthy()
@@ -143,6 +148,8 @@ describe('ChatView', () => {
       expect(wrapper.text()).toContain('See')
     })
     expect(wrapper.findAll('button').some((button) => button.text() === '[1] River Notes')).toBe(true)
+    expect(wrapper.get('span.text-muted-foreground').text()).toBe('[2]')
+    expect(wrapper.text()).toContain('Sources (1)')
     expect(wrapper.text()).toContain('[2]')
     expect(wrapper.text()).toContain('quoted span')
     expect(wrapper.text()).toContain('and')
@@ -422,6 +429,175 @@ describe('ChatView', () => {
     expect(wrapper.get('mark').text()).toBe('beta')
     expect(wrapper.get('audio').attributes('src')).toBe('https://cdn.example.com/ep.mp3')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows the phase until the answer has text and hides warning text', async () => {
+    stubStorage()
+    let send: ((event: string, data: unknown) => void) | undefined
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (String(url).startsWith('/v1/chat')) {
+        const body = new ReadableStream({
+          start(controller) {
+            send = (event, data) => {
+              controller.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
+            }
+          },
+        })
+        return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello corpus')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Waiting')
+    })
+    send!('status', { phase: 'searching' })
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Searching')
+    })
+    send!('status', { phase: 'reading' })
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Reading')
+    })
+    send!('status', { phase: 'writing' })
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Writing')
+    })
+    send!('warning', { message: 'provider_fallback_hidden' })
+    send!('error', { message: 'answer_failed_hidden' })
+    send!('token', { text: 'Kept' })
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Kept')
+    })
+    expect(wrapper.text()).not.toContain('Writing')
+    expect(wrapper.text()).not.toContain('provider_fallback_hidden')
+    expect(wrapper.text()).not.toContain('answer_failed_hidden')
+    wrapper.unmount()
+  })
+
+  it('alerts when the conversation list fails', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      return new Response(JSON.stringify({ error: 'unavailable', message: 'list down' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+    const wrapper = await mountChat()
+    expect(wrapper.get('[role="alert"]').text()).toContain('list down')
+    wrapper.unmount()
+  })
+
+  it('loads a listed thread and alerts when that load fails', async () => {
+    stubStorage()
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      urls.push(target)
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.includes('/v1/conversations/abc')) {
+        return new Response(JSON.stringify({ error: 'not_found', message: 'missing thread' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const aside = wrapper.get('aside[aria-label="Conversations"]')
+    const item = aside.findAll('button').find((button) => button.text() !== 'New conversation')
+    expect(item).toBeTruthy()
+    await item?.trigger('click')
+    await flushPromises()
+    expect(urls.some((url) => url.includes('/v1/conversations/abc'))).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain('missing thread')
+    expect(router.currentRoute.value.query.conversation_id).toBe('abc')
+    wrapper.unmount()
+  })
+
+  it('does not load a thread while an answer is streaming', async () => {
+    stubStorage()
+    const urls: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      urls.push(target)
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.startsWith('/v1/chat')) {
+        return new Response(new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Part"}\n\n'))
+          },
+        }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello corpus')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Part')
+    })
+    const aside = wrapper.get('aside[aria-label="Conversations"]')
+    const item = aside.findAll('button').find((button) => button.text() !== 'New conversation')
+    await item?.trigger('click')
+    await flushPromises()
+    expect(urls.some((url) => url.includes('/v1/conversations/abc'))).toBe(false)
+    expect(wrapper.text()).toContain('Part')
+    wrapper.unmount()
+  })
+
+  it('renders a source opened through the shared pane and stays on chat', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      const path = new URL(target, 'http://local').pathname
+      if (path === '/v1/documents/42') {
+        return new Response(JSON.stringify({
+          id: 42,
+          title: 'River Notes',
+          kind: 'book',
+          authors: [],
+          source: { id: 'pg-1', name: 'Public Domain Shelf' },
+          published_at: '1912-01-01T00:00:00Z',
+          language: 'en',
+          canonical_url: 'https://example.com/river',
+          media_url: '',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (path.endsWith('/content')) {
+        return new Response(JSON.stringify({
+          document_id: 42,
+          section: [],
+          offset: 0,
+          text: 'alpha beta gamma',
+          truncated: false,
+          deep_link: 'https://example.com/river',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      return listResponse()
+    }))
+    useSourcePane().open('/read/42?char_start=6&char_end=10')
+    const wrapper = await mountChat()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.get('mark').text()).toBe('beta')
     wrapper.unmount()
   })
 })
