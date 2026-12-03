@@ -1,6 +1,6 @@
 # T35 — Usage metering
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T34
@@ -20,6 +20,7 @@ Path: metered, limited answer. Record every model call in a `usage_events` ledge
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): eight slices; reservations in their own table with advisory locks; overrides behind `usage.Overrides` (Management API is T37); UTC resets | |
 | 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
+| 2026-12-03 | completed | InProgress | Done | /task-3-complete: six commits, verify green, dialectic encoded in `accounts.mdc` and `database.mdc` | |
 
 ## Requirements
 
@@ -424,22 +425,30 @@ five commits because the estimate, decision and limiter are one unit of work.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `migrations/00006_usage.sql`, `queries/usage.sql`, `internal/store/db/` (generated)
+- `internal/store/usage.go`, `internal/store/usage_integration_test.go`
+- `internal/usage/estimate.go`, `limit.go`, `limiter.go`, `recorder.go` and their tests
+- `internal/config/config.go`, `config_test.go`, `tributary.example.yaml`
+- `internal/api/chat.go`, `chat_test.go`, `limits_test.go`, `usage_adapter.go`
+- `cmd/tributary/serve.go`
+- `docs/src/content/docs/reference/configuration.md`, `reference/sse.md`, `concepts/web-app.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F05 T35 S1 Record the usage metering plan. | — |
-| S2 | F05 T35 S2 Add the usage ledger, reservations and settings tables. | — |
-| S3 | F05 T35 S3 Estimate the cost of one answer before it runs. | — |
-| S4 | F05 T35 S4 Decide daily and monthly limit breaches. | — |
-| S5 | F05 T35 S5 Reserve, settle and release usage around an answer. | — |
-| S6 | F05 T35 S6 Record settled model usage into the ledger. | — |
-| S7 | F05 T35 S7 Add the usage limit settings. | — |
-| S8 | F05 T35 S8 Meter and limit the chat route. | — |
-| S9 | F05 T35 S9 Document usage limits and keep retrieval unmetered. | — |
-| | | |
+| S1 | F05 T35 S1 Record the usage metering plan. | 61fabbc |
+| S2 | F05 T35 S2 Add the usage ledger, reservations and settings tables. | 8efc65d |
+| S3 | F05 T35 S3 Estimate, decide and reserve usage before an answer. | 07da455 |
+| S4 | F05 T35 S4 Meter and limit the chat route with a usage ledger. | 833f781 |
+| S5 | F05 T35 S5 Document usage limits and keep retrieval unmetered. | 6652870 |
+| S6 | F05 T35 S6 Record the usage metering verification. | e627051 |
+| S7 | F05 T35 S7 Record close-out for usage metering. | — |
+
+The plan's eight steps became six commits: the estimate, the decision function and the limiter
+are one unit, and the config, recorder, chat route and wiring are one unit. Subjects were
+rewritten to name what each commit actually contains.
+
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -453,12 +462,75 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Needs the local stack with the identity settings and a `chat:use` token (see the
+[local auth setup](docs/src/content/docs/self-hosting/auth.md)).
+
+1. Start the stack and check the seeded settings:
+
+   ```bash
+   docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml up -d tributary
+   psql "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable" \
+     -c "select daily_quick, daily_research, monthly_cap_usd from usage_settings;"
+   ```
+   Success: one row with `20 | 1 | 20.00`.
+
+2. Ask one question and confirm a ledger row appears:
+
+   ```bash
+   curl -sN -H "Authorization: Bearer $CHAT_TOKEN" -H 'content-type: application/json' \
+     -d '{"message":"What subjects are in the corpus?"}' http://127.0.0.1:8080/v1/chat | tail -3
+   psql "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable" \
+     -c "select kind, request_id, provider, model, input_tokens, output_tokens, cost_usd from usage_events order by id desc limit 3;"
+   ```
+   Success: a `done` SSE frame, then ledger rows whose `request_id` is shared by the utility and
+   chat calls of the same answer, with a non-zero `cost_usd` when a price row exists.
+
+3. Prove the daily limit, then the reset:
+
+   ```bash
+   psql "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable" \
+     -c "update usage_settings set daily_quick = 1;"
+   # ask twice
+   curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CHAT_TOKEN" \
+     -H 'content-type: application/json' -d '{"message":"first question here"}' http://127.0.0.1:8080/v1/chat
+   curl -sS -H "Authorization: Bearer $CHAT_TOKEN" -H 'content-type: application/json' \
+     -d '{"message":"second question here"}' http://127.0.0.1:8080/v1/chat
+   ```
+   Success: the first returns 200 and streams; the second returns 429 `application/json` with
+   `{"code":"limit_reached","message":"the daily answer limit has been reached","resets_at":"<next UTC midnight>"}`.
+
+4. Prove the cap pauses model calls but not retrieval:
+
+   ```bash
+   psql "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable" \
+     -c "update usage_settings set monthly_cap_usd = 0;"
+   curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CHAT_TOKEN" \
+     -H 'content-type: application/json' -d '{"message":"a third question"}' http://127.0.0.1:8080/v1/chat   # 429
+   curl -sS -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $CHAT_TOKEN" \
+     "http://127.0.0.1:8080/v1/search?q=pigeons"                                                          # 200
+   ```
+   Success: 429 for chat (message names the monthly cap) and 200 for search.
+
+5. Restore the defaults:
+
+   ```bash
+   psql "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable" \
+     -c "update usage_settings set daily_quick = 20, monthly_cap_usd = 20;"
+   ```
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: Mode A triggered (three corrective attempts, each with a non-obvious root cause).
+
+- Encoded `.cursor/rules/database.mdc`: **A float must be scaled, not scanned, into `numeric`.**
+  `pgtype.Numeric.Scan(float64)` returns an error and leaves `Valid:false`, so the column takes
+  NULL and every guard that reads it silently fails. Scale to micro-units with `big.Int` and
+  `Exp: -6`.
+- Encoded `.cursor/rules/accounts.mdc`: the limiter is a route guard placed between identity and
+  the stream, and `Decide` must treat a non-positive cap as "refuse everything" rather than
+  relying on a `>` comparison.
+- Refined `.cursor/rules/database.mdc`: integration tests that read an instance-wide aggregate
+  must reset the rows they measure, because the local DB is shared between runs.
 
 ## Reality notes
 

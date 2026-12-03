@@ -19,6 +19,8 @@ Auth server specifics: `zeroauthy.mdc`.
 - The dev token exists only in `internal/auth/authtest`; a depguard rule stops non-test code importing it, and `TRIBUTARY_AUTH__DEV_TOKEN` fails startup. The web app has no dev autofill: the operator pastes an access token until browser sign-in exists.
 - Limits: reserve an estimate atomically before the model call, settle after. Concurrent requests may overshoot by at most one in-flight estimate.
 - Limit hit → HTTP 429 `{code: "limit_reached", message, resets_at}` (SSE: `error` event), never 500.
+- **The limit check sits between identity and the stream** — Symptom: a refusal arrives as a 200 with a broken SSE body, or a 500. Cause: `startSSE` ran before the limiter answered, or the limiter ran before the subject was known. Fix: reserve after `IdentityFromContext` and before `BeginChatTurn`/`startSSE`; a refusal is a plain JSON 429, and the limiter's own unavailability is 503 `usage_unavailable`. <!-- verified: 2026-12 -->
+- A non-positive monthly cap refuses every model call; never rely on `committed + estimate > cap` alone, because it admits a free call at a zero cap.
 - Quota overrides live in the auth server's `app_metadata.tributary`, cached briefly. Tributary stores no passwords or auth-server secrets.
 - Any auth/authorization change is irreversible: pause for a human yes.
 
