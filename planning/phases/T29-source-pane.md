@@ -138,4 +138,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Checked on 2026-12-03 after T27. The chat screen is two columns in `ChatView` at `/` (conversations and transcript). There is no source pane. `/read/:id` still renders `Shell.vue`.

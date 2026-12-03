@@ -136,4 +136,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Checked on 2026-12-03 after T27. `/` is `ChatView`: a conversations sidebar, the transcript, and the composer. `/search` and `/read/:id` still render `Shell.vue`. `useChat` stores each `citation` event on the assistant message and does not render it. `send` does not pass `kinds` or `sources`. Assistant prose goes through `MessageResponse`, which escapes `<` and limits link protocols to `http` and `https`. User text is Vue text.

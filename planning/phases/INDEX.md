@@ -51,7 +51,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T24 | F03 | [Reader view](./T24-reader-view.md) | ✅ | T23 | T25 | L7 | Path: ask → cited answer. Policy-aware passage view |
 | T25 | F03 | [Chat proof](./T25-chat-proof.md) | ✅ | T24 | T26 | L8 | Holistic proof of F03 |
 | T26 | F04 | [App skeleton](./T26-app-skeleton.md) | ✅ | T25 | T27 | L7 | Path: open the app. Vite + Vue in Compose; the API no longer embeds the UI |
-| T27 | F04 | [Chat stream](./T27-chat-stream.md) | InProgress | T26 | T28 | L7 | Path: ask → streamed answer. AI Elements chat, stop, copy, token |
+| T27 | F04 | [Chat stream](./T27-chat-stream.md) | ✅ | T26 | T28 | L7 | Path: ask → streamed answer. AI Elements chat, stop, copy, token |
 | T28 | F04 | [Inline citations](./T28-inline-citations.md) | Pending | T27 | T29 | L7 | Path: cited answer. Chips, unverified markers, facet filters |
 | T29 | F04 | [Source pane and reader](./T29-source-pane.md) | Pending | T28 | T30 | L7 | Path: open a passage. Books and articles at the cited span |
 | T30 | F04 | [Media playback](./T30-media-playback.md) | Pending | T29 | T31 | L7 | Path: play from the citation. YouTube seek, audio, video |

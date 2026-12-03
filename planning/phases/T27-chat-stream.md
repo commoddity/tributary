@@ -1,6 +1,6 @@
 # T27 — Chat stream
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T26
@@ -20,6 +20,7 @@ Path: ask → streamed answer. Copy the AI Elements Vue chat components into the
 | 2026-12-02 | created | — | Pending | stub seeded for the Vue web app | |
 | 2026-12-02 | planned | Pending | Planned | execution plan S1–S4 | autonomous planner |
 | 2026-12-02 | started | Planned | InProgress | operating files first; product slices follow | task-2-execute |
+| 2026-12-03 | completed | InProgress | Done | /task-3-complete | task-3-complete |
 
 ## Requirements
 
@@ -286,6 +287,11 @@ the task requires them.
 - `cd web && yarn test` — 46 tests passed after the chat screen (2026-12-02).
 - `cd web && yarn typecheck` passed.
 - Go matches for `serve_web_ui` are the existing tests that reject that key and keep the name out of docs. No `internal/webui` package.
+- Close-out `make verify` green on 2026-12-03 (golangci-lint 0 issues, `go test` cached ok, Vitest 46 passed, web production build, `go build`). Toolchain present: root `Makefile` `verify`, `lefthook.yml` runs `make verify`, `.golangci.yml`.
+- Definition of done: acceptance criteria checked. Chat submit, token growth, stop, copy, suggestions, the token popover, and HTML escape were exercised by Vitest (jsdom for the view and popover). Those behavior tests were written to fail before the production edit. Subjects S1–S5 match the machine check. The diff stays in the web app. No debug output or secrets. The slice calls the existing `/v1/chat` and conversation routes. No config or migration change. The SSE contract is unchanged.
+- Security: the dev token stays in `sessionStorage` and is not written to the URL, a log, or a commit subject. Model prose is escaped and link protocols are limited to `http` and `https` before markdown. User text is Vue text. Chat requests keep the existing bearer header. Strings are not passed to a shell. New web packages are named in `vue.mdc` with their docs URLs. No irreversible step. Revertible with `git revert`.
+- Observability: nothing to observe — this task is browser chat on the web origin T26 already runs, and it does not add a server, daemon, or worker.
+- Docs: getting started, the README, and `FUTURE.md` do not state a command, flag, route, or default this task made false. Getting started already names the Access token field, asking a question, and Conversations.
 
 ## Files Modified
 
@@ -301,11 +307,12 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F04 T27 S1 Record the operating files and phase stubs. | — |
-| S2 | F04 T27 S2 Copy the AI Elements chat components. | — |
-| S3 | F04 T27 S3 Render model prose without HTML. | — |
-| S4 | F04 T27 S4 Stream chat tokens through the composable. | — |
-| S5 | F04 T27 S5 Show the chat stream in the Vue app. | — |
+| S1 | F04 T27 S1 Record the operating files and phase stubs. | b4104af |
+| S2 | F04 T27 S2 Copy the AI Elements chat components. | cc62323 |
+| S3 | F04 T27 S3 Render model prose without HTML. | 9709207 |
+| S4 | F04 T27 S4 Stream chat tokens through the composable. | 50219ab |
+| S5 | F04 T27 S5 Show the chat stream in the Vue app. | e35a8ed |
+| S6 | F04 T27 S6 Record close-out for the chat stream. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -319,12 +326,20 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make dev-up
+```
+
+Open `http://127.0.0.1:5173/`. The header control is named Access token. On localhost with an empty store it contains `dev`. The page says `Ask a question.` and the sidebar says `Conversations`.
+
+Type a question and submit. The question appears at once, then the fake local answer grows in the transcript. While it is still arriving, Stop leaves the partial text and ends the request. Copy writes that answer text. New conversation clears the transcript. A row under Conversations opens that saved thread.
+
+`/search` and `/read/1` still show the shell title `Tributary`. Citation quotes are not drawn as chips.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture. The session was routine. Graph absent. Mode A had no debugging trigger. Mode B: `vue.mdc` already names the copied chat components, the Apache notice, the pins, and the docs URLs. Late history loads, raw model HTML, and stop or copy are refused by the Vitest files inside `make verify`. No spoke edit. `vue.mdc` is under the size limit and was verified in 2026-12. No page stated a fact this diff made false.
+- T28 and T29 reality notes record the chat layout: `/` is `ChatView`, citations are stored and not rendered, and `/read/:id` is still the shell.
 
 ## Reality notes
 
