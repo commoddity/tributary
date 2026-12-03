@@ -301,6 +301,22 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
+All six planned slices are landed on `T36-web-sign-in` across seven commits (the plan's step
+numbering and the commit ids diverged slightly; the commits table records what shipped).
+
+- `make verify` green at `6fe9197`: golangci-lint 0 issues, every Go package passes, web 196
+  tests in 35 files, web build ok, `go build ./cmd/... ./internal/...` ok.
+- `make docs` builds 53 pages.
+- Regression proofs, each reverted after it failed: writing the access token to `sessionStorage`
+  fails the auth store's storage test; replacing the app gate with a constant `"app"` fails the
+  signed-out gate test.
+- The PKCE helper is checked against the RFC 7636 appendix B S256 vector, and the discovery client
+  rejects an issuer that differs from the configured one.
+- The irreversible step (removing the pasted token field) was paused and approved by the human
+  before the commit.
+- Two Go proof tests that pinned the literal phrase "Access token" in getting-started were
+  updated to assert "Sign in", because that UI no longer exists.
+
 ## Files Modified
 
 *(Filled by `/task-2-execute`)*
