@@ -453,6 +453,7 @@ operating-file commit (skills) recorded by the human, so product slices run S1, 
 | S9 | F05 T34 S9 Send the push token from its own variable. | — |
 | S10 | F05 T34 S10 Authenticate the running server with access tokens instead of the dev token. | — |
 | S11 | F05 T34 S11 Document access tokens and stop autofilling the dev token. | — |
+| S12 | F05 T34 S12 Record the token validation verification. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
