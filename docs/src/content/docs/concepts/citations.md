@@ -39,7 +39,7 @@ The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locat
 
 | Kind | When `deep_link` is set | When it is empty |
 | --- | --- | --- |
-| Article / other (http(s)) | The chip opens that same reader. **Open original** uses the `http` or `https` `deep_link`. | No outbound link. |
+| Article / other (http(s)) | An article chip opens that same reader. **Open original** uses the `http` or `https` `deep_link`. A kind of `other` does not open the pane. | No outbound link. |
 | Video on YouTube | Click **Load video**, then an embedded `youtube-nocookie.com` player with `start` from `locator.start_ms` or the link’s time query/hash. | No embed. |
 | Video on other hosts | **Open video** opens the exact `deep_link` in a new tab. | No link. |
 | Podcast (direct audio) | Click **Load audio**, then `<audio controls>` and **Play from here** seeks to `locator.start_ms` (or the link’s `#t=`). | No player. |

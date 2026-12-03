@@ -135,4 +135,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Checked on 2026-12-03 after T29. `/search` still renders `Shell.vue`. The pane is the module-level `useSourcePane` shared with chat. A text hit should call `open` with the same `readerHref` rules. `ReaderPanel` is the passage view. Playback is not in the pane yet. No Pinia.

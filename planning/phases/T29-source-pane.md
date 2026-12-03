@@ -1,6 +1,6 @@
 # T29 — Source pane and reader
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T28
@@ -20,6 +20,7 @@ Path: open a passage. Clicking a book or article chip opens the source pane on t
 | 2026-12-02 | created | — | Pending | stub seeded for the Vue web app | |
 | 2026-12-03 | planned | Pending | Planned | source pane, reader, dev full text | task-1-plan |
 | 2026-12-03 | started | Planned | InProgress | operating files first; product slices follow | task-2-execute |
+| 2026-12-03 | completed | InProgress | Done | /task-3-complete | task-3-complete |
 
 ## Requirements
 
@@ -301,6 +302,11 @@ the task requires them.
 - `cd web && yarn test src/views/ChatView.test.ts src/views/ReadView.test.ts` failed because the mark was missing, then passed. `yarn typecheck` passed.
 - `go test ./internal/config/ -run TestDevYAMLFullText` failed with dev `DisplayFullText` `quotes_only`, then `go test ./internal/config/ -run 'TestDevYAMLFullText|TestLoad'` passed.
 - Doc checks: `later release`, `when the URL carries`, and `does not build` are absent from the pages this slice rewrote. No new Go UI embed.
+- Close-out `make verify` green on 2026-12-03 (golangci-lint 0 issues, `go test` ok, Vitest 78 passed, web production build, `go build`). Toolchain present: root `Makefile` `verify`, `lefthook.yml` runs `make verify`, `.golangci.yml`.
+- Definition of done: acceptance criteria checked. Reader hrefs, the highlighted span, the shortened sentence, the source aside, the full-page `/read` route, and `display.full_text: all` in `tributary.dev.yaml` were exercised by Vitest and `TestDevYAMLFullText`. Those behavior tests were written to fail before the production edit. Subjects S1–S5 match the machine check. The diff stays in the Vue app, the three doc pages, `tributary.dev.yaml`, and one config test. No debug output or secrets. The slice calls the existing document and content GETs. No migration. No new server field. The shipped default stays `quotes_only`.
+- Security: passage text, titles, and the shortened sentence are Vue text. **Open original** is an anchor only for `http://` or `https://`. A `javascript:` deep link or canonical URL is not an anchor. `readerHref` ignores `deep_link`. Document and content requests keep the existing bearer header. Strings are not passed to a shell. No new dependency. No irreversible step. Revertible with `git revert`.
+- Observability: nothing to observe — this task is browser UI on the web origin T26 already runs, and it does not add a server, daemon, or worker.
+- Docs: getting started, display policy, and citations match the pane, the `/read/{document_id}` route, and the shortened-passage sentence. The article row now says a kind of `other` does not open the pane. README and `FUTURE.md` do not state a command, flag, route, or default this task made false. Configuration still says the shipped default is `quotes_only`.
 
 ## Files Modified
 
@@ -324,16 +330,19 @@ the task requires them.
 - `internal/config/config_test.go`
 - `planning/phases/T29-source-pane.md`
 - `planning/phases/INDEX.md`
+- `planning/phases/T30-media-playback.md`
+- `planning/phases/T31-search-view.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F04 T29 S1 Record the operating files and phase stubs. | — |
-| S2 | F04 T29 S2 Build reader links from citations. | — |
-| S3 | F04 T29 S3 Show the cited span in the reader. | — |
-| S4 | F04 T29 S4 Open the source pane from a chip. | — |
-| S5 | F04 T29 S5 Set local dev display to full text. | — |
+| S1 | F04 T29 S1 Record the operating files and phase stubs. | 8501621 |
+| S2 | F04 T29 S2 Build reader links from citations. | fc7b76f |
+| S3 | F04 T29 S3 Show the cited span in the reader. | cb9a963 |
+| S4 | F04 T29 S4 Open the source pane from a chip. | a068bee |
+| S5 | F04 T29 S5 Set local dev display to full text. | c8e50a2 |
+| S6 | F04 T29 S6 Record close-out for the source pane. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -347,12 +356,24 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make dev-up
+```
+
+Open `http://127.0.0.1:5173/`. The local fake chat does not emit citation chips. To open the reader, take a book id from search (samples are loaded by `make dev-up`; `tributary.dev.yaml` asks for full text):
+
+```text
+curl -s -H 'Authorization: Bearer dev' \
+  'http://127.0.0.1:8080/v1/search?q=underdogs&kind=book&limit=1'
+```
+
+Paste `http://127.0.0.1:5173/read/{document_id}?char_start=0&char_end=12` using that `document_id`. The page is the reader alone: the title, a highlighted span, no Conversations list, and no Close button. **Open original** is a new-tab link only when the URL is `http` or `https`.
+
+A book, article, or report chip on `/` opens an aside labeled Source and leaves the address at `/`. Close removes the aside. A podcast chip does not open it. With `quotes_only` (the shipped `tributary.example.yaml`), the same reader says `This passage was shortened.`
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture. The session was routine. Graph absent (`graphify-out/graph.json` is not in the tree). Mode A had no debugging trigger. Mode B: `vue.mdc`, `yaml.mdc`, `docs.mdc`, and `security.mdc` already cover the pins, the shipped `quotes_only` boundary is a config test, and the pane's link and highlight rules are refused by Vitest inside `make verify`. No spoke edit. Those spokes are under the size limit and were verified in 2026-12. Getting started, display policy, and citations were updated with the pane. README and `FUTURE.md` stated no fact this diff made false. The article row's `other` kind was corrected in this close-out.
 
 ## Reality notes
 

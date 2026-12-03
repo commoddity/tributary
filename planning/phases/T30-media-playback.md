@@ -138,4 +138,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Checked on 2026-12-03 after T29. The source pane exists. A book, article, or report chip calls `useSourcePane().open` with `readerHref` and stays on `/`. Podcast, video, documentary, and other return null and do not open the pane. The aside is `aria-label="Source"`, `fixed` below `lg` and `lg:static`. `ReaderPanel` is the reader; add players there. Do not add a second pane or Pinia. `/read/:id` is `ReadView` (same panel, no Close). `/search` is still `Shell.vue`. `tributary.dev.yaml` sets `display.full_text: all`. `tributary.example.yaml` stays `quotes_only`.
