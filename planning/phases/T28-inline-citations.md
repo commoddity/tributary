@@ -1,6 +1,6 @@
 # T28 — Inline citations
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T27
@@ -21,6 +21,7 @@ Path: cited answer. Turn each `[n]` in the answer into a chip with a hover card,
 | 2026-12-03 | planned | Pending | Planned | execution plan S1–S4 | autonomous planner |
 | 2026-12-03 | planned | Planned | Planned | replaced the placeholder execution plan | autonomous planner |
 | 2026-12-03 | started | Planned | InProgress | operating files first; product slices follow | task-2-execute |
+| 2026-12-03 | completed | InProgress | Done | /task-3-complete | task-3-complete |
 
 ## Requirements
 
@@ -281,6 +282,11 @@ the task requires them.
 - `cd web && yarn test` and `cd web && yarn typecheck` green for the marker, chip, and filter slices.
 - Behavior tests failed first on empty marker segments, a missing chip button, and a chat body with no `kinds`.
 - `rg -n "serve_web_ui|internal/webui" --glob '*.go'` matches only existing negative tests (`f04_web_origin_test.go`, `config_test.go`). No UI embed was added.
+- Close-out `make verify` green on 2026-12-03 (golangci-lint 0 issues, `go test` cached ok, Vitest 65 passed, web production build, `go build`). Toolchain present: root `Makefile` `verify`, `lefthook.yml` runs `make verify`, `.golangci.yml`.
+- Definition of done: acceptance criteria checked. Marker splits, chip text, the muted `[n]`, the quote, kind and source filters, and the facets failure were exercised by Vitest (jsdom for the chip, filters, and chat view). Those behavior tests were written to fail before the production edit. Subjects S1–S5 match the machine check. The diff stays in the web app. No debug output or secrets. The slice calls the existing `POST /v1/chat` and `GET /v1/facets`. No config or migration change. The SSE and JSON contracts are unchanged.
+- Security: model strings and facet labels are Vue text. The chip and source row are not anchors. `GET /v1/facets` and chat keep the existing bearer header. Filter values are the facet `kind` and source `id`, and empty arrays are omitted. Strings are not passed to a shell. `embla-carousel-vue` is already named in `vue.mdc` with its docs URL. No irreversible step. Revertible with `git revert`.
+- Observability: nothing to observe — this task is browser UI on the web origin T26 already runs, and it does not add a server, daemon, or worker.
+- Docs: getting started, the README, and `FUTURE.md` do not state a command, flag, route, or default this task made false. Getting started still says book citations open `/read/{document_id}`; that route is still the shell, and this task did not change it.
 
 ## Files Modified
 
@@ -312,11 +318,12 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F04 T28 S1 Record the operating files and phase stubs. | — |
-| S2 | F04 T28 S2 Copy the inline citation components. | — |
-| S3 | F04 T28 S3 Parse citation markers outside fences. | — |
-| S4 | F04 T28 S4 Show chips for verified citations. | — |
-| S5 | F04 T28 S5 Send kind and source chat filters. | — |
+| S1 | F04 T28 S1 Record the operating files and phase stubs. | a8a2c7e |
+| S2 | F04 T28 S2 Copy the inline citation components. | 56c3662 |
+| S3 | F04 T28 S3 Parse citation markers outside fences. | 67ae93e |
+| S4 | F04 T28 S4 Show chips for verified citations. | 62101f2 |
+| S5 | F04 T28 S5 Send kind and source chat filters. | 085959e |
+| S6 | F04 T28 S6 Record close-out for inline citations. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -330,12 +337,17 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make dev-up
+```
+
+Open `http://127.0.0.1:5173/`. Paste the development token if the Access token field is empty. After facets load, the composer shows Kind and Source groups. Each control is a button. Click a kind and a source, ask a question, and the next `POST /v1/chat` body includes those `kinds` and `sources` values. Click the kind again and the next body omits `kinds`. A failed facets request shows `Could not load filters` and the question still sends `{ message }`.
+
+The bundled fake answer has no `[n]`, so that transcript stays plain prose. When an answer contains a verified marker, it is a button labeled `[n]` plus the title. The quote stays in the sentence. Hover shows the quote, title, source, and raw date. A marker with no citation event is muted text, not a button and not a link. `Sources (N)` lists the same citations. Copy still writes the raw answer, including `[n]`. Chips do not open `/read`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture. The session was routine. Graph current at `085959e`. Mode A had no debugging trigger. Mode B: `vue.mdc` already names `inline-citation`, `sources`, the carousel pin, and the docs URLs. Hostname labels, anchors, fence markers, empty filter arrays, and raw model text are refused by the Vitest files inside `make verify`. No spoke edit. `vue.mdc` is under the size limit and was verified in 2026-12. No page stated a fact this diff made false.
 
 ## Reality notes
 
