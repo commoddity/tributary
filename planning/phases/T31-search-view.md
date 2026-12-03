@@ -1,6 +1,6 @@
 # T31 — Search view
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F04
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T30
@@ -20,6 +20,7 @@ Path: search → open a hit. `/search` takes a query and the same kind and sourc
 | 2026-12-02 | created | — | Pending | stub seeded for the Vue web app | |
 | 2026-12-03 | planned | Pending | Planned | execution plan for the search view | — |
 | 2026-12-03 | started | Planned | InProgress | operating files first; product slices follow | task-2-execute |
+| 2026-12-03 | completed | InProgress | Done | close-out; verify green; local only | task-3-complete |
 
 ## Requirements
 
@@ -279,6 +280,11 @@ the task requires them.
 - `make verify` — pass (lint, Go tests, web tests 118, web build, Go build).
 - `rg -n "Shell" web/src` — no matches.
 - The search view test failed on the empty page because the query label was missing, then passed after `SearchView.vue`.
+- Close-out `make verify` green on 2026-12-03 (golangci-lint 0 issues, `go test` ok, Vitest 118 passed, web production build, `go build`). Toolchain present: root `Makefile` `verify`, `lefthook.yml` runs `make verify`, `.golangci.yml`.
+- Definition of done: acceptance criteria checked. The request body, the hit mapper, empty results, a failed request, a blank query, loading text, a book highlight, a podcast player, and a kind that does not open the pane are covered by Vitest. Those behavior tests were written to fail before the production edit. Subjects S1–S3 match the machine check. The diff stays on the search page, the hit mapper, and the two doc sentences. No debug output or secrets. No migration and no new server field. `POST /v1/search` is unchanged.
+- Security: reviewed. `postSearch` sends `Authorization: Bearer` through `authHeaders`. Empty kind and source arrays are omitted. Hit title, kind, source, and snippet are Vue text. No shell, eval, or new dependency. No irreversible step. Revertible with `git revert`.
+- Observability: nothing to observe — the search page is a browser view on the Vite app that already runs, and this task adds no server, daemon, or worker.
+- Docs: `docs/src/content/docs/getting-started.md` and `docs/src/content/docs/concepts/citations.md` match the page. README, `FUTURE.md`, and `docs/src/content/docs/reference/search-api.md` state no command, flag, route, or default this task made false.
 
 ## Files Modified
 
@@ -297,9 +303,10 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | F04 T31 S1 Record the operating files and phase stubs. | — |
-| S2 | F04 T31 S2 Map a search hit to the source pane. | — |
-| S3 | F04 T31 S3 Open a search hit in the source pane. | — |
+| S1 | F04 T31 S1 Record the operating files and phase stubs. | 85c0403 |
+| S2 | F04 T31 S2 Map a search hit to the source pane. | c271d45 |
+| S3 | F04 T31 S3 Open a search hit in the source pane. | b0060d5 |
+| S4 | F04 T31 S4 Record close-out for the search view. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -313,12 +320,15 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```text
+make dev-up
+```
+
+Open `http://127.0.0.1:5173/search`. Paste token `dev` if the access field is empty. Type `Underdogs` and click Search. Success: a hit shows a title, a kind, a source, and a snippet. Click the hit. The address stays `/search`, and the source pane shows that passage. Close removes the pane. A blank query says `Enter a query.` and does not say `No results.` A query that matches nothing says `No results.` and has no error alert.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- Dialectic: nothing to capture. The session was routine. `graphify-out/graph.json` is newer than the newest non-markdown source, so it was not refreshed. Mode A had no debugging trigger. Mode B read `vue.mdc`, `security.mdc`, and `docs.mdc`. Empty filter arrays, a second player, and HTML in a snippet are refused by Vitest inside `make verify`, so the destination is that gate. EXTRACTED edges: `openHit` calls `hitToCitation` and `sourceHref`; `runSearch` calls `postSearch`. Those lookups returned no `INFERRED` or `AMBIGUOUS` edges. No spoke edit. The spokes are under the size limit and were verified in 2026-12. Getting started and the citations page already match the search page. README and `FUTURE.md` stated no fact this diff made false. T32 and T33 do not claim `/search` is still the shell.
 
 ## Reality notes
 
