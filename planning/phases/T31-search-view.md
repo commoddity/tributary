@@ -23,10 +23,10 @@ Path: search → open a hit. `/search` takes a query and the same kind and sourc
 
 ## Requirements
 
-- [ ] A `/search` route with a labelled query field, kind and source filters fed by `/v1/facets`, and visible empty, loading and error states (F04 D16, Quality bar).
-- [ ] Results come from `POST /v1/search` and show title, kind, source and the returned snippet (F04 D16).
-- [ ] Activating a hit opens the source pane with the same reader or player rules as a chat citation, using the hit's document id, chunk id, locator and deep link (F04 D7, D16).
-- [ ] The search request sends only the filters the user set (F04 D16).
+- [x] A `/search` route with a labelled query field, kind and source filters fed by `/v1/facets`, and visible empty, loading and error states (F04 D16, Quality bar).
+- [x] Results come from `POST /v1/search` and show title, kind, source and the returned snippet (F04 D16).
+- [x] Activating a hit opens the source pane with the same reader or player rules as a chat citation, using the hit's document id, chunk id, locator and deep link (F04 D7, D16).
+- [x] The search request sends only the filters the user set (F04 D16).
 
 ## Implementation Plan
 
@@ -254,14 +254,14 @@ Work the slices in order. Each slice ends with its commit, and that commit must 
 
 ## Acceptance Criteria
 
-- [ ] Submitting a query lists matching hits.
-- [ ] Opening a hit shows that passage or seeks that timestamp in the source pane.
-- [ ] An empty result and a failed request are both visible and distinct.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F04 T31 Sn One sentence.`
+- [x] Submitting a query lists matching hits.
+- [x] Opening a hit shows that passage or seeks that timestamp in the source pane.
+- [x] An empty result and a failed request are both visible and distinct.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F04 T31 Sn One sentence.`
 
 ## Definition of Done
 
@@ -272,11 +272,26 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- Presence: root `Makefile` `verify` target, `lefthook.yml`, `.golangci.yml`.
+- `cd web && yarn test src/lib/postSearch.test.ts src/lib/search-hit.test.ts` — pass (9 tests).
+- `cd web && yarn test src/views/SearchView.test.ts src/views/ChatView.test.ts` — pass (19 tests).
+- `cd web && yarn typecheck` — pass.
+- `make verify` — pass (lint, Go tests, web tests 118, web build, Go build).
+- `rg -n "Shell" web/src` — no matches.
+- The search view test failed on the empty page because the query label was missing, then passed after `SearchView.vue`.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `web/src/lib/api.ts`
+- `web/src/lib/postSearch.test.ts`
+- `web/src/lib/search-hit.ts`
+- `web/src/lib/search-hit.test.ts`
+- `web/src/router.ts`
+- `web/src/views/SearchView.vue`
+- `web/src/views/SearchView.test.ts`
+- `web/src/views/Shell.vue` (deleted)
+- `docs/src/content/docs/getting-started.md`
+- `docs/src/content/docs/concepts/citations.md`
 
 ## Commits
 
@@ -284,7 +299,7 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F04 T31 S1 Record the operating files and phase stubs. | — |
 | S2 | F04 T31 S2 Map a search hit to the source pane. | — |
-| S2 | F04 T31 S2 Map a search hit to the source pane. | — |
+| S3 | F04 T31 S3 Open a search hit in the source pane. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

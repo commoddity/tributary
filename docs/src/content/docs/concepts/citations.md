@@ -35,7 +35,7 @@ The HTTP layer adds `meta` and `error` events documented on the [SSE reference](
 
 ## Deep links in the web app
 
-The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locator`. It does not copy `deep_link` onto that path. The player uses the document `media_url`, or `canonical_url` when `media_url` is empty, and `start_ms` from the reader URL. The host deny-list stays on the server.
+The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locator`. It does not copy `deep_link` onto that path. The player uses the document `media_url`, or `canonical_url` when `media_url` is empty, and `start_ms` from the reader URL. The host deny-list stays on the server. A hit on `/search` uses that same `/read/{document_id}` path; the page copies `snippet` to the citation `quote` and leaves `deep_link` off the reader URL.
 
 | Kind | When the chip opens the pane | When `deep_link` is empty |
 | --- | --- | --- |
