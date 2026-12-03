@@ -12,11 +12,12 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"sync"
 )
 
-const listenAddr = "127.0.0.1:8099"
+const defaultListenAddr = "127.0.0.1:8099"
 const dimensions = 1024
 
 var statsMu sync.Mutex
@@ -25,11 +26,15 @@ var statsInputs int
 
 func main() {
 	log.SetOutput(io.Discard)
+	addr := os.Getenv("FAKEEMBED_LISTEN")
+	if addr == "" {
+		addr = defaultListenAddr
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", handleHealthz)
 	mux.HandleFunc("/stats", handleStats)
 	mux.HandleFunc("/v1/embeddings", handleEmbeddings)
-	ln, err := net.Listen("tcp", listenAddr)
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		log.Fatal(err)
 	}

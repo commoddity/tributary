@@ -7,7 +7,21 @@ cd "$ROOT"
 STATE_DIR="${TRIBUTARY_DEV_STATE:-$ROOT/.tributary-dev}"
 mkdir -p "$STATE_DIR"
 
-export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-tributary.dev.yaml}"
+if [[ -f "$ROOT/.env.local" ]]; then
+	set -a
+	# shellcheck source=/dev/null
+	source "$ROOT/.env.local"
+	set +a
+	echo "→ loaded .env.local"
+fi
+
+if [[ -f "$ROOT/tributary.local.yaml" ]]; then
+	export DEV_ACTIVE_CONFIG=tributary.local.yaml
+	echo "→ config tributary.local.yaml (set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local for live chat)"
+else
+	export DEV_ACTIVE_CONFIG=tributary.dev.yaml
+fi
+export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
 export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable}"
 export TRIBUTARY_AUTH__DEV_TOKEN="${TRIBUTARY_AUTH__DEV_TOKEN:-dev}"
 export CGO_ENABLED="${CGO_ENABLED:-0}"
@@ -50,12 +64,15 @@ stop_pidfile() {
 }
 
 start_fakeembed() {
+	# API in Compose reaches the host via host.docker.internal; loopback-only bind breaks search.
+	export FAKEEMBED_LISTEN="${FAKEEMBED_LISTEN:-0.0.0.0:8099}"
+	stop_pidfile fakeembed
 	if wait_http "http://127.0.0.1:8099/healthz" 1; then
-		echo "→ fakeembed already on :8099"
-		return
+		echo "dev-up: :8099 in use (not managed by $STATE_DIR/fakeembed.pid); free it or set FAKEEMBED_LISTEN" >&2
+		exit 1
 	fi
-	echo "→ fakeembed (background, log: $STATE_DIR/fakeembed.log)"
-	nohup go run ./scripts/fakeembed >>"$STATE_DIR/fakeembed.log" 2>&1 &
+	echo "→ fakeembed on $FAKEEMBED_LISTEN (background, log: $STATE_DIR/fakeembed.log)"
+	nohup env FAKEEMBED_LISTEN="$FAKEEMBED_LISTEN" go run ./scripts/fakeembed >>"$STATE_DIR/fakeembed.log" 2>&1 &
 	echo $! >"$STATE_DIR/fakeembed.pid"
 	if ! wait_http "http://127.0.0.1:8099/healthz" 40; then
 		echo "dev-up: fakeembed not ready" >&2
@@ -128,5 +145,9 @@ Tributary dev stack is up.
   Token: dev
   Stop:  make dev-down
 
-Chat uses kind: fake (no API keys). For real models, use tributary.yaml and provider API keys.
+Chat mode is shown in the UI banner.
+  Fake answers: default tributary.dev.yaml only (no tributary.local.yaml).
+  Live RAG chat: cp tributary.local.yaml.example tributary.local.yaml
+                 cp .env.local.example .env.local
+                 set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local, then make dev-up again.
 EOF

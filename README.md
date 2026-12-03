@@ -50,6 +50,8 @@ make dev-up    # DB, migrate, fakeembed, API, Vite — UI http://127.0.0.1:5173/
 make dev-down  # stop the API, Vite, and fakeembed
 ```
 
+For live DeepSeek chat (not the fake demo), copy `tributary.local.yaml.example` → `tributary.local.yaml` and `.env.local.example` → `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` in `.env.local`, then `make dev-up` again. The UI banner tells you when chat is still offline.
+
 **Manual stack and serve:**
 
 ```bash
