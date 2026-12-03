@@ -18,6 +18,10 @@ type FakeStep struct {
 	FinishReason string
 	Err          error
 	Refuse       bool
+	// Repeat keeps the step at the head of the queue, so one step answers any
+	// number of calls. Used by the local dev fake, where a finite script would
+	// make the second answer fail for no visible reason.
+	Repeat bool
 }
 
 // Fake implements Model with a scripted queue of steps.
@@ -42,7 +46,9 @@ func (f *Fake) next() FakeStep {
 		return FakeStep{Err: errors.New("fake: script exhausted")}
 	}
 	step := f.steps[0]
-	f.steps = f.steps[1:]
+	if !step.Repeat {
+		f.steps = f.steps[1:]
+	}
 	return step
 }
 
