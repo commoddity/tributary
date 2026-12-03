@@ -1,0 +1,30 @@
+---
+title: Web app
+description: Chat, the source pane, playback, and search in the Vue app.
+---
+
+The web app and the API are separate Compose services. This page is how a person uses the app on the local stack. The [display policy](/tributary/concepts/display-policy/) decides how much text the reader returns. [Citations](/tributary/concepts/citations/) covers how a chip is built. [Getting started](/tributary/getting-started/) covers `make dev-up`.
+
+## Two services
+
+`make dev-up` starts the database, the API, and the Vite app. Open the app at `http://127.0.0.1:5173/`. The API listens on `127.0.0.1:8080` and does not serve the UI. The web server proxies `/v1` and `/mcp` to the API, so the browser talks only to the web origin. The [self-hosting](/tributary/self-hosting/) page lists the services. The production web image serves the built files and proxies the same two paths.
+
+## Chat
+
+The header control **Token** is the access token. On `localhost` and `127.0.0.1` an empty token becomes `dev`. The transcript is labelled Conversation. With no messages, the page says **Ask a question.** and offers **What subjects are in the corpus?** and **Which documents mention a place?** The prompt placeholder is `What would you like to know?`. **Submit** sends `POST /v1/chat`. While the answer text is still empty, the status word is Searching, Reading, Writing, or Waiting. The same control is **Stop** while the answer is streaming. **Copy** appears once the answer has text. **New conversation** starts a thread, and earlier threads are listed under **Conversations**. Kind and source filters are loaded from facets and sent with the chat request. A failure to list conversations, to load one, or to load filters is an alert on the page. The transcript does not show a provider-fallback banner; that event is on the [SSE](/tributary/reference/sse/) stream. With `make dev-up` the chat model is the local fake, so the answer is one sentence and has no citation chips. A chip appears when the answer contains a verified `[n]` marker. A marker with no citation is plain text, not a link.
+
+## Source pane
+
+A citation chip or a search hit opens a pane labelled Source on the same page. **Close** dismisses it. The address stays on `/` or `/search`. The pane shows one source. Opening a different source replaces it and stops playback. Opening another citation of the same media seeks in place.
+
+## Reader
+
+A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.dev.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** and offers **Open original**. Pasting `/read/{document_id}` opens that reader as a full page. The full page does not seek to `start_ms`.
+
+## Playback
+
+A podcast episode uses the audio player. A direct video file uses the video player. The player seeks to the cited second after the media can seek. **Play from here** seeks to that second again. A YouTube citation uses a `youtube-nocookie` iframe titled Video and does not load the YouTube IFrame API script. Any other video host is **Open video** in a new tab at `#t=`. The app has no persistent mini-player and no transcript that follows the playhead. Both are deferred in the repository `FUTURE.md`.
+
+## Search
+
+Open `http://127.0.0.1:5173/search`. The field is **Query** and the button is **Search**. The page calls `POST /v1/search`. Choosing a hit opens the same source pane, and the address stays on `/search`.

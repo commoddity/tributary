@@ -22,6 +22,7 @@ export default defineConfig({
             'concepts/retrieval',
             'concepts/display-policy',
             'concepts/citations',
+            'concepts/web-app',
             'concepts/research',
           ],
         },

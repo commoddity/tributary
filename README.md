@@ -4,7 +4,7 @@
 video transcripts — with passage-level search, citations, and optional chat. One Go
 binary (`tributary`) plus Postgres (ParadeDB: BM25 + pgvector).
 
-[Documentation](docs/) · [Getting started](docs/src/content/docs/getting-started.md) · [Configuration reference](docs/src/content/docs/reference/configuration.md) · [FUTURE.md](FUTURE.md)
+[Documentation](docs/) · [Getting started](docs/src/content/docs/getting-started.md) · [Web app](docs/src/content/docs/concepts/web-app.md) · [Configuration reference](docs/src/content/docs/reference/configuration.md) · [FUTURE.md](FUTURE.md)
 
 ---
 

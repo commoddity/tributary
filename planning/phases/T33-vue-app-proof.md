@@ -279,6 +279,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F04 T33 S1 Record the Vue app proof plan. | — |
+| S2 | F04 T33 S2 Document the Vue web app. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
