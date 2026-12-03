@@ -53,6 +53,8 @@ node_modules/
 .pnp.*
 .astro/
 web/dist/
+web/test-results/
+web/playwright-report/
 docs/dist/
 
 # --- local stack overrides and data ---
