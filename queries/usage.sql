@@ -1,0 +1,72 @@
+-- name: GetUsageSettings :one
+SELECT id, daily_quick, daily_research, monthly_cap_usd, updated_at
+FROM usage_settings
+WHERE id;
+
+-- name: UpdateUsageSettings :exec
+UPDATE usage_settings
+SET daily_quick = sqlc.arg(daily_quick),
+  daily_research = sqlc.arg(daily_research),
+  monthly_cap_usd = sqlc.arg(monthly_cap_usd),
+  updated_at = now()
+WHERE id;
+
+-- name: InsertUsageEvent :exec
+INSERT INTO usage_events (
+  subject, kind, request_id, conversation_id, job_id, provider, model,
+  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, cost_usd
+)
+VALUES (
+  sqlc.arg(subject), sqlc.arg(kind), sqlc.arg(request_id),
+  sqlc.narg(conversation_id), sqlc.narg(job_id),
+  sqlc.arg(provider), sqlc.arg(model),
+  sqlc.arg(input_tokens), sqlc.arg(output_tokens),
+  sqlc.arg(reasoning_tokens), sqlc.arg(cached_input_tokens),
+  sqlc.arg(cost_usd)
+);
+
+-- name: DeleteUsageReservation :exec
+DELETE FROM usage_reservations WHERE request_id = sqlc.arg(request_id);
+
+-- name: CountDailyQuickRequests :one
+-- One answered question counts once, however many model calls it made.
+SELECT count(DISTINCT request_id)::bigint AS daily_count
+FROM usage_events
+WHERE subject = sqlc.arg(subject)
+  AND kind = 'quick'
+  AND created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: SumMonthlySpend :one
+SELECT COALESCE(sum(cost_usd), 0)::numeric AS spend_usd
+FROM usage_events
+WHERE created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: SumOutstandingReservations :one
+SELECT COALESCE(sum(estimate_usd), 0)::numeric AS outstanding_usd
+FROM usage_reservations
+WHERE created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: ReserveUsage :one
+-- The guard is evaluated in the same statement as the insert, so a concurrent
+-- request cannot slip past a check made a moment earlier.
+WITH guard AS (
+  SELECT
+    (SELECT count(DISTINCT request_id)
+     FROM usage_events
+     WHERE subject = sqlc.arg(subject)
+       AND kind = 'quick'
+       AND created_at >= sqlc.arg(day_start)::timestamptz) AS daily_count,
+    (SELECT COALESCE(sum(cost_usd), 0)
+     FROM usage_events
+     WHERE created_at >= sqlc.arg(month_start)::timestamptz) AS spend_usd,
+    (SELECT COALESCE(sum(estimate_usd), 0)
+     FROM usage_reservations
+     WHERE created_at >= sqlc.arg(month_start)::timestamptz) AS outstanding_usd
+)
+INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
+SELECT sqlc.arg(subject), sqlc.arg(kind), sqlc.arg(request_id), sqlc.arg(estimate_usd)::numeric
+FROM guard
+WHERE guard.daily_count < sqlc.arg(daily_limit)::bigint
+  AND guard.spend_usd + guard.outstanding_usd < sqlc.arg(monthly_cap)::numeric
+  AND guard.spend_usd + guard.outstanding_usd + sqlc.arg(estimate_usd)::numeric <= sqlc.arg(monthly_cap)::numeric
+RETURNING id, subject, kind, request_id, estimate_usd, created_at;

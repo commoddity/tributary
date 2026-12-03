@@ -1,6 +1,6 @@
 # T35 — Usage metering
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T34
@@ -19,6 +19,7 @@ Path: metered, limited answer. Record every model call in a `usage_events` ledge
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): eight slices; reservations in their own table with advisory locks; overrides behind `usage.Overrides` (Management API is T37); UTC resets | |
+| 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
 
 ## Requirements
 
@@ -410,6 +411,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F05 T35 S1 Record the usage metering plan. | — |
+| S2 | F05 T35 S2 Add the usage ledger, reservations and settings tables. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
