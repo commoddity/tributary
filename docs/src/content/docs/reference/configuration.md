@@ -162,6 +162,21 @@ The `identity` section is non-secret. `issuer` and `audience` are set together o
 
 Validation errors never echo the configured value. An invalid issuer reports `config: invalid identity.issuer`; a good issuer with no audience reports `config: invalid identity.audience`; a cache TTL or leeway outside its range reports `config: invalid identity.jwks_cache_ttl` or `config: invalid identity.leeway`.
 
+## Usage and limits
+
+Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the instance's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost.
+
+| Key | Default | Environment | Meaning |
+| --- | --- | --- | --- |
+| `daily_quick` | `20` | `TRIBUTARY_USAGE__DAILY_QUICK` | Answers per subject per UTC day. `0` refuses every answer. |
+| `daily_research` | `1` | `TRIBUTARY_USAGE__DAILY_RESEARCH` | Research reports per subject per UTC day. Enforcement lands with research mode. |
+| `monthly_cap_usd` | `20` | `TRIBUTARY_USAGE__MONTHLY_CAP_USD` | Instance spending cap per UTC month. `0` refuses every model call. |
+| `estimate_output_tokens` | `800` | `TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS` | Output-token budget reserved before a call, between 1 and 8192. |
+
+These values seed the database on first migration; the admin API changes them at runtime without a restart. A negative value fails startup with `config: invalid usage.<key>`.
+
+A refusal is HTTP 429 `{"code":"limit_reached","message":"…","resets_at":"<RFC3339>"}` before the stream opens. `resets_at` is the next UTC midnight for the daily limit and 00:00 UTC on the first of next month for the cap. If the cap is reached, model calls pause for everyone, but search, document fetch, expand, facets and MCP keep working.
+
 ## Routes that read this configuration
 
 | Route | Behaviour |

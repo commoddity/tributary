@@ -418,6 +418,7 @@ the task requires them.
 | S6 | F05 T35 S6 Record settled model usage into the ledger. | — |
 | S7 | F05 T35 S7 Add the usage limit settings. | — |
 | S8 | F05 T35 S8 Meter and limit the chat route. | — |
+| S9 | F05 T35 S9 Document usage limits and keep retrieval unmetered. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
