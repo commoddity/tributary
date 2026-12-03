@@ -407,22 +407,32 @@ the task requires them.
 
 *(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
 
-Progress at the pause, on `T34-token-validation`. Plan steps 1–5 (S1–S5) are landed;
-steps 6–19 (S6–S11) remain.
+Progress on `T34-token-validation`: all nine plan slices (S1–S11) are landed. S3 was an
+operating-file commit (skills) recorded by the human, so product slices run S1, S2, S4–S11.
 
-- `make verify` green after S4 and after S5 at `52bd75e`: golangci-lint 0 issues,
-  `go test ./cmd/... ./internal/...` ok on every package, web 164 tests pass, web build ok,
+- `make verify` green at `90ae326`: golangci-lint 0 issues, `go test ./cmd/... ./internal/...`
+  ok on every package, web 165 tests pass across 31 files, web build ok,
   `go build ./cmd/... ./internal/...` ok.
-- `go vet -tags integration ./cmd/... ./internal/...` clean after S5 (the integration-tagged
+- `go vet -tags integration ./cmd/... ./internal/...` clean after S10 (the integration-tagged
   files only changed their authenticator).
+- `make docs` builds 53 pages.
 - `golangci-lint config verify` passes. The depguard rule was proven to bite: adding
   `_ "github.com/commoddity/tributary/internal/auth/authtest"` to `cmd/tributary/serve.go`
   fails lint with `fixed-token authentication is for tests only`, then reverted.
-- `TestHTTPForbidden` was proven to catch a regression: switching `POST /mcp` to
-  `auth.ChatUse` makes it fail (400 instead of 403), then reverted.
-- Security checklist for S1–S5: no secrets; the token is never logged (canary assertions in
-  `require_test.go` and `server_test.go`); every non-health route declares exactly one
-  permission; no new dependency yet; nothing irreversible in these slices.
+- Regression proofs (each reverted after it failed): `POST /mcp` set to `auth.ChatUse` fails
+  `TestHTTPForbidden` (400, not 403); dropping the JWKS size limit fails the oversized-body
+  case with a JSON parse error instead of the size message; allowing `HS256` fails the
+  algorithm case in `TestValidator`.
+- Security checklist: no secrets committed; the token never reaches a log line (canary
+  assertions in `require_test.go` and `server_test.go`); every non-health route declares
+  exactly one permission and `cmd/tributary/routes_test.go` fails on any new or unlisted
+  route; `golang-jwt/jwt/v5 v5.4.0` is a named dependency with its own spoke (`.cursor/rules/jwt.mdc`)
+  and a Docs URL opened this session; the S10 auth switch paused for the human's yes, which
+  was given before the slice started.
+- `go mod tidy` cannot complete in this environment: it walks the tree and hits the
+  operator's `deploy/compose/data/postgres` bind mount (mode 0700, owned by `postgres`),
+  which agents must not touch. `go build`, `go mod verify` and `make verify` are green with
+  the require moved to the direct block by hand.
 
 ## Files Modified
 
