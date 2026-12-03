@@ -26,6 +26,7 @@ func TestLoad(t *testing.T) {
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
 		RerankProvider: rerank.ProviderNone, RerankModel: rerank.DefaultModel, RerankBaseURL: rerank.DefaultBaseURL,
 		RerankTimeout: rerank.DefaultTimeout, RerankMaxDocTokens: rerank.DefaultMaxDocTokens, RerankMaxQueryTokens: rerank.DefaultMaxQueryTokens,
+		IdentityJWKSCacheTTL: 10 * time.Minute, IdentityLeeway: 30 * time.Second,
 		MCPName: "tributary", MCPInstructions: "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 		Models:       ModelsConfig{Providers: map[string]ProviderConfig{}, Limits: map[string]LimitConfig{}},
 		ModelAPIKeys: map[string]string{},
@@ -196,6 +197,58 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_SEARCH__KEEP=15"},
 			want:    with(func(c *Config) { c.SearchKeep = 15 }),
 		},
+		{
+			name: "identity from file",
+			yaml: "identity:\n  issuer: https://auth.example.test/\n  audience: https://api.example.test\n",
+			want: with(func(c *Config) {
+				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
+			}),
+		},
+		{
+			name: "identity from env",
+			environ: []string{
+				"TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/",
+				"TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test",
+			},
+			want: with(func(c *Config) {
+				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
+			}),
+		},
+		{
+			name:    "identity cache ttl from env",
+			environ: []string{"TRIBUTARY_IDENTITY__JWKS_CACHE_TTL=2m"},
+			want:    with(func(c *Config) { c.IdentityJWKSCacheTTL = 2 * time.Minute }),
+		},
+		{
+			name:    "identity leeway from env",
+			environ: []string{"TRIBUTARY_IDENTITY__LEEWAY=45s"},
+			want:    with(func(c *Config) { c.IdentityLeeway = 45 * time.Second }),
+		},
+		{
+			name:    "identity ca file from env",
+			environ: []string{"TRIBUTARY_IDENTITY__CA_FILE=/etc/tributary/ca.pem"},
+			want:    with(func(c *Config) { c.IdentityCAFile = "/etc/tributary/ca.pem" }),
+		},
+		{name: "identity issuer must be https", yaml: "identity:\n  issuer: http://auth.example.test/\n", errHas: []string{"config: invalid identity.issuer"}},
+		{name: "identity issuer must have no userinfo", yaml: "identity:\n  issuer: https://user@auth.example.test/\n", errHas: []string{"config: invalid identity.issuer"}},
+		{name: "identity issuer must have no query", yaml: "identity:\n  issuer: https://auth.example.test/?a=b\n", errHas: []string{"config: invalid identity.issuer"}},
+		{name: "identity issuer must be a url", yaml: "identity:\n  issuer: not a url\n", errHas: []string{"config: invalid identity.issuer"}},
+		{
+			name:   "identity issuer error never echoes the value",
+			yaml:   "identity:\n  issuer: http://canary-issuer.test/\n",
+			errHas: []string{"config: invalid identity.issuer"},
+			errNot: "canary-issuer",
+		},
+		{name: "identity audience without issuer", yaml: "identity:\n  audience: https://api.example.test\n", errHas: []string{"config: invalid identity.issuer"}},
+		{
+			name:   "identity issuer without audience",
+			yaml:   "identity:\n  issuer: https://auth.example.test/\n",
+			errHas: []string{"config: invalid identity.audience"},
+		},
+		{name: "identity cache ttl too small", yaml: "identity:\n  jwks_cache_ttl: 30s\n", errHas: []string{"config: invalid identity.jwks_cache_ttl"}},
+		{name: "identity cache ttl too large", yaml: "identity:\n  jwks_cache_ttl: 25h\n", errHas: []string{"config: invalid identity.jwks_cache_ttl"}},
+		{name: "identity leeway negative", yaml: "identity:\n  leeway: -1s\n", errHas: []string{"config: invalid identity.leeway"}},
+		{name: "identity leeway too large", yaml: "identity:\n  leeway: 6m\n", errHas: []string{"config: invalid identity.leeway"}},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},
 		{name: "duplicate key", yaml: "http:\n  listen: 127.0.0.1:8080\n  listen: canary-dup\n", errHas: []string{"listen"}, errNot: "canary-dup"},

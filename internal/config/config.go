@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -74,6 +75,12 @@ type Config struct {
 	MCPName         string
 	MCPInstructions string
 
+	IdentityIssuer       string
+	IdentityAudience     string
+	IdentityJWKSCacheTTL time.Duration
+	IdentityLeeway       time.Duration
+	IdentityCAFile       string
+
 	Models       ModelsConfig
 	ModelAPIKeys map[string]string
 }
@@ -98,12 +105,13 @@ var allowed = map[string][]string{
 		"bm25_limit", "vector_limit", "rrf_k", "rerank_candidates", "keep",
 		"max_per_document", "max_per_source", "max_query_bytes",
 	},
-	"reading": {"transcript_pad"},
-	"links":   {"deny_hosts"},
-	"display": {"full_text", "quote_words"},
-	"rerank":  {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
-	"mcp":     {"name", "instructions"},
-	"models":  nil,
+	"reading":  {"transcript_pad"},
+	"links":    {"deny_hosts"},
+	"display":  {"full_text", "quote_words"},
+	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
+	"mcp":      {"name", "instructions"},
+	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file"},
+	"models":   nil,
 }
 
 // secretSections are YAML namespaces whose values come only from the environment.
@@ -151,6 +159,11 @@ var envKeys = map[string]string{
 	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":   "rerank.max_query_tokens",
 	"TRIBUTARY_MCP__NAME":                  "mcp.name",
 	"TRIBUTARY_MCP__INSTRUCTIONS":          "mcp.instructions",
+	"TRIBUTARY_IDENTITY__ISSUER":           "identity.issuer",
+	"TRIBUTARY_IDENTITY__AUDIENCE":         "identity.audience",
+	"TRIBUTARY_IDENTITY__JWKS_CACHE_TTL":   "identity.jwks_cache_ttl",
+	"TRIBUTARY_IDENTITY__LEEWAY":           "identity.leeway",
+	"TRIBUTARY_IDENTITY__CA_FILE":          "identity.ca_file",
 }
 
 var defaults = map[string]string{
@@ -190,36 +203,45 @@ var defaults = map[string]string{
 	"rerank.max_doc_tokens":     "500",
 	"rerank.max_query_tokens":   "1000",
 	"mcp.name":                  "tributary",
+	"identity.issuer":           "",
+	"identity.audience":         "",
+	"identity.jwks_cache_ttl":   "10m",
+	"identity.leeway":           "30s",
+	"identity.ca_file":          "",
 	"mcp.instructions":          "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 }
 
 const (
-	maxDocumentBytesCeiling = 50_000_000
-	maxDocumentsCeiling     = 1_000
-	maxRequestBytesCeiling  = 100_000_000
-	minChunkTokens          = 300
-	maxChunkTokens          = 500
-	minTranscriptWindow     = 60 * time.Second
-	maxTranscriptWindow     = 120 * time.Second
-	maxEmbedBatchSize       = 128
-	maxEmbedConcurrency     = 8
-	maxEmbedRequestTimeout  = 2 * time.Minute
-	maxEmbedRetries         = 8
-	minEmbedInputTokens     = 256
-	maxEmbedInputTokens     = 30_000
-	maxSearchCandidateLimit = 500
-	maxSearchRRFK           = 1_000
-	minSearchRerank         = 50
-	maxSearchRerank         = 150
-	minSearchKeep           = 10
-	maxSearchKeep           = 20
-	maxSearchPerDocument    = 20
-	maxSearchPerSource      = 50
-	maxSearchQueryBytes     = 8_000
-	maxReadingTranscriptPad = 600 * time.Second
-	labelChars              = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
-	maxMCPNameBytes         = 64
-	maxMCPInstructionBytes  = 2_000
+	maxDocumentBytesCeiling  = 50_000_000
+	maxDocumentsCeiling      = 1_000
+	maxRequestBytesCeiling   = 100_000_000
+	minChunkTokens           = 300
+	maxChunkTokens           = 500
+	minTranscriptWindow      = 60 * time.Second
+	maxTranscriptWindow      = 120 * time.Second
+	maxEmbedBatchSize        = 128
+	maxEmbedConcurrency      = 8
+	maxEmbedRequestTimeout   = 2 * time.Minute
+	maxEmbedRetries          = 8
+	minEmbedInputTokens      = 256
+	maxEmbedInputTokens      = 30_000
+	maxSearchCandidateLimit  = 500
+	maxSearchRRFK            = 1_000
+	minJWKSCacheTTL          = time.Minute
+	maxJWKSCacheTTL          = 24 * time.Hour
+	maxIdentityLeeway        = 5 * time.Minute
+	maxIdentityAudienceBytes = 2048
+	minSearchRerank          = 50
+	maxSearchRerank          = 150
+	minSearchKeep            = 10
+	maxSearchKeep            = 20
+	maxSearchPerDocument     = 20
+	maxSearchPerSource       = 50
+	maxSearchQueryBytes      = 8_000
+	maxReadingTranscriptPad  = 600 * time.Second
+	labelChars               = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
+	maxMCPNameBytes          = 64
+	maxMCPInstructionBytes   = 2_000
 )
 
 var levels = map[string]slog.Level{
@@ -373,6 +395,9 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadMCP(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadIdentity(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	if err := loadModels(&cfg, parsed.models); err != nil {
 		return Config{}, err
 	}
@@ -405,6 +430,65 @@ func loadMCP(cfg *Config, values map[string]string) error {
 	}
 	cfg.MCPName = name
 	cfg.MCPInstructions = instructions
+	return nil
+}
+
+// loadIdentity reads the non-secret identity settings. issuer and audience are
+// set together or both left empty; serve refuses to start without them.
+func loadIdentity(cfg *Config, values map[string]string) error {
+	issuer := values["identity.issuer"]
+	audience := values["identity.audience"]
+	ttl, err := time.ParseDuration(values["identity.jwks_cache_ttl"])
+	if err != nil || ttl < minJWKSCacheTTL || ttl > maxJWKSCacheTTL {
+		return fmt.Errorf("config: invalid identity.jwks_cache_ttl")
+	}
+	leeway, err := time.ParseDuration(values["identity.leeway"])
+	if err != nil || leeway < 0 || leeway > maxIdentityLeeway {
+		return fmt.Errorf("config: invalid identity.leeway")
+	}
+	// The issuer is checked first: a bad issuer, or an audience with no
+	// issuer to belong to, is an issuer error. Only a good issuer with no
+	// audience is an audience error.
+	if issuer == "" {
+		if audience != "" {
+			return fmt.Errorf("config: invalid identity.issuer")
+		}
+	} else {
+		if err := validateIssuer(issuer); err != nil {
+			return fmt.Errorf("config: invalid identity.issuer")
+		}
+		if audience == "" || len(audience) > maxIdentityAudienceBytes {
+			return fmt.Errorf("config: invalid identity.audience")
+		}
+	}
+	cfg.IdentityIssuer = issuer
+	cfg.IdentityAudience = audience
+	cfg.IdentityJWKSCacheTTL = ttl
+	cfg.IdentityLeeway = leeway
+	cfg.IdentityCAFile = values["identity.ca_file"]
+	return nil
+}
+
+// validateIssuer accepts only an absolute https URL with no userinfo, query or
+// fragment, matching what OIDC discovery must report byte for byte.
+func validateIssuer(raw string) error {
+	if strings.ContainsAny(raw, " \t\r\n") {
+		return errors.New("whitespace")
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return err
+	}
+	switch {
+	case u.Scheme != "https":
+		return errors.New("scheme")
+	case u.Host == "":
+		return errors.New("host")
+	case u.User != nil:
+		return errors.New("userinfo")
+	case u.RawQuery != "" || u.Fragment != "":
+		return errors.New("query or fragment")
+	}
 	return nil
 }
 

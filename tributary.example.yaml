@@ -59,6 +59,16 @@ rerank:
 mcp:
   name: tributary
   instructions: "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage."
+# identity is a non-secret section: the issuer and audience name the auth server's
+# API, and are safe in this file. Set both or neither; serve refuses to start
+# without them. issuer must equal discovery's `issuer` byte for byte, trailing
+# slash included.
+identity:
+  issuer: ""            # e.g. https://auth.example.test/
+  audience: ""          # the API identifier, e.g. https://api.example.test
+  jwks_cache_ttl: 10m   # 1m..24h
+  leeway: 30s           # 0..5m of clock skew for exp and nbf
+  ca_file: ""           # extra CA for the issuer's TLS, e.g. /etc/tributary/ca.pem
 # models:
 #   chat_chain:
 #     - provider: deepseek
