@@ -412,6 +412,9 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F05 T35 S1 Record the usage metering plan. | — |
 | S2 | F05 T35 S2 Add the usage ledger, reservations and settings tables. | — |
+| S3 | F05 T35 S3 Estimate the cost of one answer before it runs. | — |
+| S4 | F05 T35 S4 Decide daily and monthly limit breaches. | — |
+| S5 | F05 T35 S5 Reserve, settle and release usage around an answer. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
