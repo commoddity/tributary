@@ -19,7 +19,7 @@ GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc \
-	auth-up auth-down auth-status dev-up-auth
+	auth-up auth-down auth-status auth-certs dev-up-auth
 
 help:
 	@echo "Targets:"
@@ -38,6 +38,7 @@ help:
 	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
 	@echo "  make dev-up             - DB + migrate + fakeembed + API + Vite + samples (one command)"
 	@echo "  make dev-down           - stop the API, Vite, and fakeembed (keeps the database)"
+	@echo "  make auth-certs         - create the local dev CA and server certificate (once)"
 	@echo "  make auth-up            - start the optional local auth server (zeroauthy) and assign roles"
 	@echo "  make auth-down          - stop the auth server and discard its data"
 	@echo "  make auth-status        - show the auth server and the values .env.local needs"
@@ -141,10 +142,28 @@ dev-down:
 AUTH_COMPOSE ?= docker compose -f deploy/auth/compose.yaml
 AUTH_COMPOSE_FILES ?= -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml -f deploy/compose/compose.auth.yaml
 
-auth-up:
-	$(AUTH_COMPOSE) up -d --wait
+# A stable local dev CA, so the browser trusts it once instead of after every
+# restart. Files land in gitignored deploy/auth/certs/.
+auth-certs:
 	@mkdir -p deploy/auth/certs
-	$(AUTH_COMPOSE) cp zeroauthy:/data/zeroauthy-ca.pem deploy/auth/certs/zeroauthy-ca.pem
+	@if [ -f deploy/auth/certs/ca.pem ] && [ -f deploy/auth/certs/server-cert.pem ]; then \
+	  echo "auth-certs: using the existing certificate in deploy/auth/certs/"; \
+	else \
+	  echo "auth-certs: creating a local dev CA and server certificate (10 years)"; \
+	  cd deploy/auth/certs && \
+	  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+	    -subj "/O=tributary local dev/CN=tributary local dev CA" \
+	    -keyout ca-key.pem -out ca.pem 2>/dev/null && \
+	  openssl req -newkey rsa:2048 -nodes -subj "/O=tributary local dev/CN=localhost" \
+	    -keyout server-key.pem -out server.csr 2>/dev/null && \
+	  printf "subjectAltName=DNS:localhost,DNS:system.localhost,DNS:zeroauthy,IP:127.0.0.1,IP:::1\n" > san.ext && \
+	  openssl x509 -req -in server.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial \
+	    -days 3650 -extfile san.ext -out server-cert.pem 2>/dev/null && \
+	  rm -f server.csr san.ext ca.srl; \
+	fi
+
+auth-up: auth-certs
+	$(AUTH_COMPOSE) up -d --wait
 	scripts/auth-bootstrap.sh
 	@# zeroauthy generates a new signing key set on every start, and the API
 	@# caches the old one. Restart the API when it is running so it reloads.
@@ -176,7 +195,7 @@ auth-status:
 	@echo "  admin@example.test   Local-Admin-Password-1   (chat, research, admin)"
 
 dev-up-auth:
-	@test -f deploy/auth/certs/zeroauthy-ca.pem || { \
+	@test -f deploy/auth/certs/ca.pem || { \
 	  echo "dev-up-auth: no auth CA. Run 'make auth-up' first." >&2; exit 1; }
 	@echo "→ note: restart the API after an auth restart so it reloads the signing keys"
 	docker compose $(AUTH_COMPOSE_FILES) up -d --build db tributary web

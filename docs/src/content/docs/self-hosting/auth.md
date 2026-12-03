@@ -34,11 +34,13 @@ restarts.
 | Sign-in user | `reader@example.test` / `Local-Reader-Password-1` |
 | Admin user | `admin@example.test` / `Local-Admin-Password-1` |
 
-`make auth-up` also trusts the generated CA when `certutil` is installed, because
-the browser must trust the issuer before sign-in can call it. **Restart the
-browser afterwards**, since it loads the certificate store at startup.
+The auth server serves a certificate from a **stable local dev CA** in
+`deploy/auth/certs/`, created once by `make auth-certs` (a prerequisite of
+`make auth-up`). Stability matters: a certificate that changes on every restart
+forces a browser re-trust on every restart.
 
-It writes to both Chromium/Chrome stores, because they are not the same file:
+`make auth-up` trusts that CA when `certutil` is installed. It writes to both
+stores, because they are not the same file:
 
 | Store | Who reads it |
 | --- | --- |
@@ -46,13 +48,16 @@ It writes to both Chromium/Chrome stores, because they are not the same file:
 | `~/snap/chromium/current/.pki/nssdb` | Chromium installed as a snap |
 
 A snap-packaged Chromium is confined and cannot read `~/.pki/nssdb`, so a CA
-added only there is silently ignored and sign-in reports "Could not reach the
-sign-in server." If you keep a browser in a container or use a portable build,
-import the CA by hand.
+added only there is ignored, and sign-in fails with `ERR_CERT_AUTHORITY_INVALID`.
+Restart the browser after the CA is added: it loads the store at startup.
 
-Firefox keeps its own store: import `deploy/auth/certs/zeroauthy-ca.pem` under
-Settings → Privacy & Security → Certificates → View Certificates → Authorities,
-then tick "Trust this CA to identify websites".
+If your browser still rejects the certificate, open `https://localhost:8443/healthz`
+in it. A security warning names the problem; `{"status":"ok"}` means the CA is
+trusted. Import `deploy/auth/certs/ca.pem` by hand as a last resort.
+
+Firefox keeps its own store: import `deploy/auth/certs/ca.pem` under Settings →
+Privacy & Security → Certificates → View Certificates → Authorities, then tick
+"Trust this CA to identify websites".
 
 If the browser does not trust the CA, pressing **Sign in** returns to the sign-in
 view with "Could not reach the sign-in server." rather than hanging.

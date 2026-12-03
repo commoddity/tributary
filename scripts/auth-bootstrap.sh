@@ -10,12 +10,12 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-CA="$ROOT/deploy/auth/certs/zeroauthy-ca.pem"
+CA="$ROOT/deploy/auth/certs/ca.pem"
 BASE="${ZEROAUTHY_URL:-https://localhost:8443}"
 
 if [[ ! -f "$CA" ]]; then
 	echo "auth-bootstrap: missing $CA" >&2
-	echo "auth-bootstrap: run 'make auth-up' first (it copies the generated CA)." >&2
+	echo "auth-bootstrap: run 'make auth-certs' to create the local dev CA." >&2
 	exit 1
 fi
 
@@ -104,38 +104,34 @@ for u in users:
 print(f"auth-bootstrap: {assigned} role assignment(s) applied")
 PY
 
-# The browser must trust the CA that zeroauthy regenerates on every start.
+# The browser must trust the local dev CA in deploy/auth/certs/ca.pem.
 #
-# Two stores matter, and a snap-packaged Chromium cannot read the first:
-#   ~/.pki/nssdb                          system-installed Chromium and Chrome
+# The CA is stable (unlike a throwaway one), so this runs once per machine; it
+# is idempotent. Two stores matter, and a snap-packaged Chromium cannot read
+# the first:
+#   ~/.pki/nssdb                          distribution Chromium and Chrome
 #   ~/snap/chromium/current/.pki/nssdb    snap Chromium (confined: it cannot
 #                                         see ~/.pki, so a CA added there is
 #                                         ignored)
-# Add the CA to whichever exist, so signing in works without a manual import.
-NICKNAME="tributary-auth local CA"
+NICKNAME="tributary local dev CA"
 add_ca() {
 	local db="$1"
 	mkdir -p "$db" || return 0
 	[[ -f "$db/cert9.db" ]] || certutil -d "sql:$db" -N --empty-password >/dev/null 2>&1 || true
-	# The CA changes on every start, so replace any previous entry.
 	certutil -d "sql:$db" -D -n "$NICKNAME" >/dev/null 2>&1 || true
 	if certutil -d "sql:$db" -A -t "C,," -n "$NICKNAME" -i "$CA" >/dev/null 2>&1; then
-		echo "auth-bootstrap: trusted the auth CA in $db"
+		echo "auth-bootstrap: trusted $CA in $db"
 	else
 		echo "auth-bootstrap: could not write to $db (import $CA manually)" >&2
 	fi
 }
 
 if command -v certutil >/dev/null 2>&1; then
-	added=0
 	for db in "$HOME/.pki/nssdb" "$HOME/snap/chromium/current/.pki/nssdb"; do
 		if [[ -d "$db" || "$db" == "$HOME/.pki/nssdb" || -d "$HOME/snap/chromium/current" ]]; then
 			add_ca "$db"
-			added=1
 		fi
 	done
-	[[ "$added" == "1" ]] || echo "auth-bootstrap: no browser certificate store found; import $CA manually" >&2
-	echo "auth-bootstrap: restart the browser so it reloads the certificate store"
 else
 	echo "auth-bootstrap: certutil not found; import $CA into your browser's trust store." >&2
 fi

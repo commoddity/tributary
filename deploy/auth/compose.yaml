@@ -38,11 +38,11 @@ services:
     environment:
       ZEROAUTHY_SERVER__LISTEN: ":8443"
       ZEROAUTHY_SERVER__SYSTEM_HOST: "system.localhost:8443"
-      # A new CA and certificate at every start, covering localhost and the
-      # tenant domains in the seed. Test-only: this is why the stack needs no
-      # certificate files and no trust-store changes on the host.
-      ZEROAUTHY_SERVER__TLS_SELF_SIGNED: "true"
-      ZEROAUTHY_SERVER__TLS_SELF_SIGNED_CA_FILE: /data/zeroauthy-ca.pem
+      # A stable certificate from the local dev CA in deploy/auth/certs/, so
+      # the browser trusts it once instead of on every restart. Regenerate with
+      # `make auth-certs`; the files are gitignored.
+      ZEROAUTHY_SERVER__TLS_CERT_FILE: /certs/server-cert.pem
+      ZEROAUTHY_SERVER__TLS_KEY_FILE: /certs/server-key.pem
       # Nothing persists, so the master key is ephemeral.
       ZEROAUTHY_STORAGE__DSN: "memory://"
       ZEROAUTHY_SEED: /seed/seed.yaml
@@ -53,15 +53,20 @@ services:
       ZEROAUTHY_LOG__FORMAT: json
     volumes:
       - ./seed.yaml:/seed/seed.yaml:ro
+      - ./certs/server-cert.pem:/certs/server-cert.pem:ro
+      - ./certs/server-key.pem:/certs/server-key.pem:ro
+      - ./certs/ca.pem:/certs/tributary-ca.pem:ro
       # Holds the generated CA at /data/zeroauthy-ca.pem. Tributary mounts this
       # same volume read-only to trust the issuer.
       - zeroauthy-data:/data
     healthcheck:
       # The image has Node but no curl. Trusting the CA also proves it was written.
+      # Trust the local dev CA: the certificate is no longer self-signed, so a
+      # bare fetch would fail verification and report the service unhealthy.
       test:
         [
           "CMD-SHELL",
-          "NODE_EXTRA_CA_CERTS=/data/zeroauthy-ca.pem node -e \"fetch('https://localhost:8443/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))\"",
+          "NODE_EXTRA_CA_CERTS=/certs/tributary-ca.pem node -e \"fetch('https://localhost:8443/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))\"",
         ]
       interval: 2s
       timeout: 5s
