@@ -196,4 +196,42 @@ describe('useChat', () => {
     expect(chat.messages.value).toContain(assistant)
     expect(chat.messages.value.some((m) => m.content.includes('Kept'))).toBe(true)
   })
+
+  it('sends kind and source filters when they are non-empty', async () => {
+    stubStorage()
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/v1/chat')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return chatResponse([{ event: 'done', data: '{}' }])
+      }
+      return new Response(JSON.stringify({ conversations: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+    const chat = useChat()
+    await chat.send('question', { kinds: ['book'], sources: ['pg-1'] })
+    expect(bodies[0]).toEqual({ message: 'question', kinds: ['book'], sources: ['pg-1'] })
+  })
+
+  it('omits empty kind and source filters', async () => {
+    stubStorage()
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/v1/chat')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return chatResponse([{ event: 'done', data: '{}' }])
+      }
+      return new Response(JSON.stringify({ conversations: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+    const chat = useChat()
+    await chat.send('question', { kinds: [], sources: [] })
+    expect(bodies[0]).toEqual({ message: 'question' })
+    expect(bodies[0]).not.toHaveProperty('kinds')
+    expect(bodies[0]).not.toHaveProperty('sources')
+  })
 })

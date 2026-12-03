@@ -146,7 +146,7 @@ export function useChat() {
     loadError.value = ''
   }
 
-  async function send(text: string) {
+  async function send(text: string, filters?: { kinds?: string[]; sources?: string[] }) {
     const message = text.trim()
     if (!message || streaming.value) {
       return
@@ -182,6 +182,8 @@ export function useChat() {
       await postChat({
         message,
         conversationId: conversationId.value || undefined,
+        kinds: filters?.kinds,
+        sources: filters?.sources,
         signal: controller.signal,
         onEvent: (ev) => {
           applyEvent(live, ev)

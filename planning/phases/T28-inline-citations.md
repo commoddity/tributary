@@ -24,11 +24,11 @@ Path: cited answer. Turn each `[n]` in the answer into a chip with a hover card,
 
 ## Requirements
 
-- [ ] Copy `inline-citation` and `sources` from the registry, then adapt them to our citation payload. The chip label is `[n]` and the title, not a URL hostname (F04 D2, D4, D6).
-- [ ] A renderer maps `[n]` outside fenced code to a chip. The quoted text stays in the prose. `[n]` with no matching citation event renders muted and is not a control (F04 D6, Quality bar).
-- [ ] Hover card shows the quote, title, source and date from the `citation` event (F04 D6).
-- [ ] A sources list for the answer lists the same citations (F04 D4).
-- [ ] Kind and source filters load from `GET /v1/facets` and are sent on the next `POST /v1/chat` as `kinds` and `sources` (F04 D15).
+- [x] Copy `inline-citation` and `sources` from the registry, then adapt them to our citation payload. The chip label is `[n]` and the title, not a URL hostname (F04 D2, D4, D6).
+- [x] A renderer maps `[n]` outside fenced code to a chip. The quoted text stays in the prose. `[n]` with no matching citation event renders muted and is not a control (F04 D6, Quality bar).
+- [x] Hover card shows the quote, title, source and date from the `citation` event (F04 D6).
+- [x] A sources list for the answer lists the same citations (F04 D4).
+- [x] Kind and source filters load from `GET /v1/facets` and are sent on the next `POST /v1/chat` as `kinds` and `sources` (F04 D15).
 
 ## Implementation Plan
 
@@ -258,14 +258,14 @@ Work the slices in order. Each slice ends with its commit, and that commit must 
 
 ## Acceptance Criteria
 
-- [ ] A streamed answer shows a chip for each verified citation and a muted marker for any `[n]` that was not verified.
-- [ ] The hover card shows that citation's quote, title and source.
-- [ ] Choosing a kind or source filter changes the next chat request's filters.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F04 T28 Sn One sentence.`
+- [x] A streamed answer shows a chip for each verified citation and a muted marker for any `[n]` that was not verified.
+- [x] The hover card shows that citation's quote, title and source.
+- [x] Choosing a kind or source filter changes the next chat request's filters.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F04 T28 Sn One sentence.`
 
 ## Definition of Done
 
@@ -276,11 +276,37 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- Presence check: `Makefile` `verify` target, `lefthook.yml`, `.golangci.yml` present.
+- `make verify` green before each commit (lint, Go tests, web tests, web build, Go build).
+- `cd web && yarn test` and `cd web && yarn typecheck` green for the marker, chip, and filter slices.
+- Behavior tests failed first on empty marker segments, a missing chip button, and a chat body with no `kinds`.
+- `rg -n "serve_web_ui|internal/webui" --glob '*.go'` matches only existing negative tests (`f04_web_origin_test.go`, `config_test.go`). No UI embed was added.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `.cursor/rules/vue.mdc`
+- `planning/phases/INDEX.md`
+- `planning/phases/T28-inline-citations.md`
+- `web/package.json`
+- `web/yarn.lock`
+- `web/src/components/ai-elements/NOTICE`
+- `web/src/components/ai-elements/inline-citation/`
+- `web/src/components/ai-elements/sources/`
+- `web/src/components/ui/badge/`
+- `web/src/components/ui/carousel/`
+- `web/src/components/ui/collapsible/`
+- `web/src/lib/citation-markers.ts`
+- `web/src/lib/citation-markers.test.ts`
+- `web/src/lib/api.ts`
+- `web/src/components/CitationChip.vue`
+- `web/src/components/CitationChip.test.ts`
+- `web/src/components/CitedAnswer.vue`
+- `web/src/components/ChatFilters.vue`
+- `web/src/components/ChatFilters.test.ts`
+- `web/src/composables/useChat.ts`
+- `web/src/composables/useChat.test.ts`
+- `web/src/views/ChatView.vue`
+- `web/src/views/ChatView.test.ts`
 
 ## Commits
 
@@ -290,6 +316,7 @@ the task requires them.
 | S2 | F04 T28 S2 Copy the inline citation components. | — |
 | S3 | F04 T28 S3 Parse citation markers outside fences. | — |
 | S4 | F04 T28 S4 Show chips for verified citations. | — |
+| S5 | F04 T28 S5 Send kind and source chat filters. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

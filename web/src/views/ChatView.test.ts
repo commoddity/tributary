@@ -34,6 +34,19 @@ function sse(events: { event: string; data: string }[]) {
   )
 }
 
+function facetsResponse(status = 200, body: unknown = {
+  topics: [],
+  sources: [{ id: 'pg-1', name: 'Public Domain Shelf', count: 1 }],
+  kinds: [{ kind: 'book', count: 1 }],
+  dates: [],
+  counts: { documents: 1 },
+}) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
 function listResponse() {
   return new Response(JSON.stringify({
     conversations: [{ id: 'abc', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' }],
@@ -68,6 +81,9 @@ describe('ChatView', () => {
       value: { writeText },
     })
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
       if (String(url).startsWith('/v1/chat')) {
         bodies.push(JSON.parse(String(init?.body)))
         return sse([
@@ -102,13 +118,7 @@ describe('ChatView', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const target = String(url)
       if (target.startsWith('/v1/facets')) {
-        return new Response(JSON.stringify({
-          topics: [],
-          sources: [{ id: 'pg-1', name: 'Public Domain Shelf', count: 1 }],
-          kinds: [{ kind: 'book', count: 1 }],
-          dates: [],
-          counts: { documents: 1 },
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        return facetsResponse()
       }
       if (target.startsWith('/v1/chat')) {
         bodies.push(JSON.parse(String(init?.body)))
@@ -141,10 +151,70 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('sends the selected kind and source on the next question', async () => {
+    stubStorage()
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (String(url).startsWith('/v1/chat')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return sse([{ event: 'done', data: '{}' }])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const book = wrapper.findAll('button').find((button) => button.text() === 'book')
+    const source = wrapper.findAll('button').find((button) => button.text() === 'Public Domain Shelf')
+    expect(book).toBeTruthy()
+    expect(source).toBeTruthy()
+    await book?.trigger('click')
+    await source?.trigger('click')
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[0]).toEqual({ message: 'hello', kinds: ['book'], sources: ['pg-1'] })
+    await book?.trigger('click')
+    await area.setValue('again')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[1]).toEqual({ message: 'again', sources: ['pg-1'] })
+    wrapper.unmount()
+  })
+
+  it('still sends the question when facets fail to load', async () => {
+    stubStorage()
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse(500, { error: 'unavailable', message: 'facets down' })
+      }
+      if (String(url).startsWith('/v1/chat')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return sse([{ event: 'done', data: '{}' }])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Could not load filters')
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(bodies[0]).toEqual({ message: 'hello' })
+    wrapper.unmount()
+  })
+
   it('stops an open stream and keeps the partial answer', async () => {
     stubStorage()
     let signal: AbortSignal | undefined
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
       if (String(url).startsWith('/v1/chat')) {
         signal = init?.signal ?? undefined
         const stream = new ReadableStream({
@@ -179,6 +249,9 @@ describe('ChatView', () => {
     stubStorage()
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
       if (String(url).startsWith('/v1/chat')) {
         bodies.push(JSON.parse(String(init?.body)))
         return sse([

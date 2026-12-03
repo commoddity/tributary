@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+
+import ChatFilters from '@/components/ChatFilters.vue'
 
 import {
   Conversation,
@@ -16,12 +18,14 @@ import {
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import {
   PromptInput,
+  PromptInputFooter,
   PromptInputSubmit,
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
 import { Shimmer } from '@/components/ai-elements/shimmer'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { useChat } from '@/composables/useChat'
+import { listFacets, type FacetsResponse } from '@/lib/api'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,9 +44,43 @@ const {
   newConversation,
 } = useChat()
 
+const facetKinds = ref<FacetsResponse['kinds']>([])
+const facetSources = ref<FacetsResponse['sources']>([])
+const selectedKinds = ref<string[]>([])
+const selectedSources = ref<string[]>([])
+const filtersError = ref('')
+
 onMounted(() => {
   void refreshConversations()
+  void loadFacets()
 })
+
+async function loadFacets() {
+  try {
+    const facets = await listFacets()
+    facetKinds.value = facets.kinds
+    facetSources.value = facets.sources
+    filtersError.value = ''
+  } catch {
+    filtersError.value = 'Could not load filters'
+  }
+}
+
+function toggleValue(list: string[], value: string) {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
+}
+
+function toggleKind(kind: string) {
+  selectedKinds.value = toggleValue(selectedKinds.value, kind)
+}
+
+function toggleSource(id: string) {
+  selectedSources.value = toggleValue(selectedSources.value, id)
+}
+
+function ask(text: string) {
+  void send(text, { kinds: selectedKinds.value, sources: selectedSources.value })
+}
 
 watch(
   () => route.query.conversation_id,
@@ -99,7 +137,7 @@ function onSubmit(payload: { text: string }) {
     stop()
     return
   }
-  void send(payload.text)
+  ask(payload.text)
 }
 
 function copyAnswer(content: string) {
@@ -139,8 +177,8 @@ function copyAnswer(content: string) {
           <ConversationEmptyState v-if="messages.length === 0" title="Ask a question." description="">
             <p>Ask a question.</p>
             <Suggestions>
-              <Suggestion suggestion="What subjects are in the corpus?" @click="send" />
-              <Suggestion suggestion="Which documents mention a place?" @click="send" />
+              <Suggestion suggestion="What subjects are in the corpus?" @click="ask" />
+              <Suggestion suggestion="Which documents mention a place?" @click="ask" />
             </Suggestions>
           </ConversationEmptyState>
           <Message v-for="message in messages" :key="message.id || message.role + message.content" :from="message.role">
@@ -167,7 +205,21 @@ function copyAnswer(content: string) {
       </Conversation>
       <PromptInput @submit="onSubmit">
         <PromptInputTextarea />
-        <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />
+        <PromptInputFooter>
+          <p v-if="filtersError" role="alert">
+            {{ filtersError }}
+          </p>
+          <ChatFilters
+            v-else
+            :kinds="facetKinds"
+            :sources="facetSources"
+            :selected-kinds="selectedKinds"
+            :selected-sources="selectedSources"
+            @toggle-kind="toggleKind"
+            @toggle-source="toggleSource"
+          />
+          <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />
+        </PromptInputFooter>
       </PromptInput>
     </section>
   </div>

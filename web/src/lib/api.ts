@@ -114,9 +114,27 @@ export async function getConversation(id: string): Promise<ConversationDetail> {
 export type PostChatInput = {
   message: string;
   conversationId?: string;
+  kinds?: string[];
+  sources?: string[];
   signal?: AbortSignal;
   onEvent: (ev: SSEMessage) => void | Promise<void>;
 };
+
+export type FacetsResponse = {
+  topics: { slug: string; name: string; category: string; count: number }[];
+  sources: { id: string; name: string; count: number }[];
+  kinds: { kind: string; count: number }[];
+  dates: { month: string; count: number }[];
+  counts: { documents: number };
+};
+
+export async function listFacets(): Promise<FacetsResponse> {
+  const res = await fetch('/v1/facets', { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as FacetsResponse;
+}
 
 export type DocumentMeta = {
   id: number;
@@ -200,9 +218,17 @@ export async function expandChunk(chunkId: number): Promise<ExpandUnit> {
 }
 
 export async function postChat(input: PostChatInput): Promise<void> {
-  const body: { message: string; conversation_id?: string } = { message: input.message };
+  const body: { message: string; conversation_id?: string; kinds?: string[]; sources?: string[] } = {
+    message: input.message,
+  };
   if (input.conversationId) {
     body.conversation_id = input.conversationId;
+  }
+  if (input.kinds && input.kinds.length > 0) {
+    body.kinds = input.kinds;
+  }
+  if (input.sources && input.sources.length > 0) {
+    body.sources = input.sources;
   }
   const res = await fetch('/v1/chat', {
     method: 'POST',
