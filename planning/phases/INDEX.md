@@ -56,7 +56,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T29 | F04 | [Source pane and reader](./T29-source-pane.md) | ✅ | T28 | T30 | L7 | Path: open a passage. Books and articles at the cited span |
 | T30 | F04 | [Media playback](./T30-media-playback.md) | ✅ | T29 | T31 | L7 | Path: play from the citation. YouTube seek, audio, video |
 | T31 | F04 | [Search view](./T31-search-view.md) | ✅ | T30 | T32 | L7 | Path: search → open a hit in the source pane |
-| T32 | F04 | [Proof fixtures](./T32-proof-fixtures.md) | Pending | T31 | T33 | L7 | Path: prove seek and highlight. Timed samples, Playwright |
+| T32 | F04 | [Proof fixtures](./T32-proof-fixtures.md) | InProgress | T31 | T33 | L7 | Path: prove seek and highlight. Timed samples, Playwright |
 | T33 | F04 | [Vue app proof](./T33-vue-app-proof.md) | Pending | T32 | T34 | L8 | Holistic proof of F04 |
 | T34 | F05 | [Token validation](./T34-token-validation.md) | Pending | T33 | T35 | L2 | Path: authenticated API call. OIDC/JWKS, permissions — irreversible (auth) |
 | T35 | F05 | [Usage metering](./T35-usage-metering.md) | Pending | T34 | T36 | L4 | Path: metered, limited answer. Ledger, daily limits, monthly cap |
