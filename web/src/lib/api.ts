@@ -4,7 +4,10 @@ export const AUTH_TOKEN_KEY = 'tributary.auth_token';
 
 export type CitationLocator = {
   start_ms?: number;
+  end_ms?: number;
   section_path?: string[];
+  char_start?: number;
+  char_end?: number;
 };
 
 export type CitationPayload = {
