@@ -86,6 +86,8 @@ type Config struct {
 	UsageMonthlyCapUSD        float64
 	UsageEstimateOutputTokens int
 
+	WebAuth WebAuthConfig
+
 	Models       ModelsConfig
 	ModelAPIKeys map[string]string
 }
@@ -117,6 +119,7 @@ var allowed = map[string][]string{
 	"mcp":      {"name", "instructions"},
 	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
+	"web_auth": {"issuer", "client_id", "audience", "redirect_uri", "logout_redirect_uri"},
 	"models":   nil,
 }
 
@@ -174,6 +177,11 @@ var envKeys = map[string]string{
 	"TRIBUTARY_USAGE__DAILY_RESEARCH":         "usage.daily_research",
 	"TRIBUTARY_USAGE__MONTHLY_CAP_USD":        "usage.monthly_cap_usd",
 	"TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS": "usage.estimate_output_tokens",
+	"TRIBUTARY_WEB_AUTH__ISSUER":              "web_auth.issuer",
+	"TRIBUTARY_WEB_AUTH__CLIENT_ID":           "web_auth.client_id",
+	"TRIBUTARY_WEB_AUTH__AUDIENCE":            "web_auth.audience",
+	"TRIBUTARY_WEB_AUTH__REDIRECT_URI":        "web_auth.redirect_uri",
+	"TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI": "web_auth.logout_redirect_uri",
 }
 
 var defaults = map[string]string{
@@ -222,6 +230,11 @@ var defaults = map[string]string{
 	"usage.daily_research":         "1",
 	"usage.monthly_cap_usd":        "20",
 	"usage.estimate_output_tokens": "800",
+	"web_auth.issuer":              "",
+	"web_auth.client_id":           "",
+	"web_auth.audience":            "",
+	"web_auth.redirect_uri":        "",
+	"web_auth.logout_redirect_uri": "",
 	"mcp.instructions":             "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 }
 
@@ -418,6 +431,9 @@ func load(path string, environ []string) (Config, error) {
 	if err := loadUsage(&cfg, values); err != nil {
 		return Config{}, err
 	}
+	if err := loadWebAuth(&cfg, values); err != nil {
+		return Config{}, err
+	}
 	if err := loadModels(&cfg, parsed.models); err != nil {
 		return Config{}, err
 	}
@@ -508,6 +524,48 @@ func validateIssuer(raw string) error {
 		return errors.New("userinfo")
 	case u.RawQuery != "" || u.Fragment != "":
 		return errors.New("query or fragment")
+	}
+	return nil
+}
+
+// WebAuthConfig is the public browser sign-in config. It holds no secret: a
+// SPA client id is public by OpenID Connect design.
+type WebAuthConfig struct {
+	Issuer            string
+	ClientID          string
+	Audience          string
+	RedirectURI       string
+	LogoutRedirectURI string
+}
+
+// loadWebAuth reads the public browser sign-in settings. Every value is empty
+// until the operator configures the SPA application.
+func loadWebAuth(cfg *Config, values map[string]string) error {
+	issuer := values["web_auth.issuer"]
+	clientID := values["web_auth.client_id"]
+	audience := values["web_auth.audience"]
+	redirect := values["web_auth.redirect_uri"]
+	logout := values["web_auth.logout_redirect_uri"]
+	if issuer != "" {
+		if err := validateIssuer(issuer); err != nil {
+			return fmt.Errorf("config: invalid web_auth.issuer")
+		}
+	}
+	if issuer != "" && clientID == "" {
+		return fmt.Errorf("config: invalid web_auth.client_id")
+	}
+	for key, raw := range map[string]string{"redirect_uri": redirect, "logout_redirect_uri": logout} {
+		if raw == "" {
+			continue
+		}
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme == "" || u.Host == "" {
+			return fmt.Errorf("config: invalid web_auth.%s", key)
+		}
+	}
+	cfg.WebAuth = WebAuthConfig{
+		Issuer: issuer, ClientID: clientID, Audience: audience,
+		RedirectURI: redirect, LogoutRedirectURI: logout,
 	}
 	return nil
 }

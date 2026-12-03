@@ -158,6 +158,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			chatEng = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
 		}
 	}
+	api.RegisterAuthConfig(srv, cfg.WebAuth)
 	chatDescribe := model.DescribeChat(cfg.Models, cfg.ModelAPIKeys, chain)
 	api.RegisterRuntime(srv, api.RuntimeDeps{Chat: chatDescribe})
 	if st != nil {

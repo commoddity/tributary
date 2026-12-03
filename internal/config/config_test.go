@@ -283,6 +283,27 @@ func TestLoad(t *testing.T) {
 		{name: "usage negative cap", yaml: "usage:\n  monthly_cap_usd: -1\n", errHas: []string{"config: invalid usage.monthly_cap_usd"}},
 		{name: "usage zero output tokens", yaml: "usage:\n  estimate_output_tokens: 0\n", errHas: []string{"config: invalid usage.estimate_output_tokens"}},
 		{name: "usage output tokens above ceiling", yaml: "usage:\n  estimate_output_tokens: 100000\n", errHas: []string{"config: invalid usage.estimate_output_tokens"}},
+		{
+			name: "web_auth from file",
+			yaml: "web_auth:\n  issuer: https://auth.example.test/\n  client_id: spa\n  audience: https://api.example.test\n  redirect_uri: http://127.0.0.1:5173/callback\n  logout_redirect_uri: http://127.0.0.1:5173/\n",
+			want: with(func(c *Config) {
+				c.WebAuth = WebAuthConfig{
+					Issuer: "https://auth.example.test/", ClientID: "spa",
+					Audience:          "https://api.example.test",
+					RedirectURI:       "http://127.0.0.1:5173/callback",
+					LogoutRedirectURI: "http://127.0.0.1:5173/",
+				}
+			}),
+		},
+		{
+			name:    "web_auth client id from env",
+			environ: []string{"TRIBUTARY_WEB_AUTH__CLIENT_ID=spa-env"},
+			want:    with(func(c *Config) { c.WebAuth.ClientID = "spa-env" }),
+		},
+		{name: "web_auth issuer must be https", yaml: "web_auth:\n  issuer: http://auth.example.test/\n", errHas: []string{"config: invalid web_auth.issuer"}},
+		{name: "web_auth client id is required", yaml: "web_auth:\n  issuer: https://auth.example.test/\n", errHas: []string{"config: invalid web_auth.client_id"}},
+		{name: "web_auth redirect must be an absolute url", yaml: "web_auth:\n  redirect_uri: nowhere\n", errHas: []string{"config: invalid web_auth.redirect_uri"}},
+		{name: "web_auth rejects a secret key", yaml: "web_auth:\n  client_secret: canary-secret\n", errHas: []string{"web_auth.client_secret"}, errNot: "canary-secret"},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},
 		{name: "duplicate key", yaml: "http:\n  listen: 127.0.0.1:8080\n  listen: canary-dup\n", errHas: []string{"listen"}, errNot: "canary-dup"},

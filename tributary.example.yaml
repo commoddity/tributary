@@ -76,6 +76,14 @@ usage:
   daily_research: 1
   monthly_cap_usd: 20
   estimate_output_tokens: 800
+# web_auth is served to the browser at GET /v1/auth/config. It holds no secret:
+# a SPA client id is public. Leave it empty to run with the API only.
+web_auth:
+  issuer: ""                                   # e.g. https://auth.example.test/
+  client_id: ""                                # the Single Page Application's client id
+  audience: ""                                 # the same API identifier as identity.audience
+  redirect_uri: ""                             # e.g. http://127.0.0.1:5173/callback
+  logout_redirect_uri: ""                      # e.g. http://127.0.0.1:5173/
 # models:
 #   chat_chain:
 #     - provider: deepseek

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -23,6 +24,7 @@ import (
 var wantRoutes = map[string]string{
 	"GET /healthz":                            "public",
 	"GET /readyz":                             "public",
+	"GET /v1/auth/config":                     "public",
 	"GET /v1/whoami":                          string(auth.ChatUse),
 	"GET /v1/runtime":                         string(auth.ChatUse),
 	"POST /v1/chat":                           string(auth.ChatUse),
@@ -249,6 +251,23 @@ func TestRoutePermissions(t *testing.T) {
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /healthz without a token = %d, want 200", rec.Code)
+	}
+
+	// The browser auth config is public because the app needs it before it has
+	// a token, and it carries no secret.
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/config", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /v1/auth/config without a token = %d, want 200", rec.Code)
+	}
+	var authCfg map[string]string
+	if err := json.Unmarshal(rec.Body.Bytes(), &authCfg); err != nil {
+		t.Fatalf("auth config is not JSON: %v", err)
+	}
+	for _, key := range []string{"issuer", "client_id", "audience", "redirect_uri", "logout_redirect_uri"} {
+		if _, ok := authCfg[key]; !ok {
+			t.Fatalf("auth config lacks %q: %v", key, authCfg)
+		}
 	}
 }
 
