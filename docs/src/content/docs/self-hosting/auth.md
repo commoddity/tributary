@@ -38,6 +38,23 @@ Create machine-to-machine applications and grant each only what it needs:
 - an ingest connector, granted `ingest:write`
 - a local web token application, granted `chat:use`, until browser sign-in exists
 
+## Create the Single Page Application
+
+The web app signs in with authorization code + PKCE, so the auth server needs a SPA
+application:
+
+| Setting | Local value |
+| --- | --- |
+| Application type | Single Page Application |
+| Allowed callback URLs | `http://127.0.0.1:5173/callback` |
+| Allowed logout URLs | `http://127.0.0.1:5173/` |
+| Granted permissions | `chat:use` |
+| Refresh token rotation | on |
+
+Enable an email-link connection and a passkey connection, and leave public sign-up
+disabled: an admin invites people. `http://127.0.0.1` and `http://localhost` count as
+secure contexts, so PKCE works there; a LAN address does not.
+
 ## Configure Tributary
 
 The identity settings are non-secret, so they may live in YAML. Secrets stay in
@@ -59,6 +76,23 @@ otherwise. The same keys are environment variables: `TRIBUTARY_IDENTITY__ISSUER`
 `TRIBUTARY_IDENTITY__AUDIENCE`, `TRIBUTARY_IDENTITY__JWKS_CACHE_TTL`,
 `TRIBUTARY_IDENTITY__LEEWAY`, `TRIBUTARY_IDENTITY__CA_FILE`.
 
+The browser needs the SPA client id and the callback URLs. They are served publicly at
+`GET /v1/auth/config`, so they live in the non-secret `web_auth` section:
+
+```yaml
+web_auth:
+  issuer: https://auth.example.test/
+  client_id: <the SPA application's client id>
+  audience: https://api.example.test
+  redirect_uri: http://127.0.0.1:5173/callback
+  logout_redirect_uri: http://127.0.0.1:5173/
+```
+
+Environment names: `TRIBUTARY_WEB_AUTH__ISSUER`, `TRIBUTARY_WEB_AUTH__CLIENT_ID`,
+`TRIBUTARY_WEB_AUTH__AUDIENCE`, `TRIBUTARY_WEB_AUTH__REDIRECT_URI`,
+`TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI`. Without them the web app shows
+"Sign-in is not configured" and cannot call the API.
+
 A local auth server with its own CA needs `identity.ca_file` pointing at the
 certificate inside the container, plus a mount and an `extra_hosts` entry so the
 container resolves and trusts the issuer host. Put those in the gitignored
@@ -76,7 +110,8 @@ curl -s https://<issuer-host>/oauth/token \
 
 ## Use the token
 
-- **Web app:** paste the `chat:use` token into **Access token**.
+- **Web app:** press **Sign in**. The browser signs in with authorization code + PKCE and holds
+the access token in memory only. It never writes the token to storage.
 - **`push`:** export `TRIBUTARY_AUTH__PUSH_TOKEN` with an `ingest:write` token.
   The CLI sends it as a bearer token and does not run client credentials itself.
 - **MCP:** send `Authorization: Bearer <mcp:read token>` to `POST /mcp`.
