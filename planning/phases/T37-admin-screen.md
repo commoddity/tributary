@@ -1,6 +1,6 @@
 # T37 — Admin screen
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T36
@@ -19,6 +19,7 @@ Path: admin invites and limits. Web views behind `admin:manage` let the operator
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): six slices, pause before the write paths; narrow consumer interfaces, app_metadata overrides, grouped usage query | |
+| 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
 
 ## Requirements
 
@@ -313,6 +314,7 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | F05 T37 S1 Record the admin screen plan. | — |
+| S2 | F05 T37 S2 Add the Management API client with a cached token. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

@@ -1,0 +1,242 @@
+package identity
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// mgmtServer is a fake Auth0-compatible Management API.
+type mgmtServer struct {
+	ts     *httptest.Server
+	mu     sync.Mutex
+	tokens int64
+	calls  []string
+	users  []map[string]any
+	roles  []map[string]any
+	// status is returned instead of 200 when set.
+	status int
+	// pageSize forces paging when non-zero.
+	pageSize int
+}
+
+func newMgmtServer(t *testing.T) *mgmtServer {
+	t.Helper()
+	m := &mgmtServer{
+		users: []map[string]any{
+			{"user_id": "auth0|a", "email": "a@example.test", "app_metadata": map[string]any{"tributary": map[string]any{"daily_quick": 5}}},
+			{"user_id": "auth0|b", "email": "b@example.test"},
+		},
+		roles: []map[string]any{{"id": "rol_1", "name": "reader"}, {"id": "rol_2", "name": "admin"}},
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt64(&m.tokens, 1)
+		if err := r.ParseForm(); err != nil {
+			t.Errorf("token form: %v", err)
+		}
+		if r.Form.Get("grant_type") != "client_credentials" {
+			t.Errorf("grant_type = %q", r.Form.Get("grant_type"))
+		}
+		if r.Form.Get("audience") != m.issuer()+"/api/v2/" {
+			t.Errorf("audience = %q, want %q", r.Form.Get("audience"), m.issuer()+"/api/v2/")
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "mgt-token", "expires_in": 3600})
+	})
+	mux.HandleFunc("/api/v2/users", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		m.calls = append(m.calls, "users")
+		status, pageSize := m.status, m.pageSize
+		m.mu.Unlock()
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		// Honour offset paging when pageSize is set.
+		perPage := len(m.users)
+		start := 0
+		if pageSize > 0 {
+			perPage = pageSize
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"start":  start,
+			"limit":  perPage,
+			"length": len(m.users),
+			"total":  len(m.users),
+			"users":  m.users,
+		})
+	})
+	mux.HandleFunc("/api/v2/roles", func(w http.ResponseWriter, _ *http.Request) {
+		m.mu.Lock()
+		m.calls = append(m.calls, "roles")
+		status := m.status
+		m.mu.Unlock()
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(m.roles)
+	})
+	m.ts = httptest.NewTLSServer(mux)
+	t.Cleanup(m.ts.Close)
+	return m
+}
+
+func (m *mgmtServer) issuer() string { return m.ts.URL }
+
+func (m *mgmtServer) tokenCalls() int { return int(atomic.LoadInt64(&m.tokens)) }
+
+func newMgmt(t *testing.T, m *mgmtServer) *Management {
+	t.Helper()
+	mg, err := NewManagement(ManagementSettings{
+		Issuer: m.issuer(), ClientID: "admin-client", ClientSecret: "secret",
+		Client: m.ts.Client(), Log: slog.New(slog.DiscardHandler), Now: time.Now,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mg
+}
+
+func TestManagementListUsers(t *testing.T) {
+	m := newMgmtServer(t)
+	mg := newMgmt(t, m)
+
+	users, err := mg.ListUsers(t.Context())
+	if err != nil {
+		t.Fatalf("ListUsers: %v", err)
+	}
+	if len(users) != 2 {
+		t.Fatalf("users = %d, want 2", len(users))
+	}
+	if users[0].ID != "auth0|a" || users[0].Email != "a@example.test" {
+		t.Fatalf("user = %+v", users[0])
+	}
+	if users[0].Limits.DailyQuick != 5 {
+		t.Fatalf("limits = %+v, want daily_quick 5", users[0].Limits)
+	}
+	if users[1].Limits.DailyQuick != 0 {
+		t.Fatalf("absent metadata should leave limits zero, got %+v", users[1].Limits)
+	}
+}
+
+func TestManagementTokenCached(t *testing.T) {
+	m := newMgmtServer(t)
+	mg := newMgmt(t, m)
+	for range 3 {
+		if _, err := mg.ListRoles(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := m.tokenCalls(); got != 1 {
+		t.Fatalf("token requests = %d, want 1 (cached)", got)
+	}
+}
+
+func TestManagementTokenRefreshedNearExpiry(t *testing.T) {
+	m := newMgmtServer(t)
+	now := time.Now()
+	var mu sync.Mutex
+	mg, err := NewManagement(ManagementSettings{
+		Issuer: m.issuer(), ClientID: "c", ClientSecret: "s", Client: m.ts.Client(),
+		Log: slog.New(slog.DiscardHandler),
+		Now: func() time.Time { mu.Lock(); defer mu.Unlock(); return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mg.ListRoles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Still inside the margin: no refresh.
+	if _, err := mg.ListRoles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if m.tokenCalls() != 1 {
+		t.Fatalf("token requests = %d, want 1", m.tokenCalls())
+	}
+	// Past expires_in-60s: one refresh.
+	mu.Lock()
+	now = now.Add(3600 * time.Second)
+	mu.Unlock()
+	if _, err := mg.ListRoles(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if m.tokenCalls() != 2 {
+		t.Fatalf("token requests = %d, want 2 after expiry", m.tokenCalls())
+	}
+}
+
+func TestManagementRetriesOnceOn401(t *testing.T) {
+	m := newMgmtServer(t)
+	var n int64
+	m.ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/oauth/token") {
+			atomic.AddInt64(&m.tokens, 1)
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "t", "expires_in": 3600})
+			return
+		}
+		if atomic.AddInt64(&n, 1) == 1 {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]map[string]any{{"id": "rol_1", "name": "reader"}})
+	})
+	mg := newMgmt(t, m)
+	roles, err := mg.ListRoles(t.Context())
+	if err != nil {
+		t.Fatalf("ListRoles after one 401: %v", err)
+	}
+	if len(roles) != 1 {
+		t.Fatalf("roles = %d", len(roles))
+	}
+	if m.tokenCalls() != 2 {
+		t.Fatalf("token requests = %d, want 2 (initial + refresh)", m.tokenCalls())
+	}
+}
+
+func TestManagementTypedErrors(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		want   error
+	}{
+		{name: "rate limited", status: http.StatusTooManyRequests, want: ErrRateLimited},
+		{name: "unauthorized", status: http.StatusUnauthorized, want: ErrManagementUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMgmtServer(t)
+			m.status = tt.status
+			mg := newMgmt(t, m)
+			_, err := mg.ListRoles(t.Context())
+			if err == nil {
+				t.Fatal("err = nil")
+			}
+			if !isErr(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestManagementNewValidates(t *testing.T) {
+	if _, err := NewManagement(ManagementSettings{ClientID: "c", ClientSecret: "s", Client: http.DefaultClient}); err == nil {
+		t.Fatal("NewManagement accepted an empty issuer")
+	}
+	if _, err := NewManagement(ManagementSettings{Issuer: "https://a.test/", ClientSecret: "s", Client: http.DefaultClient}); err == nil {
+		t.Fatal("NewManagement accepted an empty client id")
+	}
+	if _, err := NewManagement(ManagementSettings{Issuer: "https://a.test/", ClientID: "c", Client: http.DefaultClient}); err == nil {
+		t.Fatal("NewManagement accepted an empty secret")
+	}
+}
+
+func isErr(err, want error) bool { return errors.Is(err, want) }
