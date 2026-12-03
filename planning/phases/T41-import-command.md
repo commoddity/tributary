@@ -42,8 +42,11 @@ T42, which makes every resulting citation link back to its source.
 
 - Files: `cmd/tributary-import/main.go` and subcommand files, `internal/corpus/run.go`, `internal/corpus/cache.go`, `internal/corpus/state.go`, with tests beside each.
 - Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `private-material.mdc` (state path never inside the repo), `security.mdc` (token handling).
-- Reuse the `push` command's HTTP client and contract-JSON encoding from `cmd/tributary/push.go` rather than a second implementation.
+- Reuse the `push` command's HTTP client and contract-JSON encoding from `cmd/tributary/push.go` rather than a second implementation. Its flags are the settled shape: `--config` plus `--url` defaulting to `http://127.0.0.1:8080`, with the token read from `TRIBUTARY_AUTH__PUSH_TOKEN` (permission `ingest:write`) and the process exiting 2 when it is absent. Mirror that rather than inventing a token flag.
+- Exit codes already have a convention: 0 clean, 1 a failed item or an HTTP/config/auth error, 2 usage or misconfiguration. Keep it, and add the per-item failure count to stdout so a run with failures is still machine-readable.
 - Pitfall: a state path that defaults to the working directory can land inside the repo; make the default an explicit user cache directory and fail closed otherwise.
+- Pitfall: the fingerprint must cover the extractor *and its version*, not just the locator. A parser upgrade that changes output, or a switch between a flat and a structured PDF path, must count as changed or a re-run silently keeps the old extraction.
+- Note: F05 settled authentication. There is no dev token; `TRIBUTARY_AUTH__DEV_TOKEN` is refused at config load. The importer needs a real `ingest:write` token from the configured issuer, so its proof steps depend on the local auth server being up.
 - Reference: `planning/intents/F06.md` decisions 1, 2, 5, 6, 7 (book provenance), 8.
 
 ## Execution plan (filled by /task-1-plan)
