@@ -12,8 +12,8 @@ import {
   Message,
   MessageActions,
   MessageContent,
-  MessageResponse,
 } from '@/components/ai-elements/message'
+import CitedAnswer from '@/components/CitedAnswer.vue'
 import {
   PromptInput,
   PromptInputSubmit,
@@ -148,7 +148,11 @@ function copyAnswer(content: string) {
               {{ message.content }}
             </MessageContent>
             <template v-else>
-              <MessageResponse v-if="message.content !== ''" :content="message.content" />
+              <CitedAnswer
+                v-if="message.content !== ''"
+                :content="message.content"
+                :citations="message.citations"
+              />
               <Shimmer v-else-if="message.streaming">
                 {{ phaseWord(message.phase) }}
               </Shimmer>

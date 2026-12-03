@@ -4,23 +4,18 @@ import { BookIcon } from '@lucide/vue'
 import { cn } from '@/lib/utils'
 
 const props = defineProps<{
-  href: string
   title: string
+  detail?: string
   class?: HTMLAttributes['class']
 }>()
 </script>
 
 <template>
-  <a
-    :class="cn('flex items-center gap-2', props.class)"
-    :href="props.href"
-    rel="noreferrer"
-    target="_blank"
-  >
-    <!-- Default slot content -->
+  <div :class="cn('flex items-center gap-2', props.class)">
     <slot>
       <BookIcon class="h-4 w-4" />
       <span class="block font-medium">{{ props.title }}</span>
+      <span v-if="props.detail">{{ props.detail }}</span>
     </slot>
-  </a>
+  </div>
 </template>

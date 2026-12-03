@@ -96,6 +96,51 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('shows a chip for a verified marker and muted text for the rest', async () => {
+    stubStorage()
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/facets')) {
+        return new Response(JSON.stringify({
+          topics: [],
+          sources: [{ id: 'pg-1', name: 'Public Domain Shelf', count: 1 }],
+          kinds: [{ kind: 'book', count: 1 }],
+          dates: [],
+          counts: { documents: 1 },
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/chat')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return sse([
+          { event: 'token', data: '{"text":"See [1] and [2]."}' },
+          {
+            event: 'citation',
+            data: '{"n":1,"quote":"quoted span","title":"River Notes","source":"pg-1","published_at":"1912-01-01T00:00:00Z","document_id":7}',
+          },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello corpus')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('See')
+    })
+    expect(wrapper.findAll('button').some((button) => button.text() === '[1] River Notes')).toBe(true)
+    expect(wrapper.text()).toContain('[2]')
+    expect(wrapper.text()).toContain('quoted span')
+    expect(wrapper.text()).toContain('and')
+    expect(wrapper.findAll('button').some((button) => button.text() === '[2]')).toBe(false)
+    expect(wrapper.findAll('a').every((anchor) => !anchor.text().includes('[2]'))).toBe(true)
+    expect(bodies[0]).toEqual({ message: 'hello corpus' })
+    expect(wrapper.html()).not.toMatch(/<script/i)
+    wrapper.unmount()
+  })
+
   it('stops an open stream and keeps the partial answer', async () => {
     stubStorage()
     let signal: AbortSignal | undefined

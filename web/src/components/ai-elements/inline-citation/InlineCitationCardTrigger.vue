@@ -1,35 +1,26 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from 'vue'
-import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
 import { HoverCardTrigger } from '@/components/ui/hover-card'
-import { cn } from '@/lib/utils'
-import { computed } from 'vue'
+
+defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{
-  sources: string[]
+  label: string
   class?: HTMLAttributes['class']
 }>()
-
-const displayText = computed(() => {
-  const firstSource = props.sources[0]
-  if (!firstSource)
-    return 'unknown'
-
-  try {
-    const hostname = new URL(firstSource).hostname
-    const additionalCount = props.sources.length - 1
-    return additionalCount > 0 ? `${hostname} +${additionalCount}` : hostname
-  }
-  catch {
-    return 'unknown'
-  }
-})
 </script>
 
 <template>
   <HoverCardTrigger as-child>
-    <Badge :class="cn('ml-1 rounded-full', props.class)" variant="secondary">
-      {{ displayText }}
-    </Badge>
+    <Button
+      type="button"
+      variant="secondary"
+      size="xs"
+      :class="props.class"
+      v-bind="$attrs"
+    >
+      {{ label }}
+    </Button>
   </HoverCardTrigger>
 </template>
