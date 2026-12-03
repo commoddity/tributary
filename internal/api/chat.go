@@ -43,6 +43,8 @@ type chatPersistence interface {
 	SaveAssistantMessage(ctx context.Context, in store.AssistantSave) error
 	ListConversations(ctx context.Context, owner string, limit int) ([]store.ConversationSummary, error)
 	GetConversation(ctx context.Context, owner string, id uuid.UUID) (store.ConversationDetail, error)
+	SetConversationArchived(ctx context.Context, owner string, id uuid.UUID, archived bool) error
+	DeleteConversation(ctx context.Context, owner string, id uuid.UUID) error
 }
 
 type chatHandler struct {
@@ -62,6 +64,8 @@ func RegisterChat(srv *server.Server, d ChatDeps) {
 	srv.Handle("POST /v1/chat", http.HandlerFunc(h.postChat))
 	srv.Handle("GET /v1/conversations", http.HandlerFunc(h.listConversations))
 	srv.Handle("GET /v1/conversations/{id}", http.HandlerFunc(h.getConversation))
+	srv.Handle("PATCH /v1/conversations/{id}", http.HandlerFunc(h.patchConversation))
+	srv.Handle("DELETE /v1/conversations/{id}", http.HandlerFunc(h.deleteConversation))
 }
 
 func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {

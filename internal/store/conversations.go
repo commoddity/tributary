@@ -57,6 +57,8 @@ type ConversationSummary struct {
 	ID        uuid.UUID
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	Title     string
+	Archived  bool
 }
 
 // ConversationDetail is a conversation with messages and citations.
@@ -194,9 +196,39 @@ func (s *Store) ListConversations(ctx context.Context, owner string, limit int) 
 			ID:        uuidFromPg(r.ID),
 			CreatedAt: r.CreatedAt.Time.UTC(),
 			UpdatedAt: r.UpdatedAt.Time.UTC(),
+			Title:     r.Title,
+			Archived:  r.Archived,
 		}
 	}
 	return out, nil
+}
+
+// SetConversationArchived archives or restores one conversation.
+func (s *Store) SetConversationArchived(ctx context.Context, owner string, id uuid.UUID, archived bool) error {
+	_, err := db.New(s.pool).SetConversationArchived(ctx, db.SetConversationArchivedParams{
+		Archived: archived, ID: pgUUID(id), OwnerSubject: owner,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrConversationNotFound
+		}
+		return fmt.Errorf("store: set conversation archived: %w", err)
+	}
+	return nil
+}
+
+// DeleteConversation removes one conversation and its messages.
+func (s *Store) DeleteConversation(ctx context.Context, owner string, id uuid.UUID) error {
+	rows, err := db.New(s.pool).DeleteConversation(ctx, db.DeleteConversationParams{
+		ID: pgUUID(id), OwnerSubject: owner,
+	})
+	if err != nil {
+		return fmt.Errorf("store: delete conversation: %w", err)
+	}
+	if rows == 0 {
+		return ErrConversationNotFound
+	}
+	return nil
 }
 
 // GetConversation loads one conversation with messages and citations.
@@ -250,10 +282,25 @@ func (s *Store) GetConversation(ctx context.Context, owner string, id uuid.UUID)
 			for j, c := range cites {
 				cm.Citations[j] = citationFromRow(c)
 			}
+			cm.Citations = dedupeCitations(cm.Citations)
 		}
 		detail.Messages[i] = cm
 	}
 	return detail, nil
+}
+
+// dedupeCitations keeps the first citation per passage number.
+func dedupeCitations(in []StoredCitation) []StoredCitation {
+	seen := make(map[int]bool, len(in))
+	out := in[:0]
+	for _, c := range in {
+		if seen[c.N] {
+			continue
+		}
+		seen[c.N] = true
+		out = append(out, c)
+	}
+	return out
 }
 
 func citationFromRow(c db.MessageCitation) StoredCitation {
