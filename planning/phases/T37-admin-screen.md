@@ -320,6 +320,8 @@ the task requires them.
 | S5 | F05 T37 S5 Require dialectical reading structure in research mode. | — |
 | S6 | F05 T37 S6 Serve the admin read endpoints. | — |
 | S7 | F05 T37 S7 Invite users and change roles, limits and the cap. | — |
+| S8 | F05 T37 S8 Generate a throwaway password when inviting a user. | — |
+| S9 | F05 T37 S9 Add the admin screen to the web app. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

@@ -246,6 +246,7 @@ export function createAuth(deps: AuthDeps) {
   return {
     state,
     token,
+    hasPermission: (perm: string) => hasPermission({ token }, perm),
     beginSignIn,
     completeSignIn,
     onSignInOk,
@@ -268,6 +269,22 @@ function signInReason(err: unknown, config: { issuer: string }): string {
   return `Could not reach the auth server at ${config.issuer}. If the certificate is not trusted the browser refuses silently: open that address in a new tab and confirm there is no security warning.`
 }
 
+// HasPermission reports whether the current access token carries perm. It is for
+// rendering only: the API is the authority and enforces every route.
+function hasPermission(auth: { token: () => string }, perm: string): boolean {
+  const token = auth.token()
+  if (!token) {
+    return false
+  }
+  const claims = claimsOf(token)
+  const permissions = claims["permissions"]
+  if (Array.isArray(permissions)) {
+    return permissions.includes(perm)
+  }
+  const scope = claims["scope"]
+  return typeof scope === "string" && scope.split(" ").includes(perm)
+}
+
 // nonceMatches reports whether the id_token carries the nonce this sign-in
 // sent. The signature is not checked here: the API validates the access token,
 // and the id_token is only used to bind the response to this request.
@@ -276,6 +293,27 @@ function nonceMatches(idToken: string | undefined, want: string): boolean {
     return false
   }
   return claimOf(idToken, 'nonce') === want
+}
+
+// claimsOf decodes a JWT payload without verifying the signature. The API
+// verifies every token it receives; this is for rendering only.
+function claimsOf(jwt: string): Record<string, unknown> {
+  const part = jwt.split(".")[1]
+  if (!part) {
+    return {}
+  }
+  try {
+    const padded = part.replaceAll("-", "+").replaceAll("_", "/")
+    const json = decodeURIComponent(
+      atob(padded)
+        .split("")
+        .map((c) => `%${c.charCodeAt(0).toString(16).padStart(2, "0")}`)
+        .join(""),
+    )
+    return JSON.parse(json) as Record<string, unknown>
+  } catch {
+    return {}
+  }
 }
 
 // claimOf decodes one claim from a JWT payload without verifying the
