@@ -1,17 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { ref } from 'vue'
 
 import { getToken, setToken } from '@/lib/api'
-import { shouldAutofillDevToken } from '@/lib/dev-token'
 
 const token = ref(getToken())
-
-onMounted(() => {
-  if (shouldAutofillDevToken(location.hostname, getToken())) {
-    setToken('dev')
-    token.value = 'dev'
-  }
-})
 
 function onInput(event: Event) {
   const value = (event.target as HTMLInputElement).value
@@ -32,6 +24,6 @@ function onInput(event: Event) {
       spellcheck="false"
       @input="onInput"
     >
-    <p class="text-muted-foreground text-[0.7rem] leading-snug">Set or clear the API token. Empty clears it.</p>
+    <p class="text-muted-foreground text-[0.7rem] leading-snug">Paste an access token with chat:use. Empty clears it.</p>
   </div>
 </template>

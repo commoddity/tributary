@@ -225,6 +225,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/documents:
     put:
       summary: Upsert a batch of documents.
@@ -263,6 +268,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "413":
           description: The body is too large.
           content:
@@ -296,6 +306,11 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -346,6 +361,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/ingest/runs/{id}:
     get:
       summary: Return one ingest run.
@@ -377,6 +397,11 @@ paths:
                         Outcome: {type: string}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -412,6 +437,11 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -463,6 +493,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "413":
           description: The body is too large.
           content:
@@ -486,6 +521,11 @@ paths:
               schema: {$ref: "#/components/schemas/Document"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -515,6 +555,11 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -551,6 +596,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: The chunk does not exist.
           content:
@@ -575,6 +625,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/facets:
     get:
       summary: Return corpus counts.
@@ -586,6 +641,11 @@ paths:
               schema: {$ref: "#/components/schemas/Facets"}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -639,6 +699,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: The conversation does not exist.
           content:
@@ -665,6 +730,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "503":
           description: Chat is not configured.
           content:
@@ -683,6 +753,11 @@ paths:
               schema: {type: object}
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -725,6 +800,11 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: The conversation does not exist.
           content:
@@ -739,6 +819,11 @@ paths:
           description: The conversation was deleted.
         "401":
           description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

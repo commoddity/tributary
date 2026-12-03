@@ -3,7 +3,7 @@ title: Ingest API
 description: Batch upsert, delete, reconcile, and run status over the document contract.
 ---
 
-All routes require `Authorization: Bearer` plus `TRIBUTARY_AUTH__DEV_TOKEN`. Health routes stay public.
+All routes require `Authorization: Bearer` plus an access token carrying `ingest:write`. Health routes stay public.
 
 Batch limits come from `ingest.max_documents` (default 100) and `ingest.max_request_bytes` (default 25 MB). A request over either limit is HTTP 413 `too_large` before any document is decoded. Each document must be at most `ingest.max_document_bytes`.
 

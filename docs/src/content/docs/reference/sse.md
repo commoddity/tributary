@@ -7,7 +7,7 @@ Quick chat answers stream from `POST /v1/chat` as [server-sent events](https://h
 
 ## Request
 
-Send JSON with a required `message` and an optional `conversation_id` (UUID) and search `filters` (same fields as `POST /v1/search` except `q`). The dev token uses the usual `Authorization: Bearer` header.
+Send JSON with a required `message` and an optional `conversation_id` (UUID) and search `filters` (same fields as `POST /v1/search` except `q`). Send a valid access token with `chat:use` in the usual `Authorization: Bearer` header.
 
 ## Response headers
 

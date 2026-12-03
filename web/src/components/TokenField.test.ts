@@ -29,25 +29,43 @@ describe('TokenField', () => {
     vi.unstubAllGlobals()
   })
 
-  it('autofills dev on 127.0.0.1 when the store is empty', () => {
+  it('leaves an empty store empty on 127.0.0.1', () => {
     stubStorage('')
     stubHostname('127.0.0.1')
-    const wrapper = mount(TokenField)
-    expect(getToken()).toBe('dev')
-    expect(wrapper.find('[aria-label="Access token"]').exists()).toBe(true)
-  })
-
-  it('leaves an empty token empty off localhost', () => {
-    stubStorage('')
-    stubHostname('example.com')
     mount(TokenField)
     expect(getToken()).toBe('')
   })
 
-  it('does not overwrite a stored token', () => {
-    stubStorage('other')
-    stubHostname('127.0.0.1')
+  it('leaves an empty store empty on localhost', () => {
+    stubStorage('')
+    stubHostname('localhost')
     mount(TokenField)
-    expect(getToken()).toBe('other')
+    expect(getToken()).toBe('')
+  })
+
+  it('keeps a stored token', () => {
+    stubStorage('a-stored-token')
+    stubHostname('127.0.0.1')
+    const wrapper = mount(TokenField)
+    expect(getToken()).toBe('a-stored-token')
+    expect((wrapper.find('[aria-label="Access token"]').element as HTMLInputElement).value).toBe(
+      'a-stored-token',
+    )
+  })
+
+  it('typing sets the token', async () => {
+    stubStorage('')
+    stubHostname('127.0.0.1')
+    const wrapper = mount(TokenField)
+    const input = wrapper.find('[aria-label="Access token"]')
+    await input.setValue('pasted-token')
+    expect(getToken()).toBe('pasted-token')
+  })
+
+  it('names the permission the token needs', () => {
+    stubStorage('')
+    stubHostname('127.0.0.1')
+    const wrapper = mount(TokenField)
+    expect(wrapper.text()).toContain('chat:use')
   })
 })
