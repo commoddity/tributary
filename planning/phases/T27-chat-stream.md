@@ -23,11 +23,11 @@ Path: ask → streamed answer. Copy the AI Elements Vue chat components into the
 
 ## Requirements
 
-- [ ] Copy `conversation`, `message`, `prompt-input`, `shimmer`, `loader` and `suggestion` from the AI Elements Vue registry into `web/src/components/ai-elements/`. Record the registry version. Ship the Apache-2.0 notice. Drop the `ai` package import for a local role type. Drop mermaid and KaTeX from the message markdown renderer (F04 D2, D3, D4).
-- [ ] A `useChat` composable posts to `/v1/chat` and handles `meta`, `status`, `token`, `citation`, `warning`, `error` and `done`, plus abort on stop (F04 D3, D15).
-- [ ] Conversation sidebar from `GET /v1/conversations`. Opening `?conversation_id=` loads history and must not wipe an answer that is already streaming (F04 D5).
-- [ ] Stop and copy controls. Status uses the shimmer. The dev token lives in a header popover and auto-fills `dev` on localhost (F04 D15).
-- [ ] Model prose renders as markdown and does not inject HTML (F04 Quality bar).
+- [x] Copy `conversation`, `message`, `prompt-input`, `shimmer`, `loader` and `suggestion` from the AI Elements Vue registry into `web/src/components/ai-elements/`. Record the registry version. Ship the Apache-2.0 notice. Drop the `ai` package import for a local role type. Drop mermaid and KaTeX from the message markdown renderer (F04 D2, D3, D4).
+- [x] A `useChat` composable posts to `/v1/chat` and handles `meta`, `status`, `token`, `citation`, `warning`, `error` and `done`, plus abort on stop (F04 D3, D15).
+- [x] Conversation sidebar from `GET /v1/conversations`. Opening `?conversation_id=` loads history and must not wipe an answer that is already streaming (F04 D5).
+- [x] Stop and copy controls. Status uses the shimmer. The dev token lives in a header popover and auto-fills `dev` on localhost (F04 D15).
+- [x] Model prose renders as markdown and does not inject HTML (F04 Quality bar).
 
 ## Implementation Plan
 
@@ -263,15 +263,15 @@ Work the slices in order. Each slice ends with its commit, and that commit must 
 
 ## Acceptance Criteria
 
-- [ ] Asking a question shows the user's message and the answer growing as tokens arrive.
-- [ ] Stop aborts the stream. Copy puts the answer text on the clipboard.
-- [ ] Reloading a conversation shows its saved messages. Starting a new question during that load does not lose the new answer.
-- [ ] The dev token popover is present and, on localhost with an empty store, contains `dev`.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F04 T27 Sn One sentence.`
+- [x] Asking a question shows the user's message and the answer growing as tokens arrive.
+- [x] Stop aborts the stream. Copy puts the answer text on the clipboard.
+- [x] Reloading a conversation shows its saved messages. Starting a new question during that load does not lose the new answer.
+- [x] The dev token popover is present and, on localhost with an empty store, contains `dev`.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F04 T27 Sn One sentence.`
 
 ## Definition of Done
 
@@ -282,11 +282,20 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green on S1–S4. S5 runs it before commit.
+- `cd web && yarn test` — 46 tests passed after the chat screen (2026-12-02).
+- `cd web && yarn typecheck` passed.
+- Go matches for `serve_web_ui` are the existing tests that reject that key and keep the name out of docs. No `internal/webui` package.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `web/src/components/ai-elements/` and `web/src/components/ui/` — copied chat components and popover, local role types, HTML escape
+- `web/src/composables/useChat.ts` — SSE chat composable
+- `web/src/views/ChatView.vue`, `web/src/components/TokenPopover.vue`, `web/src/lib/dev-token.ts`
+- `web/src/router.ts`, `web/src/App.vue`, `web/src/components/ai-elements/prompt-input/PromptInputSubmit.vue`
+- `web/package.json`, `web/yarn.lock`, `web/vitest.config.ts`, `web/tsconfig.node.json`
+- `.cursor/rules/vue.mdc`
+- Tests: `model-markdown.test.ts`, `useChat.test.ts`, `dev-token.test.ts`, `TokenPopover.test.ts`, `ChatView.test.ts`
 
 ## Commits
 
@@ -296,6 +305,7 @@ the task requires them.
 | S2 | F04 T27 S2 Copy the AI Elements chat components. | — |
 | S3 | F04 T27 S3 Render model prose without HTML. | — |
 | S4 | F04 T27 S4 Stream chat tokens through the composable. | — |
+| S5 | F04 T27 S5 Show the chat stream in the Vue app. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

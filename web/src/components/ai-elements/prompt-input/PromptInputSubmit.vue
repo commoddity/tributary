@@ -34,6 +34,15 @@ const icon = computed(() => {
   return CornerDownLeftIcon
 })
 
+function onClick(event: MouseEvent) {
+  if (props.status !== 'streaming') {
+    return
+  }
+  event.preventDefault()
+  const form = (event.currentTarget as HTMLElement | null)?.closest('form')
+  form?.requestSubmit()
+}
+
 const iconClass = computed(() => {
   if (props.status === 'submitted') {
     return 'size-4 animate-spin'
@@ -46,7 +55,8 @@ const { status, size, variant, class: _, ...restProps } = props
 
 <template>
   <InputGroupButton
-    aria-label="Submit"
+    :aria-label="props.status === 'streaming' ? 'Stop' : 'Submit'"
+    @click="onClick"
     :class="cn(props.class)"
     :size="size"
     :variant="variant"

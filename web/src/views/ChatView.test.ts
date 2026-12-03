@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+import { setToken } from '@/lib/api'
+import App from '@/App.vue'
+import { router } from '@/router'
+
+function stubStorage() {
+  const storage = new Map<string, string>()
+  vi.stubGlobal('sessionStorage', {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      storage.set(key, value)
+    },
+    removeItem: (key: string) => {
+      storage.delete(key)
+    },
+  })
+  setToken('dev')
+}
+
+function sse(events: { event: string; data: string }[]) {
+  const text = events.map((e) => `event: ${e.event}\ndata: ${e.data}\n\n`).join('')
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(text))
+        controller.close()
+      },
+    }),
+    { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
+  )
+}
+
+function listResponse() {
+  return new Response(JSON.stringify({
+    conversations: [{ id: 'abc', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' }],
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+}
+
+async function mountChat() {
+  class ResizeObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  await router.push({ path: '/', query: {} })
+  await router.isReady()
+  const wrapper = mount(App, { global: { plugins: [router] } })
+  await flushPromises()
+  return wrapper
+}
+
+describe('ChatView', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the question and the streamed answer', async () => {
+    stubStorage()
+    const bodies: unknown[] = []
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/chat')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return sse([
+          { event: 'meta', data: '{"conversation_id":"c1","message_id":"m1"}' },
+          { event: 'token', data: '{"text":"Kept"}' },
+          { event: 'citation', data: '{"n":1,"quote":"sealed citation quote","document_id":7}' },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello corpus')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Kept')
+    })
+    expect(wrapper.text()).toContain('hello corpus')
+    expect(bodies[0]).toEqual({ message: 'hello corpus' })
+    expect(wrapper.text()).not.toContain('sealed citation quote')
+    const copy = wrapper.findAll('button').find((b) => b.text() === 'Copy')
+    expect(copy).toBeTruthy()
+    await copy?.trigger('click')
+    expect(writeText).toHaveBeenCalledWith('Kept')
+    wrapper.unmount()
+  })
+
+  it('stops an open stream and keeps the partial answer', async () => {
+    stubStorage()
+    let signal: AbortSignal | undefined
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/chat')) {
+        signal = init?.signal ?? undefined
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Part"}\n\n'))
+            init?.signal?.addEventListener('abort', () => {
+              controller.error(new DOMException('aborted', 'AbortError'))
+            })
+          },
+        })
+        return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello corpus')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Part')
+    })
+    const stop = wrapper.findAll('button').find((b) => b.attributes('aria-label') === 'Stop')
+    expect(stop).toBeTruthy()
+    await stop?.trigger('click')
+    await flushPromises()
+    expect(signal?.aborted).toBe(true)
+    expect(wrapper.text()).toContain('Part')
+    wrapper.unmount()
+  })
+
+  it('sends a suggestion and lists conversations', async () => {
+    stubStorage()
+    const bodies: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/chat')) {
+        bodies.push(JSON.parse(String(init?.body)))
+        return sse([
+          { event: 'token', data: '{"text":"Noted"}' },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    expect(wrapper.text()).toContain('Conversations')
+    const suggestion = wrapper.findAll('button').find((b) => b.text() === 'What subjects are in the corpus?')
+    expect(suggestion).toBeTruthy()
+    await suggestion?.trigger('click')
+    await flushPromises()
+    expect(bodies[0]).toEqual({ message: 'What subjects are in the corpus?' })
+    wrapper.unmount()
+  })
+})
