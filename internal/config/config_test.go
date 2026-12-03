@@ -249,6 +249,11 @@ func TestLoad(t *testing.T) {
 		{name: "identity cache ttl too large", yaml: "identity:\n  jwks_cache_ttl: 25h\n", errHas: []string{"config: invalid identity.jwks_cache_ttl"}},
 		{name: "identity leeway negative", yaml: "identity:\n  leeway: -1s\n", errHas: []string{"config: invalid identity.leeway"}},
 		{name: "identity leeway too large", yaml: "identity:\n  leeway: 6m\n", errHas: []string{"config: invalid identity.leeway"}},
+		{
+			name:    "push token from env",
+			environ: []string{"TRIBUTARY_AUTH__PUSH_TOKEN=canary-push"},
+			want:    with(func(c *Config) { c.PushToken = "canary-push" }),
+		},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},
 		{name: "duplicate key", yaml: "http:\n  listen: 127.0.0.1:8080\n  listen: canary-dup\n", errHas: []string{"listen"}, errNot: "canary-dup"},

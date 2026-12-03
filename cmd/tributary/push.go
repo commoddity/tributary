@@ -42,8 +42,8 @@ func pushCmd(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	if cfg.DevToken == "" {
-		_, _ = fmt.Fprintln(stderr, "tributary: auth token is not configured")
+	if cfg.PushToken == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: push token is not configured")
 		return 1
 	}
 	base, err := parsePushURL(*urlFlag)
@@ -69,7 +69,7 @@ func pushCmd(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	for _, batch := range packBatches(docs, cfg.MaxDocuments, cfg.MaxRequestBytes) {
-		code, lines, batchOK, err := pushBatch(ctx, client, base, cfg.DevToken, batch)
+		code, lines, batchOK, err := pushBatch(ctx, client, base, cfg.PushToken, batch)
 		for _, line := range lines {
 			_, _ = fmt.Fprintln(stdout, line)
 		}

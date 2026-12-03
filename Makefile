@@ -131,8 +131,8 @@ dev-down:
 	scripts/dev-down.sh
 
 samples-push:
-	@if [ -z "$${TRIBUTARY_AUTH__DEV_TOKEN:-}" ]; then \
-	  echo "samples-push: export TRIBUTARY_AUTH__DEV_TOKEN (same value as serve)" >&2; \
+	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
+	  echo "samples-push: export TRIBUTARY_AUTH__PUSH_TOKEN (an access token with ingest:write)" >&2; \
 	  exit 1; \
 	fi
 	$(GO) run $(MAIN_PKG) push samples/

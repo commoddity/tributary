@@ -35,6 +35,7 @@ type Config struct {
 	TranscriptWindow time.Duration
 	DatabaseURL      string
 	DevToken         string
+	PushToken        string
 
 	EmbedBaseURL          string
 	EmbedModel            string
@@ -308,6 +309,8 @@ func load(path string, environ []string) (Config, error) {
 			cfg.DatabaseURL = value
 		case "TRIBUTARY_AUTH__DEV_TOKEN":
 			cfg.DevToken = value
+		case "TRIBUTARY_AUTH__PUSH_TOKEN":
+			cfg.PushToken = value
 		case "TRIBUTARY_EMBED__API_KEY":
 			cfg.EmbedAPIKey = value
 		case "TRIBUTARY_EMBED__LOCAL_API_KEY":
