@@ -27,6 +27,7 @@ func TestLoad(t *testing.T) {
 		RerankProvider: rerank.ProviderNone, RerankModel: rerank.DefaultModel, RerankBaseURL: rerank.DefaultBaseURL,
 		RerankTimeout: rerank.DefaultTimeout, RerankMaxDocTokens: rerank.DefaultMaxDocTokens, RerankMaxQueryTokens: rerank.DefaultMaxQueryTokens,
 		IdentityJWKSCacheTTL: 10 * time.Minute, IdentityLeeway: 30 * time.Second,
+		UsageDailyQuick: 20, UsageDailyResearch: 1, UsageMonthlyCapUSD: 20, UsageEstimateOutputTokens: 800,
 		MCPName: "tributary", MCPInstructions: "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage.",
 		Models:       ModelsConfig{Providers: map[string]ProviderConfig{}, Limits: map[string]LimitConfig{}},
 		ModelAPIKeys: map[string]string{},
@@ -259,6 +260,29 @@ func TestLoad(t *testing.T) {
 			environ: []string{"TRIBUTARY_AUTH__DEV_TOKEN=x"},
 			errHas:  []string{"config: TRIBUTARY_AUTH__DEV_TOKEN is not supported; configure identity.issuer and identity.audience"},
 		},
+		{
+			name: "usage from file",
+			yaml: "usage:\n  daily_quick: 30\n  daily_research: 2\n  monthly_cap_usd: 15.5\n  estimate_output_tokens: 1200\n",
+			want: with(func(c *Config) {
+				c.UsageDailyQuick, c.UsageDailyResearch = 30, 2
+				c.UsageMonthlyCapUSD, c.UsageEstimateOutputTokens = 15.5, 1200
+			}),
+		},
+		{
+			name:    "usage daily quick from env",
+			environ: []string{"TRIBUTARY_USAGE__DAILY_QUICK=5"},
+			want:    with(func(c *Config) { c.UsageDailyQuick = 5 }),
+		},
+		{
+			name: "usage daily quick may be zero",
+			yaml: "usage:\n  daily_quick: 0\n",
+			want: with(func(c *Config) { c.UsageDailyQuick = 0 }),
+		},
+		{name: "usage negative daily quick", yaml: "usage:\n  daily_quick: -1\n", errHas: []string{"config: invalid usage.daily_quick"}},
+		{name: "usage negative daily research", yaml: "usage:\n  daily_research: -1\n", errHas: []string{"config: invalid usage.daily_research"}},
+		{name: "usage negative cap", yaml: "usage:\n  monthly_cap_usd: -1\n", errHas: []string{"config: invalid usage.monthly_cap_usd"}},
+		{name: "usage zero output tokens", yaml: "usage:\n  estimate_output_tokens: 0\n", errHas: []string{"config: invalid usage.estimate_output_tokens"}},
+		{name: "usage output tokens above ceiling", yaml: "usage:\n  estimate_output_tokens: 100000\n", errHas: []string{"config: invalid usage.estimate_output_tokens"}},
 		{name: "unknown top-level key", yaml: "nope: canary-yaml\n", errHas: []string{"nope", "unknown key"}, errNot: "canary-yaml"},
 		{name: "unknown nested key", yaml: "http:\n  nope: canary-yaml\n", errHas: []string{"http.nope"}, errNot: "canary-yaml"},
 		{name: "duplicate key", yaml: "http:\n  listen: 127.0.0.1:8080\n  listen: canary-dup\n", errHas: []string{"listen"}, errNot: "canary-dup"},

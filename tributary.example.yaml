@@ -69,6 +69,13 @@ identity:
   jwks_cache_ttl: 10m   # 1m..24h
   leeway: 30s           # 0..5m of clock skew for exp and nbf
   ca_file: ""           # extra CA for the issuer's TLS, e.g. /etc/tributary/ca.pem
+# usage seeds the instance limits on first migration. The admin API changes
+# them at runtime without a restart; these values are only the defaults.
+usage:
+  daily_quick: 20
+  daily_research: 1
+  monthly_cap_usd: 20
+  estimate_output_tokens: 800
 # models:
 #   chat_chain:
 #     - provider: deepseek

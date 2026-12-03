@@ -415,6 +415,9 @@ the task requires them.
 | S3 | F05 T35 S3 Estimate the cost of one answer before it runs. | — |
 | S4 | F05 T35 S4 Decide daily and monthly limit breaches. | — |
 | S5 | F05 T35 S5 Reserve, settle and release usage around an answer. | — |
+| S6 | F05 T35 S6 Record settled model usage into the ledger. | — |
+| S7 | F05 T35 S7 Add the usage limit settings. | — |
+| S8 | F05 T35 S8 Meter and limit the chat route. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

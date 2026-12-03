@@ -23,6 +23,7 @@ import (
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
+	"github.com/commoddity/tributary/internal/usage"
 )
 
 const maxChatBody = 16_384
@@ -36,6 +37,21 @@ type ChatDeps struct {
 	Heartbeat       time.Duration
 	Prompts         prompts.Loader
 	Log             *slog.Logger
+	// Limiter meters and limits chat. Nil leaves chat unmetered.
+	Limiter ChatLimiter
+}
+
+// ChatLimiter admits a request and settles it afterwards. *usage.Limiter
+// satisfies it through UsageAdapter.
+type ChatLimiter interface {
+	Reserve(ctx context.Context, in usage.ReserveInput) (UsageHandle, error)
+}
+
+// UsageHandle is one admitted request. Settle reports the model calls it made;
+// Release drops the reservation when no answer was produced.
+type UsageHandle interface {
+	Settle(ctx context.Context, records []model.UsageRecord) error
+	Release(ctx context.Context) error
 }
 
 type chatPersistence interface {
@@ -82,8 +98,13 @@ func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	handle, reserved := h.reserveUsage(w, r, id.Subject, body)
+	if !reserved {
+		return
+	}
 	turn, err := h.deps.Store.BeginChatTurn(r.Context(), id.Subject, convID, body)
 	if err != nil {
+		h.releaseUsage(r.Context(), handle)
 		if errors.Is(err, store.ErrConversationNotFound) {
 			h.chatReject(w, "chat", http.StatusNotFound, "conversation_not_found", "conversation not found")
 			return
@@ -92,6 +113,7 @@ func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := startSSE(w, r); err != nil {
+		h.releaseUsage(r.Context(), handle)
 		h.log.Info("chat", "outcome", "failure", "operation", "chat", "error_class", "internal")
 		return
 	}
@@ -112,6 +134,9 @@ func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
 
 	state := &streamState{prompts: h.deps.Prompts}
 	engineCtx, cancel := context.WithCancel(r.Context())
+	// Every model call the answer makes records here; settle writes them all.
+	callRecorder := &usage.Recorder{}
+	engineCtx = usage.WithRecorder(engineCtx, callRecorder)
 	defer cancel()
 
 	doneCh := make(chan error, 1)
@@ -141,6 +166,68 @@ func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.deps.Store.SaveAssistantMessage(context.Background(), save); err != nil {
 		h.log.Info("chat", "outcome", "failure", "operation", "chat_persist", "error_class", "internal")
+	}
+
+	// Settle the metered call with the usage the answer actually reported.
+	if state.gotDone {
+		h.settleUsage(context.Background(), handle, callRecorder)
+	} else {
+		h.releaseUsage(context.Background(), handle)
+	}
+}
+
+// reserveUsage checks the limits before any stream bytes are written. It writes
+// the refusal and returns false when the request must stop.
+func (h *chatHandler) reserveUsage(w http.ResponseWriter, r *http.Request, subject, body string) (UsageHandle, bool) {
+	if h.deps.Limiter == nil {
+		return nil, true
+	}
+	handle, err := h.deps.Limiter.Reserve(r.Context(), usage.ReserveInput{
+		Subject: subject, Kind: usage.KindQuick, RequestID: uuid.New(), PromptBytes: len(body),
+	})
+	if err == nil {
+		return handle, true
+	}
+	var limited *usage.LimitReachedError
+	if errors.As(err, &limited) {
+		h.log.Info("chat", "outcome", "limit_reached", "limit", limited.Limit)
+		body := map[string]string{
+			"code":      "limit_reached",
+			"message":   limitMessage(limited.Limit),
+			"resets_at": limited.ResetAt.UTC().Format(time.RFC3339),
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_ = json.NewEncoder(w).Encode(body)
+		return nil, false
+	}
+	h.chatReject(w, "chat", http.StatusServiceUnavailable, "usage_unavailable", "usage limits are unavailable")
+	return nil, false
+}
+
+// limitMessage names the limit in the copy the user sees.
+func limitMessage(limit string) string {
+	if limit == usage.LimitCap {
+		return "the monthly spending cap has been reached"
+	}
+	return "the daily answer limit has been reached"
+}
+
+func (h *chatHandler) settleUsage(ctx context.Context, handle UsageHandle, rec *usage.Recorder) {
+	if handle == nil {
+		return
+	}
+	if err := handle.Settle(ctx, rec.Records()); err != nil {
+		h.log.Info("chat", "outcome", "failure", "operation", "usage_settle", "error_class", "store")
+	}
+}
+
+func (h *chatHandler) releaseUsage(ctx context.Context, handle UsageHandle) {
+	if handle == nil {
+		return
+	}
+	if err := handle.Release(ctx); err != nil {
+		h.log.Info("chat", "outcome", "failure", "operation", "usage_release", "error_class", "store")
 	}
 }
 

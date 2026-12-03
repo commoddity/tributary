@@ -48,6 +48,34 @@ type Store interface {
 	Release(ctx context.Context, requestID uuid.UUID) error
 }
 
+// Config builds a Limiter in one step.
+type Config struct {
+	Store     Store
+	Limits    Limits
+	Settings  Settings
+	Prices    model.PriceTable
+	MaxOutput int
+	// HeadModel names the provider and model the estimate is priced against.
+	HeadModel func() (provider, modelID string)
+	Handler   slog.Handler
+}
+
+// NewLimiter returns a limiter wired to the store and the configured defaults.
+func NewLimiter(c Config) *Limiter {
+	log := slog.New(slog.DiscardHandler)
+	if c.Handler != nil {
+		log = logxWithComponent(c.Handler, "usage")
+	}
+	return &Limiter{
+		Store:     c.Store,
+		Overrides: ConfigOverrides{Limits: c.Limits},
+		Estimator: Estimator{Prices: c.Prices, MaxOutput: c.MaxOutput},
+		Settings:  c.Settings,
+		HeadModel: c.HeadModel,
+		Log:       log,
+	}
+}
+
 // Limiter admits or refuses requests and settles them afterwards.
 type Limiter struct {
 	Store     Store
@@ -191,6 +219,11 @@ func (h *Handle) Release(ctx context.Context) error {
 	}
 	h.log.Info("usage", "outcome", "released")
 	return nil
+}
+
+// logxWithComponent returns a logger whose records carry the component name.
+func logxWithComponent(h slog.Handler, component string) *slog.Logger {
+	return slog.New(h).With(slog.String("component", component))
 }
 
 func (l *Limiter) now() time.Time {

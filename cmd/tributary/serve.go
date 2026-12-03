@@ -23,6 +23,7 @@ import (
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
+	usagepkg "github.com/commoddity/tributary/internal/usage"
 )
 
 // jwksMinRefresh bounds how often an unknown kid may force a JWKS refresh.
@@ -46,6 +47,18 @@ func newAuthenticator(cfg config.Config, log *slog.Logger) (*identity.Validator,
 		CacheTTL: cfg.IdentityJWKSCacheTTL, Leeway: cfg.IdentityLeeway,
 		MinRefresh: jwksMinRefresh, Client: client, Log: log,
 	})
+}
+
+// headChatModel returns the first provider and model of the chat chain, which
+// the reservation estimate is priced against.
+func headChatModel(cfg config.Config) func() (string, string) {
+	return func() (string, string) {
+		if len(cfg.Models.ChatChain) == 0 {
+			return "", ""
+		}
+		head := cfg.Models.ChatChain[0]
+		return head.Provider, head.Model
+	}
 }
 
 func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck, authn auth.Authenticator) (*server.Server, error) {
@@ -116,11 +129,28 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		Instructions: cfg.MCPInstructions,
 		Log:          slog.New(handler),
 	})
+	// The limiter needs the database; without one chat stays unmetered.
+	var limiter *usagepkg.Limiter
+	if st != nil {
+		limiter = usagepkg.NewLimiter(usagepkg.Config{
+			Store:  st,
+			Limits: usagepkg.Limits{DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch},
+			Settings: usagepkg.Settings{
+				DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch,
+				MonthlyCapUSD: cfg.UsageMonthlyCapUSD,
+			},
+			Prices:    model.NewPriceTable(cfg.Models.Prices),
+			MaxOutput: cfg.UsageEstimateOutputTokens,
+			HeadModel: headChatModel(cfg),
+			Handler:   handler,
+		})
+	}
+
 	var chatEng *chat.Engine
 	var chain *model.Chain
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
 		var err error
-		chain, err = model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, model.NopRecorder{})
+		chain, err = model.NewChainFromConfig(context.Background(), cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, usagepkg.ChainRecorder{})
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +165,8 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			Engine: chatEng, Store: st,
 			Policy:          policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
 			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
-			Log: slog.New(handler),
+			Limiter: api.UsageAdapter{Limiter: limiter},
+			Log:     slog.New(handler),
 		})
 	}
 	return srv, nil

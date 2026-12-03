@@ -27,6 +27,7 @@ import (
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
+	"github.com/commoddity/tributary/internal/usage"
 )
 
 type memChatStore struct {
@@ -156,8 +157,9 @@ func testChatEngine(t *testing.T, answer string) *chat.Engine {
 		},
 	}
 	chain := &model.Chain{
-		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: `{"rewrites":[]}`}}, rec)}}},
-		Chat:    []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: answer, Provider: "prov", Model: "mod"}}, rec)}}},
+		Utility:  []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: `{"rewrites":[]}`}}, rec)}}},
+		Chat:     []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: answer, Provider: "prov", Model: "mod"}}, rec)}}},
+		Recorder: usage.ChainRecorder{},
 	}
 	return chat.NewEngine(fake, chain, slog.New(slog.DiscardHandler), 4)
 }
