@@ -34,6 +34,17 @@ restarts.
 | Sign-in user | `reader@example.test` / `Local-Reader-Password-1` |
 | Admin user | `admin@example.test` / `Local-Admin-Password-1` |
 
+`make auth-up` also trusts the generated CA in your user certificate store
+(`~/.pki/nssdb`) when `certutil` is installed, because the browser must trust the
+issuer before sign-in can call it. **Restart the browser afterwards**, since it
+reads that store at startup. Firefox keeps its own store: import
+`deploy/auth/certs/zeroauthy-ca.pem` under Settings → Privacy & Security →
+Certificates → View Certificates → Authorities, then tick "Trust this CA to
+identify websites".
+
+If the browser does not trust the CA, pressing **Sign in** returns to the sign-in
+view with "Could not reach the sign-in server." rather than hanging.
+
 `make auth-status` prints the values. `make auth-down` stops it and discards the
 data. The generated CA lives in the gitignored `deploy/auth/certs/`; the API
 trusts it through `deploy/compose/compose.auth.yaml`.
