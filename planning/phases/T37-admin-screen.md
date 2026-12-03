@@ -320,6 +320,11 @@ the task requires them.
     `cannot_change_own_role`.
   - `PUT /v1/admin/settings` with `{"monthly_cap_usd":12.5}` read back through both
     `/v1/admin/settings` and `/v1/admin/spend`, then restored to 20.
+- **The admin view renders in a real browser** (snap Chromium, signed in as `admin@example.test`,
+  client-side navigation to `/admin`): the invite form with its role select, and a users table
+  showing `admin@example.test | admin | 0 | 20` and `reader@example.test | reader | 0 | 20` from
+  the live Management API. A full page load of `/admin` correctly shows the sign-in view instead,
+  because the access token is in memory only (T36) — that is the intended behaviour, not a fault.
 - Regression proofs, each reverted after it failed: removing the self-role guard makes
   `TestSetRolesRefusesSelf` return 400 instead of 403.
 - Two real defects found only by running against the live server rather than documentation:
