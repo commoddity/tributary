@@ -96,6 +96,28 @@ func (m *memChatStore) GetConversation(_ context.Context, _ string, id uuid.UUID
 	return d, nil
 }
 
+func (m *memChatStore) SetConversationArchived(_ context.Context, _ string, id uuid.UUID, archived bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.convs[id]
+	if !ok {
+		return store.ErrConversationNotFound
+	}
+	d.Archived = archived
+	m.convs[id] = d
+	return nil
+}
+
+func (m *memChatStore) DeleteConversation(_ context.Context, _ string, id uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.convs[id]; !ok {
+		return store.ErrConversationNotFound
+	}
+	delete(m.convs, id)
+	return nil
+}
+
 type sseFrame struct {
 	event string
 	data  string
