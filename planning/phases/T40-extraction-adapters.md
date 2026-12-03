@@ -35,6 +35,8 @@ item.
 - [ ] Extraction never logs document text; errors name the item and the failure stage only (F06 D7).
 - [ ] Every adapter result is normalizable into a contract `Document` with the metadata overrides applied, so T41 can emit JSON without a second transformation (F06 D2, D3).
 
+- [ ] Books may carry optional `translator` and `edition` when the adapter can read them from EPUB or PDF front matter with confidence, or when the manifest overrides them. Never inferred, never required, and never applied to non-book kinds (F06 D7).
+
 ## Implementation Plan
 
 *(Filled by `/task-1-plan` — do not invent during bootstrap beyond high-level notes.)*
