@@ -8,7 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/server"
 )
@@ -16,7 +16,7 @@ import (
 func TestGetRuntime_fakeChat(t *testing.T) {
 	token := "dev"
 	srv := server.New(server.Options{
-		Auth:    auth.NewDevToken(token),
+		Auth:    authtest.DevToken(token),
 		Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
 	RegisterRuntime(srv, RuntimeDeps{Chat: model.ChatDescribe{Mode: "fake", Ready: true}})

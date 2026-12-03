@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/server"
@@ -51,7 +51,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv := server.New(server.Options{Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
+		srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
 		ingest.Register(srv, ingest.Deps{Service: &ingest.FakeService{}, MaxDocuments: 1, MaxRequestBytes: 1, MaxDocumentBytes: 1})
 		api.Register(srv, api.Deps{Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12})
 		api.RegisterRuntime(srv, api.RuntimeDeps{})

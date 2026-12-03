@@ -12,7 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/internal/api"
-	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/server"
@@ -25,7 +25,7 @@ func TestConversations_listAndGet(t *testing.T) {
 	st.convs[id] = store.ConversationDetail{ConversationSummary: store.ConversationSummary{
 		ID: id, Title: "What subjects are in the corpus?",
 	}}
-	srv := server.New(server.Options{Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
 	api.RegisterChat(srv, api.ChatDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}})
 
 	listReq := httptest.NewRequest(http.MethodGet, "/v1/conversations", nil)
@@ -71,7 +71,7 @@ func TestConversations_archiveAndDelete(t *testing.T) {
 	st.convs[id] = store.ConversationDetail{ConversationSummary: store.ConversationSummary{
 		ID: id, Title: "Old question",
 	}}
-	srv := server.New(server.Options{Auth: auth.NewDevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
 	api.RegisterChat(srv, api.ChatDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}})
 
 	do := func(method, path, body string) *httptest.ResponseRecorder {

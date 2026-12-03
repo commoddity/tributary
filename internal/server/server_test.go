@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/logx"
 )
 
@@ -27,9 +28,108 @@ func newTestServer(t *testing.T, buf *bytes.Buffer) *Server {
 		Listen:          "127.0.0.1:0",
 		ShutdownTimeout: 2 * time.Second,
 		Handler:         logx.NewHandler(buf, slog.LevelDebug),
-		Auth:            auth.NewDevToken(token),
+		Auth:            authtest.DevToken(token),
 		Ready:           []ReadyCheck{NotConfigured("db")},
 	})
+}
+
+func TestRouteTable(t *testing.T) {
+	var logs bytes.Buffer
+	s := newTestServer(t, &logs)
+	routes := s.Routes()
+
+	want := map[string]Route{
+		"GET /healthz":   {Pattern: "GET /healthz", Public: true},
+		"GET /readyz":    {Pattern: "GET /readyz", Public: true},
+		"GET /v1/whoami": {Pattern: "GET /v1/whoami", Permission: auth.ChatUse},
+	}
+	got := make(map[string]Route, len(routes))
+	for _, r := range routes {
+		got[r.Pattern] = r
+	}
+	if len(got) != len(want) {
+		t.Fatalf("routes = %v, want %d entries", got, len(want))
+	}
+	for pattern, w := range want {
+		g, ok := got[pattern]
+		if !ok {
+			t.Fatalf("route %s is not registered; routes %v", pattern, got)
+		}
+		if g.Public != w.Public || g.Permission != w.Permission {
+			t.Fatalf("route %s = %+v, want %+v", pattern, g, w)
+		}
+	}
+
+	// Routes returns a copy: mutating it must not change the server.
+	routes[0].Pattern = "GET /tampered"
+	if s.Routes()[0].Pattern == "GET /tampered" {
+		t.Fatal("Routes returned the server's own slice")
+	}
+
+	if patterns := s.Patterns(); !contains(patterns, "GET /healthz") || !contains(patterns, "GET /v1/whoami") {
+		t.Fatalf("Patterns = %v", patterns)
+	}
+}
+
+func TestHandleInvalidPermission(t *testing.T) {
+	tests := []struct {
+		name string
+		perm auth.Permission
+	}{
+		{name: "empty", perm: ""},
+		{name: "unknown", perm: "chat:write"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			s := newTestServer(t, &logs)
+			defer func() {
+				if recover() == nil {
+					t.Fatalf("Handle accepted the permission %q", tt.perm)
+				}
+			}()
+			s.Handle("GET /fixture", tt.perm, http.NotFoundHandler())
+		})
+	}
+}
+
+func TestNewWithoutAuthenticator(t *testing.T) {
+	// New registers a protected route, so a server with no authenticator can
+	// never be built: the route helper refuses it rather than serving openly.
+	defer func() {
+		if recover() == nil {
+			t.Fatal("New accepted a nil authenticator")
+		}
+	}()
+	New(Options{Handler: slog.DiscardHandler})
+}
+
+func TestWhoamiForbidden(t *testing.T) {
+	var logs bytes.Buffer
+	s := New(Options{
+		Handler: logx.NewHandler(&logs, slog.LevelInfo),
+		Auth:    authtest.Token(token),
+	})
+	req := httptest.NewRequest(http.MethodGet, "/v1/whoami", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403; body %q", rec.Code, rec.Body.String())
+	}
+	if body := strings.TrimSpace(rec.Body.String()); body != `{"error":"forbidden","message":"token lacks the required permission"}` {
+		t.Fatalf("body = %s", body)
+	}
+}
+
+func contains(values []string, want string) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }
 
 func TestRoutes(t *testing.T) {
@@ -95,13 +195,36 @@ func TestRoutes(t *testing.T) {
 				t.Fatalf("log leaks the token: %q", logs.String())
 			}
 			lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
-			if len(lines) != 1 {
-				t.Fatalf("got %d log lines, want 1: %q", len(lines), logs.String())
+			// A protected route logs one auth line and one access line. A
+			// public route, or a request the mux rejects with 405 before the
+			// handler runs, logs the access line only.
+			var authLines, accessLines int
+			var access map[string]any
+			for _, raw := range lines {
+				var entry map[string]any
+				if err := json.Unmarshal([]byte(raw), &entry); err != nil {
+					t.Fatalf("log line is not JSON: %v", err)
+				}
+				switch entry["component"] {
+				case "auth":
+					authLines++
+				case "http":
+					accessLines++
+					access = entry
+				}
 			}
-			var line map[string]any
-			if err := json.Unmarshal([]byte(lines[0]), &line); err != nil {
-				t.Fatalf("log line is not JSON: %v", err)
+			wantAuth := 0
+			if tt.route != "" && tt.route != "GET /healthz" && tt.route != "GET /readyz" &&
+				tt.status != http.StatusMethodNotAllowed {
+				wantAuth = 1
 			}
+			if authLines != wantAuth {
+				t.Fatalf("got %d auth log lines, want %d: %q", authLines, wantAuth, logs.String())
+			}
+			if accessLines != 1 || access == nil {
+				t.Fatalf("got %d access log lines, want 1: %q", accessLines, logs.String())
+			}
+			line := access
 			outcome := "success"
 			if tt.status >= 500 {
 				outcome = "error"
@@ -117,11 +240,11 @@ func TestRoutes(t *testing.T) {
 			}
 			for k, v := range want {
 				if line[k] != v {
-					t.Fatalf("log %s = %v, want %v; line %q", k, line[k], v, lines[0])
+					t.Fatalf("log %s = %v, want %v; line %q", k, line[k], v, lines[len(lines)-1])
 				}
 			}
 			if _, ok := line["duration_ms"].(float64); !ok {
-				t.Fatalf("log duration_ms missing: %q", lines[0])
+				t.Fatalf("log duration_ms missing: %q", lines[len(lines)-1])
 			}
 		})
 	}
@@ -154,7 +277,7 @@ func TestReadyz(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var logs bytes.Buffer
-			s := New(Options{Handler: logx.NewHandler(&logs, slog.LevelInfo), Auth: auth.NewDevToken(token), Ready: tt.checks})
+			s := New(Options{Handler: logx.NewHandler(&logs, slog.LevelInfo), Auth: authtest.DevToken(token), Ready: tt.checks})
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 			if rec.Code != tt.status {
@@ -175,7 +298,7 @@ func (f fixed) Status(_ context.Context) string { return f.status }
 func TestPanicReturnsInternal(t *testing.T) {
 	var logs bytes.Buffer
 	s := newTestServer(t, &logs)
-	s.Handle("GET /boom", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	s.Handle("GET /boom", auth.ChatUse, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("canary-panic")
 	}))
 	req := httptest.NewRequest(http.MethodGet, "/boom", nil)
@@ -205,7 +328,7 @@ func TestShutdownDrainsInFlight(t *testing.T) {
 	var logs bytes.Buffer
 	s := newTestServer(t, &logs)
 	started, release := make(chan struct{}), make(chan struct{})
-	s.Handle("GET /hold", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	s.Handle("GET /hold", auth.ChatUse, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		close(started)
 		<-release
 		w.WriteHeader(http.StatusOK)

@@ -419,6 +419,7 @@ the task requires them.
 | S2 | F05 T34 S2 Add permissions and a bearer middleware behind an authenticator. | — |
 | S3 | F05 T34 S3 Keep phase skills in the current chat. | — |
 | S4 | F05 T34 S4 Add a fixed-token authenticator for tests only. | — |
+| S5 | F05 T34 S5 Register every route with its required permission. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

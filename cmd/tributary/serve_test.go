@@ -11,6 +11,8 @@ import (
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/auth/authtest"
 	"github.com/commoddity/tributary/internal/config"
 	"github.com/commoddity/tributary/internal/logx"
 	"github.com/commoddity/tributary/internal/server"
@@ -21,7 +23,7 @@ const defaultMCPInstructions = "Search the corpus, then fetch a document by its 
 func TestServe_rootIsNotTheWebApp(t *testing.T) {
 	cfg := config.Config{HTTPListen: "127.0.0.1:8080"}
 	handler := logx.NewHandler(discard{}, cfg.LogLevel)
-	srv, err := buildServer(cfg, handler, nil, nil)
+	srv, err := buildServer(cfg, handler, nil, nil, authtest.DevToken("canary-token"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +58,7 @@ func TestServeIngest(t *testing.T) {
 		MaxDocumentBytes: 10_000_000, MaxTokens: 400,
 	}
 	handler := logx.NewHandler(discard{}, cfg.LogLevel)
-	srv, err := buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")})
+	srv, err := buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")}, authtest.DevToken("canary-token"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,8 +69,7 @@ func TestServeIngest(t *testing.T) {
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("code=%d", w.Code)
 	}
-	cfg.DevToken = "canary-token"
-	srv, err = buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")})
+	srv, err = buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")}, authtest.Token("canary-token", auth.IngestWrite))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,9 +84,9 @@ func TestServeIngest(t *testing.T) {
 }
 
 func TestServeSearchNilStore(t *testing.T) {
-	cfg := config.Config{HTTPListen: "127.0.0.1:8080", DevToken: "canary-token", SearchKeep: 12}
+	cfg := config.Config{HTTPListen: "127.0.0.1:8080", SearchKeep: 12}
 	handler := logx.NewHandler(discard{}, cfg.LogLevel)
-	srv, err := buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")})
+	srv, err := buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")}, authtest.DevToken("canary-token"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +115,11 @@ func TestServeSearchNilStore(t *testing.T) {
 
 func TestServeMCPNilStore(t *testing.T) {
 	cfg := config.Config{
-		HTTPListen: "127.0.0.1:8080", DevToken: "dev-token", SearchKeep: 12,
+		HTTPListen: "127.0.0.1:8080", SearchKeep: 12,
 		MCPName: "tributary", MCPInstructions: defaultMCPInstructions,
 	}
 	handler := logx.NewHandler(discard{}, cfg.LogLevel)
-	srv, err := buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")})
+	srv, err := buildServer(cfg, handler, nil, []server.ReadyCheck{server.NotConfigured("db")}, authtest.DevToken("dev-token"))
 	if err != nil {
 		t.Fatal(err)
 	}

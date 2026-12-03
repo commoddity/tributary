@@ -21,7 +21,7 @@ import (
 	"github.com/commoddity/tributary/internal/store"
 )
 
-func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck) (*server.Server, error) {
+func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck, authn auth.Authenticator) (*server.Server, error) {
 	var emb *embed.Client
 	if cfg.EmbedBaseURL != "" && cfg.EmbedModel != "" {
 		c, err := embed.New(embed.Settings{
@@ -37,7 +37,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 	}
 	srv := server.New(server.Options{
 		Listen: cfg.HTTPListen, ShutdownTimeout: cfg.ShutdownTimeout,
-		Handler: handler, Auth: auth.NewDevToken(cfg.DevToken), Ready: checks,
+		Handler: handler, Auth: authn, Ready: checks,
 	})
 	svc := &ingest.Pipeline{
 		Store: st, Embedder: emb, Log: logx.WithComponent(handler, "ingest"),

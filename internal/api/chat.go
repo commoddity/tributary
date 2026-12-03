@@ -61,11 +61,11 @@ func RegisterChat(srv *server.Server, d ChatDeps) {
 		d.Heartbeat = defaultHeartbeat
 	}
 	h := &chatHandler{deps: d, log: logx.WithComponent(d.Log.Handler(), "api")}
-	srv.Handle("POST /v1/chat", http.HandlerFunc(h.postChat))
-	srv.Handle("GET /v1/conversations", http.HandlerFunc(h.listConversations))
-	srv.Handle("GET /v1/conversations/{id}", http.HandlerFunc(h.getConversation))
-	srv.Handle("PATCH /v1/conversations/{id}", http.HandlerFunc(h.patchConversation))
-	srv.Handle("DELETE /v1/conversations/{id}", http.HandlerFunc(h.deleteConversation))
+	srv.Handle("POST /v1/chat", auth.ChatUse, http.HandlerFunc(h.postChat))
+	srv.Handle("GET /v1/conversations", auth.ChatUse, http.HandlerFunc(h.listConversations))
+	srv.Handle("GET /v1/conversations/{id}", auth.ChatUse, http.HandlerFunc(h.getConversation))
+	srv.Handle("PATCH /v1/conversations/{id}", auth.ChatUse, http.HandlerFunc(h.patchConversation))
+	srv.Handle("DELETE /v1/conversations/{id}", auth.ChatUse, http.HandlerFunc(h.deleteConversation))
 }
 
 func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {

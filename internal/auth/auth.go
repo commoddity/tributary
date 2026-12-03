@@ -65,11 +65,6 @@ func (e *TokenError) Error() string { return "invalid token: " + e.Reason }
 // Is makes a TokenError match ErrInvalidToken.
 func (e *TokenError) Is(target error) bool { return target == ErrInvalidToken }
 
-// Middleware protects a handler. Every non-health route is wrapped by one.
-type Middleware interface {
-	Wrap(next http.Handler) http.Handler
-}
-
 type identityKey struct{}
 
 // IdentityFromContext returns the identity a Middleware stored in ctx.
@@ -148,41 +143,27 @@ func writeError(w http.ResponseWriter, status int, body string) {
 	_, _ = w.Write([]byte(body + "\n"))
 }
 
-var devIdentity = Identity{Subject: "dev", Name: "Development"}
+var devIdentity = Identity{Subject: "dev", Name: "Development", Permissions: All}
 
 type devToken struct {
 	token string
 }
 
-// NewDevToken returns a Middleware that accepts `Authorization: Bearer <token>`
-// and stores the fixed development identity. An empty token rejects every request.
-func NewDevToken(token string) Middleware {
+// NewDevToken returns an Authenticator that accepts exactly token and grants
+// every permission. An empty token rejects every request. Only serve uses it,
+// and only until F05 switches the running server to access-token validation.
+func NewDevToken(token string) Authenticator {
 	return devToken{token: token}
 }
 
-func (d devToken) Wrap(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !d.valid(r.Header.Get("Authorization")) {
-			w.Header().Set("Content-Type", "application/json")
-			w.Header().Set("WWW-Authenticate", "Bearer")
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"error":"unauthorized","message":"missing or invalid token"}` + "\n"))
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), identityKey{}, devIdentity)))
-	})
-}
-
-func (d devToken) valid(header string) bool {
-	const scheme = "bearer "
-	if len(header) < len(scheme) || !strings.EqualFold(header[:len(scheme)], scheme) {
-		return false
-	}
-	presented := header[len(scheme):]
-	if d.token == "" || presented == "" || strings.Contains(presented, " ") {
-		return false
+func (d devToken) Authenticate(_ context.Context, token string) (Identity, error) {
+	if d.token == "" || token == "" {
+		return Identity{}, ErrInvalidToken
 	}
 	want := sha256.Sum256([]byte(d.token))
-	got := sha256.Sum256([]byte(presented))
-	return subtle.ConstantTimeCompare(want[:], got[:]) == 1
+	got := sha256.Sum256([]byte(token))
+	if subtle.ConstantTimeCompare(want[:], got[:]) != 1 {
+		return Identity{}, ErrInvalidToken
+	}
+	return devIdentity, nil
 }

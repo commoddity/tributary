@@ -1,83 +1,48 @@
 package auth
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"strings"
+	"context"
+	"errors"
+	"slices"
 	"testing"
 )
 
+// TestDevToken covers the fixed-token Authenticator. Header parsing is
+// bearerToken's job and is covered by the Require table.
 func TestDevToken(t *testing.T) {
 	const token = "dev-token-value"
 	tests := []struct {
 		name       string
 		configured string
-		header     string
-		setHeader  bool
+		presented  string
 		wantOK     bool
 	}{
-		{name: "no header", configured: token},
-		{name: "empty header", configured: token, setHeader: true},
-		{name: "scheme only", configured: token, header: "Bearer", setHeader: true},
-		{name: "scheme and space", configured: token, header: "Bearer ", setHeader: true},
-		{name: "basic", configured: token, header: "Basic " + token, setHeader: true},
-		{name: "extra word", configured: token, header: "Bearer " + token + " extra", setHeader: true},
-		{name: "wrong token", configured: token, header: "Bearer wrong", setHeader: true},
-		{name: "unset token", configured: "", header: "Bearer " + token, setHeader: true},
-		{name: "unset token empty bearer", configured: "", header: "Bearer ", setHeader: true},
-		{name: "match", configured: token, header: "Bearer " + token, setHeader: true, wantOK: true},
-		{name: "lowercase scheme", configured: token, header: "bearer " + token, setHeader: true, wantOK: true},
+		{name: "wrong token", configured: token, presented: "wrong"},
+		{name: "unset token", configured: "", presented: token},
+		{name: "unset token empty presented", configured: "", presented: ""},
+		{name: "empty configured empty presented", configured: "", presented: ""},
+		{name: "match", configured: token, presented: token, wantOK: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			var (
-				called bool
-				got    Identity
-				gotOK  bool
-			)
-			next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				called = true
-				got, gotOK = IdentityFromContext(r.Context())
-				w.WriteHeader(http.StatusNoContent)
-			})
-			req := httptest.NewRequest(http.MethodGet, "/v1/whoami", nil)
-			if tt.setHeader {
-				req.Header.Set("Authorization", tt.header)
-			}
-			rec := httptest.NewRecorder()
-			NewDevToken(tt.configured).Wrap(next).ServeHTTP(rec, req)
-
-			if tt.wantOK {
-				if !called || !gotOK {
-					t.Fatalf("next called = %v, identity ok = %v; want both true", called, gotOK)
+			id, err := NewDevToken(tt.configured).Authenticate(context.Background(), tt.presented)
+			if !tt.wantOK {
+				if !errors.Is(err, ErrInvalidToken) {
+					t.Fatalf("err = %v, want ErrInvalidToken", err)
 				}
-				if got.Subject != "dev" || got.Name != "Development" {
-					t.Fatalf("identity = %+v, want the development identity", got)
+				if id.Subject != "" || len(id.Permissions) != 0 {
+					t.Fatalf("identity = %+v, want the zero identity", id)
 				}
 				return
 			}
-			if called {
-				t.Fatal("next was called for a rejected request")
+			if err != nil {
+				t.Fatalf("err = %v, want nil", err)
 			}
-			if rec.Code != http.StatusUnauthorized {
-				t.Fatalf("status = %d, want 401", rec.Code)
+			if id.Subject != "dev" || id.Name != "Development" {
+				t.Fatalf("identity = %+v, want the development identity", id)
 			}
-			if ct := rec.Header().Get("Content-Type"); ct != "application/json" {
-				t.Fatalf("Content-Type = %q", ct)
-			}
-			if wa := rec.Header().Get("WWW-Authenticate"); wa != "Bearer" {
-				t.Fatalf("WWW-Authenticate = %q", wa)
-			}
-			if strings.Contains(rec.Body.String(), token) {
-				t.Fatalf("body leaks the token: %q", rec.Body.String())
-			}
-			var body map[string]string
-			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-				t.Fatalf("body is not JSON: %v", err)
-			}
-			if body["error"] != "unauthorized" || body["message"] != "missing or invalid token" {
-				t.Fatalf("body = %v", body)
+			if !slices.Equal(id.Permissions, All) {
+				t.Fatalf("permissions = %v, want all five", id.Permissions)
 			}
 		})
 	}

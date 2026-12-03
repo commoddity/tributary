@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/buildinfo"
 	"github.com/commoddity/tributary/internal/config"
 	"github.com/commoddity/tributary/internal/logx"
@@ -89,7 +90,7 @@ func serve(args []string, stdout, stderr io.Writer) int {
 	}
 	srvLog := logx.WithComponent(handler, "server")
 	srvLog.Info("database_check", "outcome", "database_check", "status", checks[0].Status(ctx))
-	srv, err := buildServer(cfg, handler, st, checks)
+	srv, err := buildServer(cfg, handler, st, checks, auth.NewDevToken(cfg.DevToken))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: embed: invalid configuration\n")
 		return 1
