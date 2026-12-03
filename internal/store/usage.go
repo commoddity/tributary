@@ -192,6 +192,16 @@ func (s *Store) DailyQuickRequests(ctx context.Context, subject string, dayStart
 	return int(count), err
 }
 
+// SaveSettings writes the single settings row. The limiter reads it through its
+// short cache, so a change applies without a restart.
+func (s *Store) SaveSettings(ctx context.Context, in UsageSettings) error {
+	return db.New(s.pool).UpdateUsageSettings(ctx, db.UpdateUsageSettingsParams{
+		DailyQuick:    int32(in.DailyQuick),
+		DailyResearch: int32(in.DailyResearch),
+		MonthlyCapUsd: numericFromFloat(in.MonthlyCapUSD),
+	})
+}
+
 // DailyCountsBySubject returns each subject's distinct answered questions since
 // dayStart, in one query so the admin user list never becomes N+1.
 func (s *Store) DailyCountsBySubject(ctx context.Context, dayStart time.Time) (map[string]int, error) {

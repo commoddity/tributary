@@ -319,6 +319,7 @@ the task requires them.
 | S4 | F05 T37 S4 Record the dialectical-research methodology assessment. | — |
 | S5 | F05 T37 S5 Require dialectical reading structure in research mode. | — |
 | S6 | F05 T37 S6 Serve the admin read endpoints. | — |
+| S7 | F05 T37 S7 Invite users and change roles, limits and the cap. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

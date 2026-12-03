@@ -64,6 +64,32 @@ func newManagement(cfg config.Config, log *slog.Logger, client *http.Client) (*i
 	})
 }
 
+// overrideAdapter bridges identity.Limits to usage.Limits. Both are the same
+// two fields, but neither package should import the other's type.
+type overrideAdapter struct{ inner *identity.Overrides }
+
+func (a overrideAdapter) For(ctx context.Context, subject string) (usagepkg.Limits, error) {
+	l, err := a.inner.For(ctx, subject)
+	return usagepkg.Limits{DailyQuick: l.DailyQuick, DailyResearch: l.DailyResearch}, err
+}
+
+// adminRoles reads the auth server's roles once at startup. The screen assigns
+// only roles that exist, so a renamed role cannot be written by mistake.
+func adminRoles(mgmt *identity.Management) []identity.Role {
+	roles, err := mgmt.ListRoles(context.Background())
+	if err != nil {
+		return nil
+	}
+	out := make([]identity.Role, 0, len(roles))
+	for _, r := range roles {
+		switch r.Name {
+		case "reader", "researcher", "admin":
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
 // headChatModel returns the first provider and model of the chat chain, which
 // the reservation estimate is priced against.
 func headChatModel(cfg config.Config) func() (string, string) {
@@ -144,6 +170,36 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		Instructions: cfg.MCPInstructions,
 		Log:          slog.New(handler),
 	})
+	var overrides usagepkg.Overrides = usagepkg.ConfigOverrides{
+		Limits: usagepkg.Limits{DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch},
+	}
+
+	var invalidator *identity.Overrides
+
+	// The admin screen and the quota overrides both need the Management API.
+	// Without a client id and secret neither is wired, and the instance behaves
+	// exactly as before.
+	var mgmt *identity.Management
+	if cfg.ManagementClientID != "" && cfg.ManagementClientSecret != "" {
+		mgmtHTTP, err := identity.NewHTTPClient(cfg.IdentityCAFile)
+		if err != nil {
+			return nil, fmt.Errorf("identity.ca_file: %w", err)
+		}
+		mgmt, err = newManagement(cfg, logx.WithComponent(handler, "admin"), mgmtHTTP)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if mgmt != nil {
+		invalidator = identity.NewOverrides(identity.OverridesSettings{
+			Provider: mgmt,
+			Defaults: identity.Limits{DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch},
+			TTL:      5 * time.Minute,
+			Log:      logx.WithComponent(handler, "identity"),
+		})
+		overrides = overrideAdapter{inner: invalidator}
+	}
+
 	// The limiter needs the database; without one chat stays unmetered.
 	var limiter *usagepkg.Limiter
 	if st != nil {
@@ -154,6 +210,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 				DailyQuick: cfg.UsageDailyQuick, DailyResearch: cfg.UsageDailyResearch,
 				MonthlyCapUSD: cfg.UsageMonthlyCapUSD,
 			},
+			Overrides: overrides,
 			Prices:    model.NewPriceTable(cfg.Models.Prices),
 			MaxOutput: cfg.UsageEstimateOutputTokens,
 			HeadModel: headChatModel(cfg),
@@ -195,6 +252,14 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 					Directory: mgmt,
 					Usage:     admin.SettingsAdapter{Store: st},
 					Log:       slog.New(handler),
+				})
+				admin.RegisterWrites(srv, admin.WriteDeps{
+					Writer: mgmt, Overrides: invalidator,
+					Settings:   admin.SettingsAdapter{Store: st},
+					Roles:      adminRoles(mgmt),
+					Connection: cfg.IdentityConnection,
+					ResultURL:  cfg.WebAuth.LogoutRedirectURI,
+					Log:        slog.New(handler),
 				})
 			}
 		}

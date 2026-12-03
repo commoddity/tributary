@@ -57,6 +57,12 @@ func (a SettingsAdapter) OutstandingReservations(ctx context.Context, since time
 	return a.Store.OutstandingReservations(ctx, since)
 }
 
+func (a SettingsAdapter) SaveSettings(ctx context.Context, s UsageSettings) error {
+	return a.Store.SaveSettings(ctx, store.UsageSettings{
+		DailyQuick: s.DailyQuick, DailyResearch: s.DailyResearch, MonthlyCapUSD: s.MonthlyCapUSD,
+	})
+}
+
 func (a SettingsAdapter) Settings(ctx context.Context) (UsageSettings, error) {
 	s, err := a.Store.Settings(ctx)
 	if err != nil {

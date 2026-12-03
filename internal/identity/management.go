@@ -21,6 +21,10 @@ var (
 	ErrRateLimited = errors.New("identity: management api rate limited")
 	// ErrManagementUnauthorized reports a 401 that survived a token refresh.
 	ErrManagementUnauthorized = errors.New("identity: management api unauthorized")
+	// ErrManagementConflict reports a 409, e.g. a duplicate email.
+	ErrManagementConflict = errors.New("identity: management api conflict")
+	// ErrManagementRejected reports a 400: the provider refused the request.
+	ErrManagementRejected = errors.New("identity: management api rejected")
 )
 
 // Limits are the per-user daily overrides stored under app_metadata.tributary.
@@ -276,6 +280,10 @@ func (m *Management) do(ctx context.Context, method, path string, body, out any)
 			return ErrManagementUnauthorized
 		case status == http.StatusTooManyRequests:
 			return ErrRateLimited
+		case status == http.StatusConflict:
+			return fmt.Errorf("identity: management %s %s: %w", method, path, ErrManagementConflict)
+		case status == http.StatusBadRequest:
+			return fmt.Errorf("identity: management %s %s: %w", method, path, ErrManagementRejected)
 		case status == http.StatusNotFound:
 			return fmt.Errorf("identity: management %s %s: %w", method, path, errNotFound)
 		case status < 200 || status >= 300:

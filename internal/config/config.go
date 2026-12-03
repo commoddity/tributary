@@ -82,6 +82,7 @@ type Config struct {
 	IdentityCAFile       string
 	// Management client id is non-secret; the secret is env-only.
 	ManagementClientID     string
+	IdentityConnection     string
 	ManagementClientSecret string
 
 	UsageDailyQuick           int
@@ -120,7 +121,7 @@ var allowed = map[string][]string{
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
 	"mcp":      {"name", "instructions"},
-	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id"},
+	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
 	"web_auth": {"issuer", "client_id", "audience", "redirect_uri", "logout_redirect_uri"},
 	"models":   nil,
@@ -177,6 +178,7 @@ var envKeys = map[string]string{
 	"TRIBUTARY_IDENTITY__LEEWAY":               "identity.leeway",
 	"TRIBUTARY_IDENTITY__CA_FILE":              "identity.ca_file",
 	"TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID": "identity.management_client_id",
+	"TRIBUTARY_IDENTITY__CONNECTION":           "identity.connection",
 	"TRIBUTARY_USAGE__DAILY_QUICK":             "usage.daily_quick",
 	"TRIBUTARY_USAGE__DAILY_RESEARCH":          "usage.daily_research",
 	"TRIBUTARY_USAGE__MONTHLY_CAP_USD":         "usage.monthly_cap_usd",
@@ -509,6 +511,7 @@ func loadIdentity(cfg *Config, values map[string]string) error {
 	cfg.IdentityLeeway = leeway
 	cfg.IdentityCAFile = values["identity.ca_file"]
 	cfg.ManagementClientID = values["identity.management_client_id"]
+	cfg.IdentityConnection = values["identity.connection"]
 	return nil
 }
 

@@ -55,6 +55,8 @@ type Config struct {
 	Settings  Settings
 	Prices    model.PriceTable
 	MaxOutput int
+	// Overrides resolves per-user limits. Nil means the configured defaults.
+	Overrides Overrides
 	// HeadModel names the provider and model the estimate is priced against.
 	HeadModel func() (provider, modelID string)
 	Handler   slog.Handler
@@ -66,9 +68,12 @@ func NewLimiter(c Config) *Limiter {
 	if c.Handler != nil {
 		log = logxWithComponent(c.Handler, "usage")
 	}
+	if c.Overrides == nil {
+		c.Overrides = ConfigOverrides{Limits: c.Limits}
+	}
 	return &Limiter{
 		Store:     c.Store,
-		Overrides: ConfigOverrides{Limits: c.Limits},
+		Overrides: c.Overrides,
 		Estimator: Estimator{Prices: c.Prices, MaxOutput: c.MaxOutput},
 		Settings:  c.Settings,
 		HeadModel: c.HeadModel,
