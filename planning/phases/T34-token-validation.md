@@ -20,6 +20,7 @@ Path: authenticated API call. Replace F01's dev-token middleware (behind the sam
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): nine slices, pause before S7; golang-jwt v5.4.0 + own JWKS cache; push reads `TRIBUTARY_AUTH__PUSH_TOKEN` | |
 | 2026-12-03 | started | Planned | InProgress | /task-2-execute (autonomous) | |
+| 2026-12-03 | resumed | InProgress | InProgress | resumed after a paused run; S3 was an operating-file commit (skills), so product slices continue at S4 | |
 
 ## Requirements
 
@@ -416,6 +417,8 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | F05 T34 S1 Record the token validation plan. | — |
 | S2 | F05 T34 S2 Add permissions and a bearer middleware behind an authenticator. | — |
+| S3 | F05 T34 S3 Keep phase skills in the current chat. | — |
+| S4 | F05 T34 S4 Add a fixed-token authenticator for tests only. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
