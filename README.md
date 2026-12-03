@@ -75,7 +75,7 @@ go run ./cmd/tributary serve --config tributary.yaml
 | ---------- | ------- |
 | `GET /readyz` | `db`: `not_configured`, `migrations_pending`, `unavailable`, or `ok` (200); otherwise 503. |
 
-**Auth:** every non-health route needs `Authorization: Bearer` with an access token from the configured issuer, and one permission (`chat:use`, `mcp:read`, `ingest:write`). `serve` needs `identity.issuer` and `identity.audience`. See [Local auth setup](docs/src/content/docs/self-hosting/auth.md).
+**Auth:** every non-health route needs `Authorization: Bearer` with an access token from the configured issuer, and one permission (`chat:use`, `mcp:read`, `ingest:write`, `admin:manage`). Users sign in with authorization code + PKCE; machine clients use client credentials. `serve` needs `identity.issuer` and `identity.audience`. Run the local auth server with `make auth-up`, then `make dev-up-auth`. See [Local auth setup](docs/src/content/docs/self-hosting/auth.md).
 
 **Load samples** (stack up, migrations done, `scripts/fakeembed` running, `embed.base_url` pointed at it — see [Getting started](docs/src/content/docs/getting-started.md)):
 
