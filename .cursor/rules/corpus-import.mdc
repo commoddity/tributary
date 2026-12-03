@@ -31,17 +31,23 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
   - HTML: `github.com/markusmobius/go-trafilatura/v2` v2.2.6 (Apache-2.0, Go
     1.26.0). Docs: https://github.com/markusmobius/go-trafilatura. Library calls
     never fetch; do not use its CLI downloader.
-  - PDF: `github.com/giraffesyo/pdf` v0.9.0 (Apache-2.0, zero dependencies, Go
-    1.27.3). Docs: https://giraffesyo.io/pdf. Text only, no headings.
+  - PDF: `github.com/go-pdfkit/document` v0.2.0 (BSD-3-Clause), with
+    `go-pdfkit/reader` and `go-richdoc/richdoc` transitives. Docs:
+    https://pkg.go.dev/github.com/go-pdfkit/document. Returns a typed tree:
+    `richdoc.Heading` (with level), `Paragraph`, `List`, `Table`.
   - EPUB: `archive/zip` plus XHTML, ordered by the OPF spine. `epub.mdc` covers
     writing EPUB for reports, not reading it.
-- docling is an optional sidecar by base URL, used only for PDF books. Absent means
-  a flat single section. Configured but unreachable is a per-item error, never a
-  silent fallback. Never add it to `make verify` or CI.
+- PDF structure is inferred from font size and spacing, not read from the file.
+  Assert section titles and order in tests; never assert an exact heading level.
+  Tune with `document.Limits` only against a real two-column fixture.
+- There is no sidecar, container or model download anywhere in extraction. Do not
+  add one back without a new record.
 - Rejected, do not reintroduce without a new record: `go-shiori/go-readability`
   (archived), `pdfcpu` (no text extraction), `ledongthuc/pdf` (Form XObject and
-  Identity-H failures), marker-pdf (OpenRAIL-M weights), and the hosted parsers
-  Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine).
+  Identity-H failures), `giraffesyo/pdf` (text only, no headings), `sarek_pdf`
+  (untagged pseudo-version), marker-pdf (OpenRAIL-M weights), docling (4.4 GB
+  sidecar, unnecessary now), and the hosted parsers Firecrawl, LlamaParse, Reducto
+  and Unstructured (corpus leaves the machine).
 - Never log extracted text, a document title, or a source URL. Log the item's
   position, stage, and outcome.
 - Failures are per item: report and skip. One bad locator never aborts a batch.

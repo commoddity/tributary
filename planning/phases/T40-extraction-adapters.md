@@ -14,10 +14,10 @@
 Path: manifest → extracted text → searchable document. This task proves the
 extraction step: a resolved locator becomes structured `sections` or `segments`
 text under a narrow adapter interface. It delivers the extractor interface, the
-three pure-Go adapters (HTML via the Go trafilatura port, EPUB via ZIP plus
-XHTML, PDF via a glyph reader), the optional docling client for PDF books, and the
-fetch guards. It follows T39 because it consumes the manifest's resolved locators,
-and precedes T41, which sequences extraction per item.
+four pure-Go adapters (HTML via the Go trafilatura port, EPUB via ZIP plus XHTML,
+PDF via a document-tree reader, plain text), and the fetch guards. It follows T39
+because it consumes the manifest's resolved locators, and precedes T41, which
+sequences extraction per item.
 
 ## Status History
 
@@ -30,9 +30,9 @@ and precedes T41, which sequences extraction per item.
 - [ ] Extractor interface: given a resolved locator and its metadata, return the document body as either ordered `sections` or timed `segments`, never both, matching the contract's content rule (F06 D3).
 - [ ] Pure-Go adapters: HTML to readable article text, EPUB to ordered sections from the spine, PDF to text, plain text to one section. Each is selected by locator kind and content, not by host name (F06 D3).
 - [ ] HTML adapter uses `github.com/markusmobius/go-trafilatura/v2` for main-content extraction plus metadata (`title`, `author`, `date`, `language`, JSON-LD); it takes bytes the guarded fetcher already downloaded and never fetches a URL itself (F06 D3).
-- [ ] PDF adapter uses the pure-Go `giraffesyo/pdf` text layer to emit a single flat section, because it reports glyphs and labels no headings. It supplies text only; chapter structure comes from the docling path below (F06 D3).
-- [ ] Docling sidecar client: one configurable base URL (default: unset) used **only** for PDF books, requesting Markdown or HTML output, mapping its heading hierarchy to `sections`. Unset means the PDF adapter's flat section. Configured but unreachable, or a non-success status, is a typed per-item error and never a silent fallback to lower-quality extraction (F06 D3).
-- [ ] Sidecar responses are bounded like any other fetch: timeout, size cap, and no redirect off the configured host; the API key, when set, comes from the environment and is never logged (F06 D3, D7).
+- [ ] PDF adapter uses `github.com/go-pdfkit/document` to read a PDF back as a typed document tree and map its blocks to `sections`: `richdoc.Heading` with a level becomes a section boundary, `richdoc.Paragraph` and `richdoc.List` become section text, `richdoc.Table` becomes text in place (F06 D3).
+- [ ] PDF heading inference is treated as what it is — a judgement from font size and spacing, not a fact in the file. `document.Limits` is left at its defaults unless a fixture proves otherwise, and the adapter records nothing that claims more structure than the package provides (F06 D3, 0030).
+- [ ] A PDF with no text layer (a scan) yields an empty result that the caller can distinguish from a failure, rather than plausible-looking noise; it is a per-item error naming the item as scanned (F06 D3).
 - [ ] Fetch guards for `url` locators: http and https only, deny private and loopback address ranges, honour the deny-host list already used for outbound citation links, bounded timeout, bounded response size, and no cross-host redirect (F06 D3).
 - [ ] A `book` item is accepted only when its canonical URL serves a downloadable EPUB or PDF (content type or extension); anything else is a typed per-item error (F06 D4).
 - [ ] Extraction never logs document text; errors name the item and the failure stage only (F06 D7).
@@ -44,13 +44,14 @@ and precedes T41, which sequences extraction per item.
 
 ### High-level notes (bootstrap)
 
-- Files: `internal/corpus/extract.go`, `internal/corpus/extract_html.go`, `internal/corpus/extract_epub.go`, `internal/corpus/extract_pdf.go`, `internal/corpus/docling.go`, `internal/corpus/fetch.go`, with tests beside each.
-- Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `epub.mdc` (writing EPUB only — reading is decided here), `security.mdc` (SSRF), `idna.mdc` (host normalization), `local-stack.mdc` if a Compose docling profile is added.
+- Files: `internal/corpus/extract.go`, `internal/corpus/extract_html.go`, `internal/corpus/extract_epub.go`, `internal/corpus/extract_pdf.go`, `internal/corpus/fetch.go`, with tests beside each.
+- Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `epub.mdc` (writing EPUB only — reading is decided here), `security.mdc` (SSRF), `idna.mdc` (host normalization).
 - Reuse `internal/reading/links.go` host normalization and deny-list semantics rather than writing a second matcher.
-- Dependencies, all pure Go and `CGO_ENABLED=0`: `github.com/markusmobius/go-trafilatura/v2` v2.2.6 (Apache-2.0, Go 1.26.0) and `github.com/giraffesyo/pdf` v0.9.0 (Apache-2.0, zero dependencies, Go 1.27.3). Re-confirm both pins and licences during `/task-1-plan`, then record them with their `Docs:` URLs in `corpus-import.mdc`.
-- Rejected for this task, recorded in ADR 0028: `github.com/go-shiori/go-readability` (archived 2025-12-30; the maintained fork is `codeberg.org/readeck/go-readability/v2` v2.1.3 if a second HTML strategy is ever wanted), `pdfcpu` (no text extraction), `ledongthuc/pdf` (breaks on Form XObjects and Identity-H fonts), marker-pdf (OpenRAIL-M weights with revenue and non-compete clauses), and the hosted parsers Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine, paid API).
+- Dependencies, all pure Go and `CGO_ENABLED=0`: `github.com/markusmobius/go-trafilatura/v2` v2.2.6 (Apache-2.0, Go 1.26.0) and `github.com/go-pdfkit/document` v0.2.0 (BSD-3-Clause) with its `go-pdfkit/reader` and `go-richdoc/richdoc` transitives. Re-confirm pins and licences during `/task-1-plan`, then record them with their `Docs:` URLs in `corpus-import.mdc`.
+- Decided by measurement, not reputation: a probe on a real eight-page two-column paper is in [0030](/tributary/decisions/0030-pdf-extraction/). `go-pdfkit/document` recovered 12 headings with levels and 12 paragraphs; `giraffesyo/pdf` recovered text only; `sarek_pdf` also worked but is an untagged pseudo-version.
+- Recorded as rejected in 0028 and 0030: `go-shiori/go-readability` (archived), `pdfcpu` (no text extraction), `ledongthuc/pdf` (Form XObject and Identity-H failures), `giraffesyo/pdf` (text only, no headings), `sarek_pdf` (unpublished pseudo-version), marker-pdf (OpenRAIL-M weights), docling (4.4 GB sidecar, no longer needed once a pure-Go reader recovered headings), and the hosted parsers Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine, paid API).
 - Pitfall: EPUB spine order is not filename order; read the OPF.
-- Pitfall: docling is a 4.4 GB CPU image that downloads model weights on first run, so it stays an opt-in operator choice and never a `make verify` dependency. Tests use an `httptest` fake.
+- Pitfall: PDF structure is inferred, so tests assert section boundaries and titles, never exact heading levels. A fixture with a two-column layout and numbered sections is the realistic case; do not tune on a single-column synthetic file.
 - Reference: `planning/intents/F06.md` decisions 3, 4, 7.
 
 ## Execution plan (filled by /task-1-plan)
@@ -96,8 +97,8 @@ and precedes T41, which sequences extraction per item.
 - Fake extractor tests for the interface contract (sections xor segments, ordered, non-empty).
 - HTML adapter: a fixture page yields readable body text with script and navigation removed, plus title and language metadata.
 - EPUB adapter: a fixture EPUB yields sections in spine order with their titles.
-- PDF adapter: a fixture PDF with a text layer yields one flat section, and a PDF with no text layer yields an empty, detectable result rather than garbage.
-- Docling client: an `httptest` server returning success with Markdown headings, a non-success status, a timeout, and an oversized body; each produces the documented outcome, and the unreachable case is an error rather than a fallback.
+- PDF adapter: a fixture PDF with a text layer and numbered sections yields `sections` whose titles match the document's own headings; a scanned PDF with no text layer yields a distinguishable empty result rather than garbage.
+- PDF heading levels are asserted loosely (a section exists with the right title and order, `level >= 1`), because the package infers levels from font size.
 - Fetch guard tests: private range, loopback, deny-listed host, cross-host redirect, oversized body, and a timeout each rejected.
 - Book download test: an EPUB content type accepted; an HTML page rejected.
 - Log test: extraction errors and progress contain no document text.
@@ -108,8 +109,9 @@ and precedes T41, which sequences extraction per item.
 
 - [ ] An article URL, an EPUB file, a PDF file, and a plain text file each extract to a contract-shaped body.
 - [ ] An article page yields clean main text through the Go trafilatura port, with no Python runtime in the stack.
-- [ ] With no docling base URL configured a PDF book imports with one flat section; with docling configured it imports with chapters from the heading hierarchy, and an unreachable docling fails that item loudly instead of degrading.
-- [ ] Both new dependencies build with `CGO_ENABLED=0`, and `make verify` never needs the network or a sidecar container.
+- [ ] A PDF book yields `sections` with its own chapter titles, so a chapter-level citation works with no sidecar, container or model download.
+- [ ] A scanned PDF with no text layer fails that item with a clear reason instead of importing an empty document.
+- [ ] Every dependency builds with `CGO_ENABLED=0`, and `make verify` needs no network, container or external service.
 - [ ] Private and loopback addresses and deny-listed hosts are refused before any body is read.
 - [ ] A `book` whose URL does not serve an EPUB or PDF is a per-item error.
 - [ ] No log line contains extracted text.

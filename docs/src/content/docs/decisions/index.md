@@ -38,3 +38,4 @@ The groups below cover F01 through F08. Behaviour that is not built yet is still
 - [Separate web app](/tributary/decisions/0027-separate-web-app/)
 - [Corpus import](/tributary/decisions/0028-corpus-import/)
 - [Source links](/tributary/decisions/0029-source-links/)
+- [PDF text extraction](/tributary/decisions/0030-pdf-extraction/)
