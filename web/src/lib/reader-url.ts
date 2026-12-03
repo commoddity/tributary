@@ -2,11 +2,29 @@ import type { CitationPayload } from './api';
 
 const readerKinds = new Set(['book', 'article', 'report']);
 
+const mediaKinds = new Set(['podcast_episode', 'video', 'documentary']);
+
 /** In-app reader path for a book, article, or report citation. */
 export function readerHref(citation: CitationPayload): string | null {
   if (!citation.kind || !readerKinds.has(citation.kind)) {
     return null;
   }
+  return documentReaderPath(citation);
+}
+
+/** Reader path for a citation. Media kinds use this; readerHref stays null for them. */
+export function sourceHref(citation: CitationPayload): string | null {
+  const reader = readerHref(citation);
+  if (reader !== null) {
+    return reader;
+  }
+  if (!citation.kind || !mediaKinds.has(citation.kind)) {
+    return null;
+  }
+  return documentReaderPath(citation);
+}
+
+function documentReaderPath(citation: CitationPayload): string | null {
   const documentId = citation.document_id;
   if (typeof documentId !== 'number' || !Number.isInteger(documentId) || documentId <= 0) {
     return null;
@@ -40,12 +58,22 @@ export function parseReaderLocation(href: string): {
   sectionPath: string[];
   charStart?: number;
   charEnd?: number;
+  startMs?: number;
+  endMs?: number;
 } {
   let url: URL;
   try {
     url = new URL(href, 'http://local');
   } catch {
-    return { documentId: null, chunkId: null, sectionPath: [] };
+    return {
+      documentId: null,
+      chunkId: null,
+      sectionPath: [],
+      charStart: undefined,
+      charEnd: undefined,
+      startMs: undefined,
+      endMs: undefined,
+    };
   }
   const match = url.pathname.match(/\/read\/(\d+)\/?$/);
   const documentId = match ? Number.parseInt(match[1] ?? '', 10) : null;
@@ -54,7 +82,9 @@ export function parseReaderLocation(href: string): {
   const sectionPath = url.searchParams.getAll('section');
   const charStart = parseOptionalInt(url.searchParams.get('char_start'));
   const charEnd = parseOptionalInt(url.searchParams.get('char_end'));
-  return { documentId, chunkId, sectionPath, charStart, charEnd };
+  const startMs = parseOptionalInt(url.searchParams.get('start_ms'));
+  const endMs = parseOptionalInt(url.searchParams.get('end_ms'));
+  return { documentId, chunkId, sectionPath, charStart, charEnd, startMs, endMs };
 }
 
 function parseOptionalInt(raw: string | null): number | undefined {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CitationPayload } from './api';
-import { parseReaderLocation, readerHref } from './reader-url';
+import { parseReaderLocation, readerHref, sourceHref } from './reader-url';
 
 const bookCitation: CitationPayload = {
   n: 1,
@@ -28,6 +28,8 @@ describe('parseReaderLocation', () => {
       sectionPath: ['Part I', 'Chapter 2'],
       charStart: 1,
       charEnd: 5,
+      startMs: undefined,
+      endMs: undefined,
     });
   });
 
@@ -38,6 +40,8 @@ describe('parseReaderLocation', () => {
       sectionPath: [],
       charStart: undefined,
       charEnd: undefined,
+      startMs: undefined,
+      endMs: undefined,
     });
   });
 });
@@ -56,6 +60,8 @@ describe('readerHref', () => {
       sectionPath: ['Part I', 'Chapter 2'],
       charStart: 1,
       charEnd: 5,
+      startMs: 12000,
+      endMs: 15000,
     });
   });
 
@@ -84,6 +90,39 @@ describe('readerHref', () => {
       sectionPath: [],
       charStart: undefined,
       charEnd: undefined,
+      startMs: undefined,
+      endMs: undefined,
     });
+  });
+});
+
+describe('sourceHref', () => {
+  it('matches the reader href for a book', () => {
+    expect(sourceHref(bookCitation)).toBe(readerHref(bookCitation));
+  });
+
+  it('builds a media path and keeps the deep link off it', () => {
+    for (const kind of ['podcast_episode', 'video', 'documentary'] as const) {
+      const citation: CitationPayload = {
+        ...bookCitation,
+        kind,
+        deep_link: 'https://cdn.example.com/ep.mp3#t=12',
+      };
+      const href = sourceHref(citation);
+      expect(href).toEqual(expect.stringMatching(/^\/read\/42/));
+      expect(href).toContain('start_ms=12000');
+      expect(href).not.toContain('cdn.example.com');
+      expect(readerHref(citation)).toBeNull();
+      expect(parseReaderLocation(href!)).toEqual(
+        expect.objectContaining({ startMs: 12000, endMs: 15000 }),
+      );
+    }
+  });
+
+  it('returns null for other and a bad document id', () => {
+    expect(sourceHref({ ...bookCitation, kind: 'other' })).toBeNull();
+    expect(sourceHref({ ...bookCitation, document_id: 0 })).toBeNull();
+    const { document_id: _id, ...missingId } = bookCitation;
+    expect(sourceHref(missingId)).toBeNull();
   });
 });

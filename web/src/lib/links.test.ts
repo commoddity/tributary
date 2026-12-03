@@ -28,7 +28,7 @@ describe('citationPresentation', () => {
       locator: { start_ms: 45_000 },
       want: {
         kind: 'youtube-embed',
-        embedUrl: 'https://www.youtube-nocookie.com/embed/abc123?start=45',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/abc123?enablejsapi=1&start=45',
       },
     },
     {
@@ -59,7 +59,7 @@ describe('citationPresentation', () => {
       locator: { start_ms: 12_000 },
       want: {
         kind: 'youtube-embed',
-        embedUrl: 'https://www.youtube-nocookie.com/embed/xyz?start=12',
+        embedUrl: 'https://www.youtube-nocookie.com/embed/xyz?enablejsapi=1&start=12',
       },
     },
     {
@@ -88,6 +88,49 @@ describe('citationPresentation', () => {
       want: {
         kind: 'text-only',
         sectionPath: ['Part I', 'Chapter 2'],
+      },
+    },
+    {
+      name: 'direct mp4 video keeps the query',
+      kind: 'video',
+      deepLink: 'https://cdn.example.com/clip.mp4?token=1#t=12',
+      locator: { start_ms: 12_000 },
+      want: {
+        kind: 'video',
+        src: 'https://cdn.example.com/clip.mp4?token=1',
+        startSec: 12,
+      },
+    },
+    {
+      name: 'direct webm documentary',
+      kind: 'documentary',
+      deepLink: 'https://cdn.example.com/clip.webm',
+      locator: { start_ms: 4000 },
+      want: {
+        kind: 'video',
+        src: 'https://cdn.example.com/clip.webm',
+        startSec: 4,
+      },
+    },
+    {
+      name: 'vimeo gains a time hash from start_ms',
+      kind: 'video',
+      deepLink: 'https://vimeo.com/12345',
+      locator: { start_ms: 30_000 },
+      want: {
+        kind: 'external',
+        href: 'https://vimeo.com/12345#t=30',
+        label: 'Open video',
+      },
+    },
+    {
+      name: 'mp4 directory stays external',
+      kind: 'video',
+      deepLink: 'https://cdn.example.com/files/clip.mp4/playlist',
+      want: {
+        kind: 'external',
+        href: 'https://cdn.example.com/files/clip.mp4/playlist',
+        label: 'Open video',
       },
     },
     {
