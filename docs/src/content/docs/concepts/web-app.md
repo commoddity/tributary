@@ -19,7 +19,7 @@ A citation chip or a search hit opens a pane labelled Source on the same page. *
 
 ## Reader
 
-A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.dev.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** and offers **Open original**. Pasting `/read/{document_id}` opens that reader as a full page. The full page does not seek to `start_ms`.
+A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.dev.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** and offers **Open original**. Pasting `/read/{document_id}` opens that reader as a full page.
 
 ## Playback
 

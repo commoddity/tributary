@@ -31,7 +31,7 @@ func TestF04WebAppProof(t *testing.T) {
 				"no persistent mini-player",
 				"no transcript that follows the playhead",
 			},
-			forbid: []string{"serve_web_ui", "F04", "T33", "planning/"},
+			forbid: []string{"serve_web_ui", "F04", "T33", "planning/", "does not seek"},
 		},
 		{
 			name: "sidebar",
