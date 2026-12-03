@@ -314,6 +314,7 @@ the task requires them.
 | S3 | F05 T36 S3 Serve the public browser auth config. | — |
 | S4 | F05 T36 S4 Hold the browser session in memory with explicit states. | — |
 | S5 | F05 T36 S5 Add the sign-in, callback and sign-out views. | — |
+| S6 | F05 T36 S6 Sign in from the browser and drop the pasted token field. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first

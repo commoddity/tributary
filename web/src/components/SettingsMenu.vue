@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { MenuIcon } from '@lucide/vue'
 
-import TokenField from '@/components/TokenField.vue'
+import SessionMenu from '@/components/SessionMenu.vue'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -10,6 +10,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+
+const props = defineProps<{
+  subject?: string
+  onSignOut?: () => void | Promise<void>
+}>()
 </script>
 
 <template>
@@ -22,7 +27,8 @@ import {
     <DropdownMenuContent align="end" class="w-64" @keydown.stop>
       <DropdownMenuLabel>Settings</DropdownMenuLabel>
       <DropdownMenuSeparator />
-      <TokenField />
+      <SessionMenu v-if="props.subject" :subject="props.subject" :on-sign-out="props.onSignOut ?? (() => {})" />
+      <p v-else class="text-muted-foreground px-1.5 py-1 text-xs">Not signed in.</p>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

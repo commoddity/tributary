@@ -4,6 +4,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setToken } from '@/lib/api'
+import { createAuth } from '@/lib/auth'
+import { installSession, resetSession } from '@/lib/session'
 import App from '@/App.vue'
 import { router } from '@/router'
 
@@ -19,6 +21,7 @@ function stubStorage() {
     },
   })
   setToken('dev')
+  signIn()
 }
 
 const documentJson = {
@@ -40,8 +43,36 @@ function jsonResponse(body: unknown) {
   })
 }
 
+// signIn installs a session that is already signed in, so App.vue renders the
+// app rather than the sign-in view.
+function signIn() {
+  const auth = createAuth({
+    config: {
+      issuer: 'https://auth.test/',
+      clientId: 'spa',
+      audience: 'https://api.test',
+      redirectURI: 'http://127.0.0.1:5173/callback',
+      logoutRedirectURI: 'http://127.0.0.1:5173/',
+    },
+    discover: async () => ({
+      issuer: 'https://auth.test/',
+      authorization_endpoint: 'https://auth.test/authorize',
+      token_endpoint: 'https://auth.test/token',
+    }),
+    exchangeCode: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
+    refresh: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
+    navigate: () => {},
+    now: () => Date.now(),
+    challengeFor: async () => 'c',
+    randomString: () => 'r',
+  })
+  auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }, 3600)
+  installSession(auth)
+}
+
 describe('ReadView', () => {
   afterEach(async () => {
+    resetSession()
     await router.push('/')
     vi.unstubAllGlobals()
   })
@@ -100,6 +131,7 @@ describe('ReadView', () => {
       disconnect() { }
     }
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    signIn()
     await router.push('/read/nope')
     await router.isReady()
     const wrapper = mount(App, { global: { plugins: [router] } })
@@ -142,12 +174,33 @@ describe('ReadView', () => {
       disconnect() { }
     }
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    signIn()
     await router.push('/read/42?start_ms=12000&char_start=6&char_end=10')
     await router.isReady()
     const wrapper = mount(App, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.find('audio').exists()).toBe(true)
     expect(wrapper.find('[aria-label="Conversations"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('the app gate', () => {
+  afterEach(() => {
+    resetSession()
+    vi.unstubAllGlobals()
+  })
+
+  it('never renders the app without a configured sign-in', async () => {
+    // No installSession and no /v1/auth/config: the app must not render the
+    // transcript, because there is no way to get a token.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not found', { status: 404 })))
+    await router.push('/')
+    await router.isReady()
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    await flushPromises()
+    expect(wrapper.text()).toContain('Sign-in is not configured')
+    expect(wrapper.text()).not.toContain('What would you like to know?')
     wrapper.unmount()
   })
 })

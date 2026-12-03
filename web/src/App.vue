@@ -1,33 +1,108 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
+import SignInView from '@/components/SignInView.vue'
+import { authGate } from '@/lib/auth-gate'
 import { getRuntime, type ChatRuntime } from '@/lib/api'
+import { session } from '@/lib/session'
+import type { Auth } from '@/lib/auth'
 
 const chatRuntime = ref<ChatRuntime | null>(null)
 const runtimeError = ref('')
+const auth = ref<Auth | null>(null)
+const configured = ref(false)
+const ready = ref(false)
+
+const view = computed(() => {
+  if (!ready.value) {
+    return 'loading'
+  }
+  return authGate({ configured: configured.value, state: auth.value?.state.kind ?? 'signed-out' })
+})
+
+const state = computed(() => auth.value?.state)
 
 onMounted(() => {
   void (async () => {
-    try {
-      const body = await getRuntime()
-      chatRuntime.value = body.chat ?? null
-      runtimeError.value = ''
-    } catch {
-      runtimeError.value = 'Could not load API chat mode.'
+    auth.value = await session()
+    configured.value = auth.value !== null
+    ready.value = true
+    if (view.value === 'app') {
+      await loadRuntime()
     }
   })()
 })
+
+async function loadRuntime() {
+  try {
+    const body = await getRuntime()
+    chatRuntime.value = body.chat ?? null
+    runtimeError.value = ''
+  } catch {
+    runtimeError.value = 'Could not load API chat mode.'
+    mapAPIError()
+  }
+}
+
+// mapAPIError moves the session into the state the API reported.
+function mapAPIError() {
+  if (!auth.value) {
+    return
+  }
+  auth.value.markExpired()
+}
+
+async function signIn() {
+  await auth.value?.beginSignIn()
+}
+
+async function signOut() {
+  await auth.value?.signOut()
+}
 </script>
 
 <template>
   <div class="flex h-dvh flex-col">
     <header class="flex items-center justify-between gap-3 border-b px-3 py-2">
       <router-link to="/" class="font-display text-lg leading-none tracking-[0.18em]">Tributary</router-link>
-      <SettingsMenu />
+      <SettingsMenu
+        v-if="view === 'app' && state && 'subject' in state"
+        :subject="state.subject"
+        :on-sign-out="signOut"
+      />
     </header>
-    <ChatRuntimeBanner :runtime="chatRuntime" :load-error="runtimeError" />
-    <router-view class="min-h-0 flex-1" />
+
+    <p v-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
+
+    <main v-else-if="view === 'unconfigured'" class="mx-auto max-w-md px-4 py-16 text-sm" role="status">
+      <p class="font-medium">Sign-in is not configured.</p>
+      <p class="text-muted-foreground mt-2 leading-relaxed">
+        Set the <code>web_auth</code> issuer, client id and callback URLs, then restart the API. See the
+        local auth setup page.
+      </p>
+    </main>
+
+    <SignInView v-else-if="view === 'sign-in'" :on-sign-in="signIn" :busy="state?.kind === 'signing-in'" />
+
+    <main v-else-if="view === 'forbidden'" class="mx-auto max-w-md px-4 py-16 text-sm" role="alert">
+      <p class="font-medium">No access.</p>
+      <p class="text-muted-foreground mt-2">This account does not have permission to use chat.</p>
+    </main>
+
+    <main v-else-if="view === 'limit'" class="mx-auto max-w-md px-4 py-16 text-sm" role="alert">
+      <p class="font-medium">The usage limit has been reached.</p>
+      <p class="text-muted-foreground mt-2">
+        You can keep searching and reading. Answers return
+        <template v-if="state && 'resetsAt' in state">after {{ state.resetsAt }}</template>
+        <template v-else>when the limit resets</template>.
+      </p>
+    </main>
+
+    <template v-else>
+      <ChatRuntimeBanner :runtime="chatRuntime" :load-error="runtimeError" />
+      <router-view class="min-h-0 flex-1" />
+    </template>
   </div>
 </template>

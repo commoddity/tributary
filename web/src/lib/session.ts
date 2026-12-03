@@ -3,6 +3,7 @@
 // components stay prop-driven so tests never depend on this singleton.
 
 import { createAuth, type Auth } from './auth'
+import { setAuthStatusHandler } from './api'
 import { discover, exchangeCode, refresh } from './oidc'
 
 export type PublicConfig = {
@@ -68,6 +69,19 @@ export async function session(): Promise<Auth | null> {
       return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('')
     },
   })
+  // Route the API's auth outcomes into the session states the shell renders.
+  setAuthStatusHandler((status, body) => {
+    if (!instance) {
+      return
+    }
+    if (status === 401) {
+      instance.markExpired()
+    } else if (status === 403) {
+      instance.markForbidden()
+    } else if (status === 429 && body.code === 'limit_reached') {
+      instance.markLimit(String(body.resets_at ?? ''))
+    }
+  })
   return instance
 }
 
@@ -75,4 +89,11 @@ export async function session(): Promise<Auth | null> {
 export function resetSession(): void {
   instance = null
   config = null
+}
+
+/** installSession replaces the singleton with a ready session. Tests use it to
+ * mount the app in a signed-in state without an auth server. */
+export function installSession(auth: Auth): void {
+  instance = auth
+  config = { issuer: 'test', client_id: 'test', audience: '', redirect_uri: '', logout_redirect_uri: '' }
 }

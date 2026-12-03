@@ -91,6 +91,15 @@ export function authHeaders(extra: Record<string, string> = {}): Record<string, 
   return headers;
 }
 
+// onAuthStatus is called for the three auth outcomes the shell renders. The
+// session module installs it at startup; tests leave it unset.
+type AuthStatusHandler = (status: number, body: Record<string, unknown>) => void;
+let authStatusHandler: AuthStatusHandler | null = null;
+
+export function setAuthStatusHandler(handler: AuthStatusHandler | null): void {
+  authStatusHandler = handler;
+}
+
 async function readAPIError(res: Response): Promise<APIError> {
   let code = 'unknown';
   let message = res.statusText || 'request failed';
@@ -105,7 +114,17 @@ async function readAPIError(res: Response): Promise<APIError> {
   } catch {
     // keep defaults
   }
-  return new APIError(res.status, code, message);
+  const error = new APIError(res.status, code, message);
+  if (authStatusHandler && (res.status === 401 || res.status === 403 || res.status === 429)) {
+    let raw: Record<string, unknown> = {};
+    try {
+      raw = JSON.parse(error.message) as Record<string, unknown>;
+    } catch {
+      raw = {};
+    }
+    authStatusHandler(res.status, raw);
+  }
+  return error;
 }
 
 export async function listConversations(limit = 20): Promise<ConversationSummary[]> {
