@@ -34,13 +34,25 @@ restarts.
 | Sign-in user | `reader@example.test` / `Local-Reader-Password-1` |
 | Admin user | `admin@example.test` / `Local-Admin-Password-1` |
 
-`make auth-up` also trusts the generated CA in your user certificate store
-(`~/.pki/nssdb`) when `certutil` is installed, because the browser must trust the
-issuer before sign-in can call it. **Restart the browser afterwards**, since it
-reads that store at startup. Firefox keeps its own store: import
-`deploy/auth/certs/zeroauthy-ca.pem` under Settings → Privacy & Security →
-Certificates → View Certificates → Authorities, then tick "Trust this CA to
-identify websites".
+`make auth-up` also trusts the generated CA when `certutil` is installed, because
+the browser must trust the issuer before sign-in can call it. **Restart the
+browser afterwards**, since it loads the certificate store at startup.
+
+It writes to both Chromium/Chrome stores, because they are not the same file:
+
+| Store | Who reads it |
+| --- | --- |
+| `~/.pki/nssdb` | Chromium and Chrome installed from a distribution package |
+| `~/snap/chromium/current/.pki/nssdb` | Chromium installed as a snap |
+
+A snap-packaged Chromium is confined and cannot read `~/.pki/nssdb`, so a CA
+added only there is silently ignored and sign-in reports "Could not reach the
+sign-in server." If you keep a browser in a container or use a portable build,
+import the CA by hand.
+
+Firefox keeps its own store: import `deploy/auth/certs/zeroauthy-ca.pem` under
+Settings → Privacy & Security → Certificates → View Certificates → Authorities,
+then tick "Trust this CA to identify websites".
 
 If the browser does not trust the CA, pressing **Sign in** returns to the sign-in
 view with "Could not reach the sign-in server." rather than hanging.
