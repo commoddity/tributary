@@ -40,6 +40,15 @@ func (s *Store) CountDocuments(ctx context.Context) (int64, error) {
 	return n, nil
 }
 
+// CountDocumentsByProvider counts the documents stored under one provider.
+func (s *Store) CountDocumentsByProvider(ctx context.Context, provider string) (int64, error) {
+	n, err := db.New(s.pool).CountDocumentsByProvider(ctx, provider)
+	if err != nil {
+		return 0, fmt.Errorf("store: count documents by provider: %w", err)
+	}
+	return n, nil
+}
+
 // FacetTopics returns topics ordered by slug.
 func (s *Store) FacetTopics(ctx context.Context) ([]TopicFacet, error) {
 	rows, err := db.New(s.pool).FacetTopics(ctx)

@@ -17,6 +17,7 @@ type Querier interface {
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountDocumentTopicsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountDocuments(ctx context.Context) (int64, error)
+	CountDocumentsByProvider(ctx context.Context, slug string) (int64, error)
 	CountEmbeddingsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)

@@ -1,6 +1,12 @@
 -- name: CountDocuments :one
 SELECT count(*)::bigint FROM documents;
 
+-- name: CountDocumentsByProvider :one
+SELECT count(*)::bigint
+FROM documents d
+JOIN providers p ON p.id = d.provider_id
+WHERE p.slug = $1;
+
 -- name: FacetTopics :many
 SELECT t.slug, t.name, t.category, count(DISTINCT d.id)::bigint AS document_count
 FROM topics t

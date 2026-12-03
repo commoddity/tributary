@@ -64,7 +64,7 @@ web-test:
 	fi
 
 test-integration:
-	$(GO) test -tags integration ./...
+	$(GO) test -p 1 -tags integration ./...
 
 test-e2e:
 	cd "$(WEB_DIR)" && yarn install --immutable && \

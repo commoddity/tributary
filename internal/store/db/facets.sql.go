@@ -20,6 +20,20 @@ func (q *Queries) CountDocuments(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const countDocumentsByProvider = `-- name: CountDocumentsByProvider :one
+SELECT count(*)::bigint
+FROM documents d
+JOIN providers p ON p.id = d.provider_id
+WHERE p.slug = $1
+`
+
+func (q *Queries) CountDocumentsByProvider(ctx context.Context, slug string) (int64, error) {
+	row := q.db.QueryRow(ctx, countDocumentsByProvider, slug)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const facetKinds = `-- name: FacetKinds :many
 SELECT kind, count(*)::bigint AS document_count
 FROM documents
