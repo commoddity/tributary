@@ -13,13 +13,24 @@ const show = computed(() => {
   return chat != null && chat.mode !== 'live'
 })
 
+// The chain is configurable, so name the provider the API actually reports.
+// Any provider may be configured (or a scripted local one), so no name is
+// assumed here.
+const providerLabel = computed(() => {
+  const chat = props.runtime
+  if (chat?.provider) {
+    return chat.model ? `${chat.provider} ${chat.model}` : chat.provider
+  }
+  return 'the configured model provider'
+})
+
 const title = computed(() => {
   const chat = props.runtime
   if (chat === null) {
     return ''
   }
   if (chat.mode === 'fake') {
-    return 'Offline demo chat — answers are scripted, not from DeepSeek'
+    return 'Offline demo chat — answers are scripted, not generated'
   }
   if (chat.mode === 'unconfigured') {
     return 'Live chat is not configured on the API'
@@ -32,19 +43,22 @@ const detail = computed(() => {
   if (chat === null) {
     return ''
   }
+  // State the fact and point at the page that explains the operator's options,
+  // rather than hardcoding one config file, one provider, or one command.
   if (chat.mode === 'fake') {
-    return 'Copy tributary.local.yaml.example to tributary.local.yaml and set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local, then run make dev-up again.'
+    return `This deployment runs a scripted model (${providerLabel.value}). Retrieval and citations are real; only generation is simulated. See the local auth and configuration pages for wiring a live provider.`
   }
   if (chat.mode === 'unconfigured' && chat.missing_api_keys?.length) {
-    return `Set TRIBUTARY_MODELS__${chat.missing_api_keys[0].toUpperCase()}_API_KEY in .env.local and restart make dev-up.`
+    const vars = chat.missing_api_keys.map((p) => `TRIBUTARY_MODELS__${p.toUpperCase()}_API_KEY`)
+    return `Set ${vars.join(' and ')} for the API, then restart it.`
   }
-  return 'Check the API model chain in your dev config.'
+  return 'Check the model chain in the API configuration.'
 })
 </script>
 
 <template>
   <div v-if="loadError" role="alert"
-    class="border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-sm text-destructive">
+    class="border-destructive/40 bg-destructive/10 text-destructive border-b px-4 py-2 text-sm">
     {{ loadError }}
   </div>
   <div v-else-if="show" role="alert"

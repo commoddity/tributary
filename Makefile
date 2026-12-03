@@ -204,10 +204,7 @@ auth-status:
 	@echo "  admin@example.test   Local-Admin-Password-1   (chat, research, admin)"
 
 dev-up-auth:
-	@test -f deploy/auth/certs/ca.pem || { \
-	  echo "dev-up-auth: no auth CA. Run 'make auth-up' first." >&2; exit 1; }
-	@echo "→ note: restart the API after an auth restart so it reloads the signing keys"
-	docker compose $(AUTH_COMPOSE_FILES) up -d --build db tributary web
+	scripts/dev-up-auth.sh
 
 samples-push:
 	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \

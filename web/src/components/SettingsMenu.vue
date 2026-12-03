@@ -24,7 +24,7 @@ const props = defineProps<{
         <MenuIcon />
       </Button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="end" class="w-64" @keydown.stop>
+    <DropdownMenuContent align="end" class="w-72" @keydown.stop>
       <DropdownMenuLabel>Settings</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <SessionMenu v-if="props.subject" :subject="props.subject" :on-sign-out="props.onSignOut ?? (() => {})" />

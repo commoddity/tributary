@@ -17,6 +17,10 @@ Start the local database, apply the migrations, and run the HTTP service. The [l
 ```bash
 make dev-up    # open http://127.0.0.1:5173/ and press Sign in
 make dev-down  # stop the API, Vite, and fakeembed; make stack-down stops the database
+
+# With authentication (needs `make auth-up` first, see Local auth setup):
+make dev-up-auth
+def
 ```
 
 Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses tracked `tributary.dev.yaml` (fake embeddings, `models.providers.dev.kind: fake`). Override with `TRIBUTARY_CONFIG`.
