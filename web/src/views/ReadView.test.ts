@@ -50,6 +50,9 @@ describe('ReadView', () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const path = new URL(String(url), 'http://local').pathname
+      if (path === '/v1/runtime') {
+        return jsonResponse({ chat: { mode: 'live', ready: true } })
+      }
       if (path === '/v1/documents/42') {
         return jsonResponse(documentJson)
       }
@@ -66,9 +69,9 @@ describe('ReadView', () => {
       return jsonResponse({})
     }))
     class ResizeObserverStub {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     }
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     await router.push('/read/42?chunk_id=9&section=Part+I&char_start=6&char_end=10')
@@ -83,12 +86,18 @@ describe('ReadView', () => {
   })
 
   it('shows a missing document id and does not fetch', async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi.fn(async (url: string) => {
+      const path = new URL(String(url), 'http://local').pathname
+      if (path === '/v1/runtime') {
+        return jsonResponse({ chat: { mode: 'live', ready: true } })
+      }
+      return new Response('not found', { status: 404 })
+    })
     vi.stubGlobal('fetch', fetchMock)
     class ResizeObserverStub {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     }
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     await router.push('/read/nope')
@@ -96,7 +105,7 @@ describe('ReadView', () => {
     const wrapper = mount(App, { global: { plugins: [router] } })
     await flushPromises()
     expect(wrapper.text()).toContain('No document id in this URL.')
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.map((c) => String(c[0]))).toEqual(['/v1/runtime'])
     wrapper.unmount()
   })
 
@@ -109,6 +118,9 @@ describe('ReadView', () => {
     }
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const path = new URL(String(url), 'http://local').pathname
+      if (path === '/v1/runtime') {
+        return jsonResponse({ chat: { mode: 'live', ready: true } })
+      }
       if (path === '/v1/documents/42') {
         return jsonResponse(podcast)
       }
@@ -125,9 +137,9 @@ describe('ReadView', () => {
       return jsonResponse({})
     }))
     class ResizeObserverStub {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     }
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
     await router.push('/read/42?start_ms=12000&char_start=6&char_end=10')

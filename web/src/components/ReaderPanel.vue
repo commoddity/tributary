@@ -35,8 +35,26 @@ const parts = computed(() => {
   if (!page.value) {
     return null
   }
-  return highlightRange(page.value.text, props.charStart, props.charEnd, page.value.truncated)
+  const base = page.value.offset
+  return highlightRange(page.value.text, relative(props.charStart, base), relative(props.charEnd, base), page.value.truncated)
 })
+
+/** Content offsets are absolute; the fetched page starts at page.offset. */
+function relative(value: number | undefined, base: number): number | undefined {
+  return value === undefined ? undefined : Math.max(0, value - base)
+}
+
+const contextLead = 2000
+
+/** Start the page a little before the cited span so it is visible at all. */
+function fetchOffset(): number | undefined {
+  const start = props.charStart
+  if (start === undefined || !Number.isFinite(start)) {
+    return undefined
+  }
+  const offset = Math.max(0, start - contextLead)
+  return offset > 0 ? offset : undefined
+}
 
 function externalHref(value: string | undefined): string | null {
   if (value && (value.startsWith('http://') || value.startsWith('https://'))) {
@@ -151,6 +169,7 @@ async function load() {
     }
     const content = await getDocumentContent(id, {
       section: props.sectionPath.length ? props.sectionPath : undefined,
+      offset: fetchOffset(),
       maxChars: 20000,
     })
     if (current !== loadId) {
@@ -184,15 +203,14 @@ watch(
     void load()
   },
   { immediate: true },
-)
-</script>
+)</script>
 
 <template>
   <p v-if="missingId" role="alert">No document id in this URL.</p>
   <p v-else-if="status" role="status">{{ status }}</p>
   <p v-else-if="error" role="alert">{{ error }}</p>
   <template v-else-if="meta && page && parts">
-    <h2>{{ meta.title }}</h2>
+    <h2 class="mb-2 text-base font-semibold">{{ meta.title }}</h2>
     <MediaElement
       v-if="playable"
       ref="player"
@@ -213,10 +231,11 @@ watch(
       :href="openVideoHref"
       target="_blank"
       rel="noopener noreferrer"
+      class="text-sm underline"
     >Open video</a>
-    <p ref="passage" class="whitespace-pre-wrap">{{ parts.before }}<mark v-if="parts.mark !== ''">{{ parts.mark }}</mark>{{ parts.after }}</p>
-    <p v-if="page.truncated">This passage was shortened.</p>
-    <a v-if="showOriginal" :href="original!" target="_blank" rel="noopener noreferrer">Open original</a>
-    <button v-if="showPlayer" type="button" @click="playFromHere">Play from here</button>
+    <p ref="passage" class="text-sm leading-relaxed whitespace-pre-wrap">{{ parts.before }}<mark v-if="parts.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts.mark }}</mark>{{ parts.after }}</p>
+    <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>
+    <a v-if="showOriginal" :href="original!" target="_blank" rel="noopener noreferrer" class="text-sm underline">Open original</a>
+    <button v-if="showPlayer" type="button" class="text-sm underline" @click="playFromHere">Play from here</button>
   </template>
 </template>

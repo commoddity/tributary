@@ -317,4 +317,47 @@ describe('useChat', () => {
     expect(assistant?.error).toBe('')
     expect(assistant?.content).toContain('Part')
   })
+
+  it('drops an empty assistant turn when the stream is aborted', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.startsWith('/v1/chat')) {
+        const stream = new ReadableStream({
+          start(controller) {
+            init?.signal?.addEventListener('abort', () => {
+              controller.error(new DOMException('aborted', 'AbortError'))
+            })
+          },
+        })
+        return new Response(stream, {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        })
+      }
+      return new Response(JSON.stringify({ conversations: [] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }))
+    const chat = useChat()
+    const pending = chat.send('question')
+    await vi.waitFor(() => {
+      expect(chat.streaming.value).toBe(true)
+    })
+    chat.stop()
+    await pending
+    expect(chat.messages.value.map((item) => item.role)).toEqual(['user'])
+    expect(chat.messages.value[0]?.content).toBe('question')
+  })
+
+  it('records a failed request that is not an API error', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new TypeError('network down')
+    }))
+    const chat = useChat()
+    await chat.send('question')
+    const assistant = chat.messages.value.find((item) => item.role === 'assistant')
+    expect(assistant?.error).toBe('The answer failed.')
+  })
 })

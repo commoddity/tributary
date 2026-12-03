@@ -102,6 +102,9 @@ function installFetch(options: {
     const target = String(url)
     calls.push({ url: target, init })
     const path = new URL(target, 'http://local').pathname
+    if (path === '/v1/runtime') {
+      return json(200, { chat: { mode: 'live', ready: true } })
+    }
     if (path === '/v1/facets') {
       if ((options.facetsStatus ?? 200) !== 200) {
         return json(options.facetsStatus ?? 500, { error: 'internal', message: 'facets down' })
@@ -124,9 +127,9 @@ function installFetch(options: {
 
 async function mountSearch() {
   class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe() { }
+    unobserve() { }
+    disconnect() { }
   }
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   await router.push({ path: '/search' })
@@ -247,7 +250,7 @@ describe('SearchView', () => {
 
   it('shows Searching until the request resolves', async () => {
     stubStorage()
-    let resolveSearch: (response: Response) => void = () => {}
+    let resolveSearch: (response: Response) => void = () => { }
     const pending = new Promise<Response>((resolve) => {
       resolveSearch = resolve
     })

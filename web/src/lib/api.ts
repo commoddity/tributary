@@ -25,8 +25,10 @@ export type CitationPayload = {
 
 export type ConversationSummary = {
   id: string;
+  title?: string;
   created_at: string;
   updated_at: string;
+  archived?: boolean;
 };
 
 export type ConversationMessage = {
@@ -42,6 +44,18 @@ export type ConversationDetail = {
   created_at: string;
   updated_at: string;
   messages: ConversationMessage[];
+};
+
+export type ChatRuntime = {
+  mode: 'fake' | 'live' | 'unconfigured';
+  provider?: string;
+  model?: string;
+  missing_api_keys?: string[];
+  ready: boolean;
+};
+
+export type RuntimeResponse = {
+  chat: ChatRuntime;
 };
 
 export class APIError extends Error {
@@ -114,6 +128,27 @@ export async function getConversation(id: string): Promise<ConversationDetail> {
   return (await res.json()) as ConversationDetail;
 }
 
+export async function setConversationArchived(id: string, archived: boolean): Promise<void> {
+  const res = await fetch(`/v1/conversations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ archived }),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+}
+
+export async function deleteConversation(id: string): Promise<void> {
+  const res = await fetch(`/v1/conversations/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: authHeaders(),
+  });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+}
+
 export type PostChatInput = {
   message: string;
   conversationId?: string;
@@ -137,6 +172,14 @@ export async function listFacets(): Promise<FacetsResponse> {
     throw await readAPIError(res);
   }
   return (await res.json()) as FacetsResponse;
+}
+
+export async function getRuntime(): Promise<RuntimeResponse> {
+  const res = await fetch('/v1/runtime', { headers: authHeaders() });
+  if (!res.ok) {
+    throw await readAPIError(res);
+  }
+  return (await res.json()) as RuntimeResponse;
 }
 
 export type DocumentMeta = {

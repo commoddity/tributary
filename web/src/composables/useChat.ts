@@ -3,9 +3,11 @@ import { ref } from 'vue'
 
 import {
   APIError,
+  deleteConversation,
   getConversation,
   listConversations,
   postChat,
+  setConversationArchived,
   type CitationPayload,
   type ConversationSummary,
 } from '@/lib/api'
@@ -74,7 +76,10 @@ export function useChat() {
       }
       case 'citation': {
         if (data) {
-          assistant.citations.push(data as CitationPayload)
+          const citation = data as CitationPayload
+          if (!assistant.citations.some((item) => item.n === citation.n)) {
+            assistant.citations.push(citation)
+          }
         }
         return
       }
@@ -104,6 +109,25 @@ export function useChat() {
       listError.value = err instanceof APIError ? err.message : 'Could not list conversations'
     } finally {
       listLoading.value = false
+    }
+  }
+
+  async function archiveConversation(id: string, archived: boolean) {
+    await setConversationArchived(id, archived)
+    const item = conversations.value.find((c) => c.id === id)
+    if (item) {
+      item.archived = archived
+    }
+    if (archived && conversationId.value === id) {
+      newConversation()
+    }
+  }
+
+  async function removeConversation(id: string) {
+    await deleteConversation(id)
+    conversations.value = conversations.value.filter((c) => c.id !== id)
+    if (conversationId.value === id) {
+      newConversation()
     }
   }
 
@@ -190,8 +214,14 @@ export function useChat() {
         },
       })
     } catch (err) {
-      if (!isAbort(err) && err instanceof APIError) {
+      if (isAbort(err)) {
+        if (live.content.trim() === '') {
+          messages.value = messages.value.filter((item) => item !== live)
+        }
+      } else if (err instanceof APIError) {
         live.error = err.message
+      } else if (live.error === '') {
+        live.error = 'The answer failed.'
       }
     } finally {
       live.streaming = false
@@ -213,5 +243,7 @@ export function useChat() {
     send,
     stop,
     newConversation,
+    archiveConversation,
+    removeConversation,
   }
 }

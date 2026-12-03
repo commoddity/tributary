@@ -3,7 +3,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import TokenPopover from '@/components/TokenPopover.vue'
+import TokenField from '@/components/TokenField.vue'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { setToken } from '@/lib/api'
 import App from '@/App.vue'
@@ -55,11 +55,18 @@ function listResponse() {
   }), { status: 200, headers: { 'Content-Type': 'application/json' } })
 }
 
+function runtimeResponse() {
+  return new Response(JSON.stringify({ chat: { mode: 'live', ready: true } }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
 async function mountChat() {
   class ResizeObserverStub {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
+    observe() { }
+    unobserve() { }
+    disconnect() { }
   }
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
   await router.push({ path: '/', query: {} })
@@ -84,6 +91,9 @@ describe('ChatView', () => {
       value: { writeText },
     })
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (String(url).startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -92,7 +102,7 @@ describe('ChatView', () => {
         return sse([
           { event: 'meta', data: '{"conversation_id":"c1","message_id":"m1"}' },
           { event: 'token', data: '{"text":"Kept"}' },
-          { event: 'citation', data: '{"n":1,"quote":"sealed citation quote","document_id":7}' },
+          { event: 'citation', data: '{"n":1,"quote":"sealed citation quote","title":"River Notes","document_id":7}' },
           { event: 'done', data: '{}' },
         ])
       }
@@ -109,13 +119,12 @@ describe('ChatView', () => {
     expect(bodies[0]).toEqual({ message: 'hello corpus' })
     expect(router.currentRoute.value.path).toBe('/')
     expect(router.currentRoute.value.query.conversation_id).toBe('c1')
-    expect(wrapper.findComponent(TokenPopover).exists()).toBe(true)
-    expect(wrapper.get('[aria-label="Access token"]').text()).toBe('Token')
+    expect(wrapper.get('[aria-label="Settings"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('sealed citation quote')
     const copy = wrapper.findAll('button').find((b) => b.text() === 'Copy')
     expect(copy).toBeTruthy()
     await copy?.trigger('click')
-    expect(writeText).toHaveBeenCalledWith('Kept')
+    expect(writeText).toHaveBeenCalledWith('Kept\n\nSources\nRiver Notes')
     wrapper.unmount()
   })
 
@@ -124,6 +133,9 @@ describe('ChatView', () => {
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const target = String(url)
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (target.startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -147,11 +159,9 @@ describe('ChatView', () => {
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('See')
     })
-    expect(wrapper.findAll('button').some((button) => button.text() === '[1] River Notes')).toBe(true)
-    expect(wrapper.get('span.text-muted-foreground').text()).toBe('[2]')
-    expect(wrapper.text()).toContain('Sources (1)')
-    expect(wrapper.text()).toContain('[2]')
-    expect(wrapper.text()).toContain('quoted span')
+    expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
+    expect(wrapper.findAll('span.text-muted-foreground').some((span) => span.text() === '[2]')).toBe(true)
+    expect(wrapper.text()).toContain('Sources')
     expect(wrapper.text()).toContain('and')
     expect(wrapper.findAll('button').some((button) => button.text() === '[2]')).toBe(false)
     expect(wrapper.findAll('a').every((anchor) => !anchor.text().includes('[2]'))).toBe(true)
@@ -164,6 +174,9 @@ describe('ChatView', () => {
     stubStorage()
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (String(url).startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -174,6 +187,9 @@ describe('ChatView', () => {
       return listResponse()
     }))
     const wrapper = await mountChat()
+    const filters = wrapper.findAll('button').find((button) => button.text() === 'Filters')
+    expect(filters).toBeTruthy()
+    await filters?.trigger('click')
     const book = wrapper.findAll('button').find((button) => button.text() === 'book')
     const source = wrapper.findAll('button').find((button) => button.text() === 'Public Domain Shelf')
     expect(book).toBeTruthy()
@@ -197,6 +213,9 @@ describe('ChatView', () => {
     stubStorage()
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (String(url).startsWith('/v1/facets')) {
         return facetsResponse(500, { error: 'unavailable', message: 'facets down' })
       }
@@ -221,6 +240,9 @@ describe('ChatView', () => {
     stubStorage()
     let signal: AbortSignal | undefined
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (String(url).startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -254,10 +276,42 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('shows a failed answer in the thread', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (String(url).startsWith('/v1/chat')) {
+        return sse([
+          { event: 'status', data: '{"phase":"searching"}' },
+          { event: 'error', data: '{"code":"answer_failed","message":"answer failed"}' },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello corpus')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('The answer failed.')
+    })
+    expect(wrapper.text()).toContain('hello corpus')
+    wrapper.unmount()
+  })
+
   it('sends a suggestion and lists conversations', async () => {
     stubStorage()
     const bodies: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (String(url).startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -271,12 +325,70 @@ describe('ChatView', () => {
       return listResponse()
     }))
     const wrapper = await mountChat()
-    expect(wrapper.text()).toContain('Conversations')
+    expect(wrapper.text()).toContain('New chat')
+    expect(wrapper.text()).toContain('Ask a question.')
     const suggestion = wrapper.findAll('button').find((b) => b.text() === 'What subjects are in the corpus?')
     expect(suggestion).toBeTruthy()
     await suggestion?.trigger('click')
     await flushPromises()
     expect(bodies[0]).toEqual({ message: 'What subjects are in the corpus?' })
+    wrapper.unmount()
+  })
+
+  it('archives a chat into the collapsed archived section and deletes a chat', async () => {
+    stubStorage()
+    const calls: { method: string; url: string; body?: string }[] = []
+    let archived = false
+    const rows = () => [
+      { id: 'abc', title: 'First question', created_at: '2026-01-01T00:00:00Z', updated_at: new Date().toISOString(), archived },
+    ]
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      const method = init?.method ?? 'GET'
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.startsWith('/v1/conversations') && method === 'PATCH') {
+        calls.push({ method, url: target, body: String(init?.body) })
+        archived = JSON.parse(String(init?.body)).archived
+        return new Response(JSON.stringify({ id: 'abc', archived }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/conversations') && method === 'DELETE') {
+        calls.push({ method, url: target })
+        return new Response(null, { status: 204 })
+      }
+      if (target.startsWith('/v1/conversations')) {
+        return new Response(JSON.stringify({ conversations: rows() }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      return new Response(JSON.stringify({ conversations: rows() }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+
+    const wrapper = await mountChat()
+    expect(wrapper.text()).toContain('First question')
+    expect(wrapper.text()).not.toContain('Archived (')
+    expect(wrapper.findAll('button').some((b) => b.attributes('title') === 'Archive')).toBe(true)
+
+    const archiveButton = wrapper.findAll('button').find((b) => b.attributes('title') === 'Archive')
+    await archiveButton?.trigger('click')
+    await flushPromises()
+
+    expect(calls[0]).toEqual({ method: 'PATCH', url: '/v1/conversations/abc', body: '{"archived":true}' })
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('Archived (1)')
+    })
+    const archivedTrigger = wrapper.findAll('button').find((b) => b.text().includes('Archived (1)'))
+    await archivedTrigger?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('First question')
+
+    const deleteButton = wrapper.findAll('button').find((b) => b.attributes('title') === 'Delete')
+    expect(deleteButton).toBeTruthy()
+    await deleteButton?.trigger('click')
+    await flushPromises()
+    expect(calls.some((c) => c.method === 'DELETE' && c.url === '/v1/conversations/abc')).toBe(true)
     wrapper.unmount()
   })
 
@@ -295,6 +407,9 @@ describe('ChatView', () => {
     }
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       const target = String(url)
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       const path = new URL(target, 'http://local').pathname
       if (path === '/v1/documents/42') {
         return new Response(JSON.stringify(documentJson), {
@@ -342,9 +457,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === '[1] River Notes')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === '[1] River Notes')
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/')
@@ -373,6 +488,9 @@ describe('ChatView', () => {
     }
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const target = String(url)
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       const path = new URL(target, 'http://local').pathname
       if (path === '/v1/documents/42') {
         return new Response(JSON.stringify(documentJson), {
@@ -420,9 +538,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === '[1] River Notes')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === '[1] River Notes')
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/')
@@ -436,6 +554,9 @@ describe('ChatView', () => {
     stubStorage()
     let send: ((event: string, data: unknown) => void) | undefined
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (String(url).startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -485,6 +606,9 @@ describe('ChatView', () => {
   it('alerts when the conversation list fails', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (String(url).startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -504,6 +628,9 @@ describe('ChatView', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const target = String(url)
       urls.push(target)
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (target.startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -517,7 +644,7 @@ describe('ChatView', () => {
     }))
     const wrapper = await mountChat()
     const aside = wrapper.get('aside[aria-label="Conversations"]')
-    const item = aside.findAll('button').find((button) => button.text() !== 'New conversation')
+    const item = aside.findAll('button').find((button) => button.text() !== 'New chat')
     expect(item).toBeTruthy()
     await item?.trigger('click')
     await flushPromises()
@@ -533,6 +660,9 @@ describe('ChatView', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const target = String(url)
       urls.push(target)
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       if (target.startsWith('/v1/facets')) {
         return facetsResponse()
       }
@@ -553,7 +683,7 @@ describe('ChatView', () => {
       expect(wrapper.text()).toContain('Part')
     })
     const aside = wrapper.get('aside[aria-label="Conversations"]')
-    const item = aside.findAll('button').find((button) => button.text() !== 'New conversation')
+    const item = aside.findAll('button').find((button) => button.text() !== 'New chat')
     await item?.trigger('click')
     await flushPromises()
     expect(urls.some((url) => url.includes('/v1/conversations/abc'))).toBe(false)
@@ -565,6 +695,9 @@ describe('ChatView', () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const target = String(url)
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
       const path = new URL(target, 'http://local').pathname
       if (path === '/v1/documents/42') {
         return new Response(JSON.stringify({

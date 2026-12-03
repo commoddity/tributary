@@ -28,6 +28,7 @@ function pressed(selected: boolean) {
         v-for="item in kinds"
         :key="item.kind"
         type="button"
+        class="hover:bg-muted aria-pressed:bg-secondary rounded-md border px-2 py-1 text-xs"
         :aria-pressed="pressed(selectedKinds.includes(item.kind))"
         @click="emit('toggleKind', item.kind)"
       >
@@ -39,6 +40,7 @@ function pressed(selected: boolean) {
         v-for="item in sources"
         :key="item.id"
         type="button"
+        class="hover:bg-muted aria-pressed:bg-secondary rounded-md border px-2 py-1 text-xs"
         :aria-pressed="pressed(selectedSources.includes(item.id))"
         @click="emit('toggleSource', item.id)"
       >

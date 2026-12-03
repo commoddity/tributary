@@ -392,6 +392,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@fontsource/aboreto@npm:^5.3.0":
+  version: 5.3.0
+  resolution: "@fontsource/aboreto@npm:5.3.0"
+  checksum: 10c0/b7b8fabcfd9c92ef038edf58b10a46219c27934c180c29f43e8975bfa65ca42378b041a825aea6dab7f07dc298e6f1eb67c24f8e18917abde41fe6c9eec4e857
+  languageName: node
+  linkType: hard
+
 "@hono/node-server@npm:^1.19.9 || ^2.0.5":
   version: 2.1.11
   resolution: "@hono/node-server@npm:2.1.11"
@@ -5736,6 +5743,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "tributary-web@workspace:."
   dependencies:
+    "@fontsource/aboreto": "npm:^5.3.0"
     "@lucide/vue": "npm:^1.86.0"
     "@playwright/test": "npm:1.65.2"
     "@stream-markdown/code": "npm:2.2.0"
