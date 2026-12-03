@@ -1,6 +1,6 @@
 # T37 — Admin screen
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F05
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T36
@@ -18,6 +18,7 @@ Path: admin invites and limits. Web views behind `admin:manage` let the operator
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-03 | planned | Pending | Planned | /task-1-plan (autonomous): six slices, pause before the write paths; narrow consumer interfaces, app_metadata overrides, grouped usage query | |
 
 ## Requirements
 
@@ -45,42 +46,229 @@ Path: admin invites and limits. Web views behind `admin:manage` let the operator
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
+**Date:** 2026-12-03
+**Codebase snapshot:** `4afe3df` on branch `T37-admin-screen`, opened from `T36-web-sign-in` (T36 is `✅`).
 **Feature:** F05
-**Execute model:** medium/small (default) | large (only if justified)
+**Execute model:** medium (default)
 **Behavior change:** yes
-**Irreversible:** yes
+**Irreversible:** yes. Two pause points: (1) granting management scopes to the Management API client
+and configuring its credentials (operator step; secrets via env); (2) enabling the admin endpoints that
+write to the auth server (create user, change roles, write `app_metadata.tributary`).
+
+### Size note
+
+One capability: the admin screen. Eight behavior bullets, one vertical path. Autonomous mode: no
+split; eight slices with the read-only half landing before the first pause so that most of the work
+is verifiable before anything irreversible happens.
+
+### Binding choices (later tasks copy only the lines they must obey)
+
+1. **Management API client is `internal/identity/management.go`.** It implements the `identity.Provider`
+   interface F05 D1 names. Auth0-compatible paths only: `GET/POST /api/v2/users`,
+   `PATCH /api/v2/users/{id}`, `GET/POST /api/v2/users/{id}/roles`, `DELETE /api/v2/users/{id}/roles`,
+   `GET /api/v2/roles`, `POST /api/v2/tickets/password-change`. Client credentials with audience
+   `<issuer>/api/v2/` (the tenant's first domain, trailing `/api/v2/`), token cached in memory until
+   `expires_in` minus a 60s margin. Client id from config, secret from env only.
+2. **Provider interface is narrow and consumer-declared.** `internal/admin` declares the three
+   interfaces it needs (`UserDirectory`, `UserWriter`, `RoleAssigner`) rather than importing a wide
+   provider type (go.mdc: consumers declare small role-interfaces). `identity.Management` satisfies
+   all three. This keeps F05 D1's target boundary while obeying "no speculation".
+3. **Invites are a passwordless user plus a role plus a password-change ticket.** Public sign-up is off,
+   so an invite is: `POST /api/v2/users` on the configured connection with `email`, `email_verified:
+   false`, `app_metadata.tributary` defaults; `POST /api/v2/users/{id}/roles` with the chosen role; then
+   `POST /api/v2/tickets/password-change` and return the ticket `ticket` URL to the admin, who sends it.
+   No email is sent by Tributary itself. Rejected: relying on the auth server's own invitation emails,
+   which need a mail provider Tributary does not configure.
+4. **Role is the only role axis, and roles come from the auth server, read at request time.** The admin
+   screen lists `GET /api/v2/roles` and maps `reader` / `researcher` / `admin` to F05 D2's permission
+   sets. An unknown role name in a request is a 400. Tributary never stores roles.
+5. **Quota overrides live in `app_metadata.tributary` and are read through a cached provider.**
+   `{"daily_quick": n, "daily_research": n}`; absent keys mean "use the instance default". The cache is
+   5 minutes per subject (F05 D5), invalidated on write by the same process. T35's `usage.Overrides`
+   gets its second implementation here: `identity.Overrides` wrapping the Management read, falling back
+   to config on error (which T35's limiter already handles).
+6. **Today's usage per user is one grouped query, never N+1.** A new store method
+   `DailyCountsBySubject(ctx, since) map[string]int` returns every subject's count for today from
+   `usage_events` in one statement; the handler joins it to the user list in memory. F07's pitfall about
+   N+1 is respected from the start.
+7. **The global cap is written to `usage_settings` (T35's table), not to config.** `PUT
+   /v1/admin/settings` updates the row and the limiter's 10-second cache picks it up (F05 D5, T35
+   binding choice 7). No restart.
+8. **An admin cannot remove their own admin role.** The handler compares the target subject to the
+   caller's and refuses with 403 `cannot_change_own_role`. Prevents the instance lockout the stub names.
+9. **Every admin mutation writes one audit line at info.** Fields: `component=admin`, `action`,
+   `actor`, `target`, `outcome`. No email addresses at info (they are personal data); the target is the
+   `user_id`. Read endpoints log at debug only.
+10. **Web views are gated on the `admin:manage` permission carried by the access token**, decoded
+    client-side for rendering only; the API is the authority and every admin route declares the
+    permission through the route helper (accounts.mdc inv. 1). A non-admin gets a 403 page, not a hidden
+    control that fails later.
+
+### Stub fixes (intent and decisions win)
+
+- Requirement 1's "read/write `app_metadata.tributary`" is binding choice 5.
+- Requirement 2's "token cached until expiry" is binding choice 1.
+- The stub does not name how an invite reaches the user; binding choice 3 answers it (ticket URL,
+  operator sends it).
 
 ### Context for executor
-- …
+
+**Goal.** An operator holding `admin:manage` can list users with their role and today's usage, invite a
+user, change a role, set a user's daily limits, see month-to-date spend, and change the instance cap —
+all against the real auth server's Management API, with per-user overrides read by the limiter.
+
+**Key files today**
+- `internal/identity/keys.go`, `client.go`, `validator.go`: the OIDC side. `client.go`'s
+  `NewHTTPClient(caFile)` is reused for the Management client so the local dev CA works.
+- `internal/usage/overrides.go` (in `estimate.go`): `Overrides` interface and `ConfigOverrides`. T37
+  adds the second implementation.
+- `internal/usage/limiter.go`: already falls back to configured limits when `Overrides.For` errors.
+- `internal/store/usage.go:82-230`: `Settings`, `DailyQuickRequests`, `MonthlySpend`,
+  `OutstandingReservations`. `db.UpdateUsageSettingsParams` exists from T35.
+- `internal/server/server.go`: `Handle(pattern, perm, h)` and `HandlePublic`. `Routes()` feeds the
+  golden map in `cmd/tributary/routes_test.go`.
+- `internal/api/authconfig.go`: the pattern for a small handler file with its own router interface.
+- `web/src/lib/session.ts`, `web/src/lib/api.ts`: `authHeaders()` and the `setAuthStatusHandler` seam.
+- `deploy/auth/seed.yaml`: the `tributary-admin` client already carries the management scopes for
+  local development; `scripts/auth-bootstrap.sh` assigns roles.
+
+**Invariants**
+- accounts.mdc: every route declares one permission; `admin:manage` for all of these; 401 vs 403
+  distinct; never 500 for a limit refusal.
+- security.mdc: validate at the boundary (email format, role in the closed set, limits non-negative
+  with an upper bound, cap non-negative currency); one error shape per surface; credentials never in
+  logs.
+- go.mdc: `ctx` first, table-driven tests, no network beyond `httptest` in unit tests, slog JSON with
+  `component`.
+- zeroauthy.mdc: the Management API identifier is the tenant's first domain + `/api/v2/`; `PATCH`
+  merges `app_metadata` at the top level, so a write must GET-modify-PATCH the full object.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+
+**S1: the Management API client (read-only half).**
+
+1. `go get` nothing new: use `net/http` and `encoding/json` (already present). Write
+   `internal/identity/management_test.go` against an `httptest.NewTLSServer` that serves
+   `/oauth/token` and `/api/v2/users`, `/api/v2/roles`. Cases: client-credentials token is requested
+   once and cached for a second call; a token older than `expires_in - 60s` is re-requested; a 401 from
+   the API triggers exactly one token refresh and one retry, then a typed error; `ListUsers` returns
+   users with `app_metadata`; `ListUsers` follows `include_totals` paging to the end; a 429 returns a
+   typed `ErrRateLimited` rather than a raw error; a non-JSON body returns a typed error naming the
+   status.
+   → verify: `go test ./internal/identity/ -run TestManagement` fails to compile.
+2. Implement `internal/identity/management.go`: `Management` struct with `Settings`, `ListUsers`,
+   `CreateUser`, `SetRoles`, `ListRoles`, `UpdateAppMetadata`, `PasswordChangeTicket`. Token cache
+   guarded by a mutex; `NewManagement(...)` takes issuer, client id, secret, `*http.Client`, logger.
+   → verify: the S1 tests pass; `make verify` green.
+
+**S2: usage reads for the admin list, and the overrides implementation.**
+
+3. Failing tests first. `internal/store/usage_integration_test.go`: `DailyCountsBySubject` returns one
+   entry per subject with today's distinct `quick` request count, and excludes yesterday's rows
+   (`//go:build integration`). `internal/identity/overrides_test.go`: `Overrides.For` reads
+   `app_metadata.tributary.daily_quick`/`daily_research`; a missing key yields the configured default;
+   a cached value is served without a second provider call within the TTL; a provider error returns
+   the config default (so the limiter never breaks chat).
+   → verify: both fail for the right reason.
+4. Implement `Store.DailyCountsBySubject` (one grouped query over `usage_events`) and
+   `identity.Overrides` with a 5-minute per-subject cache and an explicit `Invalidate(subject)`.
+   → verify: tests pass; `make verify` green.
+
+**S3: admin HTTP endpoints (read-only).**
+
+5. Failing handler tests with a fake `UserDirectory`: `GET /v1/admin/users` returns users with `role`,
+   `daily_quick_used`, `daily_quick_limit`, and no email at info level in logs; 401 without a token;
+   403 without `admin:manage`; `GET /v1/admin/settings` returns the cap and daily defaults;
+   `GET /v1/admin/spend` returns month-to-date spend and outstanding reservations. Add the routes to
+   `cmd/tributary/routes_test.go`'s golden map with `admin:manage`.
+   → verify: tests fail; routes are reported missing by the golden map.
+6. Implement `internal/admin/` with the three consumer interfaces, the handlers, and
+   `Register(srv, Deps)`. Wire in `cmd/tributary/serve.go`.
+   → verify: tests pass; `make verify` green.
+
+**S4: admin HTTP endpoints (mutating) — first pause.**
+
+7. **Pause 1.** Before any write path, confirm with the human: the `tributary-admin` client needs
+   `create:users`, `update:users`, `read:users`, `read:roles`, `create:user_tickets`, `update:users_app_metadata`
+   on the Management API, and `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET` must be set. For the local
+   stack, `deploy/auth/seed.yaml` already grants these to `tributary-admin` with a published dev secret.
+   Ask before enabling writes. Do not continue without a yes.
+8. Failing tests first, with a fake `UserWriter`/`RoleAssigner`: `POST /v1/admin/users` validates the
+   email and role before any call, returns the ticket URL, and writes one audit line; a duplicate email
+   (409 from the provider) maps to 409 `user_exists`; `PUT /v1/admin/users/{id}/roles` refuses to change
+   the caller's own role; `PUT /v1/admin/users/{id}/limits` validates bounds and invalidates the override
+   cache; `PUT /v1/admin/settings` updates the cap and the limiter sees it without a restart.
+   → verify: tests fail.
+9. Implement the mutating handlers, then wire `identity.Overrides` into the limiter in `serve.go`.
+   → verify: tests pass; `make verify` green.
+
+**S5: admin web views.**
+
+10. Failing component tests: the users table renders role, today's usage and a limit form per row; the
+    invite form validates an email client-side and shows the ticket URL on success; the spend panel
+    shows month-to-date and a cap form; every control is keyboard operable; a non-admin session renders
+    the 403 state, not the controls.
+    → verify: tests fail.
+11. Implement `web/src/views/AdminView.vue` plus its components and a route gated on `admin:manage`
+    (decoded from the access token for rendering only).
+    → verify: web tests pass; `make verify` green.
+
+**S6: docs.**
+
+12. Update `docs/src/content/docs/self-hosting/auth.md` with the Management API client, its scopes and
+    env var; add an admin section to `reference/configuration.md` (the admin routes and their
+    permission); note in `reference/*.md` that per-user limits come from `app_metadata.tributary` with a
+    5-minute cache. → verify: `make docs` builds.
 
 ### Tests to add
-- …
+- `internal/identity/management_test.go`: token cache/refresh, one retry on 401, paging, typed errors,
+  429.
+- `internal/identity/overrides_test.go`: app_metadata read, missing key → default, cache TTL,
+  provider error → default.
+- `internal/store/usage_integration_test.go`: `DailyCountsBySubject` (`//go:build integration`).
+- `internal/admin/*_test.go`: every handler's 401/403/400/409/200 paths, the self-role guard, the
+  audit line, the cap update reaching the limiter.
+- `cmd/tributary/routes_test.go`: the new admin routes in the golden map.
+- `web/src/views/AdminView.test.ts` and components: rendering, validation, 403 state, keyboard.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+1. `F05 T37 S1 Add the Management API client with a cached token.`
+2. `F05 T37 S2 Read per-user usage and quota overrides.`
+3. `F05 T37 S3 Serve the admin read endpoints.`
+4. `F05 T37 S4 Invite users and change roles, limits and the cap.`
+5. `F05 T37 S5 Add the admin screen to the web app.`
+6. `F05 T37 S6 Document the admin screen and the management client.`
 
 ### Verify commands
 - `make verify`
+- `make test-integration` (the new store query)
+- `go vet -tags integration ./cmd/... ./internal/...`
+- `make docs`
 
 ### Risks / pitfalls
-- …
+- **PATCH replaces `app_metadata` wholesale at the top level.** Always GET the user, merge
+  `tributary`, then PATCH the complete object (zeroauthy.mdc).
+- **N+1 on the user list.** One grouped ledger query, joined in memory.
+- **An admin removing their own role locks the instance out.** Guarded and tested.
+- **A Management API outage must not break chat.** The override read falls back to config; T35's
+  limiter already degrades on error.
+- **The ticket URL is a credential.** Return it once, never log it.
+- **Token audience is the tenant's first domain + `/api/v2/`**, which for the local stack is
+  `https://localhost:8443/api/v2/`. The seed pins this.
 
 ### Pause points
-- Before granting management scopes to the M2M management client and configuring its credentials (operator step in the auth server's own Compose project; secrets via env only). Wait for an explicit human yes.
-- Before the commit enabling admin endpoints that write roles, invitations/users or `app_metadata` to the auth server (authorization change). Name the risk (privilege escalation, lock-out) and wait for an explicit human yes.
+- **S4 step 7:** enabling writes to the auth server and configuring management credentials. Risk:
+  Tributary can create and modify users in the auth server; `git revert` restores the code but not the
+  users created or roles changed. Wait for an explicit human yes.
+- Creating or changing auth-server applications and scopes is an operator step.
 
 ### Out of scope
-- …
+- Deleting users (destructive; F05 D10 lists invite, list, role, limits, spend, cap only).
+- The accounts proof (T38).
+- MCP OAuth, public hosting.
 
 ### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- medium. One new client against a documented API, one store query, one handler package, one view.
 
 ## Test Plan
 
@@ -124,6 +312,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
+| S1 | F05 T37 S1 Record the admin screen plan. | — |
 | | | |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
@@ -147,4 +336,22 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Checked on 2026-12-03 while planning T37, at `4afe3df` on `T37-admin-screen` (opened from
+`T36-web-sign-in`). T36 left no reality notes for this task.
+
+- `internal/identity` has the OIDC side only (`keys.go`, `client.go`, `validator.go`). There is no
+  Management API client and no `identity.Provider`.
+- `internal/usage` already exposes `Overrides`, `ConfigOverrides` and `Limits`; the limiter falls back
+  to configured limits when `Overrides.For` errors, so a Management outage cannot break chat.
+- `internal/store/usage.go` has `Settings`, `DailyQuickRequests`, `MonthlySpend` and
+  `OutstandingReservations`; `db.UpdateUsageSettingsParams` exists. There is no per-subject grouped
+  daily count, which the admin user list needs.
+- `internal/admin` does not exist. `internal/api/authconfig.go` is the closest pattern for a small
+  handler package with its own router interface.
+- `deploy/auth/seed.yaml` already grants the `tributary-admin` client the management scopes for local
+  development, and `scripts/auth-bootstrap.sh` assigns user roles, so the local stack needs no console
+  work to exercise this task.
+- The running local stack was verified end to end during T36: discovery, JWKS, a signed-in user token
+  and `/v1/whoami` all work, so the Management client can be exercised against a real issuer.
+- `web/src/lib/session.ts` holds the session; the access token is not exposed to the admin view yet, so
+  S5 needs a small accessor for the decoded claims (rendering only).
