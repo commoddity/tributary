@@ -3,6 +3,7 @@ description: Parsing, verifying and keying JWT access tokens with golang-jwt v5
 globs:
   - "internal/identity/**"
   - "internal/auth/**"
+alwaysApply: false
 
 Docs: https://pkg.go.dev/github.com/golang-jwt/jwt/v5
 

@@ -6,6 +6,8 @@ globs:
   - "web/src/lib/session.ts"
   - "web/src/App.vue"
   - "web/src/views/CallbackView.vue"
+  - "web/src/views/AdminPage.vue"
+alwaysApply: false
 
 Docs: https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth · https://www.rfc-editor.org/rfc/rfc7636
 
