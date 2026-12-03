@@ -11,7 +11,7 @@ Every commit needs the same checks a person can run locally, and those checks mu
 
 ## Decision
 
-`make verify` is lint, unit tests, and the Go build. When `web/` exists, the Makefile builds it before `go build` embeds it. [0027](/tributary/decisions/0027-separate-web-app/) supersedes embedding the web app in the Go binary. `make test-integration`, `make samples-push`, and `make docs` are separate targets. GitHub Actions runs `ci.yml` for lint, unit tests, build, and integration tests, `docs.yml` to build this site and deploy it from `main`, and later `release.yml` to publish a container image to GHCR on version tags. Dependabot covers Go modules and GitHub Actions. CI never calls a paid API.
+`make verify` is lint, unit tests, and the Go build. When `web/` exists, the Makefile builds it before `go build` embeds it. [0027](/tributary/decisions/0027-separate-web-app/) supersedes embedding the web app in the Go binary. `make test-integration`, `make samples-push`, and `make docs` are separate targets. GitHub Actions runs `ci.yml` for lint, unit tests, build, and integration tests, `docs.yml` to build this site and deploy it from `main`, and later `release.yml` to publish a container image to GHCR on version tags. Dependabot covers Go modules and GitHub Actions. CI never calls a paid API. A separate `e2e` job runs `make test-e2e`, and `make verify` does not.
 
 ## Consequences
 

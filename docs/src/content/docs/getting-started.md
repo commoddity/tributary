@@ -40,7 +40,7 @@ TRIBUTARY_AUTH__DEV_TOKEN=dev go run ./cmd/tributary serve --config tributary.ya
 
 The browser UI is the Vite app at `http://127.0.0.1:5173/`. `make web-build` builds that image's input and does not copy it into the Go binary. Paste the development token into the **Access token** field, and ask a question. Earlier threads appear under **Conversations**. A book or article citation opens the source pane on that passage. The span is highlighted when the content response is not shortened. When the display policy shortens the text, the pane says so and links to the original. Pasting /read/{document_id} opens the same reader as a full page. Opening `http://127.0.0.1:5173/search` lists hits from `POST /v1/search`, the kind and source filters are the facet buttons, and choosing a hit opens the same source pane and stays on `/search`. See [display policy](/tributary/concepts/display-policy/).
 
-`make test-integration` runs the database tests against the local stack.
+`make test-integration` runs the database tests against the local stack. `make test-e2e` is the browser proof and is not part of `make verify`.
 
 The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) are available. The public-domain sample corpus lives under `samples/`; sources and licences are in [`samples/PROVENANCE.md`](https://github.com/commoddity/tributary/blob/main/samples/PROVENANCE.md).
 

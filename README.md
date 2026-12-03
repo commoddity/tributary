@@ -109,7 +109,7 @@ The service is Go + Postgres (sqlc, goose, pgx). Search uses ParadeDB and pgvect
 
 ## CI
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every push and PR: lint, unit tests, build, integration tests against digest-pinned ParadeDB, and `make check-private-terms`. No repository secrets; no paid APIs in CI. Dependabot watches Go modules, Actions, and Yarn (`docs/`, and `web/` when present).
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) on every push and PR: lint, unit tests, build, integration tests against digest-pinned ParadeDB, and `make check-private-terms`. The `e2e` job runs `make test-e2e`. No repository secrets; no paid APIs in CI. Dependabot watches Go modules, Actions, and Yarn (`docs/`, and `web/` when present).
 
 ---
 
