@@ -73,7 +73,7 @@ Key files:
 - `docs/src/content/docs/concepts/display-policy.md` — default `quotes_only`. Link it.
 - `internal/api/f04_web_origin_test.go` — `readDoc` in package `api_test`. Call it. Do not duplicate it and do not edit that file.
 - `internal/api/f03_proof_test.go` — sibling docs assertion. Same style.
-- `FUTURE.md` — sections run F01, F02, F03, F05, F06, F07. Insert F04 between F03 and F05. Each item has **What**, **Why**, **Depends on**, **How to start**.
+- `FUTURE.md` — sections run F01, F02, F03, F05, F06, F07. Insert F04 between F03 and F05. (Since T39, the later sections are F06 corpus import, F07 research and F08 evaluation.) Each item has **What**, **Why**, **Depends on**, **How to start**.
 - `README.md` — the link row under the opening paragraph. Add the web-app path there.
 - `web/src/views/ChatView.vue` — facts only, do not edit. Empty state **Ask a question.** Suggestions **What subjects are in the corpus?** and **Which documents mention a place?** Status words Searching, Reading, Writing, Waiting. **Copy** after text exists. Alerts: conversation list, conversation load, filter load. `message.warning` is not rendered. There is no provider-fallback banner.
 - `web/src/components/ai-elements/prompt-input/PromptInputSubmit.vue` — `aria-label` is **Stop** while streaming and **Submit** otherwise. Placeholder lives on the textarea: `What would you like to know?`.

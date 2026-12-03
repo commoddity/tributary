@@ -111,6 +111,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `migrations/**`, `queries/**`, `sqlc.yaml`, `internal/store/**` | `database.mdc`, `paradedb.mdc`, `pgvector-go.mdc` |
 | `internal/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |
 | `internal/chunk/**` | `ingest.mdc`, `tiktoken.mdc` |
+| `internal/corpus/**`, `cmd/tributary-import/**` | `corpus-import.mdc`, `ingest.mdc` |
 | `internal/ingest/**`, `samples/**` | `ingest.mdc` |
 | `schemas/**` | `ingest.mdc`, `jsonschema.mdc` |
 | `internal/embed/**` | `embeddings.mdc`, `ingest.mdc` |

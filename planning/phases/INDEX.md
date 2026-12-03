@@ -1,7 +1,7 @@
 # MVP Phase Index
 
 **Product**: Tributary
-**Feature**: F01 (initial product) · later features F02–F07 appended by `/setup-tasks`
+**Feature**: F01 (initial product) · later features F02–F08 appended by `/setup-tasks`
 **Slice shape**: horizontal layers (F01) — per-feature slice shapes in the Features table below
 **Method**: `/task-1-plan` → `/task-2-execute` → `/task-3-complete` per task, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -18,8 +18,9 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F03 | Chat and web UI | vertical user paths (ask → cited answer) | [`planning/intents/F03.md`](../intents/F03.md) | T19–T25 |
 | F04 | Vue web app | vertical user paths (ask → cited passage) | [`planning/intents/F04.md`](../intents/F04.md) | T26–T33 |
 | F05 | Accounts and quotas | vertical user paths (sign in → metered, limited use) | [`planning/intents/F05.md`](../intents/F05.md) | T34–T38 |
-| F06 | Research mode | vertical user paths (question → plan review → cited report → export) | [`planning/intents/F06.md`](../intents/F06.md) | T39–T46 |
-| F07 | Evaluation | horizontal layers | [`planning/intents/F07.md`](../intents/F07.md) | T47–T50 |
+| F06 | Corpus import | horizontal layers | [`planning/intents/F06.md`](../intents/F06.md) | T39–T43 |
+| F07 | Research mode | vertical user paths (question → plan review → cited report → export) | [`planning/intents/F07.md`](../intents/F07.md) | T44–T51 |
+| F08 | Evaluation | horizontal layers | [`planning/intents/F08.md`](../intents/F08.md) | T52–T55 |
 
 ## Tasks
 
@@ -63,25 +64,30 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T36 | F05 | [Web sign-in](./T36-web-sign-in.md) | Pending | T35 | T37 | L7 | Path: browser sign-in. PKCE — irreversible (auth) |
 | T37 | F05 | [Admin screen](./T37-admin-screen.md) | Pending | T36 | T38 | L7 | Path: admin invites and limits. Management API — irreversible (auth) |
 | T38 | F05 | [Accounts proof](./T38-accounts-proof.md) | Pending | T37 | T39 | L8 | Holistic proof of F05 |
-| T39 | F06 | [Method documents](./T39-method-documents.md) | Pending | T38 | T40 | L3 | Path: question → report. Loader + neutral examples |
-| T40 | F06 | [Research job engine](./T40-research-engine.md) | Pending | T39 | T41 | L4 | Path: question → report. Postgres state machine, workers, budgets |
-| T41 | F06 | [Research planner](./T41-research-planner.md) | Pending | T40 | T42 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
-| T42 | F06 | [Plan checkpoint UI](./T42-plan-checkpoint-ui.md) | Pending | T41 | T43 | L7 | Path: question → report. Review, edit, approve |
-| T43 | F06 | [Evidence harvest](./T43-evidence-harvest.md) | Pending | T42 | T44 | L5 | Path: question → report. Parallel sub-agents, limiters |
-| T44 | F06 | [Report synthesis](./T44-report-synthesis.md) | Pending | T43 | T45 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
-| T45 | F06 | [Report export](./T45-report-export.md) | Pending | T44 | T46 | L7 | Path: question → report. Markdown, print page, EPUB |
-| T46 | F06 | [Research proof](./T46-research-proof.md) | Pending | T45 | T47 | L8 | Holistic proof of F06 |
-| T47 | F07 | [Eval runner](./T47-eval-runner.md) | Pending | T46 | T48 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
-| T48 | F07 | [Answer judging](./T48-answer-judging.md) | Pending | T47 | T49 | L5 | Rubric judge, calibration, cost cap |
-| T49 | F07 | [Baseline comparison](./T49-baseline-comparison.md) | Pending | T48 | T50 | L7 | Plain LLM, external search adapter, sweeps, reports |
-| T50 | F07 | [Evaluation proof](./T50-evaluation-proof.md) | Pending | T49 | — | L8 | Holistic proof of F07 and of the product |
+| T39 | F06 | [Corpus manifest](./T39-corpus-manifest.md) | Pending | T38 | T40 | L3 | Path: manifest → extracted text. Locators, overrides, required canonical URL |
+| T40 | F06 | [Extraction adapters](./T40-extraction-adapters.md) | Pending | T39 | T41 | L5 | Path: manifest → extracted text. Pure-Go adapters, optional sidecar, fetch guards |
+| T41 | F06 | [Import command](./T41-import-command.md) | Pending | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |
+| T42 | F06 | [Citation source links](./T42-citation-source-links.md) | Pending | T41 | T43 | L7 | Path: cited answer → full source. Required URL, `sourceLink`, "Open original" |
+| T43 | F06 | [Corpus import proof](./T43-corpus-import-proof.md) | Pending | T42 | T44 | L8 | Holistic proof of F06 |
+| T44 | F07 | [Method documents](./T44-method-documents.md) | Pending | T43 | T45 | L3 | Path: question → report. Loader + neutral examples |
+| T45 | F07 | [Research job engine](./T45-research-engine.md) | Pending | T44 | T46 | L4 | Path: question → report. Postgres state machine, workers, budgets |
+| T46 | F07 | [Research planner](./T46-research-planner.md) | Pending | T45 | T47 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
+| T47 | F07 | [Plan checkpoint UI](./T47-plan-checkpoint-ui.md) | Pending | T46 | T48 | L7 | Path: question → report. Review, edit, approve |
+| T48 | F07 | [Evidence harvest](./T48-evidence-harvest.md) | Pending | T47 | T49 | L5 | Path: question → report. Parallel sub-agents, limiters |
+| T49 | F07 | [Report synthesis](./T49-report-synthesis.md) | Pending | T48 | T50 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
+| T50 | F07 | [Report export](./T50-report-export.md) | Pending | T49 | T51 | L7 | Path: question → report. Markdown, print page, EPUB |
+| T51 | F07 | [Research proof](./T51-research-proof.md) | Pending | T50 | T52 | L8 | Holistic proof of F07 |
+| T52 | F08 | [Eval runner](./T52-eval-runner.md) | Pending | T51 | T53 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
+| T53 | F08 | [Answer judging](./T53-answer-judging.md) | Pending | T52 | T54 | L5 | Rubric judge, calibration, cost cap |
+| T54 | F08 | [Baseline comparison](./T54-baseline-comparison.md) | Pending | T53 | T55 | L7 | Plain LLM, external search adapter, sweeps, reports |
+| T55 | F08 | [Evaluation proof](./T55-evaluation-proof.md) | Pending | T54 | — | L8 | Holistic proof of F08 and of the product |
 
 ## Slice shape
 
 - **Horizontal layers** — libraries, CLIs, and infrastructure. Each layer is true before the next exists.
 - **Vertical user paths** — products whose proof is a user action. One path through the stack, ordered by Depends-on, each path provable on its own. Name the path in Notes.
 
-`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50).
+`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08 (T44–T55); it carries the required canonical URL and always-linkable citations from the start.
 
 ## Layer legend
 
@@ -104,4 +110,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F07.md`.
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F08.md`.

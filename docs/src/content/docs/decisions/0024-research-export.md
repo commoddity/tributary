@@ -17,4 +17,4 @@ Exports are Markdown with footnotes, a print-friendly HTML page the browser can 
 
 The export task picks the EPUB library from current maintainer docs and records it. Sharing a report with someone else is deferred.
 
-Intent: [F06](https://github.com/commoddity/tributary/blob/main/planning/intents/F06.md) decisions 9 and 10.
+Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 9 and 10.

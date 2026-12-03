@@ -14,7 +14,7 @@ alwaysApply: false
 
 Endpoint specifics: `embeddings.mdc`. Storage: `database.mdc`.
 
-- Tributary never fetches, crawls, downloads media or transcribes. Providers push finished text and timestamped transcripts.
+- The server never fetches, crawls, downloads media or transcribes. Providers push finished text and timestamped transcripts. The separate `cmd/tributary-import` binary does fetch and extract; see `corpus-import.mdc`.
 - Identity is `(provider, external_id)`. Upserts are idempotent: identical content returns `unchanged` with zero embedding calls.
 - Validate per document at the boundary. A rejected document is never partially written.
 - Content is exactly one of `sections[]` or `segments[]`. Segments are monotonic and non-overlapping, and word timings fall inside their segment.

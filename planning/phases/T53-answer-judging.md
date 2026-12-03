@@ -1,17 +1,17 @@
-# T48 — Answer judging
+# T53 — Answer judging
 
 **Status**: Pending
-**Feature**: F07
+**Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T47
-**Next**: T49
+**Depends-on**: T52
+**Next**: T54
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
 
 ## Description
 
-Add answer-quality scoring to the T47 runner: generate Tributary quick-mode answers per question, score them with a configurable, cheap-by-default LLM judge using a versioned rubric (quick and research dimensions, JSON output), check judge reliability against a human-labelled subset and print agreement in every judged report, and extend the cost cap and dry-run estimate to answer and judge calls. It follows T47 because it reuses the set format, runner, output guard and report, and precedes T49 because baselines are compared on these judged scores.
+Add answer-quality scoring to the T52 runner: generate Tributary quick-mode answers per question, score them with a configurable, cheap-by-default LLM judge using a versioned rubric (quick and research dimensions, JSON output), check judge reliability against a human-labelled subset and print agreement in every judged report, and extend the cost cap and dry-run estimate to answer and judge calls. It follows T52 because it reuses the set format, runner, output guard and report, and precedes T54 because baselines are compared on these judged scores.
 
 ## Status History
 
@@ -21,13 +21,13 @@ Add answer-quality scoring to the T47 runner: generate Tributary quick-mode answ
 
 ## Requirements
 
-- [ ] Quick-mode rubric: faithfulness (claims supported by cited text), citation precision, completeness against `notes`, attribution correctness, abstention correctness (`unanswerable`); pass/fail per dimension plus overall score (F07 D4)
-- [ ] Research-mode rubric adds: comprehensiveness, representation of contradictions, terminological precision, critical reflexivity, analytic depth (F07 D4)
-- [ ] Judge output is JSON, validated against a schema; malformed output is retried once then recorded as a judge error, never silently scored (F07 D4)
-- [ ] Judge prompts are versioned files under `prompts/`; judge model configurable, cheap by default; report records judge model, provider and prompt versions (F07 Constraint, Quality bar)
-- [ ] Calibration: human labels for ≥ 30 answers in a labels file (public labels under `evals/sample/`, private labels beside the private set outside tracked files); report prints per-dimension agreement; context-relevance-style dimensions flagged as less reliable than faithfulness (F07 D5)
-- [ ] Cost cap covers answer generation + judge calls: dry-run estimate first, default US$2, run stops before exceeding the cap and marks the report partial (F07 Constraint, D8)
-- [ ] Reports stay deterministic given the same answers and judge outputs; private-set answers and judgments only under `evals/out/` (F07 Quality bar, D2)
+- [ ] Quick-mode rubric: faithfulness (claims supported by cited text), citation precision, completeness against `notes`, attribution correctness, abstention correctness (`unanswerable`); pass/fail per dimension plus overall score (F08 D4)
+- [ ] Research-mode rubric adds: comprehensiveness, representation of contradictions, terminological precision, critical reflexivity, analytic depth (F08 D4)
+- [ ] Judge output is JSON, validated against a schema; malformed output is retried once then recorded as a judge error, never silently scored (F08 D4)
+- [ ] Judge prompts are versioned files under `prompts/`; judge model configurable, cheap by default; report records judge model, provider and prompt versions (F08 Constraint, Quality bar)
+- [ ] Calibration: human labels for ≥ 30 answers in a labels file (public labels under `evals/sample/`, private labels beside the private set outside tracked files); report prints per-dimension agreement; context-relevance-style dimensions flagged as less reliable than faithfulness (F08 D5)
+- [ ] Cost cap covers answer generation + judge calls: dry-run estimate first, default US$2, run stops before exceeding the cap and marks the report partial (F08 Constraint, D8)
+- [ ] Reports stay deterministic given the same answers and judge outputs; private-set answers and judgments only under `evals/out/` (F08 Quality bar, D2)
 
 ## Implementation Plan
 
@@ -40,13 +40,13 @@ Add answer-quality scoring to the T47 runner: generate Tributary quick-mode answ
 - Pitfall: "Private questions leak into tracked outputs" — answers and judge rationales for private sets are as sensitive as the questions.
 - Pitfall: the judge must see the cited passage text, not only the answer, or faithfulness degrades to trusting the model ("citation checks trusted the model's quote").
 - Pitfall: eval answer calls go through the model layer and may hit the F05 usage ledger / spending cap; `/task-1-plan` decides how eval usage is attributed.
-- Reference: `planning/intents/F07.md` (D4, D5, D8), `.cursor/rules/evals.mdc`.
+- Reference: `planning/intents/F08.md` (D4, D5, D8), `.cursor/rules/evals.mdc`.
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F07
+**Feature:** F08
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -63,7 +63,7 @@ Add answer-quality scoring to the T47 runner: generate Tributary quick-mode answ
 - …
 
 ### Commit subjects
-1. `F07 T48 S1 One imperative sentence.`
+1. `F08 T53 S1 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -102,7 +102,7 @@ Add answer-quality scoring to the T47 runner: generate Tributary quick-mode answ
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `Fnn Tnn Sn One sentence.`
+- [ ] Each commit subject is `F08 T53 Sn One sentence.`
 
 ## Definition of Done
 
