@@ -231,17 +231,25 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green at `16bdbb5` (lint + Go tests + web tests + web build + Go build).
+- `go test ./internal/corpus/ -count=1` green: 9 test functions, 30 cases.
+- Failing test seen first: `undefined: LoadManifest` before `load.go` existed.
+- `go test ./internal/contract/ -run TestValidURL` green (11 cases) before the loader used it.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/contract/validate.go` — exported `ValidURL`; `checkURL` now delegates.
+- `internal/contract/url_test.go` — new.
+- `internal/corpus/manifest.go`, `internal/corpus/load.go` — new.
+- `internal/corpus/manifest_test.go` — new.
+- `internal/corpus/testdata/example.jsonl` — new.
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | `F06 T39 S1 Load the JSONL manifest with per-line errors.` | — |
+| S1 | `F06 T39 S1 Load the JSONL manifest with per-line errors.` | `16bdbb5` |
+| S2 | `F06 T39 S2 Accept the documented override fields and provenance.` | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
