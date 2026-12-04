@@ -70,6 +70,51 @@ func TestDocumentFromItemEmptyBody(t *testing.T) {
 	}
 }
 
+// Two items from the same provider but different publications must resolve to
+// different sources. An export commonly sends one provider-wide id ("example-feed")
+// for every item, and keying on it made every document share a single source
+// row: its name and url became last-writer-wins, so a citation could show the
+// wrong publication and a source filter matched nothing.
+func TestDocumentFromItemDistinctSourcesPerPublication(t *testing.T) {
+	build := func(name, url string) contract.Document {
+		item := Item{
+			Kind:       contract.KindArticle,
+			URL:        url + "/an-article",
+			Provider:   "example-feed",
+			ExternalID: name,
+			Title:      "An Article",
+			Source:     Source{ID: "example-feed", Name: name, URL: url},
+		}
+		doc, err := DocumentFromItem(item, Body{Sections: []Section{{Path: []string{"T"}, Title: "T", Text: "Body."}}})
+		if err != nil {
+			t.Fatalf("DocumentFromItem: %v", err)
+		}
+		return doc
+	}
+
+	hood := build("Hood Communist", "https://hoodcommunist.org")
+	mint := build("MintPress News", "https://www.mintpressnews.com")
+
+	if hood.Source.ID == mint.Source.ID {
+		t.Fatalf("both publications resolved to source id %q, so they share one source row", hood.Source.ID)
+	}
+	if hood.Source.ID == "example-feed" {
+		t.Fatalf("source id %q is the provider, which every item shares", hood.Source.ID)
+	}
+	if hood.Source.Name != "Hood Communist" || mint.Source.Name != "MintPress News" {
+		t.Fatalf("names = %q, %q", hood.Source.Name, mint.Source.Name)
+	}
+	// A stable, URL-safe key, so a re-run of the same item resolves to it again.
+	for _, id := range []string{hood.Source.ID, mint.Source.ID} {
+		if !sourceIDPattern.MatchString(id) {
+			t.Fatalf("source id %q is not a lowercase slug", id)
+		}
+	}
+	if hood.Source.ID != "hood-communist" {
+		t.Fatalf("source id = %q, want hood-communist", hood.Source.ID)
+	}
+}
+
 func TestDocumentFromItemTimestampsAreUTC(t *testing.T) {
 	item := Item{
 		Kind:        contract.KindArticle,
