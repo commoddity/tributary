@@ -3,6 +3,7 @@ package corpus
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -10,10 +11,43 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
-// sameSite reports whether two hostnames are the same site, which is the case a
+// defaultMaxHostFailures is how many transport failures a host may produce
+// before its remaining items are skipped for this run.
+const defaultMaxHostFailures = 3
+
+// ErrHostSkipped reports that a host failed too often and its items are being
+// skipped for the rest of the run.
+var ErrHostSkipped = errors.New("host skipped after repeated failures")
+
+// noteFailure counts a transport failure and reports whether the host should now
+// be skipped. A 404 or a 5xx is not counted: the host answered, which proves it
+// is reachable.
+func (f *Fetcher) noteFailure(host string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failures[host]++
+	return f.failures[host] >= f.maxFails
+}
+
+// noteSuccess clears a host's count, so a transient blip does not accumulate
+// toward the skip threshold across an otherwise healthy run.
+func (f *Fetcher) noteSuccess(host string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.failures, host)
+}
+
+// skipped reports whether a host has already failed too often.
+func (f *Fetcher) skipped(host string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.failures[host] >= f.maxFails
+}
+
 // redirect may cross. Publishers routinely redirect between an apex domain and
 // its `www` host, and refusing that makes an ordinary site unfetchable.
 //
@@ -33,11 +67,19 @@ func sameSite(a, b string) bool {
 // guard here exists because the importer is the one process that talks to the
 // open web; the server never fetches.
 type Fetcher struct {
-	client    *http.Client
-	deny      []string
-	timeout   time.Duration
-	maxBody   int64
-	userAgent string
+	client      *http.Client
+	deny        []string
+	timeout     time.Duration
+	dialTimeout time.Duration
+	maxBody     int64
+	userAgent   string
+
+	// mu guards failures. A host that keeps failing is skipped for the rest of
+	// the run: a dead domain holds many items, and each would otherwise pay a
+	// full dial timeout.
+	mu       sync.Mutex
+	failures map[string]int
+	maxFails int
 }
 
 // FetchOptions configures a Fetcher.
@@ -48,10 +90,21 @@ type FetchOptions struct {
 	Timeout time.Duration
 	// MaxBody bounds a response body.
 	MaxBody int64
+	// DialTimeout bounds the connection alone, separate from Timeout. A dead
+	// host never accepts a connection, so this is the number that decides how
+	// long a whole import waits on it: the request timeout applies to a live
+	// server that is slow to answer, not to one that never answers.
+	DialTimeout time.Duration
+	// MaxHostFailures is how many consecutive transport failures a host may
+	// produce before the rest of its items are skipped for this run. A dead
+	// domain would otherwise cost one full dial timeout per item, and a corpus
+	// can hold dozens from the same host.
+	MaxHostFailures int
 }
 
 const (
 	defaultFetchTimeout = 30 * time.Second
+	defaultDialTimeout  = 8 * time.Second
 	defaultMaxBody      = 64 << 20
 )
 
@@ -65,11 +118,23 @@ func NewFetcher(opts FetchOptions) *Fetcher {
 	if opts.MaxBody <= 0 {
 		opts.MaxBody = defaultMaxBody
 	}
+	if opts.DialTimeout <= 0 {
+		opts.DialTimeout = defaultDialTimeout
+	}
+	if opts.DialTimeout > opts.Timeout {
+		opts.DialTimeout = opts.Timeout
+	}
+	if opts.MaxHostFailures <= 0 {
+		opts.MaxHostFailures = defaultMaxHostFailures
+	}
 	f := &Fetcher{
-		deny:      opts.DenyHosts,
-		timeout:   opts.Timeout,
-		maxBody:   opts.MaxBody,
-		userAgent: "tributary-import/1",
+		deny:        opts.DenyHosts,
+		timeout:     opts.Timeout,
+		dialTimeout: opts.DialTimeout,
+		maxBody:     opts.MaxBody,
+		userAgent:   "tributary-import/1",
+		failures:    map[string]int{},
+		maxFails:    opts.MaxHostFailures,
 	}
 	f.client = &http.Client{
 		Timeout: opts.Timeout,
@@ -129,6 +194,10 @@ func (f *Fetcher) get(ctx context.Context, ref string, limit int64, client *http
 	if err := f.checkHost(u); err != nil {
 		return nil, err
 	}
+	host := u.Hostname()
+	if f.skipped(host) {
+		return nil, fmt.Errorf("%w: %s", ErrHostSkipped, host)
+	}
 	if limit <= 0 || limit > f.maxBody {
 		limit = f.maxBody
 	}
@@ -141,19 +210,25 @@ func (f *Fetcher) get(ctx context.Context, ref string, limit int64, client *http
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetch %s: %w", u.Hostname(), err)
+		// A transport failure means the host never answered. Count it so a dead
+		// domain costs one dial timeout rather than one per item.
+		if f.noteFailure(host) {
+			return nil, fmt.Errorf("fetch %s: %w (host will be skipped for the rest of this run)", host, err)
+		}
+		return nil, fmt.Errorf("fetch %s: %w", host, err)
 	}
+	f.noteSuccess(host)
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, &FetchError{Status: resp.StatusCode, Host: u.Hostname()}
+		return nil, &FetchError{Status: resp.StatusCode, Host: host}
 	}
 	if resp.ContentLength > limit {
-		return nil, fmt.Errorf("%s exceeds %d bytes", u.Hostname(), limit)
+		return nil, fmt.Errorf("%s exceeds %d bytes", host, limit)
 	}
 	buf, err := readAllLimited(resp.Body, limit)
 	if err != nil {
-		return nil, fmt.Errorf("read %s: %w", u.Hostname(), err)
+		return nil, fmt.Errorf("read %s: %w", host, err)
 	}
 	return buf, nil
 }
@@ -212,7 +287,7 @@ func (f *Fetcher) guardedDial(ctx context.Context, network, addr string) (net.Co
 	}
 	var lastErr error
 	for _, ip := range ips {
-		d := net.Dialer{Timeout: f.timeout}
+		d := net.Dialer{Timeout: f.dialTimeout}
 		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.IP.String(), port))
 		if err == nil {
 			return conn, nil
