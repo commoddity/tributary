@@ -2,6 +2,7 @@ package corpus
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
 
@@ -28,17 +29,12 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 		Kind:       item.Kind,
 		Title:      item.Title,
 		Authors:    append([]string(nil), item.Authors...),
-		Source: contract.Source{
-			ID:   item.Source.ID,
-			Name: item.Source.Name,
-			URL:  item.Source.URL,
-		},
-		Language:  optional(item.Language),
-		Summary:   optional(item.Summary),
-		Sections:  body.Sections,
-		Segments:  body.Segments,
-		Topics:    topicsOf(item.Topics),
-		UpdatedAt: parseTime(item.UpdatedAt),
+		Language:   optional(item.Language),
+		Summary:    optional(item.Summary),
+		Sections:   body.Sections,
+		Segments:   body.Segments,
+		Topics:     topicsOf(item.Topics),
+		UpdatedAt:  parseTime(item.UpdatedAt),
 	}
 	if doc.Title == "" {
 		doc.Title = firstNonEmpty(item.ExternalID, item.Canonical)
@@ -48,6 +44,20 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 		doc.CanonicalURL = optional(item.Canonical)
 	}
 
+	// The contract requires a source and an updated_at on every document, but
+	// the manifest lets the operator omit both. Derive them from what the item
+	// does carry rather than making the operator repeat themselves.
+	doc.Source = sourceOf(item)
+	if doc.UpdatedAt.IsZero() {
+		doc.UpdatedAt = doc.PublishedAt
+	}
+	if doc.UpdatedAt.IsZero() {
+		doc.UpdatedAt = time.Now().UTC()
+	}
+	if doc.PublishedAt.IsZero() && !doc.UpdatedAt.IsZero() {
+		doc.PublishedAt = doc.UpdatedAt
+	}
+
 	// Provenance applies to books only and is never inferred.
 	if item.Kind == contract.KindBook {
 		doc.Translator = optional(item.Translator)
@@ -55,6 +65,39 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 	}
 
 	return doc, nil
+}
+
+// sourceOf resolves the document's source, defaulting to the item's own host or
+// file. A manifest source override wins field by field.
+func sourceOf(item Item) contract.Source {
+	src := contract.Source{
+		ID:   strings.TrimSpace(item.Source.ID),
+		Name: strings.TrimSpace(item.Source.Name),
+		URL:  strings.TrimSpace(item.Source.URL),
+	}
+	if src.ID == "" {
+		src.ID = item.Provider
+	}
+	if src.Name == "" {
+		src.Name = item.Provider
+	}
+	if src.URL == "" {
+		src.URL = originOf(item)
+	}
+	return src
+}
+
+// originOf returns the scheme and host of the item's locator, or a placeholder
+// for a file item, which has no origin.
+func originOf(item Item) string {
+	if item.Locator == LocatorFile || item.URL == "" {
+		return "https://localhost.invalid/local"
+	}
+	u, err := url.Parse(item.URL)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return "https://localhost.invalid/local"
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // optional returns nil for an empty string, so the contract sees "absent"
