@@ -17,12 +17,14 @@ A provider pushes one JSON object per document. Tributary does not fetch the ori
 | `source` | yes | `id`, `name`, and `url`. The url is absolute `http` or `https`. |
 | `published_at` | yes | RFC 3339, or a calendar date `YYYY-MM-DD` (midnight UTC). |
 | `language` | no | BCP 47 tag such as `en` or `en-US`. `en-us` is stored as `en-US`. |
-| `canonical_url` | no | Absolute `http` or `https`, or `null`. |
+| `canonical_url` | **yes, unless `kind` is `other`** | Absolute `http` or `https`. The page itself for an article, the episode for a podcast, the watch page for a video, a downloadable EPUB or PDF for a book. This is the address a citation opens; see [source links](/tributary/decisions/0029-source-links/). |
 | `media_url` | no | Absolute `http` or `https`, or `null`. |
 | `duration_s` | no | Integer seconds from 1 to 604800, or `null`. |
 | `topics` | yes | Array of 0–32 objects `{slug, name, category}`. Slugs are unique. |
 | `summary` | no | 1–4000 characters, or omit, or `null`. |
 | `updated_at` | yes | RFC 3339. A bare date is rejected. |
+| `translator` | no, **books only** | 1–256 characters. Rejected on any other kind. Never inferred: omit rather than guess. |
+| `edition` | no, **books only** | 1–256 characters. Rejected on any other kind. Never inferred. |
 
 `kind` does not choose the body. Content is exactly one of `sections` or `segments`.
 

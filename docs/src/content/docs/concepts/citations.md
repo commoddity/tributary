@@ -33,6 +33,21 @@ For one answer, the engine emits:
 
 The HTTP layer adds `meta` and `error` events documented on the [SSE reference](/tributary/reference/sse/).
 
+## Every citation links to its source
+
+A citation always exposes a link to the full original alongside the in-app
+preview, so a reader can leave the passage and read the work. The server decides
+that link, not the browser: `reading.Link` returns a deep link, a citation
+string, and a source link, and the citation event and the search responses carry
+the source link as `source_link`.
+
+For an article, podcast or video the source link is the original page or media.
+For a book it is the downloadable EPUB or PDF, while the deep link opens the
+in-app reader — so a book citation shows its title and chapter and still offers
+the whole file. A host on the deny list yields no source link at all, and the app
+renders nothing rather than a blocked address. The web app never assembles a URL
+from a raw document URL.
+
 ## Deep links in the web app
 
 The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locator`. It does not copy `deep_link` onto that path. The player uses the document `media_url`, or `canonical_url` when `media_url` is empty, and `start_ms` from the reader URL. The host deny-list stays on the server. A hit on `/search` uses that same `/read/{document_id}` path; the page copies `snippet` to the citation `quote` and leaves `deep_link` off the reader URL.
