@@ -43,6 +43,17 @@ make db-count DB=tributary_corpus
 volume and never touches a directory on the host, so it cannot destroy anything
 outside Postgres. It is safe to run repeatedly.
 
+It asks before dropping, and the answer must be the database name — a bare `y`
+is refused. Spelling the name means you have read which database is about to go.
+
+```
+$ make db-reset DB=tributary_corpus
+This drops and recreates database "tributary_corpus". Type the database name to continue: tributary_corpus
+```
+
+A script that has already confirmed with a human can use `db-reset-force`, which
+skips the prompt. Never call it to avoid the question.
+
 Use `DB=` when a long import should not disturb the sample corpus in
 `tributary`. Point the API at another database by changing
 `TRIBUTARY_DB__URL`; the name is the only difference.

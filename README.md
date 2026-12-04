@@ -61,8 +61,9 @@ make db-reset DB=tributary_corpus   # disposable database, sample corpus untouch
 ```
 
 `db-reset` never removes the Docker volume and never touches a directory on the
-host. Data lives in the named volume `tributary_tributary-db`; a legacy
-`deploy/compose/data/` directory may exist but nothing reads it. See the
+host. It asks for confirmation: type the database name, not `y`. Data lives in
+the named volume `tributary_tributary-db`; a legacy `deploy/compose/data/`
+directory may exist but nothing reads it. See the
 [local stack](docs/src/content/docs/self-hosting/index.md#starting-clean).
 
 **Manual stack and serve:**

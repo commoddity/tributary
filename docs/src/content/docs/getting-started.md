@@ -46,6 +46,7 @@ make db-reset DB=tributary_corpus   # a disposable database, sample corpus untou
 ```
 
 `db-reset` never removes the volume and never touches a directory on the host.
+It asks for confirmation: type the database name, not `y`.
 The [local stack](/tributary/self-hosting/#starting-clean) page explains the
 difference between the volume, a database, and the legacy bind-mount directory.
 

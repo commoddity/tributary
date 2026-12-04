@@ -151,9 +151,28 @@ DB_CONFIG ?= tributary.example.yaml
 # never touches a directory on the host, so a mistake cannot destroy anything
 # outside Postgres. Use DB=tributary_corpus to keep the sample corpus in
 # `tributary` intact.
+#
+# It asks first, and the answer must be the database name. A bare "y" is what a
+# reflex types, and this target destroys data; spelling the name means the
+# operator has read which database is about to go.
 .PHONY: db-reset
 db-reset:
-	@echo "resetting database $(DB)"
+	@printf 'This drops and recreates database "%s". Type the database name to continue: ' '$(DB)'; \
+	read -r answer; \
+	if [ "$$answer" != '$(DB)' ]; then \
+	  echo "aborted: got '$$answer', expected '$(DB)'"; \
+	  exit 1; \
+	fi
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
+		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
+		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
+	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
+
+# db-reset-force is db-reset without the prompt, for a script that already
+# confirmed with a human. Never call it from another target as a shortcut.
+.PHONY: db-reset-force
+db-reset-force:
+	@echo "resetting database $(DB) (unconfirmed)"
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
 		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
 		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
