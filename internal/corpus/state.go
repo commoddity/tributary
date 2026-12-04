@@ -12,8 +12,8 @@ import (
 )
 
 // fingerprintOf hashes what decides whether an item must be re-extracted: the
-// locator, the extractor identity and its version, the kind, and the version
-// the source reported.
+// locator, the extractor identity and its version, the kind, the version the
+// source reported, and the source it belongs to.
 //
 // The extractor name and version are part of the hash on purpose: a parser
 // upgrade that changes output, or a switch between a flat and a structured PDF
@@ -25,6 +25,13 @@ import (
 // and the stored document would stay stale forever. That check is what makes
 // `since` a bandwidth optimisation rather than the only thing keeping the
 // corpus fresh.
+//
+// The source name is part for the same reason, and it was missing until a real
+// corpus exposed it: exports send one provider-wide `source.id` and put the
+// publication in `source.name`. When the importer learned to key on the name,
+// every already-stored document kept its old fingerprint — so a corrected
+// re-import skipped all of them as unchanged and the wrong publication stayed
+// in every citation. A field that decides a stored value must be in the hash.
 func fingerprintOf(item Item) string {
 	h := sha256.New()
 	locator := item.URL
@@ -36,6 +43,7 @@ func fingerprintOf(item Item) string {
 	writePart(h, string(item.Kind))
 	writePart(h, item.Revision)
 	writePart(h, item.UpdatedAt)
+	writePart(h, strings.TrimSpace(item.Source.Name))
 	return hex.EncodeToString(h.Sum(nil)[:12])
 }
 
