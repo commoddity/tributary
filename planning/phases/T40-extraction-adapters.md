@@ -1,6 +1,6 @@
 # T40 — Extraction adapters
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T39
@@ -26,6 +26,7 @@ sequences extraction per item.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
 | 2026-12-03 | planned | Pending | Planned | extraction plan written; 4 slices; toolchain bump approved | agent |
+| 2026-12-03 | completed | Planned | Done | verify green; 5 commits; adapters, guards, document assembly | agent |
 
 ## Requirements
 
@@ -170,7 +171,12 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green at `441692d` (lint + Go tests + web tests + web build + Go build).
+- `go test ./internal/corpus/ -count=1` green: 6 extractor tests, 6 fetch-guard tests, 4 document tests.
+- Failing test seen first for each slice: `undefined: Extract`, `undefined: DocumentFromItem`.
+- Toolchain: `go.mod` raised to `go 1.27.4`; `CGO_ENABLED=0 go build ./cmd/... ./internal/...` green. CI reads `go-version-file: go.mod`.
+- Security: reviewed. SSRF guards tested (loopback, private, link-local, CGNAT, deny list, cross-host redirect, oversize body); the dial path resolves and refuses before connecting. No secrets read here; the token arrives with T41.
+- Observability: **Nothing to observe** — library only, no long-running path. T41 adds the run log; T43 the long-running ticker.
 
 ## Files Modified
 
@@ -180,7 +186,11 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | `F06 T40 S1 Raise the toolchain and add the extraction modules.` | `f5c23d1` |
+| S2 | `F06 T40 S2 Extract article, book and text bodies.` | `69389b7` |
+| S3 | `F06 T40 S3 Test the fetch guards against private and denied hosts.` | `bea4caa` |
+| S4 | `F06 T40 S4 Build contract documents from resolved items.` | `441692d` |
+| S5 | `F06 T40 S5 Record close-out for the extraction adapters.` | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -194,12 +204,31 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Nothing to run by hand yet — `internal/corpus` is still a library. Prove the
+adapters now with:
+
+```bash
+go test ./internal/corpus/ -run 'TestExtract|TestFetch|TestDocument' -v
+```
+
+Success looks like: `TestExtractPDF` finds two sections titled *Introduction*
+and *Background* from a real PDF; `TestExtractEPUB` returns *Second Chapter*
+before *First Chapter* (the fixture's spine is the reverse of its filenames, so
+a reader that sorted by name would fail); `TestFetchCheckHost` refuses loopback,
+private, link-local and CGNAT addresses.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- **A boilerplate stripper is not redundant with a readability extractor.** On a short page the extractor has too little body text to tell a nav bar from content and keeps it. Removing `nav`/`header`/`footer`/`aside`/`form` by element type before extraction is cheap and makes the result predictable.
+- **`richdoc.Block` concrete types are values.** A pointer type switch matches nothing and silently yields an empty document, which looks like a scanned PDF. Assert on extracted titles in the test so the mistake cannot pass.
+- **Spine order, not filename order.** The EPUB fixture is deliberately reversed so a naive reader fails loudly instead of looking correct on a well-ordered sample.
+- **A scanned PDF is a distinct failure from a parse error.** `ScannedPDFError` lets a caller report "no text layer" rather than "broken file", which is the difference between "find a better copy" and "fix the importer".
+- **Exporting the contract's URL predicate beats copying its regex.** `contract.ValidURL` means the manifest and the document boundary cannot disagree, and the contract's own tests cover the manifest's rule.
+
+## Reality notes
+
+- `contract.Document` gained `Translator` and `Edition` here rather than in T42, because document assembly cannot compile without them. T42 still owes the *schema* and validator rules that make them book-only; this task only carries the fields.
+- The plan named four slices; five landed, because the fetch guards needed their own test commit and the close-out is its own row.
 
 ## Reality notes
 
