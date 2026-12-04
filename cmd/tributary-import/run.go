@@ -49,8 +49,22 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			Kind:         opts.Kind,
 		})
 		if err != nil {
+			// An interrupted or fatal run still reports what it achieved, so an
+			// operator restarting a long import knows where it stopped.
+			if ctx.Err() != nil {
+				_, _ = fmt.Fprint(stdout, res.Summary())
+				log.Info("import", "outcome", "interrupted",
+					"created", res.Created, "updated", res.Updated, "unchanged", res.Unchanged,
+					"rejected", res.Rejected, "failed", res.Failed, "deleted", res.Deleted,
+					"sync", opts.Sync, "full", full,
+					"duration", time.Since(startedAt).Round(time.Millisecond).String())
+				return err
+			}
 			log.Error("import", "outcome", "failed", "operation", "import",
 				"error_class", "run", "sync", opts.Sync)
+			if res.Created+res.Updated+res.Unchanged+res.FailedItems()+res.Deleted > 0 {
+				_, _ = fmt.Fprint(stdout, res.Summary())
+			}
 			return err
 		}
 		log.Info("import", "outcome", "completed",
