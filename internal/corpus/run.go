@@ -230,9 +230,18 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	runStart := opts.Now().UTC()
 	startedAt := opts.Now()
 	res.Attempted = len(items)
-	defer func() { res.Elapsed = opts.Now().Sub(startedAt) }()
+	// Elapsed is set on every return path. A defer would run after the caller
+	// has already read the summary, which is how the first batch reported 0s.
+	finish := func() { res.Elapsed = opts.Now().Sub(startedAt) }
 
 	var batch []json.RawMessage
+	// pending holds the (state key, fingerprint) for each queued document, so a
+	// fingerprint is recorded only after the server acknowledges that document.
+	// Recording it at queue time marked an item done even when the server
+	// rejected it, and the next run then skipped it forever.
+	type pendingEntry struct{ key, fp string }
+	var pending []pendingEntry
+
 	flush := func() error {
 		if len(batch) == 0 {
 			return nil
@@ -245,7 +254,17 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		res.Updated += counts.Updated
 		res.Unchanged += counts.Unchanged
 		res.Rejected += counts.Rejected
+		// Record only what the server took. A rejected document must not be
+		// recorded, or the next run treats it as unchanged and never retries it.
+		for i, p := range pending {
+			if i < len(counts.AcceptedAt) && counts.AcceptedAt[i] {
+				state[p.key] = p.fp
+				continue
+			}
+			delete(state, p.key)
+		}
 		batch = batch[:0]
+		pending = pending[:0]
 		// Checkpoint after every acknowledged batch. A crash then loses at most
 		// the batch in flight, instead of re-extracting everything from an
 		// unchanged prefix. The watermark still moves only at the end, so a
@@ -309,7 +328,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			continue
 		}
 		batch = append(batch, raw)
-		state[key] = fp
+		pending = append(pending, pendingEntry{key: key, fp: fp})
 
 		if len(batch) >= opts.BatchSize {
 			if err := flush(); err != nil {
@@ -324,6 +343,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	// Persist again after the last batch, so a run whose final batch was the
 	// only one still leaves state behind.
 	if err := saveState(opts.StatePath, state); err != nil {
+		finish()
 		return res, err
 	}
 	// Persist the resume position so the next batch continues where this one
@@ -331,20 +351,30 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	// read, not what succeeded, and re-reading a page would not fix a failure.
 	if opts.ExportURL != "" {
 		if err := saveCursor(filepath.Dir(opts.StatePath), res.NextCursor); err != nil {
+			finish()
 			return res, err
 		}
 	}
 	if res.FailedItems() == 0 {
 		if err := saveWatermark(filepath.Dir(opts.StatePath), runStart); err != nil {
+			finish()
 			return res, err
 		}
 	}
+	finish()
 	return res, nil
 }
 
 // batchCounts is what the server said about one batch.
 type batchCounts struct {
 	Created, Updated, Unchanged, Rejected, Failed int
+	// Accepted is how many documents the server took, in batch order, up to the
+	// first one it refused. The importer records fingerprints by position, and a
+	// rejected document must not be recorded as done.
+	Accepted int
+	// AcceptedAt marks each position the server accepted, so a rejection in the
+	// middle of a batch does not stop later documents from being recorded.
+	AcceptedAt []bool
 }
 
 // sendBatch PUTs one batch and counts the server's per-document statuses, so a
@@ -408,6 +438,7 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 		default:
 			counts.Failed++
 		}
+		counts.AcceptedAt = append(counts.AcceptedAt, d.Status != "rejected")
 	}
 	// A document the server did not mention is a failure to account for, not a
 	// success by default.

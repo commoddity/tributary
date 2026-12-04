@@ -418,6 +418,50 @@ func TestRunCheckpointsStatePerBatch(t *testing.T) {
 	}
 }
 
+// A document the server rejects must not be recorded as done, or the next run
+// skips it forever. The fingerprint is written only for what landed.
+func TestRunDoesNotRecordRejectedDocument(t *testing.T) {
+	fake := &fakeServer{statuses: map[string]string{"bad": "rejected"}}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/a","kind":"article","title":"A","external_id":"bad","source":{"name":"S"}}`,
+		`{"url":"https://example.org/b","kind":"article","title":"B","external_id":"good","source":{"name":"S"}}`,
+	)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		Kind:         contract.KindArticle,
+		Extract:      (&fakeExtractor{}).extract,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Rejected != 1 || res.Created != 1 {
+		t.Fatalf("rejected=%d created=%d, want 1 and 1", res.Rejected, res.Created)
+	}
+	state := loadState(filepath.Join(dir, "state.json"))
+	for k := range state {
+		if strings.HasSuffix(k, "bad") {
+			t.Fatal("a rejected document was recorded as done")
+		}
+	}
+	found := false
+	for k := range state {
+		if strings.HasSuffix(k, "good") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("an accepted document was not recorded")
+	}
+}
+
 func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
 	srv := httptest.NewServer((&fakeServer{}).handler(t))
 	defer srv.Close()

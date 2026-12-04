@@ -38,6 +38,25 @@ func extractPDF(ctx context.Context, item Item, ref string, opts Options) (Body,
 	return Body{Sections: sections}, nil
 }
 
+// maxSectionTitleRunes is the contract's section title limit.
+const maxSectionTitleRunes = 256
+
+// clampTitle shortens a heading to the contract limit at a word boundary, so a
+// collapsed table of contents becomes a readable title rather than a rejected
+// document.
+func clampTitle(s string) string {
+	s = strings.TrimSpace(s)
+	r := []rune(s)
+	if len(r) <= maxSectionTitleRunes {
+		return s
+	}
+	cut := string(r[:maxSectionTitleRunes])
+	if i := strings.LastIndex(cut, " "); i > 0 {
+		cut = cut[:i]
+	}
+	return strings.TrimSpace(cut) + "…"
+}
+
 // sectionsFromRichdoc turns headings into section boundaries. Text before the
 // first heading becomes an opening section so nothing is lost.
 func sectionsFromRichdoc(doc *richdoc.Document) []Section {
@@ -60,6 +79,19 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 			title = "Opening"
 			path = []string{title}
 		}
+		// The contract requires a non-empty title and a non-empty path element.
+		// A heading whose text collapses to nothing can still leave a path behind,
+		// and one such section rejects the whole document server-side, so the
+		// invariant is enforced here rather than trusted from the parse.
+		// The contract caps a title at 256 characters and requires it non-empty.
+		// A heading can arrive as a collapsed table of contents far longer than
+		// that, which is a parse artifact rather than a real heading: clamp it so
+		// the section still lands, and one bad section cannot reject the document.
+		if strings.TrimSpace(title) == "" {
+			title = "Untitled section"
+		}
+		title = clampTitle(title)
+		path = []string{title}
 		out = append(out, Section{Path: append([]string(nil), path...), Title: title, Text: text})
 		hasBody = false
 	}
