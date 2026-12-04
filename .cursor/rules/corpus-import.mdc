@@ -52,8 +52,12 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
   position, stage, and outcome.
 - Failures are per item: report and skip. One bad locator never aborts a batch.
 - Two ingest modes, one pipeline: `--manifest` once, `--export` once (bulk), and `--export` with exactly one of `--cron` or `--every` (sync). Both schedule flags require `--export`. The schedule lives in `cmd/tributary-import`; `cmd/tributary` never fetches. The watermark is the start of the last run with no failed items and is sent as `since` with no client-side skew.
+- `since` is an optimisation, never the guarantee. A periodic `--full-every` sweep re-reads the export so an item with a stale `updated_at`, or one missed inside a window, is still picked up. Do not describe the import as correct only because a watermark advanced.
+- `--since`, `--until`, `--external-id`, `--full` and `--full-every` require `--export`. `--external-id` is exclusive with a schedule and with a window: one id selects one item.
+- Transient failures are retried in-run (`429` honours `Retry-After`, `5xx` backs off, both bounded). `401`/`403`/`400` never are. The retry is safe only because every write is an upsert keyed by `(provider, external_id)`; never add a non-idempotent write to this path.
+- Resume state is checkpointed after every acknowledged batch. The watermark still moves only after a clean run, so a partial run never narrows the next window.
 - Only an export tombstone (`deleted: true`, with `provider` and `external_id`, and no locator) deletes a document. A fetch that 404s is a per-item failure and leaves the stored document alone. A `404` on the delete route means the document is already gone.
 - One process per state directory. Take an OS lock (`flock`) before reading `state.json`, not a "file exists" check that a crash leaves behind.
-- The extraction fingerprint covers the locator, the extractor version, and the kind. A changed fingerprint is the only reason to re-extract. Bump `extractorVersion` in the same commit as an adapter change that changes output.
+- The extraction fingerprint covers the locator, the extractor version, the kind, and the item's own version (`revision`, else `updated_at`). A changed fingerprint is the only reason to re-extract. The item version must be part of it: without it an export saying "this changed" is skipped whenever the URL did not move, and the stored document stays stale. Bump `extractorVersion` in the same commit as an adapter change that changes output.
 
 <!-- last-verified: 2026-12 -->

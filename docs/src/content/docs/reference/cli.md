@@ -84,6 +84,9 @@ whether the walk repeats.
 | Manifest | `--manifest corpus.jsonl` | Reads a hand-written JSONL manifest once and imports it. |
 | Bulk export | `--export https://host/export/items` | Walks a paginated export once, following `next_cursor` to exhaustion. |
 | Sync | `--export ... --cron "0 3 * * *"` or `--every 24h` | Repeats the export walk on a schedule. |
+| Full sweep | `--export ... --full`, or `--full-every 168h` with a schedule | Ignores the watermark and walks the whole export. |
+| Window | `--export ... --since T1 --until T2` | Imports only items changed inside a bounded window. |
+| One item | `--export ... --external-id 48213` | Imports exactly one item and stops. An item already imported reports `unchanged`, not an error. |
 
 Every mode shares one loader, one cache and one resume state, so a sync run is a
 bulk run with a watermark.
@@ -135,6 +138,16 @@ it out mean the same thing. The full field table is in the
 | `--every` | A plain interval instead of a crontab, for example `24h`. |
 | `--tz` | Timezone a crontab evaluates in (default: local). |
 | `--once` | Run once at start before the schedule takes over (default `true`). |
+| `--full` | Ignore the watermark and walk the whole export. |
+| `--full-every` | With a schedule, also run a full sweep on this interval. |
+| `--since` | Only items changed at or after this instant (RFC 3339). |
+| `--until` | Only items changed before this instant (RFC 3339). |
+| `--external-id` | Import exactly one item by its `external_id`, then stop. |
+
+`--since`, `--until`, `--external-id`, `--full` and `--full-every` all require
+`--export`, because a manifest is a fixed file. `--external-id` cannot be
+combined with a schedule, a window, `--full`, or `--full-every`: one id already
+selects one item.
 
 The token is `TRIBUTARY_AUTH__PUSH_TOKEN` and must carry `ingest:write`. Exit 0
 when every item landed, 1 when any item failed, 2 on usage or configuration.
@@ -183,6 +196,29 @@ whatever changed while the process was down is imported straight away.
 
 The watermark advances only after a run with no failed items, so a failed run
 retries the same window rather than skipping it.
+
+### Retries, and why a blip does not cost a window
+
+A transient failure is retried inside the run: `429` honours `Retry-After`, and
+`5xx` backs off exponentially (capped at 30 seconds, five attempts, then the run
+reports the failure and leaves the watermark alone). Retrying is safe because
+every write is an idempotent upsert keyed by `(provider, external_id)`, so a
+repeated batch cannot duplicate a document.
+
+`401`, `403`, `400` and other client errors are never retried. A rejected
+document is a data problem, so it is reported per item and the rest of the run
+continues.
+
+State is checkpointed after every acknowledged batch, not only at the end, so a
+crash loses at most the batch in flight. The watermark still moves only after a
+clean run.
+
+### Why the full sweep exists
+
+`since` is an optimisation, not the guarantee. A periodic `--full-every 168h`
+re-reads everything and is the safety net for the two cases a watermark cannot
+catch: an item whose `updated_at` never moved, and an item missed inside a window
+because the two systems' clocks disagree.
 
 ## Later commands
 
