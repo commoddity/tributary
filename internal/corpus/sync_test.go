@@ -260,6 +260,42 @@ func TestSyncRunsFullSweepOnItsOwnInterval(t *testing.T) {
 	waitDone(t, done)
 }
 
+// --full with a schedule must make the startup run a full sweep, not silently
+// degrade to a watermark run: that is the only way to bootstrap a sync in one
+// command.
+func TestSyncImmediateRunCanBeFull(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	got := make(chan bool, 2)
+	done := make(chan error, 1)
+	go func() {
+		done <- Sync(ctx, SyncOptions{
+			Schedule:       Schedule{Every: time.Hour},
+			RunImmediately: true,
+			ImmediateFull:  true,
+			RunOnce: func(_ context.Context, full bool) error {
+				select {
+				case got <- full:
+				default:
+				}
+				return nil
+			},
+		})
+	}()
+
+	select {
+	case full := <-got:
+		if !full {
+			t.Fatal("the startup run was not a full sweep")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("no immediate run")
+	}
+	cancel()
+	waitDone(t, done)
+}
+
 func TestSyncRejectsNegativeFullInterval(t *testing.T) {
 	err := Sync(context.Background(), SyncOptions{
 		Schedule:  Schedule{Every: time.Hour},

@@ -79,6 +79,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 		Schedule:       opts.Schedule,
 		RunOnce:        oneRun,
 		RunImmediately: opts.RunFirst,
+		ImmediateFull:  opts.Full,
 		FullEvery:      opts.FullEvery,
 		Location:       opts.Location,
 	}); err != nil {

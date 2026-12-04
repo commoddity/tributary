@@ -102,6 +102,10 @@ type SyncOptions struct {
 	// RunImmediately runs once at start before the schedule takes over, so
 	// starting a daily job does not wait a day for the first import.
 	RunImmediately bool
+	// ImmediateFull makes that first run a full sweep. `--full` with a
+	// schedule means "walk everything now, then stay incremental", which is
+	// the common way to bootstrap a sync without waiting for --full-every.
+	ImmediateFull bool
 	// FullEvery, when positive, runs one watermark-free full sweep on this
 	// interval alongside the incremental schedule. It is the safety net: an
 	// item whose updated_at is wrong, or one missed inside a window, is still
@@ -170,7 +174,7 @@ func Sync(ctx context.Context, opts SyncOptions) error {
 	}
 
 	if opts.RunImmediately {
-		run(false)
+		run(opts.ImmediateFull)
 	}
 
 	<-ctx.Done()
