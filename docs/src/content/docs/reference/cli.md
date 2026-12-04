@@ -77,6 +77,8 @@ The token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment; it must carry `i
 `tributary-import` is a separate binary. It fetches sources, extracts text, and
 PUTs contract documents to a running instance — the server itself never fetches.
 
+The flags on this page are what the binary runs today. [Decision 0031](/tributary/decisions/0031-import-cli/) replaces them with `manifest`, `export`, and `sync` when that work lands. Until then, use the flags below.
+
 ### Text only, for now
 
 One run imports **one kind**, and only text-shaped kinds are implemented:
@@ -105,6 +107,21 @@ report, other for now
 The batch rule exists so a mixed input cannot leave you unable to tell which
 items landed. Validating first also means a rejected batch costs no network
 calls.
+
+### English only
+
+The corpus stores English text, and the index stems English only. The `language`
+an export declares is a claim by the source, so the importer checks the extracted
+body instead, and refuses an item whose body is confidently another language:
+
+```
+tributary-import: item 61 (12742) at language: body is ar, not English
+(confidence 0.80 over 1899 runes); this corpus stores English only
+```
+
+The check is one-sided: a body too short to judge, or one the detector cannot
+separate from English, is imported. Refusing a real article is the worse error
+and the importer has no way to put it back.
 
 The binary has three modes, and they differ only in where the items come from and
 whether the walk repeats.

@@ -17,59 +17,26 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
 - Every item except `kind: other` resolves a `canonical_url`. A `book` is refused unless its URL serves a downloadable EPUB or PDF — check the content type, not the file name.
 - Fetch guards are mandatory for `url` locators: http/https only, private and loopback ranges denied, deny list honoured, bounded timeout and body, no cross-host redirect.
 - Adapters are chosen per locator kind and content, never per host name. Extraction returns exactly one of `sections[]` or `segments[]`. The one exception is the declared-fragment table, which is host-keyed on purpose.
-- **Validate the body, not its presence.** A non-empty extraction can be chrome: the fallback rung returns whatever text it finds, and on a page whose body loads later that is the navigation. `internal/corpus/validate_body.go` refuses on length, chrome overlap, link density, list shape, prose shape and boilerplate openers. Getting this wrong looks like a successful import whose citation quotes a table of contents.
-- **One weak signal must not reject a page.** Line shape cannot tell a poem from a sidebar: verse is short lines with no full stops. A shape check therefore needs a second failing check beside it. Measured: 61 lines at 20% sentence-ending punctuation is a real poem; 40 label lines is a sidebar. A link-density check must charge the URL's own words, not the line's: one cited source in a paragraph is prose, not a link farm.
+- **Validate the body, not its presence.** A non-empty extraction can be chrome: the fallback rung returns whatever text it finds, and on a page whose body loads later that is the navigation. `validate_body.go` refuses on length, chrome overlap, link density, list shape, prose shape, boilerplate openers and binary content.
+- **One weak signal must not reject a page.** Line shape cannot tell a poem from a sidebar. A shape check needs a second failing check beside it. Measured: 61 lines at 20% sentence-ending punctuation is a poem; 40 label lines is a sidebar. Link density charges the URL's own words, not the line's.
+- **The transport is not where the body's encoding is settled.** Symptom: chunks are binary — first bytes `1f 8b 08`, a third of the body control characters — yet the import reports success and the title reads normally. Cause: a caching layer served gzip with `Content-Encoding` stripped, and Go's transport decompresses only on that header. Letter counts and line shape cannot see it: random bytes carry letters and spaces in prose-like proportions. Fix: sniff the container in the fetcher (`decode.go`, gzip/zlib magic, bounded expansion), and have the gate refuse a body over 1% replacement or control characters. Measured: real articles 0.00%, the compressed page 12.37%.
+- **An English-only corpus needs the body checked, not the source's `language` claim.** Symptom: an article filed `en` whose body is mostly Arabic. Cause: the export's language is a provider claim, and BM25 stems English only, so a mistagged document indexes badly and silently. Fix: detect on the extracted body and refuse a confident non-English verdict at the `language` stage. Calibrate the bound on a real corpus: English scored ≥0.9995 and non-English ≥0.8204, but a pure-Arabic sample scored 0.8017, so a 0.90 bound silently accepts Arabic. Bump `extractorVersion` so a re-run re-extracts what the old path kept.
 - **Escalate, do not guess.** HTML runs a ladder (precise → recall → balanced → declared fragment) with the validator between rungs. Rungs reuse one in-memory page, so escalation costs parses, not requests.
-- Default adapters are pure Go and `CGO_ENABLED=0`. Pins, each re-confirmed when
-  touched and cited by its `Docs:` URL: HTML `github.com/markusmobius/go-trafilatura/v2`
-  v2.2.6 (Apache-2.0) — https://github.com/markusmobius/go-trafilatura, never its
-  CLI downloader; PDF `github.com/go-pdfkit/document` v0.2.0 (BSD-3-Clause) —
-  https://pkg.go.dev/github.com/go-pdfkit/document, returning `richdoc` values
-  (`Heading` with level, `Paragraph`, `List`, `Table`); EPUB `archive/zip` plus
-  XHTML ordered by the OPF spine (`epub.mdc` covers writing, not reading).
-- PDF structure is inferred from font size and spacing, not read from the file.
-  Assert section titles and order; never assert an exact heading level. Tune with
-  `document.Limits` only against a real two-column fixture.
+- Default adapters are pure Go and `CGO_ENABLED=0`. Pins, each cited by its `Docs:` URL: HTML `github.com/markusmobius/go-trafilatura/v2` v2.2.6 — https://github.com/markusmobius/go-trafilatura, never its CLI downloader; PDF `github.com/go-pdfkit/document` v0.2.0 — https://pkg.go.dev/github.com/go-pdfkit/document, returning `richdoc` values; EPUB `archive/zip` plus XHTML ordered by the OPF spine (`epub.mdc` covers writing, not reading). PDF structure is inferred from font size, not read from the file: assert titles and order, never an exact level.
 - There is no sidecar, container or model download anywhere in extraction.
-- **A page can publish where its body comes from.** Some themes ship an empty container filled by a second request; `internal/corpus/html_defer.go` follows that declaration (id from an attribute, endpoint from an inline script, action from the page or `themeFragmentActions`). It runs last, costing one request only for pages the static rungs already failed. **A theme's AJAX action lives in a JS bundle, not the HTML:** WordPress reads the id as `post_id` or `postId` by theme, and the wrong spelling returns 400 with a 1-byte body, which reads as a blocked endpoint rather than a parameter mistake. Verify an entry against the live site; never guess one or generalise it to a shared theme. A rung that followed a declaration is not guessing, so it sets a lower floor (`floorSetter`); heuristic rungs keep 500 runes.
-- **"The body is not in the HTML" must be measured, never inferred.** Symptom: every rung returns ~0 runes and the hint blames JavaScript. Cause: the empty-container signal fires whenever no `<p>` sits inside `<article>`/`<main>`, which is also true of a page whose post is a `<div class="post-body">` full of text. Fix: before building a workaround, fetch the page and measure its text and `<p>` count. A real shell is under ~2 KB with footer-only paragraphs; a false one has tens of KB of prose. Five of seven "client-rendered" failures in a measured batch were this mistake.
-- **A layout class name is not proof of layout.** Symptom: a page with the article present extracts 0 runes, or an extraction of real prose is refused for 97% chrome overlap. Cause: one CMS uses a generic class (`.widget`) for layout and another uses it for the article container, so both the stripper and the chrome collector deleted or mis-scored the story. Fix: prune and collect chrome only from nodes that are not themselves prose (`holdsProse`, 200+ runes of `<p>` text), and keep generic names out of the prune selector.
-- **Every refusal signal needs its own boundary, and they must agree.** Symptom: the same kind of page passes one check and fails another — a poem rejected as `list-like` but also as `not-prose`. Cause: a second check was added with a stricter rule than the first. Fix: when a shape heuristic gets a verse exception, apply it to every check that uses line shape. Verse is many words in normal-length lines; a menu is few words in short ones.
-- Rejected, do not reintroduce without a new record: `go-shiori/go-readability`
-  (archived), `pdfcpu`, `ledongthuc/pdf`, `giraffesyo/pdf`, `sarek_pdf`,
-  marker-pdf (OpenRAIL-M), docling (4.4 GB sidecar), and the hosted parsers
-  Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine).
-- Never log extracted text, a document title, or a source URL. Log the item's
-  position, id, stage, and outcome.
-- A bad locator is a per-item failure: report and skip. A **kind mismatch is
-  not**: it rejects the whole input before extraction, because a partial import
-  of a mixed input leaves the operator unable to tell what landed.
-- **Text only, one kind per run.** `--kind` is required and every item must match
-  it. `internal/corpus/kinds.go` owns the frontier: `article`, `book`, `report`,
-  `other` are supported; `podcast_episode`, `video`, `documentary` need a
-  transcript and are refused with a message pointing at `FUTURE.md`. Never
-  relabel a spoken item as `article` to get it through — `kind` drives chunking
-  and citation. Adding transcription moves the kind between the two lists in
-  `kinds.go` in the same commit as the adapter.
-- Pipeline: `--manifest` once, `--export` once (bulk), `--export` with one of
-  `--cron`/`--every` (sync). The `--since`/`--until`/`--external-id`/`--full`/
-  `--full-every` flags require `--export`; `--external-id` is exclusive with a
-  schedule and a window.
-- The watermark is the start of the last clean run, sent as `since` unchanged.
-  It is an optimisation, never the guarantee: `--full-every` re-reads everything
-  so a stale `updated_at` or a missed window is still picked up.
-- Transient failures retry in-run (`429` honours `Retry-After`, `5xx` backs off,
-  bounded); `401`/`403`/`400` never do. Safe only because every write is an
-  upsert keyed by `(provider, external_id)` — never add a non-idempotent write.
-  State checkpoints per acknowledged batch; the watermark still needs a clean run.
-- Only an export tombstone (`deleted: true`, with `provider` and `external_id`,
-  and no locator) deletes a document. A fetch that 404s is a per-item failure and
-  leaves the document alone. A `404` on the delete route means already gone.
-- One process per state directory: take an OS lock (`flock`) before reading
-  `state.json`, not a "file exists" check that a crash leaves behind.
-- The extraction fingerprint covers the locator, the extractor version, the kind,
-  and the item's own version (`revision`, else `updated_at`). Without that last
-  part an export saying "this changed" is skipped whenever the URL did not move.
-  Bump `extractorVersion` in the same commit as any adapter output change.
+- **A page can publish where its body comes from.** `html_defer.go` follows that declaration (id from an attribute, endpoint from an inline script, action from the page or `themeFragmentActions`), last, costing one request only for pages the static rungs failed. **A theme's AJAX action lives in a JS bundle, not the HTML:** WordPress reads the id as `post_id` or `postId` by theme, and the wrong spelling returns 400 with a 1-byte body. Verify an entry against the live site; never generalise it to a shared theme. A rung that followed a declaration sets a lower floor (`floorSetter`); heuristic rungs keep 500 runes.
+- **"The body is not in the HTML" must be measured, never inferred.** The empty-container signal fires whenever no `<p>` sits inside `<article>`/`<main>`, which is also true of a post in `<div class="post-body">`. Measure text and `<p>` count before building a workaround: a real shell is under ~2 KB with footer-only paragraphs, a false one has tens of KB of prose. Five of seven "client-rendered" failures in a measured batch were this mistake.
+- **A layout class name is not proof of layout.** One CMS uses `.widget` for layout and another for the article container, so the stripper and the chrome collector deleted or mis-scored the story. Prune and collect chrome only from nodes that are not prose (`holdsProse`, 200+ runes of `<p>` text), and keep generic names out of the prune selector.
+- **Every refusal signal needs its own boundary, and they must agree.** When a shape heuristic gets a verse exception, apply it to every check that uses line shape, or a poem is rejected as `list-like` and `not-prose` at once.
+- Rejected, do not reintroduce without a new record: `go-shiori/go-readability` (archived), `pdfcpu`, `ledongthuc/pdf`, `giraffesyo/pdf`, `sarek_pdf`, marker-pdf (OpenRAIL-M), docling (4.4 GB sidecar), and the hosted parsers Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine).
+- Never log extracted text, a document title, or a source URL. Log the item's position, id, stage, and outcome.
+- A bad locator is a per-item failure: report and skip. A **kind mismatch is not**: it rejects the whole input before extraction.
+- **Text only, one kind per run.** `--kind` is required and every item must match it. `kinds.go` owns the frontier: `article`, `book`, `report`, `other` are supported; `podcast_episode`, `video`, `documentary` need a transcript and are refused pointing at `FUTURE.md`. Never relabel a spoken item as `article` to get it through — `kind` drives chunking and citation.
+- Pipeline: `--manifest` once, `--export` once (bulk), `--export` with one of `--cron`/`--every` (sync). `--since`/`--until`/`--external-id`/`--full`/`--full-every` require `--export`; `--external-id` is exclusive with a schedule and a window.
+- The watermark is the start of the last clean run, sent as `since` unchanged. It is an optimisation, never the guarantee: `--full-every` re-reads everything so a stale `updated_at` or a missed window is still picked up.
+- Transient failures retry in-run (`429` honours `Retry-After`, `5xx` backs off, bounded); `401`/`403`/`400` never do. Safe only because every write is an idempotent upsert keyed by `(provider, external_id)`. State checkpoints per acknowledged batch; the watermark still needs a clean run.
+- Only an export tombstone (`deleted: true`, with `provider` and `external_id`) deletes a document. A fetch that 404s is a per-item failure and leaves the document alone.
+- One process per state directory: take an OS lock (`flock`) before reading `state.json`, not a "file exists" check that a crash leaves behind.
+- The extraction fingerprint covers the locator, the extractor version, the kind, and the item's own version (`revision`, else `updated_at`). Without that last part an export saying "this changed" is skipped whenever the URL did not move. Bump `extractorVersion` in the same commit as any adapter output change.
 
 <!-- last-verified: 2026-12 -->

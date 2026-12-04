@@ -23,6 +23,7 @@ Endpoint specifics: `embeddings.mdc`. Storage: `database.mdc`.
 - `content_hash = sha256(chunker_version + header + text)` with a deterministic header, and no other inputs. Any chunking change bumps `chunker_version`. `internal/chunk/testdata/golden/` locks the current version: a golden diff from `go test ./internal/chunk/ -update` is a chunking change.
 - Every vector belongs to an `embedding_set` and only the active set is queried. Bulk and local endpoints share a set only after the compatibility check passes (cosine ≥ 0.99).
 - Embedding batch size and concurrency are bounded. Retry 429/5xx with backoff. On failure the document stays stored as `pending_embedding`; nothing is silently dropped.
+- **Every upsert branch that can find an incomplete document must reach the embed pass.** Symptom: one document reports `updated` with `embedded: 0` on every run and its `embedding_state` never leaves `pending_embedding`, while every other document embeds. Cause: an early `return` after a metadata-only update skipped the pass that fills missing vectors, and because the next run derives the same unchanged fingerprint it takes the identical path — the document is stranded for ever. Fix: gate an early return on the document being fully embedded, and fall through to the embed pass otherwise; a test must assert vectors filled after dropping them and changing only the summary. <!-- verified: 2026-12 -->
 - Log per-document outcome and counts, never text.
 - Every sample file is public domain or openly licensed and listed in `samples/PROVENANCE.md`.
 
