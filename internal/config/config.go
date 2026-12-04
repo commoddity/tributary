@@ -114,7 +114,8 @@ var allowed = map[string][]string{
 	"chunk":  {"max_tokens", "transcript_window"},
 	"embed": {
 		"base_url", "model", "endpoint_label", "batch_size", "concurrency",
-		"request_timeout", "max_retries", "max_input_tokens", "query_instruction",
+		"request_timeout", "max_retries", "max_input_tokens", "dimensions",
+		"query_instruction",
 	},
 	"search": {
 		"bm25_limit", "vector_limit", "rrf_k", "rerank_candidates", "keep",

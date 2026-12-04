@@ -323,6 +323,13 @@ func TestLoad(t *testing.T) {
 			}),
 		},
 		{
+			name: "embed dimensions from file",
+			yaml: "embed:\n  base_url: http://127.0.0.1:11434/v1/\n  model: qwen3-embedding:4b\n  dimensions: 1024\n",
+			want: with(func(c *Config) {
+				c.EmbedBaseURL, c.EmbedModel, c.EmbedDimensions = "http://127.0.0.1:11434/v1", "qwen3-embedding:4b", 1024
+			}),
+		},
+		{
 			name: "embed limits from file",
 			yaml: "embed:\n  batch_size: 128\n  concurrency: 8\n  request_timeout: 2m\n  max_retries: 0\n  max_input_tokens: 30000\n  query_instruction: Find it\n",
 			want: with(func(c *Config) {

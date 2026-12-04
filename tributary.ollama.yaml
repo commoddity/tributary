@@ -36,7 +36,8 @@ embed:
   # higher concurrency here only queues requests and risks timeouts.
   batch_size: 8
   concurrency: 1
-  request_timeout: 180s
+  # Cap is 2m in config validation; Ollama cold-loads fit inside that.
+  request_timeout: 120s
   max_retries: 2
   # Below the server's 8192 context, so a long chunk is split rather than
   # silently truncated by Ollama.
