@@ -1,6 +1,6 @@
 # T42 — Citation source links
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T41
@@ -24,6 +24,7 @@ the rule enforceable on a real corpus.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
+| 2026-12-04 | planned | Pending | Planned | 5 slices; struct return avoids a third value | agent |
 
 ## Requirements
 
@@ -58,33 +59,60 @@ the rule enforceable on a real corpus.
 **Irreversible:** no
 
 ### Context for executor
-- …
+- Goal: every citation can open its full source, and a book names its title and chapter. Two contract rules land (required `canonical_url`, book-only provenance), `reading.Link` gains a source link, the SSE citation carries it, and the Vue citation renders it.
+- Verify the current state: `canonical_url` is **optional** in `schemas/document.v1.json` and read via `optionalString` in `internal/contract/validate.go`. `contract.Document` already has `Translator` and `Edition` fields (added in T40) but the schema and validator do not know them.
+- `reading.Link` currently returns `(deepLink, citation string)` and has exactly **three** production call sites: `internal/search/search.go:305`, `internal/search/fetch.go:75`, `internal/search/assemble.go:40`. Plus `internal/reading/links_test.go` and `internal/search/expand_integration_test.go`.
+- Book branch already exists: `if in.Kind == contract.KindBook || in.Kind == contract.KindReport` returns `(readerLink(in), cite)`. `citation(in)` already produces `Title — Chapter`. `sourceURL(in)` already resolves per kind and `hostDenied` already gates it.
+
+### Reality check
+- Go cannot overload a function and a three-value return breaks every caller at compile time. That is fine and desirable here: the compiler enumerates the sites. Do it in one commit per package so the tree is never red between commits.
+- The UI already has an "Open original" link inside `ReaderPanel.vue`. This task adds one *on the citation* in the answer, which is a different affordance.
+- `internal/api/documents.go` builds its own response from `got.DeepLink`; check whether it needs the source link too, and add it if the document view exposes it.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+1. Contract schema, behavior change: add `if`/`then` on `kind` requiring `canonical_url` unless `other`; add optional `translator` and `edition` allowed only when `kind` is `book`. Edit **both** `schemas/document.v1.json` and `docs/public/schemas/document.v1.json` (they are asserted byte-identical). → verify: a new reject fixture `testdata/reject/missing-canonical-url.json` and `testdata/reject/provenance-on-article.json` fail, and every accept fixture still passes.
+2. Validator, behavior change: enforce both rules in `internal/contract/validate.go`, with violations at `/canonical_url` and at `/translator` or `/edition`. Add `translator` and `edition` to the `v.unknown` allow-list or they are rejected as unknown fields. Register the reject fixtures in `validate_test.go`. → verify: the new tests fail first, then pass.
+3. Fixtures: `testdata/accept/article.json` and `transcript.json` gain a `canonical_url`. All 15 sample documents already carry one, so `samples/` needs no change — confirm with the sample validation test. → verify: `go test ./internal/contract/` green.
+4. `reading.Link` returns a **struct**, not three values: add an exported `Links` type with `DeepLink`, `Citation`, `SourceLink` fields and change `Link` to return `(Links)`. A struct beats a third return value because it keeps future additions source-compatible and makes the call sites readable. Update the three production callers and the two test callers in this commit. → verify: `go build ./...` green and `links_test.go` gains a book case (source link is the canonical URL) and a deny-list case (source link is empty).
+5. SSE event, behavior change: add `SourceLink` to the citation event in `internal/chat/events.go` and populate it in `internal/chat/engine.go` from the assembled citation. → verify: `internal/chat/events_test.go` asserts the field round-trips.
+6. API/MCP pass-through: include the source link in the search and expand responses where a citation already carries a deep link, and in the MCP tool results. → verify: existing tests updated, and a new assertion that the value survives.
+7. Vue, behavior change: `web/src/lib/api.ts` gains `source_link` on the citation payload; `CitedAnswer.vue` and `CitationChip.vue` render "Open original" beside the preview with `rel="noopener noreferrer" target="_blank"`, and a book citation shows `Title — Chapter` from the existing section path. Render nothing when `source_link` is empty — never build a URL in the UI. → verify: `web/src/components/CitedAnswer.test.ts` fails first, then asserts the href, the rel, the chapter text, and the absent-link case.
+8. Docs: flip the `canonical_url` row to required in `docs/src/content/docs/reference/document-contract.md`, document the optional book-only `translator` and `edition`, and state the always-linkable rule in `docs/src/content/docs/concepts/citations.md`. → verify: `make docs` builds.
 
 ### Tests to add
-- …
+- `TestValidateCanonicalURLRequired` — every kind except `other` without one is rejected at `/canonical_url`; `other` without one accepted.
+- `TestValidateProvenanceBookOnly` — `translator`/`edition` accepted on a book, rejected on article, podcast, video and `other`; a book without them still accepted.
+- `TestLinkSourceLink` — book yields its canonical URL as `SourceLink` and a `Title — Chapter` citation; article, podcast and video equal their deep link; a deny-listed host yields an empty `SourceLink`; a video prefers `media_url`.
+- `TestCitationEventSourceLink` — the SSE citation event carries the value.
+- `CitedAnswer.test.ts` — "Open original" with the right `href` and `rel`; book shows the chapter; empty source link renders no anchor.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+1. `F06 T42 S1 Require a canonical url and book-only provenance in the contract.`
+2. `F06 T42 S2 Return a source link from the citation builder.`
+3. `F06 T42 S3 Carry the source link through the citation event and API.`
+4. `F06 T42 S4 Open the original from the citation in the web app.`
+5. `F06 T42 S5 Document the required url and the always-linkable rule.`
 
 ### Verify commands
+- `go test ./internal/contract/ ./internal/reading/ ./internal/chat/ ./internal/search/`
+- `cd web && corepack yarn test`
 - `make verify`
 
 ### Risks / pitfalls
-- …
+- The two schema copies must stay byte-identical; `internal/contract/schema_test.go` asserts it.
+- `translator` and `edition` must join the validator's unknown-field allow-list in the same commit that adds the schema properties, or a valid book is rejected as having unknown fields.
+- The `other` kind is the ONLY kind allowed to omit `canonical_url`. Do not accidentally require it for `report`.
+- The UI must never construct a URL from a raw document URL. Empty means render nothing.
+- `target="_blank"` without `rel="noopener noreferrer"` is a security finding; the test asserts the rel.
+- No version bump of `document.v1.json`: local-only, no corpus yet, and the sample corpus already satisfies both rules.
 
 ### Pause points
-- none
+- none — a schema tightening is not destructive here because no stored document is migrated and no corpus exists yet.
 
 ### Out of scope
-- …
-
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- The sync job (`T43`) and the proof (`T44`).
+- Any change to how the reader pane works; it already has its own original link.
+- Rendering provenance in the UI. This task validates and carries it; showing a translator is later UI work.
 
 ## Test Plan
 
