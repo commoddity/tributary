@@ -91,19 +91,35 @@ bulk run with a watermark.
 ### Manifest format
 
 JSONL, one JSON object per line. Blank lines and lines starting with `#` are
-ignored. `kind` is **required** on every line, and exactly one of `url` or `file`
-must be present. Unknown fields are rejected by name rather than ignored, so a
-misspelled override is reported instead of silently dropped. A `file` locator
-resolves against the manifest's own directory and may not escape it.
+ignored. `kind`, `title`, `external_id` and `source.name` are **required** on
+every line, and exactly one of `url` or `file` must be present. Unknown fields
+are rejected by name rather than ignored, so a misspelled override is reported
+instead of silently dropped. A `file` locator resolves against the manifest's own
+directory and may not escape it.
 
 ```jsonl
-{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems"}
-{"file":"books/example.epub","kind":"book","title":"Example","canonical_url":"https://example.org/example.epub","translator":"C. Translator"}
+{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","external_id":"river-systems","source":{"name":"Example Gazette"}}
+{"file":"books/example.epub","kind":"book","title":"Example","external_id":"example","source":{"name":"Example Press"},"canonical_url":"https://example.org/example.epub","translator":"C. Translator"}
 ```
 
+`external_id` is the **idempotency key**. It identifies the document for an
+update, a skip and a delete, so a re-run updates the same document instead of
+creating a second one. It is never inferred from the URL, because a source that
+moves an item would then look like a new document. An integer identifier from an
+upstream system is fine; render it as a decimal string.
+
+`source.name` is the publisher: the site or institute for an article, the press
+for a book, the show for a podcast episode, the channel for a video. It is one
+field for all four, and it is never invented. `source.id` and `source.url` are
+optional. When `source.id` is omitted it defaults to the provider, and when
+`source.url` is omitted it defaults to the locator's origin. A `file` item has no
+origin, so it falls back to a placeholder URL.
+
 `kind` is one of `article`, `book`, `podcast_episode`, `video`, `documentary`,
-`report`, `other`. `translator` and `edition` are accepted on books only. The
-full field table is in the [document contract](/tributary/reference/document-contract/).
+`report`, `other`. `translator` and `edition` are accepted on books only. An
+empty string is treated as absent everywhere, so `"translator": ""` and leaving
+it out mean the same thing. The full field table is in the
+[document contract](/tributary/reference/document-contract/).
 
 ### Flags
 

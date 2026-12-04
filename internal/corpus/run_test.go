@@ -114,8 +114,8 @@ func TestRunImportsAndCounts(t *testing.T) {
 
 	fx := &fakeExtractor{}
 	manifest := writeManifest(t,
-		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one"}`,
-		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two"}`,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
+		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two","source":{"name":"S"}}`,
 	)
 	res, err := Run(context.Background(), RunOptions{
 		ManifestPath: manifest,
@@ -142,8 +142,8 @@ func TestRunRejectsOneItemWithoutAborting(t *testing.T) {
 	defer srv.Close()
 
 	manifest := writeManifest(t,
-		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one"}`,
-		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two"}`,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
+		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two","source":{"name":"S"}}`,
 	)
 	res, err := Run(context.Background(), RunOptions{
 		ManifestPath: manifest,
@@ -169,7 +169,7 @@ func TestRunStopsOnAuthFailure(t *testing.T) {
 	srv := httptest.NewServer(fake.handler(t))
 	defer srv.Close()
 
-	manifest := writeManifest(t, `{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one"}`)
+	manifest := writeManifest(t, `{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`)
 	_, err := Run(context.Background(), RunOptions{
 		ManifestPath: manifest,
 		ServerURL:    srv.URL,
@@ -189,7 +189,7 @@ func TestRunSendsValidContractDocuments(t *testing.T) {
 	defer srv.Close()
 
 	manifest := writeManifest(t,
-		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","authors":["A. Writer"],"published_at":"2020-01-02"}`,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"},"authors":["A. Writer"],"published_at":"2020-01-02"}`,
 	)
 	if _, err := Run(context.Background(), RunOptions{
 		ManifestPath: manifest,
@@ -330,7 +330,7 @@ func TestRunDoesNotDeleteOnFetch404(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	manifest := writeManifest(t, `{"kind":"article","url":"https://articles.example/gone","title":"Gone","external_id":"gone"}`)
+	manifest := writeManifest(t, `{"kind":"article","url":"https://articles.example/gone","title":"Gone","external_id":"gone","source":{"name":"S"}}}`)
 	res, err := Run(context.Background(), RunOptions{
 		ManifestPath: manifest,
 		ServerURL:    srv.URL,
@@ -363,7 +363,7 @@ func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
 	srv := httptest.NewServer((&fakeServer{}).handler(t))
 	defer srv.Close()
 	dir := t.TempDir()
-	manifest := writeManifest(t, `{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one"}`)
+	manifest := writeManifest(t, `{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`)
 	res, err := Run(context.Background(), RunOptions{
 		ManifestPath: manifest,
 		ServerURL:    srv.URL,

@@ -183,6 +183,9 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 	}
 	if raw.Source != nil {
 		item.Source = *raw.Source
+		item.Source.Name = strings.TrimSpace(item.Source.Name)
+		item.Source.ID = strings.TrimSpace(item.Source.ID)
+		item.Source.URL = strings.TrimSpace(item.Source.URL)
 	}
 
 	switch {
@@ -219,6 +222,16 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		return nil, fail("%s", err)
 	}
 	item.Provider, item.ExternalID = provider, externalID
+
+	// source.name is the publisher: the site or institute for an article, the
+	// press for a book, the show for a podcast episode, the channel for a
+	// video. One field covers all four, and it is never invented, because a
+	// document whose publisher is its own hostname is worse than a rejection.
+	// Checked last so a more specific locator or identity error is reported
+	// first, rather than every line failing on the same generic rule.
+	if item.Source.Name == "" {
+		return nil, fail("source.name is required: name the publisher, show or channel")
+	}
 
 	return item, nil
 }

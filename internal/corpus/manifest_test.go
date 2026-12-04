@@ -18,8 +18,8 @@ func load(t *testing.T, dir, body string) ([]Item, ItemErrors) {
 
 func TestLoadManifestValid(t *testing.T) {
 	dir := t.TempDir()
-	body := `{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","external_id":"river-systems","authors":["A. Example"]}
-{"file":"notes.txt","kind":"other","title":"Working notes","external_id":"working-notes"}
+	body := `{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","external_id":"river-systems","authors":["A. Example"],"source":{"id":"example-gazette","name":"Example Gazette","url":"https://example.org"}}
+{"file":"notes.txt","kind":"other","title":"Working notes","external_id":"working-notes","source":{"name":"Unpublished notes"}}
 `
 	items, errs := load(t, dir, body)
 	if len(errs) != 0 {
@@ -87,13 +87,13 @@ func TestLoadManifestRejections(t *testing.T) {
 		{"unknown kind", `{"url":"https://example.org/a","kind":"podcast","title":"A","external_id":"a"}`, 1, "kind"},
 		{"both locators", `{"url":"https://example.org/a","file":"a.txt","kind":"article","title":"A","external_id":"a"}`, 1, "exactly one"},
 		{"neither locator", `{"kind":"article","title":"A","external_id":"a"}`, 1, "exactly one"},
-		{"bad url", `{"url":"ftp://example.org/a","kind":"article","title":"A","external_id":"a"}`, 1, "invalid url"},
-		{"book without canonical", `{"file":"b.epub","kind":"book","title":"B","external_id":"b"}`, 1, "canonical"},
-		{"translator on article", `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","translator":"X"}`, 1, "book"},
+		{"bad url", `{"url":"ftp://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"}}`, 1, "invalid url"},
+		{"book without canonical", `{"file":"b.epub","kind":"book","title":"B","external_id":"b","source":{"name":"S"}}`, 1, "canonical"},
+		{"translator on article", `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"},"translator":"X"}`, 1, "book"},
 		{"unknown field", `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","titel":"typo"}`, 1, "unknown"},
 		{"malformed json", `{"url":`, 1, "malformed"},
 		{"not an object", `"just a string"`, 1, "object"},
-		{"file escapes dir", `{"file":"../x.epub","kind":"book","title":"X","external_id":"x","canonical_url":"https://example.org/x.epub"}`, 1, "escapes"},
+		{"file escapes dir", `{"file":"../x.epub","kind":"book","title":"X","external_id":"x","source":{"name":"S"},"canonical_url":"https://example.org/x.epub"}`, 1, "escapes"},
 		{"tombstone with url", `{"deleted":true,"provider":"example-org","external_id":"a","url":"https://example.org/a"}`, 1, "url"},
 		{"tombstone without identity", `{"deleted":true}`, 1, "external_id"},
 	}
@@ -132,10 +132,48 @@ func TestLoadManifestTombstone(t *testing.T) {
 	}
 }
 
+// A document whose publisher is its own hostname is worse than a rejection, so
+// source.name must be stated. One field names a site, a press, a show or a
+// channel, and the kind decides which word the UI uses.
+func TestLoadManifestRequiresSourceName(t *testing.T) {
+	cases := map[string]string{
+		"absent":        `{"url":"https://example.org/articles/x","kind":"article","title":"X","external_id":"x"}`,
+		"blank name":    `{"url":"https://example.org/articles/x","kind":"article","title":"X","external_id":"x","source":{"id":"s","name":"   ","url":"https://example.org"}}`,
+		"no name field": `{"url":"https://example.org/articles/x","kind":"article","title":"X","external_id":"x","source":{"id":"s"}}`,
+	}
+	for name, line := range cases {
+		t.Run(name, func(t *testing.T) {
+			items, errs := load(t, t.TempDir(), line+"\n")
+			if len(items) != 0 || len(errs) != 1 {
+				t.Fatalf("items=%d errs=%v, want 0 and 1", len(items), errs)
+			}
+			if !strings.Contains(strings.ToLower(errs[0].Message), "source.name") {
+				t.Fatalf("message %q does not mention source.name", errs[0].Message)
+			}
+		})
+	}
+}
+
+// source.id and source.url stay optional so a quick local import is not blocked,
+// but an explicit value must survive trimming.
+func TestLoadManifestSourcePartiallyOptional(t *testing.T) {
+	line := `{"url":"https://example.org/articles/x","kind":"article","title":"X","external_id":"x","source":{"name":"  Example Gazette  "}}`
+	items, errs := load(t, t.TempDir(), line+"\n")
+	if len(errs) != 0 {
+		t.Fatalf("errors = %v", errs)
+	}
+	if items[0].Source.Name != "Example Gazette" {
+		t.Fatalf("source.name = %q, want trimmed", items[0].Source.Name)
+	}
+	if items[0].Source.ID != "" || items[0].Source.URL != "" {
+		t.Fatalf("source id/url should stay empty here: %+v", items[0].Source)
+	}
+}
+
 func TestLoadManifestPerItemErrorsDoNotAbort(t *testing.T) {
-	body := `{"url":"https://example.org/good","kind":"article","title":"Good","external_id":"good"}
+	body := `{"url":"https://example.org/good","kind":"article","title":"Good","external_id":"good","source":{"name":"S"}}
 {"url":"https://example.org/bad"}
-{"url":"https://example.org/also-good","kind":"article","title":"Also good","external_id":"also-good"}
+{"url":"https://example.org/also-good","kind":"article","title":"Also good","external_id":"also-good","source":{"name":"S"}}
 `
 	items, errs := load(t, t.TempDir(), body)
 	if len(items) != 2 {
@@ -149,10 +187,10 @@ func TestLoadManifestPerItemErrorsDoNotAbort(t *testing.T) {
 func TestLoadManifestIgnoresCommentsAndBlanks(t *testing.T) {
 	body := `# a comment
 
-{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a"}
+{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"}}
    # indented comment
 
-{"url":"https://example.org/b","kind":"article","title":"B","external_id":"b"}
+{"url":"https://example.org/b","kind":"article","title":"B","external_id":"b","source":{"name":"S"}}
 `
 	items, errs := load(t, t.TempDir(), body)
 	if len(errs) != 0 {
@@ -167,8 +205,8 @@ func TestLoadManifestIgnoresCommentsAndBlanks(t *testing.T) {
 }
 
 func TestLoadManifestDuplicateIdentity(t *testing.T) {
-	body := `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"same"}
-{"url":"https://example.org/b","kind":"article","title":"B","external_id":"same"}
+	body := `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"same","source":{"name":"S"}}
+{"url":"https://example.org/b","kind":"article","title":"B","external_id":"same","source":{"name":"S"}}
 `
 	items, errs := load(t, t.TempDir(), body)
 	if len(items) != 1 {
@@ -180,7 +218,7 @@ func TestLoadManifestDuplicateIdentity(t *testing.T) {
 }
 
 func TestLoadManifestDeterminism(t *testing.T) {
-	body := `{"url":"https://example.org/articles/x","kind":"article","title":"X","external_id":"x"}` + "\n"
+	body := `{"url":"https://example.org/articles/x","kind":"article","title":"X","external_id":"x","source":{"name":"S"}}` + "\n"
 	a, _ := load(t, t.TempDir(), body)
 	b, _ := load(t, t.TempDir(), body)
 	if a[0].Provider != b[0].Provider || a[0].ExternalID != b[0].ExternalID {

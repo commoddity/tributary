@@ -1,16 +1,19 @@
 # Corpus import manifest — neutral example
 #
 # One JSON object per line. Blank lines and lines starting with # are ignored.
-# "kind" and "external_id" are REQUIRED on every item. Exactly one of "url" or "file".
+# "kind", "title" and "external_id" are REQUIRED on every item, and so is
+# "source.name". Exactly one of "url" or "file".
 # "external_id" is the idempotency key: it is what makes a re-run update the same
 # document rather than create a second one.
+# "source" names who published it — the site or institute for an article, the
+# press for a book, the show for a podcast episode, the channel for a video.
 # The field table is in planning/phases/T39-corpus-manifest.md.
 
-{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","external_id":"river-systems","authors":["A. Example"],"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
-{"url":"https://example.org/articles/wetlands","kind":"article","title":"Wetlands","external_id":"wetlands","language":"en","summary":"A short operator-written abstract."}
-{"file":"books/example-novel.epub","kind":"book","title":"Example Novel","external_id":"example-novel","authors":["B. Author"],"translator":"C. Translator","edition":"2nd revised","canonical_url":"https://example.org/downloads/example-novel.epub"}
-{"url":"https://example.org/downloads/example-monograph.pdf","kind":"book","title":"Example Monograph","external_id":"example-monograph","published_at":"1998-05-01"}
-{"url":"https://example.org/episodes/17","kind":"podcast_episode","title":"Episode 17","external_id":"17"}
-{"url":"https://www.youtube.com/watch?v=example","kind":"video","title":"A Talk","external_id":"a-talk"}
-{"file":"misc/notes.txt","kind":"other","title":"Working notes","external_id":"working-notes"}
+{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","external_id":"river-systems","authors":["A. Example"],"source":{"id":"example-gazette","name":"Example Gazette","url":"https://example.org"},"topics":[{"slug":"hydrology","name":"Hydrology","category":"science"}]}
+{"url":"https://example.org/articles/wetlands","kind":"article","title":"Wetlands","external_id":"wetlands","source":{"name":"Example Gazette"},"language":"en","summary":"A short operator-written abstract."}
+{"file":"books/example-novel.epub","kind":"book","title":"Example Novel","external_id":"example-novel","authors":["B. Author"],"source":{"id":"example-press","name":"Example Press","url":"https://example.org"},"translator":"C. Translator","edition":"2nd revised","canonical_url":"https://example.org/downloads/example-novel.epub"}
+{"url":"https://example.org/downloads/example-monograph.pdf","kind":"book","title":"Example Monograph","external_id":"example-monograph","source":{"name":"Example Press"},"published_at":"1998-05-01"}
+{"url":"https://example.org/episodes/17","kind":"podcast_episode","title":"Episode 17","external_id":"17","source":{"name":"The Example Show"}}
+{"url":"https://www.youtube.com/watch?v=example","kind":"video","title":"A Talk","external_id":"a-talk","source":{"name":"Example Channel"}}
+{"file":"misc/notes.txt","kind":"other","title":"Working notes","external_id":"working-notes","source":{"name":"Unpublished notes"}}
 {"provider":"example-org","external_id":"retired-item","deleted":true,"updated_at":"2026-12-03T11:00:00Z"}

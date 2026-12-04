@@ -33,7 +33,7 @@ func exportServer(t *testing.T, pageSize int, total int) *httptest.Server {
 		docs := make([]string, 0, end-start)
 		for i := start; i < end; i++ {
 			docs = append(docs, fmt.Sprintf(
-				`{"url":"https://example.org/articles/%d","kind":"article","title":"Item %d","external_id":"item-%d","updated_at":"2026-12-03T10:00:00Z"}`, i, i, i))
+				`{"url":"https://example.org/articles/%d","kind":"article","title":"Item %d","external_id":"item-%d","source":{"name":"Example Gazette"},"updated_at":"2026-12-03T10:00:00Z"}`, i, i, i))
 		}
 		next := "null"
 		if end < total {

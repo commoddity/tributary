@@ -14,7 +14,7 @@ A provider pushes one JSON object per document. Tributary does not fetch the ori
 | `kind` | yes | `article`, `podcast_episode`, `video`, `book`, `report`, `documentary`, or `other`. |
 | `title` | yes | 1–1024 characters. |
 | `authors` | yes | Array of 0–64 names. |
-| `source` | yes | `id`, `name`, and `url`. The url is absolute `http` or `https`. |
+| `source` | yes | Who published it. `name` is required: the site or institute for an article, the press for a book, the show for a podcast episode, the channel for a video. `id` and `url` are optional with per-field defaults. The url is absolute `http` or `https`. |
 | `published_at` | yes | RFC 3339, or a calendar date `YYYY-MM-DD` (midnight UTC). |
 | `language` | no | BCP 47 tag such as `en` or `en-US`. `en-us` is stored as `en-US`. |
 | `canonical_url` | **yes, unless `kind` is `other`** | Absolute `http` or `https`. The page itself for an article, the episode for a podcast, the watch page for a video, a downloadable EPUB or PDF for a book. This is the address a citation opens; see [source links](/tributary/decisions/0029-source-links/). |
