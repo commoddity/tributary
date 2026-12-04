@@ -30,6 +30,7 @@ type Hit struct {
 	Locator      reading.Locator
 	DeepLink     string
 	Citation     string
+	SourceLink   string
 	RankSources  RankSources
 	Warnings     []string
 }

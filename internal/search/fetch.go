@@ -52,6 +52,7 @@ type FetchResult struct {
 	Text       string
 	NextOffset *int
 	DeepLink   string
+	SourceLink string
 }
 
 // Fetch loads document metadata and, when MaxChars is positive, one untrimmed page.
@@ -72,13 +73,14 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 		return FetchResult{}, err
 	}
 	text, next := PageText(body, req.Offset, req.MaxChars)
-	link, _ := reading.Link(reading.LinkInput{
+	links := reading.Link(reading.LinkInput{
 		Kind: info.Kind, Title: info.Title, CanonicalURL: info.CanonicalURL, MediaURL: info.MediaURL,
 		DocumentID: info.ID, SectionPath: section, Passage: text,
 		DenyHosts: s.options.DenyHosts, OmitReaderLink: s.options.OmitReaderLink,
 	})
 	return FetchResult{
-		Document: info, Section: section, Offset: req.Offset, Text: text, NextOffset: next, DeepLink: link,
+		Document: info, Section: section, Offset: req.Offset, Text: text, NextOffset: next,
+		DeepLink: links.DeepLink, SourceLink: links.SourceLink,
 	}, nil
 }
 

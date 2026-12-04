@@ -11,10 +11,12 @@ import (
 func TestLink(t *testing.T) {
 	ms := int64(12_500)
 	tests := []struct {
-		name     string
-		in       reading.LinkInput
-		wantLink string
-		wantCite string
+		name         string
+		in           reading.LinkInput
+		wantLink     string
+		wantCite     string
+		wantSource   string
+		wantNoSource bool
 	}{
 		{
 			name: "encodes hyphen comma and ampersand",
@@ -184,6 +186,42 @@ func TestLink(t *testing.T) {
 			wantCite: "Rivers — Part I > Chapter 2",
 		},
 		{
+			name: "article source link equals its deep link",
+			in: reading.LinkInput{
+				Kind:         contract.KindArticle,
+				CanonicalURL: "https://example.com/b",
+				Passage:      "alpha beta",
+			},
+			wantLink:   "https://example.com/b#:~:text=alpha%20beta",
+			wantSource: "https://example.com/b",
+		},
+		{
+			name: "book source link is the downloadable url",
+			in: reading.LinkInput{
+				Kind:         contract.KindBook,
+				Title:        "A Book",
+				CanonicalURL: "https://example.com/book.epub",
+				DocumentID:   9,
+				SectionPath:  []string{"Chapter 1"},
+			},
+			wantLink:   "/read/9?section=Chapter+1",
+			wantCite:   "A Book — Chapter 1",
+			wantSource: "https://example.com/book.epub",
+		},
+		{
+			name: "deny-listed host yields no source link",
+			in: reading.LinkInput{
+				Kind:         contract.KindBook,
+				Title:        "A Book",
+				CanonicalURL: "https://denied.example/book.epub",
+				DocumentID:   9,
+				DenyHosts:    []string{"denied.example"},
+			},
+			wantLink:     "/read/9",
+			wantCite:     "A Book",
+			wantNoSource: true,
+		},
+		{
 			name: "invalid canonical url",
 			in: reading.LinkInput{
 				Kind:         contract.KindArticle,
@@ -195,15 +233,21 @@ func TestLink(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			link, cite := reading.Link(tt.in)
-			if link != tt.wantLink {
-				t.Fatalf("link = %q, want %q", link, tt.wantLink)
+			links := reading.Link(tt.in)
+			if links.DeepLink != tt.wantLink {
+				t.Fatalf("link = %q, want %q", links.DeepLink, tt.wantLink)
 			}
-			if cite != tt.wantCite {
-				t.Fatalf("citation = %q, want %q", cite, tt.wantCite)
+			if links.Citation != tt.wantCite {
+				t.Fatalf("citation = %q, want %q", links.Citation, tt.wantCite)
 			}
-			if tt.in.Kind == contract.KindBook && strings.Contains(link, "example.com") {
-				t.Fatalf("book link used the canonical url: %s", link)
+			if tt.wantSource != "" && links.SourceLink != tt.wantSource {
+				t.Fatalf("source link = %q, want %q", links.SourceLink, tt.wantSource)
+			}
+			if tt.wantNoSource && links.SourceLink != "" {
+				t.Fatalf("deny-listed host produced a source link: %s", links.SourceLink)
+			}
+			if tt.in.Kind == contract.KindBook && strings.Contains(links.DeepLink, "example.com") {
+				t.Fatalf("book deep link used the canonical url: %s", links.DeepLink)
 			}
 		})
 	}

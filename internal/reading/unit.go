@@ -27,6 +27,7 @@ type Unit struct {
 	Locator      Locator
 	DeepLink     string
 	Citation     string
+	SourceLink   string
 }
 
 // Chapter is an optional transcript chapter that can replace the time window.

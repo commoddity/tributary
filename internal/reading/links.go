@@ -38,24 +38,55 @@ type LinkInput struct {
 	OmitReaderLink bool
 }
 
-// Link returns a deep link and a citation string.
-func Link(in LinkInput) (string, string) {
+// Links is what one citation resolves to: a link into the app, the human
+// citation string, and a link to the original source.
+//
+// SourceLink is separate from DeepLink because they differ for a book: the
+// deep link opens the in-app reader, while the source link downloads the EPUB
+// or PDF the book came from. For every other kind they coincide.
+type Links struct {
+	DeepLink   string
+	Citation   string
+	SourceLink string
+}
+
+// Link resolves one citation.
+//
+// The server, not the UI, decides every outbound link, so the source link is
+// resolved here and never assembled from a raw document URL in a view.
+func Link(in LinkInput) Links {
 	cite := citation(in)
 	if in.Kind == contract.KindBook || in.Kind == contract.KindReport {
+		deep := readerLink(in)
 		if in.OmitReaderLink {
-			return "", cite
+			deep = ""
 		}
-		return readerLink(in), cite
+		return Links{DeepLink: deep, Citation: cite, SourceLink: sourceLink(in)}
 	}
 	raw, timed := sourceURL(in)
 	u, ok := absoluteURL(raw)
 	if !ok || hostDenied(u.Hostname(), in.DenyHosts) {
-		return "", cite
+		return Links{Citation: cite}
 	}
 	if timed {
-		return withTime(u, in), cite
+		deep := withTime(u, in)
+		return Links{DeepLink: deep, Citation: cite, SourceLink: u.String()}
 	}
-	return withTextFragment(u, in.Passage), cite
+	deep := withTextFragment(u, in.Passage)
+	// The source link is the page itself. The text fragment is a reading aid
+	// for the in-app deep link, not part of the canonical address.
+	return Links{DeepLink: deep, Citation: cite, SourceLink: u.String()}
+}
+
+// sourceLink is the outbound link for a kind whose deep link is not the
+// original. A deny-listed host yields nothing rather than a blocked URL.
+func sourceLink(in LinkInput) string {
+	raw, _ := sourceURL(in)
+	u, ok := absoluteURL(raw)
+	if !ok || hostDenied(u.Hostname(), in.DenyHosts) {
+		return ""
+	}
+	return u.String()
 }
 
 // LocatorFrom copies span onto a document id.

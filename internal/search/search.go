@@ -302,7 +302,7 @@ func (s *Service) expand(ctx context.Context, chunkID int64) (reading.Unit, erro
 	if err != nil {
 		return reading.Unit{}, err
 	}
-	link, cite := reading.Link(reading.LinkInput{
+	links := reading.Link(reading.LinkInput{
 		Kind: row.Kind, Title: row.Title, CanonicalURL: row.CanonicalURL, MediaURL: row.MediaURL,
 		DocumentID: row.DocumentID, SectionPath: span.SectionPath, Passage: row.Text,
 		StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
@@ -310,7 +310,8 @@ func (s *Service) expand(ctx context.Context, chunkID int64) (reading.Unit, erro
 	})
 	return reading.Unit{
 		ChunkID: chunkID, Kind: row.Kind, Title: row.Title, Text: text, CanonicalURL: row.CanonicalURL,
-		Locator: reading.LocatorFrom(row.DocumentID, span), DeepLink: link, Citation: cite,
+		Locator: reading.LocatorFrom(row.DocumentID, span), DeepLink: links.DeepLink,
+		Citation: links.Citation, SourceLink: links.SourceLink,
 	}, nil
 }
 
