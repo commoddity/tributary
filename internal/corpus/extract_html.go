@@ -14,6 +14,17 @@ import (
 	"github.com/commoddity/tributary/internal/contract"
 )
 
+// PruneSelector removes layout chrome before extraction. Names are the common
+// ones across WordPress and similar CMSes; a site that ships its sidebar in the
+// article container (Monthly Review's `article__sidebar`) will otherwise be
+// extracted as if the sidebar were the story.
+const pruneSelector = "aside, [role='complementary'], " +
+	".widget, .widget-area, " +
+	".sidebar, .site-sidebar, .site-aside, #secondary, #tertiary, " +
+	".article__sidebar, .article__sidebar--books, " +
+	".jp-relatedposts, .related-articles, .post-navigation, " +
+	".nav-links, .sharedaddy, .wpcnt"
+
 // extractHTML reads a page with the Go port of trafilatura. The library never
 // fetches: it is handed bytes the guarded fetcher already downloaded, so the
 // importer's own client remains the only thing that touches the network.
@@ -24,7 +35,13 @@ func extractHTML(ctx context.Context, item Item, ref string, opts Options) (Body
 	}
 
 	res, err := trafilatura.Extract(bytes.NewReader(stripBoilerplate(raw)), trafilatura.Options{
-		EnableFallback: true,
+		EnableFallback:  true,
+		Deduplicate:     true,
+		ExcludeComments: true,
+		ExcludeTables:   true,
+		IncludeImages:   false,
+		IncludeLinks:    false,
+		PruneSelector:   pruneSelector,
 	})
 	if err != nil {
 		return Body{}, fmt.Errorf("extract html: %w", err)
@@ -32,6 +49,19 @@ func extractHTML(ctx context.Context, item Item, ref string, opts Options) (Body
 	text := strings.TrimSpace(res.ContentText)
 	if text == "" {
 		return Body{}, fmt.Errorf("extract html: no main content found in %s", display(ref))
+	}
+	// A non-empty extraction is not a good one. The fallback path returns
+	// whatever text it can see, and on a page whose body is loaded by
+	// JavaScript that is the navigation and the sidebar. Importing it produces
+	// a citation that quotes a table of contents, which is worse than failing.
+	//
+	// A length floor is the reliable test. Sentence counting is not: a menu can
+	// contain one line with a full stop and read as prose.
+	if n := len([]rune(text)); n < minBodyRunes {
+		return Body{}, fmt.Errorf(
+			"extract html: %s returned %d characters, under the %d-character floor; "+
+				"the page probably renders its body with JavaScript",
+			display(ref), n, minBodyRunes)
 	}
 
 	title := firstNonEmpty(strings.TrimSpace(item.Title), strings.TrimSpace(res.Metadata.Title))
@@ -73,6 +103,37 @@ func removeElements(n *html.Node) {
 var boilerplateTags = map[string]bool{
 	"nav": true, "header": true, "footer": true, "aside": true,
 	"form": true, "noscript": true,
+}
+
+// minBodyRunes is the floor below which an extraction is treated as failed.
+//
+// It is deliberately the same order as the sibling importer's 750-character
+// floor: an article that matters is longer than a menu, and a menu is what a
+// client-rendered page yields. The general threshold stays this high so that
+// stub content does not enter the index; a genuinely short post is a deliberate
+// exception, not a reason to lower it.
+const minBodyRunes = 500
+
+// sentenceCount counts lines that look like sentences, which is a cheap proxy
+// for "this is prose". A heading, a menu item or a list entry is a label: it has
+// no terminal punctuation and few words. An article body has both.
+//
+// The terminal punctuation must be the last character of the line. A full stop
+// inside a line is usually an abbreviation ("No. 7") or a decimal, and counting
+// it is what makes a navigation menu look like text.
+func sentenceCount(text string) int {
+	n := 0
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		// Two words is the floor: a label is one word, a sentence is not.
+		if len(strings.Fields(line)) < 2 {
+			continue
+		}
+		if last := line[len(line)-1]; last == '.' || last == '!' || last == '?' {
+			n++
+		}
+	}
+	return n
 }
 
 // extractText reads a plain text file as exactly one section.
