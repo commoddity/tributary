@@ -151,6 +151,18 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			}
 			settings.Reranker = client
 		}
+		if cfg.RerankProvider == rerank.ProviderDeepInfra {
+			client, err := rerank.NewDeepInfra(rerank.DeepInfraSettings{
+				BaseURL: cfg.RerankBaseURL, Model: cfg.RerankModel, APIKey: cfg.RerankAPIKey,
+				Timeout: cfg.RerankTimeout, MaxDocTokens: cfg.RerankMaxDocTokens,
+				MaxQueryTokens: cfg.RerankMaxQueryTokens, Instruction: cfg.RerankInstruction,
+				LogHandler: handler,
+			})
+			if err != nil {
+				return nil, err
+			}
+			settings.Reranker = client
+		}
 		if emb == nil {
 			retriever = search.New(st, nil, slog.New(handler), settings)
 		} else {

@@ -400,6 +400,7 @@ func TestLoad(t *testing.T) {
 		},
 		{name: "bad rerank provider", yaml: "rerank:\n  provider: cohere\n", errHas: []string{"rerank.provider"}, errNot: "cohere"},
 		{name: "voyage requires key", yaml: "rerank:\n  provider: voyage\n", errHas: []string{"missing rerank.api_key"}},
+		{name: "deepinfra requires key", yaml: "rerank:\n  provider: deepinfra\n", errHas: []string{"missing rerank.api_key"}},
 		{name: "rerank key in yaml", yaml: "rerank:\n  api_key: secret-key\n", errHas: []string{"rerank.api_key"}, errNot: "secret-key"},
 		{name: "bad rerank timeout", yaml: "rerank:\n  timeout: 4s\n", errHas: []string{"rerank.timeout"}, errNot: "4s"},
 		{name: "zero rerank timeout", yaml: "rerank:\n  timeout: 0s\n", errHas: []string{"rerank.timeout"}, errNot: "4s"},

@@ -74,6 +74,7 @@ type Config struct {
 	RerankTimeout        time.Duration
 	RerankMaxDocTokens   int
 	RerankMaxQueryTokens int
+	RerankInstruction    string
 	RerankAPIKey         string
 
 	MCPName         string
@@ -124,7 +125,7 @@ var allowed = map[string][]string{
 	"reading":  {"transcript_pad"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
-	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens"},
+	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
 	"mcp":      {"name", "instructions"},
 	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
@@ -176,6 +177,7 @@ var envKeys = map[string]string{
 	"TRIBUTARY_RERANK__TIMEOUT":                "rerank.timeout",
 	"TRIBUTARY_RERANK__MAX_DOC_TOKENS":         "rerank.max_doc_tokens",
 	"TRIBUTARY_RERANK__MAX_QUERY_TOKENS":       "rerank.max_query_tokens",
+	"TRIBUTARY_RERANK__INSTRUCTION":            "rerank.instruction",
 	"TRIBUTARY_MCP__NAME":                      "mcp.name",
 	"TRIBUTARY_MCP__INSTRUCTIONS":              "mcp.instructions",
 	"TRIBUTARY_IDENTITY__ISSUER":               "identity.issuer",
@@ -233,6 +235,7 @@ var defaults = map[string]string{
 	"rerank.timeout":               "3s",
 	"rerank.max_doc_tokens":        "500",
 	"rerank.max_query_tokens":      "1000",
+	"rerank.instruction":           "",
 	"mcp.name":                     "tributary",
 	"identity.issuer":              "",
 	"identity.audience":            "",
@@ -619,7 +622,7 @@ func loadUsage(cfg *Config, values map[string]string) error {
 
 func loadRerank(cfg *Config, values map[string]string) error {
 	provider := values["rerank.provider"]
-	if provider != rerank.ProviderNone && provider != rerank.ProviderVoyage {
+	if provider != rerank.ProviderNone && provider != rerank.ProviderVoyage && provider != rerank.ProviderDeepInfra {
 		return fmt.Errorf("config: invalid rerank.provider")
 	}
 	base, err := rerank.ParseBaseURL(values["rerank.base_url"])
@@ -643,7 +646,7 @@ func loadRerank(cfg *Config, values map[string]string) error {
 		return fmt.Errorf("config: invalid rerank.max_query_tokens")
 	}
 	key := strings.TrimSpace(cfg.RerankAPIKey)
-	if provider == rerank.ProviderVoyage && key == "" {
+	if provider != rerank.ProviderNone && key == "" {
 		return fmt.Errorf("config: missing rerank.api_key")
 	}
 	cfg.RerankProvider = provider
@@ -652,6 +655,7 @@ func loadRerank(cfg *Config, values map[string]string) error {
 	cfg.RerankTimeout = timeout
 	cfg.RerankMaxDocTokens = int(doc)
 	cfg.RerankMaxQueryTokens = int(query)
+	cfg.RerankInstruction = strings.TrimSpace(values["rerank.instruction"])
 	cfg.RerankAPIKey = key
 	return nil
 }
