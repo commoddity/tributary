@@ -1,6 +1,6 @@
 # T43 — Sync and bulk ingest
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T42
@@ -22,7 +22,7 @@ both modes agreeing.
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
-| 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
+| 2026-12-04 | planned | Pending | Planned | sync mode, watermark, tombstones, run lock | agent |
 
 ## Requirements
 
