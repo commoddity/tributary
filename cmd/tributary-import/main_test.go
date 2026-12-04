@@ -47,6 +47,18 @@ func TestImportFlags(t *testing.T) {
 		{"cron without export", []string{"--manifest", "m.jsonl", "--cron", "0 3 * * *"}, true, 2, "--export"},
 		{"cron and every", []string{"--export", "https://example.org/export/items", "--cron", "0 3 * * *", "--every", "24h"}, true, 2, "either"},
 		{"bad cron", []string{"--export", "https://example.org/export/items", "--cron", "not-a-cron"}, true, 2, "cron"},
+		{"full on manifest", []string{"--manifest", "m.jsonl", "--full"}, true, 2, "require --export"},
+		{"since on manifest", []string{"--manifest", "m.jsonl", "--since", "2026-12-01T00:00:00Z"}, true, 2, "require --export"},
+		{"bad since", []string{"--export", "https://example.org/export/items", "--since", "yesterday"}, true, 2, "RFC 3339"},
+		{"bad until", []string{"--export", "https://example.org/export/items", "--until", "2026"}, true, 2, "RFC 3339"},
+		{"until before since", []string{"--export", "https://example.org/export/items", "--since", "2026-12-02T00:00:00Z", "--until", "2026-12-01T00:00:00Z"}, true, 2, "after --since"},
+		{"external id with schedule", []string{"--export", "https://example.org/export/items", "--external-id", "7", "--every", "24h"}, true, 2, "cannot be combined with a schedule"},
+		{"external id with since", []string{"--export", "https://example.org/export/items", "--external-id", "7", "--since", "2026-12-01T00:00:00Z"}, true, 2, "cannot be combined"},
+		{"external id with full", []string{"--export", "https://example.org/export/items", "--external-id", "7", "--full"}, true, 2, "drop --full"},
+		{"full every without schedule", []string{"--export", "https://example.org/export/items", "--full-every", "168h"}, true, 2, "requires a schedule"},
+		{"full window ok", []string{"--export", "https://example.org/export/items", "--since", "2026-12-01T00:00:00Z", "--until", "2026-12-02T00:00:00Z"}, true, 0, ""},
+		{"external id ok", []string{"--export", "https://example.org/export/items", "--external-id", "7"}, true, 0, ""},
+		{"full every ok", []string{"--export", "https://example.org/export/items", "--every", "24h", "--full-every", "168h"}, true, 0, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

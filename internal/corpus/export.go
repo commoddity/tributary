@@ -39,10 +39,6 @@ func walkExport(ctx context.Context, opts RunOptions) ([]Item, ItemErrors, error
 	if opts.Token == "" {
 		return nil, nil, fmt.Errorf("export: no token configured")
 	}
-	client := opts.HTTPClient
-	if client == nil {
-		client = &http.Client{Timeout: 60 * time.Second}
-	}
 	pageSize := opts.ExportPageSize
 	if pageSize <= 0 {
 		pageSize = exportPageSize
@@ -58,7 +54,7 @@ func walkExport(ctx context.Context, opts RunOptions) ([]Item, ItemErrors, error
 		if err := ctx.Err(); err != nil {
 			return items, errs, err
 		}
-		pageItems, next, err := fetchExportPage(ctx, client, opts, cursor, pageSize)
+		pageItems, next, err := fetchExportPage(ctx, opts, cursor, pageSize)
 		if err != nil {
 			return items, errs, err
 		}
@@ -78,15 +74,21 @@ func walkExport(ctx context.Context, opts RunOptions) ([]Item, ItemErrors, error
 			return items, errs, fmt.Errorf("export: cursor did not advance")
 		}
 		cursor = next
+		// A single-item query is answered by one page; asking for more would
+		// mean the export ignored the filter, which is worth reporting.
+		if opts.ExternalID != "" {
+			return items, errs, nil
+		}
 	}
 	return items, errs, fmt.Errorf("export: more than %d pages", exportMaxPages)
 }
 
-// fetchExportPage requests one page and returns its items and the next cursor.
-func fetchExportPage(ctx context.Context, client *http.Client, opts RunOptions, cursor string, limit int) ([]json.RawMessage, string, error) {
+// exportURLFor builds one request URL from the filters. It is separate from the
+// request so a retry rebuilds the identical URL rather than reusing a body.
+func exportURLFor(opts RunOptions, cursor string, limit int) (string, error) {
 	u, err := url.Parse(opts.ExportURL)
 	if err != nil {
-		return nil, "", fmt.Errorf("export: parse url: %w", err)
+		return "", fmt.Errorf("export: parse url: %w", err)
 	}
 	q := u.Query()
 	q.Set("limit", fmt.Sprint(limit))
@@ -96,16 +98,36 @@ func fetchExportPage(ctx context.Context, client *http.Client, opts RunOptions, 
 	if !opts.Since.IsZero() {
 		q.Set("since", opts.Since.UTC().Format(time.RFC3339))
 	}
-	u.RawQuery = q.Encode()
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return nil, "", fmt.Errorf("export: build request: %w", err)
+	if !opts.Until.IsZero() {
+		q.Set("until", opts.Until.UTC().Format(time.RFC3339))
 	}
-	req.Header.Set("Authorization", "Bearer "+opts.Token)
-	req.Header.Set("Accept", "application/json")
+	if strings.TrimSpace(opts.ExternalID) != "" {
+		q.Set("external_id", strings.TrimSpace(opts.ExternalID))
+	}
+	u.RawQuery = q.Encode()
+	return u.String(), nil
+}
 
-	resp, err := client.Do(req)
+// fetchExportPage requests one page, retrying transient failures.
+func fetchExportPage(ctx context.Context, opts RunOptions, cursor string, limit int) ([]json.RawMessage, string, error) {
+	target, err := exportURLFor(opts, cursor, limit)
+	if err != nil {
+		return nil, "", err
+	}
+
+	build := func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+		if err != nil {
+			return nil, fmt.Errorf("export: build request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+opts.Token)
+		req.Header.Set("Accept", "application/json")
+		return req, nil
+	}
+
+	resp, err := retryingDo(ctx, opts.HTTPClient, opts.Retry, build, func(status int) bool {
+		return status == http.StatusOK
+	})
 	if err != nil {
 		return nil, "", fmt.Errorf("export: %w", err)
 	}
@@ -114,8 +136,6 @@ func fetchExportPage(ctx context.Context, client *http.Client, opts RunOptions, 
 	switch {
 	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
 		return nil, "", fmt.Errorf("export: server refused the token (status %d)", resp.StatusCode)
-	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode >= 500:
-		return nil, "", fmt.Errorf("export: transient failure (status %d)", resp.StatusCode)
 	case resp.StatusCode != http.StatusOK:
 		return nil, "", fmt.Errorf("export: status %d", resp.StatusCode)
 	}

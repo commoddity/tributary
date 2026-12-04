@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 )
@@ -111,5 +112,113 @@ func TestWalkExportRejectsMissingKind(t *testing.T) {
 	}
 	if len(items) != 0 || len(errs) != 1 {
 		t.Fatalf("items=%d errs=%d, want 0 and 1", len(items), len(errs))
+	}
+}
+
+// The window and single-item filters are query parameters, not client-side
+// filtering: the export decides what matches.
+func TestExportURLForSendsFilters(t *testing.T) {
+	since := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	until := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	got, err := exportURLFor(RunOptions{
+		ExportURL:  "https://example.org/export/items?kind=article",
+		Since:      since,
+		Until:      until,
+		ExternalID: " 48213 ",
+	}, "abc", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	for k, want := range map[string]string{
+		"limit":       "50",
+		"cursor":      "abc",
+		"since":       "2026-12-01T00:00:00Z",
+		"until":       "2026-12-02T00:00:00Z",
+		"external_id": "48213",
+		"kind":        "article",
+	} {
+		if got := q.Get(k); got != want {
+			t.Fatalf("%s = %q, want %q", k, got, want)
+		}
+	}
+}
+
+func TestExportURLForOmitsEmptyFilters(t *testing.T) {
+	got, err := exportURLFor(RunOptions{ExportURL: "https://example.org/export/items"}, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(got)
+	for _, k := range []string{"since", "until", "external_id", "cursor"} {
+		if u.Query().Has(k) {
+			t.Fatalf("%s should be absent, got %q", k, u.Query().Get(k))
+		}
+	}
+}
+
+// A 429 with Retry-After is retried inside the run; the alternative is losing a
+// whole window to one blip.
+func TestWalkExportRetries429(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"}}],"next_cursor":null}`)
+	}))
+	defer srv.Close()
+
+	items, errs, err := walkExport(context.Background(), RunOptions{
+		ExportURL:  srv.URL,
+		Token:      "t",
+		HTTPClient: srv.Client(),
+		Retry: RetryPolicy{
+			MaxAttempts: 3,
+			BaseDelay:   time.Millisecond,
+			Sleep:       func(context.Context, time.Duration) error { return nil },
+		},
+	})
+	if err != nil {
+		t.Fatalf("walkExport: %v", err)
+	}
+	if len(errs) != 0 {
+		t.Fatalf("errors = %v", errs)
+	}
+	if len(items) != 1 || calls != 2 {
+		t.Fatalf("items=%d calls=%d, want 1 and 2", len(items), calls)
+	}
+}
+
+// A single-item request must stop after one page even if the export offers a
+// cursor, because a filter for one id cannot have a second page.
+func TestWalkExportStopsAfterOnePageForExternalID(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"items":[{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"}}],"next_cursor":"more"}`)
+	}))
+	defer srv.Close()
+
+	items, _, err := walkExport(context.Background(), RunOptions{
+		ExportURL:  srv.URL,
+		Token:      "t",
+		ExternalID: "a",
+		HTTPClient: srv.Client(),
+	})
+	if err != nil {
+		t.Fatalf("walkExport: %v", err)
+	}
+	if len(items) != 1 || calls != 1 {
+		t.Fatalf("items=%d calls=%d, want 1 and 1", len(items), calls)
 	}
 }

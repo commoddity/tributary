@@ -96,11 +96,17 @@ func hasPrefixFold(s, prefix string) bool {
 // SyncOptions is a repeating import.
 type SyncOptions struct {
 	Schedule Schedule
-	// RunOnce performs one run.
-	RunOnce func(ctx context.Context) error
+	// RunOnce performs one run. full reports whether the caller should ignore
+	// the watermark and walk the whole export.
+	RunOnce func(ctx context.Context, full bool) error
 	// RunImmediately runs once at start before the schedule takes over, so
 	// starting a daily job does not wait a day for the first import.
 	RunImmediately bool
+	// FullEvery, when positive, runs one watermark-free full sweep on this
+	// interval alongside the incremental schedule. It is the safety net: an
+	// item whose updated_at is wrong, or one missed inside a window, is still
+	// picked up. Zero disables it.
+	FullEvery time.Duration
 	// OnStarted is called once the scheduler is live. Tests use it instead of
 	// sleeping to know when jobs can fire.
 	OnStarted func()
@@ -121,6 +127,9 @@ func Sync(ctx context.Context, opts SyncOptions) error {
 	if err := opts.Schedule.Validate(); err != nil {
 		return err
 	}
+	if opts.FullEvery < 0 {
+		return fmt.Errorf("sync: full interval must be positive")
+	}
 
 	var schedulerOpts []gocron.SchedulerOption
 	if opts.Location != nil {
@@ -133,8 +142,8 @@ func Sync(ctx context.Context, opts SyncOptions) error {
 	defer func() { _ = sched.Shutdown() }()
 
 	var lastErr error
-	task := func(ctx context.Context) {
-		if err := opts.RunOnce(ctx); err != nil {
+	run := func(full bool) {
+		if err := opts.RunOnce(ctx, full); err != nil {
 			lastErr = err
 			return
 		}
@@ -145,8 +154,14 @@ func Sync(ctx context.Context, opts SyncOptions) error {
 	if err != nil {
 		return err
 	}
-	if _, err := sched.NewJob(def, gocron.NewTask(task), gocron.WithContext(ctx)); err != nil {
+	if _, err := sched.NewJob(def, gocron.NewTask(func() { run(false) }), gocron.WithContext(ctx)); err != nil {
 		return fmt.Errorf("sync: add job: %w", err)
+	}
+	if opts.FullEvery > 0 {
+		if _, err := sched.NewJob(gocron.DurationJob(opts.FullEvery),
+			gocron.NewTask(func() { run(true) }), gocron.WithContext(ctx)); err != nil {
+			return fmt.Errorf("sync: add full job: %w", err)
+		}
 	}
 
 	sched.Start()
@@ -155,7 +170,7 @@ func Sync(ctx context.Context, opts SyncOptions) error {
 	}
 
 	if opts.RunImmediately {
-		task(ctx)
+		run(false)
 	}
 
 	<-ctx.Done()

@@ -76,7 +76,7 @@ func TestSyncRunsImmediately(t *testing.T) {
 			Schedule:       Schedule{Every: time.Hour},
 			RunImmediately: true,
 			OnStarted:      func() { close(started) },
-			RunOnce: func(ctx context.Context) error {
+			RunOnce: func(ctx context.Context, _ bool) error {
 				select {
 				case ran <- struct{}{}:
 				default:
@@ -113,7 +113,7 @@ func TestSyncFiresOnCron(t *testing.T) {
 		done <- Sync(ctx, SyncOptions{
 			Schedule:  Schedule{Cron: "*/1 * * * * *"},
 			OnStarted: func() { close(started) },
-			RunOnce: func(ctx context.Context) error {
+			RunOnce: func(ctx context.Context, _ bool) error {
 				select {
 				case ran <- struct{}{}:
 				default:
@@ -151,7 +151,7 @@ func TestSyncFailureDoesNotStopTheSchedule(t *testing.T) {
 		done <- Sync(ctx, SyncOptions{
 			Schedule:  Schedule{Every: 300 * time.Millisecond},
 			OnStarted: func() { close(started) },
-			RunOnce: func(ctx context.Context) error {
+			RunOnce: func(ctx context.Context, _ bool) error {
 				calls++
 				runs <- calls
 				if calls == 1 {
@@ -188,7 +188,7 @@ func TestSyncCleanStopIsNotAnError(t *testing.T) {
 		done <- Sync(ctx, SyncOptions{
 			Schedule:  Schedule{Every: time.Hour},
 			OnStarted: func() { close(started) },
-			RunOnce:   func(ctx context.Context) error { return nil },
+			RunOnce:   func(ctx context.Context, _ bool) error { return nil },
 		})
 	}()
 
@@ -211,10 +211,63 @@ func TestSyncCleanStopIsNotAnError(t *testing.T) {
 func TestSyncRejectsBadSchedule(t *testing.T) {
 	err := Sync(context.Background(), SyncOptions{
 		Schedule: Schedule{Cron: "nonsense"},
-		RunOnce:  func(ctx context.Context) error { return nil },
+		RunOnce:  func(ctx context.Context, _ bool) error { return nil },
 	})
 	if err == nil {
 		t.Fatal("want a rejected schedule")
+	}
+}
+
+// The full sweep is the safety net for an item the export never reported as
+// changed, so it must be scheduled alongside the incremental job and must be
+// distinguishable at the call site.
+func TestSyncRunsFullSweepOnItsOwnInterval(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	full := make(chan struct{}, 4)
+	started := make(chan struct{})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- Sync(ctx, SyncOptions{
+			Schedule:  Schedule{Every: time.Hour},
+			FullEvery: 200 * time.Millisecond,
+			OnStarted: func() { close(started) },
+			RunOnce: func(_ context.Context, isFull bool) error {
+				if isFull {
+					select {
+					case full <- struct{}{}:
+					default:
+					}
+				}
+				return nil
+			},
+		})
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("scheduler did not start")
+	}
+	select {
+	case <-full:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the full sweep never fired")
+	}
+	cancel()
+	waitDone(t, done)
+}
+
+func TestSyncRejectsNegativeFullInterval(t *testing.T) {
+	err := Sync(context.Background(), SyncOptions{
+		Schedule:  Schedule{Every: time.Hour},
+		FullEvery: -time.Minute,
+		RunOnce:   func(ctx context.Context, _ bool) error { return nil },
+	})
+	if err == nil {
+		t.Fatal("want a rejected full interval")
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -54,6 +55,11 @@ type options struct {
 	Location   *time.Location
 	RunFirst   bool
 	Sync       bool
+	Full       bool
+	FullEvery  time.Duration
+	Since      time.Time
+	Until      time.Time
+	ExternalID string
 }
 
 // parseFlags validates the command line and loads config. It returns ok=false
@@ -71,6 +77,11 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	cronFlag := fs.String("cron", "", "crontab expression for sync mode, e.g. \"0 3 * * *\"")
 	tzFlag := fs.String("tz", "", "timezone cron expressions evaluate in (default local)")
 	onceFlag := fs.Bool("once", true, "run immediately at start, then on schedule")
+	fullFlag := fs.Bool("full", false, "ignore the watermark and walk the whole export")
+	fullEveryFlag := fs.Duration("full-every", 0, "also run a full watermark-free sweep on this interval")
+	sinceFlag := fs.String("since", "", "only items changed at or after this RFC 3339 instant")
+	untilFlag := fs.String("until", "", "only items changed before this RFC 3339 instant")
+	externalIDFlag := fs.String("external-id", "", "import exactly one item by external id")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -122,6 +133,53 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		location = loc
 	}
 
+	// The window and single-item flags are read-only views of the export, so
+	// they only make sense against an export. A manifest is a fixed file, and
+	// silently ignoring these flags would look like they had worked.
+	windowed := *sinceFlag != "" || *untilFlag != "" || *externalIDFlag != "" || *fullFlag || *fullEveryFlag != 0
+	if windowed && *exportFlag == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary-import: --since, --until, --external-id, --full and --full-every require --export")
+		return options{}, 2, false
+	}
+	since, err := parseInstant(*sinceFlag)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary-import: --since: %v\n", err)
+		return options{}, 2, false
+	}
+	until, err := parseInstant(*untilFlag)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary-import: --until: %v\n", err)
+		return options{}, 2, false
+	}
+	if !since.IsZero() && !until.IsZero() && !until.After(since) {
+		_, _ = fmt.Fprintln(stderr, "tributary-import: --until must be after --since")
+		return options{}, 2, false
+	}
+	// A single item cannot be paginated, scheduled, or windowed.
+	if *externalIDFlag != "" {
+		switch {
+		case sync:
+			_, _ = fmt.Fprintln(stderr, "tributary-import: --external-id cannot be combined with a schedule")
+			return options{}, 2, false
+		case !since.IsZero() || !until.IsZero():
+			_, _ = fmt.Fprintln(stderr, "tributary-import: --external-id cannot be combined with --since or --until")
+			return options{}, 2, false
+		case *fullFlag || *fullEveryFlag != 0:
+			_, _ = fmt.Fprintln(stderr, "tributary-import: --external-id already targets one item; drop --full or --full-every")
+			return options{}, 2, false
+		}
+	}
+	if *fullEveryFlag != 0 {
+		if !sync {
+			_, _ = fmt.Fprintln(stderr, "tributary-import: --full-every requires a schedule (--cron or --every)")
+			return options{}, 2, false
+		}
+		if *fullEveryFlag < 0 {
+			_, _ = fmt.Fprintln(stderr, "tributary-import: --full-every must be positive")
+			return options{}, 2, false
+		}
+	}
+
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
@@ -144,7 +202,25 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		Location:   location,
 		RunFirst:   *onceFlag,
 		Sync:       sync,
+		Full:       *fullFlag,
+		FullEvery:  *fullEveryFlag,
+		Since:      since,
+		Until:      until,
+		ExternalID: *externalIDFlag,
 	}, 0, true
+}
+
+// parseInstant reads an RFC 3339 instant, or returns the zero time for empty.
+func parseInstant(s string) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return time.Time{}, nil
+	}
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("want RFC 3339 such as 2026-12-03T00:00:00Z, got %q", s)
+	}
+	return t.UTC(), nil
 }
 
 const usage = `Usage: tributary-import [--config PATH] (--manifest PATH | --export URL) [flags]
@@ -167,6 +243,13 @@ Sync mode (requires --export):
   --every DUR     simple interval instead of a crontab, e.g. 24h
   --tz ZONE       timezone for the crontab (default local)
   --once          run once at start before the schedule (default true)
+  --full-every DUR  also run a full sweep on this interval
+
+Export filters:
+  --full          ignore the watermark and walk the whole export
+  --since TIME    only items changed at or after TIME (RFC 3339)
+  --until TIME    only items changed before TIME (RFC 3339)
+  --external-id ID  import exactly one item and stop
 
 The token is TRIBUTARY_AUTH__PUSH_TOKEN and must carry the ingest:write
 permission. Exit 0 clean, 1 a failed item, 2 usage or configuration.

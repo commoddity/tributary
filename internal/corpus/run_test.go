@@ -359,6 +359,58 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestRunCheckpointsStatePerBatch(t *testing.T) {
+	// A first run that fails part-way must leave the batches it already landed
+	// recorded, so a restart does not re-extract them. The watermark must still
+	// be absent, because the run was not clean.
+	fake := &fakeServer{}
+	var puts int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.URL.Path == "/v1/documents" {
+			puts++
+			if puts == 2 {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+		}
+		fake.handler(t).ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
+		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two","source":{"name":"S"}}`,
+	)
+	fx := &fakeExtractor{}
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		BatchSize:    1,
+		Extract:      fx.extract,
+		HTTPClient:   srv.Client(),
+		Retry: RetryPolicy{
+			MaxAttempts: 1,
+			Sleep:       func(context.Context, time.Duration) error { return nil },
+		},
+		Now: func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) },
+	}
+	if _, err := Run(context.Background(), opts); err == nil {
+		t.Fatal("want the fatal batch failure to surface")
+	}
+
+	state := loadState(opts.StatePath)
+	if len(state) == 0 {
+		t.Fatal("the acknowledged batch was not checkpointed")
+	}
+	if got := LoadWatermark(dir); !got.IsZero() {
+		t.Fatalf("a failed run advanced the watermark to %v", got)
+	}
+}
+
 func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
 	srv := httptest.NewServer((&fakeServer{}).handler(t))
 	defer srv.Close()

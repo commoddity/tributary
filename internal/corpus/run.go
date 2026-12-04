@@ -37,6 +37,14 @@ type RunOptions struct {
 	// Since, when set, asks the export only for items changed at or after it.
 	// A sync run fills this from the persisted watermark.
 	Since time.Time
+	// Until bounds the walk at the top, exclusive: only items changed before
+	// it. It exists for a bounded backfill, never for the normal sync path.
+	Until time.Time
+	// ExternalID asks the export for exactly one item and stops after one
+	// page. An already-imported item is reported unchanged, not as an error.
+	ExternalID string
+	// Retry bounds in-run retries for transient failures. Zero means defaults.
+	Retry RetryPolicy
 }
 
 // Result is what one run did.
@@ -135,7 +143,11 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		res.Unchanged += counts.Unchanged
 		res.Rejected += counts.Rejected
 		batch = batch[:0]
-		return nil
+		// Checkpoint after every acknowledged batch. A crash then loses at most
+		// the batch in flight, instead of re-extracting everything from an
+		// unchanged prefix. The watermark still moves only at the end, so a
+		// partial run never narrows the next window.
+		return saveState(opts.StatePath, state)
 	}
 
 	for i, item := range items {
@@ -192,8 +204,8 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		return res, err
 	}
 
-	// Persist only after the last batch is acknowledged, so a crash before
-	// this point re-walks rather than skipping.
+	// Persist again after the last batch, so a run whose final batch was the
+	// only one still leaves state behind.
 	if err := saveState(opts.StatePath, state); err != nil {
 		return res, err
 	}
@@ -220,15 +232,20 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 	if err != nil {
 		return counts, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
-		strings.TrimSuffix(opts.ServerURL, "/")+"/v1/documents", bytes.NewReader(payload))
-	if err != nil {
-		return counts, err
+	target := strings.TrimSuffix(opts.ServerURL, "/") + "/v1/documents"
+	build := func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, target, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+opts.Token)
+		req.Header.Set("Content-Type", "application/json")
+		return req, nil
 	}
-	req.Header.Set("Authorization", "Bearer "+opts.Token)
-	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := opts.HTTPClient.Do(req)
+	resp, err := retryingDo(ctx, opts.HTTPClient, opts.Retry, build, func(status int) bool {
+		return status == http.StatusOK
+	})
 	if err != nil {
 		return counts, fmt.Errorf("send batch: %w", err)
 	}
@@ -290,15 +307,21 @@ func deleteDocument(ctx context.Context, opts RunOptions, item Item) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
-		strings.TrimSuffix(opts.ServerURL, "/")+"/v1/documents", bytes.NewReader(payload))
-	if err != nil {
-		return err
+	target := strings.TrimSuffix(opts.ServerURL, "/") + "/v1/documents"
+	build := func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodDelete, target, bytes.NewReader(payload))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+opts.Token)
+		req.Header.Set("Content-Type", "application/json")
+		return req, nil
 	}
-	req.Header.Set("Authorization", "Bearer "+opts.Token)
-	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := opts.HTTPClient.Do(req)
+	// A 404 is the outcome a tombstone wanted, so it is accepted, not retried.
+	resp, err := retryingDo(ctx, opts.HTTPClient, opts.Retry, build, func(status int) bool {
+		return status == http.StatusOK || status == http.StatusNotFound
+	})
 	if err != nil {
 		return fmt.Errorf("delete document: %w", err)
 	}

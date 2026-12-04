@@ -26,11 +26,13 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 	fetcher := corpus.NewFetcher(corpus.FetchOptions{})
 
 	// oneRun performs a single walk. In sync mode it sends the previous run's
-	// watermark as `since`, so only changed items are returned.
-	oneRun := func(ctx context.Context) error {
+	// watermark as `since`, so only changed items are returned. A full sweep
+	// ignores the watermark and re-reads everything, which is the safety net
+	// for an item the export never reported as changed.
+	oneRun := func(ctx context.Context, full bool) error {
 		startedAt := time.Now()
-		since := time.Time{}
-		if opts.Sync {
+		since := opts.Since
+		if opts.Sync && since.IsZero() && !full {
 			since = corpus.LoadWatermark(stateDir)
 		}
 		res, err := corpus.Run(ctx, corpus.RunOptions{
@@ -42,6 +44,8 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			StatePath:    statePath,
 			Fetch:        fetcher,
 			Since:        since,
+			Until:        opts.Until,
+			ExternalID:   opts.ExternalID,
 		})
 		if err != nil {
 			log.Error("import", "outcome", "failed", "operation", "import",
@@ -51,7 +55,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 		log.Info("import", "outcome", "completed",
 			"created", res.Created, "updated", res.Updated, "unchanged", res.Unchanged,
 			"rejected", res.Rejected, "failed", res.Failed, "deleted", res.Deleted,
-			"sync", opts.Sync, "since", since.Format(time.RFC3339),
+			"sync", opts.Sync, "full", full, "since", since.Format(time.RFC3339),
 			"duration", time.Since(startedAt).Round(time.Millisecond).String())
 		_, _ = fmt.Fprint(stdout, res.Summary())
 		if res.FailedItems() > 0 {
@@ -61,7 +65,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 	}
 
 	if !opts.Sync {
-		if err := oneRun(ctx); err != nil {
+		if err := oneRun(ctx, opts.Full); err != nil {
 			_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
 			return 1
 		}
@@ -69,11 +73,13 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 	}
 
 	log.Info("sync", "outcome", "started",
-		"cron", opts.Schedule.Cron, "every", opts.Schedule.Every.String(), "state", statePath)
+		"cron", opts.Schedule.Cron, "every", opts.Schedule.Every.String(),
+		"full_every", opts.FullEvery.String(), "state", statePath)
 	if err := corpus.Sync(ctx, corpus.SyncOptions{
 		Schedule:       opts.Schedule,
 		RunOnce:        oneRun,
 		RunImmediately: opts.RunFirst,
+		FullEvery:      opts.FullEvery,
 		Location:       opts.Location,
 	}); err != nil {
 		log.Error("sync", "outcome", "failed", "operation", "sync", "error_class", "last_run")
