@@ -7,8 +7,8 @@ import MessageResponse from '@/components/ai-elements/message/MessageResponse.vu
 import CitedAnswer from './CitedAnswer.vue'
 
 const citations = [
-  { n: 1, quote: 'model quote', title: 'River Notes', source: 'pg-1' },
-  { n: 2, quote: 'second quote', title: '  ', source: 'shelf' },
+  { n: 1, quote: 'model quote', title: 'River Notes', source_name: 'Public Domain Shelf' },
+  { n: 2, quote: 'second quote', title: '  ', source_name: 'Another Shelf' },
 ]
 
 async function expand(wrapper: ReturnType<typeof mount>) {
@@ -38,11 +38,12 @@ describe('CitedAnswer', () => {
       },
     })
     await expand(wrapper)
-    expect(wrapper.text()).toContain('[1] River Notes')
-    expect(wrapper.text()).toContain('[2]')
-    expect(wrapper.text()).toContain('pg-1')
-    expect(wrapper.text()).toContain('shelf')
-    const source = wrapper.findAll('button').find((button) => button.text().includes('pg-1'))
+    expect(wrapper.text()).toContain('River Notes')
+    expect(wrapper.text()).toContain('2.')
+    // The publication name is shown; the provider slug is not.
+    expect(wrapper.text()).toContain('Another Shelf')
+    expect(wrapper.text()).not.toContain('pg-1')
+    const source = wrapper.findAll('button').find((button) => button.text().includes('River Notes'))
     expect(source?.attributes('title')).toBe('model quote')
     await source?.trigger('click')
     expect(wrapper.emitted('open')?.[0]?.[0]).toMatchObject({ n: 1, quote: 'model quote' })

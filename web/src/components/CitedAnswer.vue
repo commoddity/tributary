@@ -7,7 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import type { CitationPayload } from '@/lib/api'
 import { citationContextKey, type CitationContext } from '@/lib/citation-context'
 import { linkCitationMarkers } from '@/lib/citation-markdown'
-import { citationLabel } from '@/lib/citation-markers'
+import { citationReference } from '@/lib/citation-display'
 
 const props = defineProps<{
   content: string
@@ -24,6 +24,20 @@ const context: CitationContext = {
 }
 
 provide(citationContextKey, context)
+
+/**
+ * One line per citation in the reference list, Wikipedia-style: publication,
+ * title, date, then the address.
+ *
+ * The provider slug is never part of it. A source that resolved to no name falls
+ * back to its title so the row still identifies something.
+ */
+const references = computed(() =>
+  props.citations.map((citation) => ({
+    citation,
+    ...citationReference(citation),
+  })),
+)
 </script>
 
 <template>
@@ -38,19 +52,27 @@ provide(citationContextKey, context)
       <ChevronDownIcon aria-hidden="true" class="size-3.5 transition-transform" />
     </CollapsibleTrigger>
     <CollapsibleContent>
-      <ul class="mt-1 flex flex-col gap-1">
-        <li v-for="(citation, index) in citations" :key="`${citation.n}-${index}`">
+      <ol class="mt-1 flex flex-col gap-1.5">
+        <li
+          v-for="(ref, index) in references"
+          :key="`${ref.citation.n}-${index}`"
+          class="flex gap-2 px-2 text-sm"
+        >
+          <span class="text-muted-foreground shrink-0 tabular-nums">{{ ref.citation.n }}.</span>
           <button
             type="button"
-            class="hover:bg-muted w-full rounded-md px-2 py-1 text-left text-sm"
-            :title="citation.quote"
-            @click="emit('open', citation)"
+            class="hover:bg-muted min-w-0 flex-1 rounded-md px-1 py-0.5 text-left"
+            :title="ref.citation.quote"
+            @click="emit('open', ref.citation)"
           >
-            {{ citationLabel(citation.n, citation.title) }}
-            <span v-if="citation.source" class="text-muted-foreground"> {{ citation.source }}</span>
+            <span v-if="ref.byline" class="text-muted-foreground">{{ ref.byline }}.</span>
+            <span v-if="ref.title" class="italic"> “{{ ref.title }}”</span>
+            <span v-if="ref.publication" class="text-muted-foreground">, {{ ref.publication }}</span>
+            <span v-if="ref.date" class="text-muted-foreground">, {{ ref.date }}</span>
+            <span v-if="ref.url" class="text-muted-foreground break-all">. {{ ref.url }}</span>
           </button>
         </li>
-      </ul>
+      </ol>
     </CollapsibleContent>
   </Collapsible>
 </template>

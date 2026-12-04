@@ -492,6 +492,15 @@ describe('ChatView', () => {
     const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
+    // The chip opens the detail popover, not the reading panel. Nothing has
+    // navigated and no passage is highlighted yet.
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
+    // The popover offers "Show in context", and only that opens the panel.
+    const expand = document.body.querySelector('[aria-label="Show in context"]')
+    expect(expand).not.toBeNull()
+    ;(expand as HTMLElement).click()
+    await flushPromises()
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.get('mark').text()).toBe('beta')
     const source = wrapper.get('aside[aria-label="Source"]')
@@ -573,8 +582,15 @@ describe('ChatView', () => {
     const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
+    // The chip opens the detail popover, not the reading panel.
     expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.get('mark').text()).toBe('beta')
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
+    const expand = document.body.querySelector('[aria-label="Show in context"]')
+    expect(expand).not.toBeNull()
+    ;(expand as HTMLElement).click()
+    await flushPromises()
+    // A timed passage opens the reader with its player, still on the chat route.
+    expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.get('audio').attributes('src')).toBe('https://cdn.example.com/ep.mp3')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(true)
     wrapper.unmount()

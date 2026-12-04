@@ -15,12 +15,24 @@ export type CitationPayload = {
   chunk_id?: number;
   quote: string;
   title?: string;
+  /** Filter identifier (the provider slug). Never shown in the UI. */
   source?: string;
+  /** Publication display name, e.g. "Hood Communist". This is what a citation shows. */
+  source_name?: string;
+  /** The publication's site, for a reference line. */
+  source_url?: string;
+  /** The document's own abstract, shown in the citation popover. */
+  summary?: string;
   published_at?: string;
   kind?: string;
   document_id?: number;
   locator?: CitationLocator;
   deep_link?: string;
+  /**
+   * Server-resolved outbound link. It is the page for an article and the EPUB or
+   * PDF for a book, which is why the download affordance keys on it rather than
+   * sniffing an extension.
+   */
   source_link?: string;
 };
 
