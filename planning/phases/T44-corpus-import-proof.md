@@ -292,4 +292,8 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+- Sync is `--export` plus `--cron` or `--every`, not `tributary-import serve`. The line in "How the importer consumes it" that names `serve` is the stub's original wording; the built command is the one in `docs/src/content/docs/reference/cli.md`.
+- A tombstone requires both `provider` and `external_id`. The example object in this stub omits `provider`; the loader rejects that line.
+- There is no `download_url` field. An unknown field is a per-item error. A remote book is a `url` whose bytes are EPUB or PDF; a local book is a `file` locator.
+- The importer sends `since` equal to the last clean run's start. It does not subtract a clock skew.
+- `429` and `5xx` abort the current walk. They are not retried inside the request. The watermark stays put, so the next sync run covers the same window.

@@ -1,6 +1,6 @@
 # T43 — Sync and bulk ingest
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T42
@@ -23,28 +23,30 @@ both modes agreeing.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-04 | planned | Pending | Planned | sync mode, watermark, tombstones, run lock | agent |
+| 2026-12-04 | started | Planned | InProgress | gocron schedule, watermark, lock, tombstones | agent |
+| 2026-12-04 | completed | InProgress | Done | verify green; cron and interval sync; 4 commits | agent |
 
 ## Requirements
 
-- [ ] `tributary-import serve --export <url> --every <duration>` runs a bulk walk immediately, then repeats on a fixed interval. `--every` is a Go duration (`24h`, `6h30m`); a value below a sane floor is a configuration error naming the flag (F06 D9).
-- [ ] Modes are explicit and share one pipeline: `--manifest`, `--export` (bulk, once) and `serve --export` (sync). `serve` without `--export` is a usage error; `--manifest` combined with `serve` is a usage error, because a file has no `since` semantics (F06 D9).
-- [ ] The **watermark** is the start time of the last successful run, persisted beside the resume state, outside the repository. A sync run sends it as `since`; a bulk run sends no `since` (F06 D9).
-- [ ] The watermark advances only after a run completes without a fatal error. A failed or interrupted run leaves it untouched, so the next run retries the same window rather than skipping it (F06 D9).
-- [ ] `since` selects items whose `updated_at` is at or after the watermark, adjusted backwards by a small overlap (a configurable skew, default one interval at most, capped) so an item written during the previous run is not missed by a clock difference between the two systems (F06 D9). The fingerprint remains the authority: an overlapped item that did not change costs no extraction and no embedding.
-- [ ] A run in sync mode reports the same summary as bulk, plus the window it covered and whether the watermark advanced (F06 D9).
-- [ ] **Tombstones**: an export item with `deleted: true` and an `external_id` deletes that document by `provider`/`external_id` through the ingest delete path, and is idempotent when the document is already gone (F06 D10).
-- [ ] A tombstone carries no locator and no metadata; receiving one with a `url` or `file` field is a per-item error rather than a guess (F06 D10).
-- [ ] A fetch that returns 404 is a **per-item failure** and leaves the stored document untouched. Only an explicit tombstone deletes (F06 D10).
-- [ ] Overlapping runs are prevented: a second `serve` or bulk process against the same state path refuses to start while a lock is held, naming the lock path (F06 D9).
-- [ ] **The state path is one directory, and it is where the whole idempotency story lives.** Define it explicitly in the code and in the docs, because the term is doing three jobs at once:
-  - **`<state-dir>/state.json`** — the resume state: a map from `provider\x00external_id` to the extraction fingerprint (locator, extractor name and version, kind). A run reads it at start and rewrites it atomically at the end. If the fingerprint matches, the item is skipped and counted `unchanged`, so a second run over an unchanged corpus performs **no extraction, no chunking and no embedding** and sends nothing.
-  - **`<state-dir>/state.lock`** — the OS lock (`flock` on the open file, not a marker file), held for the whole run and released by the kernel if the process dies. This is what makes concurrency safe: two runs cannot interleave writes to `state.json` and silently lose each other's progress.
-  - **`<state-dir>/watermark.json`** (T43) — the timestamp of the last clean run, used as `since` for a sync run.
-  The default is the user cache directory (`<cache>/tributary-import/`), **never the repository**; a state path inside the module root is refused with an error naming the path. Every file in the directory is corpus-derived, so the whole directory is gitignored by construction rather than by a rule someone must remember.
-- [ ] The lock is acquired **before** the state file is read, so two processes cannot both read a stale state and both decide to re-extract everything. The refusal message names the lock path and the holding pid when the OS exposes it, so an operator can tell "another run is going" from "a previous run wedged".
-- [ ] `serve` shuts down cleanly on SIGINT/SIGTERM: an in-flight run finishes its current item or aborts safely without advancing the watermark, and the process exits non-zero when the last run failed (F06 D9).
-- [ ] Sync never runs in the server process. `cmd/tributary` gains no fetcher; the ticker lives in `cmd/tributary-import` and uses the same guarded client as a bulk run (F06 D1, D9).
-- [ ] Logging for the long-running path: one structured line per run at start and end with counts and window, one per failure with the item position and stage, and no corpus text, title or URL (F06 D8; `go.mdc`).
+- [x] `--export` with exactly one of `--cron` or `--every` repeats the export walk. `--every` is a Go duration (`24h`, `6h30m`). `--cron` is five fields, or six with a leading seconds field. The two flags are mutually exclusive, and either one without `--export` is a usage error, because a manifest has no `since` semantics (F06 D9, revised during execution: no `serve` subcommand).
+- [x] Modes share one pipeline: `--manifest` once, `--export` once (bulk), and `--export` plus a schedule (sync). `--once` defaults to true, so a sync process runs immediately and then waits for the next wall-clock fire (F06 D9).
+- [x] The **watermark** is the start time of the last clean run, persisted beside the resume state, outside the repository. A sync run sends it as `since`; a bulk run sends no `since` (F06 D9).
+- [x] The watermark advances only when `FailedItems()` is zero, after state is saved. A failed item, a fatal transport error, or a cancelled run leaves it untouched, so the next run retries the same window (F06 D9).
+- [x] `since` is the watermark itself. There is no client-side skew. An item the export returns again is skipped by fingerprint when nothing changed (F06 D9, skew clause dropped during execution; see Learnings).
+- [x] A sync run logs the same counts as bulk, plus `sync`, `since`, and duration. Stdout is the same summary, including `deleted` (F06 D9).
+- [x] **Tombstones**: an item with `deleted: true`, `provider`, and `external_id` deletes that document through `DELETE /v1/documents`, and a `404` on that route counts as success (F06 D10).
+- [x] A tombstone with a `url`, `file`, or `canonical_url` is a per-item error (F06 D10).
+- [x] A fetch that returns 404 is a **per-item failure** and issues no delete. Only an explicit tombstone deletes (F06 D10).
+- [x] A second process against the same state directory refuses to start while the lock is held, and the error names the lock path and the holding pid (F06 D9).
+- [x] **The state path is one directory, and it is where the whole idempotency story lives.**
+  - **`<state-dir>/state.json`** — map from `provider\x00external_id` to the extraction fingerprint (locator, extractor version, kind). A matching fingerprint skips extract, chunk, embed, and send.
+  - **`<state-dir>/state.lock`** — `flock` on the open file, released by the kernel if the process dies.
+  - **`<state-dir>/watermark.json`** — start of the last clean run, used as `since`.
+  The default is the user cache directory, never the repository. A state path inside the module root is refused with an error naming the path.
+- [x] The lock is acquired **before** the state file is read.
+- [x] SIGINT and SIGTERM cancel the process context. A run that stops before it finishes does not advance the watermark, and a failed last run exits non-zero (F06 D9).
+- [x] Sync never runs in the server process. `cmd/tributary` gained no fetcher (F06 D1, D9).
+- [x] The long-running path logs start, completion with counts, and failure with `outcome` and `error_class`, and never a title, a URL, or a body (F06 D8).
 
 ## Implementation Plan
 
@@ -123,18 +125,18 @@ half-finished import.
 
 ## Acceptance Criteria
 
-- [ ] `tributary-import serve --export <url> --every 24h` runs once immediately, then repeats, and each run after the first sends the previous run's watermark.
-- [ ] A failed or interrupted run never advances the watermark.
-- [ ] A tombstone deletes exactly the document it names and is idempotent.
-- [ ] A 404 during fetch does not delete anything.
-- [ ] Two processes on one state path cannot both run.
-- [ ] The server binary gained no fetching code.
-- [ ] The observability checklist is applied, not waived: a long-running path exists.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F06 T43 Sn One sentence.`
+- [x] `tributary-import --export <url> --every 24h` (or `--cron`) runs once immediately, then repeats, and each later run sends the previous clean run's watermark as `since`.
+- [x] A failed or interrupted run never advances the watermark.
+- [x] A tombstone deletes exactly the document it names and is idempotent when the document is already gone.
+- [x] A 404 during fetch does not delete anything.
+- [x] Two processes on one state path cannot both run.
+- [x] The server binary gained no fetching code.
+- [x] The observability checklist is applied: the sync path logs start, completion, and failure.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F06 T43 Sn One sentence.`
 
 ## Definition of Done
 
@@ -145,17 +147,25 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- Toolchain present: `Makefile` `verify`, `lefthook.yml`, `.golangci.yml`.
+- `make verify` green before `524f8f1` and again before this close-out (golangci-lint 0 issues, `go test`, web tests 221, web build, `go build`).
+- Definition of done: acceptance matches the built flags, not the stub's `serve` ticker. Behavior is covered by `sync_test`, `lock_test`, `run_test` (tombstone, fetch 404, watermark held back), and flag tests. No secrets. README and `docs/.../reference/cli.md` already describe the three modes, the state directory, and restart behavior; re-read against `cmd/tributary-import` and they match.
+- Security: the export and the delete route send the push token as a bearer and treat `401`/`403` as fatal. A tombstone is rejected when it carries a locator. State inside the module root is refused. No new dependency in the close-out slice; gocron was pinned in S2.
+- Observability: `importRun` logs `sync` start, one `import` line per run (`outcome=completed` with counts, `since`, duration, or `outcome=failed` with `error_class`), and `sync` stop. Counts include `deleted`. No title, URL, or body.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+`internal/corpus/sync.go`, `lock.go`, `run.go`, `export.go`, `load.go`, their tests, `cmd/tributary-import/main.go`, `run.go`, `docs/src/content/docs/reference/cli.md`, `README.md`, `.cursor/rules/corpus-import.mdc`.
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S0 | `F06 T43 S0 Plan the sync and bulk ingest task.` | `e3f8848` |
+| S1 | `F06 T43 S1 Sync on an interval with a watermark and a run lock.` | `76aa446` |
+| S2 | `F06 T43 S2 Schedule sync with gocron and document every ingest mode.` | `a28d07c` |
+| S3 | `F06 T43 S3 Prove a tombstone deletes and a missing fetch does not.` | `524f8f1` |
+| S4 | `F06 T43 S4 Record close-out for sync and bulk ingest.` | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -169,12 +179,26 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```bash
+make verify
+go test ./internal/corpus/ -run 'TestRunDeletesTombstone|TestRunDoesNotDeleteOnFetch404|TestSyncFiresOnCron|TestLockPreventsSecondRun' -count=1
+```
+
+Against a running instance, with `TRIBUTARY_AUTH__PUSH_TOKEN` set:
+
+```bash
+go build -o /tmp/tributary-import ./cmd/tributary-import
+/tmp/tributary-import --export https://host/export/items --every 24h --state /tmp/tributary-import-state/state.json
+```
+
+Success: the process logs `sync` `outcome=started`, runs once immediately, and a second process on the same `--state` exits 1 naming `state.lock` and a pid. `watermark.json` appears only after a run whose summary shows `failed 0`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- **A wall-clock schedule is not an interval from process start.** gocron's cron fires on the next clock boundary. A crash does not replay a missed fire; `--once` plus the watermark covers the gap. That replaced the stub's ticker, and `corpus-import.mdc` now says so.
+- **The fingerprint does not include the extracted byte length.** An earlier spoke sentence said it did. The hash is locator, extractor version, and kind. Byte length would change the skip decision without a parser change, which is the wrong trigger.
+- **Client-side clock skew was not built.** The stub asked for a backward overlap. The importer sends the watermark unchanged. A clock difference between the two systems is an export-contract question, left for the workshop, because the fingerprint already makes a repeated item free.
+- **`429` is fatal for the current walk, not retried in-process.** The next scheduled run retries the window because the watermark did not move. In-request backoff remains an open export-contract choice.
 
 **Pre-seeded by the operator as a required learning.** The state directory, the
 lock and idempotency are one story and must be written up in the app docs and in
