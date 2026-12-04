@@ -9,7 +9,10 @@ services:
     environment:
       TRIBUTARY_CONFIG: /config/tributary.active.yaml
       TRIBUTARY_MODELS__DEEPSEEK_API_KEY: ${TRIBUTARY_MODELS__DEEPSEEK_API_KEY:-}
-      TRIBUTARY_EMBED__BASE_URL: http://host.docker.internal:8099/v1
+      # Default is the host fakeembed. Override for a real embedder, e.g.
+      # TRIBUTARY_EMBED__BASE_URL=http://host.docker.internal:11434/v1 with
+      # DEV_ACTIVE_CONFIG=tributary.ollama.yaml.
+      TRIBUTARY_EMBED__BASE_URL: ${TRIBUTARY_EMBED__BASE_URL:-http://host.docker.internal:8099/v1}
       TRIBUTARY_IDENTITY__ISSUER: ${TRIBUTARY_IDENTITY__ISSUER:-}
       TRIBUTARY_IDENTITY__AUDIENCE: ${TRIBUTARY_IDENTITY__AUDIENCE:-}
       TRIBUTARY_IDENTITY__CA_FILE: ${TRIBUTARY_IDENTITY__CA_FILE:-}
