@@ -320,6 +320,13 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			res.noteFailure(item, "extract", exErr)
 			continue
 		}
+		// The corpus is English-only, and an export's own language claim can be
+		// wrong. The check reads the extracted body, so it is the one place a
+		// non-English item can be stopped before it is chunked and embedded.
+		if langErr := checkEnglish(body.Text()); langErr != nil {
+			res.noteFailure(item, "language", langErr)
+			continue
+		}
 		doc, docErr := DocumentFromItem(item, body)
 		if docErr != nil {
 			res.noteFailure(item, "document", docErr)

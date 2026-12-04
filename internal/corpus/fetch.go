@@ -230,7 +230,14 @@ func (f *Fetcher) get(ctx context.Context, ref string, limit int64, client *http
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", host, err)
 	}
-	return buf, nil
+	// A caching layer can strip Content-Encoding while leaving the body
+	// compressed, in which case the transport has already declined to inflate
+	// it. Sniffing the container here keeps compressed bytes out of extraction.
+	decoded, err := decodeBody(buf, resp.Header.Get("Content-Encoding"))
+	if err != nil {
+		return nil, fmt.Errorf("fetch %s: %w", host, err)
+	}
+	return decoded, nil
 }
 
 // FetchError reports a non-2xx response. A 404 during a fetch is a per-item

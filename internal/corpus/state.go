@@ -48,7 +48,12 @@ func writePart(h hash.Hash, s string) {
 
 // extractorVersion changes whenever an adapter's output changes shape. Bump it
 // in the same commit as the adapter change so re-runs pick the new output up.
-const extractorVersion = "t40-v1"
+//
+// t40-v2: the fetcher decodes a compressed body that arrived without a
+// Content-Encoding header, and the gate refuses a binary body. Both change what
+// an extraction produces for a page already in the state file, so a re-run must
+// re-extract rather than trust the stored fingerprint.
+const extractorVersion = "t40-v2"
 
 // loadState reads the resume state. A missing or unreadable file is an empty
 // state, not an error: the run then re-extracts, which is merely slower.

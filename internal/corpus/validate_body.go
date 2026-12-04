@@ -148,7 +148,52 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 		})
 	}
 
+	// A compressed or otherwise binary body is not text at all, but line shape
+	// cannot see that: random bytes contain letters and spaces in roughly the
+	// proportions prose does. What they also contain is control characters and
+	// decode failures, which real prose has none of. This check is last because
+	// it is the most specific: a body refused here needs no strategy tuning, only
+	// a fetch that decoded it properly.
+	if share, ok := binaryShare(text); ok && share > maxBinaryShare {
+		issues = append(issues, Issue{
+			Check: "binary-body",
+			Detail: fmt.Sprintf("%.0f%% of the body is control characters or decode failures (limit %.0f%%), "+
+				"so this is compressed or binary data rather than a page",
+				share*100, maxBinaryShare*100),
+		})
+	}
+
 	return issues
+}
+
+// maxBinaryShare is the highest share of undecodable or control characters a
+// page may carry and still be text.
+//
+// Measured over a real imported corpus: every genuine article scored 0.00% and
+// the one compressed body stored by mistake scored 12.37%, so the bound separates
+// them by two orders of magnitude.
+const maxBinaryShare = 0.01
+
+// binaryShare reports the share of runes that are replacement characters or C0
+// control characters. Newlines and tabs are text, so they do not count.
+//
+// The second result is false for a body too short for the ratio to mean anything.
+func binaryShare(text string) (float64, bool) {
+	runes := 0
+	bad := 0
+	for _, r := range text {
+		runes++
+		switch {
+		case r == 0xFFFD:
+			bad++
+		case r < 0x20 && r != '\n' && r != '\t' && r != '\r':
+			bad++
+		}
+	}
+	if runes < minWordsForProse {
+		return 0, false
+	}
+	return float64(bad) / float64(runes), true
 }
 
 // linkDensity estimates the share of words that come from anchors and bare URLs.

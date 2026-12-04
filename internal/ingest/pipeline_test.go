@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/pgvector/pgvector-go"
+
 	"github.com/commoddity/tributary/internal/chunk"
 	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/embed"
@@ -192,6 +194,70 @@ func (g *commitGate) EmbedDocuments(ctx context.Context, texts []string) ([][]fl
 
 func (g *commitGate) EmbedQuery(context.Context, string) ([]float32, error) {
 	return nil, errors.New("embed: unused")
+}
+
+// TestMetaChangeStillFillsMissingVectors covers a document whose content and
+// metadata hash match but whose vectors are incomplete. The metadata-only
+// branch used to return before the embed pass, so the document stayed pending
+// for ever: every later run recomputed the same fingerprint and took the same
+// early return.
+func TestMetaChangeStillFillsMissingVectors(t *testing.T) {
+	ctx := t.Context()
+	book := readBook(t)
+	st := newMemStore()
+	fake := embed.NewFake("")
+	p := testPipeline(fake, st)
+
+	if _, err := p.Upsert(ctx, []json.RawMessage{book}); err != nil {
+		t.Fatal(err)
+	}
+	id, err := st.FindDocument(ctx, "example-press", "book-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	callsAfterCreate := len(fake.Calls)
+
+	// Drop every vector, as a half-finished embed pass would leave it.
+	st.mu.Lock()
+	st.byID[id].vectors = map[int64]pgvector.HalfVector{}
+	st.byID[id].state = "pending_embedding"
+	st.mu.Unlock()
+
+	// Change only the summary, so hashes match and meta does not.
+	var doc map[string]any
+	if err := json.Unmarshal(book, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["summary"] = "A changed summary only."
+	edited, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := p.Upsert(ctx, []json.RawMessage{edited})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := res.Documents[0].Status; got != "updated" {
+		t.Fatalf("status = %q, want updated", got)
+	}
+	if len(fake.Calls) <= callsAfterCreate {
+		t.Fatal("no embed call: a metadata-only change left the missing vectors unfilled")
+	}
+	vectors, err := st.ListChunkVectors(ctx, id, st.setID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := st.ListChunks(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vectors) != len(stored) || len(stored) == 0 {
+		t.Fatalf("vectors = %d of %d chunks, want all", len(vectors), len(stored))
+	}
+	if got := res.Documents[0].EmbeddingState; got != "embedded" {
+		t.Fatalf("embedding state = %q, want embedded", got)
+	}
 }
 
 func TestEmbedStartsAfterCommit(t *testing.T) {
