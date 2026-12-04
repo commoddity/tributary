@@ -20,7 +20,8 @@ Provider/Genkit specifics: `genkit.mdc`. EPUB: `epub.mdc`.
 - Fall back to the next provider on network errors, 5xx, 402/429 after backoff, and empty or refused answers. A mid-stream provider error is an error, never a finished answer.
 - Citations are checked in code:
   - only passage numbers that were supplied count;
-  - each quoted span must be a substring of the cited passage after normalizing case, whitespace and quotes;
+  - a quoted span must be a substring of the cited passage after normalizing case, whitespace and quotes;
+  - a bare `[n]` marker is valid on its number alone — requiring a quotation on every citation forced answers to reprint every source and destroyed the argument between them;
   - invalid citations are dropped and logged;
   - a factual answer with no valid citation becomes "the corpus does not cover this".
 - Claims are attributed to sources, general knowledge is labelled, and disagreements are shown with both sides cited.

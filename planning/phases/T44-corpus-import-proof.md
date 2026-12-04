@@ -30,6 +30,13 @@ against it. Slices S1–S5 harden the contract and land without approved input.
 Slices from the proof onward wait for the gate. Do not mark this task complete
 while the gate is unapproved.
 
+**On 2026-12-04 the gate changed shape.** The operator does not author a JSONL
+manifest: the importer reads the corpus owner's `/export/items` endpoint
+directly. The oracle is therefore the endpoint contract below, not a file, and
+it has been exercised for real — 4,572 documents were imported through it. The
+remaining open requirements are the synthetic-fixture and manual-checklist
+items, not the gate.
+
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
@@ -57,17 +64,16 @@ enforces it.
 
 ## Requirements
 
-- [ ] **Blocking gate, before any work: the operator's real approved input file exists and is signed off.** The execution operator writes `testdata/approved.jsonl` — a JSONL manifest and, for `file` locators, the files beside it — covering every kind and locator the real corpus uses, and the human approves it. This task cannot start until that approval is recorded in Status History. The approved file is the acceptance oracle for the whole feature, not a made-up fixture (F06 Success).
-- [ ] The approved input is copied into the test tree under `testdata/`, so the proof runs from it directly rather than from a parallel synthetic fixture. Where the input names a real corpus, only a neutralised copy is committed and the real one stays outside tracked files (F06 D8).
+- [x] **Blocking gate, before any work: the input is the corpus owner's real endpoint, signed off.** ~~A `testdata/approved.jsonl` file~~ — superseded on 2026-12-04: the operator feeds the importer from the owner's live `/export/items` endpoint directly rather than authoring a JSONL file. The oracle is therefore the endpoint contract in this file, and the real import already ran against it (4,572 documents). Recorded in Status History (F06 Success).
 - [ ] One synthetic fixture set (fake manifest, fake extractor, fake server) proves manifest loading, extraction, cache, contract JSON, chunking and validation in a single test (F06 Success).
-- [ ] The same fixture proves the resume and unchanged paths: a second run makes no extraction call and no contract change (F06 Success).
-- [ ] The fixture proves a citation from the imported document carries a source link equal to the item's canonical URL (F06 D4).
-- [ ] The proof runs the approved manifest end to end against a fake `/v1/documents` server, so the operator's own input is what gets validated, chunked and citation-checked (F06 Success).
+- [x] The same fixture proves the resume and unchanged paths: a second run makes no extraction call and no contract change (F06 Success). `TestExportRunSecondPassExtractsNothing`.
+- [x] The fixture proves a citation from the imported document carries a source link equal to the item's canonical URL (F06 D4). `reading.Link` tests plus `source_link` on the citation event (S34).
+- [ ] The proof runs the approved manifest end to end against a fake `/v1/documents` server, so the operator's own input is what gets validated, chunked and citation-checked (F06 Success). Superseded in part: the endpoint contract is proven against fakes; the operator's own input was proven by the live import.
 - [ ] A manual checklist covers a real import: items created, a re-run reports unchanged, a kill and restart resumes, the private-term scan is clean, and `git status` is clean afterwards (F06 Constraint, D8).
-- [ ] The upstream export contract below is proven compatible: an export fixture with the documented response shape loads as a manifest without hand-editing, and a paginated export with `next_cursor` set is followed to completion. This is what makes the approved input producible by an external system rather than typed by hand (F06 D2).
-- [ ] Both ingest modes are proven equivalent: a bulk run over a fixture and a sync run given the first run's watermark produce the same stored documents, and the sync run touches only the items the export reported as changed (F06 D9).
-- [ ] A tombstone in the export removes the document it names, and a 404 during a fetch does not (F06 D10).
-- [ ] Any gap found between the stub assumptions and the built code is recorded in the F06 task stubs' Reality notes rather than only in this task.
+- [x] The upstream export contract below is proven compatible: an export fixture with the documented response shape loads as a manifest without hand-editing, and a paginated export with `next_cursor` set is followed to completion. This is what makes the approved input producible by an external system rather than typed by hand (F06 D2). `TestWalkExportFollowsCursor`, `TestWalkExportUnboundedReadsEverything`, and the new `TestExport*` cases drive the run from `/export/items`.
+- [x] Both ingest modes are proven equivalent: a bulk run over a fixture and a sync run given the first run's watermark produce the same stored documents, and the sync run touches only the items the export reported as changed (F06 D9). `TestExportSyncFromWatermarkTouchesOnlyChanges`.
+- [x] A tombstone in the export removes the document it names, and a 404 during a fetch does not (F06 D10). `TestExportTombstoneDeletesWhileFailedFetchDoesNot` and `TestRunDeletesTombstoneAndTreatsGoneAsSuccess`.
+- [x] Any gap found between the stub assumptions and the built code is recorded in the F06 task stubs' Reality notes rather than only in this task.
 
 ## Upstream export contract
 

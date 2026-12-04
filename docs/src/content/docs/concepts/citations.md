@@ -7,11 +7,21 @@ The quick-chat engine numbers every passage it supplies to the answer model, the
 
 ## Verification
 
-Each citation must use the pattern `[n] "quoted span"` outside fenced code blocks. The engine:
+Each citation names a passage the engine supplied. There are three accepted forms, and one answer may mix them:
+
+| Form | Example | Use |
+| --- | --- | --- |
+| Marker then quote | `[1] "a verbatim span"` | The wording is the evidence. |
+| Quote then marker | `"a verbatim span" [1]` | Same, written the other way round. |
+| Bare marker | `The method is the point [1].` | A claim in the answer's own words that this passage supports. |
+
+The engine:
 
 1. Maps `n` to a passage it supplied in the current answer (unknown numbers are dropped).
-2. Normalizes case, whitespace, and quote marks on both the quote and the passage text.
-3. Requires the quoted span to appear as a substring of the passage.
+2. For a quoted span, normalizes case, whitespace, and quote marks on both the quote and the passage text.
+3. Requires a quoted span to appear as a substring of the passage. A bare marker is accepted on its passage number alone.
+
+A bare marker is accepted because the alternative — demanding a verbatim span on every citation — forced every sentence to reprint its source, so answers became a list of quotations with no argument between them. The number is still a claim the reader can check in one click, and a wrong quotation is a fabricated fact in a way that a pointer to a real passage is not. Whether an unquoted claim is *actually* supported by the passage it cites is a judgment no substring check can make; it is measured by the evaluation rubric rather than enforced here.
 
 Invalid citations are dropped and logged at warning level with a short reason code. Full passage text is not logged at info.
 
@@ -54,7 +64,7 @@ The chip builds `/read/{document_id}` from `document_id`, `chunk_id`, and `locat
 
 | Kind | When the chip opens the pane | When `deep_link` is empty |
 | --- | --- | --- |
-| Article / other (http(s)) | An article chip opens that same reader. **Open original** uses the `http` or `https` `deep_link`. A kind of `other` does not open the pane. | No outbound link. |
+| Article / other (http(s)) | An article chip opens that same reader, whose footer opens the `http` or `https` `deep_link`. A kind of `other` does not open the pane. | No outbound link. |
 | Video on YouTube | A `youtube-nocookie.com` iframe with `enablejsapi=1`. Seeking uses `postMessage`. The page does not load the YouTube IFrame API script. | The pane still plays the document media URL when that URL is set. |
 | Direct video file | `<video controls>` seeks after metadata loads. **Play from here** seeks to that second again. | The pane still plays the document media URL when that URL is set. |
 | Video on other hosts | **Open video** opens a new tab at `#t=` seconds. | No link when the document has no playable media URL. |

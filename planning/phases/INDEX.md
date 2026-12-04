@@ -1,7 +1,7 @@
 # MVP Phase Index
 
 **Product**: Tributary
-**Feature**: F01 (initial product) · later features F02–F08 appended by `/setup-tasks`
+**Feature**: F01 (initial product) · later features F02–F09 appended by `/setup-tasks`
 **Slice shape**: horizontal layers (F01) — per-feature slice shapes in the Features table below
 **Method**: `/task-1-plan` → `/task-2-execute` → `/task-3-complete` per task, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -21,6 +21,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F06 | Corpus import | horizontal layers | [`planning/intents/F06.md`](../intents/F06.md) | T39–T44 |
 | F07 | Research mode | vertical user paths (question → plan review → cited report → export) | [`planning/intents/F07.md`](../intents/F07.md) | T45–T52 |
 | F08 | Evaluation | horizontal layers | [`planning/intents/F08.md`](../intents/F08.md) | T53–T56 |
+| F09 | Import CLI | horizontal layers | [`planning/intents/F09.md`](../intents/F09.md) | T57–T59 |
 
 ## Tasks
 
@@ -81,14 +82,17 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T53 | F08 | [Eval runner](./T53-eval-runner.md) | Pending | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
 | T54 | F08 | [Answer judging](./T54-answer-judging.md) | Pending | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
 | T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | Pending | T54 | T56 | L7 | Plain LLM, external search adapter, sweeps, reports |
-| T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | Pending | T55 | — | L8 | Holistic proof of F08 and of the product |
+| T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | Pending | T55 | T57 | L8 | Holistic proof of F08 and of the product |
+| T57 | F09 | [Import subcommands](./T57-import-subcommands.md) | Pending | T56 | T58 | L6 | Cobra `manifest`, `export`, `sync`. May start after T43 with human approval |
+| T58 | F09 | [Import run logs](./T58-import-run-logs.md) | Pending | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
+| T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | — | L8 | Holistic proof of F09 |
 
 ## Slice shape
 
 - **Horizontal layers** — libraries, CLIs, and infrastructure. Each layer is true before the next exists.
 - **Vertical user paths** — products whose proof is a user action. One path through the stack, ordered by Depends-on, each path provable on its own. Name the path in Notes.
 
-`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56.
+`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56. On 2026-12-04 the import command line was appended as F09 (T57–T59). Existing rows were not renumbered.
 
 ## Layer legend
 
@@ -111,4 +115,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F08.md`.
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F09.md`.
