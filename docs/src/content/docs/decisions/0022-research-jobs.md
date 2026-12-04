@@ -15,6 +15,6 @@ A long report is a job that a person can stop, and it needs a method for the kin
 
 ## Consequences
 
-Task T45 starts the [research](/tributary/concepts/research/) page. Task T44 fills the [method documents](/tributary/reference/method-documents/) page. Private method files are never committed.
+Task T46 starts the [research](/tributary/concepts/research/) page. Task T45 fills the [method documents](/tributary/reference/method-documents/) page. Private method files are never committed.
 
 Intent: [F07](https://github.com/commoddity/tributary/blob/main/planning/intents/F07.md) decisions 1, 2, and 3.

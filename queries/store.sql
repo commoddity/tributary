@@ -68,7 +68,7 @@ UPDATE embedding_sets SET active = false WHERE active;
 -- name: ActivateEmbeddingSet :execrows
 UPDATE embedding_sets SET active = true WHERE id = $1;
 
--- name: InsertChunkEmbedding :exec
+-- name: InsertChunkEmbedding :execrows
 INSERT INTO chunk_embeddings (
   chunk_id, embedding_set_id, embedding, document_id,
   filter_kind, filter_published_at, filter_language,

@@ -1,0 +1,492 @@
+package corpus
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/commoddity/tributary/internal/contract"
+)
+
+// fakeServer records the batches it receives and answers each document with a
+// status, so a run can be asserted without a database or an embedding call.
+type fakeServer struct {
+	mu       sync.Mutex
+	batches  [][]json.RawMessage
+	statuses map[string]string // external_id -> status to report
+	failAuth bool
+}
+
+func (f *fakeServer) handler(t *testing.T) http.Handler {
+	t.Helper()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/documents" || r.Method != http.MethodPut {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if f.failAuth || r.Header.Get("Authorization") != "Bearer test-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Documents []json.RawMessage `json:"documents"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode batch: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		f.mu.Lock()
+		f.batches = append(f.batches, body.Documents)
+		f.mu.Unlock()
+
+		out := make([]string, 0, len(body.Documents))
+		for _, raw := range body.Documents {
+			var d struct {
+				ExternalID string `json:"external_id"`
+			}
+			_ = json.Unmarshal(raw, &d)
+			st := f.statuses[d.ExternalID]
+			if st == "" {
+				st = "created"
+			}
+			if st == "rejected" {
+				out = append(out, fmt.Sprintf(`{"external_id":%q,"status":"rejected","reasons":[{"code":"invalid"}]}`, d.ExternalID))
+				continue
+			}
+			out = append(out, fmt.Sprintf(`{"external_id":%q,"status":%q}`, d.ExternalID, st))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"run_id":1,"embedding":"synchronous","documents":[%s]}`, strings.Join(out, ","))
+	})
+}
+
+// fakeExtractor returns a body without touching the network or the disk, and
+// records which items it was asked to extract.
+type fakeExtractor struct {
+	mu    sync.Mutex
+	calls []string
+}
+
+func (f *fakeExtractor) extract(_ context.Context, item Item, _ Options) (Body, error) {
+	f.mu.Lock()
+	f.calls = append(f.calls, item.ExternalID)
+	f.mu.Unlock()
+	return Body{Sections: []Section{{
+		Path:  []string{"Chapter"},
+		Title: "Chapter",
+		Text:  "Extracted body for " + item.ExternalID + ".",
+	}}}, nil
+}
+
+func (f *fakeExtractor) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.calls)
+}
+
+func writeManifest(t *testing.T, lines ...string) string {
+	t.Helper()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "corpus.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRunImportsAndCounts(t *testing.T) {
+	srv := httptest.NewServer((&fakeServer{}).handler(t))
+	defer srv.Close()
+
+	fx := &fakeExtractor{}
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
+		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two","source":{"name":"S"}}`,
+	)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(t.TempDir(), "state.json"),
+		CacheDir:     t.TempDir(),
+		Extract:      fx.extract,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Created != 2 {
+		t.Fatalf("created = %d, want 2", res.Created)
+	}
+	if fx.count() != 2 {
+		t.Fatalf("extractions = %d, want 2", fx.count())
+	}
+}
+
+func TestRunRejectsOneItemWithoutAborting(t *testing.T) {
+	fake := &fakeServer{statuses: map[string]string{"two": "rejected"}}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
+		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two","source":{"name":"S"}}`,
+	)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(t.TempDir(), "state.json"),
+		CacheDir:     t.TempDir(),
+		Extract:      (&fakeExtractor{}).extract,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Created != 1 || res.Rejected != 1 {
+		t.Fatalf("created=%d rejected=%d, want 1 and 1", res.Created, res.Rejected)
+	}
+	if res.FailedItems() != 1 {
+		t.Fatalf("FailedItems = %d, want 1", res.FailedItems())
+	}
+}
+
+func TestRunStopsOnAuthFailure(t *testing.T) {
+	fake := &fakeServer{failAuth: true}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	manifest := writeManifest(t, `{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`)
+	_, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(t.TempDir(), "state.json"),
+		CacheDir:     t.TempDir(),
+		Extract:      (&fakeExtractor{}).extract,
+	})
+	if err == nil {
+		t.Fatal("want an error when the server refuses auth")
+	}
+}
+
+func TestRunSendsValidContractDocuments(t *testing.T) {
+	fake := &fakeServer{}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"},"authors":["A. Writer"],"published_at":"2020-01-02"}`,
+	)
+	if _, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(t.TempDir(), "state.json"),
+		CacheDir:     t.TempDir(),
+		Extract:      (&fakeExtractor{}).extract,
+	}); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(fake.batches) != 1 || len(fake.batches[0]) != 1 {
+		t.Fatalf("batches = %d", len(fake.batches))
+	}
+	raw, err := json.Marshal(fake.batches[0][0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, verr := contract.Validate(raw, 1<<20); verr != nil {
+		t.Fatalf("sent document does not validate: %v\n%s", verr, raw)
+	}
+}
+
+func TestResultSummaryHasNoText(t *testing.T) {
+	res := Result{Created: 2, Unchanged: 1, CacheDir: "/tmp/cache", StatePath: "/tmp/state.json"}
+	out := res.Summary()
+	for _, want := range []string{"created", "unchanged", "/tmp/cache"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("summary %q missing %q", out, want)
+		}
+	}
+}
+
+func TestSummaryStableOrdering(t *testing.T) {
+	names := []string{"created", "updated", "unchanged", "rejected", "failed"}
+	got := (Result{Created: 1, Updated: 2, Unchanged: 3, Rejected: 4, Failed: 5}).Summary()
+	idx := make([]int, len(names))
+	for i, n := range names {
+		idx[i] = strings.Index(got, n)
+		if idx[i] < 0 {
+			t.Fatalf("summary %q missing %q", got, n)
+		}
+	}
+	if !sort.IntsAreSorted(idx) {
+		t.Fatalf("summary order is unstable: %q", got)
+	}
+}
+
+func TestRunDeletesTombstoneAndTreatsGoneAsSuccess(t *testing.T) {
+	var deletes int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/v1/documents" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Documents []struct {
+				Provider   string `json:"provider"`
+				ExternalID string `json:"external_id"`
+			} `json:"documents"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode delete: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(body.Documents) != 1 || body.Documents[0].Provider != "example-org" || body.Documents[0].ExternalID != "retired" {
+			t.Errorf("delete body = %+v", body.Documents)
+		}
+		deletes++
+		if deletes == 1 {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		// A second tombstone for a document already gone is success.
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	manifest := writeManifest(t, `{"deleted":true,"provider":"example-org","external_id":"retired"}`)
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		HTTPClient:   srv.Client(),
+		Now:          func() time.Time { return time.Date(2026, 6, 1, 3, 0, 0, 0, time.UTC) },
+	}
+	first, err := Run(context.Background(), opts)
+	if err != nil || first.Deleted != 1 || first.FailedItems() != 0 {
+		t.Fatalf("first = %+v err %v", first, err)
+	}
+	second, err := Run(context.Background(), opts)
+	if err != nil || second.Deleted != 1 || second.FailedItems() != 0 {
+		t.Fatalf("second = %+v err %v", second, err)
+	}
+	if deletes != 2 {
+		t.Fatalf("deletes = %d, want 2", deletes)
+	}
+	if got := LoadWatermark(dir); !got.Equal(time.Date(2026, 6, 1, 3, 0, 0, 0, time.UTC)) {
+		t.Fatalf("watermark = %v", got)
+	}
+}
+
+func TestRunDoesNotDeleteOnFetch404(t *testing.T) {
+	var deletes int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deletes++
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	// The guarded fetcher refuses loopback, so point its transport at the
+	// test server after the host check has accepted a public name.
+	target, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetcher := NewFetcher(FetchOptions{Timeout: 2 * time.Second})
+	fetcher.client = &http.Client{
+		Timeout: 2 * time.Second,
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			cloned := req.Clone(req.Context())
+			cloned.URL.Scheme = target.Scheme
+			cloned.URL.Host = target.Host
+			cloned.Host = target.Host
+			return http.DefaultTransport.RoundTrip(cloned)
+		}),
+	}
+
+	dir := t.TempDir()
+	manifest := writeManifest(t, `{"kind":"article","url":"https://articles.example/gone","title":"Gone","external_id":"gone","source":{"name":"S"}}}`)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "push-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		Fetch:        fetcher,
+		HTTPClient:   srv.Client(),
+		Now:          func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deletes != 0 {
+		t.Fatalf("a 404 fetch issued %d deletions", deletes)
+	}
+	if res.FailedItems() != 1 || res.Deleted != 0 {
+		t.Fatalf("result = %+v, want one failure and no deletion", res)
+	}
+	if got := LoadWatermark(dir); !got.IsZero() {
+		t.Fatalf("failed run advanced the watermark to %v", got)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestRunCheckpointsStatePerBatch(t *testing.T) {
+	// A first run that fails part-way must leave the batches it already landed
+	// recorded, so a restart does not re-extract them. The watermark must still
+	// be absent, because the run was not clean.
+	fake := &fakeServer{}
+	var puts int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut && r.URL.Path == "/v1/documents" {
+			puts++
+			if puts == 2 {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+		}
+		fake.handler(t).ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
+		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two","source":{"name":"S"}}`,
+	)
+	fx := &fakeExtractor{}
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		BatchSize:    1,
+		Extract:      fx.extract,
+		HTTPClient:   srv.Client(),
+		Retry: RetryPolicy{
+			MaxAttempts: 1,
+			Sleep:       func(context.Context, time.Duration) error { return nil },
+		},
+		Now: func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) },
+	}
+	if _, err := Run(context.Background(), opts); err == nil {
+		t.Fatal("want the fatal batch failure to surface")
+	}
+
+	state := loadState(opts.StatePath)
+	if len(state) == 0 {
+		t.Fatal("the acknowledged batch was not checkpointed")
+	}
+	if got := LoadWatermark(dir); !got.IsZero() {
+		t.Fatalf("a failed run advanced the watermark to %v", got)
+	}
+}
+
+// A document the server rejects must not be recorded as done, or the next run
+// skips it forever. The fingerprint is written only for what landed.
+func TestRunDoesNotRecordRejectedDocument(t *testing.T) {
+	fake := &fakeServer{statuses: map[string]string{"bad": "rejected"}}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/a","kind":"article","title":"A","external_id":"bad","source":{"name":"S"}}`,
+		`{"url":"https://example.org/b","kind":"article","title":"B","external_id":"good","source":{"name":"S"}}`,
+	)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		Kind:         contract.KindArticle,
+		Extract:      (&fakeExtractor{}).extract,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Rejected != 1 || res.Created != 1 {
+		t.Fatalf("rejected=%d created=%d, want 1 and 1", res.Rejected, res.Created)
+	}
+	state := loadState(filepath.Join(dir, "state.json"))
+	for k := range state {
+		if strings.HasSuffix(k, "bad") {
+			t.Fatal("a rejected document was recorded as done")
+		}
+	}
+	found := false
+	for k := range state {
+		if strings.HasSuffix(k, "good") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("an accepted document was not recorded")
+	}
+}
+
+func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
+	srv := httptest.NewServer((&fakeServer{}).handler(t))
+	defer srv.Close()
+	dir := t.TempDir()
+	manifest := writeManifest(t, `{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		Extract: func(context.Context, Item, Options) (Body, error) {
+			return Body{}, errors.New("extractor down")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.FailedItems() != 1 {
+		t.Fatalf("FailedItems = %d, want 1", res.FailedItems())
+	}
+	if got := LoadWatermark(dir); !got.IsZero() {
+		t.Fatalf("watermark = %v, want none", got)
+	}
+}
+
+var _ = io.Discard

@@ -52,7 +52,7 @@ type Querier interface {
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
 	GetUsageSettings(ctx context.Context) (UsageSetting, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
-	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) error
+	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) (int64, error)
 	InsertConversation(ctx context.Context, arg InsertConversationParams) (InsertConversationRow, error)
 	InsertDocument(ctx context.Context, arg InsertDocumentParams) (int64, error)
 	InsertDocumentTopic(ctx context.Context, arg InsertDocumentTopicParams) error

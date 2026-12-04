@@ -39,10 +39,15 @@ type Event struct {
 	Title       string          `json:"title,omitempty"`
 	Kind        string          `json:"kind,omitempty"`
 	Source      string          `json:"source,omitempty"`
+	SourceName  string          `json:"source_name,omitempty"`
+	SourceURL   string          `json:"source_url,omitempty"`
+	Summary     string          `json:"summary,omitempty"`
+	Authors     []string        `json:"authors,omitempty"`
 	PublishedAt *time.Time      `json:"published_at,omitempty"`
 	Quote       string          `json:"quote,omitempty"`
 	Locator     reading.Locator `json:"locator,omitempty"`
 	DeepLink    string          `json:"deep_link,omitempty"`
+	SourceLink  string          `json:"source_link,omitempty"`
 	Message     string          `json:"message,omitempty"`
 	Usage       model.Usage     `json:"usage,omitempty"`
 	Model       string          `json:"model,omitempty"`

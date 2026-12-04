@@ -37,17 +37,21 @@ const Parent = defineComponent({
 describe('ChatFilters', () => {
   it('toggles a kind from the parent selection', async () => {
     const wrapper = mount(Parent)
-    const book = wrapper.findAll('button').find((button) => button.text() === 'book')
-    const named = wrapper.findAll('button').find((button) => button.text() === 'Public Domain Shelf')
-    const fallback = wrapper.findAll('button').find((button) => button.text() === 'pg-2')
+    // Kind labels are capitalised for display; the value sent stays lowercase.
+    const book = wrapper.findAll('button').find((button) => button.text().startsWith('Book'))
     expect(book?.attributes('aria-pressed')).toBe('false')
-    expect(named?.attributes('aria-pressed')).toBe('false')
-    expect(fallback?.attributes('aria-pressed')).toBe('false')
     await book?.trigger('click')
     expect(book?.attributes('aria-pressed')).toBe('true')
     expect(wrapper.vm.selectedKinds).toEqual(['book'])
     await book?.trigger('click')
     expect(book?.attributes('aria-pressed')).toBe('false')
     expect(wrapper.vm.selectedKinds).toEqual([])
+  })
+
+  it('keeps sources behind a multiselect instead of a wall of chips', () => {
+    const wrapper = mount(Parent)
+    // No source is a button until the picker is opened.
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Public Domain Shelf')).toBe(false)
+    expect(wrapper.get('[aria-label="Choose sources"]').exists()).toBe(true)
   })
 })

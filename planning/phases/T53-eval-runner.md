@@ -1,0 +1,151 @@
+# T53 — Eval runner
+
+**Status**: Pending
+**Feature**: F08
+**Parent INDEX**: [INDEX.md](./INDEX.md)
+**Depends-on**: T52
+**Next**: T54
+**Layer**: L3
+**Behavior change**: yes
+**Irreversible**: no
+
+## Description
+
+Deliver the evaluation core: the YAML question-set format and loader, pure retrieval metric functions (recall@5/10/20, nDCG@10, MRR at document and chunk level with per-kind and per-content-type breakdowns), the neutral public set `evals/sample/questions.yaml` over the sample corpus, and a first `tributary eval run` that runs retrieval for every question, enforces the cost cap and dry-run estimate, and writes deterministic `report.md` + `report.json`. It comes first in F08 because judging (T54) and baselines (T55) reuse its format, runner, output guard and report; it is retrieval-only so it needs nothing beyond F02 (INDEX note: may start after T18 with human approval).
+
+## Status History
+
+| Timestamp | Event | From | To | Details | User |
+| --------- | ----- | ---- | -- | ------- | ---- |
+| 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+
+## Requirements
+
+- [ ] Question-set YAML per question: `id`, `question`, `kind` (`lookup` | `multi_hop` | `temporal` | `comparative` | `theory` | `attribution` | `unanswerable`), `content_types[]`, `gold` (`{provider, external_id}` list, optional `chunk_ids`/locators), `notes`, `difficulty`, `flags[]`, `mode` (`quick` | `research`); loader validates and rejects unknown kinds/modes, duplicate ids, missing gold on answerable questions (F08 D1)
+- [ ] Public set `evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, neutral wording (F08 D2)
+- [ ] Private sets read from a path given on the command line or in config, outside tracked files; reports for any set outside `evals/sample/` go only under `evals/out/` (gitignored); runner refuses any other output dir for them and never writes private questions, answers or ids into tracked files (F08 D2)
+- [ ] Pure metric functions: recall@5/10/20, nDCG@10, MRR at document level and chunk level where gold chunks exist; breakdowns per `kind` and per `content_type`; `unanswerable` questions excluded from recall (scored on abstention later) (F08 D3)
+- [ ] `tributary eval run --set <path> [--max-cost 2.00] [--dry-run]` runs retrieval per question via the internal retrieval interface; flags `--baselines`/`--models` parsed and rejected as not-yet-supported until T54/T55 (F08 D8)
+- [ ] Cost cap: default US$2; dry-run prints the estimate (reranker/embedding query calls) and exits; a real run stops before exceeding the cap and marks the report partial (F08 Constraint)
+- [ ] Outputs `report.md` + `report.json`; deterministic given the same retrieved ids (sorted keys/rows, fixed rounding); report records run config: retrieval settings, reranker, embedding model, set path hash, versions (F08 D8, Quality bar)
+- [ ] Docs Evaluation page skeleton: method (what an eval set is for: retrieval, answer quality, abstention, comparison, regression) and question format; results section placeholder (F08 D9)
+
+## Implementation Plan
+
+*(Filled by `/task-1-plan` — do not invent during bootstrap beyond high-level notes.)*
+
+### High-level notes (bootstrap)
+
+- Files: `internal/evals/` (set loader, metrics, runner, report, output guard), `evals/sample/questions.yaml`, `cmd/tributary` `eval run` subcommand, docs Evaluation page.
+- Spokes: `evals.mdc`, `private-material.mdc` (`evals/**`), `go.mdc`, `docs.mdc`, `retrieval.mdc` (retriever interface) logging (`cmd/**`).
+- Pitfall: "Private questions leak into tracked outputs" — default output `evals/out/`, guard rejects tracked dirs for non-public sets; the private-term scan is the backstop only.
+- Pitfall: "Order assumed from a map" — breakdowns are maps; sort before rendering.
+- Pitfall: the INDEX Layer is L3 (pure core) but this task also ships the CLI runner and cost guard; keep metrics pure and the runner thin over a consumer-declared `Retriever` interface.
+- Reference: `planning/intents/F08.md` (D1–D3, D8, D9), `.cursor/rules/evals.mdc`.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:**
+**Codebase snapshot:**
+**Feature:** F08
+**Execute model:** medium/small (default) | large (only if justified)
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+- …
+
+### Steps
+1. … → verify: …
+2. Behavior change: failing test → verify: it fails for the intended reason
+3. Implementation → verify: the test passes
+
+### Tests to add
+- …
+
+### Commit subjects
+1. `F08 T53 S1 One imperative sentence.`
+
+### Verify commands
+- `make verify`
+
+### Risks / pitfalls
+- …
+
+### Pause points
+- none
+
+### Out of scope
+- …
+
+### Execute model recommendation
+- medium/small (default) | large — rationale: …
+
+## Test Plan
+
+- Metric functions table-tested against hand-computed values (perfect, empty, partial, duplicate ids, k larger than results, doc vs chunk level, unanswerable exclusion).
+- Loader table tests: valid set, unknown kind, duplicate id, missing gold, bad mode.
+- Runner tested with a fake retriever: no network, no paid calls; cost guard stops at the cap; dry-run makes zero retrieval calls.
+- Determinism test: same fake results → byte-identical `report.md` and `report.json` across runs.
+- Path-guard test: a set outside `evals/sample/` with an output dir inside the tracked tree (e.g. `docs/`, repo root) is refused; `evals/out/` accepted.
+- Manual (operator): `tributary eval run --set evals/sample/questions.yaml --dry-run`, then a real run against the local stack only after the operator's explicit yes and cost cap when a paid reranker is configured. The executing agent must not run a paid eval itself.
+- Commands: `make verify` (lint + tests, and build when the Makefile wires it)
+- Behavior changes: a test that fails before the production edit
+
+## Acceptance Criteria
+
+- [ ] `eval run --set evals/sample/questions.yaml` on the local stack writes `report.md` + `report.json` with recall@5/10/20, nDCG@10, MRR (doc + chunk level) and per-kind/per-content-type breakdowns
+- [ ] `--dry-run` prints a cost estimate and makes no retrieval or paid calls; a real run never exceeds `--max-cost` (default 2.00)
+- [ ] A private set path yields output only under `evals/out/`; attempts to write elsewhere in the tracked tree fail with a clear error
+- [ ] Two runs over the same retrieved ids produce identical reports
+- [ ] Public set is neutral and passes the private-term scan
+- [ ] Docs Evaluation page (method + question format) added in this task
+- [ ] Tests added or updated for new behavior
+- [ ] `make verify` green
+- [ ] Verification commands recorded and passing
+- [ ] No secrets committed
+- [ ] Each commit subject is `F08 T53 Sn One sentence.`
+
+## Definition of Done
+
+Standing bar, separate from the acceptance criteria above:
+[`planning/checklists/definition-of-done.md`](../checklists/definition-of-done.md).
+`/task-3-complete` checks it. Security and observability checklists load when
+the task requires them.
+
+## Verification
+
+*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+
+## Files Modified
+
+*(Filled by `/task-2-execute`)*
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| | | |
+
+Next sub-task id is one greater than the highest `S` for this task. The first
+commit is `S1` when the table and `git log` are empty. The close-out row’s
+SHA stays `—`. Earlier SHAs are filled from `git log` at close-out.
+
+Subject machine check:
+
+```
+^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+```
+
+## Manual test (for humans)
+
+*(Filled by `/task-3-complete` — runnable commands and what to look for, or
+`Nothing to test — <why>`)*
+
+## Learnings
+
+*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+
+## Reality notes
+
+*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*

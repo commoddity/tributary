@@ -61,7 +61,7 @@ func TestValidateAccept(t *testing.T) {
 				if want := time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC); !doc.PublishedAt.Equal(want) || doc.PublishedAt.Location() != time.UTC {
 					t.Fatalf("PublishedAt = %v, want %v", doc.PublishedAt, want)
 				}
-				if doc.CanonicalURL != nil || doc.MediaURL != nil || doc.DurationS != nil {
+				if doc.CanonicalURL == nil || *doc.CanonicalURL == "" || doc.MediaURL != nil || doc.DurationS != nil {
 					t.Fatalf("nullable fields = %v %v %v, want nil", doc.CanonicalURL, doc.MediaURL, doc.DurationS)
 				}
 				if len(doc.Sections) != 1 || doc.Segments != nil {
@@ -72,6 +72,17 @@ func TestValidateAccept(t *testing.T) {
 				}
 				if doc.Kind != contract.KindArticle || doc.Source.URL != "https://example.com/gazette" {
 					t.Fatalf("kind %q source %+v", doc.Kind, doc.Source)
+				}
+			},
+		},
+		{
+			file: "book-provenance.json",
+			check: func(t *testing.T, doc contract.Document) {
+				if doc.Translator == nil || *doc.Translator != "C. Translator" {
+					t.Fatalf("Translator = %v", doc.Translator)
+				}
+				if doc.Edition == nil || *doc.Edition != "2nd revised" {
+					t.Fatalf("Edition = %v", doc.Edition)
 				}
 			},
 		},
@@ -150,6 +161,8 @@ func TestValidateRejectFixtures(t *testing.T) {
 		{file: "bad-language.json", code: contract.CodeInvalidLanguage, path: "/language"},
 		{file: "bad-provider.json", code: contract.CodeInvalidValue, path: "/provider"},
 		{file: "nested-unknown.json", code: contract.CodeUnknownField, path: "/source/extra"},
+		{file: "missing-canonical-url.json", code: contract.CodeRequired, path: "/canonical_url"},
+		{file: "provenance-on-article.json", code: contract.CodeInvalidValue, path: "/translator"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {

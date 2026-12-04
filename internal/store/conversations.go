@@ -38,6 +38,12 @@ type StoredCitation struct {
 	Quote       string
 	Locator     reading.Locator
 	DeepLink    string
+	// Provenance is captured at answer time so a replayed conversation shows
+	// the same author, publication and outbound link as the live citation.
+	SourceName string
+	SourceURL  string
+	Authors    []string
+	SourceLink string
 }
 
 // AssistantSave finishes one assistant message after streaming.
@@ -171,6 +177,8 @@ func (s *Store) SaveAssistantMessage(ctx context.Context, in AssistantSave) erro
 				MessageID: pgUUID(in.MessageID), N: int32(c.N), ChunkID: c.ChunkID,
 				DocumentID: c.DocumentID, Title: c.Title, Kind: c.Kind, Source: c.Source,
 				PublishedAt: pub, Quote: c.Quote, Locator: loc, DeepLink: c.DeepLink,
+				SourceName: c.SourceName, SourceUrl: c.SourceURL, Authors: nonNilStrings(c.Authors),
+				SourceLink: c.SourceLink,
 			}); err != nil {
 				return fmt.Errorf("store: insert citation: %w", err)
 			}
@@ -307,6 +315,8 @@ func citationFromRow(c db.MessageCitation) StoredCitation {
 	out := StoredCitation{
 		N: int(c.N), ChunkID: c.ChunkID, DocumentID: c.DocumentID, Title: c.Title,
 		Kind: c.Kind, Source: c.Source, Quote: c.Quote, DeepLink: c.DeepLink,
+		SourceName: c.SourceName, SourceURL: c.SourceUrl, Authors: copyStrings(c.Authors),
+		SourceLink: c.SourceLink,
 	}
 	if c.PublishedAt.Valid {
 		t := c.PublishedAt.Time.UTC()
@@ -320,6 +330,19 @@ func citationFromRow(c db.MessageCitation) StoredCitation {
 
 func pgUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
+}
+
+// nonNilStrings turns a nil slice into an empty one.
+//
+// A nil Go slice is sent as SQL NULL, not as an empty array, so a NOT NULL
+// `text[]` column rejects the whole row. pgx reports that as an error the
+// caller may only log — which is how a citation can vanish from a saved answer
+// with no visible failure.
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 func uuidFromPg(u pgtype.UUID) uuid.UUID {

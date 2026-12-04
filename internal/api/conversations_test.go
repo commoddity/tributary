@@ -65,6 +65,62 @@ func TestConversations_listAndGet(t *testing.T) {
 	}
 }
 
+func TestConversations_replayKeepsCitationProvenance(t *testing.T) {
+	// A citation stored with an author and an outbound link must come back the
+	// same way on replay. Losing them here is invisible in the store and shows
+	// up as a tooltip with no author and no action icons.
+	st := newMemChatStore()
+	id := uuid.New()
+	st.convs[id] = store.ConversationDetail{
+		ConversationSummary: store.ConversationSummary{ID: id, Title: "A question"},
+		Messages: []store.ConversationMessage{{
+			ID: uuid.New(), Role: "assistant", Content: "An answer.",
+			Citations: []store.StoredCitation{{
+				N: 1, ChunkID: 9, DocumentID: 42, Title: "River Notes", Kind: "article",
+				Source: "example-feed", SourceName: "Public Domain Shelf",
+				SourceURL: "https://example.test/shelf", Authors: []string{"A. Writer"},
+				SourceLink: "https://example.test/river", Quote: "a span",
+				DeepLink: "https://example.test/river#:~:text=a",
+			}},
+		}},
+	}
+	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
+	api.RegisterChat(srv, api.ChatDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}})
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/conversations/"+id.String(), nil)
+	req.Header.Set("Authorization", "Bearer dev-token")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Messages []struct {
+			Citations []map[string]any `json:"citations"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Messages) != 1 || len(body.Messages[0].Citations) != 1 {
+		t.Fatalf("messages=%+v", body.Messages)
+	}
+	got := body.Messages[0].Citations[0]
+	if got["source_name"] != "Public Domain Shelf" {
+		t.Fatalf("source_name=%v", got["source_name"])
+	}
+	if got["source_link"] != "https://example.test/river" {
+		t.Fatalf("source_link=%v", got["source_link"])
+	}
+	authors, _ := got["authors"].([]any)
+	if len(authors) != 1 || authors[0] != "A. Writer" {
+		t.Fatalf("authors=%v", got["authors"])
+	}
+	if got["source"] != "example-feed" {
+		t.Fatalf("source=%v", got["source"])
+	}
+}
+
 func TestConversations_archiveAndDelete(t *testing.T) {
 	st := newMemChatStore()
 	id := uuid.New()

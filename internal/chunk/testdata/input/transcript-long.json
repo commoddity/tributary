@@ -11,7 +11,7 @@
   },
   "published_at": "2021-03-04T15:04:05Z",
   "language": "en",
-  "canonical_url": null,
+  "canonical_url": "https://example.com/podcast_episode/episode-1",
   "media_url": "https://example.com/audio/episode-1.mp3",
   "duration_s": 5,
   "topics": [],

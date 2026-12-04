@@ -442,7 +442,7 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64
 	return id, err
 }
 
-const insertChunkEmbedding = `-- name: InsertChunkEmbedding :exec
+const insertChunkEmbedding = `-- name: InsertChunkEmbedding :execrows
 INSERT INTO chunk_embeddings (
   chunk_id, embedding_set_id, embedding, document_id,
   filter_kind, filter_published_at, filter_language,
@@ -461,9 +461,12 @@ type InsertChunkEmbeddingParams struct {
 	Column3        interface{}
 }
 
-func (q *Queries) InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) error {
-	_, err := q.db.Exec(ctx, insertChunkEmbedding, arg.ChunkID, arg.EmbeddingSetID, arg.Column3)
-	return err
+func (q *Queries) InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertChunkEmbedding, arg.ChunkID, arg.EmbeddingSetID, arg.Column3)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertDocument = `-- name: InsertDocument :one

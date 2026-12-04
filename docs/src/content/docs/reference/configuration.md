@@ -52,11 +52,27 @@ Logs are JSON. Each line has a component. Request logs carry a request id. Docum
 | `embed.request_timeout` | `30s` | `TRIBUTARY_EMBED__REQUEST_TIMEOUT` |
 | `embed.max_retries` | `3` | `TRIBUTARY_EMBED__MAX_RETRIES` |
 | `embed.max_input_tokens` | `3072` | `TRIBUTARY_EMBED__MAX_INPUT_TOKENS` |
+| `embed.dimensions` | `1024` | `TRIBUTARY_EMBED__DIMENSIONS` |
 | `embed.query_instruction` | `Given a research question, retrieve passages that answer it` | `TRIBUTARY_EMBED__QUERY_INSTRUCTION` |
 
 Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed settings leave PUT `/v1/documents` at 503 `not_configured`; delete, reconcile, and run reads still run. `embed.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, and must not end in `/embeddings`; the client appends `/embeddings`. Example prefixes: `http://127.0.0.1:11434/v1` with model `qwen3-embedding:0.6b-fp16` (local Ollama), and `https://api.deepinfra.com/v1/openai` with model `Qwen/Qwen3-Embedding-0.6B` (bulk host). The tag `qwen3-embedding:0.6b` without `-fp16` is a different quantisation and is not the right local model for the compatibility check.
 
-`embed.endpoint_label` labels which endpoint produced vectors in the database. `embed.batch_size` is from 1 to 128. `embed.concurrency` is from 1 to 8. `embed.request_timeout` is a positive Go duration up to `2m`. `embed.max_retries` is from 0 to 8 (extra attempts after the first). `embed.max_input_tokens` is from 256 to 30000; inputs above this fail before HTTP. `embed.query_instruction` must be a single line. It is the instruction the [retrieval](/tributary/concepts/retrieval/) pipeline puts on a query.
+`embed.endpoint_label` labels which endpoint produced vectors in the database. `embed.batch_size` is from 1 to 128. `embed.concurrency` is from 1 to 8. `embed.request_timeout` is a positive Go duration up to `2m`. `embed.max_retries` is from 0 to 8 (extra attempts after the first). `embed.max_input_tokens` is from 256 to 30000; inputs above this fail before HTTP. `embed.dimensions` is the vector width requested from the endpoint, and `1024` is the only accepted value because it is the only width the schema stores. It is sent on every request: omitting it returns the model's native width, which is wider than 1024 for most Matryoshka models (`qwen3-embedding:4b` returns 2560). `embed.query_instruction` must be a single line. It is the instruction the [retrieval](/tributary/concepts/retrieval/) pipeline puts on a query.
+
+### Local or hosted
+
+Both are ordinary OpenAI-compatible endpoints, so switching is a config change, not a code change. The same `embed` keys serve either.
+
+| | Local Ollama | Hosted |
+| --- | --- | --- |
+| `base_url` | `http://127.0.0.1:11434/v1` | `https://api.deepinfra.com/v1/openai` |
+| `model` | `qwen3-embedding:4b` | `Qwen/Qwen3-Embedding-8B` |
+| `api_key` | leave empty | `TRIBUTARY_EMBED__API_KEY` |
+| `endpoint_label` | `ollama-qwen3-4b` | `deepinfra-qwen3-8b` |
+
+Two rules make a switch safe. Set `endpoint_label` differently for a different model or host, because `model` plus `endpoint_label` identifies an embedding set and vectors from two sets are never compared. Then re-embed rather than migrating: there is no conversion between one model's vectors and another's, and `embedding_sets` lets both exist so the old set stays usable until the new one is proven. See [Embedding endpoint](/tributary/decisions/0026-embedding-endpoint/) and the [local stack](/tributary/self-hosting/#starting-clean).
+
+Measured on a 16-core CPU with no GPU, ~150-token inputs, batch 32: `qwen3-embedding:4b` sustains about 5 items/s and `bge-m3` about 1. Model size alone does not predict CPU speed, so measure a candidate before choosing a smaller one.
 
 ## Search
 
@@ -240,5 +256,5 @@ Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
 - Accounts. Task T34.
-- Research. Task T45.
-- Evaluation. Task T54.
+- Research. Task T46.
+- Evaluation. Task T55.

@@ -19,9 +19,13 @@ SELECT
   d.authors,
   d.published_at,
   d.canonical_url,
-  d.media_url
+  d.media_url,
+  s.name AS source_name,
+  s.url AS source_url,
+  d.summary
 FROM chunks c
 JOIN documents d ON d.id = c.document_id
+LEFT JOIN sources s ON s.id = d.source_id
 WHERE c.id = $1;
 
 -- name: ListReadingSections :many

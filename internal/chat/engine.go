@@ -101,8 +101,10 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 		when := p.PublishedAt
 		_ = emit(Event{
 			Type: EventCitation, N: v.PassageN, ChunkID: p.Unit.ChunkID, DocumentID: p.DocumentID,
-			Title: p.Title, Kind: string(p.Kind), Source: p.Source, PublishedAt: &when,
-			Quote: v.Ref.Quote, Locator: p.Locator, DeepLink: p.DeepLink,
+			Title: p.Title, Kind: string(p.Kind), Source: p.Source, SourceName: p.SourceName,
+			SourceURL: p.SourceURL, Summary: p.Summary, Authors: append([]string(nil), p.Authors...),
+			PublishedAt: &when,
+			Quote:       v.Ref.Quote, Locator: p.Locator, DeepLink: p.DeepLink, SourceLink: p.SourceLink,
 		})
 	}
 	return emit(Event{Type: EventDone, Model: finalProv.model, Provider: finalProv.provider, Usage: finalProv.usage})

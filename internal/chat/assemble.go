@@ -33,8 +33,13 @@ func Assemble(expanded []ExpandedHit) []Passage {
 			Title:       e.Hit.Title,
 			Kind:        e.Hit.Kind,
 			Source:      e.Hit.Source,
+			SourceName:  e.Hit.SourceName,
+			SourceURL:   e.Hit.SourceURL,
+			Summary:     e.Hit.Summary,
+			Authors:     append([]string(nil), e.Hit.Authors...),
 			PublishedAt: e.Hit.PublishedAt,
 			DeepLink:    e.Hit.DeepLink,
+			SourceLink:  e.Hit.SourceLink,
 			Locator:     e.Hit.Locator,
 		})
 	}

@@ -37,7 +37,7 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 		if len(hit.ChunkIDs) > 0 {
 			chunkID = hit.ChunkIDs[0]
 		}
-		link, cite := reading.Link(reading.LinkInput{
+		links := reading.Link(reading.LinkInput{
 			Kind: meta.Kind, Title: meta.Title, CanonicalURL: meta.CanonicalURL, MediaURL: meta.MediaURL,
 			DocumentID: hit.DocumentID, SectionPath: span.SectionPath, Passage: passage,
 			StartChar: span.StartChar, EndChar: span.EndChar, StartMs: span.StartMs, EndMs: span.EndMs,
@@ -46,12 +46,16 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 		hit.Title = meta.Title
 		hit.Kind = meta.Kind
 		hit.Authors = meta.Authors
+		hit.SourceName = meta.SourceName
+		hit.SourceURL = meta.SourceURL
+		hit.Summary = meta.Summary
 		hit.PublishedAt = meta.PublishedAt
 		hit.CanonicalURL = meta.CanonicalURL
 		hit.Passage = passage
 		hit.Locator = reading.LocatorFrom(hit.DocumentID, span)
-		hit.DeepLink = link
-		hit.Citation = cite
+		hit.DeepLink = links.DeepLink
+		hit.Citation = links.Citation
+		hit.SourceLink = links.SourceLink
 		out[i] = hit
 	}
 	return out, nil

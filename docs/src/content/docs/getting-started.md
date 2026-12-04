@@ -12,7 +12,7 @@ make docs     # install docs dependencies and build this site
 
 Start the local database, apply the migrations, and run the HTTP service. The [local stack](/tributary/self-hosting/) page describes the Compose project.
 
-**One command** (database, migrate, fake embedder, API, Vite app, sample corpus — no API keys):
+**One command** (database, migrate, API, Vite app, sample corpus). Embeddings use DeepInfra — set `TRIBUTARY_EMBED__API_KEY` in `.env.local`:
 
 ```bash
 make dev-up    # open http://127.0.0.1:5173/ and press Sign in
@@ -23,9 +23,9 @@ make dev-up-auth
 def
 ```
 
-Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses tracked `tributary.dev.yaml` (fake embeddings, `models.providers.dev.kind: fake`). Override with `TRIBUTARY_CONFIG`.
+Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses `tributary.local.yaml` when present, else tracked `tributary.dev.yaml` (DeepInfra `Qwen/Qwen3-Embedding-8B`, fake chat). Override with `TRIBUTARY_CONFIG`.
 
-**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.local.yaml.example` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` in `.env.local` (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
+**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.local.yaml.example` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` and `TRIBUTARY_EMBED__API_KEY` in `.env.local` (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
 
 Manual steps:
 
@@ -35,6 +35,20 @@ cp tributary.example.yaml tributary.yaml
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
 go run ./cmd/tributary migrate --config tributary.yaml
 ```
+
+To start from an empty database — after a bad import, or before a measured one —
+use the database targets rather than deleting the Docker volume:
+
+```bash
+make db-count                   # documents, chunks, providers
+make db-reset                   # drop + recreate + migrate `tributary`
+make db-reset DB=tributary_corpus   # a disposable database, sample corpus untouched
+```
+
+`db-reset` never removes the volume and never touches a directory on the host.
+It asks for confirmation: type the database name, not `y`.
+The [local stack](/tributary/self-hosting/#starting-clean) page explains the
+difference between the volume, a database, and the legacy bind-mount directory.
 
 `make stack-up` already runs the service on port 8080. To run `serve` from source instead, stop that container with `docker compose -f deploy/compose/compose.yaml stop tributary`, then:
 

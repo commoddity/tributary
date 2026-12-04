@@ -221,7 +221,7 @@ Paths per slice, plus this task file when its Commits table changes:
 - Changing chunk boundaries, the document contract, or the 1024-dimension check.
 - Gzip, `input_type`, an embedding SDK, or a new tokenizer.
 - Starting the shared embedding server, Ollama, or any Compose project other than `tributary`.
-- `push`, `eval`, and samples. T09, T47, and T10.
+- `push`, `eval`, and samples. T09, T53, and T10.
 
 ### Operator step (do not run)
 

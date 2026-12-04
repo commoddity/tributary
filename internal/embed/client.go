@@ -33,7 +33,10 @@ type Settings struct {
 	MaxRetries       int
 	MaxInputTokens   int
 	QueryInstruction string
-	LogHandler       slog.Handler
+	// Dimensions is the vector width to request from the endpoint. Zero means
+	// Dimensions (1024), the only width the schema stores.
+	Dimensions int
+	LogHandler slog.Handler
 }
 
 // Client is an Embedder over an OpenAI-compatible /embeddings endpoint.
@@ -59,6 +62,12 @@ func New(s Settings) (*Client, error) {
 	}
 	if s.Model == "" || s.BatchSize < 1 || s.Concurrency < 1 || s.RequestTimeout <= 0 || s.MaxRetries < 0 || s.MaxInputTokens < 1 {
 		return nil, errors.New("embed: invalid settings")
+	}
+	if s.Dimensions == 0 {
+		s.Dimensions = Dimensions
+	}
+	if s.Dimensions != Dimensions {
+		return nil, errWrongDimensions
 	}
 	h := s.LogHandler
 	if h == nil {
@@ -233,6 +242,12 @@ type embeddingRequest struct {
 	Model          string   `json:"model"`
 	Input          []string `json:"input"`
 	EncodingFormat string   `json:"encoding_format"`
+	// Dimensions is sent explicitly, because models differ in their native
+	// width and an OpenAI-compatible endpoint need not default to the width the
+	// schema stores. Asking for it turns truncation into a stated choice: a
+	// Matryoshka model truncates cleanly, and a model that cannot produce the
+	// width fails here rather than at the next step.
+	Dimensions int `json:"dimensions"`
 }
 
 type embeddingResponse struct {
@@ -246,7 +261,12 @@ type embeddingResponse struct {
 func (c *Client) attempt(ctx context.Context, texts []string) ([][]float32, error) {
 	ctx, cancel := context.WithTimeout(ctx, c.s.RequestTimeout)
 	defer cancel()
-	body, err := json.Marshal(embeddingRequest{Model: c.s.Model, Input: texts, EncodingFormat: "float"})
+	body, err := json.Marshal(embeddingRequest{
+		Model:          c.s.Model,
+		Input:          texts,
+		EncodingFormat: "float",
+		Dimensions:     c.s.Dimensions,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("embed: encode request: %w", err)
 	}

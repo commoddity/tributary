@@ -12,7 +12,7 @@
     "url": "https://example.com/gazette"
   },
   "published_at": "2020-01-02",
-  "canonical_url": null,
+  "canonical_url": "https://example.com/article/article-1",
   "media_url": null,
   "duration_s": null,
   "topics": [],

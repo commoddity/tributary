@@ -110,6 +110,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			BatchSize: cfg.EmbedBatchSize, Concurrency: cfg.EmbedConcurrency,
 			RequestTimeout: cfg.EmbedRequestTimeout, MaxRetries: cfg.EmbedMaxRetries,
 			MaxInputTokens: cfg.EmbedMaxInputTokens, QueryInstruction: cfg.EmbedQueryInstruction,
+			Dimensions: cfg.EmbedDimensions,
 		})
 		if err != nil {
 			return nil, err
@@ -144,6 +145,18 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 				BaseURL: cfg.RerankBaseURL, Model: cfg.RerankModel, APIKey: cfg.RerankAPIKey,
 				Timeout: cfg.RerankTimeout, MaxDocTokens: cfg.RerankMaxDocTokens,
 				MaxQueryTokens: cfg.RerankMaxQueryTokens, LogHandler: handler,
+			})
+			if err != nil {
+				return nil, err
+			}
+			settings.Reranker = client
+		}
+		if cfg.RerankProvider == rerank.ProviderDeepInfra {
+			client, err := rerank.NewDeepInfra(rerank.DeepInfraSettings{
+				BaseURL: cfg.RerankBaseURL, Model: cfg.RerankModel, APIKey: cfg.RerankAPIKey,
+				Timeout: cfg.RerankTimeout, MaxDocTokens: cfg.RerankMaxDocTokens,
+				MaxQueryTokens: cfg.RerankMaxQueryTokens, Instruction: cfg.RerankInstruction,
+				LogHandler: handler,
 			})
 			if err != nil {
 				return nil, err

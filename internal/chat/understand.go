@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"time"
 
+	"golang.org/x/text/language"
+
+	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/search"
 )
@@ -65,18 +69,27 @@ func Understand(ctx context.Context, chain *model.Chain, prompt string, question
 }
 
 // MergeFilters overlays model filters onto caller filters.
+// MergeFilters layers the utility model's filters over the caller's.
+//
+// Every model-authored value is sanitised first. A model writes filter values
+// from the question's wording rather than from the corpus's controlled
+// vocabulary: a measured answer returned {"topics":["media framing","Cuba"]},
+// which are sensible subjects but not slugs. Passing those to search returns
+// invalid_topic, and that error fails the entire answer over a hint the model
+// offered. A filter is an optimisation, so an unusable one is dropped and the
+// search runs unfiltered rather than the answer failing.
 func MergeFilters(base search.SearchRequest, extra UnderstandFilters) search.SearchRequest {
 	out := base
-	if len(extra.Kinds) > 0 {
-		out.Kinds = append([]string(nil), extra.Kinds...)
+	if topics := usableTopics(extra.Topics); len(topics) > 0 {
+		out.Topics = topics
 	}
-	if len(extra.Topics) > 0 {
-		out.Topics = append([]string(nil), extra.Topics...)
+	if kinds := usableKinds(extra.Kinds); len(kinds) > 0 {
+		out.Kinds = kinds
 	}
 	if len(extra.Sources) > 0 {
 		out.Sources = append([]string(nil), extra.Sources...)
 	}
-	if extra.Language != "" {
+	if usableLanguage(extra.Language) {
 		out.Language = extra.Language
 	}
 	if extra.Provider != "" {
@@ -96,4 +109,90 @@ func MergeFilters(base search.SearchRequest, extra UnderstandFilters) search.Sea
 		}
 	}
 	return out
+
 }
+
+// topicSlugPattern is the slug shape search accepts, repeated here so a
+// model-authored value can be normalised before it is ever validated.
+var topicSlugPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+
+// usableTopics normalises each value to a slug, drops what cannot become one,
+// and removes duplicates. Order is preserved so the model's first choice wins.
+func usableTopics(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, raw := range in {
+		slug := slugifyTopic(raw)
+		if slug == "" {
+			continue
+		}
+		if _, dup := seen[slug]; dup {
+			continue
+		}
+		seen[slug] = struct{}{}
+		out = append(out, slug)
+	}
+	return out
+}
+
+// slugifyTopic lowercases a value and joins its words with hyphens, so
+// "Media Framing" becomes "media-framing". It returns empty when nothing usable
+// survives, which the caller treats as "no topic filter".
+func slugifyTopic(raw string) string {
+	var b strings.Builder
+	lastHyphen := false
+	for _, r := range strings.ToLower(strings.TrimSpace(raw)) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+			lastHyphen = false
+		default:
+			if b.Len() > 0 && !lastHyphen {
+				b.WriteByte('-')
+				lastHyphen = true
+			}
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	if len(slug) > maxTopicSlugLen || !topicSlugPattern.MatchString(slug) {
+		return ""
+	}
+	return slug
+}
+
+// maxTopicSlugLen mirrors the limit search enforces.
+const maxTopicSlugLen = 64
+
+// usableKinds keeps only kinds the corpus defines, dropping duplicates.
+func usableKinds(in []string) []string {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, kind := range in {
+		switch contract.Kind(kind) {
+		case contract.KindArticle, contract.KindPodcastEpisode, contract.KindVideo,
+			contract.KindBook, contract.KindReport, contract.KindDocumentary, contract.KindOther:
+		default:
+			continue
+		}
+		if _, dup := seen[kind]; dup {
+			continue
+		}
+		seen[kind] = struct{}{}
+		out = append(out, kind)
+	}
+	return out
+}
+
+// usableLanguage reports whether a model-authored tag is one search will accept.
+func usableLanguage(raw string) bool {
+	if raw == "" {
+		return false
+	}
+	if !languageTagPattern.MatchString(raw) {
+		return false
+	}
+	tag, err := language.Parse(raw)
+	return err == nil && tag != language.Und
+}
+
+var languageTagPattern = regexp.MustCompile(`^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$`)

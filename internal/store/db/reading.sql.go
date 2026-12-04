@@ -32,9 +32,13 @@ SELECT
   d.authors,
   d.published_at,
   d.canonical_url,
-  d.media_url
+  d.media_url,
+  s.name AS source_name,
+  s.url AS source_url,
+  d.summary
 FROM chunks c
 JOIN documents d ON d.id = c.document_id
+LEFT JOIN sources s ON s.id = d.source_id
 WHERE c.id = $1
 `
 
@@ -59,6 +63,9 @@ type GetReadingChunkRow struct {
 	PublishedAt  pgtype.Timestamptz
 	CanonicalUrl pgtype.Text
 	MediaUrl     pgtype.Text
+	SourceName   pgtype.Text
+	SourceUrl    pgtype.Text
+	Summary      pgtype.Text
 }
 
 func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error) {
@@ -85,6 +92,9 @@ func (q *Queries) GetReadingChunk(ctx context.Context, id int64) (GetReadingChun
 		&i.PublishedAt,
 		&i.CanonicalUrl,
 		&i.MediaUrl,
+		&i.SourceName,
+		&i.SourceUrl,
+		&i.Summary,
 	)
 	return i, err
 }

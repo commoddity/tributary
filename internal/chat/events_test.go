@@ -31,13 +31,16 @@ func TestEvent_JSONFields(t *testing.T) {
 			ev: Event{
 				Type: EventCitation, N: 1, ChunkID: 9, DocumentID: 2, Title: "Note",
 				Kind: "article", Source: "src", Quote: "exact", DeepLink: "https://example.test/a",
+				SourceLink:  "https://example.test/a",
+				Authors:     []string{"A. Writer"},
 				Locator:     reading.Locator{DocumentID: 2, SectionPath: []string{"intro"}},
 				PublishedAt: &when,
 			},
 			want: map[string]any{
 				"type": "citation", "n": float64(1), "chunk_id": float64(9), "document_id": float64(2),
 				"title": "Note", "kind": "article", "source": "src", "quote": "exact",
-				"deep_link": "https://example.test/a",
+				"deep_link": "https://example.test/a", "source_link": "https://example.test/a",
+				"authors": []any{"A. Writer"},
 			},
 		},
 		{

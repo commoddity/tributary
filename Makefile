@@ -7,7 +7,8 @@ GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
 MAIN_PKG ?= ./cmd/tributary
-# Exclude gitignored deploy/compose/data bind-mounts that may be root-owned locally.
+# Explicit package paths: a repository-wide pattern also walks directories that
+# are not Go code, which fails on anything unreadable there.
 GO_PKGS ?= ./cmd/... ./internal/...
 WEB_DIR ?= web
 DOCS_DIR ?= docs
@@ -17,7 +18,7 @@ COMPOSE ?= docker compose -f deploy/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify clean \
+.PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth
 
@@ -30,6 +31,7 @@ help:
 	@echo "  make test               - unit tests: go test ./..."
 	@echo "  make test-integration   - DB-backed tests (-tags integration) against the local stack"
 	@echo "  make test-e2e           - browser proof (Playwright); not part of verify"
+	@echo "  make verify-all         - verify + integration + e2e (run once per feature close-out)"
 	@echo "  make build              - go build ./..."
 	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
@@ -54,7 +56,7 @@ lint:
 	$(GOLANGCI_LINT) run $(GO_PKGS)
 
 vet:
-	$(GO) vet ./...
+	$(GO) vet $(GO_PKGS)
 
 fmt:
 	$(GO) fmt ./...
@@ -71,13 +73,18 @@ web-test:
 	fi
 
 test-integration:
-	$(GO) test -p 1 -tags integration ./...
+	$(GO) test -p 1 -tags integration $(GO_PKGS)
 
 test-e2e:
 	cd "$(WEB_DIR)" && yarn install --immutable && \
 	  if [ -n "$$CI" ]; then yarn playwright install --with-deps --only-shell; \
 	  else yarn playwright install --only-shell; fi && \
 	  yarn test:e2e
+
+# Everything CI runs, in the order that fails fastest: the cheap gates first, the
+# DB and browser proofs last. A feature close-out runs this once so a broken
+# integration test or a stale e2e selector is found here rather than in CI.
+verify-all: verify test-integration test-e2e
 
 sqlc:
 	$(GO) tool sqlc generate
@@ -130,6 +137,61 @@ stack-db:
 
 stack-down:
 	$(COMPOSE) down
+
+# Database lifecycle. The Postgres files live in the named Docker volume
+# `tributary_tributary-db`, not in a directory in this repository.
+#
+# DB ?= tributary     which database inside that volume to act on
+DB ?= tributary
+DB_USER ?= tributary
+# The host-side URL migrations use. The container reaches the same server at
+# `db:5432`; from here it is the loopback port compose publishes.
+DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(DB)?sslmode=disable
+# The config migrations read. It must be a file this repository keeps current;
+# an operator's local tributary.yaml may hold keys a newer binary rejects.
+DB_CONFIG ?= tributary.example.yaml
+
+# db-reset drops and recreates one database, then applies migrations.
+#
+# This is the sanctioned way to start clean. It never removes the volume and
+# never touches a directory on the host, so a mistake cannot destroy anything
+# outside Postgres. Use DB=tributary_corpus to keep the sample corpus in
+# `tributary` intact.
+#
+# It asks first, and the answer must be the database name. A bare "y" is what a
+# reflex types, and this target destroys data; spelling the name means the
+# operator has read which database is about to go.
+.PHONY: db-reset
+db-reset:
+	@printf 'This drops and recreates database "%s". Type the database name to continue: ' '$(DB)'; \
+	read -r answer; \
+	if [ "$$answer" != '$(DB)' ]; then \
+	  echo "aborted: got '$$answer', expected '$(DB)'"; \
+	  exit 1; \
+	fi
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
+		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
+		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
+	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
+
+# db-reset-force is db-reset without the prompt, for a script that already
+# confirmed with a human. Never call it from another target as a shortcut.
+.PHONY: db-reset-force
+db-reset-force:
+	@echo "resetting database $(DB) (unconfirmed)"
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
+		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
+		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
+	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
+
+# db-count prints what is currently stored, which is the quickest answer to
+# "did that import actually land".
+.PHONY: db-count
+db-count:
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -tAc \
+		"SELECT 'documents '||count(*) FROM documents UNION ALL \
+		 SELECT 'chunks '||count(*) FROM chunks UNION ALL \
+		 SELECT 'providers '||coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers"
 
 dev-up:
 	scripts/dev-up.sh

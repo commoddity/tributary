@@ -53,7 +53,8 @@ is not one of those lookups.
    `autonomous mode`. Follow the file. Do not invent a shorter procedure.
    The finish sequence below is the only work outside those three skills,
    and its claim check also runs in this chat.
-3. Gates stay gates: `make verify` green per commit, failing test first for
+3. Gates stay gates: `make verify` green per commit, `make verify-all` green
+   once before the feature's pull request, failing test first for
    behavior changes, commit machine check, Definition of Done, dialectic,
    feature sweep. A phase that claims success without them has failed.
 4. **Ask the human only when it is critical** (list below). Ask with
@@ -168,6 +169,7 @@ gh pr create --base main --head "$(git branch --show-current)" --title "F01 Foun
 
 ## Test plan
 - [ ] `make verify` is green on this branch
+- [ ] `make verify-all` is green (adds integration and e2e, which CI runs and `verify` does not)
 - [ ] Manual test from the last task's close-out
 
 EOF

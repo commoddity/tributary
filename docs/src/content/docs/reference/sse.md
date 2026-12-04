@@ -22,7 +22,7 @@ Each event uses the form `event: <name>` followed by `data: <json>` and a blank 
 | `meta` | Stream identity | `conversation_id`, `message_id` |
 | `status` | Engine phase | `phase`: `searching`, `reading`, or `writing` |
 | `token` | Answer text delta | `text` |
-| `citation` | Verified citation | `n`, `chunk_id`, `document_id`, `title`, `kind`, `source`, `published_at`, `quote`, `locator`, `deep_link` |
+| `citation` | Verified citation | `n`, `chunk_id`, `document_id`, `title`, `kind`, `source`, `source_name`, `source_url`, `authors`, `summary`, `published_at`, `quote`, `locator`, `deep_link`, `source_link` |
 | `warning` | Non-fatal issue | `message` (for example `provider_fallback`) |
 | `error` | Stream failure | `code`, `message`, and `resets_at` when `code` is `limit_reached` |
 | `done` | Success end | `usage`, `model`, `provider` |

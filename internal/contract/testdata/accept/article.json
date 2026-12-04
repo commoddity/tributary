@@ -6,7 +6,7 @@
   "authors": ["Ada Lovelace"],
   "source": {"id": "example-gazette", "name": "Example Gazette", "url": "https://example.com/gazette"},
   "published_at": "2020-01-02",
-  "canonical_url": null,
+  "canonical_url": "https://example.com/gazette/article",
   "media_url": null,
   "duration_s": null,
   "topics": [],

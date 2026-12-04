@@ -232,15 +232,23 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 				return oneResult{doc: DocumentResult{Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected"}, runError: true}
 			}
 			embeddingState = meta.EmbeddingState
-			counts, _ := p.Store.DocumentCounts(ctx, id)
 			vectors, _ = p.Store.ListChunkVectors(ctx, id, setID)
-			res := DocumentResult{
-				Provider: doc.Provider, ExternalID: doc.ExternalID, Status: status,
-				Counts: countsToItem(counts, len(vectors)), EmbeddingState: embeddingState,
+			// A metadata-only change still owes any missing vector, so this
+			// branch may not return early when the document is not fully
+			// embedded. Returning here stranded the document pending for ever:
+			// the next run saw the same unchanged fingerprint and took this
+			// same path, so nothing ever re-embedded it.
+			if allEmbedded {
+				counts, _ := p.Store.DocumentCounts(ctx, id)
+				res := DocumentResult{
+					Provider: doc.Provider, ExternalID: doc.ExternalID, Status: status,
+					Counts: countsToItem(counts, len(vectors)), EmbeddingState: embeddingState,
+				}
+				_ = p.Store.InsertRunItem(ctx, runID, doc.Provider, doc.ExternalID, status, &id)
+				p.logDoc(ctx, res, status, "")
+				return oneResult{doc: res}
 			}
-			_ = p.Store.InsertRunItem(ctx, runID, doc.Provider, doc.ExternalID, status, &id)
-			p.logDoc(ctx, res, status, "")
-			return oneResult{doc: res}
+			goto embedPass
 		}
 		status = "updated"
 		keep := make(map[string]pgvector.HalfVector)

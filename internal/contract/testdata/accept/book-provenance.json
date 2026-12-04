@@ -1,0 +1,49 @@
+{
+  "provider": "example-press",
+  "external_id": "book-1",
+  "kind": "book",
+  "title": "A Sample Book",
+  "authors": [
+    "Ada Lovelace",
+    "Grace Hopper"
+  ],
+  "source": {
+    "id": "example-press",
+    "name": "Example Press",
+    "url": "https://example.com/press"
+  },
+  "published_at": "2020-06-15T12:00:00Z",
+  "language": "en-US",
+  "canonical_url": "https://example.com/books/sample",
+  "media_url": null,
+  "duration_s": null,
+  "topics": [
+    {
+      "slug": "navigation",
+      "name": "Navigation",
+      "category": "Science"
+    }
+  ],
+  "summary": "A short public-domain sample.",
+  "updated_at": "2020-06-16T08:30:00Z",
+  "sections": [
+    {
+      "path": [
+        "Part I",
+        "Chapter 1"
+      ],
+      "title": "Departure",
+      "text": "The ship left the harbor."
+    },
+    {
+      "path": [
+        "Part I",
+        "Chapter 2"
+      ],
+      "title": "Open water",
+      "text": "The sea was calm."
+    }
+  ],
+  "translator": "C. Translator",
+  "edition": "2nd revised"
+}

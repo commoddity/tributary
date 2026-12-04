@@ -84,7 +84,12 @@ start_fakeembed() {
 	fi
 }
 
-start_fakeembed
+# Hosted embed configs (DeepInfra, …) do not need the local fake server.
+if grep -qE 'model:\s*fake-sample|base_url:.*:8099' "$TRIBUTARY_CONFIG" 2>/dev/null; then
+	start_fakeembed
+else
+	echo "→ fakeembed skipped (config uses a remote embedder)"
+fi
 
 stop_pidfile serve
 if wait_http "http://127.0.0.1:8080/healthz" 1; then

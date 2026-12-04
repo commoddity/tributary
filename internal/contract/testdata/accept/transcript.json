@@ -7,7 +7,7 @@
   "source": {"id": "example-radio", "name": "Example Radio", "url": "https://example.com/radio"},
   "published_at": "2021-03-04T15:04:05Z",
   "language": "en",
-  "canonical_url": null,
+  "canonical_url": "https://example.com/episodes/17",
   "media_url": "https://example.com/audio/episode-1.mp3",
   "duration_s": 5,
   "topics": [],

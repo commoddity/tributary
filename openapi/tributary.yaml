@@ -62,6 +62,7 @@ components:
             char_start: {type: integer}
             char_end: {type: integer}
         deep_link: {type: string}
+        source_link: {type: string, description: Absolute URL of the full original. Empty when the host is denied.}
         score: {type: number}
         rank_sources:
           type: object
@@ -131,6 +132,7 @@ components:
         next_offset: {type: integer}
         truncated: {type: boolean}
         deep_link: {type: string}
+        source_link: {type: string, description: Absolute URL of the full original. Empty when the host is denied.}
     Expand:
       type: object
       required: [chunk_id, title, kind, text, locator, deep_link, truncated]
@@ -151,6 +153,7 @@ components:
             char_start: {type: integer}
             char_end: {type: integer}
         deep_link: {type: string}
+        source_link: {type: string, description: Absolute URL of the full original. Empty when the host is denied.}
         truncated: {type: boolean}
     ChatRuntime:
       type: object

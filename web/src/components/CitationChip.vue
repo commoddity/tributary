@@ -24,6 +24,18 @@ const describedBy = useId()
 const label = computed(() =>
   props.compact ? `[${props.citation.n}]` : citationLabel(props.citation.n, props.citation.title),
 )
+
+// The server decides every outbound link. An empty value renders nothing: the
+// client never assembles one from a raw document URL.
+const sourceLink = computed(() => props.citation.source_link ?? '')
+
+// A book citation names its chapter, taken from the section path the server
+// already sends. No new server field is needed for this.
+const chapter = computed(() => {
+  if (props.citation.kind !== 'book') return ''
+  const path = props.citation.locator?.section_path ?? []
+  return path.length > 0 ? path[path.length - 1] : ''
+})
 </script>
 
 <template>
@@ -43,7 +55,17 @@ const label = computed(() =>
       </span>
       <InlineCitationCardBody>
         <InlineCitationSource :title="citation.title" :description="citation.source" />
+        <p v-if="chapter" class="text-xs text-muted-foreground">{{ chapter }}</p>
         <InlineCitationQuote>{{ citation.quote }}</InlineCitationQuote>
+        <a
+          v-if="sourceLink"
+          :href="sourceLink"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="mt-2 inline-block text-xs underline"
+        >
+          Open original
+        </a>
       </InlineCitationCardBody>
     </InlineCitationCard>
   </InlineCitation>

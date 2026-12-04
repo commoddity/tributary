@@ -43,8 +43,11 @@ func podcastSample(t *testing.T, provider string) (json.RawMessage, contract.Doc
 		"title": "Window Episode", "authors": []string{},
 		"source":       map[string]string{"id": "example-radio", "name": "Example Radio", "url": "https://example.com/radio"},
 		"published_at": "2021-03-04T15:04:05Z", "updated_at": "2021-03-04T16:00:00Z",
-		"topics":    []any{},
-		"media_url": "https://example.com/audio/episode-window.mp3",
+		"topics": []any{},
+		// T42 made canonical_url required for every kind except other, so a
+		// transcript-only fixture must still name its episode page.
+		"canonical_url": "https://example.com/radio/episode-window",
+		"media_url":     "https://example.com/audio/episode-window.mp3",
 		"segments": []map[string]any{
 			{"start_ms": 0, "end_ms": 30_000, "text": "Alpha sentence about the river."},
 			{"start_ms": 100_000, "end_ms": 130_000, "text": "Bravo sentence about the boat."},
@@ -133,9 +136,9 @@ func assertExpanded(t *testing.T, svc *Service, st *store.Store, provider string
 		if !sameLocator(unit.Locator, want) {
 			t.Fatalf("%s chunk %d locator %#v, want %#v", doc.ExternalID, i, unit.Locator, want)
 		}
-		link, cite := reading.Link(linkInput(doc, docID, stored[i].ID, chunks[i].Text, span))
-		if unit.DeepLink != link || unit.Citation != cite {
-			t.Fatalf("%s chunk %d link %q cite %q, want %q %q", doc.ExternalID, i, unit.DeepLink, unit.Citation, link, cite)
+		links := reading.Link(linkInput(doc, docID, stored[i].ID, chunks[i].Text, span))
+		if unit.DeepLink != links.DeepLink || unit.Citation != links.Citation {
+			t.Fatalf("%s chunk %d link %q cite %q, want %q %q", doc.ExternalID, i, unit.DeepLink, unit.Citation, links.DeepLink, links.Citation)
 		}
 		if unit.ChunkID != stored[i].ID || unit.Kind != doc.Kind || unit.Title != doc.Title {
 			t.Fatalf("%s chunk %d unit identity", doc.ExternalID, i)

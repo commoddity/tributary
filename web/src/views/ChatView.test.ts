@@ -21,6 +21,9 @@ function stubStorage() {
       storage.delete(key)
     },
   })
+  // Panel width and collapse state persist in localStorage; clear it so one
+  // test's collapsed panel cannot leak into the next.
+  localStorage.clear()
   setToken('dev')
 }
 
@@ -81,7 +84,7 @@ function signIn() {
     }),
     exchangeCode: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
     refresh: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
-    navigate: () => {},
+    navigate: () => { },
     now: () => Date.now(),
     challengeFor: async () => 'c',
     randomString: () => 'r',
@@ -151,9 +154,9 @@ describe('ChatView', () => {
     expect(router.currentRoute.value.query.conversation_id).toBe('c1')
     expect(wrapper.get('[aria-label="Settings"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('sealed citation quote')
-    const copy = wrapper.findAll('button').find((b) => b.text() === 'Copy')
+    const copy = wrapper.get('[aria-label="Copy answer"]')
     expect(copy).toBeTruthy()
-    await copy?.trigger('click')
+    await copy.trigger('click')
     expect(writeText).toHaveBeenCalledWith('Kept\n\nSources\nRiver Notes')
     wrapper.unmount()
   })
@@ -220,12 +223,19 @@ describe('ChatView', () => {
     const filters = wrapper.findAll('button').find((button) => button.text() === 'Filters')
     expect(filters).toBeTruthy()
     await filters?.trigger('click')
-    const book = wrapper.findAll('button').find((button) => button.text() === 'book')
-    const source = wrapper.findAll('button').find((button) => button.text() === 'Public Domain Shelf')
+    const book = wrapper.findAll('button').find((button) => button.text().startsWith('Book'))
     expect(book).toBeTruthy()
-    expect(source).toBeTruthy()
     await book?.trigger('click')
-    await source?.trigger('click')
+    await wrapper.get('[aria-label="Choose sources"]').trigger('click')
+    // The picker is portalled, so its options are in the document body rather
+    // than inside the wrapper's own tree.
+    await flushPromises()
+    const source = Array.from(document.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Public Domain Shelf'),
+    )
+    expect(source).toBeTruthy()
+    source?.click()
+    await flushPromises()
     const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
@@ -492,14 +502,136 @@ describe('ChatView', () => {
     const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
+    // The chip opens the detail popover, not the reading panel. Nothing has
+    // navigated and no passage is highlighted yet.
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
+    // The popover offers "Show in context", and only that opens the panel.
+    const expand = document.body.querySelector('[aria-label="Show in context"]')
+    expect(expand).not.toBeNull()
+      ; (expand as HTMLElement).click()
+    await flushPromises()
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.get('mark').text()).toBe('beta')
     const source = wrapper.get('aside[aria-label="Source"]')
     expect(source.classes()).toContain('fixed')
     expect(source.classes()).toContain('lg:static')
-    const close = wrapper.findAll('button').find((button) => button.text() === 'Close')
-    await close?.trigger('click')
+    // There is no Close button: the rail's toggle closes the pane, and it is
+    // the only control, so it cannot disappear with the pane.
+    expect(wrapper.findAll('button').some((button) => button.text() === 'Close')).toBe(false)
+    await wrapper.get('[aria-label="Hide source panel"]').trigger('click')
     expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('collapses and restores the conversations panel from its always-visible toggle', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    const show = wrapper.get('[aria-label="Hide conversations"]')
+    await show.trigger('click')
+    expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(false)
+    // The way back is still on screen.
+    const hide = wrapper.get('[aria-label="Show conversations"]')
+    await hide.trigger('click')
+    expect(wrapper.find('aside[aria-label="Conversations"]').exists()).toBe(true)
+
+    wrapper.unmount()
+  })
+
+  it('keeps a source-panel toggle visible even with no passage open', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
+      if (String(url).startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+
+    // Nothing to show yet, so the control is present but disabled — a visible
+    // affordance rather than a button that appears from nowhere.
+    const toggle = wrapper.get('[aria-label="Show source panel"]')
+    expect(toggle.attributes('disabled')).toBeDefined()
+
+    wrapper.unmount()
+  })
+
+  it('hides the source panel without discarding the passage, then restores it', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) {
+        return runtimeResponse()
+      }
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse()
+      }
+      if (target.includes('/v1/documents/42/content')) {
+        return new Response(JSON.stringify({
+          document_id: 42, section: ['Part I'], offset: 0,
+          text: 'alpha beta gamma', truncated: false, deep_link: 'https://example.com/original',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/documents/42')) {
+        return new Response(JSON.stringify({
+          id: 42, title: 'River Notes', kind: 'book', authors: ['A. Example'],
+          source: { id: 'pg-1', name: 'Public Domain Shelf' },
+          published_at: '1912-01-01T00:00:00Z', language: 'en',
+          canonical_url: 'https://example.com/river', media_url: '',
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/chat')) {
+        return sse([
+          { event: 'status', data: '{"phase":"writing"}' },
+          { event: 'token', data: '{"text":"See [1]."}' },
+          {
+            event: 'citation',
+            data: JSON.stringify({
+              n: 1, quote: 'beta', title: 'River Notes', source_name: 'Public Domain Shelf',
+              kind: 'book', document_id: 42, chunk_id: 9,
+              locator: { section_path: ['Part I'], char_start: 6, char_end: 10 },
+              deep_link: 'https://example.com/original',
+            }),
+          },
+          { event: 'done', data: '{}' },
+        ])
+      }
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+    await area.setValue('hello')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
+    })
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
+    await chip?.trigger('click')
+    await flushPromises()
+    const expand = document.body.querySelector('[aria-label="Show in context"]')
+      ; (expand as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(true)
+
+    await wrapper.get('[aria-label="Hide source panel"]').trigger('click')
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
+
+    await wrapper.get('[aria-label="Show source panel"]').trigger('click')
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(true)
+
     wrapper.unmount()
   })
 
@@ -573,8 +705,15 @@ describe('ChatView', () => {
     const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
+    // The chip opens the detail popover, not the reading panel.
     expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.get('mark').text()).toBe('beta')
+    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
+    const expand = document.body.querySelector('[aria-label="Show in context"]')
+    expect(expand).not.toBeNull()
+      ; (expand as HTMLElement).click()
+    await flushPromises()
+    // A timed passage opens the reader with its player, still on the chat route.
+    expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.get('audio').attributes('src')).toBe('https://cdn.example.com/ep.mp3')
     expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(true)
     wrapper.unmount()

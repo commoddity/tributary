@@ -30,7 +30,7 @@ Path: metered, limited answer. Record every model call in a `usage_events` ledge
 - [ ] Breach → HTTP 429 `{code: "limit_reached", message, resets_at}` before streaming starts; SSE `error` `{code: "limit_reached", message}` (plus `resets_at`) if detected after the stream opened; never 500 (F05 D7, accounts.mdc inv. 6). `resets_at`: next UTC/configured-timezone midnight for daily, first of next month for cap (timezone chosen during /task-1-plan).
 - [ ] Cap reached → model calls pause for everyone; retrieval-only endpoints (search, fetch, facets, MCP) unaffected (F05 Success).
 - [ ] Defaults from config: `daily_quick: 20`, `daily_research: 1`, monthly cap US$20. Per-user overrides read through `identity.Provider` from `app_metadata.tributary` with a 5-minute cache (implementation of the read path; writes are T37) (F05 D5).
-- [ ] `research` kind and daily research limit exposed as a check F07's job engine calls; enforcement on a research path lands with F07 (T45).
+- [ ] `research` kind and daily research limit exposed as a check F07's job engine calls; enforcement on a research path lands with F07 (T46).
 - [ ] Global cap value readable at runtime so T37 can change it without restart (storage chosen during /task-1-plan).
 - [ ] Log/metric: limit decisions (`allowed` / `limit_reached` with which limit), settled cost per call; no message text.
 
@@ -363,7 +363,7 @@ the stream opens, or an SSE `error` event after. Search and MCP are unaffected.
 ### Out of scope
 - The Management API client and `identity.Provider` quota-override reads, plus the admin writes (T37).
 - Browser sign-in and the 429 UI copy (T36).
-- Research-plan enforcement, which F07 calls through the kind and limit this task already exposes (T45).
+- Research-plan enforcement, which F07 calls through the kind and limit this task already exposes (T46).
 - A metrics endpoint; structured logs only.
 
 ### Execute model recommendation

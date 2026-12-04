@@ -9,12 +9,13 @@ alwaysApply: false
 
 Docs: https://huggingface.co/Qwen/Qwen3-Embedding-0.6B · https://docs.ollama.com/api/openai-compatibility · https://docs.deepinfra.com/apis/embeddings
 
-- Native 1024 dims → `halfvec(1024)`. Omit `dimensions` in requests; assert `len(vec) == 1024` per vector, mismatch fails the batch.
+- Native 1024 dims → `halfvec(1024)`. Send `dimensions: 1024` in every request and assert `len(vec) == 1024` per vector. Omitting `dimensions` returns the model's *native* width, which is only 1024 for a model that happens to be 1024 wide: `qwen3-embedding:4b` returns 2560, `qwen3-embedding:8b` 4096, `bge-m3` 1024. A missing width fails the batch rather than truncating. `embed.dimensions` states it in config so the choice is visible; it accepts only 1024, the width the schema stores.
 - Documents: header + text, no instruction. Queries: `Instruct: <task>\nQuery: <q>`, built client-side from one config constant; never use a host-side instruction parameter.
 - Request `{"model", "input": []string, "encoding_format": "float"}`. Map results by `data[i].index`, never array order; missing index → batch error.
 - L2-normalize every vector before storing or comparing.
 - Config `base_url` stops at the version prefix; the client appends only `/embeddings`. Local Ollama `http://<host>:11434/v1`; DeepInfra `https://api.deepinfra.com/v1/openai` (404 if you hard-code `/v1/embeddings`). Table-test joining with and without trailing slash.
 - Model ids: Ollama `qwen3-embedding:0.6b` is Q8_0 (use `qwen3-embedding:0.6b-fp16` for compatibility); DeepInfra `Qwen/Qwen3-Embedding-0.6B`.
+- Model size does not predict CPU speed. Measured on a 16-core Ryzen, ~150-token inputs, batched 32: `qwen3-embedding:4b` 5.14 items/s, `bge-m3` 0.93 items/s. The larger model was **5.5× faster**. Measure a candidate before rejecting it for its parameter count.
 - Ollama context defaults to 4096 (VRAM-based) and silently truncates, and `/v1/embeddings` takes no `num_ctx`: enforce a client-side max-token guard below the server context (the operator may raise `OLLAMA_CONTEXT_LENGTH`).
 - Compatibility check: same documents and instructed queries through both endpoints, every pair cosine ≥ 0.99, including a near-limit text. Use fp16, identical inputs and normalized vectors on both sides. Below 0.99 means a separate `embedding_set`.
 - Ollama `OLLAMA_NUM_PARALLEL` defaults to 1, queue 512 then 503. DeepInfra 200 concurrent per model, 429 on excess.

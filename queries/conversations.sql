@@ -61,9 +61,10 @@ DELETE FROM message_citations WHERE message_id = $1;
 
 -- name: InsertMessageCitation :exec
 INSERT INTO message_citations (
-  message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link
+  message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
+  source_name, source_url, authors, source_link
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 );
 
 -- name: ListMessagesByConversation :many
@@ -74,7 +75,8 @@ WHERE conversation_id = $1
 ORDER BY created_at ASC, (role = 'user') DESC, id ASC;
 
 -- name: ListCitationsByMessage :many
-SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link
+SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
+  source_name, source_url, authors, source_link
 FROM message_citations
 WHERE message_id = $1
 ORDER BY n ASC;

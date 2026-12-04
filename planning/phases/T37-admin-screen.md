@@ -353,7 +353,7 @@ the task requires them.
 - `deploy/auth/seed.yaml`, `deploy/compose/compose.auth.yaml`
 - `planning/intents/F05.md`, `F07.md`, `F08.md`, `F06.md`, `FUTURE.md`,
   `planning/learnings/dialectical-research-methodology.md`,
-  `planning/phases/{T38,T40,T44,T46,T48,T49}*.md`
+  `planning/phases/{T38,T41,T45,T47,T49,T50}*.md`
 
 ## Commits
 

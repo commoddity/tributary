@@ -43,7 +43,13 @@ func TestSearchSample(t *testing.T) {
 		"books/pg-6737.json",
 	})
 	h := searchHandler(t, st, policy.All)
-	body := getJSON(t, h, "/v1/search?q=Triburcio")
+	// Scope every query to this test's provider. The local DB is shared, so an
+	// unscoped search ranks whatever else is in it — a real corpus on a
+	// developer machine outranks the two sample documents.
+	q := func(filter string) string {
+		return "/v1/search?q=Triburcio&provider=" + provider + filter
+	}
+	body := getJSON(t, h, q(""))
 	if len(body.Results) == 0 || body.Results[0].Title != "The Pigeons" {
 		t.Fatalf("first %+v", body.Results)
 	}
@@ -51,11 +57,11 @@ func TestSearchSample(t *testing.T) {
 		t.Fatalf("link %q reranked %v", body.Results[0].DeepLink, body.Meta.Reranked)
 	}
 	ids := documentIDs(body)
-	posted := postJSON(t, h, "/v1/search", `{"q":"Triburcio"}`)
+	posted := postJSON(t, h, "/v1/search", `{"q":"Triburcio","provider":"`+provider+`"}`)
 	if !slices.Equal(ids, documentIDs(posted)) {
 		t.Fatalf("get %v post %v", ids, documentIDs(posted))
 	}
-	books := getJSON(t, h, "/v1/search?q=Triburcio&kind=book")
+	books := getJSON(t, h, q("&kind=book"))
 	if slices.Contains(documentIDs(books), body.Results[0].DocumentID) {
 		t.Fatalf("book filter kept %v", documentIDs(books))
 	}

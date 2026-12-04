@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject } from 'vue'
 
+import CitationPopover from '@/components/CitationPopover.vue'
 import type { CitationPayload } from '@/lib/api'
 import { citationContextKey, citeNumber } from '@/lib/citation-context'
 
@@ -23,14 +24,6 @@ const citation = computed<CitationPayload | null>(() => {
 
 const label = computed(() => (n.value === null ? '' : `[${n.value}]`))
 
-const description = computed(() => {
-  const c = citation.value
-  if (!c) {
-    return ''
-  }
-  return [c.title, c.source, c.quote].filter((part) => Boolean(part && part.trim() !== '')).join(' — ')
-})
-
 function open() {
   if (citation.value && context) {
     context.open(citation.value)
@@ -39,16 +32,12 @@ function open() {
 </script>
 
 <template>
-  <button
-    v-if="citation"
-    type="button"
-    class="mx-0.5 inline cursor-pointer bg-transparent p-0 text-blue-600 underline-offset-2 [font:inherit] hover:underline dark:text-blue-400"
-    :title="description"
-    :aria-label="`Open source ${description}`"
-    @click.stop.prevent="open"
-  >
-    {{ label }}
-  </button>
+  <CitationPopover v-if="citation" :citation="citation" :label="label" @open="open" />
+  <!--
+    A marker with no matching citation still renders, but muted. That is the
+    honest state: the answer cited something the passage set does not contain,
+    and a styled chip would imply a source that is not there.
+  -->
   <span v-else-if="n !== null" class="text-muted-foreground">[{{ n }}]</span>
   <a v-else :href="href" rel="noreferrer noopener" target="_blank" class="underline"><slot /></a>
 </template>

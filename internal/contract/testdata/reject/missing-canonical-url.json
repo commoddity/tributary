@@ -1,0 +1,26 @@
+{
+  "provider": "example-press",
+  "external_id": "article-1",
+  "kind": "article",
+  "title": "A Short Article",
+  "authors": [
+    "Ada Lovelace"
+  ],
+  "source": {
+    "id": "example-gazette",
+    "name": "Example Gazette",
+    "url": "https://example.com/gazette"
+  },
+  "published_at": "2020-01-02",
+  "media_url": null,
+  "duration_s": null,
+  "topics": [],
+  "updated_at": "2020-01-02T03:04:05Z",
+  "sections": [
+    {
+      "path": [],
+      "title": "A Short Article",
+      "text": "Hello world.\n\nSecond paragraph."
+    }
+  ]
+}

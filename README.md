@@ -52,6 +52,20 @@ make dev-down  # stop the API, Vite, and fakeembed
 
 For live DeepSeek chat (not the fake demo), copy `tributary.local.yaml.example` → `tributary.local.yaml` and `.env.local.example` → `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` in `.env.local`, then `make dev-up` again. The UI banner tells you when chat is still offline.
 
+**Database lifecycle:**
+
+```bash
+make db-count                   # documents, chunks, providers
+make db-reset                   # drop + recreate + migrate `tributary`
+make db-reset DB=tributary_corpus   # disposable database, sample corpus untouched
+```
+
+`db-reset` never removes the Docker volume and never touches a directory on the
+host. It asks for confirmation: type the database name, not `y`. Data lives in
+the named volume `tributary_tributary-db`; a legacy `deploy/compose/data/`
+directory may exist but nothing reads it. See the
+[local stack](docs/src/content/docs/self-hosting/index.md#starting-clean).
+
 **Manual stack and serve:**
 
 ```bash
@@ -82,6 +96,29 @@ go run ./cmd/tributary serve --config tributary.yaml
 ```bash
 make samples-push
 ```
+
+**Import a real corpus.** `tributary-import` is a separate binary: it fetches and
+extracts, the server never does. Three modes share one loader, one cache and one
+resume state.
+
+```bash
+export TRIBUTARY_AUTH__PUSH_TOKEN=<token with ingest:write>
+
+# once, from a hand-written manifest
+go run ./cmd/tributary-import --manifest corpus.jsonl
+
+# once, from a paginated export endpoint
+go run ./cmd/tributary-import --export https://host/export/items
+
+# on a schedule: wall-clock cron, runs once at start, then at 03:00 daily
+go run ./cmd/tributary-import --export https://host/export/items --cron "0 3 * * *"
+```
+
+Re-running is cheap and safe: an unchanged corpus is skipped by extraction
+fingerprint, so nothing is re-extracted, re-chunked or re-embedded. Two runs
+cannot overlap — a `flock` on the state directory refuses the second and names
+the lock path. The state directory, the watermark that makes a sync incremental,
+and what survives a restart are covered in the [CLI reference](docs/src/content/docs/reference/cli.md#tributary-import).
 
 **Docs site:** `make docs` (Yarn in `docs/`). Published from `main` to GitHub Pages when configured ([`.github/workflows/docs.yml`](.github/workflows/docs.yml)).
 

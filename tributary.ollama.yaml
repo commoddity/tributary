@@ -1,0 +1,59 @@
+# Real local embeddings: Ollama with qwen3-embedding:4b.
+#
+# Prefer the Compose `ollama` service for the containerised API (host Ollama is
+# often loopback-only, which containers cannot reach via host.docker.internal):
+#
+#   docker compose --profile ollama up -d ollama
+#   docker exec tributary-ollama-1 ollama pull qwen3-embedding:4b
+#   DEV_ACTIVE_CONFIG=tributary.ollama.yaml \
+#   TRIBUTARY_EMBED__BASE_URL=http://ollama:11434/v1 \
+#   ./scripts/dev-up-auth.sh
+#
+# Host `serve` can use a host daemon on :11434 with no override:
+#   TRIBUTARY_CONFIG=tributary.ollama.yaml go run ./cmd/tributary serve
+#
+# Chat stays on the fake provider; this file changes embedding only. The
+# endpoint_label keeps this set apart from fake-sample. Only one set is active
+# at a time — clear `embedding_sets.active` (or `make db-reset`) before the
+# first PUT under this label, or ingest returns 409 embedding_set_mismatch.
+
+http:
+  listen: 127.0.0.1:8080
+
+embed:
+  # Stops at the version prefix; the client appends /embeddings.
+  # Host process: 127.0.0.1. Compose API → host Ollama: override with
+  # TRIBUTARY_EMBED__BASE_URL=http://host.docker.internal:11434/v1.
+  # Compose API → Compose ollama service: http://ollama:11434/v1.
+  base_url: http://127.0.0.1:11434/v1
+  model: qwen3-embedding:4b
+  # 1024 is the only width the schema stores. qwen3-embedding:4b is natively
+  # 2560 and truncates cleanly to 1024 through Matryoshka training, which is why
+  # the request states the width instead of relying on the model default.
+  dimensions: 1024
+  endpoint_label: ollama-qwen3-4b
+  # Ollama serves one request at a time by default (OLLAMA_NUM_PARALLEL=1), so a
+  # higher concurrency here only queues requests and risks timeouts.
+  batch_size: 8
+  concurrency: 1
+  # Cap is 2m in config validation; Ollama cold-loads fit inside that.
+  request_timeout: 120s
+  max_retries: 2
+  # Below the server's 8192 context, so a long chunk is split rather than
+  # silently truncated by Ollama.
+  max_input_tokens: 3072
+  query_instruction: Given a research question, retrieve passages that answer it
+
+models:
+  chat_chain:
+    - provider: dev
+      model: fake-chat
+  utility_chain:
+    - provider: dev
+      model: fake-utility
+  providers:
+    dev:
+      kind: fake
+
+display:
+  full_text: all

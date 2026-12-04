@@ -8,6 +8,7 @@ import (
 const (
 	ProviderNone          = "none"
 	ProviderVoyage        = "voyage"
+	ProviderDeepInfra     = "deepinfra"
 	DefaultModel          = "rerank-3-lite"
 	DefaultBaseURL        = "https://api.voyageai.com/v1"
 	DefaultTimeout        = 3 * time.Second

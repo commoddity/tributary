@@ -168,19 +168,97 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 ## F06 — Corpus import
 
+### Headless rendering for pages that build their body in the browser
+
+- **What:** Run a page through a headless browser before extraction, so a body that is fetched and inserted by JavaScript is present in the HTML the extractor reads.
+- **Why:** Some publishers ship an empty article container and fill it after paint. No static extractor can read those pages. Before treating a page as this class, measure the fetched HTML: most "empty container" reports turned out to be extractor or validator faults with the article present in the markup, and were fixed without a browser.
+- **Current state:** A generic deferred-fragment hydrator (`internal/corpus/html_defer.go`) resolves pages that publish the post id, the endpoint and the action, and `themeFragmentActions` covers a theme that keeps its action in a JavaScript bundle. What remains is genuinely unserved: a measured batch left two pages, one a 1.8 KB application shell with no content in the response at all, the other exposing only 260 runes of a 162 KB page.
+- **Depends on:** A decision to accept a browser binary in the importer. Extraction today is pure Go with `CGO_ENABLED=0` and no sidecar, and this is the first thing that would break that property. The alternative is a per-theme action name, which is site-specific code and the reason this stays deferred.
+- **How to start:** Add a strategy that renders the page and hands the resulting DOM to the existing ladder, gated behind a config flag so the default path stays pure Go. Cap the render time and reuse the existing fetch guards. Measure the failure classes again before and after to prove it pays for the dependency.
+
 ### Podcast and video transcription
 
 - **What:** An extraction adapter that transcribes timed audio and video into `segments`, behind the same interface the article and book adapters use.
-- **Why:** The MVP imports text. Transcription needs a rented GPU host and is the most expensive step in the pipeline.
-- **Depends on:** The extractor interface and a transcription host with an explicit cost cap.
-- **How to start:** Add an adapter that returns `segments` with start and end seconds. Reuse the importer's per-item failure handling and resume state. Keep the text-only path the default.
+- **Current state: audio and video import is refused, not degraded.** The importer accepts `article`, `book`, `report` and `other` only. `podcast_episode`, `video` and `documentary` are rejected before anything is fetched, with a message that names the item and says transcription is not implemented. `internal/corpus/kinds.go` is the single place that decides this; `SupportedKinds` and `TranscriptionKinds` are the frontier.
+- **What the source supplies in the meantime:** the source's export may still list those items with a URL to the audio or video file. The importer refuses them with a clear error. Upstream does not need to know about the frontier; it reports its real kind and gets told it cannot be imported yet.
+- **Why:** The MVP imports text. Transcription needs a rented GPU host, a model, and an explicit cost cap, and it is the most expensive step in the pipeline.
+- **Depends on:** The extractor interface, a transcription host with an explicit cost cap, and a decision about whether segments come from the source or from our own transcription.
+- **How to start:** Add an adapter returning `segments` with start and end milliseconds, and move the kind from `TranscriptionKinds` to `SupportedKinds` in the same commit. Reuse the per-item failure handling and resume state. Keep the text-only path the default. The transcript must be the item's real body; do not relabel an audio item as `article` to smuggle a page through, because that corrupts the kind used by chunking and citation.
 
 ### Incremental sync and scheduled runs
 
 - **What:** Re-import only the items that changed, on a schedule or a watch.
-- **Why:** v1 imports a manifest on demand and a re-run reports unchanged items. Syncing newly published items is an operator convenience.
+- **Why:** The MVP imports a manifest on demand and a re-run reports unchanged items. Syncing newly published items is an operator convenience.
 - **Depends on:** The manifest, the cache fingerprint, and the resume state.
 - **How to start:** Compare the source's last-modified time before extraction and reuse the existing unchanged path. Leave the manual command as the default.
+
+*(Note: the CLI side has since shipped as `--cron` / `--every` on a long-lived
+`tributary-import` process. That is not a stack-managed schedule — see the next
+item. Kept as history; see the CLI reference for the built behaviour.)*
+
+### Stack-managed import schedule (Compose sidecar or systemd timer)
+
+- **What:** Start the stack once and have sync runs happen on a wall-clock
+  schedule without leaving a terminal attached to `tributary-import --cron`.
+  Preferred shapes: a Compose sidecar that runs the existing CLI on a crontab
+  (or `restart` + `--cron`), or a host systemd timer that invokes a one-shot
+  import. Optional later: an admin "run now" that only enqueues work for that
+  runner (see Import control in the admin screen).
+- **Why:** Operators pictured a scheduled ingest service beside the API. The
+  CLI's in-process `--cron` works but is easy to miss and awkward to supervise
+  next to Compose. Putting the schedule inside `tributary serve` was rejected:
+  the server must keep its no-fetch property, the API image does not ship the
+  importer, and a multi-hour sync must not share fate with chat/search.
+- **Depends on:** Proven one-shot and `--cron` import runs (F06 / T44), stable
+  state and cache paths outside the repo, and a decision between Compose sidecar
+  vs systemd for the local stack.
+- **How to start:** Add an optional Compose service (or a documented systemd
+  unit) whose command is `tributary-import` with `--export`, `--kind`,
+  `--cron`/`--every`, cache and state volumes. Do not give `serve` network
+  egress or an exec path to the importer. Tokens stay in the environment / secret
+  store, never in the image.
+
+### Import control in the admin screen
+
+- **What:** Configure an ingest source and start, stop and watch an import from the
+  admin screen, instead of editing a manifest and running a command.
+- **Why:** Import is the one recurring operator task, and it is the only one that
+  currently requires a terminal. An endpoint URL, a token, a schedule and a
+  "run now" button are a natural fit for the existing admin surface. Deferred
+  because the importer must be proven as a command first: a UI over an unproven
+  pipeline hides its failures rather than exposing them.
+- **Depends on:** The import command, the sync and bulk modes, the export
+  contract, and the admin screen's permission model. The importer writes to the
+  server, so the admin screen cannot drive it directly — the design is a queued
+  job the importer claims, or a supervisor the server starts.
+- **How to start:** Store a source as `{endpoint, token ref, mode, interval,
+  filters}` and expose its last run's summary (created, unchanged, rejected,
+  failed, watermark). Keep the token in the existing secret store, never in the
+  UI. A "run now" enqueues one run; do not let the browser stream the progress of
+  a job it cannot cancel. Read the importer's structured run log rather than
+  inventing a second progress channel.
+- **Rejected on purpose:** building the importer into the server process to make
+  this simpler. The server's no-fetch property is what keeps its SSRF surface
+  empty, and a UI is not a reason to give it network egress.
+
+### Corpus inventory and coverage in the UI
+
+- **What:** A screen that shows what the RAG server actually holds: documents by
+  kind, source and topic, chunk counts, embedding state, and what is stale or
+  failed — plus the gaps, such as a topic with one source or a book with no
+  chapters.
+- **Why:** The corpus is the product's value and the operator has no view of it.
+  Today "what is in there" is a SQL query. A coverage view turns "is my corpus
+  any good" into something you can see, and it is the feedback loop that makes
+  importing worthwhile.
+- **Depends on:** The facets the search API already returns, the embedding state
+  already stored per document, and the usage ledger for cost context.
+- **How to start:** Start read-only: counts and a table over existing queries,
+  no new schema. Add coverage judgments (a document with no `canonical_url`, a
+  book whose sections are a single flat block, a document pending embedding for
+  more than a day) only once the plain inventory is in use. Do not add editing
+  from this screen in the first pass; that is a different feature with a
+  different risk profile.
 
 ## F07 — Research mode
 

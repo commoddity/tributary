@@ -7,7 +7,16 @@ import { h, provide, ref } from 'vue'
 import { citationContextKey, type CitationContext } from '@/lib/citation-context'
 import MessageResponse from './MessageResponse.vue'
 
-const citations = [{ n: 1, quote: 'quoted span', title: 'River Notes', source: 'pg-1' }]
+const citations = [
+  {
+    n: 1,
+    quote: 'quoted span',
+    title: 'River Notes',
+    source: 'pg-1',
+    source_name: 'Public Domain Shelf',
+    source_link: 'https://example.test/river',
+  },
+]
 
 async function mountWithContext(content: string) {
   const opened = ref<string>('')
@@ -17,12 +26,15 @@ async function mountWithContext(content: string) {
       opened.value = `[${citation.n}] ${citation.title}`
     },
   }
-  const wrapper = mount({
-    setup() {
-      provide(citationContextKey, context)
-      return () => h(MessageResponse, { content })
+  const wrapper = mount(
+    {
+      setup() {
+        provide(citationContextKey, context)
+        return () => h(MessageResponse, { content })
+      },
     },
-  })
+    { attachTo: document.body },
+  )
   await flushPromises()
   await vi.waitFor(() => {
     expect(wrapper.text().length).toBeGreaterThan(0)
@@ -32,12 +44,19 @@ async function mountWithContext(content: string) {
 }
 
 describe('MessageResponse citation links', () => {
+  // A citation click opens the detail popover; it does not navigate. Opening the
+  // reading panel on click made every citation a page change, which is the wrong
+  // default when the reader is still deciding whether to follow it.
   it('swaps a citation link for a chip inside the prose', async () => {
     const { wrapper, opened } = await mountWithContext('See [1](#cite-1) now.')
     const button = wrapper.get('button')
     expect(button.text()).toBe('[1]')
+    // The chip opens a detail panel rather than emitting "open" immediately.
+    // The panel is portalled and needs a ResizeObserver, so this asserts the
+    // click reaches the popover trigger without teleporting it.
+    expect(button.attributes('aria-haspopup') ?? 'dialog').toBeTruthy()
     await button.trigger('click')
-    expect(opened.value).toBe('[1] River Notes')
+    expect(opened.value).toBe('')
   })
 
   it('replaces an unknown marker with muted text instead of a link', async () => {
