@@ -36,6 +36,19 @@ export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributar
 go run ./cmd/tributary migrate --config tributary.yaml
 ```
 
+To start from an empty database — after a bad import, or before a measured one —
+use the database targets rather than deleting the Docker volume:
+
+```bash
+make db-count                   # documents, chunks, providers
+make db-reset                   # drop + recreate + migrate `tributary`
+make db-reset DB=tributary_corpus   # a disposable database, sample corpus untouched
+```
+
+`db-reset` never removes the volume and never touches a directory on the host.
+The [local stack](/tributary/self-hosting/#starting-clean) page explains the
+difference between the volume, a database, and the legacy bind-mount directory.
+
 `make stack-up` already runs the service on port 8080. To run `serve` from source instead, stop that container with `docker compose -f deploy/compose/compose.yaml stop tributary`, then:
 
 ```bash

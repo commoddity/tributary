@@ -71,8 +71,9 @@ never waives this.
   operator's corpus, sources or other projects (`private-material.mdc`).
 - Touch containers of other projects (shared embedding server, auth server) or
   any deployed instance; this project's Compose services and local DB are fine.
-- Delete or permission-hack gitignored `deploy/compose/data/` (operator Postgres
-  bind-mount; `local-stack.mdc`).
+- Delete or permission-hack the legacy `deploy/compose/data/` directory, or delete the
+  `tributary_tributary-db` Docker volume (that is `make db-reset`'s job, one database at
+  a time; `local-stack.mdc`).
 - Edit `.cursor/rules/` outside `/dialectic-of-cognition`, `/task-3-complete`,
   or a new dependency spoke whose docs you opened this session.
 

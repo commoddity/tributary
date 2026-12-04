@@ -7,7 +7,8 @@ GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
 MAIN_PKG ?= ./cmd/tributary
-# Exclude gitignored deploy/compose/data bind-mounts that may be root-owned locally.
+# Explicit package paths: a repository-wide pattern also walks directories that
+# are not Go code, which fails on anything unreadable there.
 GO_PKGS ?= ./cmd/... ./internal/...
 WEB_DIR ?= web
 DOCS_DIR ?= docs
@@ -130,6 +131,42 @@ stack-db:
 
 stack-down:
 	$(COMPOSE) down
+
+# Database lifecycle. The Postgres files live in the named Docker volume
+# `tributary_tributary-db`, not in a directory in this repository.
+#
+# DB ?= tributary     which database inside that volume to act on
+DB ?= tributary
+DB_USER ?= tributary
+# The host-side URL migrations use. The container reaches the same server at
+# `db:5432`; from here it is the loopback port compose publishes.
+DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(DB)?sslmode=disable
+# The config migrations read. It must be a file this repository keeps current;
+# an operator's local tributary.yaml may hold keys a newer binary rejects.
+DB_CONFIG ?= tributary.example.yaml
+
+# db-reset drops and recreates one database, then applies migrations.
+#
+# This is the sanctioned way to start clean. It never removes the volume and
+# never touches a directory on the host, so a mistake cannot destroy anything
+# outside Postgres. Use DB=tributary_corpus to keep the sample corpus in
+# `tributary` intact.
+.PHONY: db-reset
+db-reset:
+	@echo "resetting database $(DB)"
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
+		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
+		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
+	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
+
+# db-count prints what is currently stored, which is the quickest answer to
+# "did that import actually land".
+.PHONY: db-count
+db-count:
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -tAc \
+		"SELECT 'documents '||count(*) FROM documents UNION ALL \
+		 SELECT 'chunks '||count(*) FROM chunks UNION ALL \
+		 SELECT 'providers '||coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers"
 
 dev-up:
 	scripts/dev-up.sh

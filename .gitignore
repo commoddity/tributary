@@ -59,6 +59,9 @@ docs/dist/
 
 # --- local stack overrides and data ---
 deploy/compose/compose.override.yaml
+# Legacy Postgres bind-mount from an earlier layout. Nothing reads it; the
+# database is the named volume tributary_tributary-db. Ignored so a stale copy
+# can never be committed.
 deploy/compose/data/
 /tributary.yaml
 /tributary.local.yaml

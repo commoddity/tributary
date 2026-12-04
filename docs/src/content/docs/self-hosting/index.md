@@ -27,6 +27,30 @@ Published ports are on loopback only. Inside the API container the service liste
 - The server starts with `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements`, the libraries the image expects.
 - `shm_size` is `1gb`.
 
+### Starting clean
+
+`make stack-down` stops the services and leaves the volume. To empty the data
+without touching the volume, reset the database:
+
+```bash
+make db-count                   # what is stored right now
+make db-reset                   # drop + recreate `tributary`, then migrate
+make db-reset DB=tributary_corpus   # a second, disposable database
+make db-count DB=tributary_corpus
+```
+
+`db-reset` drops one database and applies migrations. It never removes the
+volume and never touches a directory on the host, so it cannot destroy anything
+outside Postgres. It is safe to run repeatedly.
+
+Use `DB=` when a long import should not disturb the sample corpus in
+`tributary`. Point the API at another database by changing
+`TRIBUTARY_DB__URL`; the name is the only difference.
+
+A legacy `deploy/compose/data/postgres/` directory may exist from an earlier
+bind-mount layout. Nothing reads it, and it is not the database. Do not delete
+it or change its permissions.
+
 ## Migrate, then ready
 
 `serve` never changes the schema. Apply the migrations with [`tributary migrate`](/tributary/reference/cli/), then check `GET /readyz`:

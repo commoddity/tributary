@@ -52,6 +52,19 @@ make dev-down  # stop the API, Vite, and fakeembed
 
 For live DeepSeek chat (not the fake demo), copy `tributary.local.yaml.example` → `tributary.local.yaml` and `.env.local.example` → `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` in `.env.local`, then `make dev-up` again. The UI banner tells you when chat is still offline.
 
+**Database lifecycle:**
+
+```bash
+make db-count                   # documents, chunks, providers
+make db-reset                   # drop + recreate + migrate `tributary`
+make db-reset DB=tributary_corpus   # disposable database, sample corpus untouched
+```
+
+`db-reset` never removes the Docker volume and never touches a directory on the
+host. Data lives in the named volume `tributary_tributary-db`; a legacy
+`deploy/compose/data/` directory may exist but nothing reads it. See the
+[local stack](docs/src/content/docs/self-hosting/index.md#starting-clean).
+
 **Manual stack and serve:**
 
 ```bash
