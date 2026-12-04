@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,6 +190,18 @@ func newEmbeddingSet(t *testing.T, label string) int64 {
 	// Registered before newProvider so it runs after the documents are discarded.
 	t.Cleanup(func() { exec(t, "DELETE FROM embedding_sets WHERE id = $1", id) })
 	return id
+}
+
+// countEmbeddings reports how many vectors a set actually holds, so a test can
+// distinguish "the search returned too few rows" from "the insert wrote none".
+func countEmbeddings(t *testing.T, setID int64) int {
+	t.Helper()
+	var n int
+	if err := testStore.pool.QueryRow(context.Background(),
+		"SELECT count(*) FROM chunk_embeddings WHERE embedding_set_id = $1", setID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 func TestMigrateTwice(t *testing.T) {
@@ -521,6 +534,24 @@ func TestSearchBM25(t *testing.T) {
 	}
 }
 
+// A chunk id that does not exist must fail, not write zero rows and report
+// success. The insert is an INSERT … SELECT, so PostgreSQL considers a
+// no-match write a success — which is how a missing vector can look like a
+// search that returned too few rows.
+func TestInsertChunkEmbeddingRejectsMissingChunk(t *testing.T) {
+	setID := newEmbeddingSet(t, "missing-chunk")
+	err := testStore.InsertChunkEmbedding(t.Context(), 9_000_000_000, setID, unitVector(0))
+	if err == nil {
+		t.Fatal("inserting a vector for a missing chunk succeeded")
+	}
+	if !strings.Contains(err.Error(), "does not exist") {
+		t.Fatalf("error = %v, want it to name the missing chunk", err)
+	}
+	if got := countEmbeddings(t, setID); got != 0 {
+		t.Fatalf("chunk_embeddings = %d, want 0", got)
+	}
+}
+
 func TestSearchCosine(t *testing.T) {
 	ctx := t.Context()
 	setID := newEmbeddingSet(t, "cosine")
@@ -535,10 +566,18 @@ func TestSearchCosine(t *testing.T) {
 	}
 	ac, bc := chunkIDs(t, a)[0], chunkIDs(t, b)[0]
 	if err := testStore.InsertChunkEmbedding(ctx, ac, setID, unitVector(0)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("insert embedding for chunk %d: %v", ac, err)
 	}
 	if err := testStore.InsertChunkEmbedding(ctx, bc, setID, unitVector(1)); err != nil {
-		t.Fatal(err)
+		t.Fatalf("insert embedding for chunk %d: %v", bc, err)
+	}
+
+	// Assert the rows actually landed. `InsertChunkEmbedding` is an
+	// INSERT … SELECT, so a chunk id that does not exist writes ZERO rows and
+	// returns no error. Without this check that failure surfaces much later as
+	// a confusing "want 2 rows" from the search.
+	if got := countEmbeddings(t, setID); got != 2 {
+		t.Fatalf("chunk_embeddings in set %d = %d, want 2 (chunks %d, %d)", setID, got, ac, bc)
 	}
 
 	rows, err := testStore.SearchCosine(ctx, setID, unitVector(0), 5)
@@ -546,7 +585,7 @@ func TestSearchCosine(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(rows) != 2 || rows[0].ChunkID != ac {
-		t.Fatalf("cosine rows = %+v, want chunk %d first of 2", rows, ac)
+		t.Fatalf("cosine rows = %+v, want chunk %d first of 2 (set %d holds %d rows)", rows, ac, setID, countEmbeddings(t, setID))
 	}
 	if _, err := testStore.SearchCosine(ctx, setID, unitVector(0), 0); err == nil {
 		t.Fatal("limit 0 accepted")

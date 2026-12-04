@@ -275,10 +275,14 @@ func insertChunksWithKeep(ctx context.Context, q db.Querier, documentID, embeddi
 			return fmt.Errorf("store: chunk %d: %w", c.Ordinal, err)
 		}
 		if v, ok := keep[c.ContentHash]; ok {
-			if err := q.InsertChunkEmbedding(ctx, db.InsertChunkEmbeddingParams{
+			rows, err := q.InsertChunkEmbedding(ctx, db.InsertChunkEmbeddingParams{
 				ChunkID: chunkID, EmbeddingSetID: embeddingSetID, Column3: v,
-			}); err != nil {
+			})
+			if err != nil {
 				return fmt.Errorf("store: chunk embedding %d: %w", c.Ordinal, err)
+			}
+			if rows != 1 {
+				return fmt.Errorf("store: chunk embedding %d: chunk %d vanished mid-write", c.Ordinal, chunkID)
 			}
 		}
 	}
@@ -401,11 +405,20 @@ func (s *Store) ActivateEmbeddingSet(ctx context.Context, id int64) error {
 }
 
 // InsertChunkEmbedding stores one chunk's vector in an embedding set.
+//
+// The insert is an INSERT … SELECT, so a chunk id that does not exist writes
+// zero rows and PostgreSQL still reports success. That is a real failure — the
+// caller believes a vector is stored and the search later returns fewer rows
+// than expected — so it is reported rather than ignored.
 func (s *Store) InsertChunkEmbedding(ctx context.Context, chunkID, embeddingSetID int64, v pgvector.HalfVector) error {
-	if err := db.New(s.pool).InsertChunkEmbedding(ctx, db.InsertChunkEmbeddingParams{
+	rows, err := db.New(s.pool).InsertChunkEmbedding(ctx, db.InsertChunkEmbeddingParams{
 		ChunkID: chunkID, EmbeddingSetID: embeddingSetID, Column3: v,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("store: insert chunk embedding: %w", err)
+	}
+	if rows != 1 {
+		return fmt.Errorf("store: insert chunk embedding: chunk %d does not exist", chunkID)
 	}
 	return nil
 }
