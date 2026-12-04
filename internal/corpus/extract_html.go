@@ -42,16 +42,50 @@ func extractHTML(ctx context.Context, item Item, ref string, opts Options) (Body
 // tags, and any element whose class or id marks it as layout. Stripping the
 // class-marked ones matters because a CMS can put its sidebar inside a plain
 // <div>, which no semantic rule would catch.
+//
+// A node holding substantial prose is never removed, whatever its class says. A
+// generic name like `.widget` is layout on one theme and the article container on
+// another, and deleting the article is a far worse error than keeping a sidebar.
 func removeElements(n *html.Node) {
 	for c := n.FirstChild; c != nil; {
 		next := c.NextSibling
-		if c.Type == html.ElementNode && (boilerplateTags[c.Data] || isChromeElement(c)) {
+		isBoilerplate := c.Type == html.ElementNode && (boilerplateTags[c.Data] || isChromeElement(c))
+		if isBoilerplate && !holdsProse(c) {
 			n.RemoveChild(c)
 		} else {
 			removeElements(c)
 		}
 		c = next
 	}
+}
+
+// holdsProse reports whether a node contains enough paragraph text that removing
+// it would remove a document.
+func holdsProse(n *html.Node) bool {
+	var runes int
+	for _, p := range findTags(n, "p") {
+		runes += len([]rune(nodeText(p)))
+		if runes >= minProseToProtect {
+			return true
+		}
+	}
+	return false
+}
+
+// minProseToProtect is the paragraph text below which a node is still treated as
+// disposable layout. It is low: a few hundred characters of prose is already
+// more than any sidebar carries.
+const minProseToProtect = 200
+
+func findTags(n *html.Node, tag string) []*html.Node {
+	var out []*html.Node
+	if n.Type == html.ElementNode && n.Data == tag {
+		out = append(out, n)
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		out = append(out, findTags(c, tag)...)
+	}
+	return out
 }
 
 var boilerplateTags = map[string]bool{

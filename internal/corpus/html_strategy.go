@@ -109,9 +109,14 @@ var chromePatterns = []string{
 
 // collectChrome gathers the text of elements that are layout, for the gate to
 // compare an extraction against.
+//
+// A node holding prose is not chrome, even if its class says it is. Blogger's
+// post lives in a `.widget` container, so collecting that class made the article
+// part of the "chrome" it was then compared against: an extraction of real prose
+// scored 97% overlap with itself and was refused.
 func collectChrome(n *html.Node, sb *strings.Builder) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type == html.ElementNode && (boilerplateTags[c.Data] || isChromeElement(c)) {
+		if c.Type == html.ElementNode && (boilerplateTags[c.Data] || isChromeElement(c)) && !holdsProse(c) {
 			sb.WriteString(nodeText(c))
 			sb.WriteByte(' ')
 			continue

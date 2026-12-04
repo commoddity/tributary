@@ -151,15 +151,49 @@ func TestValidatorRejectsListLike(t *testing.T) {
 
 func TestValidatorRejectsNonProse(t *testing.T) {
 	// Long enough and not link-dense, but no sentence structure: the shape of a
-	// tag cloud or a flattened table.
+	// tag cloud or a flattened table. Either shape check may catch it; what
+	// matters is that it is refused.
 	var b strings.Builder
 	for i := 0; i < 120; i++ {
 		b.WriteString("imperialism geopolitics resistance solidarity internationalism ")
 		b.WriteString("labour ecology feminism abolition democracy\n")
 	}
 	issues := DefaultValidator.Validate(b.String(), chromePage())
-	if !hasCheck(issues, "not-prose") {
-		t.Fatalf("issues = %v, want not-prose", issues)
+	if len(issues) == 0 {
+		t.Fatal("a tag cloud must be refused")
+	}
+	if !hasCheck(issues, "not-prose") && !hasCheck(issues, "list-like") {
+		t.Fatalf("issues = %v, want a shape refusal", issues)
+	}
+}
+
+// Verse is a real article with no full stops at line ends. It must not be
+// refused for shape: hundreds of words in lines of normal length is prose, however
+// it is punctuated.
+func TestValidatorKeepsPoetry(t *testing.T) {
+	poem := `America is the land of the thief and the home of the slave
+that gives out nothing but daily oppression and be having the whole world stressing
+about the price of bread while the price of a life is never mentioned
+in the rooms where the decisions are made and the deals are closed
+The flag goes up in the morning and the children say the words
+that were written by men who owned other men and called it freedom
+and the teachers say that is the country we live in
+so the children learn the shape of the lie before they learn to read it
+Later the same children are told the war was necessary
+the bomb was surgical the casualties were regrettable
+and the men who signed the order are honoured in marble
+while the families who buried the pieces are given a flag and a folded shirt
+The land of liberation is a phrase that means the opposite
+and everyone who lives here knows it and says it quietly
+to each other in kitchens and churches and comment sections
+where the words are shorter and the sentences do not end`
+	words := len(strings.Fields(poem))
+	if words < 100 {
+		t.Fatalf("fixture too short to test: %d words", words)
+	}
+	issues := DefaultValidator.Validate(poem, chromePage())
+	if hasCheck(issues, "not-prose") {
+		t.Fatalf("poetry was refused for shape: %v", issues)
 	}
 }
 

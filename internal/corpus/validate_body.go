@@ -124,11 +124,19 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 		}
 	}
 
+	// A low sentence ratio alone does not prove the text is not prose: verse,
+	// lyrics and free-form poetry are real articles with no full stops at line
+	// ends. Only refuse when the text is also thin, which is what a menu is. A
+	// poem carries hundreds of words in normal-sized lines; a sidebar carries a
+	// few words per line and little else.
 	if ratio, ok := sentenceRatio(text); ok && ratio < v.MinSentenceRatio {
-		issues = append(issues, Issue{
-			Check:  "not-prose",
-			Detail: fmt.Sprintf("only %.0f%% of lines read as sentences (need %.0f%%)", ratio*100, v.MinSentenceRatio*100),
-		})
+		if words, avg := lineShape(text); words < minWordsForProse || avg < minAvgWordsPerLine {
+			issues = append(issues, Issue{
+				Check: "not-prose",
+				Detail: fmt.Sprintf("only %.0f%% of lines read as sentences, over %d words averaging %.1f per line",
+					ratio*100, words, avg),
+			})
+		}
 	}
 
 	if phrase, _ := boilerplatePhrase(text); phrase != "" {
@@ -168,6 +176,29 @@ func linkDensity(text string) (float64, bool) {
 }
 
 var bareURL = regexp.MustCompile(`https?://\S+`)
+
+// minWordsForProse and minAvgWordsPerLine separate verse from a menu. Verse is
+// hundreds of words in lines of a few words each; a navigation block is a
+// handful of words in lines of one or two.
+//
+// Average words per line carries the decision. The word floor only excludes
+// something tiny enough that no shape judgement is safe.
+const (
+	minWordsForProse   = 120
+	minAvgWordsPerLine = 3.5
+)
+
+// lineShape returns the total word count and the average words per line.
+func lineShape(text string) (words int, avg float64) {
+	lines := nonEmptyLines(text)
+	if len(lines) == 0 {
+		return 0, 0
+	}
+	for _, l := range lines {
+		words += len(strings.Fields(l))
+	}
+	return words, float64(words) / float64(len(lines))
+}
 
 // listRatio reports the share of non-empty lines that are short labels rather
 // than sentences. A sidebar, a table of contents and a tag cloud all look like

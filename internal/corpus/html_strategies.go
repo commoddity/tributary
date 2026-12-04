@@ -81,15 +81,23 @@ var DefaultHTMLStrategies = []HTMLStrategy{
 		pruneSelector:   pruneSelector,
 		excludeComments: true,
 	},
+	// Last, because it costs a second request. It only runs for a page the
+	// static rungs could not read, and only when that page publishes the
+	// endpoint that will return its body.
+	deferStrategy{},
 }
 
 // pruneSelector removes layout chrome before extraction. These are the class
 // names common to WordPress and similar CMSes; a template that ships its sidebar
 // inside the article container will otherwise be extracted as if the sidebar
 // were the story.
+//
+// `.widget` is deliberately absent. Blogger wraps the whole post in a widget
+// container, so pruning it deletes the article: a 120 KB page with 29 paragraphs
+// extracted 0 runes until it was removed. A generic class name that a CMS also
+// uses for content is not safe to prune.
 const pruneSelector = "aside, [role='complementary'], " +
-	".widget, .widget-area, " +
-	".sidebar, .site-sidebar, .site-aside, #secondary, #tertiary, " +
+	".widget-area, .sidebar, .site-sidebar, .site-aside, #secondary, #tertiary, " +
 	".article__sidebar, .article__sidebar--books, " +
 	".jp-relatedposts, .related-articles, .post-navigation, " +
 	".nav-links, .sharedaddy, .wpcnt"
