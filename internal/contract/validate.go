@@ -80,7 +80,8 @@ func (v *validator) invalid(path string) { v.add(CodeInvalidValue, path, "invali
 
 func (v *validator) document(obj object) Document {
 	v.unknown("", obj, "provider", "external_id", "kind", "title", "authors", "source", "published_at",
-		"language", "canonical_url", "media_url", "duration_s", "topics", "summary", "updated_at", "sections", "segments")
+		"language", "canonical_url", "media_url", "duration_s", "topics", "summary", "updated_at", "sections", "segments",
+		"translator", "edition")
 
 	var doc Document
 	if s, ok := v.requiredString(obj, "", "provider"); ok {
@@ -146,6 +147,22 @@ func (v *validator) document(obj object) Document {
 		v.checkURL("/canonical_url", s)
 		doc.CanonicalURL = &s
 	}
+	if s, ok := v.optionalString(obj, "translator"); ok {
+		doc.Translator = &s
+	}
+	if s, ok := v.optionalString(obj, "edition"); ok {
+		doc.Edition = &s
+	}
+	if doc.Kind != KindBook && doc.Kind != "" {
+		// Provenance is book-only. A translator on an article is meaningless,
+		// and accepting it would invite guesses elsewhere.
+		if doc.Translator != nil {
+			v.add(CodeInvalidValue, "/translator", "translator is only valid on kind book")
+		}
+		if doc.Edition != nil {
+			v.add(CodeInvalidValue, "/edition", "edition is only valid on kind book")
+		}
+	}
 	if s, ok := v.optionalString(obj, "media_url"); ok {
 		v.checkURL("/media_url", s)
 		doc.MediaURL = &s
@@ -170,7 +187,20 @@ func (v *validator) document(obj object) Document {
 		doc.UpdatedAt = v.timestamp("/updated_at", s, false)
 	}
 	v.content(obj, &doc)
+	v.canonicalRequired(&doc)
 	return doc
+}
+
+// canonicalRequired reports a missing canonical_url for every kind except
+// "other". It runs last and stays silent when the document already failed,
+// because reporting a missing URL beside a missing title is noise.
+func (v *validator) canonicalRequired(doc *Document) {
+	if doc.Kind == "" || doc.Kind == KindOther || len(v.violations) > 0 {
+		return
+	}
+	if doc.CanonicalURL == nil {
+		v.add(CodeRequired, "/canonical_url", "missing canonical_url for kind "+string(doc.Kind))
+	}
 }
 
 func (v *validator) topics(items []json.RawMessage) []Topic {

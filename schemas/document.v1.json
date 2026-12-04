@@ -41,6 +41,8 @@
       }
     },
     "summary": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 4000}]},
+    "translator": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 256}]},
+    "edition": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "maxLength": 256}]},
     "updated_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$"},
     "sections": {"$ref": "#/$defs/sections"},
     "segments": {"$ref": "#/$defs/segments"}
@@ -48,6 +50,16 @@
   "oneOf": [
     {"required": ["sections"], "properties": {"segments": false}},
     {"required": ["segments"], "properties": {"sections": false}}
+  ],
+  "allOf": [
+    {
+      "if": {"properties": {"kind": {"not": {"const": "other"}}}, "required": ["kind"]},
+      "then": {"required": ["canonical_url"], "properties": {"canonical_url": {"type": "string"}}}
+    },
+    {
+      "if": {"properties": {"kind": {"not": {"const": "book"}}}, "required": ["kind"]},
+      "then": {"properties": {"translator": {"type": "null"}, "edition": {"type": "null"}}}
+    }
   ],
   "$defs": {
     "sections": {
