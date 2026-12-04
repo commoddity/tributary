@@ -11,6 +11,45 @@ import (
 // span is a half-open code-point range inside one section's text.
 type span struct{ start, end int }
 
+// minChunkChars is the point below which a chunk is an artifact rather than
+// content, unless it is a genuine short phrase.
+//
+// A PDF's page numbers and footnote markers survive extraction as their own
+// paragraphs: "140", "14 Ibid .", "1917". Each would consume an embedding and
+// could never answer a query. The test is on the finished chunk, never on a
+// single paragraph, because a short article is several short paragraphs and the
+// chunk they pack into is real content.
+const minChunkChars = 40
+
+// hasContent reports whether text is worth embedding as a chunk.
+//
+// Short text is kept when it carries words, however few: "Hi." is a real
+// section, and a one-word heading is real content. What is dropped is a chunk
+// with no readable word in it at all, which is what a page number or a bare
+// footnote marker is.
+func hasContent(s string) bool {
+	if len([]rune(strings.TrimSpace(s))) >= minChunkChars {
+		return true
+	}
+	for _, f := range strings.Fields(s) {
+		if len([]rune(f)) >= 2 && hasLetter(f) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasLetter reports whether a field contains a letter, which distinguishes "Hi"
+// and "Ibid" from "140" and "1917".
+func hasLetter(s string) bool {
+	for _, r := range s {
+		if unicode.IsLetter(r) {
+			return true
+		}
+	}
+	return false
+}
+
 func splitSections(doc contract.Document, maxTokens int) ([]Chunk, error) {
 	var chunks []Chunk
 	for i, sec := range doc.Sections {
@@ -24,6 +63,12 @@ func splitSections(doc contract.Document, maxTokens int) ([]Chunk, error) {
 		}
 		hdr := header(doc, strings.Join(sec.Path, " > "))
 		for _, sp := range spans {
+			// Judge the packed chunk, not the paragraph: page numbers become
+			// their own span, while a short article's paragraphs pack together
+			// into real content.
+			if !hasContent(string(runes[sp.start:sp.end])) {
+				continue
+			}
 			c := Chunk{
 				SectionPath:  append([]string{}, sec.Path...),
 				SectionIndex: ptr(i),

@@ -453,6 +453,33 @@ func TestSplitText(t *testing.T) {
 	})
 }
 
+// A PDF leaves page numbers and footnote markers as their own paragraphs. Each
+// would consume an embedding and answer nothing, so a chunk with no readable word
+// is dropped while a real short phrase is kept.
+func TestSplitDropsArtifactChunks(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		want int // chunk count
+	}{
+		{"page number", "143", 0},
+		{"page number with space", "  140  ", 0},
+		{"footnote marker only", "14", 0},
+		{"roman numeral", "xiv", 1}, // letters: a real heading
+		{"ibid", "14 Ibid .", 1},
+		{"short greeting", "Hi.", 1},
+		{"prose", "A real sentence with words in it.", 1},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			chunks := split(t, withSections(t, tt.text), defaultConfig)
+			if len(chunks) != tt.want {
+				t.Fatalf("got %d chunk(s), want %d", len(chunks), tt.want)
+			}
+		})
+	}
+}
+
 func TestSplitArticle(t *testing.T) {
 	doc := fixture(t, "article.json")
 	chunks := split(t, doc, defaultConfig)
