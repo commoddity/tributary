@@ -168,7 +168,10 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		opts.Now = time.Now
 	}
 	if opts.HTTPClient == nil {
-		opts.HTTPClient = &http.Client{Timeout: 60 * time.Second}
+		// PUT waits for the server to chunk and embed the whole batch. Fake
+		// embeddings finish in seconds; a real local model on a long article
+		// or a short book can take several minutes, so the bound is generous.
+		opts.HTTPClient = &http.Client{Timeout: 15 * time.Minute}
 	}
 	res := Result{CacheDir: opts.CacheDir, StatePath: opts.StatePath}
 

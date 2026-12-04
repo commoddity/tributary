@@ -1,16 +1,16 @@
 # Real local embeddings: Ollama with qwen3-embedding:4b.
 #
-# Prefer a host Ollama already listening on :11434 (model pulled once). The
-# Compose `ollama` service is optional (`--profile ollama`) and conflicts with
-# that host bind, so leave it stopped when the host daemon is up.
+# Prefer the Compose `ollama` service for the containerised API (host Ollama is
+# often loopback-only, which containers cannot reach via host.docker.internal):
 #
-# Host `serve`:
-#   TRIBUTARY_CONFIG=tributary.ollama.yaml go run ./cmd/tributary serve
-#
-# Containerised API (reaches the host daemon via host-gateway):
+#   docker compose --profile ollama up -d ollama
+#   docker exec tributary-ollama-1 ollama pull qwen3-embedding:4b
 #   DEV_ACTIVE_CONFIG=tributary.ollama.yaml \
-#   TRIBUTARY_EMBED__BASE_URL=http://host.docker.internal:11434/v1 \
+#   TRIBUTARY_EMBED__BASE_URL=http://ollama:11434/v1 \
 #   ./scripts/dev-up-auth.sh
+#
+# Host `serve` can use a host daemon on :11434 with no override:
+#   TRIBUTARY_CONFIG=tributary.ollama.yaml go run ./cmd/tributary serve
 #
 # Chat stays on the fake provider; this file changes embedding only. The
 # endpoint_label keeps this set apart from fake-sample. Only one set is active

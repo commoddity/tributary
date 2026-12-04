@@ -69,8 +69,10 @@ services:
       # alongside embed.concurrency, or requests queue and time out.
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_CONTEXT_LENGTH: "8192"
+    # 11435 on the host so a loopback-only host Ollama on :11434 can keep
+    # running. Inside the Compose network the service is still ollama:11434.
     ports:
-      - "127.0.0.1:11434:11434"
+      - "127.0.0.1:11435:11434"
     volumes:
       - ollama-models:/root/.ollama
     healthcheck:
