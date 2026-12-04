@@ -59,3 +59,76 @@ func TestMergeFilters(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+// The utility model writes filter values from the question's wording, not from
+// the corpus's controlled vocabulary. A measured run answered with
+// {"topics":["media framing","Cuba"]}: those are plausible subjects but not
+// slugs, and passing them through made search return invalid_topic, which failed
+// the whole answer. A model-authored filter must never be able to do that.
+func TestMergeFiltersDropsUnusableValues(t *testing.T) {
+	base := search.SearchRequest{Query: "x"}
+	cases := []struct {
+		name string
+		in   UnderstandFilters
+		want search.SearchRequest
+	}{
+		{
+			name: "topic with a space is normalised to a slug",
+			in:   UnderstandFilters{Topics: []string{"media framing"}},
+			want: search.SearchRequest{Query: "x", Topics: []string{"media-framing"}},
+		},
+		{
+			name: "already-valid slug is kept as written",
+			in:   UnderstandFilters{Topics: []string{"deep-water"}},
+			want: search.SearchRequest{Query: "x", Topics: []string{"deep-water"}},
+		},
+		{
+			name: "duplicate topics collapse",
+			in:   UnderstandFilters{Topics: []string{"Cuba", "cuba"}},
+			want: search.SearchRequest{Query: "x", Topics: []string{"cuba"}},
+		},
+		{
+			name: "a value that cannot be a slug is dropped, not passed on",
+			in:   UnderstandFilters{Topics: []string{"???"}},
+			want: search.SearchRequest{Query: "x"},
+		},
+		{
+			name: "unknown kind is dropped",
+			in:   UnderstandFilters{Kinds: []string{"news"}},
+			want: search.SearchRequest{Query: "x"},
+		},
+		{
+			name: "known kind is kept",
+			in:   UnderstandFilters{Kinds: []string{"article"}},
+			want: search.SearchRequest{Query: "x", Kinds: []string{"article"}},
+		},
+		{
+			name: "unusable language is dropped",
+			in:   UnderstandFilters{Language: "not a language!"},
+			want: search.SearchRequest{Query: "x"},
+		},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			got := MergeFilters(base, tt.in)
+			if len(got.Topics) != len(tt.want.Topics) {
+				t.Fatalf("topics = %v, want %v", got.Topics, tt.want.Topics)
+			}
+			for i := range got.Topics {
+				if got.Topics[i] != tt.want.Topics[i] {
+					t.Fatalf("topics = %v, want %v", got.Topics, tt.want.Topics)
+				}
+			}
+			if len(got.Kinds) != len(tt.want.Kinds) {
+				t.Fatalf("kinds = %v, want %v", got.Kinds, tt.want.Kinds)
+			}
+			if got.Language != tt.want.Language {
+				t.Fatalf("language = %q, want %q", got.Language, tt.want.Language)
+			}
+			// The result must pass the same validation search applies.
+			if _, err := search.Validate(got, 2000); err != nil {
+				t.Fatalf("merged filters fail validation: %v", err)
+			}
+		})
+	}
+}
