@@ -83,6 +83,29 @@ go run ./cmd/tributary serve --config tributary.yaml
 make samples-push
 ```
 
+**Import a real corpus.** `tributary-import` is a separate binary: it fetches and
+extracts, the server never does. Three modes share one loader, one cache and one
+resume state.
+
+```bash
+export TRIBUTARY_AUTH__PUSH_TOKEN=<token with ingest:write>
+
+# once, from a hand-written manifest
+go run ./cmd/tributary-import --manifest corpus.jsonl
+
+# once, from a paginated export endpoint
+go run ./cmd/tributary-import --export https://host/export/items
+
+# on a schedule: wall-clock cron, runs once at start, then at 03:00 daily
+go run ./cmd/tributary-import --export https://host/export/items --cron "0 3 * * *"
+```
+
+Re-running is cheap and safe: an unchanged corpus is skipped by extraction
+fingerprint, so nothing is re-extracted, re-chunked or re-embedded. Two runs
+cannot overlap — a `flock` on the state directory refuses the second and names
+the lock path. The state directory, the watermark that makes a sync incremental,
+and what survives a restart are covered in the [CLI reference](docs/src/content/docs/reference/cli.md#tributary-import).
+
 **Docs site:** `make docs` (Yarn in `docs/`). Published from `main` to GitHub Pages when configured ([`.github/workflows/docs.yml`](.github/workflows/docs.yml)).
 
 ---

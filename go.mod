@@ -4,9 +4,14 @@ go 1.27.4
 
 require (
 	github.com/firebase/genkit/go v1.14.0
+	github.com/go-co-op/gocron/v2 v2.23.2
+	github.com/go-pdfkit/document v0.2.0
+	github.com/go-pdfkit/reader v0.10.0
+	github.com/go-richdoc/richdoc v0.7.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/markusmobius/go-trafilatura/v2 v2.2.6
 	github.com/modelcontextprotocol/go-sdk v1.9.0
 	github.com/openai/openai-go v1.12.0
 	github.com/openai/openai-go/v3 v3.111.0
@@ -54,14 +59,11 @@ require (
 	github.com/go-logr/stdr v1.2.2 // indirect
 	github.com/go-opentype/fonts v0.14.0 // indirect
 	github.com/go-opentype/opentype v0.16.0 // indirect
-	github.com/go-pdfkit/document v0.2.0 // indirect
 	github.com/go-pdfkit/extract v0.9.0 // indirect
 	github.com/go-pdfkit/html2pdf v0.4.1 // indirect
 	github.com/go-pdfkit/pdffont v0.4.0 // indirect
 	github.com/go-pdfkit/pdfkit v0.20.0 // indirect
-	github.com/go-pdfkit/reader v0.10.0 // indirect
 	github.com/go-richdoc/html v0.3.0 // indirect
-	github.com/go-richdoc/richdoc v0.7.0 // indirect
 	github.com/go-shiori/dom v0.0.0-20230515143342-73569d674e1c // indirect
 	github.com/go-simd/highway v0.0.14 // indirect
 	github.com/go-sourcemap/sourcemap v2.1.4+incompatible // indirect
@@ -81,12 +83,12 @@ require (
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/jinzhu/inflection v1.0.0 // indirect
+	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/klauspost/compress v1.20.4 // indirect
 	github.com/markusmobius/go-dateparser v1.4.7 // indirect
 	github.com/markusmobius/go-dateutil/v2 v2.9.1 // indirect
 	github.com/markusmobius/go-htmldate v1.10.1 // indirect
 	github.com/markusmobius/go-py3langid v0.4.0 // indirect
-	github.com/markusmobius/go-trafilatura/v2 v2.2.6 // indirect
 	github.com/mattn/go-colorable v0.1.15 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mbleigh/raymond v0.0.0-20250414171441-6b3a58ab9e0a // indirect
@@ -102,6 +104,7 @@ require (
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
 	github.com/riza-io/grpc-go v0.2.0 // indirect
+	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/rs/zerolog v1.35.1 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect

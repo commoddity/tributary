@@ -68,8 +68,14 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 		return 0
 	}
 
-	log.Info("sync", "outcome", "started", "every", opts.Every.String(), "state", statePath)
-	if err := corpus.Sync(ctx, corpus.SyncOptions{Every: opts.Every, RunOnce: oneRun}); err != nil {
+	log.Info("sync", "outcome", "started",
+		"cron", opts.Schedule.Cron, "every", opts.Schedule.Every.String(), "state", statePath)
+	if err := corpus.Sync(ctx, corpus.SyncOptions{
+		Schedule:       opts.Schedule,
+		RunOnce:        oneRun,
+		RunImmediately: opts.RunFirst,
+		Location:       opts.Location,
+	}); err != nil {
 		log.Error("sync", "outcome", "failed", "operation", "sync", "error_class", "last_run")
 		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
 		return 1

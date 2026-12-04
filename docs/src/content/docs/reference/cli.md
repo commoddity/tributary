@@ -72,6 +72,102 @@ Batch size, concurrency, timeouts, retries, max input tokens, and query instruct
 
 The token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment; it must carry `ingest:write`. Stdout is one JSON object per input document, including `provider`, `external_id`, `status`, `counts` (`sections`, `segments`, `chunks`, `embedded`), and `embedding_state` when the server returns them. Exit 0 when every HTTP response is 200 and every status is `created`, `updated`, or `unchanged` with no `embed_failed`. Exit 1 on config, auth, transport, HTTP error, rejection, or embed failure. Exit 2 on usage.
 
+## tributary-import
+
+`tributary-import` is a separate binary. It fetches sources, extracts text, and
+PUTs contract documents to a running instance — the server itself never fetches.
+The binary has three modes, and they differ only in where the items come from and
+whether the walk repeats.
+
+| Mode | Invocation | What it does |
+| --- | --- | --- |
+| Manifest | `--manifest corpus.jsonl` | Reads a hand-written JSONL manifest once and imports it. |
+| Bulk export | `--export https://host/export/items` | Walks a paginated export once, following `next_cursor` to exhaustion. |
+| Sync | `--export ... --cron "0 3 * * *"` or `--every 24h` | Repeats the export walk on a schedule. |
+
+Every mode shares one loader, one cache and one resume state, so a sync run is a
+bulk run with a watermark.
+
+### Manifest format
+
+JSONL, one JSON object per line. Blank lines and lines starting with `#` are
+ignored. `kind` is **required** on every line, and exactly one of `url` or `file`
+must be present. Unknown fields are rejected by name rather than ignored, so a
+misspelled override is reported instead of silently dropped. A `file` locator
+resolves against the manifest's own directory and may not escape it.
+
+```jsonl
+{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems"}
+{"file":"books/example.epub","kind":"book","title":"Example","canonical_url":"https://example.org/example.epub","translator":"C. Translator"}
+```
+
+`kind` is one of `article`, `book`, `podcast_episode`, `video`, `documentary`,
+`report`, `other`. `translator` and `edition` are accepted on books only. The
+full field table is in the [document contract](/tributary/reference/document-contract/).
+
+### Flags
+
+| Flag | Meaning |
+| --- | --- |
+| `--config` | YAML path, same as `serve`. |
+| `--url` | Ingest API base URL (default `http://127.0.0.1:8080`). |
+| `--manifest` | JSONL manifest. Mutually exclusive with `--export`. |
+| `--export` | Paginated export endpoint. |
+| `--cache` | Intermediate cache directory (default: the user cache directory). |
+| `--state` | Resume state file (default: beside the cache). |
+| `--cron` | Crontab for sync mode, five fields or six with a leading seconds field, for example `"0 3 * * *"`. |
+| `--every` | A plain interval instead of a crontab, for example `24h`. |
+| `--tz` | Timezone a crontab evaluates in (default: local). |
+| `--once` | Run once at start before the schedule takes over (default `true`). |
+
+The token is `TRIBUTARY_AUTH__PUSH_TOKEN` and must carry `ingest:write`. Exit 0
+when every item landed, 1 when any item failed, 2 on usage or configuration.
+
+### The state directory, and why the import is safe to repeat
+
+The state directory is where the importer's idempotency lives. It holds three
+files, each with one job:
+
+| File | Purpose |
+| --- | --- |
+| `state.json` | Maps `provider`+`external_id` to an extraction fingerprint: the locator, the extractor name **and version**, and the kind. |
+| `state.lock` | An OS lock (`flock`) held for the whole run. |
+| `watermark.json` | When the last clean run started, used as `since` by the next sync run. |
+
+Because the fingerprint is what decides whether work happens, re-running an
+unchanged corpus performs **no extraction, no chunking and no embedding**, and
+sends nothing. That is the property that makes a failed import cheap to retry:
+you run the same command again and only the missing work is redone.
+
+The fingerprint includes the extractor version deliberately. A parser upgrade
+changes output, so it must invalidate the fingerprint; otherwise a re-run would
+quietly keep serving the old extraction.
+
+Two runs cannot overlap. The lock is taken **before** `state.json` is read, so two
+processes cannot both load a stale state and both decide to redo the corpus. The
+lock is an OS lock on an open descriptor, not a marker file, so the kernel
+releases it if the process dies — a crash cannot wedge the importer. A second
+process refuses to start and the error names the lock path and the holding pid.
+
+The directory defaults to the user cache directory and is refused if it resolves
+inside the repository, because everything in it is derived from the corpus. No
+`.gitignore` entry is needed, which is the point: a rule someone can forget is not
+a guarantee.
+
+### Sync mode and restarts
+
+`--cron` is evaluated against **wall-clock time**, not against when the process
+started. A `0 3 * * *` job fires at 03:00 local every day; restarting the process
+at 02:59 means it fires a minute later, not 24 hours later.
+
+A missed fire is not replayed. If the process is down at 03:00 and starts at
+09:00, the next scheduled run is 03:00 the following day. `--once` covers the gap:
+each start runs immediately, sending the previous watermark as `since`, so
+whatever changed while the process was down is imported straight away.
+
+The watermark advances only after a run with no failed items, so a failed run
+retries the same window rather than skipping it.
+
 ## Later commands
 
 `eval` (task T53) is not a command yet, so it exits 2 as unknown.

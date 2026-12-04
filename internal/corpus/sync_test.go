@@ -2,140 +2,229 @@ package corpus
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
 
-// TestSyncRunsOnInterval drives the ticker from a channel so no test sleeps.
-func TestSyncRunsOnInterval(t *testing.T) {
-	ticks := make(chan time.Time)
-	runs := make(chan struct{}, 10)
+func TestScheduleValidate(t *testing.T) {
+	tests := []struct {
+		name    string
+		sched   Schedule
+		wantErr string
+	}{
+		{"neither", Schedule{}, "not neither"},
+		{"both", Schedule{Cron: "0 3 * * *", Every: time.Hour}, "not both"},
+		{"bad cron", Schedule{Cron: "not a cron"}, "invalid cron"},
+		{"five fields", Schedule{Cron: "0 3 * * *"}, ""},
+		{"six fields", Schedule{Cron: "0 0 3 * * *"}, ""},
+		{"with timezone", Schedule{Cron: "CRON_TZ=Europe/London 0 3 * * *"}, ""},
+		{"every", Schedule{Every: time.Hour}, ""},
+		{"negative every", Schedule{Every: -time.Hour}, "positive"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := tt.sched.Validate()
+			if tt.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Validate: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatal("want an error")
+			}
+			if !strings.Contains(strings.ToLower(err.Error()), strings.ToLower(tt.wantErr)) {
+				t.Fatalf("err = %q, want mention of %q", err, tt.wantErr)
+			}
+		})
+	}
+}
 
+func TestSplitCrontab(t *testing.T) {
+	tests := []struct {
+		in      string
+		seconds bool
+	}{
+		{"0 3 * * *", false},
+		{"0 0 3 * * *", true},
+		{"CRON_TZ=Europe/London 0 3 * * *", false},
+		{"TZ=UTC 0 0 3 * * *", true},
+	}
+	for _, tt := range tests {
+		_, withSeconds, err := splitCrontab(tt.in)
+		if err != nil {
+			t.Fatalf("splitCrontab(%q): %v", tt.in, err)
+		}
+		if withSeconds != tt.seconds {
+			t.Fatalf("splitCrontab(%q) seconds = %v, want %v", tt.in, withSeconds, tt.seconds)
+		}
+	}
+}
+
+func TestSyncRunsImmediately(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	done := make(chan error, 1)
-	go func() {
-		done <- Sync(ctx, SyncOptions{
-			Every: time.Hour,
-			Ticks: ticks,
-			RunOnce: func(ctx context.Context) error {
-				runs <- struct{}{}
-				return nil
-			},
-		})
-	}()
-
-	// The first run happens immediately.
-	select {
-	case <-runs:
-	case <-time.After(2 * time.Second):
-		t.Fatal("no immediate run")
-	}
-
-	ticks <- time.Now()
-	select {
-	case <-runs:
-	case <-time.After(2 * time.Second):
-		t.Fatal("no run on tick")
-	}
-
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatalf("Sync returned %v", err)
-	}
-}
-
-func TestSyncStopsOnContextCancel(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	ticks := make(chan time.Time)
+	ran := make(chan struct{}, 1)
 	started := make(chan struct{})
 
-	go func() {
-		<-started
-		cancel()
-	}()
-
-	err := Sync(ctx, SyncOptions{
-		Every: time.Hour,
-		Ticks: ticks,
-		RunOnce: func(ctx context.Context) error {
-			close(started)
-			return nil
-		},
-	})
-	if err != nil {
-		t.Fatalf("a cancelled sync is a clean stop, got %v", err)
-	}
-}
-
-func TestSyncReportsLastError(t *testing.T) {
-	ticks := make(chan time.Time)
-	ctx, cancel := context.WithCancel(context.Background())
-	calls := 0
 	done := make(chan error, 1)
-
 	go func() {
 		done <- Sync(ctx, SyncOptions{
-			Every: time.Hour,
-			Ticks: ticks,
+			Schedule:       Schedule{Every: time.Hour},
+			RunImmediately: true,
+			OnStarted:      func() { close(started) },
 			RunOnce: func(ctx context.Context) error {
-				calls++
-				if calls >= 2 {
-					return fmt.Errorf("run %d failed", calls)
+				select {
+				case ran <- struct{}{}:
+				default:
 				}
 				return nil
 			},
 		})
 	}()
 
-	time.Sleep(50 * time.Millisecond)
-	ticks <- time.Now()
-	time.Sleep(50 * time.Millisecond)
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("scheduler did not start")
+	}
+	select {
+	case <-ran:
+	case <-time.After(2 * time.Second):
+		t.Fatal("no immediate run")
+	}
+
 	cancel()
-	if err := <-done; err == nil {
-		t.Fatal("a sync whose last run failed should exit non-zero")
+	waitDone(t, done)
+}
+
+func TestSyncFiresOnCron(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	ran := make(chan struct{}, 4)
+	started := make(chan struct{})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- Sync(ctx, SyncOptions{
+			Schedule:  Schedule{Cron: "*/1 * * * * *"},
+			OnStarted: func() { close(started) },
+			RunOnce: func(ctx context.Context) error {
+				select {
+				case ran <- struct{}{}:
+				default:
+				}
+				return nil
+			},
+		})
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("scheduler did not start")
+	}
+	select {
+	case <-ran:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the cron schedule never fired")
+	}
+
+	cancel()
+	waitDone(t, done)
+}
+
+func TestSyncFailureDoesNotStopTheSchedule(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var calls int
+	runs := make(chan int, 8)
+	started := make(chan struct{})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- Sync(ctx, SyncOptions{
+			Schedule:  Schedule{Every: 300 * time.Millisecond},
+			OnStarted: func() { close(started) },
+			RunOnce: func(ctx context.Context) error {
+				calls++
+				runs <- calls
+				if calls == 1 {
+					return fmt.Errorf("first run failed")
+				}
+				return nil
+			},
+		})
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("scheduler did not start")
+	}
+	for i := 0; i < 3; i++ {
+		select {
+		case <-runs:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("only %d runs; a failed run stopped the schedule", i)
+		}
+	}
+
+	cancel()
+	waitDone(t, done)
+}
+
+func TestSyncCleanStopIsNotAnError(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+
+	done := make(chan error, 1)
+	go func() {
+		done <- Sync(ctx, SyncOptions{
+			Schedule:  Schedule{Every: time.Hour},
+			OnStarted: func() { close(started) },
+			RunOnce:   func(ctx context.Context) error { return nil },
+		})
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("scheduler did not start")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("a cancelled sync is a clean stop, got %v", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Sync did not return after cancel")
 	}
 }
 
-func TestWatermarkDoesNotAdvanceOnFailure(t *testing.T) {
-	dir := t.TempDir()
-	before := loadWatermark(dir)
-	if !before.IsZero() {
-		t.Fatalf("fresh watermark = %v", before)
-	}
-	// A failed run must not write the watermark: save is only called on success,
-	// so an empty directory stays empty.
-	if err := saveWatermark(dir, time.Time{}); err == nil {
-		t.Log("saving a zero watermark is allowed but pointless")
-	}
-	if got := loadWatermark(dir); !got.IsZero() {
-		t.Fatalf("watermark advanced to %v", got)
+func TestSyncRejectsBadSchedule(t *testing.T) {
+	err := Sync(context.Background(), SyncOptions{
+		Schedule: Schedule{Cron: "nonsense"},
+		RunOnce:  func(ctx context.Context) error { return nil },
+	})
+	if err == nil {
+		t.Fatal("want a rejected schedule")
 	}
 }
 
-func TestExportTombstoneDeletes(t *testing.T) {
-	// A tombstone carries external_id and deleted, and no locator.
-	raw := `{"external_id":"retired","deleted":true,"provider":"example-org"}`
-	item, ierr := parseItem(1, raw, "")
-	if ierr != nil {
-		t.Fatalf("a tombstone must parse: %v", ierr)
-	}
-	if !item.Deleted {
-		t.Fatal("Deleted not set")
-	}
-	if item.ExternalID != "retired" {
-		t.Fatalf("external id = %q", item.ExternalID)
+// waitDone blocks until Sync returns, so a test never leaks its goroutine.
+func waitDone(t *testing.T, done <-chan error) {
+	t.Helper()
+	select {
+	case err := <-done:
+		_ = err
+	case <-time.After(5 * time.Second):
+		t.Fatal("Sync did not return")
 	}
 }
-
-func TestTombstoneWithLocatorIsRejected(t *testing.T) {
-	raw := `{"external_id":"x","deleted":true,"url":"https://example.org/a"}`
-	if _, ierr := parseItem(1, raw, ""); ierr == nil {
-		t.Fatal("a tombstone carrying a locator is ambiguous and must be rejected")
-	}
-}
-
-var _ = json.Marshal

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/internal/config"
+	"github.com/commoddity/tributary/internal/corpus"
 )
 
 func main() {
@@ -49,7 +50,9 @@ type options struct {
 	CacheDir   string
 	StatePath  string
 	Token      string
-	Every      time.Duration
+	Schedule   corpus.Schedule
+	Location   *time.Location
+	RunFirst   bool
 	Sync       bool
 }
 
@@ -65,6 +68,9 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	cacheFlag := fs.String("cache", "", "intermediate cache directory")
 	stateFlag := fs.String("state", "", "resume state file")
 	everyFlag := fs.Duration("every", 0, "repeat on this interval (sync mode)")
+	cronFlag := fs.String("cron", "", "crontab expression for sync mode, e.g. \"0 3 * * *\"")
+	tzFlag := fs.String("tz", "", "timezone cron expressions evaluate in (default local)")
+	onceFlag := fs.Bool("once", true, "run immediately at start, then on schedule")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -90,17 +96,30 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		return options{}, 2, false
 	}
 
-	// Sync mode: a repeating walk of an export. A manifest has no `since`
-	// semantics, so it cannot be synced, and an interval without an export is
-	// a usage error rather than a silent single run.
-	sync := *everyFlag > 0
-	if sync && *exportFlag == "" {
-		_, _ = fmt.Fprintln(stderr, "tributary-import: --every requires --export")
-		return options{}, 2, false
+	// Sync mode: a scheduled walk of an export. A manifest has no `since`
+	// semantics, so it cannot be synced, and a schedule without an export is a
+	// usage error rather than a silent single run.
+	schedule := corpus.Schedule{Cron: *cronFlag, Every: *everyFlag}
+	sync := *cronFlag != "" || *everyFlag != 0
+	if sync {
+		if *exportFlag == "" {
+			_, _ = fmt.Fprintln(stderr, "tributary-import: --cron and --every require --export")
+			return options{}, 2, false
+		}
+		if err := schedule.Validate(); err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
+			return options{}, 2, false
+		}
 	}
-	if *everyFlag < 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary-import: --every must be positive")
-		return options{}, 2, false
+
+	var location *time.Location
+	if *tzFlag != "" {
+		loc, err := time.LoadLocation(*tzFlag)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary-import: unknown timezone %q\n", *tzFlag)
+			return options{}, 2, false
+		}
+		location = loc
 	}
 
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
@@ -121,7 +140,9 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		CacheDir:   *cacheFlag,
 		StatePath:  *stateFlag,
 		Token:      cfg.PushToken,
-		Every:      *everyFlag,
+		Schedule:   schedule,
+		Location:   location,
+		RunFirst:   *onceFlag,
 		Sync:       sync,
 	}, 0, true
 }
@@ -140,6 +161,12 @@ Flags:
   --url URL       ingest API base URL (default http://127.0.0.1:8080)
   --cache DIR     intermediate cache directory (default: user cache dir)
   --state PATH    resume state file (default: beside the cache)
+
+Sync mode (requires --export):
+  --cron EXPR     crontab, 5 fields or 6 with seconds, e.g. "0 3 * * *"
+  --every DUR     simple interval instead of a crontab, e.g. 24h
+  --tz ZONE       timezone for the crontab (default local)
+  --once          run once at start before the schedule (default true)
 
 The token is TRIBUTARY_AUTH__PUSH_TOKEN and must carry the ingest:write
 permission. Exit 0 clean, 1 a failed item, 2 usage or configuration.
