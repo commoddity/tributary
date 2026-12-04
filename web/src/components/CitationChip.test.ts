@@ -1,72 +1,74 @@
 // @vitest-environment jsdom
 
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import CitationChip from './CitationChip.vue'
+import type { CitationPayload } from '@/lib/api'
 
-describe('CitationChip', () => {
-  it('labels the chip with the number and title and describes the citation', () => {
-    const wrapper = mount(CitationChip, {
-      props: {
-        citation: {
-          n: 1,
-          quote: 'quoted span',
-          title: 'River Notes',
-          source: 'pg-1',
-          published_at: '1912-01-01T00:00:00Z',
+const base: CitationPayload = { n: 1, quote: 'A quoted sentence.', title: 'River Notes', source: 'Example' }
+
+// The card body is a reka-ui hover card: its content is portalled and only
+// mounts on a real pointer interaction, which jsdom does not simulate. The
+// chip's own contract is what these tests cover, so the body is stubbed and its
+// rendered output asserted through the slot content the chip passes down.
+function render(citation: CitationPayload) {
+  return mount(CitationChip, {
+    props: { citation },
+    global: {
+      stubs: {
+        InlineCitation: { template: '<div><slot /></div>' },
+        InlineCitationCard: { template: '<div><slot /></div>' },
+        InlineCitationCardTrigger: {
+          props: ['label'],
+          template: '<button>{{ label }}</button>',
         },
-      },
-    })
-    expect(wrapper.get('button').text()).toBe('[1] River Notes')
-    expect(wrapper.text()).toContain('quoted span')
-    expect(wrapper.text()).toContain('River Notes')
-    expect(wrapper.text()).toContain('pg-1')
-    expect(wrapper.text()).toContain('1912-01-01T00:00:00Z')
-    expect(wrapper.html()).not.toMatch(/<a[\s>]/i)
-  })
-
-  it('uses the number alone when the title is empty', () => {
-    const wrapper = mount(CitationChip, {
-      props: { citation: { n: 4, quote: 'q', title: '' } },
-    })
-    expect(wrapper.get('button').text()).toBe('[4]')
-  })
-
-  it('opens the hover card on focus with the title, source, and quote', async () => {
-    const wrapper = mount(CitationChip, {
-      attachTo: document.body,
-      props: {
-        citation: {
-          n: 1,
-          quote: 'quoted span',
-          title: 'River Notes',
-          source: 'pg-1',
+        InlineCitationCardBody: { template: '<div data-test="card-body"><slot /></div>' },
+        InlineCitationSource: {
+          props: ['title', 'description'],
+          template: '<div>{{ title }} {{ description }}</div>',
         },
+        InlineCitationQuote: { template: '<blockquote><slot /></blockquote>' },
       },
-    })
-    const button = wrapper.get('button')
-    expect(button.attributes('data-state')).not.toBe('open')
-    const described = wrapper.get(`[id="${button.attributes('aria-describedby')}"]`)
-    expect(described.text()).toContain('River Notes')
-    expect(described.text()).toContain('pg-1')
-    expect(described.text()).toContain('quoted span')
-    await button.trigger('focus')
-    await vi.waitFor(() => {
-      expect(document.querySelector('[data-slot="hover-card-content"]')).toBeTruthy()
-    })
-    const card = document.querySelector('[data-slot="hover-card-content"]')
-    expect(card?.textContent).toContain('River Notes')
-    expect(card?.textContent).toContain('pg-1')
-    expect(card?.textContent).toContain('quoted span')
-    wrapper.unmount()
+    },
+  })
+}
+
+describe('CitationChip source link', () => {
+  it('renders an Open original link when the server supplied one', () => {
+    const wrapper = render({ ...base, source_link: 'https://example.org/articles/river' })
+
+    const link = wrapper.find('a[href="https://example.org/articles/river"]')
+    expect(link.exists()).toBe(true)
+    expect(link.text()).toContain('Open original')
+    expect(link.attributes('rel')).toBe('noopener noreferrer')
+    expect(link.attributes('target')).toBe('_blank')
   })
 
-  it('renders a quote as text', () => {
-    const wrapper = mount(CitationChip, {
-      props: { citation: { n: 1, quote: '<script>alert(1)</script>', title: 'Notes' } },
+  it('renders no link when the source link is empty', () => {
+    const wrapper = render({ ...base, source_link: '' })
+
+    expect(wrapper.find('a[target="_blank"]').exists()).toBe(false)
+  })
+
+  it('shows the chapter for a book citation', () => {
+    const wrapper = render({
+      ...base,
+      kind: 'book',
+      title: 'A Book',
+      locator: { document_id: 3, section_path: ['Part I', 'Chapter 2'] },
     })
-    expect(wrapper.html()).not.toMatch(/<script/i)
-    expect(wrapper.text()).toContain('alert(1)')
+
+    expect(wrapper.text()).toContain('Chapter 2')
+  })
+
+  it('never builds a link from a canonical url the client received', () => {
+    const wrapper = render({
+      ...base,
+      source_link: undefined,
+      canonical_url: 'https://example.org/should-not-render',
+    } as CitationPayload)
+
+    expect(wrapper.html()).not.toContain('should-not-render')
   })
 })

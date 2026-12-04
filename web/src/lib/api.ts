@@ -21,6 +21,7 @@ export type CitationPayload = {
   document_id?: number;
   locator?: CitationLocator;
   deep_link?: string;
+  source_link?: string;
 };
 
 export type ConversationSummary = {

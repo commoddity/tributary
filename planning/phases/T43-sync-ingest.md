@@ -36,6 +36,12 @@ both modes agreeing.
 - [ ] A tombstone carries no locator and no metadata; receiving one with a `url` or `file` field is a per-item error rather than a guess (F06 D10).
 - [ ] A fetch that returns 404 is a **per-item failure** and leaves the stored document untouched. Only an explicit tombstone deletes (F06 D10).
 - [ ] Overlapping runs are prevented: a second `serve` or bulk process against the same state path refuses to start while a lock is held, naming the lock path (F06 D9).
+- [ ] **The state path is one directory, and it is where the whole idempotency story lives.** Define it explicitly in the code and in the docs, because the term is doing three jobs at once:
+  - **`<state-dir>/state.json`** — the resume state: a map from `provider\x00external_id` to the extraction fingerprint (locator, extractor name and version, kind). A run reads it at start and rewrites it atomically at the end. If the fingerprint matches, the item is skipped and counted `unchanged`, so a second run over an unchanged corpus performs **no extraction, no chunking and no embedding** and sends nothing.
+  - **`<state-dir>/state.lock`** — the OS lock (`flock` on the open file, not a marker file), held for the whole run and released by the kernel if the process dies. This is what makes concurrency safe: two runs cannot interleave writes to `state.json` and silently lose each other's progress.
+  - **`<state-dir>/watermark.json`** (T43) — the timestamp of the last clean run, used as `since` for a sync run.
+  The default is the user cache directory (`<cache>/tributary-import/`), **never the repository**; a state path inside the module root is refused with an error naming the path. Every file in the directory is corpus-derived, so the whole directory is gitignored by construction rather than by a rule someone must remember.
+- [ ] The lock is acquired **before** the state file is read, so two processes cannot both read a stale state and both decide to re-extract everything. The refusal message names the lock path and the holding pid when the OS exposes it, so an operator can tell "another run is going" from "a previous run wedged".
 - [ ] `serve` shuts down cleanly on SIGINT/SIGTERM: an in-flight run finishes its current item or aborts safely without advancing the watermark, and the process exits non-zero when the last run failed (F06 D9).
 - [ ] Sync never runs in the server process. `cmd/tributary` gains no fetcher; the ticker lives in `cmd/tributary-import` and uses the same guarded client as a bulk run (F06 D1, D9).
 - [ ] Logging for the long-running path: one structured line per run at start and end with counts and window, one per failure with the item position and stage, and no corpus text, title or URL (F06 D8; `go.mdc`).
@@ -72,6 +78,14 @@ both modes agreeing.
 1. … → verify: …
 2. Behavior change: failing test → verify: it fails for the intended reason
 3. Implementation → verify: the test passes
+
+### Documentation of the state directory
+The operator-facing doc (`docs/src/content/docs/reference/cli.md` or a new
+`concepts/corpus-import.md`) states, in plain language:
+what the state directory is, the three files in it, that a second run over an
+unchanged corpus does no work, and that a lock prevents two runs at once. Write
+it for someone who has never seen the code and needs to reason about retrying a
+half-finished import.
 
 ### Tests to add
 - …
@@ -161,6 +175,32 @@ Subject machine check:
 ## Learnings
 
 *(Filled by `/task-3-complete` / dialectic — link rule entries)*
+
+**Pre-seeded by the operator as a required learning.** The state directory, the
+lock and idempotency are one story and must be written up in the app docs and in
+`planning/learnings/F06.md` at feature close:
+
+- **Idempotency is a fingerprint, not a flag.** A run is safe to repeat because
+  each item's identity is `(provider, external_id)` and its fingerprint covers the
+  locator, the extractor name *and version*, and the kind. Re-running an unchanged
+  corpus re-extracts nothing, embeds nothing and sends nothing. This is the
+  property that makes the import cheap to retry after a failure.
+- **The fingerprint includes the extractor version on purpose.** A parser upgrade
+  changes output, so it must invalidate the fingerprint; otherwise a re-run keeps
+  silently serving the old extraction. Bump `extractorVersion` in the same commit
+  as any adapter change that changes output.
+- **The lock is an OS lock, not a marker file.** `flock` on an open descriptor is
+  released by the kernel when the process dies, so a crash cannot wedge the
+  importer. A "lock file exists" check can, and that is the classic bug.
+- **Acquire before read.** The lock is taken before `state.json` is read, so two
+  processes cannot both load a stale state and both decide to redo the corpus.
+- **The state directory is corpus-derived, so it lives outside the repository by
+  construction.** The default is the user cache directory and a path inside the
+  module root is refused with an error naming it. Nothing needs a `.gitignore`
+  entry, which is the point: a rule someone can forget is not a guarantee.
+- **Atomic write, always.** `state.json` is written to a temp file in the same
+  directory and renamed. A half-written state file after a crash would claim work
+  that never landed, which is worse than no state at all.
 
 ## Reality notes
 
