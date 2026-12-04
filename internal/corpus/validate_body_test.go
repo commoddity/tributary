@@ -124,6 +124,20 @@ func TestValidatorRejectsLinkDense(t *testing.T) {
 	}
 }
 
+// An article that links its sources is prose with links in it. Charging the
+// whole line for one URL marks it as a link farm, which is the bug this guards.
+func TestValidatorKeepsProseWithInlineLinks(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 12; i++ {
+		b.WriteString(prose)
+		b.WriteString("\n\nSee https://example.org/source for the data.\n\n")
+	}
+	issues := DefaultValidator.Validate(b.String(), chromePage())
+	if hasCheck(issues, "link-dense") {
+		t.Fatalf("an article citing sources was refused as link-dense: %v", issues)
+	}
+}
+
 func TestValidatorRejectsListLike(t *testing.T) {
 	var b strings.Builder
 	for i := 0; i < 40; i++ {

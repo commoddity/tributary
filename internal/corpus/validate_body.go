@@ -152,21 +152,13 @@ func linkDensity(text string) (float64, bool) {
 	if totalWords < minWordsForChromeCheck {
 		return 0, false
 	}
+	// Count the URL's own words only. A paragraph that cites one source is
+	// prose with a link in it; charging the whole line would mark any article
+	// that links its sources as a link farm. A menu or a related-posts list is
+	// made of nothing but these, which is the distinction the ratio exists for.
 	linkWords := 0
-	// Markdown-style or bare links left behind by an extractor.
-	if n := len(bareURL.FindAllString(text, -1)); n > 0 {
-		linkWords += n * 2
-	}
-	// A line that is only a short label is what an extracted anchor list looks
-	// like once the tags are gone: many short lines in a row.
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if bareURL.MatchString(line) {
-			linkWords += len(strings.Fields(line))
-		}
+	for _, u := range bareURL.FindAllString(text, -1) {
+		linkWords += len(strings.Fields(u))
 	}
 	ratio := float64(linkWords) / float64(totalWords)
 	if ratio > 1 {
