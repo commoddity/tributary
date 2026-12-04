@@ -192,7 +192,10 @@ func f02PodcastSample(t *testing.T, provider string) (json.RawMessage, contract.
 		"source":       map[string]string{"id": "example-radio", "name": "Example Radio", "url": "https://example.com/radio"},
 		"published_at": "2021-03-04T15:04:05Z", "updated_at": "2021-03-04T16:00:00Z",
 		"topics":    []any{},
-		"media_url": "https://example.com/audio/episode-window.mp3",
+		// T42 made canonical_url required for every kind except other, so a
+		// transcript-only fixture must still name its episode page.
+		"canonical_url": "https://example.com/radio/episode-window",
+		"media_url":     "https://example.com/audio/episode-window.mp3",
 		"segments": []map[string]any{
 			{"start_ms": 0, "end_ms": 30_000, "text": "Alpha sentence about the river."},
 			{"start_ms": 100_000, "end_ms": 130_000, "text": "Bravo sentence about the boat."},

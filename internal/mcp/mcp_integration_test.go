@@ -46,7 +46,11 @@ func TestMCPSample(t *testing.T) {
 	t.Cleanup(ts.Close)
 	cs := mcpClient(t, ts.URL)
 	res, err := cs.CallTool(t.Context(), &sdkmcp.CallToolParams{
-		Name: "search", Arguments: map[string]any{"query": "Triburcio"},
+		// Scope to this test's own provider. The local DB is shared, so an
+		// unfiltered search ranks whatever else is in it — a real corpus on a
+		// developer machine outranks the two sample documents and the test
+		// fails for a reason that has nothing to do with the MCP server.
+		Name: "search", Arguments: map[string]any{"query": "Triburcio", "provider": provider},
 	})
 	if err != nil {
 		t.Fatal(err)
