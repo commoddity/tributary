@@ -16,7 +16,10 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
 - Manifest, cache, resume state and corpus text stay outside tracked files; never default the state or cache path inside the repo.
 - Every item except `kind: other` resolves a `canonical_url`. A `book` is refused unless its URL serves a downloadable EPUB or PDF — check the content type, not the file name.
 - Fetch guards are mandatory for `url` locators: http/https only, private and loopback ranges denied, deny list honoured, bounded timeout and body, no cross-host redirect.
-- Adapters are chosen per locator kind and content, never per host name. Extraction returns exactly one of `sections[]` or `segments[]`.
+- Adapters are chosen per locator kind and content, never per host name. Extraction returns exactly one of `sections[]` or `segments[]`. The one exception is the declared-fragment table, which is host-keyed on purpose.
+- **Validate the body, not its presence.** A non-empty extraction can be chrome: the fallback rung returns whatever text it finds, and on a page whose body loads later that is the navigation. `internal/corpus/validate_body.go` refuses on length, chrome overlap, link density, list shape, prose shape and boilerplate openers. Getting this wrong looks like a successful import whose citation quotes a table of contents.
+- **One weak signal must not reject a page.** Line shape cannot tell a poem from a sidebar: verse is short lines with no full stops. A shape check therefore needs a second failing check beside it. Measured: 61 lines at 20% sentence-ending punctuation is a real poem; 40 label lines is a sidebar.
+- **Escalate, do not guess.** HTML runs a ladder (precise → recall → balanced → declared fragment) with the validator between rungs. Rungs reuse one in-memory page, so escalation costs parses, not requests.
 - Default adapters are pure Go and `CGO_ENABLED=0`. Pins, each re-confirmed when
   touched and cited by its `Docs:` URL: HTML `github.com/markusmobius/go-trafilatura/v2`
   v2.2.6 (Apache-2.0) — https://github.com/markusmobius/go-trafilatura, never its
@@ -28,6 +31,10 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
   Assert section titles and order; never assert an exact heading level. Tune with
   `document.Limits` only against a real two-column fixture.
 - There is no sidecar, container or model download anywhere in extraction.
+- **A page can publish where its body comes from.** Some themes ship an empty container filled by a second request; `internal/corpus/html_defer.go` follows that declaration (id from an attribute, endpoint from an inline script, action from the page or `themeFragmentActions`). It runs last, costing one request only for pages the static rungs already failed. Symptom: 0 paragraphs and ~15 runes from every static rung on a page over 50 KB.
+- **A theme's AJAX action lives in a JS bundle, not the HTML.** WordPress reads the id as `post_id` or `postId` by theme; the wrong spelling returns 400 with a 1-byte body, which reads as a blocked endpoint rather than a parameter mistake. Verify an entry against the live site before adding it to `themeFragmentActions`; never guess one or generalise it to a shared theme.
+- **A declared fragment gets a lower floor.** A rung that followed the page's own declaration is not guessing, so a short result is real content (a poem, a notice). It implements `floorSetter`; heuristic rungs keep the 500-rune floor.
+- **"The body is not in the HTML" is a finding.** Measure the fetched page (text length, `<p>` count) before building a workaround. Under ~2 KB of text and only footer paragraphs means there is nothing to extract.
 - Rejected, do not reintroduce without a new record: `go-shiori/go-readability`
   (archived), `pdfcpu`, `ledongthuc/pdf`, `giraffesyo/pdf`, `sarek_pdf`,
   marker-pdf (OpenRAIL-M), docling (4.4 GB sidecar), and the hosted parsers
