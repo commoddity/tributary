@@ -269,6 +269,25 @@ func (h *chatHandler) emitChatEvent(sw *sseWriter, state *streamState, ev chat.E
 			"title": ev.Title, "kind": ev.Kind, "source": ev.Source, "quote": quote,
 			"locator": ev.Locator, "deep_link": ev.DeepLink,
 		}
+		// The display name is what a citation shows; "source" above is the
+		// filter identifier and reads as a provider slug. Only the name is sent
+		// when present, so an unresolved source degrades to no label rather than
+		// to "example-feed".
+		if ev.SourceName != "" {
+			payload["source_name"] = ev.SourceName
+		}
+		if ev.SourceURL != "" {
+			payload["source_url"] = ev.SourceURL
+		}
+		if ev.Summary != "" {
+			payload["summary"] = ev.Summary
+		}
+		// The outbound link is decided by the server. It is the page for an
+		// article and the file for a book, which is what the download affordance
+		// keys on; withholding it made that impossible on the client.
+		if ev.SourceLink != "" {
+			payload["source_link"] = ev.SourceLink
+		}
 		if ev.PublishedAt != nil {
 			payload["published_at"] = ev.PublishedAt.UTC().Format(time.RFC3339)
 		}

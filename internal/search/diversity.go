@@ -10,12 +10,18 @@ import (
 
 // Hit is one diversified result. Adjacent chunks of one document are one hit.
 type Hit struct {
-	ChunkIDs     []int64
-	DocumentID   int64
-	Score        float64
-	Ordinal      int
-	Provider     string
-	Source       string
+	ChunkIDs   []int64
+	DocumentID int64
+	Score      float64
+	Ordinal    int
+	Provider   string
+	Source     string
+	// SourceName is the publication's display name ("Hood Communist"), never the
+	// provider slug. A citation shows this; the slug identifies a filter value.
+	SourceName string
+	SourceURL  string
+	// Summary is the document's own abstract, shown in a citation popover.
+	Summary      string
 	SectionPath  []string
 	StartChar    *int
 	EndChar      *int

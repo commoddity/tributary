@@ -10,14 +10,19 @@ import (
 
 // Passage is one numbered context block supplied to the answer model.
 type Passage struct {
-	Number      int
-	Text        string
-	Hit         search.Hit
-	Unit        reading.Unit
-	DocumentID  int64
-	Title       string
-	Kind        contract.Kind
-	Source      string
+	Number     int
+	Text       string
+	Hit        search.Hit
+	Unit       reading.Unit
+	DocumentID int64
+	Title      string
+	Kind       contract.Kind
+	Source     string
+	// SourceName is the publication's display name for a citation. Source stays
+	// the filter identifier and is never shown.
+	SourceName  string
+	SourceURL   string
+	Summary     string
 	PublishedAt time.Time
 	DeepLink    string
 	SourceLink  string

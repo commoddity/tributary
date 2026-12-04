@@ -46,6 +46,9 @@ func Assemble(hits []Hit, rows []store.ChunkText, metas map[int64]store.ReadingD
 		hit.Title = meta.Title
 		hit.Kind = meta.Kind
 		hit.Authors = meta.Authors
+		hit.SourceName = meta.SourceName
+		hit.SourceURL = meta.SourceURL
+		hit.Summary = meta.Summary
 		hit.PublishedAt = meta.PublishedAt
 		hit.CanonicalURL = meta.CanonicalURL
 		hit.Passage = passage

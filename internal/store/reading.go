@@ -33,6 +33,9 @@ type ReadingChunk struct {
 	PublishedAt  time.Time
 	CanonicalURL string
 	MediaURL     string
+	SourceName   string
+	SourceURL    string
+	Summary      string
 }
 
 // ReadingSection is one stored section in ordinal order.
@@ -65,6 +68,10 @@ type ReadingDoc struct {
 	PublishedAt  time.Time
 	CanonicalURL string
 	MediaURL     string
+	// SourceName is the publication's display name, never the provider slug.
+	SourceName string
+	SourceURL  string
+	Summary    string
 }
 
 // GetReadingChunk loads one chunk joined to its document.
@@ -128,6 +135,8 @@ func readingChunk(row db.GetReadingChunkRow) ReadingChunk {
 		Kind: contract.Kind(row.Kind), ContentKind: row.ContentKind, Title: row.Title,
 		Authors: append([]string{}, row.Authors...), PublishedAt: row.PublishedAt.Time.UTC(),
 		CanonicalURL: textString(row.CanonicalUrl), MediaURL: textString(row.MediaUrl),
+		SourceName: textString(row.SourceName), SourceURL: textString(row.SourceUrl),
+		Summary: textString(row.Summary),
 	}
 }
 

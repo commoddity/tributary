@@ -250,6 +250,7 @@ func (s *Service) attachLinks(ctx context.Context, hits []Hit) ([]Hit, error) {
 		metas[hit.DocumentID] = store.ReadingDoc{
 			Kind: row.Kind, Title: row.Title, Authors: row.Authors, PublishedAt: row.PublishedAt,
 			CanonicalURL: row.CanonicalURL, MediaURL: row.MediaURL,
+			SourceName: row.SourceName, SourceURL: row.SourceURL, Summary: row.Summary,
 		}
 	}
 	return Assemble(hits, rows, metas, s.options.DenyHosts, s.options.OmitReaderLink)
