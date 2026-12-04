@@ -101,41 +101,19 @@ func saveState(path string, state map[string]string) error {
 	return nil
 }
 
-// insideRepo reports whether path sits inside this repository. It resolves the
-// module root once and looks downward from it, rather than walking a candidate
-// path up to the filesystem root: an unrelated go.mod anywhere above the temp
-// directory (say /tmp/go.mod) would otherwise make every scratch path look like
-// a repository.
+// insideRepo reports whether path sits inside the repository the binary was
+// built from.
 func insideRepo(path string) bool {
-	root, ok := moduleRoot()
-	if !ok {
+	if repoRoot == "" {
 		return false
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return false
 	}
-	rel, err := filepath.Rel(root, abs)
+	rel, err := filepath.Rel(repoRoot, abs)
 	if err != nil {
 		return false
 	}
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-}
-
-// moduleRoot walks up from the working directory to the module root.
-func moduleRoot() (string, bool) {
-	dir, err := os.Getwd()
-	if err != nil {
-		return "", false
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir, true
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", false
-		}
-		dir = parent
-	}
 }
