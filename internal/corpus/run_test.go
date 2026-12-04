@@ -3,16 +3,19 @@ package corpus
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/commoddity/tributary/internal/contract"
 )
@@ -232,6 +235,153 @@ func TestSummaryStableOrdering(t *testing.T) {
 	}
 	if !sort.IntsAreSorted(idx) {
 		t.Fatalf("summary order is unstable: %q", got)
+	}
+}
+
+func TestRunDeletesTombstoneAndTreatsGoneAsSuccess(t *testing.T) {
+	var deletes int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete || r.URL.Path != "/v1/documents" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		if r.Header.Get("Authorization") != "Bearer test-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body struct {
+			Documents []struct {
+				Provider   string `json:"provider"`
+				ExternalID string `json:"external_id"`
+			} `json:"documents"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Errorf("decode delete: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if len(body.Documents) != 1 || body.Documents[0].Provider != "example-org" || body.Documents[0].ExternalID != "retired" {
+			t.Errorf("delete body = %+v", body.Documents)
+		}
+		deletes++
+		if deletes == 1 {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		// A second tombstone for a document already gone is success.
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	manifest := writeManifest(t, `{"deleted":true,"provider":"example-org","external_id":"retired"}`)
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		HTTPClient:   srv.Client(),
+		Now:          func() time.Time { return time.Date(2026, 6, 1, 3, 0, 0, 0, time.UTC) },
+	}
+	first, err := Run(context.Background(), opts)
+	if err != nil || first.Deleted != 1 || first.FailedItems() != 0 {
+		t.Fatalf("first = %+v err %v", first, err)
+	}
+	second, err := Run(context.Background(), opts)
+	if err != nil || second.Deleted != 1 || second.FailedItems() != 0 {
+		t.Fatalf("second = %+v err %v", second, err)
+	}
+	if deletes != 2 {
+		t.Fatalf("deletes = %d, want 2", deletes)
+	}
+	if got := LoadWatermark(dir); !got.Equal(time.Date(2026, 6, 1, 3, 0, 0, 0, time.UTC)) {
+		t.Fatalf("watermark = %v", got)
+	}
+}
+
+func TestRunDoesNotDeleteOnFetch404(t *testing.T) {
+	var deletes int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete {
+			deletes++
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	// The guarded fetcher refuses loopback, so point its transport at the
+	// test server after the host check has accepted a public name.
+	target, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetcher := NewFetcher(FetchOptions{Timeout: 2 * time.Second})
+	fetcher.client = &http.Client{
+		Timeout: 2 * time.Second,
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			cloned := req.Clone(req.Context())
+			cloned.URL.Scheme = target.Scheme
+			cloned.URL.Host = target.Host
+			cloned.Host = target.Host
+			return http.DefaultTransport.RoundTrip(cloned)
+		}),
+	}
+
+	dir := t.TempDir()
+	manifest := writeManifest(t, `{"kind":"article","url":"https://articles.example/gone","title":"Gone"}`)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "push-token",
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		Fetch:        fetcher,
+		HTTPClient:   srv.Client(),
+		Now:          func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if deletes != 0 {
+		t.Fatalf("a 404 fetch issued %d deletions", deletes)
+	}
+	if res.FailedItems() != 1 || res.Deleted != 0 {
+		t.Fatalf("result = %+v, want one failure and no deletion", res)
+	}
+	if got := LoadWatermark(dir); !got.IsZero() {
+		t.Fatalf("failed run advanced the watermark to %v", got)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestRunFailedExtractDoesNotAdvanceWatermark(t *testing.T) {
+	srv := httptest.NewServer((&fakeServer{}).handler(t))
+	defer srv.Close()
+	dir := t.TempDir()
+	manifest := writeManifest(t, `{"url":"https://example.org/articles/one","kind":"article"}`)
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     filepath.Join(dir, "cache"),
+		Extract: func(context.Context, Item, Options) (Body, error) {
+			return Body{}, errors.New("extractor down")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.FailedItems() != 1 {
+		t.Fatalf("FailedItems = %d, want 1", res.FailedItems())
+	}
+	if got := LoadWatermark(dir); !got.IsZero() {
+		t.Fatalf("watermark = %v, want none", got)
 	}
 }
 

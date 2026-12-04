@@ -60,6 +60,8 @@ func TestLoadManifestRejections(t *testing.T) {
 		{"malformed json", `{"url":`, 1, "malformed"},
 		{"not an object", `"just a string"`, 1, "object"},
 		{"file escapes dir", `{"file":"../x.epub","kind":"book","canonical_url":"https://example.org/x.epub"}`, 1, "escapes"},
+		{"tombstone with url", `{"deleted":true,"provider":"example-org","external_id":"a","url":"https://example.org/a"}`, 1, "url"},
+		{"tombstone without identity", `{"deleted":true}`, 1, "external_id"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -77,6 +79,22 @@ func TestLoadManifestRejections(t *testing.T) {
 				t.Fatalf("message %q does not mention %q", errs[0].Message, tt.wantIn)
 			}
 		})
+	}
+}
+
+func TestLoadManifestTombstone(t *testing.T) {
+	items, errs := load(t, t.TempDir(), `{"deleted":true,"provider":"Example.Org","external_id":"retired-item","updated_at":"2026-12-03T11:00:00Z"}`+"\n")
+	if len(errs) != 0 {
+		t.Fatalf("errors = %v", errs)
+	}
+	if len(items) != 1 || !items[0].Deleted {
+		t.Fatalf("items = %+v, want one tombstone", items)
+	}
+	if items[0].Provider != "example-org" || items[0].ExternalID != "retired-item" {
+		t.Fatalf("identity = %s/%s", items[0].Provider, items[0].ExternalID)
+	}
+	if items[0].URL != "" || items[0].Canonical != "" {
+		t.Fatalf("tombstone carried a locator: %+v", items[0])
 	}
 }
 

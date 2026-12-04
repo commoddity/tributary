@@ -44,6 +44,9 @@ func TestImportFlags(t *testing.T) {
 		{"missing token", []string{"--manifest", "m.jsonl"}, false, 2, "push token is not configured"},
 		{"manifest ok", []string{"--manifest", "m.jsonl"}, true, 0, ""},
 		{"export ok", []string{"--export", "https://example.org/export/items"}, true, 0, ""},
+		{"cron without export", []string{"--manifest", "m.jsonl", "--cron", "0 3 * * *"}, true, 2, "--export"},
+		{"cron and every", []string{"--export", "https://example.org/export/items", "--cron", "0 3 * * *", "--every", "24h"}, true, 2, "either"},
+		{"bad cron", []string{"--export", "https://example.org/export/items", "--cron", "not-a-cron"}, true, 2, "cron"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
