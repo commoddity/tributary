@@ -76,6 +76,36 @@ The token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment; it must carry `i
 
 `tributary-import` is a separate binary. It fetches sources, extracts text, and
 PUTs contract documents to a running instance — the server itself never fetches.
+
+### Text only, for now
+
+One run imports **one kind**, and only text-shaped kinds are implemented:
+`article`, `book`, `report` and `other`. `podcast_episode`, `video` and
+`documentary` are recognised but refused, because their body is spoken and
+transcription is not implemented yet (see `FUTURE.md`).
+
+`--kind` is required. Every item in the input must match it. A single mismatch
+rejects the whole batch before anything is fetched or sent, and the error names
+the offending item by position and `external_id`:
+
+```
+tributary-import: item at position 2 (external_id e) is "podcast_episode" but this
+run imports "article" only; the whole batch was rejected and nothing was imported.
+Split the input by kind, or run again with --kind podcast_episode
+```
+
+Asking for a kind that needs transcription fails immediately, without a fetch:
+
+```
+tributary-import: kind "podcast_episode" cannot be imported yet: its body is
+spoken, and transcription is a future task (see FUTURE.md). Import article, book,
+report, other for now
+```
+
+The batch rule exists so a mixed input cannot leave you unable to tell which
+items landed. Validating first also means a rejected batch costs no network
+calls.
+
 The binary has three modes, and they differ only in where the items come from and
 whether the walk repeats.
 
@@ -132,6 +162,7 @@ it out mean the same thing. The full field table is in the
 | `--url` | Ingest API base URL (default `http://127.0.0.1:8080`). |
 | `--manifest` | JSONL manifest. Mutually exclusive with `--export`. |
 | `--export` | Paginated export endpoint. |
+| `--kind` | **Required.** The one kind this run imports: `article`, `book`, `report`, `other`. Every item must match. |
 | `--cache` | Intermediate cache directory (default: the user cache directory). |
 | `--state` | Resume state file (default: beside the cache). |
 | `--cron` | Crontab for sync mode, five fields or six with a leading seconds field, for example `"0 3 * * *"`. |

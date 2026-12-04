@@ -11,53 +11,58 @@ alwaysApply: false
 Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
 `security.mdc`.
 
-- `cmd/tributary-import` fetches and extracts. `cmd/tributary` never does. The
-  server keeps its no-fetch property; do not move fetching into `internal/api`,
-  `internal/ingest` or any server path.
-- The manifest is the operator contract and the only source of a locator's
-  meaning. Never derive a locator from `provider` or any document field.
-- The manifest, the intermediate cache, the resume state and any corpus text stay
-  outside tracked files. Never default the state or cache path inside the repo.
-- Every item except `kind: other` resolves a `canonical_url`. A `book` is refused
-  unless its URL serves a downloadable EPUB or PDF; check the content type, not
-  the file name alone.
-- Fetch guards are mandatory for `url` locators: http and https only, private and
-  loopback ranges denied, the outbound deny list honoured, bounded timeout,
-  bounded body, no cross-host redirect.
-- Adapters are chosen per locator kind and content, never per host name.
-  Extraction returns exactly one of `sections[]` or `segments[]`.
+- `cmd/tributary-import` fetches and extracts. `cmd/tributary` never does; keep fetching out of `internal/api`, `internal/ingest` and every server path.
+- The manifest is the operator contract and the only source of a locator's meaning. Never derive a locator from `provider` or any document field.
+- Manifest, cache, resume state and corpus text stay outside tracked files; never default the state or cache path inside the repo.
+- Every item except `kind: other` resolves a `canonical_url`. A `book` is refused unless its URL serves a downloadable EPUB or PDF — check the content type, not the file name.
+- Fetch guards are mandatory for `url` locators: http/https only, private and loopback ranges denied, deny list honoured, bounded timeout and body, no cross-host redirect.
+- Adapters are chosen per locator kind and content, never per host name. Extraction returns exactly one of `sections[]` or `segments[]`.
 - Default adapters are pure Go and `CGO_ENABLED=0`. Pins, each re-confirmed when
-  touched and cited by its `Docs:` URL:
-  - HTML: `github.com/markusmobius/go-trafilatura/v2` v2.2.6 (Apache-2.0, Go
-    1.26.0). Docs: https://github.com/markusmobius/go-trafilatura. Library calls
-    never fetch; do not use its CLI downloader.
-  - PDF: `github.com/go-pdfkit/document` v0.2.0 (BSD-3-Clause), with
-    `go-pdfkit/reader` and `go-richdoc/richdoc` transitives. Docs:
-    https://pkg.go.dev/github.com/go-pdfkit/document. Returns a typed tree:
-    `richdoc.Heading` (with level), `Paragraph`, `List`, `Table`.
-  - EPUB: `archive/zip` plus XHTML, ordered by the OPF spine. `epub.mdc` covers
-    writing EPUB for reports, not reading it.
+  touched and cited by its `Docs:` URL: HTML `github.com/markusmobius/go-trafilatura/v2`
+  v2.2.6 (Apache-2.0) — https://github.com/markusmobius/go-trafilatura, never its
+  CLI downloader; PDF `github.com/go-pdfkit/document` v0.2.0 (BSD-3-Clause) —
+  https://pkg.go.dev/github.com/go-pdfkit/document, returning `richdoc` values
+  (`Heading` with level, `Paragraph`, `List`, `Table`); EPUB `archive/zip` plus
+  XHTML ordered by the OPF spine (`epub.mdc` covers writing, not reading).
 - PDF structure is inferred from font size and spacing, not read from the file.
-  Assert section titles and order in tests; never assert an exact heading level.
-  Tune with `document.Limits` only against a real two-column fixture.
-- There is no sidecar, container or model download anywhere in extraction. Do not
-  add one back without a new record.
+  Assert section titles and order; never assert an exact heading level. Tune with
+  `document.Limits` only against a real two-column fixture.
+- There is no sidecar, container or model download anywhere in extraction.
 - Rejected, do not reintroduce without a new record: `go-shiori/go-readability`
-  (archived), `pdfcpu` (no text extraction), `ledongthuc/pdf` (Form XObject and
-  Identity-H failures), `giraffesyo/pdf` (text only, no headings), `sarek_pdf`
-  (untagged pseudo-version), marker-pdf (OpenRAIL-M weights), docling (4.4 GB
-  sidecar, unnecessary now), and the hosted parsers Firecrawl, LlamaParse, Reducto
-  and Unstructured (corpus leaves the machine).
+  (archived), `pdfcpu`, `ledongthuc/pdf`, `giraffesyo/pdf`, `sarek_pdf`,
+  marker-pdf (OpenRAIL-M), docling (4.4 GB sidecar), and the hosted parsers
+  Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine).
 - Never log extracted text, a document title, or a source URL. Log the item's
-  position, stage, and outcome.
-- Failures are per item: report and skip. One bad locator never aborts a batch.
-- Two ingest modes, one pipeline: `--manifest` once, `--export` once (bulk), and `--export` with exactly one of `--cron` or `--every` (sync). Both schedule flags require `--export`. The schedule lives in `cmd/tributary-import`; `cmd/tributary` never fetches. The watermark is the start of the last run with no failed items and is sent as `since` with no client-side skew.
-- `since` is an optimisation, never the guarantee. A periodic `--full-every` sweep re-reads the export so an item with a stale `updated_at`, or one missed inside a window, is still picked up. Do not describe the import as correct only because a watermark advanced.
-- `--since`, `--until`, `--external-id`, `--full` and `--full-every` require `--export`. `--external-id` is exclusive with a schedule and with a window: one id selects one item.
-- Transient failures are retried in-run (`429` honours `Retry-After`, `5xx` backs off, both bounded). `401`/`403`/`400` never are. The retry is safe only because every write is an upsert keyed by `(provider, external_id)`; never add a non-idempotent write to this path.
-- Resume state is checkpointed after every acknowledged batch. The watermark still moves only after a clean run, so a partial run never narrows the next window.
-- Only an export tombstone (`deleted: true`, with `provider` and `external_id`, and no locator) deletes a document. A fetch that 404s is a per-item failure and leaves the stored document alone. A `404` on the delete route means the document is already gone.
-- One process per state directory. Take an OS lock (`flock`) before reading `state.json`, not a "file exists" check that a crash leaves behind.
-- The extraction fingerprint covers the locator, the extractor version, the kind, and the item's own version (`revision`, else `updated_at`). A changed fingerprint is the only reason to re-extract. The item version must be part of it: without it an export saying "this changed" is skipped whenever the URL did not move, and the stored document stays stale. Bump `extractorVersion` in the same commit as an adapter change that changes output.
+  position, id, stage, and outcome.
+- A bad locator is a per-item failure: report and skip. A **kind mismatch is
+  not**: it rejects the whole input before extraction, because a partial import
+  of a mixed input leaves the operator unable to tell what landed.
+- **Text only, one kind per run.** `--kind` is required and every item must match
+  it. `internal/corpus/kinds.go` owns the frontier: `article`, `book`, `report`,
+  `other` are supported; `podcast_episode`, `video`, `documentary` need a
+  transcript and are refused with a message pointing at `FUTURE.md`. Never
+  relabel a spoken item as `article` to get it through — `kind` drives chunking
+  and citation. Adding transcription moves the kind between the two lists in
+  `kinds.go` in the same commit as the adapter.
+- Pipeline: `--manifest` once, `--export` once (bulk), `--export` with one of
+  `--cron`/`--every` (sync). The `--since`/`--until`/`--external-id`/`--full`/
+  `--full-every` flags require `--export`; `--external-id` is exclusive with a
+  schedule and a window.
+- The watermark is the start of the last clean run, sent as `since` unchanged.
+  It is an optimisation, never the guarantee: `--full-every` re-reads everything
+  so a stale `updated_at` or a missed window is still picked up.
+- Transient failures retry in-run (`429` honours `Retry-After`, `5xx` backs off,
+  bounded); `401`/`403`/`400` never do. Safe only because every write is an
+  upsert keyed by `(provider, external_id)` — never add a non-idempotent write.
+  State checkpoints per acknowledged batch; the watermark still needs a clean run.
+- Only an export tombstone (`deleted: true`, with `provider` and `external_id`,
+  and no locator) deletes a document. A fetch that 404s is a per-item failure and
+  leaves the document alone. A `404` on the delete route means already gone.
+- One process per state directory: take an OS lock (`flock`) before reading
+  `state.json`, not a "file exists" check that a crash leaves behind.
+- The extraction fingerprint covers the locator, the extractor version, the kind,
+  and the item's own version (`revision`, else `updated_at`). Without that last
+  part an export saying "this changed" is skipped whenever the URL did not move.
+  Bump `extractorVersion` in the same commit as any adapter output change.
 
 <!-- last-verified: 2026-12 -->

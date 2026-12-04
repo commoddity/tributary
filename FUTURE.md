@@ -171,9 +171,11 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 ### Podcast and video transcription
 
 - **What:** An extraction adapter that transcribes timed audio and video into `segments`, behind the same interface the article and book adapters use.
-- **Why:** The MVP imports text. Transcription needs a rented GPU host and is the most expensive step in the pipeline.
-- **Depends on:** The extractor interface and a transcription host with an explicit cost cap.
-- **How to start:** Add an adapter that returns `segments` with start and end seconds. Reuse the importer's per-item failure handling and resume state. Keep the text-only path the default.
+- **Current state: audio and video import is refused, not degraded.** The importer accepts `article`, `book`, `report` and `other` only. `podcast_episode`, `video` and `documentary` are rejected before anything is fetched, with a message that names the item and says transcription is not implemented. `internal/corpus/kinds.go` is the single place that decides this; `SupportedKinds` and `TranscriptionKinds` are the frontier.
+- **What the source supplies in the meantime:** the source's export may still list those items with a URL to the audio or video file. The importer refuses them with a clear error. Upstream does not need to know about the frontier; it reports its real kind and gets told it cannot be imported yet.
+- **Why:** The MVP imports text. Transcription needs a rented GPU host, a model, and an explicit cost cap, and it is the most expensive step in the pipeline.
+- **Depends on:** The extractor interface, a transcription host with an explicit cost cap, and a decision about whether segments come from the source or from our own transcription.
+- **How to start:** Add an adapter returning `segments` with start and end milliseconds, and move the kind from `TranscriptionKinds` to `SupportedKinds` in the same commit. Reuse the per-item failure handling and resume state. Keep the text-only path the default. The transcript must be the item's real body; do not relabel an audio item as `article` to smuggle a page through, because that corrupts the kind used by chunking and citation.
 
 ### Incremental sync and scheduled runs
 
@@ -181,6 +183,8 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Why:** The MVP imports a manifest on demand and a re-run reports unchanged items. Syncing newly published items is an operator convenience.
 - **Depends on:** The manifest, the cache fingerprint, and the resume state.
 - **How to start:** Compare the source's last-modified time before extraction and reuse the existing unchanged path. Leave the manual command as the default.
+
+*(Note: this has since shipped as the `--cron` / `--every` sync mode. The item is kept as history; see the CLI reference for the built behaviour.)*
 
 ### Import control in the admin screen
 
