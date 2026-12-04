@@ -114,6 +114,20 @@ Red lint or tests: fix, then run `make verify` again. Repeat until green.
 Record each command and its result in **Verification**. Do not continue while
 `make verify` is red.
 
+**Proof suite (feature close-out).** `make verify` deliberately omits the
+DB-backed and browser suites, so a stale integration test or an e2e selector can
+pass every gate here and fail in CI after the push. On the last task of a
+feature, run the whole thing once before the close-out commit:
+
+```bash
+make verify-all
+```
+
+That is `verify` + `test-integration` + `test-e2e`. All three must be green.
+When Docker is not running for the integration suite, output
+`NEEDS_HUMAN: integration/e2e not run` rather than claiming the close-out is
+complete. Fix what fails; never delete or skip a test to go green.
+
 ### 3. Definition of Done
 
 Read `planning/checklists/definition-of-done.md` and check every item.

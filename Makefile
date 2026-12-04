@@ -18,7 +18,7 @@ COMPOSE ?= docker compose -f deploy/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify clean \
+.PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth
 
@@ -31,6 +31,7 @@ help:
 	@echo "  make test               - unit tests: go test ./..."
 	@echo "  make test-integration   - DB-backed tests (-tags integration) against the local stack"
 	@echo "  make test-e2e           - browser proof (Playwright); not part of verify"
+	@echo "  make verify-all         - verify + integration + e2e (run once per feature close-out)"
 	@echo "  make build              - go build ./..."
 	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
@@ -55,7 +56,7 @@ lint:
 	$(GOLANGCI_LINT) run $(GO_PKGS)
 
 vet:
-	$(GO) vet ./...
+	$(GO) vet $(GO_PKGS)
 
 fmt:
 	$(GO) fmt ./...
@@ -72,13 +73,18 @@ web-test:
 	fi
 
 test-integration:
-	$(GO) test -p 1 -tags integration ./...
+	$(GO) test -p 1 -tags integration $(GO_PKGS)
 
 test-e2e:
 	cd "$(WEB_DIR)" && yarn install --immutable && \
 	  if [ -n "$$CI" ]; then yarn playwright install --with-deps --only-shell; \
 	  else yarn playwright install --only-shell; fi && \
 	  yarn test:e2e
+
+# Everything CI runs, in the order that fails fastest: the cheap gates first, the
+# DB and browser proofs last. A feature close-out runs this once so a broken
+# integration test or a stale e2e selector is found here rather than in CI.
+verify-all: verify test-integration test-e2e
 
 sqlc:
 	$(GO) tool sqlc generate
