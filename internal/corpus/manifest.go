@@ -37,6 +37,11 @@ type Item struct {
 	File      string // absolute path inside the manifest directory when LocatorFile
 	Canonical string // resolved canonical URL; empty only for kind "other"
 
+	// Deleted marks a tombstone from an export: the item existed and was
+	// removed upstream. A tombstone deletes the stored document and carries no
+	// locator, so it is never extracted.
+	Deleted bool
+
 	Kind        contract.Kind
 	Provider    string
 	ExternalID  string

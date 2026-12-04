@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/commoddity/tributary/internal/config"
 )
@@ -48,6 +49,8 @@ type options struct {
 	CacheDir   string
 	StatePath  string
 	Token      string
+	Every      time.Duration
+	Sync       bool
 }
 
 // parseFlags validates the command line and loads config. It returns ok=false
@@ -61,6 +64,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	exportFlag := fs.String("export", "", "paginated export endpoint")
 	cacheFlag := fs.String("cache", "", "intermediate cache directory")
 	stateFlag := fs.String("state", "", "resume state file")
+	everyFlag := fs.Duration("every", 0, "repeat on this interval (sync mode)")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -86,6 +90,19 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		return options{}, 2, false
 	}
 
+	// Sync mode: a repeating walk of an export. A manifest has no `since`
+	// semantics, so it cannot be synced, and an interval without an export is
+	// a usage error rather than a silent single run.
+	sync := *everyFlag > 0
+	if sync && *exportFlag == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary-import: --every requires --export")
+		return options{}, 2, false
+	}
+	if *everyFlag < 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary-import: --every must be positive")
+		return options{}, 2, false
+	}
+
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
@@ -104,6 +121,8 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		CacheDir:   *cacheFlag,
 		StatePath:  *stateFlag,
 		Token:      cfg.PushToken,
+		Every:      *everyFlag,
+		Sync:       sync,
 	}, 0, true
 }
 

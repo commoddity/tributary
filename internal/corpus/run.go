@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -33,6 +34,9 @@ type RunOptions struct {
 	MaxItems int
 	// ExportPageSize overrides the export page size (default 100).
 	ExportPageSize int
+	// Since, when set, asks the export only for items changed at or after it.
+	// A sync run fills this from the persisted watermark.
+	Since time.Time
 }
 
 // Result is what one run did.
@@ -42,6 +46,7 @@ type Result struct {
 	Unchanged int
 	Rejected  int
 	Failed    int
+	Deleted   int
 	CacheDir  string
 	StatePath string
 }
@@ -52,8 +57,8 @@ func (r Result) FailedItems() int { return r.Rejected + r.Failed }
 // Summary renders the counts and paths, never a body, a title or a URL.
 func (r Result) Summary() string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "created %d\nupdated %d\nunchanged %d\nrejected %d\nfailed %d\n",
-		r.Created, r.Updated, r.Unchanged, r.Rejected, r.Failed)
+	fmt.Fprintf(&b, "created %d\nupdated %d\nunchanged %d\nrejected %d\nfailed %d\ndeleted %d\n",
+		r.Created, r.Updated, r.Unchanged, r.Rejected, r.Failed, r.Deleted)
 	fmt.Fprintf(&b, "cache %s\nstate %s\n", r.CacheDir, r.StatePath)
 	return b.String()
 }
@@ -79,25 +84,42 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	}
 	res := Result{CacheDir: opts.CacheDir, StatePath: opts.StatePath}
 
+	// The lock is taken before the state is read, so two processes cannot both
+	// load a stale state and both decide to redo the corpus.
+	stateDir := filepath.Dir(opts.StatePath)
+	lock, err := acquireLock(stateDir)
+	if err != nil {
+		return res, err
+	}
+	defer lock.Release()
+
 	var (
 		items []Item
 		errs  ItemErrors
-		err   error
 	)
 	switch {
 	case opts.ManifestPath != "":
+		var err error
 		items, errs, err = LoadManifestFile(opts.ManifestPath)
+		if err != nil {
+			return res, err
+		}
 	case opts.ExportURL != "":
+		var err error
 		items, errs, err = walkExport(ctx, opts)
+		if err != nil {
+			return res, err
+		}
 	default:
 		return res, errors.New("run: no manifest or export given")
-	}
-	if err != nil {
-		return res, err
 	}
 	res.Failed += len(errs)
 
 	state := loadState(opts.StatePath)
+
+	// The watermark moves only after a clean run, so a failed run retries the
+	// same window rather than skipping it.
+	runStart := opts.Now().UTC()
 
 	var batch []json.RawMessage
 	flush := func() error {
@@ -124,8 +146,20 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			return res, err
 		}
 
+		key := item.Provider + "\x00" + item.ExternalID
+
+		if item.Deleted {
+			if err := deleteDocument(ctx, opts, item); err != nil {
+				res.Failed++
+				continue
+			}
+			delete(state, key)
+			res.Deleted++
+			continue
+		}
+
 		fp := fingerprintOf(item)
-		if state[item.Provider+"\x00"+item.ExternalID] == fp {
+		if state[key] == fp {
 			res.Unchanged++
 			continue
 		}
@@ -146,7 +180,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			continue
 		}
 		batch = append(batch, raw)
-		state[item.Provider+"\x00"+item.ExternalID] = fp
+		state[key] = fp
 
 		if len(batch) >= opts.BatchSize {
 			if err := flush(); err != nil {
@@ -162,6 +196,11 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	// this point re-walks rather than skipping.
 	if err := saveState(opts.StatePath, state); err != nil {
 		return res, err
+	}
+	if res.FailedItems() == 0 {
+		if err := saveWatermark(filepath.Dir(opts.StatePath), runStart); err != nil {
+			return res, err
+		}
 	}
 	return res, nil
 }
@@ -234,4 +273,46 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 		counts.Failed += missing
 	}
 	return counts, nil
+}
+
+// deleteDocument removes one tombstoned document through the ingest delete
+// route. Idempotent: deleting something already gone is not an error.
+func deleteDocument(ctx context.Context, opts RunOptions, item Item) error {
+	payload, err := json.Marshal(struct {
+		Documents []struct {
+			Provider   string `json:"provider"`
+			ExternalID string `json:"external_id"`
+		} `json:"documents"`
+	}{Documents: []struct {
+		Provider   string `json:"provider"`
+		ExternalID string `json:"external_id"`
+	}{{Provider: item.Provider, ExternalID: item.ExternalID}}})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodDelete,
+		strings.TrimSuffix(opts.ServerURL, "/")+"/v1/documents", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+opts.Token)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := opts.HTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("delete document: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, resp.Body)
+
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
+		return fmt.Errorf("delete document: server refused the token (status %d)", resp.StatusCode)
+	case resp.StatusCode == http.StatusNotFound:
+		// Already gone is the outcome a tombstone wanted.
+		return nil
+	case resp.StatusCode != http.StatusOK:
+		return fmt.Errorf("delete document: status %d", resp.StatusCode)
+	}
+	return nil
 }

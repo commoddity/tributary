@@ -35,13 +35,14 @@ type rawItem struct {
 	CanonicalURL string   `json:"canonical_url"`
 	Provider     string   `json:"provider"`
 	ExternalID   string   `json:"external_id"`
+	Deleted      bool     `json:"deleted"`
 }
 
 var allowedFields = map[string]bool{
 	"url": true, "file": true, "kind": true, "title": true, "authors": true,
 	"source": true, "published_at": true, "updated_at": true, "language": true,
 	"summary": true, "topics": true, "translator": true, "edition": true,
-	"canonical_url": true, "provider": true, "external_id": true,
+	"canonical_url": true, "provider": true, "external_id": true, "deleted": true,
 }
 
 // LoadManifestFile loads a manifest from disk. Errors are reported against the
@@ -135,6 +136,12 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		return nil, fail("malformed JSON: %v", err)
 	}
 
+	// A tombstone names what to delete, not a document, so it is resolved
+	// before kind: a deletion has no kind.
+	if raw.Deleted {
+		return parseTombstone(line, raw, fail)
+	}
+
 	kind, err := resolveKind(raw.Kind)
 	if err != nil {
 		return nil, fail("%s", err)
@@ -204,6 +211,32 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 	item.Provider, item.ExternalID = provider, externalID
 
 	return item, nil
+}
+
+// parseTombstone resolves a deletion marker. A tombstone names what to delete
+// and carries no locator or metadata: a URL beside deleted:true would be
+// ambiguous, so it is rejected rather than guessed at.
+func parseTombstone(line int, raw rawItem, fail func(string, ...any) *ItemError) (*Item, *ItemError) {
+	if raw.URL != "" || raw.File != "" {
+		return nil, fail("a tombstone must not carry a url or file")
+	}
+	if raw.CanonicalURL != "" {
+		return nil, fail("a tombstone must not carry a canonical_url")
+	}
+	externalID := strings.TrimSpace(raw.ExternalID)
+	if externalID == "" {
+		return nil, fail("a tombstone requires external_id")
+	}
+	provider := normaliseProvider(strings.TrimSpace(raw.Provider))
+	if provider == "" {
+		return nil, fail("a tombstone requires provider")
+	}
+	return &Item{
+		Line:       line,
+		Deleted:    true,
+		Provider:   provider,
+		ExternalID: clip(externalID, 512),
+	}, nil
 }
 
 // resolveKind requires an explicit kind. There is no default: the author states

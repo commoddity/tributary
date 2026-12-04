@@ -13,42 +13,68 @@ import (
 	"github.com/commoddity/tributary/internal/logx"
 )
 
-// importRun executes one import run and reports the outcome.
+// importRun executes one import run, or a repeating one in sync mode.
 func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int {
 	cacheDir, statePath, err := resolvePaths(opts)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
 		return 2
 	}
+	stateDir := filepath.Dir(statePath)
 
 	log := logx.WithComponent(logx.NewHandler(stderr, slog.LevelInfo), "corpus-import")
-	startedAt := time.Now()
-
 	fetcher := corpus.NewFetcher(corpus.FetchOptions{})
-	res, err := corpus.Run(ctx, corpus.RunOptions{
-		ManifestPath: opts.Manifest,
-		ExportURL:    opts.Export,
-		ServerURL:    opts.ServerURL,
-		Token:        opts.Token,
-		CacheDir:     cacheDir,
-		StatePath:    statePath,
-		Fetch:        fetcher,
-	})
-	if err != nil {
-		log.Error("import", "outcome", "failed", "operation", "import", "error_class", "run")
+
+	// oneRun performs a single walk. In sync mode it sends the previous run's
+	// watermark as `since`, so only changed items are returned.
+	oneRun := func(ctx context.Context) error {
+		startedAt := time.Now()
+		since := time.Time{}
+		if opts.Sync {
+			since = corpus.LoadWatermark(stateDir)
+		}
+		res, err := corpus.Run(ctx, corpus.RunOptions{
+			ManifestPath: opts.Manifest,
+			ExportURL:    opts.Export,
+			ServerURL:    opts.ServerURL,
+			Token:        opts.Token,
+			CacheDir:     cacheDir,
+			StatePath:    statePath,
+			Fetch:        fetcher,
+			Since:        since,
+		})
+		if err != nil {
+			log.Error("import", "outcome", "failed", "operation", "import",
+				"error_class", "run", "sync", opts.Sync)
+			return err
+		}
+		log.Info("import", "outcome", "completed",
+			"created", res.Created, "updated", res.Updated, "unchanged", res.Unchanged,
+			"rejected", res.Rejected, "failed", res.Failed, "deleted", res.Deleted,
+			"sync", opts.Sync, "since", since.Format(time.RFC3339),
+			"duration", time.Since(startedAt).Round(time.Millisecond).String())
+		_, _ = fmt.Fprint(stdout, res.Summary())
+		if res.FailedItems() > 0 {
+			return fmt.Errorf("%d item(s) failed", res.FailedItems())
+		}
+		return nil
+	}
+
+	if !opts.Sync {
+		if err := oneRun(ctx); err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	log.Info("sync", "outcome", "started", "every", opts.Every.String(), "state", statePath)
+	if err := corpus.Sync(ctx, corpus.SyncOptions{Every: opts.Every, RunOnce: oneRun}); err != nil {
+		log.Error("sync", "outcome", "failed", "operation", "sync", "error_class", "last_run")
 		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
 		return 1
 	}
-
-	log.Info("import", "outcome", "completed",
-		"created", res.Created, "updated", res.Updated, "unchanged", res.Unchanged,
-		"rejected", res.Rejected, "failed", res.Failed,
-		"duration", time.Since(startedAt).Round(time.Millisecond).String())
-
-	_, _ = fmt.Fprint(stdout, res.Summary())
-	if res.FailedItems() > 0 {
-		return 1
-	}
+	log.Info("sync", "outcome", "stopped", "operation", "sync")
 	return 0
 }
 

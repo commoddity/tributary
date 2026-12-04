@@ -93,6 +93,9 @@ func fetchExportPage(ctx context.Context, client *http.Client, opts RunOptions, 
 	if cursor != "" {
 		q.Set("cursor", cursor)
 	}
+	if !opts.Since.IsZero() {
+		q.Set("since", opts.Since.UTC().Format(time.RFC3339))
+	}
 	u.RawQuery = q.Encode()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
