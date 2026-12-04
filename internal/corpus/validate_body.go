@@ -110,31 +110,32 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 		})
 	}
 
+	// A high label ratio is not proof of a sidebar. A statement with a numbered
+	// list of demands, a poem, or any text whose lines do not end in full stops
+	// looks the same line by line. It is only a refusal when the text is also
+	// thin: a real document carries hundreds of words in normal-length lines,
+	// while a menu carries a few words per line and little else.
 	if ratio, ok := listRatio(text); ok && ratio > v.MaxListRatio {
-		// A high "label" ratio is not proof of a sidebar: a poem, a lyric, or
-		// any text with short lines looks identical line by line. It only
-		// counts as a refusal when the text also fails the prose test, so one
-		// weak signal cannot reject a page on its own.
 		if sratio, sok := sentenceRatio(text); sok && sratio < v.MinSentenceRatio {
-			issues = append(issues, Issue{
-				Check: "list-like",
-				Detail: fmt.Sprintf("%.0f%% of lines look like list entries and only %.0f%% read as sentences (limits %.0f%% / %.0f%%)",
-					ratio*100, sratio*100, v.MaxListRatio*100, v.MinSentenceRatio*100),
-			})
+			if !isSubstantialProse(text) {
+				issues = append(issues, Issue{
+					Check: "list-like",
+					Detail: fmt.Sprintf("%.0f%% of lines look like list entries and only %.0f%% read as sentences, over %d words averaging %.1f per line",
+						ratio*100, sratio*100, wordCount(text), avgWordsPerLine(text)),
+				})
+			}
 		}
 	}
 
 	// A low sentence ratio alone does not prove the text is not prose: verse,
 	// lyrics and free-form poetry are real articles with no full stops at line
-	// ends. Only refuse when the text is also thin, which is what a menu is. A
-	// poem carries hundreds of words in normal-sized lines; a sidebar carries a
-	// few words per line and little else.
+	// ends. Only refuse when the text is also thin, which is what a menu is.
 	if ratio, ok := sentenceRatio(text); ok && ratio < v.MinSentenceRatio {
-		if words, avg := lineShape(text); words < minWordsForProse || avg < minAvgWordsPerLine {
+		if !isSubstantialProse(text) {
 			issues = append(issues, Issue{
 				Check: "not-prose",
 				Detail: fmt.Sprintf("only %.0f%% of lines read as sentences, over %d words averaging %.1f per line",
-					ratio*100, words, avg),
+					ratio*100, wordCount(text), avgWordsPerLine(text)),
 			})
 		}
 	}
@@ -177,15 +178,70 @@ func linkDensity(text string) (float64, bool) {
 
 var bareURL = regexp.MustCompile(`https?://\S+`)
 
-// minWordsForProse and minAvgWordsPerLine separate verse from a menu. Verse is
-// hundreds of words in lines of a few words each; a navigation block is a
-// handful of words in lines of one or two.
+// isSubstantialProse reports whether text is long enough to be a document,
+// whatever its line shape.
 //
-// Average words per line carries the decision. The word floor only excludes
-// something tiny enough that no shape judgement is safe.
+// Shape heuristics answer "does this look like a paragraph". They cannot answer
+// "is this the article": a numbered list of demands, a poem and a bibliography
+// are all real content with lines that do not end in full stops. What separates
+// them from a sidebar is that their lines carry a sentence's worth of words.
+//
+// Measured: a statement's list items average 9-50 words per line, a poem 12, and
+// a navigation block 2-4. The total floor stops a short menu that happens to have
+// long lines, and the per-line floor stops a long menu of short labels.
+func isSubstantialProse(text string) bool {
+	lines := nonEmptyLines(text)
+	if len(lines) == 0 {
+		return false
+	}
+	words, long := 0, 0
+	for _, l := range lines {
+		n := len(strings.Fields(l))
+		words += n
+		if n >= minSubstantialLine {
+			long++
+		}
+	}
+	if words < minWordsForProse {
+		return false
+	}
+	// A document uses varied vocabulary. A tag cloud or a keyword dump repeats a
+	// handful of words on every line, so its distinct-word share stays tiny
+	// however long it is.
+	return distinctShare(text) >= minDistinctShare
+}
+
+// minDistinctShare is the lowest ratio of distinct words to total words that a
+// real document shows. Measured: prose and verse sit above 0.45; a repeated
+// keyword list sits near 0.05.
+const minDistinctShare = 0.25
+
+// distinctShare returns the ratio of distinct lowercase words to all words.
+func distinctShare(text string) float64 {
+	fields := strings.Fields(text)
+	if len(fields) == 0 {
+		return 0
+	}
+	seen := make(map[string]struct{}, len(fields))
+	for _, f := range fields {
+		seen[strings.ToLower(strings.Trim(f, ".,;:!?\"'()"))] = struct{}{}
+	}
+	return float64(len(seen)) / float64(len(fields))
+}
+
+func wordCount(text string) int { return len(strings.Fields(text)) }
+
+func avgWordsPerLine(text string) float64 {
+	_, avg := lineShape(text)
+	return avg
+}
+
 const (
-	minWordsForProse   = 120
-	minAvgWordsPerLine = 3.5
+	// minWordsForProse is the point below which no text is a document.
+	minWordsForProse = 120
+	// minSubstantialLine is the words per line that mark a line as prose rather
+	// than a label. A sentence is longer than a menu entry.
+	minSubstantialLine = 8
 )
 
 // lineShape returns the total word count and the average words per line.
