@@ -1,6 +1,6 @@
 # T41 — Import command
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T40
@@ -23,6 +23,7 @@ T42, which makes every resulting citation link back to its source.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
+| 2026-12-03 | planned | Pending | Planned | 5 slices; reuses push's wire shape | agent |
 
 ## Requirements
 
@@ -60,33 +61,69 @@ T42, which makes every resulting citation link back to its source.
 **Irreversible:** no
 
 ### Context for executor
-- …
+- Goal: `cmd/tributary-import`, which runs the whole pipeline for a real manifest or export: load items, extract, cache the intermediate, emit contract JSON, PUT batches, resume, summarise. This is the task that makes the feature usable.
+- Everything it needs exists: `corpus.LoadManifest`, `corpus.LoadManifestFile`, `corpus.Extract`, `corpus.DocumentFromItem`, `corpus.NewFetcher`, and the contract validator.
+- **Do not rewrite the send path.** `cmd/tributary/push.go` already has the settled shape: `PUT /v1/documents` with `{"documents":[...]}`, `Authorization: Bearer <token>`, a response whose `documents[]` entries carry `status` (`created`/`updated`/`unchanged`/`rejected`) and `reasons[].code`. Read it and share what it does; if sharing means extracting a helper into `internal/ingest`, do that rather than copying the function.
+- Token: `TRIBUTARY_AUTH__PUSH_TOKEN`, permission `ingest:write`. There is no dev token (F05 removed it; `TRIBUTARY_AUTH__DEV_TOKEN` is refused at config load). A missing token is a configuration error with exit 2, the same as `push`.
+- Flags mirror `push`: `--config`, `--url` (default `http://127.0.0.1:8080`). Add `--manifest` and `--export` (exactly one required), `--cache`, `--state`. `--export` is `T43`'s mode but the walk itself belongs here, once.
+- Exit codes: `0` clean, `1` any item failed or a transport/auth error, `2` usage or configuration. Same convention as `push`.
+
+### Reality check
+- `cmd/tributary` is a single binary with subcommands (`serve`, `migrate`, `push`, `eval`). A **second binary** `cmd/tributary-import` is the intent's choice (D1). Keep it a separate `main`, not a subcommand, so the server binary provably cannot fetch.
+- `push` builds batches from files; the importer builds batches from extracted documents, so the batch *type* differs but the *wire shape* is identical.
+- `corpus.DocumentFromItem` returns `contract.Document`; serialise it with `contract.Document`'s own JSON encoding, not a hand-built map, so a field cannot be forgotten.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+1. Create `cmd/tributary-import/main.go` with flag parsing, usage text, and exit-code plumbing; no pipeline yet. → verify: `go build ./cmd/tributary-import` and `--help` exits 0.
+2. Behavior change: failing tests for flag validation (`--manifest` and `--export` mutually exclusive, neither, missing token, `--every` rejected here because it is T43). → verify: they fail first.
+3. Implement the flag validation and usage errors. → verify: they pass.
+4. Behavior change: failing test for the run loop against an `httptest` server with a fake manifest and a fake extractor: created/updated/unchanged counts, and each PUT body validates via `contract.Validate`. → verify: fails first.
+5. Implement `internal/corpus/run.go`: per item, load → extract → cache → emit → batch → PUT. Reuse the wire shape. → verify: passes.
+6. Behavior change: failing tests for the cache and resume: an unchanged fingerprint skips extraction and reports unchanged; an interrupted run resumes without redoing finished items; the state path default outside the repo is enforced. → verify: fail first.
+7. Implement `internal/corpus/cache.go` and `state.go`: fingerprint, atomic state write (temp + rename), refuse a state path inside the repository. → verify: pass.
+8. Behavior change: failing test for `--export`, walking a two-page paginated fixture to exhaustion via `next_cursor`. → verify: fails first.
+9. Implement the export walk, reusing the guarded fetcher and the same item loader. → verify: passes.
+10. Behavior change: failing test for the end-of-run summary (counts plus cache and state paths, and no document text anywhere in the output). → verify: fails first.
+11. Implement the summary and the structured log line. → verify: passes, `make verify` green.
 
 ### Tests to add
-- …
+- `TestImportFlags` — the five flag-error cases, each naming the flag.
+- `TestImportRun` — fake server and fake extractor; assert PUT bodies validate, and counts split created/updated/unchanged.
+- `TestImportRejectsItemWithoutAbortingBatch` — one bad item, one good; good still imports, exit code reports failure.
+- `TestCacheFingerprint` — changed locator, extractor version or length each cause re-extraction; identical inputs do not.
+- `TestResume` — interrupt after item one, restart, item one is not re-extracted.
+- `TestStatePathInsideRepo` — a state path under the working tree is refused.
+- `TestExportWalk` — two pages follow `next_cursor` and load identically to a manifest.
+- `TestSummaryNoText` — the summary contains counts and paths, never an item's body or URL.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+1. `F06 T41 S1 Add the import command and its flag contract.`
+2. `F06 T41 S2 Run the pipeline and send validated batches.`
+3. `F06 T41 S3 Cache extraction and resume an interrupted run.`
+4. `F06 T41 S4 Walk a paginated export to exhaustion.`
+5. `F06 T41 S5 Summarise the run without leaking corpus text.`
 
 ### Verify commands
+- `go build ./cmd/tributary-import`
+- `go test ./internal/corpus/ ./cmd/tributary-import/`
 - `make verify`
 
 ### Risks / pitfalls
-- …
+- The state path default must not be the working directory; a default that lands in the repo is the failure `corpus-import.mdc` names. Fail closed.
+- Write state atomically (temp file plus rename). A partial state file after a crash is worse than none.
+- Never log a document body, a title or a URL. Log the item's position, stage and outcome.
+- A 401/403 from the server must stop the run, not be counted as a per-item failure.
+- Batch size and concurrency bounded; reuse the existing client rather than a second `http.Client`.
+- Do not add a `--token` flag; the token comes from config, as `push` does.
+- The fake extractor in tests must be an injectable function, not a build tag, so `make verify` exercises the real loop.
 
 ### Pause points
-- none
+- none — no irreversible step, no paid API. The proof needs the local auth server for its manual step only.
 
 ### Out of scope
-- …
-
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- The ticker and watermark (`T43`).
+- The contract schema rules for provenance (`T42`).
+- Any change to the server binary's routes.
 
 ## Test Plan
 
