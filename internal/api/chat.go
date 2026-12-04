@@ -262,6 +262,8 @@ func (h *chatHandler) emitChatEvent(sw *sseWriter, state *streamState, ev chat.E
 			N: ev.N, ChunkID: ev.ChunkID, DocumentID: ev.DocumentID, Title: ev.Title,
 			Kind: ev.Kind, Source: ev.Source, PublishedAt: ev.PublishedAt, Quote: ev.Quote,
 			Locator: ev.Locator, DeepLink: ev.DeepLink,
+			SourceName: ev.SourceName, SourceURL: ev.SourceURL, Authors: ev.Authors,
+			SourceLink: ev.SourceLink,
 		})
 		state.mu.Unlock()
 		payload := map[string]any{
@@ -281,6 +283,9 @@ func (h *chatHandler) emitChatEvent(sw *sseWriter, state *streamState, ev chat.E
 		}
 		if ev.Summary != "" {
 			payload["summary"] = ev.Summary
+		}
+		if len(ev.Authors) > 0 {
+			payload["authors"] = ev.Authors
 		}
 		// The outbound link is decided by the server. It is the page for an
 		// article and the file for a book, which is what the download affordance

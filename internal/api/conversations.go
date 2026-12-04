@@ -191,6 +191,18 @@ func presentCitations(pol policy.Settings, cites []store.StoredCitation) []map[s
 			"title": c.Title, "kind": c.Kind, "source": c.Source, "quote": quote,
 			"locator": c.Locator, "deep_link": c.DeepLink,
 		}
+		if c.SourceName != "" {
+			row["source_name"] = c.SourceName
+		}
+		if c.SourceURL != "" {
+			row["source_url"] = c.SourceURL
+		}
+		if len(c.Authors) > 0 {
+			row["authors"] = c.Authors
+		}
+		if c.SourceLink != "" {
+			row["source_link"] = c.SourceLink
+		}
 		if c.PublishedAt != nil {
 			row["published_at"] = c.PublishedAt.UTC().Format(time.RFC3339)
 		}

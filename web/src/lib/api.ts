@@ -23,6 +23,8 @@ export type CitationPayload = {
   source_url?: string;
   /** The document's own abstract, shown in the citation popover. */
   summary?: string;
+  /** Document authors, when the server has them. */
+  authors?: string[];
   published_at?: string;
   kind?: string;
   document_id?: number;

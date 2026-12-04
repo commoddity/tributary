@@ -42,6 +42,7 @@ type Event struct {
 	SourceName  string          `json:"source_name,omitempty"`
 	SourceURL   string          `json:"source_url,omitempty"`
 	Summary     string          `json:"summary,omitempty"`
+	Authors     []string        `json:"authors,omitempty"`
 	PublishedAt *time.Time      `json:"published_at,omitempty"`
 	Quote       string          `json:"quote,omitempty"`
 	Locator     reading.Locator `json:"locator,omitempty"`

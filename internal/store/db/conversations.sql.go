@@ -139,9 +139,10 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (M
 
 const insertMessageCitation = `-- name: InsertMessageCitation :exec
 INSERT INTO message_citations (
-  message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link
+  message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
+  source_name, source_url, authors, source_link
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 )
 `
 
@@ -157,6 +158,10 @@ type InsertMessageCitationParams struct {
 	Quote       string
 	Locator     []byte
 	DeepLink    string
+	SourceName  string
+	SourceUrl   string
+	Authors     []string
+	SourceLink  string
 }
 
 func (q *Queries) InsertMessageCitation(ctx context.Context, arg InsertMessageCitationParams) error {
@@ -172,12 +177,17 @@ func (q *Queries) InsertMessageCitation(ctx context.Context, arg InsertMessageCi
 		arg.Quote,
 		arg.Locator,
 		arg.DeepLink,
+		arg.SourceName,
+		arg.SourceUrl,
+		arg.Authors,
+		arg.SourceLink,
 	)
 	return err
 }
 
 const listCitationsByMessage = `-- name: ListCitationsByMessage :many
-SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link
+SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,
+  source_name, source_url, authors, source_link
 FROM message_citations
 WHERE message_id = $1
 ORDER BY n ASC
@@ -204,6 +214,10 @@ func (q *Queries) ListCitationsByMessage(ctx context.Context, messageID pgtype.U
 			&i.Quote,
 			&i.Locator,
 			&i.DeepLink,
+			&i.SourceName,
+			&i.SourceUrl,
+			&i.Authors,
+			&i.SourceLink,
 		); err != nil {
 			return nil, err
 		}

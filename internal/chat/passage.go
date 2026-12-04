@@ -23,6 +23,7 @@ type Passage struct {
 	SourceName  string
 	SourceURL   string
 	Summary     string
+	Authors     []string
 	PublishedAt time.Time
 	DeepLink    string
 	SourceLink  string

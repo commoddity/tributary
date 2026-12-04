@@ -143,14 +143,20 @@ func parseSSE(body string) []sseFrame {
 }
 
 func testChatEngine(t *testing.T, answer string) *chat.Engine {
+	return testChatEngineWithHit(t, answer, search.Hit{
+		ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",
+		Kind: contract.KindArticle, Source: "src",
+	})
+}
+
+// testChatEngineWithHit lets a test decide what prose the citation is built
+// from, so fields that only exist on a resolved hit can be asserted on the wire.
+func testChatEngineWithHit(t *testing.T, answer string, hit search.Hit) *chat.Engine {
 	t.Helper()
 	rec := &model.MemRecorder{}
 	fake := &search.FakeRetriever{
 		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
-			return search.SearchResponse{Hits: []search.Hit{{
-				ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",
-				Kind: contract.KindArticle, Source: "src",
-			}}}, nil
+			return search.SearchResponse{Hits: []search.Hit{hit}}, nil
 		},
 		ExpandFn: func(context.Context, int64) (reading.Unit, error) {
 			return reading.Unit{ChunkID: 10, Text: "Alpha bravo delta."}, nil
@@ -277,6 +283,57 @@ func TestPostChat_errorsAndGuards(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPostChat_citationCarriesProvenance(t *testing.T) {
+	// The client's citation card needs the author and the outbound link. They
+	// are resolved on the hit, so a regression that stops copying them onto the
+	// citation event shows up here rather than in a blank tooltip.
+	when := time.Date(2026, 3, 12, 0, 0, 0, 0, time.UTC)
+	eng := testChatEngineWithHit(t, `Answer [1] "Alpha bravo delta."`, search.Hit{
+		ChunkIDs: []int64{10}, Score: 1, DocumentID: 42, Title: "River Notes",
+		Kind: contract.KindArticle, Source: "example-feed", SourceName: "Public Domain Shelf",
+		SourceURL: "https://example.test/shelf", Summary: "What it argues.",
+		Authors: []string{"A. Writer"}, PublishedAt: when,
+		SourceLink: "https://example.test/river",
+	})
+	srv := serveChat(t, api.ChatDeps{
+		Engine: eng, Store: newMemChatStore(), Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
+		MaxMessageBytes: 2000, Heartbeat: time.Hour, Prompts: prompts.Loader{},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/v1/chat", strings.NewReader(`{"message":"question long enough"}`))
+	req.Header.Set("Authorization", "Bearer dev-token")
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+
+	for _, f := range parseSSE(rec.Body.String()) {
+		if f.event != "citation" {
+			continue
+		}
+		var payload map[string]any
+		if err := json.Unmarshal([]byte(f.data), &payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload["source_name"] != "Public Domain Shelf" {
+			t.Fatalf("source_name=%v", payload["source_name"])
+		}
+		if payload["source_url"] != "https://example.test/shelf" {
+			t.Fatalf("source_url=%v", payload["source_url"])
+		}
+		if payload["source_link"] != "https://example.test/river" {
+			t.Fatalf("source_link=%v", payload["source_link"])
+		}
+		if payload["summary"] != "What it argues." {
+			t.Fatalf("summary=%v", payload["summary"])
+		}
+		authors, _ := payload["authors"].([]any)
+		if len(authors) != 1 || authors[0] != "A. Writer" {
+			t.Fatalf("authors=%v", payload["authors"])
+		}
+		return
+	}
+	t.Fatal("no citation event")
 }
 
 func TestPostChat_policyTrimmedCitation(t *testing.T) {

@@ -135,6 +135,10 @@ type MessageCitation struct {
 	Quote       string
 	Locator     []byte
 	DeepLink    string
+	SourceName  string
+	SourceUrl   string
+	Authors     []string
+	SourceLink  string
 }
 
 type Provider struct {
