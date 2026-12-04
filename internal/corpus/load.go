@@ -34,6 +34,8 @@ type rawItem struct {
 	Translator   string   `json:"translator"`
 	Edition      string   `json:"edition"`
 	CanonicalURL string   `json:"canonical_url"`
+	MediaURL     string   `json:"media_url"`
+	DurationS    *int     `json:"duration_s"`
 	Provider     string   `json:"provider"`
 	ExternalID   string   `json:"external_id"`
 	Deleted      bool     `json:"deleted"`
@@ -44,6 +46,11 @@ var allowedFields = map[string]bool{
 	"source": true, "revision": true, "published_at": true, "updated_at": true, "language": true,
 	"summary": true, "topics": true, "translator": true, "edition": true,
 	"canonical_url": true, "provider": true, "external_id": true, "deleted": true,
+	// media_url and duration_s appear on an exported podcast episode. Importing
+	// one is refused earlier as a transcription task, but the keys must still
+	// parse: the error an operator sees should be the transcription one, never
+	// "unknown field".
+	"media_url": true, "duration_s": true,
 }
 
 // LoadManifestFile loads a manifest from disk. Errors are reported against the
@@ -180,6 +187,8 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		Topics:      raw.Topics,
 		Translator:  strings.TrimSpace(raw.Translator),
 		Edition:     strings.TrimSpace(raw.Edition),
+		MediaURL:    strings.TrimSpace(raw.MediaURL),
+		DurationS:   raw.DurationS,
 	}
 	if raw.Source != nil {
 		item.Source = *raw.Source
@@ -216,6 +225,18 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		canonical = item.URL
 	}
 	item.Canonical = canonical
+
+	// media_url is where the audio or video file actually lives. Only a spoken
+	// kind has one, and a malformed value is rejected rather than carried into
+	// a contract document the server would refuse.
+	if item.MediaURL != "" {
+		if !KindNeedsTranscription(item.Kind) {
+			return nil, fail("media_url is only valid on a spoken kind, got %q", item.Kind)
+		}
+		if !contract.ValidURL(item.MediaURL) {
+			return nil, fail("invalid media_url %q", item.MediaURL)
+		}
+	}
 
 	provider, externalID, err := itemIdentity(item.URL, item.File, raw.Provider, raw.ExternalID)
 	if err != nil {

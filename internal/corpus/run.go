@@ -63,6 +63,37 @@ type Result struct {
 	Deleted   int
 	CacheDir  string
 	StatePath string
+	// Failures explains each failed item. The count alone tells an operator
+	// that something broke but not what, which turns a clear per-item error
+	// into a mystery. Capped so a wholly broken corpus cannot flood memory.
+	Failures []ItemFailure
+}
+
+// ItemFailure is one item that did not land, in a form safe to print.
+//
+// It carries the position and the idempotency key, never a title or a URL:
+// those are corpus data and must not reach a log.
+type ItemFailure struct {
+	Position   int
+	ExternalID string
+	Stage      string
+	Message    string
+}
+
+const maxReportedFailures = 50
+
+// noteFailure records a failure, up to the cap.
+func (r *Result) noteFailure(item Item, stage string, err error) {
+	r.Failed++
+	if len(r.Failures) >= maxReportedFailures {
+		return
+	}
+	r.Failures = append(r.Failures, ItemFailure{
+		Position:   item.Line,
+		ExternalID: item.ExternalID,
+		Stage:      stage,
+		Message:    err.Error(),
+	})
 }
 
 // FailedItems is every item that did not land successfully.
@@ -74,6 +105,26 @@ func (r Result) Summary() string {
 	fmt.Fprintf(&b, "created %d\nupdated %d\nunchanged %d\nrejected %d\nfailed %d\ndeleted %d\n",
 		r.Created, r.Updated, r.Unchanged, r.Rejected, r.Failed, r.Deleted)
 	fmt.Fprintf(&b, "cache %s\nstate %s\n", r.CacheDir, r.StatePath)
+	return b.String()
+}
+
+// FailureSummary lists why items failed, for stderr. It reports the position,
+// the idempotency key, the stage and the reason, and nothing corpus-derived.
+func (r Result) FailureSummary() string {
+	if len(r.Failures) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, f := range r.Failures {
+		ref := fmt.Sprintf("item %d", f.Position)
+		if f.ExternalID != "" {
+			ref += " (" + f.ExternalID + ")"
+		}
+		fmt.Fprintf(&b, "%s at %s: %s\n", ref, f.Stage, f.Message)
+	}
+	if r.Failed > len(r.Failures) {
+		fmt.Fprintf(&b, "and %d more\n", r.Failed-len(r.Failures))
+	}
 	return b.String()
 }
 
@@ -128,6 +179,16 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		return res, errors.New("run: no manifest or export given")
 	}
 	res.Failed += len(errs)
+	for _, ie := range errs {
+		if len(res.Failures) >= maxReportedFailures {
+			break
+		}
+		res.Failures = append(res.Failures, ItemFailure{
+			Position: ie.Line,
+			Stage:    "load",
+			Message:  ie.Message,
+		})
+	}
 
 	// Validate the whole input against the requested kind before extracting,
 	// caching or sending anything. A mismatch rejects the batch; a partial
@@ -176,7 +237,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 
 		if item.Deleted {
 			if err := deleteDocument(ctx, opts, item); err != nil {
-				res.Failed++
+				res.noteFailure(item, "delete", err)
 				continue
 			}
 			delete(state, key)
@@ -190,19 +251,33 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			continue
 		}
 
+		// A book's locator must serve the file, not a catalogue page. Checked
+		// before extraction so the failure is about the URL, not a parse error
+		// much later. Skipped when there is no fetcher, which is a file-only run.
+		if item.Kind == contract.KindBook && item.Locator == LocatorURL && opts.Fetch != nil {
+			ref := item.Canonical
+			if ref == "" {
+				ref = item.URL
+			}
+			if checkErr := opts.Fetch.BookDownloadURL(ctx, ref); checkErr != nil {
+				res.noteFailure(item, "book-file", checkErr)
+				continue
+			}
+		}
+
 		body, exErr := opts.Extract(ctx, item, Options{Fetch: opts.Fetch})
 		if exErr != nil {
-			res.Failed++
+			res.noteFailure(item, "extract", exErr)
 			continue
 		}
 		doc, docErr := DocumentFromItem(item, body)
 		if docErr != nil {
-			res.Failed++
+			res.noteFailure(item, "document", docErr)
 			continue
 		}
 		raw, marshalErr := EncodeDocument(doc)
 		if marshalErr != nil {
-			res.Failed++
+			res.noteFailure(item, "encode", marshalErr)
 			continue
 		}
 		batch = append(batch, raw)

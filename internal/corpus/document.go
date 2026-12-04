@@ -31,6 +31,8 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 		Authors:    append([]string(nil), item.Authors...),
 		Language:   optional(item.Language),
 		Summary:    optional(item.Summary),
+		MediaURL:   optional(item.MediaURL),
+		DurationS:  item.DurationS,
 		Sections:   body.Sections,
 		Segments:   body.Segments,
 		Topics:     topicsOf(item.Topics),

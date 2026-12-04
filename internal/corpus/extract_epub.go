@@ -2,6 +2,7 @@ package corpus
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
@@ -17,18 +18,18 @@ import (
 // OPF is parsed directly here: the spine, not the filename order, is the
 // reading order.
 func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body, error) {
-	if item.Locator == LocatorURL {
-		return Body{}, fmt.Errorf("extract epub: remote epub (%s) is not supported yet", display(ref))
-	}
 	if err := ctx.Err(); err != nil {
 		return Body{}, err
 	}
 
-	zr, err := zip.OpenReader(ref)
+	// An EPUB is a zip, so a remote one is read from memory through the same
+	// reader as a local file. Reading only from disk would make every
+	// URL-located book unimportable, which is most of them.
+	zr, closeFn, err := openEPUB(ctx, item, ref, opts)
 	if err != nil {
-		return Body{}, fmt.Errorf("open epub: %w", err)
+		return Body{}, err
 	}
-	defer func() { _ = zr.Close() }()
+	defer closeFn()
 
 	opfPath, err := epubOPFPath(zr)
 	if err != nil {
@@ -88,8 +89,34 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 	return Body{Sections: sections}, nil
 }
 
+// openEPUB returns a zip reader for a local file or a fetched remote one.
+func openEPUB(ctx context.Context, item Item, ref string, opts Options) (*zip.Reader, func(), error) {
+	if item.Locator != LocatorURL {
+		rc, err := zip.OpenReader(ref)
+		if err != nil {
+			return nil, nil, fmt.Errorf("open epub: %w", err)
+		}
+		return &rc.Reader, func() { _ = rc.Close() }, nil
+	}
+
+	if opts.Fetch == nil {
+		return nil, nil, fmt.Errorf("fetch a remote epub (%s) without a fetcher", display(ref))
+	}
+	// The book download follows a redirect to object storage, where the file
+	// usually lives. The type was already verified by BookDownloadURL.
+	raw, err := opts.Fetch.GetBookFile(ctx, ref, opts.maxBytes())
+	if err != nil {
+		return nil, nil, fmt.Errorf("fetch epub: %w", err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return nil, nil, fmt.Errorf("open epub from %s: %w", display(ref), err)
+	}
+	return zr, func() {}, nil
+}
+
 // epubOPFPath finds the package document through META-INF/container.xml.
-func epubOPFPath(zr *zip.ReadCloser) (string, error) {
+func epubOPFPath(zr *zip.Reader) (string, error) {
 	raw, err := readZipFile(zr, "META-INF/container.xml")
 	if err != nil {
 		return "", fmt.Errorf("extract epub: no container.xml: %w", err)
@@ -111,7 +138,7 @@ func epubOPFPath(zr *zip.ReadCloser) (string, error) {
 	return "", fmt.Errorf("extract epub: container.xml names no rootfile")
 }
 
-func readZipXML(zr *zip.ReadCloser, name string) ([]byte, error) {
+func readZipXML(zr *zip.Reader, name string) ([]byte, error) {
 	raw, err := readZipFile(zr, name)
 	if err != nil {
 		return nil, fmt.Errorf("extract epub: read %s: %w", path.Base(name), err)
@@ -119,7 +146,7 @@ func readZipXML(zr *zip.ReadCloser, name string) ([]byte, error) {
 	return raw, nil
 }
 
-func readZipFile(zr *zip.ReadCloser, name string) ([]byte, error) {
+func readZipFile(zr *zip.Reader, name string) ([]byte, error) {
 	name = strings.TrimPrefix(name, "./")
 	for _, f := range zr.File {
 		if f.Name != name {

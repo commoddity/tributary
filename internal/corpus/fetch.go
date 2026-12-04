@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -75,7 +76,36 @@ func NewFetcher(opts FetchOptions) *Fetcher {
 }
 
 // Get downloads ref into memory, bounded by limit.
+// Get downloads ref into memory, bounded by limit. A redirect that changes host
+// is refused: a page is not allowed to move the fetch somewhere else.
 func (f *Fetcher) Get(ctx context.Context, ref string, limit int64) ([]byte, error) {
+	return f.get(ctx, ref, limit, f.client)
+}
+
+// GetBookFile downloads a book's EPUB or PDF, following redirects including
+// cross-host ones.
+//
+// A publisher commonly 302s a book URL to object storage, so refusing the hop
+// would make most books unimportable. It is safe here in a way a general page
+// fetch is not: the caller has already checked, with BookDownloadURL, that the
+// destination serves an EPUB or PDF, and the destination host still has to pass
+// the private-address guard.
+func (f *Fetcher) GetBookFile(ctx context.Context, ref string, limit int64) ([]byte, error) {
+	client := &http.Client{
+		Timeout: f.timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("stopped after 5 redirects")
+			}
+			return f.checkHost(req.URL)
+		},
+		Transport: f.client.Transport,
+	}
+	return f.get(ctx, ref, limit, client)
+}
+
+// get is the shared download path for both clients.
+func (f *Fetcher) get(ctx context.Context, ref string, limit int64, client *http.Client) ([]byte, error) {
 	u, err := url.Parse(ref)
 	if err != nil {
 		return nil, fmt.Errorf("parse url: %w", err)
@@ -93,7 +123,7 @@ func (f *Fetcher) Get(ctx context.Context, ref string, limit int64) ([]byte, err
 	}
 	req.Header.Set("User-Agent", f.userAgent)
 
-	resp, err := f.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("fetch %s: %w", u.Hostname(), err)
 	}
@@ -206,8 +236,16 @@ func readAllLimited(r io.Reader, limit int64) ([]byte, error) {
 	return buf, nil
 }
 
-// BookDownloadURL checks that a book's canonical URL serves a downloadable EPUB
-// or PDF by content type. The contract cannot prove this; only a fetch can.
+// BookDownloadURL checks that a book's locator serves a downloadable EPUB or
+// PDF. The contract cannot prove this; only a fetch can.
+//
+// It follows redirects, including cross-host ones, because a book URL on a
+// publisher's site commonly 302s to object storage. That is safe in a way a
+// general page fetch is not: the response must be an EPUB or PDF before it is
+// accepted, so the redirect cannot smuggle an arbitrary page in.
+//
+// A CDN also commonly serves a file as application/octet-stream, or with no
+// type, so a generic type defers to the path's extension.
 func (f *Fetcher) BookDownloadURL(ctx context.Context, ref string) error {
 	u, err := url.Parse(ref)
 	if err != nil {
@@ -216,12 +254,25 @@ func (f *Fetcher) BookDownloadURL(ctx context.Context, ref string) error {
 	if err := f.checkHost(u); err != nil {
 		return err
 	}
+
+	client := &http.Client{
+		Timeout: f.timeout,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("stopped after 5 redirects")
+			}
+			// The destination must still be http(s) and not a private address.
+			return f.checkHost(req.URL)
+		},
+		Transport: f.client.Transport,
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodHead, u.String(), nil)
 	if err != nil {
 		return fmt.Errorf("build request: %w", err)
 	}
 	req.Header.Set("User-Agent", f.userAgent)
-	resp, err := f.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return fmt.Errorf("check %s: %w", u.Hostname(), err)
 	}
@@ -229,9 +280,43 @@ func (f *Fetcher) BookDownloadURL(ctx context.Context, ref string) error {
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return &FetchError{Status: resp.StatusCode, Host: u.Hostname()}
 	}
-	ct := strings.ToLower(resp.Header.Get("Content-Type"))
+	// Judge the path actually served, not the one requested.
+	servedPath := u.Path
+	if resp.Request != nil && resp.Request.URL != nil {
+		servedPath = resp.Request.URL.Path
+	}
+	return bookURLServesAFile(servedPath, resp.Header.Get("Content-Type"))
+}
+
+// bookURLServesAFile reports whether a response is an EPUB or PDF.
+//
+// A CDN commonly serves a file as application/octet-stream, or with no type at
+// all, so a generic type defers to the path's extension. A declared type that is
+// neither generic nor epub/pdf is a refusal: that is the server saying the URL is
+// a page, which is exactly what must not become a book's canonical URL.
+func bookURLServesAFile(path, contentType string) error {
+	ext := strings.ToLower(filepath.Ext(path))
+	isFileExt := ext == ".epub" || ext == ".pdf"
+	ct := strings.ToLower(strings.TrimSpace(contentType))
+
 	if strings.Contains(ct, "epub") || strings.Contains(ct, "pdf") {
 		return nil
 	}
+	if isFileExt && genericContentType(ct) {
+		return nil
+	}
+	if !isFileExt && ct == "" {
+		return fmt.Errorf("book url has no epub or pdf extension")
+	}
 	return fmt.Errorf("book url is not an epub or pdf (content type %q)", ct)
+}
+
+// genericContentType reports a type that tells us nothing about the payload, so
+// the extension is the better evidence.
+func genericContentType(ct string) bool {
+	if ct == "" {
+		return true
+	}
+	return strings.HasPrefix(ct, "application/octet-stream") ||
+		strings.HasPrefix(ct, "binary/")
 }

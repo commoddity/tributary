@@ -83,6 +83,38 @@ func TestFetchErrorStatus(t *testing.T) {
 	}
 }
 
+func TestBookURLServesAFile(t *testing.T) {
+	// A library CDN commonly serves files as application/octet-stream, so a
+	// generic type must fall back to the extension. A declared HTML type is a
+	// page and must be refused: that is the mistake this guards.
+	tests := []struct {
+		name   string
+		path   string
+		ctype  string
+		wantOK bool
+	}{
+		{"epub with epub type", "/b.epub", "application/epub+zip", true},
+		{"pdf with pdf type", "/b.pdf", "application/pdf", true},
+		{"epub served as octet-stream", "/b.epub", "application/octet-stream", true},
+		{"pdf with no type", "/b.pdf", "", true},
+		{"epub served as html", "/b.epub", "text/html; charset=utf-8", false},
+		{"no extension with html", "/book", "text/html", false},
+		{"no extension and no type", "/book", "", false},
+		{"catalogue page", "/books/1234", "text/html", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := bookURLServesAFile(tt.path, tt.ctype)
+			if tt.wantOK && err != nil {
+				t.Fatalf("want accepted, got %v", err)
+			}
+			if !tt.wantOK && err == nil {
+				t.Fatal("want a refusal")
+			}
+		})
+	}
+}
+
 func TestIsPublicIP(t *testing.T) {
 	tests := []struct {
 		in   string

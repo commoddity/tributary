@@ -59,6 +59,12 @@ type Item struct {
 	Topics      []Topic
 	Translator  string
 	Edition     string
+	// MediaURL is the downloadable audio or video file, when the source has one.
+	// A spoken item's locator is its page; this is the media itself, which is
+	// what a future transcription adapter reads.
+	MediaURL string
+	// DurationS is the media length in whole seconds, when known.
+	DurationS *int
 }
 
 // Source is the optional source override.

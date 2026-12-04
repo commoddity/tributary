@@ -170,6 +170,57 @@ func TestLoadManifestSourcePartiallyOptional(t *testing.T) {
 	}
 }
 
+// An exported podcast episode carries media_url and duration_s. Importing one is
+// refused as a transcription task, but it must parse: an operator should never
+// see "unknown field" for a key the exporter legitimately sends.
+// Fixture is deliberately neutral: no real provider, show, or host.
+func TestLoadManifestPodcastCarriesMedia(t *testing.T) {
+	line := `{"external_id":"ep-1","provider":"example-provider","kind":"podcast_episode",` +
+		`"url":"https://media.example.org/episodes/ep-1","canonical_url":"https://media.example.org/episodes/ep-1",` +
+		`"media_url":"https://media.example.org/files/ep-1.mp3","duration_s":4935,` +
+		`"title":"Episode One","source":{"id":"example-provider","name":"Example Show","url":"https://media.example.org"}}`
+	items, errs := load(t, t.TempDir(), line+"\n")
+	if len(errs) != 0 {
+		t.Fatalf("a podcast item must parse: %v", errs)
+	}
+	if len(items) != 1 {
+		t.Fatalf("items = %d, want 1", len(items))
+	}
+	if items[0].MediaURL != "https://media.example.org/files/ep-1.mp3" {
+		t.Fatalf("media_url = %q", items[0].MediaURL)
+	}
+	if items[0].DurationS == nil || *items[0].DurationS != 4935 {
+		t.Fatalf("duration_s = %v", items[0].DurationS)
+	}
+	// And the run-level refusal is the transcription one, not a field error.
+	err := ValidateKind(items, contract.KindPodcastEpisode)
+	if err == nil || !strings.Contains(err.Error(), "transcription") {
+		t.Fatalf("want the transcription refusal, got %v", err)
+	}
+}
+
+// media_url describes a media file, so it is meaningless on a written item.
+func TestLoadManifestRejectsMediaURLOnArticle(t *testing.T) {
+	line := `{"external_id":"a","kind":"article","title":"A","source":{"name":"S"},` +
+		`"url":"https://example.org/a","media_url":"https://example.org/a.mp3"}`
+	items, errs := load(t, t.TempDir(), line+"\n")
+	if len(items) != 0 || len(errs) != 1 {
+		t.Fatalf("items=%d errs=%v, want 0 and 1", len(items), errs)
+	}
+	if !strings.Contains(strings.ToLower(errs[0].Message), "media_url") {
+		t.Fatalf("message %q should name media_url", errs[0].Message)
+	}
+}
+
+func TestLoadManifestRejectsBadMediaURL(t *testing.T) {
+	line := `{"external_id":"p","kind":"podcast_episode","title":"P","source":{"name":"S"},` +
+		`"url":"https://example.org/p","media_url":"ftp://example.org/p.mp3"}`
+	items, errs := load(t, t.TempDir(), line+"\n")
+	if len(items) != 0 || len(errs) != 1 {
+		t.Fatalf("items=%d errs=%v, want 0 and 1", len(items), errs)
+	}
+}
+
 func TestLoadManifestPerItemErrorsDoNotAbort(t *testing.T) {
 	body := `{"url":"https://example.org/good","kind":"article","title":"Good","external_id":"good","source":{"name":"S"}}
 {"url":"https://example.org/bad"}

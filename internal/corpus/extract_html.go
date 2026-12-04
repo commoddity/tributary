@@ -10,6 +10,8 @@ import (
 	"golang.org/x/net/html"
 
 	"github.com/markusmobius/go-trafilatura/v2"
+
+	"github.com/commoddity/tributary/internal/contract"
 )
 
 // extractHTML reads a page with the Go port of trafilatura. The library never
@@ -88,9 +90,15 @@ func extractText(ctx context.Context, item Item, ref string, opts Options) (Body
 }
 
 // readRef reads a locator into memory under the byte bound.
+//
+// A book uses the redirect-following download, because a book file usually
+// lives on object storage rather than at the address the catalogue gives.
 func readRef(ctx context.Context, item Item, ref string, opts Options) ([]byte, error) {
 	limit := opts.maxBytes()
 	if item.Locator == LocatorURL {
+		if item.Kind == contract.KindBook && itemMediaIsBookFile(item) {
+			return opts.Fetch.GetBookFile(ctx, ref, limit)
+		}
 		return opts.Fetch.Get(ctx, ref, limit)
 	}
 	f, err := os.Open(ref)

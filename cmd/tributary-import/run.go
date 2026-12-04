@@ -60,6 +60,9 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			"duration", time.Since(startedAt).Round(time.Millisecond).String())
 		_, _ = fmt.Fprint(stdout, res.Summary())
 		if res.FailedItems() > 0 {
+			if detail := res.FailureSummary(); detail != "" {
+				_, _ = fmt.Fprint(stderr, detail)
+			}
 			return fmt.Errorf("%d item(s) failed", res.FailedItems())
 		}
 		return nil

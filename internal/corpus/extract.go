@@ -23,6 +23,13 @@ type Body struct {
 	Segments []Segment
 }
 
+// itemMediaIsBookFile reports whether a book item's locator names an EPUB or
+// PDF, which is what makes the redirect-following download safe to use.
+func itemMediaIsBookFile(item Item) bool {
+	ext := strings.ToLower(filepath.Ext(pathOf(item)))
+	return ext == ".epub" || ext == ".pdf"
+}
+
 // Text returns the whole body as plain text, sections first then segments. It
 // is for search-side checks and tests, never for logging.
 func (b Body) Text() string {
