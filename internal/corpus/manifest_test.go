@@ -18,8 +18,8 @@ func load(t *testing.T, dir, body string) ([]Item, ItemErrors) {
 
 func TestLoadManifestValid(t *testing.T) {
 	dir := t.TempDir()
-	body := `{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","authors":["A. Example"]}
-{"file":"notes.txt","kind":"other","title":"Working notes"}
+	body := `{"url":"https://example.org/articles/river-systems","kind":"article","title":"River Systems","external_id":"river-systems","authors":["A. Example"]}
+{"file":"notes.txt","kind":"other","title":"Working notes","external_id":"working-notes"}
 `
 	items, errs := load(t, dir, body)
 	if len(errs) != 0 {
@@ -37,8 +37,42 @@ func TestLoadManifestValid(t *testing.T) {
 	if items[0].Provider != "example-org" && items[0].Provider != "example.org" {
 		t.Fatalf("provider = %q", items[0].Provider)
 	}
+	if items[0].ExternalID != "river-systems" {
+		t.Fatalf("external_id = %q, want the sent value", items[0].ExternalID)
+	}
 	if items[1].Kind != contract.KindOther || items[1].Canonical != "" {
 		t.Fatalf("other item = %+v", items[1])
+	}
+}
+
+// The identity is the idempotency key, so it must never be inferred from the
+// locator: a moved URL would otherwise create a second document.
+func TestLoadManifestRequiresExternalID(t *testing.T) {
+	items, errs := load(t, t.TempDir(), `{"url":"https://example.org/articles/x","kind":"article","title":"X"}`+"\n")
+	if len(items) != 0 || len(errs) != 1 {
+		t.Fatalf("items=%d errs=%v, want 0 and 1", len(items), errs)
+	}
+	if !strings.Contains(strings.ToLower(errs[0].Message), "external_id") {
+		t.Fatalf("message %q does not mention external_id", errs[0].Message)
+	}
+}
+
+func TestLoadManifestRequiresTitle(t *testing.T) {
+	items, errs := load(t, t.TempDir(), `{"url":"https://example.org/articles/x","kind":"article","external_id":"x"}`+"\n")
+	if len(items) != 0 || len(errs) != 1 {
+		t.Fatalf("items=%d errs=%v, want 0 and 1", len(items), errs)
+	}
+	if !strings.Contains(strings.ToLower(errs[0].Message), "title") {
+		t.Fatalf("message %q does not mention title", errs[0].Message)
+	}
+}
+
+// A blank title is the same failure as an absent one; it must not fall back to
+// the external id, which would import a slug as the document's name.
+func TestLoadManifestBlankTitleIsRejected(t *testing.T) {
+	items, errs := load(t, t.TempDir(), `{"url":"https://example.org/articles/x","kind":"article","title":"   ","external_id":"x"}`+"\n")
+	if len(items) != 0 || len(errs) != 1 {
+		t.Fatalf("items=%d errs=%v, want 0 and 1", len(items), errs)
 	}
 }
 
@@ -49,17 +83,17 @@ func TestLoadManifestRejections(t *testing.T) {
 		wantLine int
 		wantIn   string
 	}{
-		{"missing kind", `{"url":"https://example.org/a"}`, 1, "kind"},
-		{"unknown kind", `{"url":"https://example.org/a","kind":"podcast"}`, 1, "kind"},
-		{"both locators", `{"url":"https://example.org/a","file":"a.txt","kind":"article"}`, 1, "exactly one"},
-		{"neither locator", `{"kind":"article"}`, 1, "exactly one"},
-		{"bad url", `{"url":"ftp://example.org/a","kind":"article"}`, 1, "invalid url"},
-		{"book without canonical", `{"file":"b.epub","kind":"book"}`, 1, "canonical"},
-		{"translator on article", `{"url":"https://example.org/a","kind":"article","translator":"X"}`, 1, "book"},
-		{"unknown field", `{"url":"https://example.org/a","kind":"article","titel":"typo"}`, 1, "unknown"},
+		{"missing kind", `{"url":"https://example.org/a","title":"A","external_id":"a"}`, 1, "kind"},
+		{"unknown kind", `{"url":"https://example.org/a","kind":"podcast","title":"A","external_id":"a"}`, 1, "kind"},
+		{"both locators", `{"url":"https://example.org/a","file":"a.txt","kind":"article","title":"A","external_id":"a"}`, 1, "exactly one"},
+		{"neither locator", `{"kind":"article","title":"A","external_id":"a"}`, 1, "exactly one"},
+		{"bad url", `{"url":"ftp://example.org/a","kind":"article","title":"A","external_id":"a"}`, 1, "invalid url"},
+		{"book without canonical", `{"file":"b.epub","kind":"book","title":"B","external_id":"b"}`, 1, "canonical"},
+		{"translator on article", `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","translator":"X"}`, 1, "book"},
+		{"unknown field", `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","titel":"typo"}`, 1, "unknown"},
 		{"malformed json", `{"url":`, 1, "malformed"},
 		{"not an object", `"just a string"`, 1, "object"},
-		{"file escapes dir", `{"file":"../x.epub","kind":"book","canonical_url":"https://example.org/x.epub"}`, 1, "escapes"},
+		{"file escapes dir", `{"file":"../x.epub","kind":"book","title":"X","external_id":"x","canonical_url":"https://example.org/x.epub"}`, 1, "escapes"},
 		{"tombstone with url", `{"deleted":true,"provider":"example-org","external_id":"a","url":"https://example.org/a"}`, 1, "url"},
 		{"tombstone without identity", `{"deleted":true}`, 1, "external_id"},
 	}
@@ -99,9 +133,9 @@ func TestLoadManifestTombstone(t *testing.T) {
 }
 
 func TestLoadManifestPerItemErrorsDoNotAbort(t *testing.T) {
-	body := `{"url":"https://example.org/good","kind":"article"}
+	body := `{"url":"https://example.org/good","kind":"article","title":"Good","external_id":"good"}
 {"url":"https://example.org/bad"}
-{"url":"https://example.org/also-good","kind":"article"}
+{"url":"https://example.org/also-good","kind":"article","title":"Also good","external_id":"also-good"}
 `
 	items, errs := load(t, t.TempDir(), body)
 	if len(items) != 2 {
@@ -115,10 +149,10 @@ func TestLoadManifestPerItemErrorsDoNotAbort(t *testing.T) {
 func TestLoadManifestIgnoresCommentsAndBlanks(t *testing.T) {
 	body := `# a comment
 
-{"url":"https://example.org/a","kind":"article"}
+{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a"}
    # indented comment
 
-{"url":"https://example.org/b","kind":"article"}
+{"url":"https://example.org/b","kind":"article","title":"B","external_id":"b"}
 `
 	items, errs := load(t, t.TempDir(), body)
 	if len(errs) != 0 {
@@ -133,8 +167,8 @@ func TestLoadManifestIgnoresCommentsAndBlanks(t *testing.T) {
 }
 
 func TestLoadManifestDuplicateIdentity(t *testing.T) {
-	body := `{"url":"https://example.org/a","kind":"article"}
-{"url":"https://example.org/a","kind":"article"}
+	body := `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"same"}
+{"url":"https://example.org/b","kind":"article","title":"B","external_id":"same"}
 `
 	items, errs := load(t, t.TempDir(), body)
 	if len(items) != 1 {
@@ -146,7 +180,7 @@ func TestLoadManifestDuplicateIdentity(t *testing.T) {
 }
 
 func TestLoadManifestDeterminism(t *testing.T) {
-	body := `{"url":"https://example.org/articles/x","kind":"article"}` + "\n"
+	body := `{"url":"https://example.org/articles/x","kind":"article","title":"X","external_id":"x"}` + "\n"
 	a, _ := load(t, t.TempDir(), body)
 	b, _ := load(t, t.TempDir(), body)
 	if a[0].Provider != b[0].Provider || a[0].ExternalID != b[0].ExternalID {
@@ -162,7 +196,7 @@ func TestLoadManifestExample(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("example has errors: %v", errs)
 	}
-	if len(items) != 7 {
-		t.Fatalf("items = %d, want 7", len(items))
+	if len(items) != 8 {
+		t.Fatalf("items = %d, want 8", len(items))
 	}
 }

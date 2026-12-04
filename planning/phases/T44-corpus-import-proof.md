@@ -1,6 +1,6 @@
 # T44 — Corpus import proof
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T43
@@ -24,12 +24,36 @@ manifest in `testdata/approved.jsonl` covering the kinds and locators the actual
 corpus uses, and signs it off. Until that approval is recorded below, this task
 does not start; see the pause point in its execution plan.
 
+**The gate covers the proof slices only.** The workshop on 2026-12-04 locked the
+export contract, and the importer has to enforce it before a file can be authored
+against it. Slices S1–S5 harden the contract and land without approved input.
+Slices from the proof onward wait for the gate. Do not mark this task complete
+while the gate is unapproved.
+
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
 | — | gated | — | Blocked | Awaiting the operator's approved `testdata/approved.jsonl`; no execution before it | — |
+| 2026-12-04 | started | Blocked | InProgress | Contract workshop locked the export shape; ungated hardening slices begin before the gate | operator |
+
+## Locked export contract (workshop, 2026-12-04)
+
+Confirmed by the operator. The upstream system implements this; the importer
+enforces it.
+
+| Decision | Choice |
+| -------- | ------ |
+| Pagination | Opaque keyset cursor over `(updated_at, external_id)`; `next_cursor` null on the last page. No offset, no `total`. |
+| `published_at` | Required on the wire. Optional in a hand-written manifest, with the documented `updated_at` fallback. No migration, no schema v2. |
+| Query parameters | `limit`, `cursor`, `since`, `until`, `external_id`, `kind`. No publication-date filter. |
+| Identity | `provider` and `external_id` always sent. `external_id` is the idempotency key and is required in every mode. Integers are rendered as decimal strings. |
+| `title` | Required everywhere; no fallback to an id. |
+| Tombstones | Extra fields are ignored. A locator beside `deleted: true` stays an error. |
+| `translator` / `edition` | Empty string is absent. |
+| `updated_at` | Maintained by a DB trigger over `clock_timestamp()`, never by the application; the export subtracts a safety overlap from `since`. |
+| Retries | Bounded in-run retry for `429`/`5xx` with `Retry-After`; `401`/`403` fatal; rejected items never retried. |
 
 ## Requirements
 

@@ -37,7 +37,7 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 		UpdatedAt:  parseTime(item.UpdatedAt),
 	}
 	if doc.Title == "" {
-		doc.Title = firstNonEmpty(item.ExternalID, item.Canonical)
+		return contract.Document{}, fmt.Errorf("document from item: %s has no title", item.ExternalID)
 	}
 	doc.PublishedAt = parseTime(item.PublishedAt)
 	if item.Canonical != "" {

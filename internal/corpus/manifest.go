@@ -115,37 +115,33 @@ func canonicalFor(line int, kind contract.Kind, raw string, isFile bool) (string
 	return raw, nil
 }
 
-// deriveIdentity returns the provider and external id for an item. An explicit
-// override wins. Otherwise the pair derives from the locator in one documented
-// way: the provider is the host, or the parent directory name for a file, and
-// the external id is the last path segment. Both are normalised and truncated
-// so two distinct locators rarely collide; a real collision is reported.
-func deriveIdentity(line int, rawURL, rawFile, provider, externalID string) (string, string, error) {
-	p, e := strings.TrimSpace(provider), strings.TrimSpace(externalID)
-	if p != "" && e != "" {
-		return normaliseProvider(p), clip(e, 512), nil
+// itemIdentity resolves the provider and external id for an item.
+//
+// external_id is the idempotency key: it identifies the document for an update,
+// a skip and a delete. Deriving it from the locator would mean a changed URL
+// creates a second document instead of updating the first, so it is required
+// and is never inferred. provider may be omitted only when it derives from the
+// locator's host, because the host is stable for one corpus.
+func itemIdentity(rawURL, rawFile, provider, externalID string) (string, string, error) {
+	e := strings.TrimSpace(externalID)
+	if e == "" {
+		return "", "", fmt.Errorf("external_id is required: it is the idempotency key")
 	}
 
-	var host, last string
-	if rawURL != "" {
-		u, err := url.Parse(rawURL)
-		if err != nil {
-			return "", "", fmt.Errorf("parse locator %q: %w", rawURL, err)
-		}
-		host = u.Hostname()
-		last = lastSegment(u.Path)
-	} else {
-		host = filepath.Base(filepath.Dir(rawFile))
-		last = strings.TrimSuffix(filepath.Base(rawFile), filepath.Ext(rawFile))
-	}
-	if last == "" {
-		return "", "", fmt.Errorf("cannot derive an external id from %q", firstNonEmpty(rawURL, rawFile))
-	}
+	p := strings.TrimSpace(provider)
 	if p == "" {
-		p = host
-	}
-	if e == "" {
-		e = last
+		if rawURL != "" {
+			u, err := url.Parse(rawURL)
+			if err != nil {
+				return "", "", fmt.Errorf("parse locator %q: %w", rawURL, err)
+			}
+			p = u.Hostname()
+		} else {
+			p = filepath.Base(filepath.Dir(rawFile))
+		}
+		if normaliseProvider(p) == "" {
+			return "", "", fmt.Errorf("cannot derive a provider from %q; send provider", firstNonEmpty(rawURL, rawFile))
+		}
 	}
 	return normaliseProvider(p), clip(e, 512), nil
 }
@@ -169,15 +165,6 @@ func normaliseProvider(s string) string {
 	}
 	out := strings.Trim(b.String(), "-")
 	return clip(out, 64)
-}
-
-func lastSegment(p string) string {
-	p = strings.TrimSuffix(p, "/")
-	p = filepath.Base(p)
-	if p == "." || p == "/" {
-		return ""
-	}
-	return p
 }
 
 func clip(s string, n int) string {

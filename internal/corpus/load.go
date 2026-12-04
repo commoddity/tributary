@@ -147,6 +147,9 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		return nil, fail("%s", err)
 	}
 
+	// Title is required and is never derived. Falling back to an id or a URL
+	// would import a document whose only human-readable name is a slug, which
+	// reads as a bug long after the import.
 	hasURL, hasFile := raw.URL != "", raw.File != ""
 	if hasURL == hasFile {
 		return nil, fail("exactly one of url or file is required, got %d", boolCount(hasURL, hasFile))
@@ -158,10 +161,15 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		}
 	}
 
+	title := strings.TrimSpace(raw.Title)
+	if title == "" {
+		return nil, fail("title is required")
+	}
+
 	item := &Item{
 		Line:        line,
 		Kind:        kind,
-		Title:       strings.TrimSpace(raw.Title),
+		Title:       title,
 		Authors:     trimAll(raw.Authors),
 		PublishedAt: strings.TrimSpace(raw.PublishedAt),
 		UpdatedAt:   strings.TrimSpace(raw.UpdatedAt),
@@ -204,7 +212,7 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 	}
 	item.Canonical = canonical
 
-	provider, externalID, err := deriveIdentity(line, item.URL, item.File, raw.Provider, raw.ExternalID)
+	provider, externalID, err := itemIdentity(item.URL, item.File, raw.Provider, raw.ExternalID)
 	if err != nil {
 		return nil, fail("%s", err)
 	}
