@@ -1,5 +1,6 @@
-# Dev overlay for the API container. The host fake embedder stays here so
-# compose.yaml can run without it. Identity values come from .env.local.
+# Dev overlay for the API container. Identity and embed API keys come from
+# .env.local. embed.base_url comes from the mounted config YAML (DeepInfra by
+# default in tributary.dev.yaml / tributary.local.yaml).
 services:
   tributary:
     extra_hosts:
@@ -9,10 +10,7 @@ services:
     environment:
       TRIBUTARY_CONFIG: /config/tributary.active.yaml
       TRIBUTARY_MODELS__DEEPSEEK_API_KEY: ${TRIBUTARY_MODELS__DEEPSEEK_API_KEY:-}
-      # Default is the host fakeembed. Override for a real embedder, e.g.
-      # TRIBUTARY_EMBED__BASE_URL=http://host.docker.internal:11434/v1 with
-      # DEV_ACTIVE_CONFIG=tributary.ollama.yaml.
-      TRIBUTARY_EMBED__BASE_URL: ${TRIBUTARY_EMBED__BASE_URL:-http://host.docker.internal:8099/v1}
+      TRIBUTARY_EMBED__API_KEY: ${TRIBUTARY_EMBED__API_KEY:-}
       TRIBUTARY_IDENTITY__ISSUER: ${TRIBUTARY_IDENTITY__ISSUER:-}
       TRIBUTARY_IDENTITY__AUDIENCE: ${TRIBUTARY_IDENTITY__AUDIENCE:-}
       TRIBUTARY_IDENTITY__CA_FILE: ${TRIBUTARY_IDENTITY__CA_FILE:-}

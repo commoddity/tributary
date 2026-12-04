@@ -192,7 +192,31 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The manifest, the cache fingerprint, and the resume state.
 - **How to start:** Compare the source's last-modified time before extraction and reuse the existing unchanged path. Leave the manual command as the default.
 
-*(Note: this has since shipped as the `--cron` / `--every` sync mode. The item is kept as history; see the CLI reference for the built behaviour.)*
+*(Note: the CLI side has since shipped as `--cron` / `--every` on a long-lived
+`tributary-import` process. That is not a stack-managed schedule — see the next
+item. Kept as history; see the CLI reference for the built behaviour.)*
+
+### Stack-managed import schedule (Compose sidecar or systemd timer)
+
+- **What:** Start the stack once and have sync runs happen on a wall-clock
+  schedule without leaving a terminal attached to `tributary-import --cron`.
+  Preferred shapes: a Compose sidecar that runs the existing CLI on a crontab
+  (or `restart` + `--cron`), or a host systemd timer that invokes a one-shot
+  import. Optional later: an admin "run now" that only enqueues work for that
+  runner (see Import control in the admin screen).
+- **Why:** Operators pictured a scheduled ingest service beside the API. The
+  CLI's in-process `--cron` works but is easy to miss and awkward to supervise
+  next to Compose. Putting the schedule inside `tributary serve` was rejected:
+  the server must keep its no-fetch property, the API image does not ship the
+  importer, and a multi-hour sync must not share fate with chat/search.
+- **Depends on:** Proven one-shot and `--cron` import runs (F06 / T44), stable
+  state and cache paths outside the repo, and a decision between Compose sidecar
+  vs systemd for the local stack.
+- **How to start:** Add an optional Compose service (or a documented systemd
+  unit) whose command is `tributary-import` with `--export`, `--kind`,
+  `--cron`/`--every`, cache and state volumes. Do not give `serve` network
+  egress or an exec path to the importer. Tokens stay in the environment / secret
+  store, never in the image.
 
 ### Import control in the admin screen
 
