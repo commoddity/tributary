@@ -2,6 +2,7 @@ package chat
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -24,7 +25,55 @@ type DroppedCitation struct {
 	Reason string
 }
 
-var citeLine = regexp.MustCompile(`\[(\d+)\]\s+(?:"|“)(.*?)(?:"|”)`)
+// An answer cites a passage in one of two orders, and a real answer mixes them:
+//
+//	[1] "quoted span"     marker first
+//	"quoted span" [1]     quote first
+//
+// Both name the same passage. Recognising only the first order silently dropped
+// every citation in an answer written the second way — a measured synthesis had
+// 57 markers and verified zero of them, so the UI rendered the markers as grey
+// unlinked text. The model has no reason to prefer one order, so the parser must
+// accept what it writes rather than what we expected it to write.
+var (
+	citeMarkerFirst = regexp.MustCompile(`\[(\d+)\]\s+(?:"|“)(.*?)(?:"|”)`)
+	citeQuoteFirst  = regexp.MustCompile(`(?:"|“)(.*?)(?:"|”)\s*\[(\d+)\]`)
+)
+
+// citationRefs returns the citations on one line in the order they appear.
+//
+// Both patterns run on the same line and the results are sorted by position, so
+// a line mixing the two orders yields its citations left to right. A span must
+// not be counted twice: a line can match neither, either, or both, and the two
+// patterns cannot overlap because one requires the marker before the quote and
+// the other after it.
+func citationRefs(line string) []CitationRef {
+	type positioned struct {
+		at  int
+		ref CitationRef
+	}
+	var found []positioned
+	for _, m := range citeMarkerFirst.FindAllStringSubmatchIndex(line, -1) {
+		n := atoi(line[m[2]:m[3]])
+		if n <= 0 {
+			continue
+		}
+		found = append(found, positioned{at: m[0], ref: CitationRef{N: n, Quote: line[m[4]:m[5]]}})
+	}
+	for _, m := range citeQuoteFirst.FindAllStringSubmatchIndex(line, -1) {
+		n := atoi(line[m[4]:m[5]])
+		if n <= 0 {
+			continue
+		}
+		found = append(found, positioned{at: m[0], ref: CitationRef{N: n, Quote: line[m[2]:m[3]]}})
+	}
+	sort.SliceStable(found, func(i, j int) bool { return found[i].at < found[j].at })
+	out := make([]CitationRef, len(found))
+	for i, f := range found {
+		out[i] = f.ref
+	}
+	return out
+}
 
 // NormalizeQuote folds case, whitespace and quote variants for substring checks.
 func NormalizeQuote(s string) string {
@@ -42,7 +91,8 @@ func NormalizeQuote(s string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
-// ParseCitations finds [n] "quote" patterns outside fenced code blocks.
+// ParseCitations finds citation spans outside fenced code blocks, in either
+// order: marker-then-quote or quote-then-marker.
 func ParseCitations(answer string) []CitationRef {
 	var out []CitationRef
 	inFence := false
@@ -55,13 +105,7 @@ func ParseCitations(answer string) []CitationRef {
 		if inFence {
 			continue
 		}
-		for _, m := range citeLine.FindAllStringSubmatch(line, -1) {
-			n := atoi(m[1])
-			if n <= 0 {
-				continue
-			}
-			out = append(out, CitationRef{N: n, Quote: m[2]})
-		}
+		out = append(out, citationRefs(line)...)
 	}
 	return out
 }

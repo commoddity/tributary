@@ -23,6 +23,16 @@ func TestVerify(t *testing.T) {
 		{name: "paraphrase", answer: `See [1] "Alpha foxtrot delta."`, wantBad: 1},
 		{name: "unknown number", answer: `See [9] "Alpha bravo delta."`, wantBad: 1},
 		{name: "empty quote", answer: `See [1] ""`, wantBad: 1},
+		// The model writes the span before the marker just as often. Both
+		// orders are one citation of the same passage, and a real answer mixed
+		// them freely: a synthesis that wrote only `"span" [n]` verified zero
+		// citations out of 57 markers, so the whole answer rendered with grey
+		// unlinked markers.
+		{name: "quote before marker", answer: `See "Alpha bravo delta." [1]`, wantOK: 1},
+		{name: "curly quote before marker", answer: `See “Alpha bravo delta.” [1]`, wantOK: 1},
+		{name: "quote before marker unknown", answer: `See “Alpha bravo delta.” [9]`, wantBad: 1},
+		{name: "quote before marker paraphrase", answer: `See “Alpha foxtrot delta.” [1]`, wantBad: 1},
+		{name: "mixed orders", answer: `“Alpha bravo delta.” [1] and [2] "Second passage here."`, wantOK: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
