@@ -42,12 +42,16 @@ type Item struct {
 	// locator, so it is never extracted.
 	Deleted bool
 
-	Kind        contract.Kind
-	Provider    string
-	ExternalID  string
-	Title       string
-	Authors     []string
-	Source      Source
+	Kind       contract.Kind
+	Provider   string
+	ExternalID string
+	Title      string
+	Authors    []string
+	Source     Source
+	// Revision is the source's own version marker, when it has one. It is
+	// part of the extraction fingerprint, so a source that bumps it forces a
+	// re-extract even when the locator did not move.
+	Revision    string
 	PublishedAt string
 	UpdatedAt   string
 	Language    string

@@ -5,30 +5,45 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"os"
 	"path/filepath"
 	"strings"
 )
 
 // fingerprintOf hashes what decides whether an item must be re-extracted: the
-// locator, the extractor identity and its version, and the item's identity.
+// locator, the extractor identity and its version, the kind, and the version
+// the source reported.
 //
 // The extractor name and version are part of the hash on purpose: a parser
 // upgrade that changes output, or a switch between a flat and a structured PDF
 // path, must count as changed, or a re-run would silently keep the old
 // extraction.
+//
+// The item's own updated_at (or revision) is part too. Without it, an export
+// that says "this changed" would be skipped, because the locator did not move,
+// and the stored document would stay stale forever. That check is what makes
+// `since` a bandwidth optimisation rather than the only thing keeping the
+// corpus fresh.
 func fingerprintOf(item Item) string {
 	h := sha256.New()
 	locator := item.URL
 	if item.Locator == LocatorFile {
 		locator = item.File
 	}
-	_, _ = h.Write([]byte(locator))
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(extractorVersion))
-	_, _ = h.Write([]byte{0})
-	_, _ = h.Write([]byte(string(item.Kind)))
+	writePart(h, locator)
+	writePart(h, extractorVersion)
+	writePart(h, string(item.Kind))
+	writePart(h, item.Revision)
+	writePart(h, item.UpdatedAt)
 	return hex.EncodeToString(h.Sum(nil)[:12])
+}
+
+// writePart feeds one field with a separator, so two adjacent fields cannot
+// concatenate into the same hash as a different pair.
+func writePart(h hash.Hash, s string) {
+	_, _ = h.Write([]byte(s))
+	_, _ = h.Write([]byte{0})
 }
 
 // extractorVersion changes whenever an adapter's output changes shape. Bump it

@@ -25,6 +25,7 @@ type rawItem struct {
 	Title        string   `json:"title"`
 	Authors      []string `json:"authors"`
 	Source       *Source  `json:"source"`
+	Revision     string   `json:"revision"`
 	PublishedAt  string   `json:"published_at"`
 	UpdatedAt    string   `json:"updated_at"`
 	Language     string   `json:"language"`
@@ -40,7 +41,7 @@ type rawItem struct {
 
 var allowedFields = map[string]bool{
 	"url": true, "file": true, "kind": true, "title": true, "authors": true,
-	"source": true, "published_at": true, "updated_at": true, "language": true,
+	"source": true, "revision": true, "published_at": true, "updated_at": true, "language": true,
 	"summary": true, "topics": true, "translator": true, "edition": true,
 	"canonical_url": true, "provider": true, "external_id": true, "deleted": true,
 }
@@ -171,6 +172,7 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		Kind:        kind,
 		Title:       title,
 		Authors:     trimAll(raw.Authors),
+		Revision:    strings.TrimSpace(raw.Revision),
 		PublishedAt: strings.TrimSpace(raw.PublishedAt),
 		UpdatedAt:   strings.TrimSpace(raw.UpdatedAt),
 		Language:    strings.TrimSpace(raw.Language),
