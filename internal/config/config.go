@@ -36,14 +36,18 @@ type Config struct {
 	DatabaseURL      string
 	PushToken        string
 
-	EmbedBaseURL          string
-	EmbedModel            string
-	EmbedEndpointLabel    string
-	EmbedBatchSize        int
-	EmbedConcurrency      int
-	EmbedRequestTimeout   time.Duration
-	EmbedMaxRetries       int
-	EmbedMaxInputTokens   int
+	EmbedBaseURL        string
+	EmbedModel          string
+	EmbedEndpointLabel  string
+	EmbedBatchSize      int
+	EmbedConcurrency    int
+	EmbedRequestTimeout time.Duration
+	EmbedMaxRetries     int
+	EmbedMaxInputTokens int
+	// EmbedDimensions is the vector width requested from the endpoint. It is
+	// always embed.Dimensions in practice; the key exists so the width is
+	// stated in config rather than assumed from the model's default.
+	EmbedDimensions       int
 	EmbedQueryInstruction string
 	EmbedAPIKey           string
 	EmbedLocalAPIKey      string
@@ -151,6 +155,7 @@ var envKeys = map[string]string{
 	"TRIBUTARY_EMBED__REQUEST_TIMEOUT":         "embed.request_timeout",
 	"TRIBUTARY_EMBED__MAX_RETRIES":             "embed.max_retries",
 	"TRIBUTARY_EMBED__MAX_INPUT_TOKENS":        "embed.max_input_tokens",
+	"TRIBUTARY_EMBED__DIMENSIONS":              "embed.dimensions",
 	"TRIBUTARY_EMBED__QUERY_INSTRUCTION":       "embed.query_instruction",
 	"TRIBUTARY_SEARCH__BM25_LIMIT":             "search.bm25_limit",
 	"TRIBUTARY_SEARCH__VECTOR_LIMIT":           "search.vector_limit",
@@ -207,6 +212,7 @@ var defaults = map[string]string{
 	"embed.request_timeout":        "30s",
 	"embed.max_retries":            "3",
 	"embed.max_input_tokens":       "3072",
+	"embed.dimensions":             "1024",
 	"embed.query_instruction":      "Given a research question, retrieve passages that answer it",
 	"search.bm25_limit":            "100",
 	"search.vector_limit":          "100",
@@ -245,14 +251,18 @@ var defaults = map[string]string{
 }
 
 const (
-	maxDocumentBytesCeiling      = 50_000_000
-	maxDocumentsCeiling          = 1_000
-	maxRequestBytesCeiling       = 100_000_000
-	minChunkTokens               = 300
-	maxChunkTokens               = 500
-	minTranscriptWindow          = 60 * time.Second
-	maxTranscriptWindow          = 120 * time.Second
-	maxEmbedBatchSize            = 128
+	maxDocumentBytesCeiling = 50_000_000
+	maxDocumentsCeiling     = 1_000
+	maxRequestBytesCeiling  = 100_000_000
+	minChunkTokens          = 300
+	maxChunkTokens          = 500
+	minTranscriptWindow     = 60 * time.Second
+	maxTranscriptWindow     = 120 * time.Second
+	maxEmbedBatchSize       = 128
+	// Only one width is storable, so the accepted range is that width. The
+	// bounds name it rather than allowing a value the schema would refuse.
+	embedMinDimensions           = 1024
+	embedMaxDimensions           = 1024
 	maxEmbedConcurrency          = 8
 	maxEmbedRequestTimeout       = 2 * time.Minute
 	maxEmbedRetries              = 8
@@ -761,6 +771,7 @@ func loadEmbed(cfg *Config, values map[string]string) error {
 		{"embed.concurrency", 1, maxEmbedConcurrency, &cfg.EmbedConcurrency},
 		{"embed.max_retries", 0, maxEmbedRetries, &cfg.EmbedMaxRetries},
 		{"embed.max_input_tokens", minEmbedInputTokens, maxEmbedInputTokens, &cfg.EmbedMaxInputTokens},
+		{"embed.dimensions", int64(embedMinDimensions), int64(embedMaxDimensions), &cfg.EmbedDimensions},
 	}
 	for _, in := range ints {
 		n, err := strconv.ParseInt(values[in.key], 10, 64)

@@ -110,6 +110,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			BatchSize: cfg.EmbedBatchSize, Concurrency: cfg.EmbedConcurrency,
 			RequestTimeout: cfg.EmbedRequestTimeout, MaxRetries: cfg.EmbedMaxRetries,
 			MaxInputTokens: cfg.EmbedMaxInputTokens, QueryInstruction: cfg.EmbedQueryInstruction,
+			Dimensions: cfg.EmbedDimensions,
 		})
 		if err != nil {
 			return nil, err

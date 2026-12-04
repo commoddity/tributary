@@ -7,6 +7,7 @@ package embed
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 )
@@ -33,6 +34,10 @@ func FormatQuery(instruction, query string) (string, error) {
 }
 
 var errBadVector = errors.New("embed: vector is zero or not finite")
+
+// errWrongDimensions reports a configured width the schema cannot store. It is
+// a startup error, not a response error, because the width is chosen in config.
+var errWrongDimensions = fmt.Errorf("embed: dimensions must be %d, the only width the schema stores", Dimensions)
 
 // normalize scales v to unit L2 norm in place.
 func normalize(v []float32) error {

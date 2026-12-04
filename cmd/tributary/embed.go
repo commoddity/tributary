@@ -96,6 +96,7 @@ func embedCheck(args []string, stdout, stderr io.Writer) int {
 			MaxRetries:       cfg.EmbedMaxRetries,
 			MaxInputTokens:   cfg.EmbedMaxInputTokens,
 			QueryInstruction: cfg.EmbedQueryInstruction,
+			Dimensions:       cfg.EmbedDimensions,
 			LogHandler:       handler,
 		}
 	}

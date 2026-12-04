@@ -19,6 +19,7 @@ func TestLoad(t *testing.T) {
 		MaxDocumentBytes: 10000000, MaxDocuments: 100, MaxRequestBytes: 25000000,
 		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
 		EmbedEndpointLabel: "local", EmbedBatchSize: 32, EmbedConcurrency: 4, EmbedRequestTimeout: 30 * time.Second, EmbedMaxRetries: 3, EmbedMaxInputTokens: 3072,
+		EmbedDimensions:       1024,
 		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
 		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 100,
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
