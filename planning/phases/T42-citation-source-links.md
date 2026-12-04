@@ -1,6 +1,6 @@
 # T42 — Citation source links
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T41
@@ -25,6 +25,7 @@ the rule enforceable on a real corpus.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
 | 2026-12-04 | planned | Pending | Planned | 5 slices; struct return avoids a third value | agent |
+| 2026-12-04 | completed | InProgress | Done | verify green; contract, link, event, API, Vue, docs | agent |
 
 ## Requirements
 
@@ -147,7 +148,11 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green at `c03e1e0`; `make docs` builds 54 pages.
+- Failing test seen first for the schema rule, the link struct, the event field and the Vue chip.
+- Two consequences the plan did not name, found by running the suite: the chunker's golden fixtures and the contract's accept fixtures both needed a `canonical_url`. Fixed; the importer's own fixtures already had one.
+- Security: `target="_blank"` is paired with `rel="noopener noreferrer"` and a test asserts it. The deny list still gates the outbound link, and an empty source link renders nothing rather than a constructed URL.
+- Observability: **Nothing to observe** — no new long-running path; the field is data on an existing event.
 
 ## Files Modified
 
@@ -157,7 +162,12 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | `F06 T42 S1 Require a canonical url and book-only provenance.` | `1418cb6` |
+| S2 | `F06 T42 S2 Return a source link from the citation builder.` | `63afa39` |
+| S3 | `F06 T42 S3 Carry the source link through the event and API.` | `20360c1` |
+| S4 | `F06 T42 S4 Open the original from the citation in the web app.` | `1139036` |
+| S5 | `F06 T42 S5 Document the required url and the always-linkable rule.` | `33b5a9e` |
+| S6 | `F06 T42 S6 Record the admin ingest and corpus inventory ideas.` | `c03e1e0` |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -171,12 +181,28 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```bash
+make verify
+go test ./internal/contract/ -run 'TestValidate' -v
+cd web && corepack yarn vitest run src/components/CitationChip.test.ts
+```
+
+Success: the contract rejects a non-`other` document without `canonical_url` and
+a `translator` on an article; the citation chip test asserts "Open original" with
+`rel="noopener noreferrer"`, shows a chapter for a book, and renders no anchor
+when the source link is empty.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- **A struct return beats a third return value.** `Link` needed three outputs; returning `Links{DeepLink, Citation, SourceLink}` kept every call site readable and leaves room to add a field without touching callers again.
+- **A source link is not a deep link.** For an article they looked identical until the test asserted otherwise: the in-app deep link carries a `#:~:text=` fragment, which must not become the canonical address. The source link is the page; the fragment is a reading aid.
+- **Tightening a required field finds every fixture.** Adding the `canonical_url` rule broke the contract's accept fixtures and the chunker's golden inputs. That is the rule working: a fixture without the field was a document the system should never have accepted.
+- **A new validation rule must not cascade.** Reporting a missing `canonical_url` beside a missing `title` turned one real problem into two and broke the one-code-per-fixture assertion. The rule now runs last and stays silent when the document already failed.
+- **A hover card is portalled and cannot be clicked open in jsdom.** The chip's contract is what matters, so the test stubs the portal components and asserts the slot content instead of fighting the popover.
+
+## Reality notes
+
+- No `document.v1.json` version bump. The rule is additive in the sense that no stored document is migrated, and no corpus existed when it landed. A future tightening with data in place would need a migration path instead.
 
 ## Reality notes
 

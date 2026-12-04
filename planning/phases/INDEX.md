@@ -67,7 +67,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T39 | F06 | [Corpus manifest](./T39-corpus-manifest.md) | ✅ | T38 | T40 | L3 | Path: manifest → extracted text. Locators, overrides, required canonical URL |
 | T40 | F06 | [Extraction adapters](./T40-extraction-adapters.md) | ✅ | T39 | T41 | L5 | Path: manifest → extracted text. Go trafilatura, EPUB, document-tree PDF; no sidecar |
 | T41 | F06 | [Import command](./T41-import-command.md) | ✅ | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |
-| T42 | F06 | [Citation source links](./T42-citation-source-links.md) | Pending | T41 | T43 | L7 | Path: cited answer → full source. Required URL, `sourceLink`, "Open original" |
+| T42 | F06 | [Citation source links](./T42-citation-source-links.md) | ✅ | T41 | T43 | L7 | Path: cited answer → full source. Required URL, `sourceLink`, "Open original" |
 | T43 | F06 | [Sync and bulk ingest](./T43-sync-ingest.md) | Pending | T42 | T44 | L6 | Path: export → periodic updates. Ticker, watermark, tombstones, run lock |
 | T44 | F06 | [Corpus import proof](./T44-corpus-import-proof.md) | Blocked — needs approved input | T43 | T45 | L8 | Holistic proof on approved JSONL; both modes; defines the export contract |
 | T45 | F07 | [Method documents](./T45-method-documents.md) | Pending | T44 | T46 | L3 | Path: question → report. Loader + neutral examples |
