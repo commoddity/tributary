@@ -1,0 +1,287 @@
+package corpus
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// Validating extracted text is not one check but several, because "garbage"
+// arrives in different shapes and each shape has a different cause:
+//
+//   - a page that never had a body in the HTML -> too short
+//   - an extraction that found the menu -> overlaps the chrome
+//   - an extraction that found the page furniture -> link-dense, list-like
+//   - a consent or paywall interstitial -> boilerplate sentences
+//   - a redirect or error page -> wrong document entirely
+//
+// Every check reports its own reason. A single combined score would hide which
+// of these happened, and that distinction is what tells us which strategy or
+// site to look at next.
+
+// Issue is one reason a candidate body was refused.
+type Issue struct {
+	// Check names the rule that failed, for grouping across a corpus.
+	Check string
+	// Detail explains the specific measurement.
+	Detail string
+}
+
+func (i Issue) String() string { return i.Check + ": " + i.Detail }
+
+// Validator is the full set of checks applied to every candidate body.
+//
+// The zero value is usable and equals DefaultValidator.
+type Validator struct {
+	// MinRunes is the length floor.
+	MinRunes int
+	// MaxChromeRatio is the highest share of distinctive words that may also
+	// appear in the page's navigation and sidebars.
+	MaxChromeRatio float64
+	// MaxLinkDensity is the highest share of words that may sit inside anchors
+	// and bare URLs. Prose cites; a menu is made of links.
+	MaxLinkDensity float64
+	// MaxListRatio is the highest share of lines that may look like list
+	// entries, which is what a sidebar or a table of contents is.
+	MaxListRatio float64
+	// MinSentenceRatio is the lowest share of lines that must look like prose.
+	// It is low on purpose: extracted text is hard-wrapped, so an ordinary
+	// paragraph arrives as several short lines.
+	MinSentenceRatio float64
+}
+
+// DefaultValidator is the validator the ladder uses unless a caller overrides it.
+var DefaultValidator = Validator{
+	MinRunes:         500,
+	MaxChromeRatio:   0.55,
+	MaxLinkDensity:   0.35,
+	MaxListRatio:     0.6,
+	MinSentenceRatio: 0.12,
+}
+
+// withDefaults fills unset fields.
+func (v Validator) withDefaults() Validator {
+	if v.MinRunes <= 0 {
+		v.MinRunes = DefaultValidator.MinRunes
+	}
+	if v.MaxChromeRatio <= 0 {
+		v.MaxChromeRatio = DefaultValidator.MaxChromeRatio
+	}
+	if v.MaxLinkDensity <= 0 {
+		v.MaxLinkDensity = DefaultValidator.MaxLinkDensity
+	}
+	if v.MaxListRatio <= 0 {
+		v.MaxListRatio = DefaultValidator.MaxListRatio
+	}
+	if v.MinSentenceRatio <= 0 {
+		v.MinSentenceRatio = DefaultValidator.MinSentenceRatio
+	}
+	return v
+}
+
+// Validate returns every issue found, in a stable order. An empty slice means
+// the body is acceptable.
+func (v Validator) Validate(text string, page *HTMLPage) []Issue {
+	v = v.withDefaults()
+	text = strings.TrimSpace(text)
+	var issues []Issue
+
+	if runes := len([]rune(text)); runes < v.MinRunes {
+		issues = append(issues, Issue{
+			Check:  "too-short",
+			Detail: fmt.Sprintf("%d runes, floor %d", runes, v.MinRunes),
+		})
+	}
+
+	if ratio, ok := chromeOverlap(text, page.Chrome); ok && ratio > v.MaxChromeRatio {
+		issues = append(issues, Issue{
+			Check:  "chrome-overlap",
+			Detail: fmt.Sprintf("%.0f%% of distinctive words also appear in navigation or sidebars (limit %.0f%%)", ratio*100, v.MaxChromeRatio*100),
+		})
+	}
+
+	if density, ok := linkDensity(text); ok && density > v.MaxLinkDensity {
+		issues = append(issues, Issue{
+			Check:  "link-dense",
+			Detail: fmt.Sprintf("%.0f%% of words are links or URLs (limit %.0f%%)", density*100, v.MaxLinkDensity*100),
+		})
+	}
+
+	if ratio, ok := listRatio(text); ok && ratio > v.MaxListRatio {
+		issues = append(issues, Issue{
+			Check:  "list-like",
+			Detail: fmt.Sprintf("%.0f%% of lines look like list entries (limit %.0f%%)", ratio*100, v.MaxListRatio*100),
+		})
+	}
+
+	if ratio, ok := sentenceRatio(text); ok && ratio < v.MinSentenceRatio {
+		issues = append(issues, Issue{
+			Check:  "not-prose",
+			Detail: fmt.Sprintf("only %.0f%% of lines read as sentences (need %.0f%%)", ratio*100, v.MinSentenceRatio*100),
+		})
+	}
+
+	if phrase, _ := boilerplatePhrase(text); phrase != "" {
+		issues = append(issues, Issue{
+			Check: "boilerplate-page",
+			Detail: fmt.Sprintf(
+				"opens with %q, so this is a consent, error or paywall page rather than an article", phrase),
+		})
+	}
+
+	return issues
+}
+
+// linkDensity estimates the share of words that come from anchors and bare URLs.
+//
+// An extracted article cites a few links. A navigation block, a "related posts"
+// list and a link farm are almost entirely links, so the ratio separates them
+// without knowing any site's markup.
+func linkDensity(text string) (float64, bool) {
+	totalWords := len(strings.Fields(text))
+	if totalWords < minWordsForChromeCheck {
+		return 0, false
+	}
+	linkWords := 0
+	// Markdown-style or bare links left behind by an extractor.
+	if n := len(bareURL.FindAllString(text, -1)); n > 0 {
+		linkWords += n * 2
+	}
+	// A line that is only a short label is what an extracted anchor list looks
+	// like once the tags are gone: many short lines in a row.
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		if bareURL.MatchString(line) {
+			linkWords += len(strings.Fields(line))
+		}
+	}
+	ratio := float64(linkWords) / float64(totalWords)
+	if ratio > 1 {
+		ratio = 1
+	}
+	return ratio, true
+}
+
+var bareURL = regexp.MustCompile(`https?://\S+`)
+
+// listRatio reports the share of non-empty lines that are short labels rather
+// than sentences. A sidebar, a table of contents and a tag cloud all look like
+// this once flattened.
+func listRatio(text string) (float64, bool) {
+	lines := nonEmptyLines(text)
+	if len(lines) < minLinesForShape {
+		return 0, false
+	}
+	label := 0
+	for _, line := range lines {
+		if isLabelLine(line) {
+			label++
+		}
+	}
+	return float64(label) / float64(len(lines)), true
+}
+
+// sentenceRatio reports the share of non-empty lines that read as prose.
+func sentenceRatio(text string) (float64, bool) {
+	lines := nonEmptyLines(text)
+	if len(lines) < minLinesForShape {
+		return 0, false
+	}
+	prose := 0
+	for _, line := range lines {
+		if isProseLine(line) {
+			prose++
+		}
+	}
+	return float64(prose) / float64(len(lines)), true
+}
+
+// minLinesForShape is the point below which a line-shape ratio is noise.
+const minLinesForShape = 8
+
+func nonEmptyLines(text string) []string {
+	var out []string
+	for _, line := range strings.Split(text, "\n") {
+		if line = strings.TrimSpace(line); line != "" {
+			out = append(out, line)
+		}
+	}
+	return out
+}
+
+// isLabelLine reports a short line with no sentence-ending punctuation: a
+// heading, a menu item, a tag, a byline.
+func isLabelLine(line string) bool {
+	words := len(strings.Fields(line))
+	if words == 0 || words > 12 {
+		return false
+	}
+	last := line[len(line)-1]
+	return last != '.' && last != '!' && last != '?'
+}
+
+// isProseLine reports a line that reads as prose. Extracted text is hard-wrapped,
+// so a line of a paragraph can be short; the test is words plus terminal
+// punctuation, with a low word floor so a wrapped line still counts.
+func isProseLine(line string) bool {
+	if len(strings.Fields(line)) < 4 {
+		return false
+	}
+	last := line[len(line)-1]
+	return last == '.' || last == '!' || last == '?'
+}
+
+// boilerplatePhrases identify a page that is not the article at all. They are
+// deliberately specific: a real article may quote "cookies" or mention
+// "subscribe", so a loose match would reject good pages.
+var boilerplatePhrases = []string{
+	"enable javascript",
+	"javascript is required",
+	"we value your privacy",
+	"accept all cookies",
+	"manage your privacy settings",
+	"subscribe to continue reading",
+	"this content is for subscribers",
+	"you have reached your limit of free articles",
+	"404 not found",
+	"page not found",
+	"access denied",
+	"please verify you are a human",
+	"checking your browser",
+	"just a moment",
+	"enable cookies to continue",
+}
+
+// boilerplatePhrase returns the first marker phrase that opens the text, or
+// empty.
+//
+// Presence alone is not enough to reject a page: a real article can discuss
+// cookies, JavaScript or a paywall. What separates an interstitial from an
+// article is position, so only a marker near the start counts.
+func boilerplatePhrase(text string) (string, float64) {
+	lower := strings.ToLower(text)
+	if len(lower) == 0 {
+		return "", 0
+	}
+	for _, p := range boilerplatePhrases {
+		idx := strings.Index(lower, p)
+		if idx < 0 {
+			continue
+		}
+		// A consent, error or paywall page leads with its marker. An article
+		// that mentions one does so in passing, further down. Position is the
+		// signal, not the share of the text: a marker sentence is a small
+		// fraction of any long page, so a share test cannot tell them apart.
+		if float64(idx)/float64(len(lower)) <= maxBoilerplateLeadShare {
+			return p, 0
+		}
+	}
+	return "", 0
+}
+
+// maxBoilerplateLeadShare is how far into the text a marker may appear before it
+// counts as a passing mention rather than the page's subject.
+const maxBoilerplateLeadShare = 0.25

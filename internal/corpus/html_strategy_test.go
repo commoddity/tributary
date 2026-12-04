@@ -1,0 +1,175 @@
+package corpus
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
+
+// stubStrategy returns fixed text or an error, and records that it ran.
+type stubStrategy struct {
+	name  string
+	text  string
+	err   error
+	calls *int
+}
+
+func (s stubStrategy) Name() string { return s.name }
+
+func (s stubStrategy) Extract(context.Context, *HTMLPage) (string, error) {
+	if s.calls != nil {
+		*s.calls++
+	}
+	return s.text, s.err
+}
+
+func longBody() string { return prose + "\n\n" + prose }
+
+// The precise rung succeeding must not be followed by the others: escalation is
+// a cost, and a page that already worked should not pay it.
+func TestPipelineStopsAtFirstAcceptedStrategy(t *testing.T) {
+	var first, second int
+	p := HTMLPipeline{Strategies: []HTMLStrategy{
+		stubStrategy{name: "first", text: longBody(), calls: &first},
+		stubStrategy{name: "second", text: longBody(), calls: &second},
+	}}
+	text, attempts, err := p.Run(context.Background(), chromePage())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if text == "" || first != 1 {
+		t.Fatalf("first ran %d times, text %d chars", first, len(text))
+	}
+	if second != 0 {
+		t.Fatal("a later strategy ran after the first was accepted")
+	}
+	if len(attempts) != 1 || attempts[0].Strategy != "first" {
+		t.Fatalf("attempts = %+v, want only the first", attempts)
+	}
+}
+
+// A strategy that returns garbage must be recorded with the reason, and the
+// ladder must continue rather than accept it.
+func TestPipelineEscalatesPastGarbage(t *testing.T) {
+	var third int
+	p := HTMLPipeline{Strategies: []HTMLStrategy{
+		stubStrategy{name: "empty", err: errors.New("nothing found")},
+		stubStrategy{name: "menu", text: "Skip to content\nClose Menu\nBooks\nAuthors"},
+		stubStrategy{name: "good", text: longBody(), calls: &third},
+	}}
+	text, attempts, err := p.Run(context.Background(), chromePage())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if text == "" {
+		t.Fatal("no text accepted")
+	}
+	if third != 1 {
+		t.Fatal("the last strategy should have run")
+	}
+	if len(attempts) != 3 {
+		t.Fatalf("attempts = %+v, want three", attempts)
+	}
+	if attempts[0].Err == "" {
+		t.Fatal("an errored strategy should record its error")
+	}
+	if attempts[1].Verdict == "accepted" || attempts[1].Verdict == "" {
+		t.Fatalf("the menu should record a refusal, got %q", attempts[1].Verdict)
+	}
+}
+
+// When every rung fails, the error must say what each one did. This is the
+// diagnostic that turns "it failed" into something actionable.
+func TestPipelineFailureExplainsEveryAttempt(t *testing.T) {
+	p := HTMLPipeline{Strategies: []HTMLStrategy{
+		stubStrategy{name: "empty", err: errors.New("nothing found")},
+		stubStrategy{name: "menu", text: "Skip to content\nClose Menu\nBooks"},
+	}}
+	_, attempts, err := p.Run(context.Background(), chromePage())
+	if err == nil {
+		t.Fatal("want a failure")
+	}
+	if len(attempts) != 2 {
+		t.Fatalf("attempts = %+v, want two", attempts)
+	}
+	msg := err.Error()
+	for _, want := range []string{"empty", "menu", "nothing found", "runes"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("message %q missing %q", msg, want)
+		}
+	}
+}
+
+// The page description must be in the failure, so an operator can tell an empty
+// JS shell from a paywall without fetching the page themselves.
+func TestPipelineFailureDescribesPage(t *testing.T) {
+	page := chromePage()
+	page.Raw = []byte(strings.Repeat("x", 2048))
+	page.ParagraphsInArticle = 0
+	p := HTMLPipeline{Strategies: []HTMLStrategy{stubStrategy{name: "only", err: errors.New("no")}}}
+	_, _, err := p.Run(context.Background(), page)
+	if err == nil {
+		t.Fatal("want a failure")
+	}
+	msg := err.Error()
+	for _, want := range []string{"2048 bytes", "0 paragraph", "JavaScript"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("message %q missing %q", msg, want)
+		}
+	}
+}
+
+func TestPipelineRequiresAStrategy(t *testing.T) {
+	if _, _, err := (HTMLPipeline{}).Run(context.Background(), chromePage()); err == nil {
+		t.Fatal("want an error when no strategies are configured")
+	}
+}
+
+func TestPipelineStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var calls int
+	p := HTMLPipeline{Strategies: []HTMLStrategy{
+		stubStrategy{name: "a", text: longBody(), calls: &calls},
+	}}
+	if _, _, err := p.Run(ctx, chromePage()); err == nil {
+		t.Fatal("want a cancellation error")
+	}
+	if calls != 0 {
+		t.Fatal("a strategy ran after cancellation")
+	}
+}
+
+// analyseHTML must find the chrome and count the article paragraphs, because
+// every strategy and the validator depend on those two facts.
+func TestAnalyseHTMLFindsChromeAndParagraphs(t *testing.T) {
+	raw := []byte(`<!doctype html><html><body>
+<nav>Home About Contact</nav>
+<div class="sidebar"><h3>Also in this issue</h3><ul><li>One</li><li>Two</li></ul></div>
+<article><p>First paragraph of the piece.</p><p>Second paragraph of the piece.</p></article>
+<footer>Copyright notice</footer>
+</body></html>`)
+	page := analyseHTML(Item{Title: "A Piece"}, raw, nil)
+	for _, want := range []string{"Home About Contact", "Also in this issue", "Copyright notice"} {
+		if !strings.Contains(page.Chrome, want) {
+			t.Fatalf("chrome %q missing %q", page.Chrome, want)
+		}
+	}
+	if page.ParagraphsInArticle != 2 {
+		t.Fatalf("paragraphs = %d, want 2", page.ParagraphsInArticle)
+	}
+	if strings.Contains(string(page.Stripped), "Also in this issue") {
+		t.Fatal("the sidebar should be stripped from the extraction input")
+	}
+}
+
+func TestAnalyseHTMLEmptyArticleContainer(t *testing.T) {
+	raw := []byte(`<!doctype html><html><body>
+<article class="js-article-content"><div class="loader"></div></article>
+</body></html>`)
+	page := analyseHTML(Item{}, raw, nil)
+	if page.ParagraphsInArticle != 0 {
+		t.Fatalf("paragraphs = %d, want 0 for a client-rendered shell", page.ParagraphsInArticle)
+	}
+}

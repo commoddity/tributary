@@ -1,7 +1,6 @@
 package corpus
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -9,89 +8,44 @@ import (
 
 	"golang.org/x/net/html"
 
-	"github.com/markusmobius/go-trafilatura/v2"
-
 	"github.com/commoddity/tributary/internal/contract"
 )
 
-// PruneSelector removes layout chrome before extraction. Names are the common
-// ones across WordPress and similar CMSes; a site that ships its sidebar in the
-// article container (Monthly Review's `article__sidebar`) will otherwise be
-// extracted as if the sidebar were the story.
-const pruneSelector = "aside, [role='complementary'], " +
-	".widget, .widget-area, " +
-	".sidebar, .site-sidebar, .site-aside, #secondary, #tertiary, " +
-	".article__sidebar, .article__sidebar--books, " +
-	".jp-relatedposts, .related-articles, .post-navigation, " +
-	".nav-links, .sharedaddy, .wpcnt"
-
-// extractHTML reads a page with the Go port of trafilatura. The library never
-// fetches: it is handed bytes the guarded fetcher already downloaded, so the
-// importer's own client remains the only thing that touches the network.
+// extractHTML reads a page and runs the strategy ladder over it. The library
+// never fetches: it is handed bytes the guarded fetcher already downloaded, so
+// the importer's own client remains the only thing that touches the network.
 func extractHTML(ctx context.Context, item Item, ref string, opts Options) (Body, error) {
 	raw, err := readRef(ctx, item, ref, opts)
 	if err != nil {
 		return Body{}, err
 	}
+	page := analyseHTML(item, raw, opts.Fetch)
 
-	res, err := trafilatura.Extract(bytes.NewReader(stripBoilerplate(raw)), trafilatura.Options{
-		EnableFallback:  true,
-		Deduplicate:     true,
-		ExcludeComments: true,
-		ExcludeTables:   true,
-		IncludeImages:   false,
-		IncludeLinks:    false,
-		PruneSelector:   pruneSelector,
-	})
+	pipeline := HTMLPipeline{
+		Strategies: opts.HTMLStrategies,
+		Gate:       opts.Gate,
+	}
+	if len(pipeline.Strategies) == 0 {
+		pipeline.Strategies = DefaultHTMLStrategies
+	}
+	text, attempts, err := pipeline.Run(ctx, page)
 	if err != nil {
-		return Body{}, fmt.Errorf("extract html: %w", err)
+		return Body{}, err
 	}
-	text := strings.TrimSpace(res.ContentText)
-	if text == "" {
-		return Body{}, fmt.Errorf("extract html: no main content found in %s", display(ref))
-	}
-	// A non-empty extraction is not a good one. The fallback path returns
-	// whatever text it can see, and on a page whose body is loaded by
-	// JavaScript that is the navigation and the sidebar. Importing it produces
-	// a citation that quotes a table of contents, which is worse than failing.
-	//
-	// A length floor is the reliable test. Sentence counting is not: a menu can
-	// contain one line with a full stop and read as prose.
-	if n := len([]rune(text)); n < minBodyRunes {
-		return Body{}, fmt.Errorf(
-			"extract html: %s returned %d characters, under the %d-character floor; "+
-				"the page probably renders its body with JavaScript",
-			display(ref), n, minBodyRunes)
-	}
+	_ = attempts // kept on the page for a caller that wants the audit
 
-	title := firstNonEmpty(strings.TrimSpace(item.Title), strings.TrimSpace(res.Metadata.Title))
-	if title == "" {
-		title = display(ref)
-	}
+	title := titleFor(page, "")
 	return Body{Sections: []Section{{Path: []string{title}, Title: title, Text: text}}}, nil
 }
 
-// stripBoilerplate removes navigation, header, footer, aside and form elements
-// before extraction. The extractor already drops scripts and most footers, but
-// on a short page it has too little text to tell a nav bar from content, so the
-// elements that are boilerplate by definition are removed explicitly.
-func stripBoilerplate(raw []byte) []byte {
-	doc, err := html.Parse(bytes.NewReader(raw))
-	if err != nil {
-		return raw
-	}
-	removeElements(doc)
-	var buf bytes.Buffer
-	if err := html.Render(&buf, doc); err != nil {
-		return raw
-	}
-	return buf.Bytes()
-}
-
+// removeElements deletes elements that are boilerplate by definition: semantic
+// tags, and any element whose class or id marks it as layout. Stripping the
+// class-marked ones matters because a CMS can put its sidebar inside a plain
+// <div>, which no semantic rule would catch.
 func removeElements(n *html.Node) {
 	for c := n.FirstChild; c != nil; {
 		next := c.NextSibling
-		if c.Type == html.ElementNode && boilerplateTags[c.Data] {
+		if c.Type == html.ElementNode && (boilerplateTags[c.Data] || isChromeElement(c)) {
 			n.RemoveChild(c)
 		} else {
 			removeElements(c)
@@ -103,37 +57,6 @@ func removeElements(n *html.Node) {
 var boilerplateTags = map[string]bool{
 	"nav": true, "header": true, "footer": true, "aside": true,
 	"form": true, "noscript": true,
-}
-
-// minBodyRunes is the floor below which an extraction is treated as failed.
-//
-// It is deliberately the same order as the sibling importer's 750-character
-// floor: an article that matters is longer than a menu, and a menu is what a
-// client-rendered page yields. The general threshold stays this high so that
-// stub content does not enter the index; a genuinely short post is a deliberate
-// exception, not a reason to lower it.
-const minBodyRunes = 500
-
-// sentenceCount counts lines that look like sentences, which is a cheap proxy
-// for "this is prose". A heading, a menu item or a list entry is a label: it has
-// no terminal punctuation and few words. An article body has both.
-//
-// The terminal punctuation must be the last character of the line. A full stop
-// inside a line is usually an abbreviation ("No. 7") or a decimal, and counting
-// it is what makes a navigation menu look like text.
-func sentenceCount(text string) int {
-	n := 0
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		// Two words is the floor: a label is one word, a sentence is not.
-		if len(strings.Fields(line)) < 2 {
-			continue
-		}
-		if last := line[len(line)-1]; last == '.' || last == '!' || last == '?' {
-			n++
-		}
-	}
-	return n
 }
 
 // extractText reads a plain text file as exactly one section.

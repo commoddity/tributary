@@ -81,6 +81,11 @@ type Options struct {
 	Fetch *Fetcher
 	// MaxBytes bounds an extracted body.
 	MaxBytes int64
+	// HTMLStrategies overrides the ladder for HTML pages. Nil uses
+	// DefaultHTMLStrategies; a test supplies one rung to isolate a strategy.
+	HTMLStrategies []HTMLStrategy
+	// Gate judges a candidate body. Zero value uses DefaultBodyGate.
+	Gate BodyGate
 }
 
 const defaultMaxBytes = 64 << 20

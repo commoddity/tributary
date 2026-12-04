@@ -135,22 +135,6 @@ func TestExtractHTMLKeepsRealArticle(t *testing.T) {
 	}
 }
 
-func TestSentenceCount(t *testing.T) {
-	cases := map[string]int{
-		"": 0,
-		"Skip to content\nClose Menu\nBooks\nAuthors":          0,
-		"One sentence here.\nSecond one here.":                 2,
-		"a b c":                                                0,
-		"The quick brown fox jumps over it.":                   1,
-		"Also in this issue\nDecember 2024 (Volume 76, No. 7)": 0,
-	}
-	for text, want := range cases {
-		if got := sentenceCount(text); got != want {
-			t.Fatalf("sentenceCount(%q) = %d, want %d", text, got, want)
-		}
-	}
-}
-
 func TestExtractPDF(t *testing.T) {
 	// The fixture is a small PDF with a text layer and numbered section
 	// headings. Heading levels are inferred, so only titles and order are
