@@ -152,7 +152,8 @@ func (h *handler) searchJSON(resp search.SearchResponse) (searchResponse, error)
 				StartMs: hit.Locator.StartMs, EndMs: hit.Locator.EndMs,
 				StartChar: hit.Locator.StartChar, EndChar: hit.Locator.EndChar,
 			},
-			DeepLink: shown.DeepLink(), Score: hit.Score, RankSources: ranksOf(hit.RankSources),
+			DeepLink: shown.DeepLink(), SourceLink: hit.SourceLink,
+			Score: hit.Score, RankSources: ranksOf(hit.RankSources),
 		})
 	}
 	warnings := resp.Warnings
@@ -187,6 +188,7 @@ type searchHit struct {
 	Snippet     string          `json:"snippet"`
 	Locator     reading.Locator `json:"locator"`
 	DeepLink    string          `json:"deep_link"`
+	SourceLink  string          `json:"source_link,omitempty"`
 	Score       float64         `json:"score"`
 	RankSources rankSourcesJSON `json:"rank_sources"`
 }

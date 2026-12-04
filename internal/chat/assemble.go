@@ -35,6 +35,7 @@ func Assemble(expanded []ExpandedHit) []Passage {
 			Source:      e.Hit.Source,
 			PublishedAt: e.Hit.PublishedAt,
 			DeepLink:    e.Hit.DeepLink,
+			SourceLink:  e.Hit.SourceLink,
 			Locator:     e.Hit.Locator,
 		})
 	}

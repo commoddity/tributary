@@ -110,6 +110,7 @@ func (h *handler) getContent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, contentJSON{
 		DocumentID: id, Section: path, Offset: got.Offset, Text: shown.Body(),
 		NextOffset: got.NextOffset, Truncated: shown.Truncated(), DeepLink: shown.DeepLink(),
+		SourceLink: got.SourceLink,
 	})
 }
 
@@ -143,6 +144,7 @@ type contentJSON struct {
 	NextOffset *int      `json:"next_offset,omitempty"`
 	Truncated  bool      `json:"truncated"`
 	DeepLink   string    `json:"deep_link"`
+	SourceLink string    `json:"source_link,omitempty"`
 }
 
 type topicJSON struct {

@@ -43,6 +43,7 @@ type Event struct {
 	Quote       string          `json:"quote,omitempty"`
 	Locator     reading.Locator `json:"locator,omitempty"`
 	DeepLink    string          `json:"deep_link,omitempty"`
+	SourceLink  string          `json:"source_link,omitempty"`
 	Message     string          `json:"message,omitempty"`
 	Usage       model.Usage     `json:"usage,omitempty"`
 	Model       string          `json:"model,omitempty"`

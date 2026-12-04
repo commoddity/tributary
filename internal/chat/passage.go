@@ -20,5 +20,6 @@ type Passage struct {
 	Source      string
 	PublishedAt time.Time
 	DeepLink    string
+	SourceLink  string
 	Locator     reading.Locator
 }
