@@ -164,3 +164,36 @@ func writeAtomic(path string, payload []byte) error {
 
 // LoadWatermark exposes the watermark for a caller outside this package.
 func LoadWatermark(dir string) time.Time { return loadWatermark(dir) }
+
+// cursorFileName is where a batched export walk resumes from. It sits beside the
+// resume state because it is the same kind of fact: what this importer has
+// already consumed.
+const cursorFileName = "cursor.json"
+
+// saveCursor records the export position after a batch. An empty cursor means
+// the walk reached the end, which is recorded as an empty value rather than
+// deleted, so "finished" and "never started" stay distinguishable.
+func saveCursor(dir, cursor string) error {
+	payload, err := json.MarshalIndent(struct {
+		Cursor string `json:"cursor"`
+	}{Cursor: cursor}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeAtomic(filepath.Join(dir, cursorFileName), payload)
+}
+
+// LoadCursor returns the export position to resume from, or empty.
+func LoadCursor(dir string) string {
+	raw, err := os.ReadFile(filepath.Join(dir, cursorFileName))
+	if err != nil {
+		return ""
+	}
+	var onDisk struct {
+		Cursor string `json:"cursor"`
+	}
+	if err := json.Unmarshal(raw, &onDisk); err != nil {
+		return ""
+	}
+	return onDisk.Cursor
+}

@@ -62,6 +62,10 @@ type options struct {
 	Until      time.Time
 	ExternalID string
 	Kind       contract.Kind
+	// MaxItems bounds a run to the first N items. A walk stops at N and the
+	// next run resumes from the recorded cursor, so a corpus can be imported in
+	// reviewable batches instead of one long pass.
+	MaxItems int
 }
 
 // parseFlags validates the command line and loads config. It returns ok=false
@@ -85,6 +89,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	untilFlag := fs.String("until", "", "only items changed before this RFC 3339 instant")
 	externalIDFlag := fs.String("external-id", "", "import exactly one item by external id")
 	kindFlag := fs.String("kind", "", "the one kind this run imports: "+corpus.SupportedKindList())
+	maxItemsFlag := fs.Int("max-items", 0, "import at most this many items, then stop (0 = no limit)")
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -226,6 +231,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		Until:      until,
 		ExternalID: *externalIDFlag,
 		Kind:       kind,
+		MaxItems:   *maxItemsFlag,
 	}, 0, true
 }
 
@@ -269,6 +275,7 @@ Export filters:
   --since TIME    only items changed at or after TIME (RFC 3339)
   --until TIME    only items changed before TIME (RFC 3339)
   --external-id ID  import exactly one item and stop
+  --max-items N   import at most N items, then stop; the next run resumes
 
 The token is TRIBUTARY_AUTH__PUSH_TOKEN and must carry the ingest:write
 permission. Exit 0 clean, 1 a failed item, 2 usage or configuration.

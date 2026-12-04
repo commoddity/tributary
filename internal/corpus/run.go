@@ -34,6 +34,9 @@ type RunOptions struct {
 	Now          func() time.Time
 	// MaxItems bounds a run, for tests and for a cautious first import.
 	MaxItems int
+	// ResumeCursor is the export position this run continues from. Persisted
+	// between runs so a corpus can be imported in reviewable batches.
+	ResumeCursor string
 	// ExportPageSize overrides the export page size (default 100).
 	ExportPageSize int
 	// Since, when set, asks the export only for items changed at or after it.
@@ -67,6 +70,16 @@ type Result struct {
 	// that something broke but not what, which turns a clear per-item error
 	// into a mystery. Capped so a wholly broken corpus cannot flood memory.
 	Failures []ItemFailure
+	// NextCursor is where the next batch resumes an export walk. Empty when the
+	// walk reached the end.
+	NextCursor string
+	// Truncated reports that the run stopped at MaxItems rather than at the end
+	// of the export.
+	Truncated bool
+	// Elapsed is the wall time of the run, and PerItem is that time divided by
+	// the items attempted, so a batch can be sized from measurement.
+	Elapsed   time.Duration
+	Attempted int
 }
 
 // ItemFailure is one item that did not land, in a form safe to print.
@@ -104,6 +117,16 @@ func (r Result) Summary() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "created %d\nupdated %d\nunchanged %d\nrejected %d\nfailed %d\ndeleted %d\n",
 		r.Created, r.Updated, r.Unchanged, r.Rejected, r.Failed, r.Deleted)
+	// Timing is part of the summary because batch sizing is a measurement, not
+	// a guess: an operator needs seconds per article to choose the next size.
+	if r.Attempted > 0 {
+		per := r.Elapsed / time.Duration(r.Attempted)
+		fmt.Fprintf(&b, "attempted %d\ntotal %s\nper_item %s\n",
+			r.Attempted, r.Elapsed.Round(time.Millisecond), per.Round(time.Millisecond))
+	}
+	if r.Truncated {
+		fmt.Fprintf(&b, "more %s\n", "remaining")
+	}
 	fmt.Fprintf(&b, "cache %s\nstate %s\n", r.CacheDir, r.StatePath)
 	return b.String()
 }
@@ -170,11 +193,13 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			return res, err
 		}
 	case opts.ExportURL != "":
-		var err error
-		items, errs, err = walkExport(ctx, opts)
-		if err != nil {
-			return res, err
+		walked, werr := walkExport(ctx, opts)
+		if werr != nil {
+			return res, werr
 		}
+		items, errs = walked.Items, walked.Errors
+		res.NextCursor = walked.NextCursor
+		res.Truncated = walked.Truncated
 	default:
 		return res, errors.New("run: no manifest or export given")
 	}
@@ -203,6 +228,9 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	// The watermark moves only after a clean run, so a failed run retries the
 	// same window rather than skipping it.
 	runStart := opts.Now().UTC()
+	startedAt := opts.Now()
+	res.Attempted = len(items)
+	defer func() { res.Elapsed = opts.Now().Sub(startedAt) }()
 
 	var batch []json.RawMessage
 	flush := func() error {
@@ -297,6 +325,14 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 	// only one still leaves state behind.
 	if err := saveState(opts.StatePath, state); err != nil {
 		return res, err
+	}
+	// Persist the resume position so the next batch continues where this one
+	// stopped. It is saved even when items failed: the cursor describes what was
+	// read, not what succeeded, and re-reading a page would not fix a failure.
+	if opts.ExportURL != "" {
+		if err := saveCursor(filepath.Dir(opts.StatePath), res.NextCursor); err != nil {
+			return res, err
+		}
 	}
 	if res.FailedItems() == 0 {
 		if err := saveWatermark(filepath.Dir(opts.StatePath), runStart); err != nil {

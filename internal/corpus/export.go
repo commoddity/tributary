@@ -26,61 +26,93 @@ const (
 	exportPageBytes = 8 << 20
 )
 
-// walkExport follows next_cursor to exhaustion and feeds every item through the
-// manifest loader.
+// walkExportResult is what a walk produced, including where it stopped.
+type walkExportResult struct {
+	Items  []Item
+	Errors ItemErrors
+	// NextCursor is where the next batch resumes. Empty means the walk reached
+	// the end of the export.
+	NextCursor string
+	// Truncated reports that the walk stopped because of MaxItems rather than
+	// the end of the export.
+	Truncated bool
+}
+
+// walkExport follows next_cursor and feeds every item through the manifest
+// loader.
 //
 // A per-item rejection is collected, never fatal. A transport, auth or shape
 // failure is fatal: continuing a walk that cannot authenticate would mark every
 // remaining item as failed.
-func walkExport(ctx context.Context, opts RunOptions) ([]Item, ItemErrors, error) {
+func walkExport(ctx context.Context, opts RunOptions) (walkExportResult, error) {
+	var out walkExportResult
 	if opts.ExportURL == "" {
-		return nil, nil, fmt.Errorf("export: no url given")
+		return out, fmt.Errorf("export: no url given")
 	}
 	if opts.Token == "" {
-		return nil, nil, fmt.Errorf("export: no token configured")
-	}
-	pageSize := opts.ExportPageSize
-	if pageSize <= 0 {
-		pageSize = exportPageSize
+		return out, fmt.Errorf("export: no token configured")
 	}
 
-	var (
-		items   []Item
-		errs    ItemErrors
-		cursor  string
-		lineNum int
-	)
+	cursor := opts.ResumeCursor
+	lineNum := 0
 	for page := 0; page < exportMaxPages; page++ {
 		if err := ctx.Err(); err != nil {
-			return items, errs, err
+			return out, err
 		}
-		pageItems, next, err := fetchExportPage(ctx, opts, cursor, pageSize)
+		// Ask for only what the batch still needs.
+		size := exportPageSize
+		if opts.ExportPageSize > 0 {
+			size = opts.ExportPageSize
+		}
+		if opts.MaxItems > 0 {
+			if remaining := opts.MaxItems - len(out.Items); remaining < size {
+				size = remaining
+			}
+		}
+		if size <= 0 {
+			out.NextCursor = cursor
+			out.Truncated = true
+			return out, nil
+		}
+
+		pageItems, next, err := fetchExportPage(ctx, opts, cursor, size)
 		if err != nil {
-			return items, errs, err
+			return out, err
 		}
+		// The contract says a server may return fewer than `limit`; a server
+		// that returns more is out of contract. Taking the whole page rather
+		// than seeking a mid-page offset keeps the resume cursor exact, so the
+		// batch is at most one page larger than asked for and never loses or
+		// repeats an item.
 		for _, raw := range pageItems {
 			lineNum++
 			item, ierr := parseItem(lineNum, string(raw), "")
 			if ierr != nil {
-				errs = append(errs, *ierr)
+				out.Errors = append(out.Errors, *ierr)
 				continue
 			}
-			items = append(items, *item)
+			out.Items = append(out.Items, *item)
 		}
 		if next == "" {
-			return items, errs, nil
+			return out, nil
 		}
 		if next == cursor {
-			return items, errs, fmt.Errorf("export: cursor did not advance")
+			return out, fmt.Errorf("export: cursor did not advance")
 		}
 		cursor = next
+		out.NextCursor = cursor
+
+		if opts.MaxItems > 0 && len(out.Items) >= opts.MaxItems {
+			out.Truncated = true
+			return out, nil
+		}
 		// A single-item query is answered by one page; asking for more would
 		// mean the export ignored the filter, which is worth reporting.
 		if opts.ExternalID != "" {
-			return items, errs, nil
+			return out, nil
 		}
 	}
-	return items, errs, fmt.Errorf("export: more than %d pages", exportMaxPages)
+	return out, fmt.Errorf("export: more than %d pages", exportMaxPages)
 }
 
 // exportURLFor builds one request URL from the filters. It is separate from the

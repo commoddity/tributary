@@ -12,7 +12,8 @@ import (
 	"github.com/commoddity/tributary/internal/contract"
 )
 
-// exportServer serves two pages of the documented export shape.
+// exportServer serves a paginated export in the documented shape. It honours the
+// caller's limit, as the contract requires, so a bounded walk is testable.
 func exportServer(t *testing.T, pageSize int, total int) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -20,8 +21,16 @@ func exportServer(t *testing.T, pageSize int, total int) *httptest.Server {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		if r.URL.Query().Get("limit") != "" && r.URL.Query().Get("limit") != fmt.Sprint(pageSize) {
-			t.Errorf("limit = %q, want %d", r.URL.Query().Get("limit"), pageSize)
+		size := pageSize
+		if l := r.URL.Query().Get("limit"); l != "" {
+			var got int
+			if _, err := fmt.Sscanf(l, "%d", &got); err != nil || got < 1 {
+				t.Errorf("limit = %q, want a positive integer", l)
+			} else if got > 500 {
+				t.Errorf("limit = %d exceeds the contract maximum of 500", got)
+			} else {
+				size = got
+			}
 		}
 		start := 0
 		if c := r.URL.Query().Get("cursor"); c != "" {
@@ -29,7 +38,7 @@ func exportServer(t *testing.T, pageSize int, total int) *httptest.Server {
 				t.Fatalf("bad cursor %q", c)
 			}
 		}
-		end := start + pageSize
+		end := start + size
 		if end > total {
 			end = total
 		}
@@ -63,7 +72,7 @@ func TestWalkExportFollowsCursor(t *testing.T) {
 	srv := exportServer(t, 2, 5)
 	defer srv.Close()
 
-	items, errs, err := walkExport(context.Background(), RunOptions{
+	walked, err := walkExport(context.Background(), RunOptions{
 		ExportURL:      srv.URL,
 		Token:          "test-token",
 		HTTPClient:     &http.Client{Timeout: 5 * time.Second},
@@ -72,14 +81,93 @@ func TestWalkExportFollowsCursor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walkExport: %v", err)
 	}
-	if len(errs) != 0 {
-		t.Fatalf("unexpected item errors: %v", errs)
+	if len(walked.Errors) != 0 {
+		t.Fatalf("unexpected item errors: %v", walked.Errors)
 	}
-	if len(items) != 5 {
-		t.Fatalf("items = %d, want 5 across pages", len(items))
+	if len(walked.Items) != 5 {
+		t.Fatalf("items = %d, want 5 across pages", len(walked.Items))
 	}
-	if items[0].ExternalID == items[4].ExternalID {
+	if walked.Items[0].ExternalID == walked.Items[4].ExternalID {
 		t.Fatal("pages were not appended; every item looks the same")
+	}
+}
+
+// A bounded walk must take exactly N items and hand back a cursor the next batch
+// can resume from, without skipping or repeating.
+func TestWalkExportResumesFromCursor(t *testing.T) {
+	srv := exportServer(t, 2, 7)
+	defer srv.Close()
+
+	seen := map[string]bool{}
+	cursor := ""
+	for batch := 0; batch < 10; batch++ {
+		walked, err := walkExport(context.Background(), RunOptions{
+			ExportURL:      srv.URL,
+			Token:          "test-token",
+			HTTPClient:     &http.Client{Timeout: 5 * time.Second},
+			ExportPageSize: 2,
+			MaxItems:       3,
+			ResumeCursor:   cursor,
+		})
+		if err != nil {
+			t.Fatalf("batch %d: %v", batch, err)
+		}
+		if len(walked.Items) > 3 {
+			t.Fatalf("batch %d took %d items, want at most 3", batch, len(walked.Items))
+		}
+		for _, it := range walked.Items {
+			if seen[it.ExternalID] {
+				t.Fatalf("batch %d repeated %s", batch, it.ExternalID)
+			}
+			seen[it.ExternalID] = true
+		}
+		if walked.NextCursor == "" {
+			return // reached the end
+		}
+		if walked.NextCursor == cursor {
+			t.Fatal("cursor did not advance between batches")
+		}
+		cursor = walked.NextCursor
+	}
+	t.Fatalf("batched walk did not finish: saw %d of 7", len(seen))
+}
+
+// An unbounded walk still reads to the end in one pass.
+func TestWalkExportUnboundedReadsEverything(t *testing.T) {
+	srv := exportServer(t, 3, 7)
+	defer srv.Close()
+	walked, err := walkExport(context.Background(), RunOptions{
+		ExportURL:      srv.URL,
+		Token:          "test-token",
+		HTTPClient:     &http.Client{Timeout: 5 * time.Second},
+		ExportPageSize: 3,
+	})
+	if err != nil {
+		t.Fatalf("walkExport: %v", err)
+	}
+	if len(walked.Items) != 7 || walked.Truncated {
+		t.Fatalf("items=%d truncated=%v, want 7 and false", len(walked.Items), walked.Truncated)
+	}
+}
+
+func TestCursorRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	if got := LoadCursor(dir); got != "" {
+		t.Fatalf("a fresh directory has no cursor, got %q", got)
+	}
+	if err := saveCursor(dir, "abc"); err != nil {
+		t.Fatalf("saveCursor: %v", err)
+	}
+	if got := LoadCursor(dir); got != "abc" {
+		t.Fatalf("cursor = %q, want abc", got)
+	}
+	// An empty cursor records "finished", which must be distinguishable from
+	// "never started" only by the file's presence, so it round-trips as empty.
+	if err := saveCursor(dir, ""); err != nil {
+		t.Fatalf("saveCursor: %v", err)
+	}
+	if got := LoadCursor(dir); got != "" {
+		t.Fatalf("cursor = %q, want empty", got)
 	}
 }
 
@@ -87,7 +175,7 @@ func TestWalkExportAuthFailureIsFatal(t *testing.T) {
 	srv := exportServer(t, 2, 4)
 	defer srv.Close()
 
-	_, _, err := walkExport(context.Background(), RunOptions{
+	_, err := walkExport(context.Background(), RunOptions{
 		ExportURL:  srv.URL,
 		Token:      "wrong-token",
 		HTTPClient: &http.Client{Timeout: 5 * time.Second},
@@ -104,7 +192,7 @@ func TestWalkExportRejectsMissingKind(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	items, errs, err := walkExport(context.Background(), RunOptions{
+	walked, err := walkExport(context.Background(), RunOptions{
 		ExportURL:  srv.URL,
 		Token:      "t",
 		HTTPClient: &http.Client{Timeout: 5 * time.Second},
@@ -112,8 +200,8 @@ func TestWalkExportRejectsMissingKind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walkExport: %v", err)
 	}
-	if len(items) != 0 || len(errs) != 1 {
-		t.Fatalf("items=%d errs=%d, want 0 and 1", len(items), len(errs))
+	if len(walked.Items) != 0 || len(walked.Errors) != 1 {
+		t.Fatalf("items=%d errs=%d, want 0 and 1", len(walked.Items), len(walked.Errors))
 	}
 }
 
@@ -179,7 +267,7 @@ func TestWalkExportRetries429(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	items, errs, err := walkExport(context.Background(), RunOptions{
+	walked, err := walkExport(context.Background(), RunOptions{
 		ExportURL:  srv.URL,
 		Token:      "t",
 		HTTPClient: srv.Client(),
@@ -192,11 +280,11 @@ func TestWalkExportRetries429(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walkExport: %v", err)
 	}
-	if len(errs) != 0 {
-		t.Fatalf("errors = %v", errs)
+	if len(walked.Errors) != 0 {
+		t.Fatalf("errors = %v", walked.Errors)
 	}
-	if len(items) != 1 || calls != 2 {
-		t.Fatalf("items=%d calls=%d, want 1 and 2", len(items), calls)
+	if len(walked.Items) != 1 || calls != 2 {
+		t.Fatalf("items=%d calls=%d, want 1 and 2", len(walked.Items), calls)
 	}
 }
 
@@ -227,7 +315,7 @@ func TestWalkExportStopsAfterOnePageForExternalID(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	items, _, err := walkExport(context.Background(), RunOptions{
+	walked, err := walkExport(context.Background(), RunOptions{
 		ExportURL:  srv.URL,
 		Token:      "t",
 		ExternalID: "a",
@@ -236,7 +324,7 @@ func TestWalkExportStopsAfterOnePageForExternalID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("walkExport: %v", err)
 	}
-	if len(items) != 1 || calls != 1 {
-		t.Fatalf("items=%d calls=%d, want 1 and 1", len(items), calls)
+	if len(walked.Items) != 1 || calls != 1 {
+		t.Fatalf("items=%d calls=%d, want 1 and 1", len(walked.Items), calls)
 	}
 }

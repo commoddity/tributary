@@ -35,6 +35,13 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 		if opts.Sync && since.IsZero() && !full {
 			since = corpus.LoadWatermark(stateDir)
 		}
+		// A batched walk continues from where the last batch stopped. A full
+		// sweep deliberately starts over, because its purpose is to re-read
+		// everything.
+		resumeCursor := corpus.LoadCursor(stateDir)
+		if full {
+			resumeCursor = ""
+		}
 		res, err := corpus.Run(ctx, corpus.RunOptions{
 			ManifestPath: opts.Manifest,
 			ExportURL:    opts.Export,
@@ -47,6 +54,8 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			Until:        opts.Until,
 			ExternalID:   opts.ExternalID,
 			Kind:         opts.Kind,
+			MaxItems:     opts.MaxItems,
+			ResumeCursor: resumeCursor,
 		})
 		if err != nil {
 			// An interrupted or fatal run still reports what it achieved, so an
@@ -71,6 +80,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			"created", res.Created, "updated", res.Updated, "unchanged", res.Unchanged,
 			"rejected", res.Rejected, "failed", res.Failed, "deleted", res.Deleted,
 			"sync", opts.Sync, "full", full, "since", since.Format(time.RFC3339),
+			"attempted", res.Attempted, "truncated", res.Truncated,
 			"duration", time.Since(startedAt).Round(time.Millisecond).String())
 		_, _ = fmt.Fprint(stdout, res.Summary())
 		if res.FailedItems() > 0 {
