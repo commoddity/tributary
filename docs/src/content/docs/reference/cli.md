@@ -231,6 +231,34 @@ inside the repository, because everything in it is derived from the corpus. No
 `.gitignore` entry is needed, which is the point: a rule someone can forget is not
 a guarantee.
 
+### How long an import takes
+
+Throughput is dominated by embedding, not by fetching or extraction. Embedding
+round-trips are what the wall clock measures, so the useful number is chunks per
+second, and it barely moves between short and long items.
+
+Measured with a hosted 1024-dimension embedder (DeepInfra `Qwen/Qwen3-Embedding-8B`,
+`batch_size: 32`, `concurrency: 4`) against a real corpus:
+
+| Workload | Result |
+| --- | --- |
+| 780 articles, 3,177 new chunks | 15m28s — **~4.2 chunks/s**, 0.29 s per chunk |
+| 5 books, 2,292 chunks | 1m0s — **~38 s per 1,000 chunks** |
+| A single short article (5–15 chunks) | 2–3 s |
+
+Two things follow from that. A corpus is sized in chunks, not in items, so
+estimate from your average chunk count and not from your average article. And a
+run is cheap to interrupt: the batch size bounds what a crash can cost, so
+stopping a long import costs at most the batch in flight.
+
+Articles and books differ by two orders of magnitude in chunks per item, so a
+mixed corpus is much slower than an article-only one of the same item count. A
+book averages several hundred chunks against roughly five for an article.
+
+The `per_item` figure in the summary divides elapsed time by items attempted. It
+is useful for sizing a batch when your items are similar, and misleading when
+they are not — for a mixed corpus, read the chunk counts instead.
+
 ### Sync mode and restarts
 
 `--cron` is evaluated against **wall-clock time**, not against when the process
