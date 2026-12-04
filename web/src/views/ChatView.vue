@@ -1,10 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ArchiveIcon, ArchiveRestoreIcon, ChevronRightIcon, Trash2Icon } from '@lucide/vue'
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  ChevronRightIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
+  Trash2Icon,
+} from '@lucide/vue'
 
 import ChatFilters from '@/components/ChatFilters.vue'
+import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
+import SourcesDock from '@/components/SourcesDock.vue'
+import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -17,7 +29,6 @@ import {
 import { Loader } from '@/components/ai-elements/loader'
 import {
   Message,
-  MessageActions,
   MessageContent,
 } from '@/components/ai-elements/message'
 import {
@@ -28,6 +39,7 @@ import {
 } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import { useChat } from '@/composables/useChat'
+import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { listFacets, APIError, type CitationPayload, type ConversationSummary, type FacetsResponse } from '@/lib/api'
 import { sourceHref } from '@/lib/reader-url'
@@ -50,7 +62,36 @@ const {
   archiveConversation,
   removeConversation,
 } = useChat()
-const { location, open, close } = useSourcePane()
+const { location, open } = useSourcePane()
+const {
+  leftWidth,
+  leftCollapsed,
+  rightWidth,
+  rightCollapsed,
+  setWidth,
+  toggle,
+} = usePanelLayout()
+
+/**
+ * The source panel's open state has two sources: the shared reader location and
+ * the panel's own collapse flag. Collapsing hides the pane without discarding
+ * the passage, so reopening returns the reader to what they were reading.
+ */
+const sourceOpen = computed(() => location.value !== null && !rightCollapsed.value)
+
+function toggleSourcePanel() {
+  if (sourceOpen.value) {
+    rightCollapsed.value = true
+    return
+  }
+  if (location.value !== null) {
+    rightCollapsed.value = false
+  }
+}
+
+function sideWidth(side: PanelSide) {
+  return side === 'left' ? leftWidth.value : rightWidth.value
+}
 
 const facetKinds = ref<FacetsResponse['kinds']>([])
 const facetSources = ref<FacetsResponse['sources']>([])
@@ -241,6 +282,31 @@ function copyAnswer(content: string, citations: CitationPayload[]) {
   void navigator.clipboard.writeText(text)
 }
 
+/**
+ * Every source cited anywhere in this conversation, one row per document.
+ *
+ * The dock grows as the reader asks more questions, but a book cited by three
+ * answers must not appear three times: the key is the document, and the first
+ * citation of it is kept so its number stays stable while the reader scans.
+ */
+const conversationSources = computed(() => {
+  const seen = new Set<number>()
+  const out: CitationPayload[] = []
+  for (const message of messages.value) {
+    for (const citation of message.citations) {
+      const key = citation.document_id ?? citation.chunk_id ?? citation.n
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      // Renumber for display so the list reads 1..n rather than echoing the
+      // per-answer marker numbers.
+      out.push({ ...citation, n: out.length + 1 })
+    }
+  }
+  return out
+})
+
 function answerError(message: string) {
   if (message === 'answer failed' || message === 'answer_failed') {
     return 'The answer failed.'
@@ -251,7 +317,27 @@ function answerError(message: string) {
 
 <template>
   <div class="flex min-h-0 flex-1">
-    <aside aria-label="Conversations" class="bg-sidebar text-sidebar-foreground flex w-64 shrink-0 flex-col gap-3 border-r p-3">
+    <!-- A rail: the toggle stays visible whether the panel is open or shut, so
+         there is always a way back. -->
+    <div class="flex w-9 shrink-0 flex-col items-center gap-1 border-r py-2">
+      <button
+        type="button"
+        class="hover:bg-muted rounded-md p-1.5"
+        :aria-label="leftCollapsed ? 'Show conversations' : 'Hide conversations'"
+        :aria-expanded="!leftCollapsed"
+        @click="leftCollapsed = !leftCollapsed"
+      >
+        <PanelLeftOpenIcon v-if="leftCollapsed" aria-hidden="true" class="size-4" />
+        <PanelLeftCloseIcon v-else aria-hidden="true" class="size-4" />
+      </button>
+    </div>
+
+    <aside
+      v-if="!leftCollapsed"
+      aria-label="Conversations"
+      class="bg-sidebar text-sidebar-foreground flex min-h-0 flex-col gap-3 border-r p-3"
+      :style="{ width: `${sideWidth('left')}px` }"
+    >
       <Button type="button" variant="secondary" class="w-full justify-start rounded-full" @click="startNew">
         New chat
       </Button>
@@ -336,7 +422,17 @@ function answerError(message: string) {
         </CollapsibleContent>
       </Collapsible>
     </aside>
-    <section class="flex min-w-0 flex-1 flex-col">
+    <PanelResizer
+      v-if="!leftCollapsed"
+      side="left"
+      :width="sideWidth('left')"
+      @resize="(w) => setWidth('left', w)"
+      @resize-end="(w) => setWidth('left', w)"
+    />
+    <!-- overflow-hidden is load-bearing: without it the transcript's scroll box
+         can extend under the dock, and the source button then paints over the
+         last line of the answer. -->
+    <section class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <p v-if="loadError" role="alert" class="text-destructive px-4 pt-3 text-sm">
         {{ loadError }}
       </p>
@@ -354,7 +450,13 @@ function answerError(message: string) {
               {{ message.content }}
             </MessageContent>
             <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
-              <p v-if="message.streaming && message.content === ''" role="status" class="text-muted-foreground text-sm">
+              <AnswerWaiting
+                v-if="message.streaming && message.content === ''"
+                :phase="message.phase"
+              />
+              <!-- Kept for screen readers and existing assertions: the phase
+                   word is the accessible name of the animated placeholder. -->
+              <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
                 {{ phaseWord(message.phase) }}
               </p>
               <CitedAnswer
@@ -362,20 +464,20 @@ function answerError(message: string) {
                 :content="message.content"
                 :citations="message.citations"
                 @open="openSource"
+                @copy="copyAnswer(message.content, message.citations)"
               />
               <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
                 {{ answerError(message.error) }}
               </p>
-              <MessageActions v-if="message.content !== ''">
-                <Button type="button" variant="ghost" size="sm" @click="copyAnswer(message.content, message.citations)">
-                  Copy
-                </Button>
-              </MessageActions>
             </div>
           </Message>
         </ConversationContent>
       </Conversation>
-      <div class="mx-auto w-full max-w-3xl px-4 pb-4">
+      <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
+        <!-- Docked above the prompt and anchored to it: the panel opens upwards
+             over the transcript, so the control is reachable at any scroll
+             position and the composer never moves. -->
+        <SourcesDock :citations="conversationSources" @open="openSource" />
         <PromptInput @submit="onSubmit">
           <PromptInputTextarea />
           <PromptInputFooter>
@@ -383,37 +485,31 @@ function answerError(message: string) {
               <p v-if="filtersError" role="alert" class="text-destructive text-sm">
                 {{ filtersError }}
               </p>
-              <div v-else class="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  class="hover:bg-muted flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
-                  :aria-expanded="filtersOpen"
-                  @click="filtersOpen = !filtersOpen"
-                >
-                  Filters
-                  <ChevronRightIcon class="size-3.5 transition-transform" :class="filtersOpen ? 'rotate-90' : ''" />
-                </button>
-                <button
-                  v-for="kind in selectedKinds"
-                  :key="kind"
-                  type="button"
-                  class="hover:bg-muted rounded-full border px-2 py-0.5 text-xs"
-                  @click="toggleKind(kind)"
-                >
-                  {{ kind }}
-                </button>
-                <button
-                  v-for="id in selectedSources"
-                  :key="id"
-                  type="button"
-                  class="hover:bg-muted rounded-full border px-2 py-0.5 text-xs"
-                  @click="toggleSource(id)"
-                >
-                  {{ sourceChipLabel(id) }}
-                </button>
-              </div>
+              <template v-else>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    class="hover:bg-muted flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
+                    :aria-expanded="filtersOpen"
+                    @click="filtersOpen = !filtersOpen"
+                  >
+                    Filters
+                    <ChevronRightIcon class="size-3.5 transition-transform" :class="filtersOpen ? 'rotate-90' : ''" />
+                  </button>
+                  <!-- Kind toggles sit next to the button whether or not the
+                       panel is open: the current filter is never hidden. -->
+                  <ChatFilters
+                    v-if="!filtersOpen"
+                    :kinds="facetKinds"
+                    :sources="[]"
+                    :selected-kinds="selectedKinds"
+                    :selected-sources="[]"
+                    @toggle-kind="toggleKind"
+                    @toggle-source="toggleSource"
+                  />
+                </div>
               <ChatFilters
-                v-if="filtersOpen && !filtersError"
+                v-if="filtersOpen"
                 :kinds="facetKinds"
                 :sources="facetSources"
                 :selected-kinds="selectedKinds"
@@ -421,31 +517,56 @@ function answerError(message: string) {
                 @toggle-kind="toggleKind"
                 @toggle-source="toggleSource"
               />
+              </template>
             </div>
             <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />
           </PromptInputFooter>
         </PromptInput>
       </div>
     </section>
+    <PanelResizer
+      v-if="sourceOpen"
+      side="right"
+      :width="sideWidth('right')"
+      @resize="(w) => setWidth('right', w)"
+      @resize-end="(w) => setWidth('right', w)"
+    />
     <aside
-      v-if="location"
+      v-if="sourceOpen"
       aria-label="Source"
-      class="bg-background fixed inset-y-0 right-0 z-40 flex w-full max-w-md min-h-0 flex-col border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:w-96 lg:max-w-none lg:shrink-0 lg:shadow-none"
+      class="bg-background fixed inset-y-0 right-0 z-40 flex w-full max-w-md min-h-0 flex-col border-l shadow-xl lg:static lg:inset-auto lg:z-auto lg:max-w-none lg:shrink-0 lg:shadow-none"
+      :style="{ width: `min(${sideWidth('right')}px, 100vw)` }"
     >
       <div class="flex items-center justify-between gap-2 border-b px-4 py-2">
         <p class="text-sm font-medium">Source</p>
-        <button type="button" class="hover:bg-muted rounded-md px-2 py-1 text-sm" @click="close()">Close</button>
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-3">
         <ReaderPanel
-          :document-id="location.documentId"
-          :chunk-id="location.chunkId"
-          :section-path="location.sectionPath"
-          :char-start="location.charStart"
-          :char-end="location.charEnd"
-          :start-ms="location.startMs"
+          :document-id="location!.documentId"
+          :chunk-id="location!.chunkId"
+          :section-path="location!.sectionPath"
+          :char-start="location!.charStart"
+          :char-end="location!.charEnd"
+          :start-ms="location!.startMs"
         />
       </div>
     </aside>
+    <!-- The rail sits at the window's outer edge, mirroring the conversations
+         rail on the left. The toggle is outside the pane, so it survives the
+         pane being closed. -->
+    <div class="flex w-9 shrink-0 flex-col items-center gap-1 border-l py-2">
+      <button
+        type="button"
+        class="hover:bg-muted rounded-md p-1.5 disabled:opacity-40"
+        :aria-label="sourceOpen ? 'Hide source panel' : 'Show source panel'"
+        :aria-expanded="sourceOpen"
+        :disabled="location === null"
+        :title="location === null ? 'Open a citation to see its source' : undefined"
+        @click="toggleSourcePanel"
+      >
+        <PanelRightOpenIcon v-if="!sourceOpen" aria-hidden="true" class="size-4" />
+        <PanelRightCloseIcon v-else aria-hidden="true" class="size-4" />
+      </button>
+    </div>
   </div>
 </template>

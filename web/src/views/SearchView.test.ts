@@ -194,8 +194,8 @@ describe('SearchView', () => {
     expect(label?.attributes('for')).toBe('search-query')
     expect(wrapper.get('#search-query').exists()).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text() === 'Search')).toBe(true)
-    expect(wrapper.get('[aria-label="Kind"]').exists()).toBe(true)
-    expect(wrapper.get('[aria-label="Source"]').exists()).toBe(true)
+    expect(wrapper.get('[aria-label="Content type"]').exists()).toBe(true)
+    expect(wrapper.get('[aria-label="Choose sources"]').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('No results.')
   })
 
@@ -206,10 +206,17 @@ describe('SearchView', () => {
     })
     wrapper = await mountSearch()
     await wrapper.get('#search-query').setValue('pigeons')
-    const book = wrapper.findAll('button').find((button) => button.text() === 'book')
-    const source = wrapper.findAll('button').find((button) => button.text() === 'Public Domain Shelf')
+    const book = wrapper.findAll('button').find((button) => button.text().startsWith('Book'))
     await book?.trigger('click')
-    await source?.trigger('click')
+    await wrapper.get('[aria-label="Choose sources"]').trigger('click')
+    // The picker is portalled into the document body.
+    await flushPromises()
+    const source = Array.from(document.querySelectorAll('button')).find((button) =>
+      button.textContent?.includes('Public Domain Shelf'),
+    )
+    expect(source).toBeTruthy()
+    source?.click()
+    await flushPromises()
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     const searchCall = calls.find((call) => new URL(call.url, 'http://local').pathname === '/v1/search')

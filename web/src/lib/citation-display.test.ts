@@ -5,6 +5,7 @@ import {
   citationActions,
   citationDetails,
   citationReference,
+  formatAuthors,
   formatDate,
   isFileLink,
 } from './citation-display'
@@ -21,6 +22,17 @@ describe('isFileLink', () => {
     expect(isFileLink('https://example.test/an-article?x=.pdf')).toBe(false)
     expect(isFileLink('')).toBe(false)
     expect(isFileLink(undefined)).toBe(false)
+  })
+})
+
+describe('formatAuthors', () => {
+  it('joins authors and drops blanks', () => {
+    expect(formatAuthors(['A. Writer', ' B. Editor ', ''])).toBe('A. Writer, B. Editor')
+  })
+
+  it('returns nothing when there are no authors', () => {
+    expect(formatAuthors(undefined)).toBe('')
+    expect(formatAuthors([])).toBe('')
   })
 })
 
@@ -45,28 +57,54 @@ describe('citationDetails', () => {
       source: 'example-feed',
       source_name: 'Hood Communist',
       source_link: 'https://hoodcommunist.org/x',
+      authors: ['A. Writer'],
       published_at: '2026-03-12T00:00:00Z',
       summary: 'What the piece argues.',
     })
     expect(details.source).toBe('Hood Communist')
+    expect(details.authors).toBe('A. Writer')
     expect(details.summary).toBe('What the piece argues.')
-    expect(details.isFile).toBe(false)
-    expect(JSON.stringify(details)).not.toContain("example-feed")
+    expect(details.externalUrl).toBe('https://hoodcommunist.org/x')
+    expect(details.downloadUrl).toBe('')
+    expect(JSON.stringify(details)).not.toContain('example-feed')
   })
 
   it('survives a payload with only a quote', () => {
     const details = citationDetails({ n: 9, quote: 'just a span' })
-    expect(details).toMatchObject({ source: '', title: '', url: '', isFile: false })
+    expect(details).toMatchObject({
+      source: '',
+      title: '',
+      authors: '',
+      externalUrl: '',
+      downloadUrl: '',
+    })
   })
 
-  it('marks a book with a file link as a file', () => {
+  // A citation field is attacker-adjacent: it comes from ingested documents.
+  // A non-http scheme must never reach an anchor or a download.
+  it('refuses a non-http link scheme', () => {
+    const details = citationDetails({
+      n: 5,
+      quote: 'q',
+      source_link: 'javascript:alert(1)',
+      source_url: 'data:text/html,<script>alert(1)</script>',
+    })
+    expect(details.externalUrl).toBe('')
+    expect(details.downloadUrl).toBe('')
+  })
+
+  it('uses the publication site as the page when the source link is a file', () => {
     const details = citationDetails({
       n: 2,
       quote: 'a span',
       kind: 'book',
       source_link: 'https://example.test/novel.epub',
+      source_url: 'https://example.test/publisher',
+      authors: ['B. Author'],
     })
-    expect(details.isFile).toBe(true)
+    expect(details.downloadUrl).toBe('https://example.test/novel.epub')
+    expect(details.externalUrl).toBe('https://example.test/publisher')
+    expect(details.authors).toBe('B. Author')
   })
 })
 
@@ -78,11 +116,23 @@ describe('citationActions', () => {
     expect(actions).toEqual(['external', 'expand'])
   })
 
-  it('offers download and expand for a file, never external', () => {
+  it('offers download and expand for a file with no page URL', () => {
     const actions = citationActions(
       citationDetails({ n: 2, quote: 'q', source_link: 'https://example.test/b.epub' }),
     )
     expect(actions).toEqual(['download', 'expand'])
+  })
+
+  it('offers external, download, and expand when both URLs are present', () => {
+    const actions = citationActions(
+      citationDetails({
+        n: 4,
+        quote: 'q',
+        source_link: 'https://example.test/b.epub',
+        source_url: 'https://example.test/publisher',
+      }),
+    )
+    expect(actions).toEqual(['external', 'download', 'expand'])
   })
 
   // Expand is the one action that works without a resolved link: the passage is
@@ -108,12 +158,14 @@ describe('citationReference', () => {
       source: 'example-feed',
       source_name: "Bogle-L'Ouverture Publications",
       source_link: 'https://example.test/h',
+      authors: ['Walter Rodney'],
       published_at: '1972-01-01T00:00:00Z',
     })
+    expect(ref.byline).toBe('Walter Rodney')
     expect(ref.title).toBe('How Europe Underdeveloped Africa')
     expect(ref.publication).toBe("Bogle-L'Ouverture Publications")
     expect(ref.date).toContain('1972')
     expect(ref.url).toBe('https://example.test/h')
-    expect(JSON.stringify(ref)).not.toContain("example-feed")
+    expect(JSON.stringify(ref)).not.toContain('example-feed')
   })
 })

@@ -2,8 +2,10 @@
 import { computed, nextTick, ref, watch } from 'vue'
 
 import MediaElement from '@/components/MediaElement.vue'
+import DownloadDialog from '@/components/DownloadDialog.vue'
 import YouTubePlayer from '@/components/YouTubePlayer.vue'
 import { APIError, getDocument, getDocumentContent, type ContentPage, type DocumentMeta } from '@/lib/api'
+import { citationActions, citationDetails, formatAuthors, formatDate } from '@/lib/citation-display'
 import { highlightRange } from '@/lib/highlight'
 import { citationPresentation } from '@/lib/links'
 import { startSecondsFromDeepLink, youtubeVideoId } from '@/lib/youtube'
@@ -145,7 +147,78 @@ const seconds = computed(() => {
 
 const showPlayer = computed(() => playable.value !== null || videoId.value !== '')
 
-const showOriginal = computed(() => Boolean(original.value) && !showPlayer.value && openVideoHref.value === null)
+/** Authors for the panel header; empty when the document has none. */
+const byline = computed(() => formatAuthors(meta.value?.authors))
+
+/**
+ * Kind, publication, and date on one quiet line. Each piece is optional so a
+ * sparse document still reads cleanly.
+ */
+const metaLine = computed(() => {
+  const current = meta.value
+  if (!current) return ''
+  const parts = [
+    current.kind.trim(),
+    (current.source?.name ?? '').trim(),
+    formatDate(current.published_at),
+  ].filter((part) => part !== '')
+  return parts.join(' · ')
+})
+
+/** Chapter/section path when the citation landed inside one. */
+const sectionLabel = computed(() => {
+  const path = props.sectionPath.map((part) => part.trim()).filter((part) => part !== '')
+  return path.length > 0 ? path.join(' › ') : ''
+})
+
+/**
+ * The panel's own actions, derived from the same rules the citation popover
+ * uses so the two never disagree about whether a source is a file.
+ */
+const panelActions = computed(() => {
+  const current = meta.value
+  if (!current) return []
+  const details = citationDetails({
+    n: 0,
+    quote: '',
+    kind: current.kind,
+    source_link: original.value ?? current.canonical_url ?? '',
+    source_url: current.source?.url,
+  })
+  return citationActions(details)
+})
+
+/** The downloadable file, when the document's link is an EPUB or PDF. */
+const downloadUrl = computed(() => {
+  const current = meta.value
+  if (!current) return ''
+  const link = (original.value ?? current.canonical_url ?? '').trim()
+  return citationDetails({ n: 0, quote: '', kind: current.kind, source_link: link }).downloadUrl
+})
+
+/** The outbound page for the footer, when it is not the file itself. */
+const articleUrl = computed(() => {
+  const current = meta.value
+  if (!current) return ''
+  const link = (original.value ?? current.canonical_url ?? '').trim()
+  return citationDetails({
+    n: 0,
+    quote: '',
+    kind: current.kind,
+    source_link: link,
+    source_url: current.source?.url,
+  }).externalUrl
+})
+
+const confirmDownload = ref(false)
+
+function downloadFile(url: string) {
+  const a = document.createElement('a')
+  a.href = url
+  a.rel = 'noopener noreferrer'
+  a.download = ''
+  a.click()
+}
 
 function playFromHere() {
   player.value?.seek(seconds.value)
@@ -206,36 +279,77 @@ watch(
 )</script>
 
 <template>
-  <p v-if="missingId" role="alert">No document id in this URL.</p>
+  <div v-if="missingId" role="alert">No document id in this URL.</div>
   <p v-else-if="status" role="status">{{ status }}</p>
   <p v-else-if="error" role="alert">{{ error }}</p>
-  <template v-else-if="meta && page && parts">
-    <h2 class="mb-2 text-base font-semibold">{{ meta.title }}</h2>
-    <MediaElement
-      v-if="playable"
-      ref="player"
-      :key="`${playable.kind}:${playable.src}`"
-      :kind="playable.kind"
-      :src="playable.src"
-      :start-sec="playable.startSec"
+  <div v-else-if="meta && page && parts" class="flex min-h-0 flex-1 flex-col">
+    <!-- Sticky: the reader scrolls a long passage and must still know what
+         they are reading. -->
+    <header class="bg-background sticky top-0 z-10 -mx-4 flex flex-col gap-1 border-b px-4 pt-1 pb-3">
+      <h2 class="text-base leading-snug font-semibold">{{ meta.title }}</h2>
+      <p v-if="byline" class="text-sm">{{ byline }}</p>
+      <p v-if="metaLine" class="text-muted-foreground text-xs">{{ metaLine }}</p>
+      <p v-if="sectionLabel" class="text-muted-foreground text-xs">{{ sectionLabel }}</p>
+    </header>
+    <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3">
+      <MediaElement
+        v-if="playable"
+        ref="player"
+        :key="`${playable.kind}:${playable.src}`"
+        :kind="playable.kind"
+        :src="playable.src"
+        :start-sec="playable.startSec"
+      />
+      <YouTubePlayer
+        v-else-if="videoId"
+        ref="player"
+        :key="'yt:' + videoId"
+        :video-id="videoId"
+        :start-sec="seconds"
+      />
+      <a
+        v-else-if="openVideoHref"
+        :href="openVideoHref"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-sm underline"
+      >Open video</a>
+      <p ref="passage" class="text-sm leading-relaxed whitespace-pre-wrap">{{ parts.before }}<mark v-if="parts.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts.mark }}</mark>{{ parts.after }}</p>
+      <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>
+      <button v-if="showPlayer" type="button" class="self-start text-sm underline" @click="playFromHere">Play from here</button>
+    </div>
+    <!-- Sticky: the way out of the passage stays reachable however far the
+         reader has scrolled. -->
+    <footer
+      v-if="downloadUrl || articleUrl"
+      class="bg-background sticky bottom-0 z-10 -mx-4 mt-auto flex items-center gap-2 border-t px-4 py-2"
+    >
+      <button
+        v-if="downloadUrl"
+        type="button"
+        class="hover:bg-muted rounded-md border px-3 py-1.5 text-sm font-medium"
+        @click="confirmDownload = true"
+      >
+        Download {{ panelActions.includes('download') ? 'book' : 'file' }}
+      </button>
+      <a
+        v-if="articleUrl"
+        :href="articleUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="hover:bg-muted rounded-md border px-3 py-1.5 text-sm font-medium"
+      >
+        {{ downloadUrl ? 'Publisher page' : 'Open the full article' }}
+      </a>
+    </footer>
+
+    <DownloadDialog
+      :open="confirmDownload"
+      :title="meta.title"
+      :authors="byline"
+      :url="downloadUrl"
+      @update:open="confirmDownload = $event"
+      @confirm="confirmDownload = false; downloadFile(downloadUrl)"
     />
-    <YouTubePlayer
-      v-else-if="videoId"
-      ref="player"
-      :key="'yt:' + videoId"
-      :video-id="videoId"
-      :start-sec="seconds"
-    />
-    <a
-      v-else-if="openVideoHref"
-      :href="openVideoHref"
-      target="_blank"
-      rel="noopener noreferrer"
-      class="text-sm underline"
-    >Open video</a>
-    <p ref="passage" class="text-sm leading-relaxed whitespace-pre-wrap">{{ parts.before }}<mark v-if="parts.mark !== ''" class="rounded bg-yellow-200/70 px-0.5 text-foreground dark:bg-yellow-500/30">{{ parts.mark }}</mark>{{ parts.after }}</p>
-    <p v-if="page.truncated" class="text-muted-foreground text-xs">This passage was shortened.</p>
-    <a v-if="showOriginal" :href="original!" target="_blank" rel="noopener noreferrer" class="text-sm underline">Open original</a>
-    <button v-if="showPlayer" type="button" class="text-sm underline" @click="playFromHere">Play from here</button>
-  </template>
+  </div>
 </template>

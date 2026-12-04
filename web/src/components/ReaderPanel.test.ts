@@ -10,7 +10,7 @@ const documentJson = {
   id: 42,
   title: 'River Notes',
   kind: 'book',
-  authors: [],
+  authors: ['A. Example'],
   source: { id: 'pg-1', name: 'Public Domain Shelf' },
   published_at: '1912-01-01T00:00:00Z',
   language: 'en',
@@ -51,9 +51,9 @@ describe('ReaderPanel', () => {
   beforeEach(() => {
     setToken('dev')
     if (!Element.prototype.scrollIntoView) {
-      Element.prototype.scrollIntoView = () => {}
+      Element.prototype.scrollIntoView = () => { }
     }
-    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => { })
   })
 
   afterEach(() => {
@@ -93,9 +93,16 @@ describe('ReaderPanel', () => {
       expect(request.headers.get('Authorization')).toBe('Bearer dev')
     }
     expect(wrapper.text()).toContain('River Notes')
-    const anchor = wrapper.get('a')
-    expect(anchor.text()).toBe('Open original')
-    expect(anchor.attributes('href')).toBe(content.deep_link)
+    expect(wrapper.text()).toContain('A. Example')
+    expect(wrapper.text()).toContain('book')
+    expect(wrapper.text()).toContain('Public Domain Shelf')
+    expect(wrapper.text()).toContain('1912')
+    expect(wrapper.text()).toContain('Part I › Chapter 2')
+    const header = wrapper.get('header')
+    expect(header.text()).toContain('River Notes')
+    expect(header.text()).toContain('A. Example')
+    const anchor = wrapper.findAll('a').find((item) => item.text() === 'Open the full article')
+    expect(anchor?.attributes('href')).toBe(content.deep_link)
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
     expect(wrapper.html()).not.toMatch(/<script/i)
     expect(wrapper.find('audio').exists()).toBe(false)
@@ -104,7 +111,7 @@ describe('ReaderPanel', () => {
   })
 
   it('requests content only after the document returns', async () => {
-    let release: (response: Response) => void = () => {}
+    let release: (response: Response) => void = () => { }
     const document = new Promise<Response>((resolve) => {
       release = resolve
     })
@@ -134,7 +141,7 @@ describe('ReaderPanel', () => {
   })
 
   it('discards a document response from an older load', async () => {
-    let releaseFirst: (response: Response) => void = () => {}
+    let releaseFirst: (response: Response) => void = () => { }
     const first = new Promise<Response>((resolve) => {
       releaseFirst = resolve
     })
@@ -185,7 +192,7 @@ describe('ReaderPanel', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('This passage was shortened.')
     expect(wrapper.get('mark').text()).toBe('alpha beta')
-    const href = wrapper.get('a').attributes('href')
+    const href = wrapper.findAll('a').find((item) => item.text() === 'Open the full article')?.attributes('href')
     expect(href).toBe('https://example.com/river')
     expect(href).not.toBe('/read/42')
     expect(wrapper.find('audio').exists()).toBe(false)

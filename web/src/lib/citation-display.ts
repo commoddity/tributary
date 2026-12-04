@@ -47,11 +47,24 @@ export type CitationDetails = {
   /** Publication date, already formatted for display. */
   date: string
   summary: string
-  /** The outbound URL, when the server resolved one. */
-  url: string
+  /**
+   * Page URL for the external-link action. Prefer the document's own page
+   * (`source_link` when it is not a file); otherwise the publication site
+   * (`source_url`) when that is a page. Empty when neither qualifies.
+   */
+  externalUrl: string
+  /** File URL for the download action, when `source_link` is a book/report file. */
+  downloadUrl: string
   quote: string
-  /** True when the source is a file rather than a page. */
-  isFile: boolean
+}
+
+/** formatAuthors joins a citation's authors for display, skipping blanks. */
+export function formatAuthors(authors: string[] | undefined): string {
+  if (!authors?.length) return ''
+  return authors
+    .map((name) => name.trim())
+    .filter((name) => name !== '')
+    .join(', ')
 }
 
 /** formatDate renders an ISO date as "17 March 2026", or empty when unparseable. */
@@ -62,6 +75,33 @@ export function formatDate(iso: string | undefined): string {
   return at.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+/** webURL reports whether a value is an absolute http(s) address. */
+function webURL(value: string): boolean {
+  if (!value) return false
+  try {
+    const url = new URL(value)
+    return url.protocol === 'http:' || url.protocol === 'https:'
+  } catch {
+    return false
+  }
+}
+
+/**
+ * pageURL picks a non-file http(s) address suitable for "open in a new tab".
+ *
+ * A book's `source_link` is the EPUB or PDF, so the publication site is the
+ * fallback. An article's `source_link` is the page itself and wins. Only
+ * absolute http(s) addresses qualify: a `javascript:` or `data:` value in a
+ * citation field must never become an anchor, however it got there.
+ */
+function pageURL(citation: CitationPayload): string {
+  const link = (citation.source_link ?? '').trim()
+  if (webURL(link) && !isFileLink(link)) return link
+  const site = (citation.source_url ?? '').trim()
+  if (webURL(site) && !isFileLink(site)) return site
+  return ''
+}
+
 /**
  * citationDetails assembles the popover model from one citation.
  *
@@ -69,16 +109,16 @@ export function formatDate(iso: string | undefined): string {
  * field is the provider slug and is deliberately never used as a label.
  */
 export function citationDetails(citation: CitationPayload): CitationDetails {
-  const url = citation.source_link ?? ''
+  const link = (citation.source_link ?? '').trim()
   return {
     source: (citation.source_name ?? '').trim(),
     title: (citation.title ?? '').trim(),
-    authors: '',
+    authors: formatAuthors(citation.authors),
     date: formatDate(citation.published_at),
     summary: (citation.summary ?? '').trim(),
-    url,
+    externalUrl: pageURL(citation),
+    downloadUrl: webURL(link) && isFileLink(link) ? link : '',
     quote: (citation.quote ?? '').trim(),
-    isFile: isFileLink(url),
   }
 }
 
@@ -86,15 +126,13 @@ export function citationDetails(citation: CitationPayload): CitationDetails {
  * citationActions decides which buttons a popover offers.
  *
  * Expand is always available: the reader can show the passage in context even
- * when there is no outbound link. External and download are mutually exclusive,
- * because the same server field is a page for an article and a file for a book,
- * and offering "open in a new tab" for an EPUB would download it instead of
- * showing anything.
+ * when there is no outbound link. External and download are independent: a book
+ * can offer both a publisher page and an EPUB download when each URL is present.
  */
 export function citationActions(details: CitationDetails): CitationAction[] {
   const actions: CitationAction[] = []
-  if (details.url && !details.isFile) actions.push('external')
-  if (details.url && details.isFile) actions.push('download')
+  if (details.externalUrl) actions.push('external')
+  if (details.downloadUrl) actions.push('download')
   actions.push('expand')
   return actions
 }
@@ -122,11 +160,12 @@ export function citationReference(citation: CitationPayload): {
   date: string
   url: string
 } {
+  const details = citationDetails(citation)
   return {
-    byline: '',
-    title: (citation.title ?? '').trim(),
-    publication: (citation.source_name ?? '').trim(),
-    date: formatDate(citation.published_at),
-    url: (citation.source_link ?? '').trim(),
+    byline: details.authors,
+    title: details.title,
+    publication: details.source,
+    date: details.date,
+    url: details.externalUrl || details.downloadUrl,
   }
 }
