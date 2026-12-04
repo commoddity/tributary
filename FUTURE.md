@@ -178,9 +178,51 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 ### Incremental sync and scheduled runs
 
 - **What:** Re-import only the items that changed, on a schedule or a watch.
-- **Why:** v1 imports a manifest on demand and a re-run reports unchanged items. Syncing newly published items is an operator convenience.
+- **Why:** The MVP imports a manifest on demand and a re-run reports unchanged items. Syncing newly published items is an operator convenience.
 - **Depends on:** The manifest, the cache fingerprint, and the resume state.
 - **How to start:** Compare the source's last-modified time before extraction and reuse the existing unchanged path. Leave the manual command as the default.
+
+### Import control in the admin screen
+
+- **What:** Configure an ingest source and start, stop and watch an import from the
+  admin screen, instead of editing a manifest and running a command.
+- **Why:** Import is the one recurring operator task, and it is the only one that
+  currently requires a terminal. An endpoint URL, a token, a schedule and a
+  "run now" button are a natural fit for the existing admin surface. Deferred
+  because the importer must be proven as a command first: a UI over an unproven
+  pipeline hides its failures rather than exposing them.
+- **Depends on:** The import command, the sync and bulk modes, the export
+  contract, and the admin screen's permission model. The importer writes to the
+  server, so the admin screen cannot drive it directly — the design is a queued
+  job the importer claims, or a supervisor the server starts.
+- **How to start:** Store a source as `{endpoint, token ref, mode, interval,
+  filters}` and expose its last run's summary (created, unchanged, rejected,
+  failed, watermark). Keep the token in the existing secret store, never in the
+  UI. A "run now" enqueues one run; do not let the browser stream the progress of
+  a job it cannot cancel. Read the importer's structured run log rather than
+  inventing a second progress channel.
+- **Rejected on purpose:** building the importer into the server process to make
+  this simpler. The server's no-fetch property is what keeps its SSRF surface
+  empty, and a UI is not a reason to give it network egress.
+
+### Corpus inventory and coverage in the UI
+
+- **What:** A screen that shows what the RAG server actually holds: documents by
+  kind, source and topic, chunk counts, embedding state, and what is stale or
+  failed — plus the gaps, such as a topic with one source or a book with no
+  chapters.
+- **Why:** The corpus is the product's value and the operator has no view of it.
+  Today "what is in there" is a SQL query. A coverage view turns "is my corpus
+  any good" into something you can see, and it is the feedback loop that makes
+  importing worthwhile.
+- **Depends on:** The facets the search API already returns, the embedding state
+  already stored per document, and the usage ledger for cost context.
+- **How to start:** Start read-only: counts and a table over existing queries,
+  no new schema. Add coverage judgments (a document with no `canonical_url`, a
+  book whose sections are a single flat block, a document pending embedding for
+  more than a day) only once the plain inventory is in use. Do not add editing
+  from this screen in the first pass; that is a different feature with a
+  different risk profile.
 
 ## F07 — Research mode
 
