@@ -115,6 +115,27 @@ func TestBookURLServesAFile(t *testing.T) {
 	}
 }
 
+func TestSameSite(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"example.org", "example.org", true},
+		{"www.example.org", "example.org", true},
+		{"example.org", "www.example.org", true},
+		{"WWW.Example.ORG", "example.org", true},
+		{"example.org", "evil.example.org", false},
+		{"example.org", "static.example.org", false},
+		{"example.org", "example.com", false},
+		{"www.example.org", "static.example.org", false},
+	}
+	for _, tt := range cases {
+		if got := sameSite(tt.a, tt.b); got != tt.want {
+			t.Fatalf("sameSite(%q, %q) = %v, want %v", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
 func TestIsPublicIP(t *testing.T) {
 	tests := []struct {
 		in   string

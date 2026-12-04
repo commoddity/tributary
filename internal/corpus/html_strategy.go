@@ -33,6 +33,17 @@ type HTMLStrategy interface {
 	Extract(ctx context.Context, page *HTMLPage) (string, error)
 }
 
+// floorSetter is a strategy whose confidence in its own source justifies a
+// different length floor than the default.
+//
+// A heuristic rung guesses where the article is, so a short result from it is
+// usually chrome. A rung that followed the page's own declaration of its body is
+// not guessing, so a short result there is real content: a poem, a notice, a
+// single-paragraph statement. Only such a rung sets this.
+type floorSetter interface {
+	floor() int
+}
+
 // HTMLPage is one fetched page, analysed once so every strategy shares the work
 // and a diagnostic can describe what the page actually looked like.
 type HTMLPage struct {
@@ -312,7 +323,13 @@ func (p HTMLPipeline) Run(ctx context.Context, page *HTMLPage) (string, []Attemp
 			continue
 		}
 		text = strings.TrimSpace(text)
-		v := p.Gate.Check(text, page)
+		gate := p.Gate
+		if fs, ok := s.(floorSetter); ok {
+			if f := fs.floor(); f > 0 && f < gate.resolve().MinRunes {
+				gate.MinRunes = f
+			}
+		}
+		v := gate.Check(text, page)
 		attempts = append(attempts, Attempt{
 			Strategy: s.Name(),
 			Runes:    len([]rune(text)),

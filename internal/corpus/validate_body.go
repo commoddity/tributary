@@ -45,8 +45,8 @@ type Validator struct {
 	// entries, which is what a sidebar or a table of contents is.
 	MaxListRatio float64
 	// MinSentenceRatio is the lowest share of lines that must look like prose.
-	// It is low on purpose: extracted text is hard-wrapped, so an ordinary
-	// paragraph arrives as several short lines.
+	// It is low on purpose: extracted text is hard-wrapped, and prose in verse
+	// form has almost no full stops at line ends.
 	MinSentenceRatio float64
 }
 
@@ -56,8 +56,11 @@ var DefaultValidator = Validator{
 	MaxChromeRatio:   0.55,
 	MaxLinkDensity:   0.35,
 	MaxListRatio:     0.6,
-	MinSentenceRatio: 0.12,
+	MinSentenceRatio: 0.08,
 }
+
+// resolve fills unset fields so a caller can read the effective limits.
+func (v Validator) resolve() Validator { return v.withDefaults() }
 
 // withDefaults fills unset fields.
 func (v Validator) withDefaults() Validator {
@@ -108,10 +111,17 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 	}
 
 	if ratio, ok := listRatio(text); ok && ratio > v.MaxListRatio {
-		issues = append(issues, Issue{
-			Check:  "list-like",
-			Detail: fmt.Sprintf("%.0f%% of lines look like list entries (limit %.0f%%)", ratio*100, v.MaxListRatio*100),
-		})
+		// A high "label" ratio is not proof of a sidebar: a poem, a lyric, or
+		// any text with short lines looks identical line by line. It only
+		// counts as a refusal when the text also fails the prose test, so one
+		// weak signal cannot reject a page on its own.
+		if sratio, sok := sentenceRatio(text); sok && sratio < v.MinSentenceRatio {
+			issues = append(issues, Issue{
+				Check: "list-like",
+				Detail: fmt.Sprintf("%.0f%% of lines look like list entries and only %.0f%% read as sentences (limits %.0f%% / %.0f%%)",
+					ratio*100, sratio*100, v.MaxListRatio*100, v.MinSentenceRatio*100),
+			})
+		}
 	}
 
 	if ratio, ok := sentenceRatio(text); ok && ratio < v.MinSentenceRatio {

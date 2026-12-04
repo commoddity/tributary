@@ -13,6 +13,22 @@ import (
 	"time"
 )
 
+// sameSite reports whether two hostnames are the same site, which is the case a
+// redirect may cross. Publishers routinely redirect between an apex domain and
+// its `www` host, and refusing that makes an ordinary site unfetchable.
+//
+// The rule is deliberately narrow: the names must be equal, or differ only by a
+// leading `www.`. Anything else is a different site and stays refused, because a
+// page must not be able to point the fetch at an arbitrary host.
+func sameSite(a, b string) bool {
+	a = strings.ToLower(strings.TrimSuffix(a, "."))
+	b = strings.ToLower(strings.TrimSuffix(b, "."))
+	if a == b {
+		return true
+	}
+	return strings.TrimPrefix(a, "www.") == strings.TrimPrefix(b, "www.")
+}
+
 // Fetcher is the guarded HTTP client the importer uses for url locators. Every
 // guard here exists because the importer is the one process that talks to the
 // open web; the server never fetches.
@@ -61,7 +77,7 @@ func NewFetcher(opts FetchOptions) *Fetcher {
 			if len(via) >= 3 {
 				return fmt.Errorf("stopped after 3 redirects")
 			}
-			if len(via) > 0 && !strings.EqualFold(req.URL.Hostname(), via[0].URL.Hostname()) {
+			if len(via) > 0 && !sameSite(req.URL.Hostname(), via[0].URL.Hostname()) {
 				return fmt.Errorf("refusing cross-host redirect to %s", req.URL.Hostname())
 			}
 			return f.checkHost(req.URL)

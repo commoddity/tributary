@@ -32,6 +32,51 @@ func chromePage() *HTMLPage {
 	}
 }
 
+// A poem is a real article whose lines are short and mostly unpunctuated. The
+// line-shape checks must not treat it as a sidebar.
+func TestValidatorKeepsVerse(t *testing.T) {
+	verse := `They’re designing park benches
+so that homeless people can’t sleep on them
+and placing metal spikes beneath overpasses
+so they can’t be used as shelter.
+Jerry Seinfeld says Palestine doesn’t exist
+and that sometimes socks go missing in the dryer,
+wocka wocka
+ha ha ha
+it’s funny because it’s a witty observation
+about life’s everyday little goofy goofs.
+Fast food wrappers blow in the wind
+like the leaves used to do.
+The same wind carries the same dust
+over the same forgotten people,
+and the joke is always the same joke
+told by the same people about the same people.
+Nothing about it is new
+and nothing about it is old
+because the machine that makes the joke
+also makes the silence that follows it.
+They are designing the silence too
+as carefully as the bench
+and the spike
+and the story about the spike.`
+	issues := DefaultValidator.Validate(verse, chromePage())
+	if len(issues) != 0 {
+		t.Fatalf("verse was refused: %v", issues)
+	}
+}
+
+// The list check must still catch a real sidebar, which has no sentences at all.
+func TestValidatorStillRejectsSidebarAfterVerseRelaxation(t *testing.T) {
+	var b strings.Builder
+	for i := 0; i < 40; i++ {
+		b.WriteString("A short label entry\n")
+	}
+	issues := DefaultValidator.Validate(b.String(), chromePage())
+	if !hasCheck(issues, "list-like") {
+		t.Fatalf("issues = %v, want list-like", issues)
+	}
+}
+
 func TestValidatorAcceptsProse(t *testing.T) {
 	issues := DefaultValidator.Validate(prose, chromePage())
 	if len(issues) != 0 {

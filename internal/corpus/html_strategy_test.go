@@ -164,6 +164,48 @@ func TestAnalyseHTMLFindsChromeAndParagraphs(t *testing.T) {
 	}
 }
 
+// A deferred-fragment page publishes its body through an AJAX endpoint the HTML
+// does not name. The action comes from the theme table, and the post id uses the
+// camelCase spelling this theme expects.
+func TestDeferrableFragmentUsesThemeAction(t *testing.T) {
+	raw := []byte(`<!doctype html><html><body>
+<div class="article__content"><article data-post-id="202787" class="js-article-content">
+<div class="upt-loader"></div></article></div>
+<script>var s = {"wordpressAjaxUrl":"https://example.org/wp-admin/admin-ajax.php"};</script>
+</body></html>`)
+	page := analyseHTML(Item{URL: "https://monthlyreview.org/articles/x/"}, raw, nil)
+	target, ok := deferrableFragment(page)
+	if !ok {
+		t.Fatal("want a fragment target")
+	}
+	for _, want := range []string{"action=monthly_ajax_article_content", "postId=202787"} {
+		if !strings.Contains(target, want) {
+			t.Fatalf("target %q missing %q", target, want)
+		}
+	}
+}
+
+// A page with furniture paragraphs still qualifies: the container looking
+// populated is exactly what a skeleton does.
+func TestDeferrablePageIgnoresParagraphCount(t *testing.T) {
+	page := &HTMLPage{Raw: []byte("x"), ParagraphsInArticle: 9}
+	if !deferrablePage(page) {
+		t.Fatal("a populated-looking shell must still be deferrable")
+	}
+}
+
+// An unknown host with no stated action is not guessed at.
+func TestDeferrableFragmentDeclinesUnknownTheme(t *testing.T) {
+	raw := []byte(`<!doctype html><html><body>
+<article data-post-id="7"><div class="loader"></div></article>
+<script>var s = {"wordpressAjaxUrl":"https://example.com/wp-admin/admin-ajax.php"};</script>
+</body></html>`)
+	page := analyseHTML(Item{URL: "https://example.com/a/"}, raw, nil)
+	if _, ok := deferrableFragment(page); ok {
+		t.Fatal("an unknown theme must not be guessed at")
+	}
+}
+
 func TestAnalyseHTMLEmptyArticleContainer(t *testing.T) {
 	raw := []byte(`<!doctype html><html><body>
 <article class="js-article-content"><div class="loader"></div></article>

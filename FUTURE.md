@@ -168,6 +168,14 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 ## F06 — Corpus import
 
+### Headless rendering for pages that build their body in the browser
+
+- **What:** Run a page through a headless browser before extraction, so a body that is fetched and inserted by JavaScript is present in the HTML the extractor reads.
+- **Why:** Some publishers ship an empty article container and fill it after paint. No static extractor can read those pages, and the import currently refuses them with an accurate message rather than importing a menu. On the first measured batch of 100 real articles, three of six failures were this class, from a single publisher.
+- **Current state:** The strategy ladder ends with a generic deferred-fragment hydrator (`internal/corpus/html_defer.go`). It fetches a fragment when a page publishes the post id, the endpoint **and** the action name. It declines when any part is missing, because guessing an endpoint means sending requests a site never offered. One measured publisher publishes two of the three parts and keeps the action in a JavaScript bundle, so it stays refused.
+- **Depends on:** A decision to accept a browser binary in the importer. Extraction today is pure Go with `CGO_ENABLED=0` and no sidecar, and this is the first thing that would break that property. The alternative is a per-theme action name, which is site-specific code and the reason this stays deferred.
+- **How to start:** Add a strategy that renders the page and hands the resulting DOM to the existing ladder, gated behind a config flag so the default path stays pure Go. Cap the render time and reuse the existing fetch guards. Measure the failure classes again before and after to prove it pays for the dependency.
+
 ### Podcast and video transcription
 
 - **What:** An extraction adapter that transcribes timed audio and video into `segments`, behind the same interface the article and book adapters use.
