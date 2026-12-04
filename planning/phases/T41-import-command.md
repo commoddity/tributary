@@ -1,6 +1,6 @@
 # T41 — Import command
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T40
@@ -25,6 +25,7 @@ T42, which makes every resulting citation link back to its source.
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
 | 2026-12-03 | planned | Pending | Planned | 5 slices; reuses push's wire shape | agent |
 | 2026-12-04 | started | Planned | InProgress | implementation begun | agent |
+| 2026-12-04 | completed | InProgress | Done | verify green; run proven end to end; 5 commits | agent |
 
 ## Requirements
 
@@ -159,7 +160,15 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green at `54a78a5` (lint + Go tests + web tests + web build + Go build).
+- `go test ./internal/corpus/ ./cmd/tributary-import/ -count=1` green.
+- Failing test seen first for each slice.
+- **Proven end to end by running the built binary**, which caught a bug the unit tests could not: judged against the caller's working directory, a state path under `/tmp` looked repository-owned. Now the module root comes from the package's own source location.
+  - Run 1 against a fake ingest server: `created 1`, exit 0, state written.
+  - Run 2 with the same state: `unchanged 1`, no extraction, exit 0.
+  - A manifest whose only item is a URL with no server: `failed 1`, exit 1 — the per-item failure path.
+- Security: reviewed. Token never logged or echoed; the summary prints counts and paths only. Auth failure stops the run instead of failing every item.
+- Observability: one structured `import` line per run with counts and duration, success and failure as distinct outcomes. No body, title or URL.
 
 ## Files Modified
 
@@ -169,7 +178,11 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | `F06 T41 S1 Add the import command and its flag contract.` | `5057724` |
+| S2 | `F06 T41 S2 Run the pipeline and send validated batches.` | `4aa10fd` |
+| S3 | `F06 T41 S3 Walk a paginated export to exhaustion.` | `2ea2849` |
+| S4 | `F06 T41 S4 Judge the state path against the module, not the caller.` | `54a78a5` |
+| S5 | `F06 T41 S5 Record close-out for the import command.` | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -183,12 +196,45 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+The binary needs a running instance for a real import, but its contract can be
+checked offline against a fake sink:
+
+```bash
+go build -o /tmp/tributary-import ./cmd/tributary-import
+mkdir -p /tmp/e2e && cd /tmp/e2e
+printf '{"file":"notes.txt","kind":"other","title":"Notes"}\n' > corpus.jsonl
+echo "Some notes." > notes.txt
+```
+
+Point it at a throwaway HTTP server that answers `PUT /v1/documents` with
+`{"documents":[{"external_id":"...","status":"created"}]}`, then:
+
+```bash
+export TRIBUTARY_AUTH__PUSH_TOKEN=test-token
+/tmp/tributary-import --config /path/to/tributary.example.yaml \
+  --url http://127.0.0.1:PORT --manifest corpus.jsonl \
+  --cache /tmp/e2e/cache --state /tmp/e2e/state.json
+```
+
+Success: `created 1` and exit 0. Run it again unchanged: `unchanged 1`, exit 0,
+and no second PUT. A `--state` path inside the repository is refused with
+"inside the repository".
+
+For a real import, start Compose and the auth server, mint an `ingest:write`
+token, and use `--url http://127.0.0.1:8080`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+- **A library-only test cannot catch a path bug.** The state-path guard passed every unit test and still refused a correct path under `/tmp`, because it judged against the caller's working directory. Running the built binary found it in one command. Anything that resolves a path, a user directory or a temp location needs one real invocation before it is called done.
+- **`contract.Document` carries no JSON tags on purpose.** It is decoded from raw JSON at the boundary, never marshalled from it. An encoder must state the wire shape explicitly; marshalling the internal struct produces Go field names and a rejected document.
+- **A required array must be `[]`, not `null`.** `topics` is required by the schema, so an absent list has to marshal as an empty array. `omitempty` on a nil slice silently violates the contract.
+- **Statuses come from the server, not from the send.** Counting "sent" as "created" would report success for a rejected document. The batch response is the only honest source.
+- **A fatal failure must be distinguishable from a per-item one.** Auth and transport errors stop the run; everything else is reported and skipped. Treating a 401 as per-item would mark every remaining document failed.
+
+## Reality notes
+
+- `contract.Document` gained `Translator` and `Edition` in T40 and gained a wire encoder here; the schema rules making them book-only are still T42's.
+- The plan's slice 3 (cache and resume) merged into slice 2, because the fingerprint and the run loop share one file and a separate commit would have left the tests uncompilable.
 
 ## Reality notes
 
