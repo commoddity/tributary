@@ -177,7 +177,7 @@ func (s *Store) SaveAssistantMessage(ctx context.Context, in AssistantSave) erro
 				MessageID: pgUUID(in.MessageID), N: int32(c.N), ChunkID: c.ChunkID,
 				DocumentID: c.DocumentID, Title: c.Title, Kind: c.Kind, Source: c.Source,
 				PublishedAt: pub, Quote: c.Quote, Locator: loc, DeepLink: c.DeepLink,
-				SourceName: c.SourceName, SourceUrl: c.SourceURL, Authors: copyStrings(c.Authors),
+				SourceName: c.SourceName, SourceUrl: c.SourceURL, Authors: nonNilStrings(c.Authors),
 				SourceLink: c.SourceLink,
 			}); err != nil {
 				return fmt.Errorf("store: insert citation: %w", err)
@@ -330,6 +330,19 @@ func citationFromRow(c db.MessageCitation) StoredCitation {
 
 func pgUUID(id uuid.UUID) pgtype.UUID {
 	return pgtype.UUID{Bytes: id, Valid: true}
+}
+
+// nonNilStrings turns a nil slice into an empty one.
+//
+// A nil Go slice is sent as SQL NULL, not as an empty array, so a NOT NULL
+// `text[]` column rejects the whole row. pgx reports that as an error the
+// caller may only log — which is how a citation can vanish from a saved answer
+// with no visible failure.
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 func uuidFromPg(u pgtype.UUID) uuid.UUID {

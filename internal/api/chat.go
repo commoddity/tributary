@@ -165,7 +165,10 @@ func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
 		Usage: state.usage, DoneReceived: state.gotDone, Citations: state.storedCites,
 	}
 	if err := h.deps.Store.SaveAssistantMessage(context.Background(), save); err != nil {
-		h.log.Info("chat", "outcome", "failure", "operation", "chat_persist", "error_class", "internal")
+		// Log the underlying error class rather than a generic "internal": a
+		// save that fails here loses the answer's citations, and a bare
+		// `internal` hid exactly that for a whole CI run.
+		h.log.Info("chat", "outcome", "failure", "operation", "chat_persist", "error_class", persistErrorClass(err))
 	}
 
 	// Settle the metered call with the usage the answer actually reported.
@@ -396,4 +399,17 @@ func (h *chatHandler) parseChatBody(w http.ResponseWriter, r *http.Request) (str
 func (h *chatHandler) chatReject(w http.ResponseWriter, operation string, status int, code, message string) {
 	h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", code)
 	writeAPIError(w, status, code, message)
+}
+
+// persistErrorClass names the failing stage of an assistant save, so a log line
+// says which write broke instead of only that something did.
+func persistErrorClass(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return "cancelled"
+	default:
+		return "store"
+	}
 }
