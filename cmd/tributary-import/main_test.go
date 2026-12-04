@@ -41,9 +41,9 @@ func TestImportFlags(t *testing.T) {
 		{"no source", []string{}, true, 2, "one of --manifest or --export"},
 		{"both sources", []string{"--manifest", "m.jsonl", "--export", "https://example.org/x"}, true, 2, "mutually exclusive"},
 		{"positional argument", []string{"--manifest", "m.jsonl", "extra"}, true, 2, "no positional"},
-		{"missing token", []string{"--manifest", "m.jsonl"}, false, 2, "push token is not configured"},
-		{"manifest ok", []string{"--manifest", "m.jsonl"}, true, 0, ""},
-		{"export ok", []string{"--export", "https://example.org/export/items"}, true, 0, ""},
+		{"missing token", []string{"--manifest", "m.jsonl", "--kind", "article"}, false, 2, "push token is not configured"},
+		{"manifest ok", []string{"--manifest", "m.jsonl", "--kind", "article"}, true, 0, ""},
+		{"export ok", []string{"--export", "https://example.org/export/items", "--kind", "article"}, true, 0, ""},
 		{"cron without export", []string{"--manifest", "m.jsonl", "--cron", "0 3 * * *"}, true, 2, "--export"},
 		{"cron and every", []string{"--export", "https://example.org/export/items", "--cron", "0 3 * * *", "--every", "24h"}, true, 2, "either"},
 		{"bad cron", []string{"--export", "https://example.org/export/items", "--cron", "not-a-cron"}, true, 2, "cron"},
@@ -56,9 +56,13 @@ func TestImportFlags(t *testing.T) {
 		{"external id with since", []string{"--export", "https://example.org/export/items", "--external-id", "7", "--since", "2026-12-01T00:00:00Z"}, true, 2, "cannot be combined"},
 		{"external id with full", []string{"--export", "https://example.org/export/items", "--external-id", "7", "--full"}, true, 2, "drop --full"},
 		{"full every without schedule", []string{"--export", "https://example.org/export/items", "--full-every", "168h"}, true, 2, "requires a schedule"},
-		{"full window ok", []string{"--export", "https://example.org/export/items", "--since", "2026-12-01T00:00:00Z", "--until", "2026-12-02T00:00:00Z"}, true, 0, ""},
-		{"external id ok", []string{"--export", "https://example.org/export/items", "--external-id", "7"}, true, 0, ""},
-		{"full every ok", []string{"--export", "https://example.org/export/items", "--every", "24h", "--full-every", "168h"}, true, 0, ""},
+		{"full window ok", []string{"--export", "https://example.org/export/items", "--kind", "article", "--since", "2026-12-01T00:00:00Z", "--until", "2026-12-02T00:00:00Z"}, true, 0, ""},
+		{"external id ok", []string{"--export", "https://example.org/export/items", "--kind", "article", "--external-id", "7"}, true, 0, ""},
+		{"missing kind", []string{"--export", "https://example.org/export/items"}, true, 2, "--kind is required"},
+		{"podcast kind", []string{"--manifest", "m.jsonl", "--kind", "podcast_episode"}, true, 2, "transcription"},
+		{"video kind", []string{"--manifest", "m.jsonl", "--kind", "video"}, true, 2, "transcription"},
+		{"unknown kind", []string{"--manifest", "m.jsonl", "--kind", "essay"}, true, 2, "not importable"},
+		{"full every ok", []string{"--export", "https://example.org/export/items", "--kind", "book", "--every", "24h", "--full-every", "168h"}, true, 0, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -95,7 +99,7 @@ func TestImportFlags(t *testing.T) {
 func TestImportConfigError(t *testing.T) {
 	setToken(t)
 	var out, errb bytes.Buffer
-	if _, code, ok := parseFlags([]string{"--config", "/nonexistent/tributary.yaml", "--manifest", "m.jsonl"}, &out, &errb); ok || code != 1 {
+	if _, code, ok := parseFlags([]string{"--config", "/nonexistent/tributary.yaml", "--manifest", "m.jsonl", "--kind", "article"}, &out, &errb); ok || code != 1 {
 		t.Fatalf("want a config failure, ok=%v code=%d", ok, code)
 	}
 }

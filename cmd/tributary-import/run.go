@@ -46,6 +46,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			Since:        since,
 			Until:        opts.Until,
 			ExternalID:   opts.ExternalID,
+			Kind:         opts.Kind,
 		})
 		if err != nil {
 			log.Error("import", "outcome", "failed", "operation", "import",

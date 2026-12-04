@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/commoddity/tributary/internal/contract"
 )
 
 // ExtractFunc extracts one item. It is a function so a test can inject a fake
@@ -43,6 +45,10 @@ type RunOptions struct {
 	// ExternalID asks the export for exactly one item and stops after one
 	// page. An already-imported item is reported unchanged, not as an error.
 	ExternalID string
+	// Kind is the one kind this run imports. It is required, and every input
+	// item must match it: an ingest run is single-kind so that a mixed input
+	// cannot leave the operator guessing which items landed.
+	Kind contract.Kind
 	// Retry bounds in-run retries for transient failures. Zero means defaults.
 	Retry RetryPolicy
 }
@@ -122,6 +128,14 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		return res, errors.New("run: no manifest or export given")
 	}
 	res.Failed += len(errs)
+
+	// Validate the whole input against the requested kind before extracting,
+	// caching or sending anything. A mismatch rejects the batch; a partial
+	// import of a mixed input would leave the operator unable to tell which
+	// items landed.
+	if err := ValidateKind(items, opts.Kind); err != nil {
+		return res, err
+	}
 
 	state := loadState(opts.StatePath)
 

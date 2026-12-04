@@ -104,6 +104,13 @@ func exportURLFor(opts RunOptions, cursor string, limit int) (string, error) {
 	if strings.TrimSpace(opts.ExternalID) != "" {
 		q.Set("external_id", strings.TrimSpace(opts.ExternalID))
 	}
+	// The run imports one kind, so ask the export for only that kind. The
+	// filter is a bandwidth optimisation, not the guard: ValidateKind checks
+	// every item is the requested kind, because an export that ignores the
+	// filter (or a hand-written manifest) must still be refused.
+	if opts.Kind != "" {
+		q.Set("kind", string(opts.Kind))
+	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
 }

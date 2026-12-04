@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/commoddity/tributary/internal/config"
+	"github.com/commoddity/tributary/internal/contract"
 	"github.com/commoddity/tributary/internal/corpus"
 )
 
@@ -60,6 +61,7 @@ type options struct {
 	Since      time.Time
 	Until      time.Time
 	ExternalID string
+	Kind       contract.Kind
 }
 
 // parseFlags validates the command line and loads config. It returns ok=false
@@ -82,6 +84,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	sinceFlag := fs.String("since", "", "only items changed at or after this RFC 3339 instant")
 	untilFlag := fs.String("until", "", "only items changed before this RFC 3339 instant")
 	externalIDFlag := fs.String("external-id", "", "import exactly one item by external id")
+	kindFlag := fs.String("kind", "", "the one kind this run imports: "+corpus.SupportedKindList())
 
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -180,6 +183,21 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		}
 	}
 
+	// An ingest run is one kind. A missing --kind is a usage error rather than
+	// a guess, because inferring the kind from a URL is how an .mp3 becomes an
+	// article and a citation points at a page that has no text.
+	kind := contract.Kind(strings.TrimSpace(*kindFlag))
+	if kind == "" {
+		_, _ = fmt.Fprintf(stderr,
+			"tributary-import: --kind is required: an ingest run imports one kind at a time (%s)\n",
+			corpus.SupportedKindList())
+		return options{}, 2, false
+	}
+	if !corpus.KindSupported(kind) {
+		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", corpus.UnsupportedKindError(kind))
+		return options{}, 2, false
+	}
+
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
@@ -207,6 +225,7 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 		Since:      since,
 		Until:      until,
 		ExternalID: *externalIDFlag,
+		Kind:       kind,
 	}, 0, true
 }
 

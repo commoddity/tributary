@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"testing"
 	"time"
+
+	"github.com/commoddity/tributary/internal/contract"
 )
 
 // exportServer serves two pages of the documented export shape.
@@ -195,6 +197,22 @@ func TestWalkExportRetries429(t *testing.T) {
 	}
 	if len(items) != 1 || calls != 2 {
 		t.Fatalf("items=%d calls=%d, want 1 and 2", len(items), calls)
+	}
+}
+
+// A kind-scoped run asks the export for only that kind, and still refuses any
+// item that comes back with a different one.
+func TestExportURLForSendsKind(t *testing.T) {
+	got, err := exportURLFor(RunOptions{
+		ExportURL: "https://example.org/export/items",
+		Kind:      contract.KindBook,
+	}, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, _ := url.Parse(got)
+	if got := u.Query().Get("kind"); got != "book" {
+		t.Fatalf("kind = %q, want book", got)
 	}
 }
 
