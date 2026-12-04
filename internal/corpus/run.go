@@ -31,6 +31,8 @@ type RunOptions struct {
 	Now          func() time.Time
 	// MaxItems bounds a run, for tests and for a cautious first import.
 	MaxItems int
+	// ExportPageSize overrides the export page size (default 100).
+	ExportPageSize int
 }
 
 // Result is what one run did.
@@ -232,9 +234,4 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 		counts.Failed += missing
 	}
 	return counts, nil
-}
-
-// walkExport is T41's export entry point; the paginated walk lands in S4.
-func walkExport(_ context.Context, _ RunOptions) ([]Item, ItemErrors, error) {
-	return nil, nil, errors.New("export: not implemented")
 }
