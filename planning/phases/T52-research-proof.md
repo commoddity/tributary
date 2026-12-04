@@ -1,10 +1,10 @@
-# T51 — Research proof
+# T52 — Research proof
 
 **Status**: Pending
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T50
-**Next**: T52
+**Depends-on**: T51
+**Next**: T53
 **Layer**: L8
 **Behavior change**: yes
 **Irreversible**: no
@@ -12,10 +12,10 @@
 ## Description
 
 Path: question → plan review → cited report → export. This task proves the whole
-path end to end: on the local stack with the sample corpus, every F07 Success
+path end to end: on the local stack with the sample corpus, every F08 Success
 bullet is walked by automated tests using fake or scripted models and real
-retrieval, and the F07 Quality bar is re-checked. It comes last in F07 because it
-needs every step (T44–T50) in place, and before F08 so evaluation measures a
+retrieval, and the F08 Quality bar is re-checked. It comes last in F08 because it
+needs every step (T45–T51) in place, and before F08 so evaluation measures a
 finished research mode. A manual run with a real provider is an optional operator
 step with an explicit cost cap.
 
@@ -27,12 +27,12 @@ step with an explicit cost cap.
 
 ## Requirements
 
-- [ ] Success 1: on the sample corpus a research question produces an editable plan; an edit persists; approval resumes the job; the report arrives with valid footnotes (every quote appears in its passage); Markdown, print page and EPUB exports work (F07 Success; D4, D5, D7, D9).
-- [ ] Success 2: killing and restarting the server while a job is `harvesting` resumes it without duplicate evidence, events or usage entries (F07 Success; D1).
-- [ ] Success 3: a job that exceeds its budget stops cleanly with a partial report and a clear status; with no usable evidence it ends `failed` with a clear reason (F07 Success; D2).
-- [ ] Success 4: research requests count against the daily research limit — with the default of 1, the second request that day gets `limit_reached` (429); after an admin raise it succeeds (F07 Success; F05 D5, D7).
-- [ ] Quality bar re-check: exhaustive transition tests, two-worker no-double-claim test, fake-model planner/harvester/writer tests, footnote validation, export structure tests all present and green (F07 Quality bar).
-- [ ] Self-review bound: an end-to-end run with scripted gaps stops after 2 rounds (F07 D1, D8).
+- [ ] Success 1: on the sample corpus a research question produces an editable plan; an edit persists; approval resumes the job; the report arrives with valid footnotes (every quote appears in its passage); Markdown, print page and EPUB exports work (F08 Success; D4, D5, D7, D9).
+- [ ] Success 2: killing and restarting the server while a job is `harvesting` resumes it without duplicate evidence, events or usage entries (F08 Success; D1).
+- [ ] Success 3: a job that exceeds its budget stops cleanly with a partial report and a clear status; with no usable evidence it ends `failed` with a clear reason (F08 Success; D2).
+- [ ] Success 4: research requests count against the daily research limit — with the default of 1, the second request that day gets `limit_reached` (429); after an admin raise it succeeds (F08 Success; F05 D5, D7).
+- [ ] Quality bar re-check: exhaustive transition tests, two-worker no-double-claim test, fake-model planner/harvester/writer tests, footnote validation, export structure tests all present and green (F08 Quality bar).
+- [ ] Self-review bound: an end-to-end run with scripted gaps stops after 2 rounds (F08 D1, D8).
 - [ ] Gaps found while walking the path are fixed in this task or recorded as Reality notes on the owning task.
 - [ ] Optional operator step: one manual run with a real provider on the sample corpus with an explicit cost cap (per-job budget and instance cap set low, e.g. ≤ US$0.50 total; exact cap chosen during /task-1-plan); never in tests or CI (`general.mdc` quality bar).
 
@@ -46,13 +46,13 @@ step with an explicit cost cap.
 - Spokes: `harness.mdc`, `database.mdc`, `accounts.mdc`, `local-stack.mdc` (only this project's Compose services), `evals.mdc` (cost cap discipline for the optional real-provider run), `docs.mdc`.
 - Pitfall: "Research job runs a step twice after restart" — the restart test must kill during `harvesting` after partial progress, not before the first sub-question.
 - Pitfall: the limit test must use an F05 test identity, not the removed dev token in a running server.
-- Reference: `planning/intents/F07.md` (Success, Quality bar), `planning/phases/T25-chat-proof.md`, `planning/phases/T38-accounts-proof.md` for proof-task shape.
+- Reference: `planning/intents/F08.md` (Success, Quality bar), `planning/phases/T25-chat-proof.md`, `planning/phases/T38-accounts-proof.md` for proof-task shape.
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F07
+**Feature:** F08
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -101,15 +101,15 @@ step with an explicit cost cap.
 
 ## Acceptance Criteria
 
-- [ ] Each F07 Success bullet has a named automated test that passes on the local stack.
-- [ ] All F07 Quality bar tests exist and pass.
+- [ ] Each F08 Success bullet has a named automated test that passes on the local stack.
+- [ ] All F08 Quality bar tests exist and pass.
 - [ ] The browser path (ask → plan review → progress → report → export) works manually on the local stack with the sample corpus.
 - [ ] Docs: research mode concept page complete; method documents guide; SSE research events and research API reference complete; README operator story for research mode (config keys, budgets, operator method directories).
 - [ ] Tests added or updated for new behavior
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F07 T51 Sn One sentence.`
+- [ ] Each commit subject is `F07 T52 Sn One sentence.`
 
 ## Definition of Done
 

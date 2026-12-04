@@ -1,17 +1,17 @@
-# T53 — Answer judging
+# T54 — Answer judging
 
 **Status**: Pending
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T52
-**Next**: T54
+**Depends-on**: T53
+**Next**: T55
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
 
 ## Description
 
-Add answer-quality scoring to the T52 runner: generate Tributary quick-mode answers per question, score them with a configurable, cheap-by-default LLM judge using a versioned rubric (quick and research dimensions, JSON output), check judge reliability against a human-labelled subset and print agreement in every judged report, and extend the cost cap and dry-run estimate to answer and judge calls. It follows T52 because it reuses the set format, runner, output guard and report, and precedes T54 because baselines are compared on these judged scores.
+Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answers per question, score them with a configurable, cheap-by-default LLM judge using a versioned rubric (quick and research dimensions, JSON output), check judge reliability against a human-labelled subset and print agreement in every judged report, and extend the cost cap and dry-run estimate to answer and judge calls. It follows T53 because it reuses the set format, runner, output guard and report, and precedes T55 because baselines are compared on these judged scores.
 
 ## Status History
 
@@ -63,7 +63,7 @@ Add answer-quality scoring to the T52 runner: generate Tributary quick-mode answ
 - …
 
 ### Commit subjects
-1. `F08 T53 S1 One imperative sentence.`
+1. `F08 T54 S1 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -102,7 +102,7 @@ Add answer-quality scoring to the T52 runner: generate Tributary quick-mode answ
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F08 T53 Sn One sentence.`
+- [ ] Each commit subject is `F08 T54 Sn One sentence.`
 
 ## Definition of Done
 

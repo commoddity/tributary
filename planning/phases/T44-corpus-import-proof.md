@@ -1,10 +1,10 @@
-# T43 — Corpus import proof
+# T44 — Corpus import proof
 
 **Status**: Pending
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T42
-**Next**: T44
+**Depends-on**: T43
+**Next**: T45
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -12,10 +12,12 @@
 ## Description
 
 Holistic proof of F06. It proves the whole path on **the operator's own approved
-input**, not on an invented fixture: manifest to intermediate to contract JSON to
-`chunk.Split` to `contract.Validate` to a fake server, and a citation from the
-resulting document linkable back to its canonical URL. The task closes with a
-manual operator checklist for a real import.
+input**, not on an invented fixture: manifest or export to intermediate to
+contract JSON to `chunk.Split` to `contract.Validate` to a fake server, and a
+citation from the resulting document linkable back to its canonical URL. It also
+proves the two ingest modes behave as one pipeline: a bulk run followed by a sync
+run that sees only what changed. The task closes with a manual operator checklist
+for a real import.
 
 **This task is gated on human approval.** The operator supplies a real JSONL
 manifest in `testdata/approved.jsonl` covering the kinds and locators the actual
@@ -39,6 +41,8 @@ does not start; see the pause point in its execution plan.
 - [ ] The proof runs the approved manifest end to end against a fake `/v1/documents` server, so the operator's own input is what gets validated, chunked and citation-checked (F06 Success).
 - [ ] A manual checklist covers a real import: items created, a re-run reports unchanged, a kill and restart resumes, the private-term scan is clean, and `git status` is clean afterwards (F06 Constraint, D8).
 - [ ] The upstream export contract below is proven compatible: an export fixture with the documented response shape loads as a manifest without hand-editing, and a paginated export with `next_cursor` set is followed to completion. This is what makes the approved input producible by an external system rather than typed by hand (F06 D2).
+- [ ] Both ingest modes are proven equivalent: a bulk run over a fixture and a sync run given the first run's watermark produce the same stored documents, and the sync run touches only the items the export reported as changed (F06 D9).
+- [ ] A tombstone in the export removes the document it names, and a 404 during a fetch does not (F06 D10).
 - [ ] Any gap found between the stub assumptions and the built code is recorded in the F06 task stubs' Reality notes rather than only in this task.
 
 ## Upstream export contract
@@ -59,7 +63,7 @@ GET /export/items?cursor=<opaque>&limit=<n>&kind=<kind>&since=<rfc3339>
 | `cursor` | no | Opaque pagination token from the previous response. Absent means first page. |
 | `limit` | no | 1–500, default 100. The server may return fewer. |
 | `kind` | no | Filter to one contract kind. Repeatable for several. |
-| `since` | no | RFC 3339. Return items updated at or after this instant. |
+| `since` | no | RFC 3339. Return items **changed** at or after this instant, including deletions. |
 
 Auth: `Authorization: Bearer <token>`, the same shape as the rest of the system.
 A `401` or `403` is a hard stop for the importer, never a per-item failure.
@@ -90,6 +94,11 @@ Response `200`:
       "edition": "2nd revised",
       "updated_at": "2026-12-03T10:00:00Z",
       "canonical_url": "https://example.org/downloads/example-novel.epub"
+    },
+    {
+      "external_id": "retired-item",
+      "deleted": true,
+      "updated_at": "2026-12-03T11:00:00Z"
     }
   ],
   "next_cursor": "eyJvZmZzZXQiOjEwMH0",
@@ -128,9 +137,15 @@ Response `200`:
 9. **Errors are structured**: `{"error":"<code>","message":"<human text>"}`, with
    `429` carrying `Retry-After`. The importer retries `429` and `5xx` with
    backoff and treats `4xx` as fatal for the run.
-10. **`since` filters on `updated_at`**, so a second import can pass the previous
-    run's start time and only re-check what changed. The importer's own
-    fingerprint remains the authority on whether to re-extract.
+10. **`since` filters on `updated_at`**, so a sync run passes the previous run's
+    start time and sees only what changed. The importer's own fingerprint remains
+    the authority on whether to re-extract.
+11. **Deletions are tombstones.** A removed item appears as
+    `{"external_id": ..., "deleted": true, "updated_at": ...}`. It carries no
+    locator and no metadata. It appears in a `since` window when the deletion
+    happened inside that window, so a sync run learns about it. A tombstone is
+    idempotent: re-sending one deletes a document that is already gone without
+    error.
 
 ### What the export must not do
 
@@ -141,17 +156,18 @@ Response `200`:
   `canonical_url` is a page, an empty `authors` entry, a non-`http(s)` locator, or
   a `kind` outside the seven.
 - Require a second call per item to resolve its metadata.
+- Use a tombstone to signal anything but deletion. A temporarily unavailable
+  item is a `5xx`, not a tombstone, because a tombstone is destructive.
 
 ### How the importer consumes it
 
-Two supported inputs, one loader:
+One loader, three entry points:
 
 - `tributary-import --manifest corpus.jsonl` — a file of JSONL.
-- `tributary-import --export https://…/export/items --token-env VAR` — walks the
-  cursor to exhaustion and feeds each `items` entry to the same loader.
-
-The `--export` flag is T41's concern; this task proves the contract, and the
-fixture in the test tree is a real paginated response including a second page.
+- `tributary-import --export https://…/export/items` — walks the cursor to
+  exhaustion and feeds each `items` entry to the same loader.
+- `tributary-import serve --export https://… --every 24h` — repeats the walk on
+  an interval with `since` taken from the persisted watermark (T43).
 
 ## Implementation Plan
 
@@ -159,10 +175,10 @@ fixture in the test tree is a real paginated response including a second page.
 
 ### High-level notes (bootstrap)
 
-- Files: a proof test under `internal/corpus/` or `internal/evals/`, plus a checklist section in this stub filled by `/task-1-plan`.
+- Files: a proof test under `internal/corpus/` plus a checklist section in this stub filled by `/task-1-plan`.
 - Spokes: `go.mdc`, `ingest.mdc`, `corpus-import.mdc`, `evals.mdc` (if the proof lands beside the eval fixtures), `private-material.mdc`.
 - Pitfall: the proof must use synthetic text only; never add a real corpus excerpt to make it pass.
-- Reference: `planning/intents/F06.md` Success, decisions 4, 7 and 8.
+- Reference: `planning/intents/F06.md` Success, decisions 4, 7, 8, 9 and 10.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -209,9 +225,11 @@ fixture in the test tree is a real paginated response including a second page.
 ## Test Plan
 
 - Approved-input proof: load `testdata/approved.jsonl`, run the whole pipeline against a fake `/v1/documents` server, and assert every item either imports or reports a named per-item error — the operator's file is the oracle, so any rejection is either a bug in the loader or a real defect in the input, and the test says which.
-- End-to-end synthetic proof test as described above, kept for the failure paths the approved file does not happen to contain.
 - Export-contract proof: a two-page paginated `httptest` export in the documented shape is walked via `next_cursor` to exhaustion, and every item it yields loads as a manifest item with identical fields — no translation layer in the test.
 - Export-rejection proof: an export item with a book `canonical_url` pointing at a page, an empty `authors` entry, a non-`http(s)` locator, and an unknown `kind` each produce a named per-item error; a `401` stops the run rather than being counted per item; a `429` with `Retry-After` is retried.
+- Tombstone proof: a tombstones list removes exactly the named documents, is idempotent on a second pass, and a fetch that 404s leaves the document in place.
+- Bulk/sync equivalence proof: a bulk run and a sync run from the same watermark leave identical stored documents, and the sync run issues no fetch for an item the export did not report as changed.
+- End-to-end synthetic proof test as described above, kept for the failure paths the approved file does not happen to contain.
 - Resume and unchanged assertions inside the same test.
 - Source-link assertion on a citation built from the imported document.
 - A deterministic summary assertion: the same approved input twice yields identical counts.
@@ -224,12 +242,13 @@ fixture in the test tree is a real paginated response including a second page.
 - [ ] An export endpoint implementing the documented contract can produce that input: a paginated fixture is walked to exhaustion and every item loads unmodified.
 - [ ] The approved-input proof covers manifest, extraction, cache, contract, chunking, validation and a source link in one run.
 - [ ] A second run extracts nothing and changes nothing.
+- [ ] A bulk run and a sync run produce the same stored documents, and a tombstone deletes exactly its target.
 - [ ] The manual checklist is recorded with its outcome.
 - [ ] Nothing in `testdata/approved.jsonl` or its committed fixtures identifies a real corpus beyond what the operator approved; the real file stays outside tracked files.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F06 T43 Sn One sentence.`
+- [ ] Each commit subject is `F06 T44 Sn One sentence.`
 
 ## Definition of Done
 

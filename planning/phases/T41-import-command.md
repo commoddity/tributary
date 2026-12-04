@@ -27,7 +27,7 @@ T42, which makes every resulting citation link back to its source.
 ## Requirements
 
 - [ ] `tributary-import` command with a manifest path, a server URL, a token, and an explicit cache and state directory that defaults outside the repository (F06 D2, D5, D8).
-- [ ] `--export <url>` as an alternative to `--manifest <path>`: walk the paginated export documented in T43 via `next_cursor` to exhaustion and feed each item to the same loader, so no hand-editing step sits between a corpus owner's system and the import (F06 D2).
+- [ ] `--export <url>` as an alternative to `--manifest <path>`: walk the paginated export documented in T44 via `next_cursor` to exhaustion and feed each item to the same loader, so no hand-editing step sits between a corpus owner's system and the import (F06 D2).
 - [ ] Per item: load from manifest, extract if the fingerprint changed, write the intermediate to the cache, emit contract JSON, and PUT to `/v1/documents` in batches with the same request rules the `push` command uses (F06 D1, D2).
 - [ ] Extraction fingerprint: hash of the locator, the extractor name and version, and the extracted byte length. An unchanged fingerprint skips extraction and embedding and reports the item as unchanged (F06 D5).
 - [ ] Resume state: a local file records per-item status and fingerprint, so a killed run resumes without redoing finished items (F06 D5).
@@ -48,7 +48,7 @@ T42, which makes every resulting citation link back to its source.
 - Pitfall: a state path that defaults to the working directory can land inside the repo; make the default an explicit user cache directory and fail closed otherwise.
 - Pitfall: the fingerprint must cover the extractor *and its version*, not just the locator. A parser upgrade that changes output, or a switch between a flat and a structured PDF path, must count as changed or a re-run silently keeps the old extraction.
 - Note: F05 settled authentication. There is no dev token; `TRIBUTARY_AUTH__DEV_TOKEN` is refused at config load. The importer needs a real `ingest:write` token from the configured issuer, so its proof steps depend on the local auth server being up.
-- Reference: `planning/intents/F06.md` decisions 1, 2, 5, 6, 7 (book provenance), 8.
+- Reference: `planning/intents/F06.md` decisions 1, 2, 5, 6, 7 (book provenance), 8, 9.
 
 ## Execution plan (filled by /task-1-plan)
 

@@ -1,17 +1,17 @@
-# T52 — Eval runner
+# T53 — Eval runner
 
 **Status**: Pending
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T51
-**Next**: T53
+**Depends-on**: T52
+**Next**: T54
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
 
 ## Description
 
-Deliver the evaluation core: the YAML question-set format and loader, pure retrieval metric functions (recall@5/10/20, nDCG@10, MRR at document and chunk level with per-kind and per-content-type breakdowns), the neutral public set `evals/sample/questions.yaml` over the sample corpus, and a first `tributary eval run` that runs retrieval for every question, enforces the cost cap and dry-run estimate, and writes deterministic `report.md` + `report.json`. It comes first in F08 because judging (T53) and baselines (T54) reuse its format, runner, output guard and report; it is retrieval-only so it needs nothing beyond F02 (INDEX note: may start after T18 with human approval).
+Deliver the evaluation core: the YAML question-set format and loader, pure retrieval metric functions (recall@5/10/20, nDCG@10, MRR at document and chunk level with per-kind and per-content-type breakdowns), the neutral public set `evals/sample/questions.yaml` over the sample corpus, and a first `tributary eval run` that runs retrieval for every question, enforces the cost cap and dry-run estimate, and writes deterministic `report.md` + `report.json`. It comes first in F08 because judging (T54) and baselines (T55) reuse its format, runner, output guard and report; it is retrieval-only so it needs nothing beyond F02 (INDEX note: may start after T18 with human approval).
 
 ## Status History
 
@@ -25,7 +25,7 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 - [ ] Public set `evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, neutral wording (F08 D2)
 - [ ] Private sets read from a path given on the command line or in config, outside tracked files; reports for any set outside `evals/sample/` go only under `evals/out/` (gitignored); runner refuses any other output dir for them and never writes private questions, answers or ids into tracked files (F08 D2)
 - [ ] Pure metric functions: recall@5/10/20, nDCG@10, MRR at document level and chunk level where gold chunks exist; breakdowns per `kind` and per `content_type`; `unanswerable` questions excluded from recall (scored on abstention later) (F08 D3)
-- [ ] `tributary eval run --set <path> [--max-cost 2.00] [--dry-run]` runs retrieval per question via the internal retrieval interface; flags `--baselines`/`--models` parsed and rejected as not-yet-supported until T53/T54 (F08 D8)
+- [ ] `tributary eval run --set <path> [--max-cost 2.00] [--dry-run]` runs retrieval per question via the internal retrieval interface; flags `--baselines`/`--models` parsed and rejected as not-yet-supported until T54/T55 (F08 D8)
 - [ ] Cost cap: default US$2; dry-run prints the estimate (reranker/embedding query calls) and exits; a real run stops before exceeding the cap and marks the report partial (F08 Constraint)
 - [ ] Outputs `report.md` + `report.json`; deterministic given the same retrieved ids (sorted keys/rows, fixed rounding); report records run config: retrieval settings, reranker, embedding model, set path hash, versions (F08 D8, Quality bar)
 - [ ] Docs Evaluation page skeleton: method (what an eval set is for: retrieval, answer quality, abstention, comparison, regression) and question format; results section placeholder (F08 D9)
@@ -64,7 +64,7 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 - …
 
 ### Commit subjects
-1. `F08 T52 S1 One imperative sentence.`
+1. `F08 T53 S1 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -104,7 +104,7 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F08 T52 Sn One sentence.`
+- [ ] Each commit subject is `F08 T53 Sn One sentence.`
 
 ## Definition of Done
 

@@ -51,6 +51,13 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
 - Never log extracted text, a document title, or a source URL. Log the item's
   position, stage, and outcome.
 - Failures are per item: report and skip. One bad locator never aborts a batch.
+- Two ingest modes, one pipeline: bulk walks once; `serve --every` repeats on a
+  ticker. The ticker lives here, never in the server. The watermark advances only
+  after a clean run; a failed run retries the same window.
+- Only an export tombstone (`deleted: true`) deletes a document. A fetch that
+  404s is a per-item failure and leaves the stored document alone.
+- One process per state directory. Take an OS lock (`flock`), not a "file
+  exists" check that a crash leaves behind.
 - The extraction fingerprint covers the locator, the extractor name and version,
   and the extracted byte length. A changed fingerprint is the only reason to
   re-extract.

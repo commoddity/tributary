@@ -74,4 +74,4 @@ The token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment; it must carry `i
 
 ## Later commands
 
-`eval` (task T52) is not a command yet, so it exits 2 as unknown.
+`eval` (task T53) is not a command yet, so it exits 2 as unknown.

@@ -1,10 +1,10 @@
-# T45 — Research job engine
+# T46 — Research job engine
 
 **Status**: Pending
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T44
-**Next**: T46
+**Depends-on**: T45
+**Next**: T47
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no
@@ -16,7 +16,7 @@ can survive time and failure: a research job is a Postgres-backed state machine
 whose state outlives the process, whose steps run on workers that never
 double-claim, and whose spend is capped per job. It comes before any model-driven
 step because the hours-long pause between plan and harvest, restart recovery and
-budget enforcement must be true before T46–T49 plug real steps in. Step handlers in
+budget enforcement must be true before T47–T50 plug real steps in. Step handlers in
 this task are fakes.
 
 ## Status History
@@ -27,15 +27,15 @@ this task are fakes.
 
 ## Requirements
 
-- [ ] Goose migration + sqlc queries for `research_jobs` (owner subject, question, state, plan JSONB, method, budget, spend, review round, error, timestamps; exact columns chosen during /task-1-plan) and `research_events` (job id, sequence, from, to, actor, time, details JSONB) (F07 D1).
-- [ ] States `planning → awaiting_review → harvesting → writing → reviewing → done`, plus `failed` and `cancelled` from any active state (including `awaiting_review`); `done`/`failed`/`cancelled` are terminal; transition rules are one pure function; forbidden transitions return a typed error (F07 D1).
-- [ ] `reviewing → harvesting` allowed at most 2 times per job; a third attempt is refused (F07 D1, D8).
-- [ ] Every transition writes a `research_events` row (actor, time, details) in the same transaction as the state change (F07 D1).
-- [ ] Workers claim runnable jobs (`planning`, `harvesting`, `writing`, `reviewing`; never `awaiting_review` or terminal) with `SELECT … FOR UPDATE SKIP LOCKED`; claim/lease model for crash recovery (held lock vs lease column with expiry) chosen during /task-1-plan (F07 D1).
-- [ ] Step contract: each step is idempotent; step results and the next transition commit in one transaction; a restarted worker resumes the job without duplicated side effects (F07 D1; "Research job runs a step twice after restart").
-- [ ] Per-job budget (tokens/cost; config key, default sized for a few tens of cents) reserved against F05 limits when the job is created: daily research count and instance monthly cap reservation; whether the daily count is taken at create or approve chosen during /task-1-plan (F07 D2; F05 D7).
-- [ ] Spend accumulates from usage ledger entries tagged with the job id; on exhaustion the engine moves the job to `writing` if usable evidence exists, else `failed`, with a clear reason in the event details (F07 D2).
-- [ ] Cancellation: user cancel moves any active job to `cancelled`; an in-flight step observes it (context cancel or state check at commit) and commits nothing further (F07 D1, D5).
+- [ ] Goose migration + sqlc queries for `research_jobs` (owner subject, question, state, plan JSONB, method, budget, spend, review round, error, timestamps; exact columns chosen during /task-1-plan) and `research_events` (job id, sequence, from, to, actor, time, details JSONB) (F08 D1).
+- [ ] States `planning → awaiting_review → harvesting → writing → reviewing → done`, plus `failed` and `cancelled` from any active state (including `awaiting_review`); `done`/`failed`/`cancelled` are terminal; transition rules are one pure function; forbidden transitions return a typed error (F08 D1).
+- [ ] `reviewing → harvesting` allowed at most 2 times per job; a third attempt is refused (F08 D1, D8).
+- [ ] Every transition writes a `research_events` row (actor, time, details) in the same transaction as the state change (F08 D1).
+- [ ] Workers claim runnable jobs (`planning`, `harvesting`, `writing`, `reviewing`; never `awaiting_review` or terminal) with `SELECT … FOR UPDATE SKIP LOCKED`; claim/lease model for crash recovery (held lock vs lease column with expiry) chosen during /task-1-plan (F08 D1).
+- [ ] Step contract: each step is idempotent; step results and the next transition commit in one transaction; a restarted worker resumes the job without duplicated side effects (F08 D1; "Research job runs a step twice after restart").
+- [ ] Per-job budget (tokens/cost; config key, default sized for a few tens of cents) reserved against F05 limits when the job is created: daily research count and instance monthly cap reservation; whether the daily count is taken at create or approve chosen during /task-1-plan (F08 D2; F05 D7).
+- [ ] Spend accumulates from usage ledger entries tagged with the job id; on exhaustion the engine moves the job to `writing` if usable evidence exists, else `failed`, with a clear reason in the event details (F08 D2).
+- [ ] Cancellation: user cancel moves any active job to `cancelled`; an in-flight step observes it (context cancel or state check at commit) and commits nothing further (F08 D1, D5).
 - [ ] Structured logs per transition (job id, from, to, actor, outcome); no question text at info level (`go.mdc` logging).
 
 ## Implementation Plan
@@ -49,13 +49,13 @@ this task are fakes.
 - Pitfall: never commit step side effects before the transition; key side-effect rows with natural idempotency keys; a crash between commit and next claim must be harmless.
 - Pitfall: `SKIP LOCKED` in a short claim transaction does not protect a long step on its own — the lease/lock model must cover the step duration.
 - Consider splitting during /task-1-plan: schema + transition table, then workers + leases, then budgets.
-- Reference: `planning/intents/F07.md` (D1, D2), `planning/intents/F05.md` (D6, D7).
+- Reference: `planning/intents/F08.md` (D1, D2), `planning/intents/F05.md` (D6, D7).
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F07
+**Feature:** F08
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -113,7 +113,7 @@ this task are fakes.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F07 T45 Sn One sentence.`
+- [ ] Each commit subject is `F07 T46 Sn One sentence.`
 
 ## Definition of Done
 

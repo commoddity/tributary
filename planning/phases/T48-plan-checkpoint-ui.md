@@ -1,10 +1,10 @@
-# T47 — Plan checkpoint UI
+# T48 — Plan checkpoint UI
 
 **Status**: Pending
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T46
-**Next**: T48
+**Depends-on**: T47
+**Next**: T49
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
@@ -13,10 +13,10 @@
 
 Path: question → plan review → cited report → export. This task proves the human
 checkpoint: in the browser a user asks a research question, sees the proposed plan,
-edits it (sub-questions, skeleton, method) and approves or cancels. It follows T46
-because it needs a stored plan, and precedes T48 because approval is the only way
+edits it (sub-questions, skeleton, method) and approves or cancels. It follows T47
+because it needs a stored plan, and precedes T49 because approval is the only way
 a job enters `harvesting`. It also delivers the research page shell and per-user
-jobs list that T48–T50 extend with progress, report view and export buttons.
+jobs list that T49–T51 extend with progress, report view and export buttons.
 
 ## Status History
 
@@ -26,14 +26,14 @@ jobs list that T48–T50 extend with progress, report view and export buttons.
 
 ## Requirements
 
-- [ ] API (permission `research:run`, owner-only, OpenAPI): `GET /v1/research` jobs list; `GET /v1/research/methods` summaries; update plan (only in `awaiting_review`; stale-write protection via version, mechanism chosen during /task-1-plan); approve (`awaiting_review → harvesting`); cancel (any active state → `cancelled`). Exact routes chosen during /task-1-plan (F07 D5, D10).
-- [ ] Edited plans pass the same validator as T46 (3–7 sub-questions, method exists, filters valid); errors returned per field (F07 D4, D5).
-- [ ] Approve and cancel write `research_events` rows with the user subject as actor (F07 D1).
-- [ ] Research page in `web/`: ask form → planning wait state → plan review editor (F07 D10).
-- [ ] Plan editor: edit, add, remove, reorder sub-questions (reorder operable by keyboard, not drag-only); edit skeleton (concepts, actors, places, periods, relations); change method with its description shown; approve; cancel (F07 D5).
-- [ ] Jobs list per user with question, state and updated time; opens a job (F07 D10).
+- [ ] API (permission `research:run`, owner-only, OpenAPI): `GET /v1/research` jobs list; `GET /v1/research/methods` summaries; update plan (only in `awaiting_review`; stale-write protection via version, mechanism chosen during /task-1-plan); approve (`awaiting_review → harvesting`); cancel (any active state → `cancelled`). Exact routes chosen during /task-1-plan (F08 D5, D10).
+- [ ] Edited plans pass the same validator as T47 (3–7 sub-questions, method exists, filters valid); errors returned per field (F08 D4, D5).
+- [ ] Approve and cancel write `research_events` rows with the user subject as actor (F08 D1).
+- [ ] Research page in `web/`: ask form → planning wait state → plan review editor (F08 D10).
+- [ ] Plan editor: edit, add, remove, reorder sub-questions (reorder operable by keyboard, not drag-only); edit skeleton (concepts, actors, places, periods, relations); change method with its description shown; approve; cancel (F08 D5).
+- [ ] Jobs list per user with question, state and updated time; opens a job (F08 D10).
 - [ ] Empty, loading and error states visible; validation errors shown next to fields; controls labelled (`astro.mdc`).
-- [ ] Wait state uses polling of `GET /v1/research/{id}` until T48 adds SSE progress, or SSE is pulled forward here — chosen during /task-1-plan (F07 D10).
+- [ ] Wait state uses polling of `GET /v1/research/{id}` until T49 adds SSE progress, or SSE is pulled forward here — chosen during /task-1-plan (F08 D10).
 
 ## Implementation Plan
 
@@ -41,18 +41,18 @@ jobs list that T48–T50 extend with progress, report view and export buttons.
 
 ### High-level notes (bootstrap)
 
-- Files: `internal/api/` (research handlers), `internal/research/` (approve/cancel/edit commands using T45 transitions), `openapi/tributary.yaml`, `web/src/` (research page, plan editor, jobs list in the Vue app). The web app is the separate F04 image. There is no `internal/webui` embed.
+- Files: `internal/api/` (research handlers), `internal/research/` (approve/cancel/edit commands using T46 transitions), `openapi/tributary.yaml`, `web/src/` (research page, plan editor, jobs list in the Vue app). The web app is the separate F04 image. There is no `internal/webui` embed.
 - Spokes: `astro.mdc`, `security.mdc` (owner checks, input limits on edited plans), `harness.mdc`, `accounts.mdc`.
 - Pitfall: approve must re-check state inside the transaction (double-click or concurrent cancel must not produce two transitions).
 - Pitfall: another user's job returns 404, not 403, to avoid leaking existence.
 - Consider splitting during /task-1-plan: checkpoint API, then web page + editor.
-- Reference: `planning/intents/F07.md` (D5, D10), `planning/intents/F03.md` (D9 web app).
+- Reference: `planning/intents/F08.md` (D5, D10), `planning/intents/F03.md` (D9 web app).
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F07
+**Feature:** F08
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -89,7 +89,7 @@ jobs list that T48–T50 extend with progress, report view and export buttons.
 ## Test Plan
 
 - Handler tests: edit in `awaiting_review` succeeds; edit in any other state refused; stale version refused; invalid edit (8 sub-questions, unknown method) returns field errors; approve moves to `harvesting` once (second approve refused); cancel from each active state; 401/403/404 paths.
-- Transition tests reuse T45 table: approve and cancel produce exactly one event each with user actor.
+- Transition tests reuse T46 table: approve and cancel produce exactly one event each with user actor.
 - Integration: concurrent approve + cancel on one job → exactly one wins.
 - Web: build and lint pass in `make verify`; component tests for the editor (add/remove/reorder, validation display) if a web test runner exists — runner chosen during /task-1-plan.
 - Manual: open the research page on the local stack, submit a sample question (fake or cheap model), edit and approve.
@@ -107,7 +107,7 @@ jobs list that T48–T50 extend with progress, report view and export buttons.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F07 T47 Sn One sentence.`
+- [ ] Each commit subject is `F07 T48 Sn One sentence.`
 
 ## Definition of Done
 

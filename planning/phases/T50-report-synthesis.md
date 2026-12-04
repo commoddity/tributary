@@ -1,10 +1,10 @@
-# T49 — Report synthesis
+# T50 — Report synthesis
 
 **Status**: Pending
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T48
-**Next**: T50
+**Depends-on**: T49
+**Next**: T51
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
@@ -14,8 +14,8 @@
 Path: question → plan review → cited report → export. This task proves the
 deliverable: stored evidence becomes a structured report whose every footnote
 resolves to an exact passage with a validated quote, followed by a bounded
-self-review that can trigger at most two targeted harvest rounds. It follows T48
-because the writer cites only stored evidence, and precedes T50 because exports
+self-review that can trigger at most two targeted harvest rounds. It follows T49
+because the writer cites only stored evidence, and precedes T51 because exports
 render the stored report. It adds the report view to the research page.
 
 ## Status History
@@ -26,17 +26,17 @@ render the stored report. It adds the report view to the research page.
 
 ## Requirements
 
-- [ ] Writer step produces a report with: summary; one section per sub-question; synthesis; open questions and contradictions (each side cited); sources list (F07 D7).
-- [ ] Model output cites evidence ids; code renders them as footnotes numbered by first use, each with source, locator and deep link (F07 D7; F02 D7).
-- [ ] Footnote validation in code: each cited id is evidence of this job; quote re-checked against passage text after normalization; invalid citations dropped and logged; claims left without a valid citation removed or flagged (policy chosen during /task-1-plan); a contradiction entry needs at least one valid citation per side (F07 D7; `harness.mdc`).
-- [ ] Writer instructions: attribute claims to sources; label general knowledge; keep tensions open rather than resolving them (F07 D7; F03 D5).
-- [ ] Contradictions are structured `{claim_a, evidence_a, claim_b, evidence_b, note}`; code validates each side against this job's evidence before rendering, so "keep tensions open" is enforced rather than instructed (F07 D14).
-- [ ] The writer prompt includes the method body and glossary, so a contested term is used in its declared sense (F07 D11).
-- [ ] A footnote whose source section was truncated at the context budget is marked as such in the rendered report (F07 D15).
-- [ ] Report stored (structured form + canonical Markdown; storage shape chosen during /task-1-plan), versioned per revision; report write + transition in one transaction (F07 D1).
-- [ ] Self-review: reviewer prompt returns unsupported claims and gaps as JSON; gaps + round < 2 + budget left → `reviewing → harvesting` (T48 targeted mode) → `writing` revision; else → `done` (F07 D1, D8).
-- [ ] Budget exhaustion yields a partial report with a clear status shown to the user; how the writer's own spend is reserved when harvest exhausts the budget chosen during /task-1-plan (F07 D2, Success).
-- [ ] Research page report view: rendered sections, footnotes linking to citation cards/deep links (reuse F03 citation components), partial-report notice (F07 D10).
+- [ ] Writer step produces a report with: summary; one section per sub-question; synthesis; open questions and contradictions (each side cited); sources list (F08 D7).
+- [ ] Model output cites evidence ids; code renders them as footnotes numbered by first use, each with source, locator and deep link (F08 D7; F02 D7).
+- [ ] Footnote validation in code: each cited id is evidence of this job; quote re-checked against passage text after normalization; invalid citations dropped and logged; claims left without a valid citation removed or flagged (policy chosen during /task-1-plan); a contradiction entry needs at least one valid citation per side (F08 D7; `harness.mdc`).
+- [ ] Writer instructions: attribute claims to sources; label general knowledge; keep tensions open rather than resolving them (F08 D7; F03 D5).
+- [ ] Contradictions are structured `{claim_a, evidence_a, claim_b, evidence_b, note}`; code validates each side against this job's evidence before rendering, so "keep tensions open" is enforced rather than instructed (F08 D14).
+- [ ] The writer prompt includes the method body and glossary, so a contested term is used in its declared sense (F08 D11).
+- [ ] A footnote whose source section was truncated at the context budget is marked as such in the rendered report (F08 D15).
+- [ ] Report stored (structured form + canonical Markdown; storage shape chosen during /task-1-plan), versioned per revision; report write + transition in one transaction (F08 D1).
+- [ ] Self-review: reviewer prompt returns unsupported claims and gaps as JSON; gaps + round < 2 + budget left → `reviewing → harvesting` (T49 targeted mode) → `writing` revision; else → `done` (F08 D1, D8).
+- [ ] Budget exhaustion yields a partial report with a clear status shown to the user; how the writer's own spend is reserved when harvest exhausts the budget chosen during /task-1-plan (F08 D2, Success).
+- [ ] Research page report view: rendered sections, footnotes linking to citation cards/deep links (reuse F03 citation components), partial-report notice (F08 D10).
 - [ ] Prompts versioned Dotprompt files; versions stored with the report; usage tagged with job id (F03 D4, D6).
 
 ## Implementation Plan
@@ -45,18 +45,18 @@ render the stored report. It adds the report view to the research page.
 
 ### High-level notes (bootstrap)
 
-- Files: `internal/research/` (writer step, reviewer step, footnote validator), `internal/report/` (report model + Markdown canonical form, shared with T50), `prompts/research_write.prompt`, `prompts/research_review.prompt` (names chosen during /task-1-plan), `migrations/` + `queries/` (report storage), `web/src/` (report view).
+- Files: `internal/research/` (writer step, reviewer step, footnote validator), `internal/report/` (report model + Markdown canonical form, shared with T51), `prompts/research_write.prompt`, `prompts/research_review.prompt` (names chosen during /task-1-plan), `migrations/` + `queries/` (report storage), `web/src/` (report view).
 - Spokes: `harness.mdc`, `genkit.mdc`, `database.mdc`, `astro.mdc`, `go.mdc` logging.
 - Pitfall: footnote numbers are assigned in code after validation, never trusted from the model.
-- Pitfall: a review round must not re-harvest already stored evidence (T48 dedup key) or double-charge usage.
+- Pitfall: a review round must not re-harvest already stored evidence (T49 dedup key) or double-charge usage.
 - Consider splitting during /task-1-plan: writer + validator, self-review loop, report view.
-- Reference: `planning/intents/F07.md` (D7, D8, D10), `planning/intents/F03.md` (D5, D10).
+- Reference: `planning/intents/F08.md` (D7, D8, D10), `planning/intents/F03.md` (D5, D10).
 
 ## Execution plan (filled by /task-1-plan)
 
 **Date:**
 **Codebase snapshot:**
-**Feature:** F07
+**Feature:** F08
 **Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** yes
 **Irreversible:** no
@@ -114,7 +114,7 @@ render the stored report. It adds the report view to the research page.
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F07 T49 Sn One sentence.`
+- [ ] Each commit subject is `F07 T50 Sn One sentence.`
 
 ## Definition of Done
 

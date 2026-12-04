@@ -1,17 +1,17 @@
-# T54 — Baseline comparison
+# T55 — Baseline comparison
 
 **Status**: Pending
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T53
-**Next**: T55
+**Depends-on**: T54
+**Next**: T56
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
 
 ## Description
 
-Make one `eval run` compare Tributary against baselines and against itself across components: plain LLM with no retrieval, a generic external search API adapter, Tributary quick mode, and Tributary research mode on a subset; plus sweeps over lists of chat models and rerankers ranked by quality per cost in a single report. It follows T53 because comparisons rank judged scores and T52 retrieval metrics, and precedes T55, which uses these reports to pick and record defaults.
+Make one `eval run` compare Tributary against baselines and against itself across components: plain LLM with no retrieval, a generic external search API adapter, Tributary quick mode, and Tributary research mode on a subset; plus sweeps over lists of chat models and rerankers ranked by quality per cost in a single report. It follows T54 because comparisons rank judged scores and T53 retrieval metrics, and precedes T56, which uses these reports to pick and record defaults.
 
 ## Status History
 
@@ -38,9 +38,9 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - Files: `internal/evals/` (baseline interface + adapters, sweep runner, ranking, report comparison tables), config keys for the external search adapter and sweep lists, `cmd/tributary` eval flags.
 - Spokes: `evals.mdc`, `harness.mdc` (research job engine, checkpoint), `retrieval.mdc` + `reranker.mdc` (per-run reranker override), `genkit.mdc` (per-run model override), `security.mdc`/ not needed unless the adapter grows an inbound surface; `private-material.mdc`, `go.mdc`.
 - Pitfall: "Private questions leak into tracked outputs" — the external search endpoint likely identifies the operator's existing search; keep it in private config only and out of reports' tracked copies.
-- Pitfall: research mode has a human plan checkpoint (F07); eval mode needs an explicit auto-approve path that is unreachable from the user-facing API.
+- Pitfall: research mode has a human plan checkpoint (F08); eval mode needs an explicit auto-approve path that is unreachable from the user-facing API.
 - Pitfall: sweeps multiply cost; estimate must be computed for the full matrix before any call.
-- Reference: `planning/intents/F08.md` (D6–D8), `planning/intents/F07.md`, `.cursor/rules/evals.mdc`.
+- Reference: `planning/intents/F08.md` (D6–D8), `planning/intents/F08.md`, `.cursor/rules/evals.mdc`.
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -63,7 +63,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - …
 
 ### Commit subjects
-1. `F08 T54 S1 One imperative sentence.`
+1. `F08 T55 S1 One imperative sentence.`
 
 ### Verify commands
 - `make verify`
@@ -102,7 +102,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing
 - [ ] No secrets committed
-- [ ] Each commit subject is `F08 T54 Sn One sentence.`
+- [ ] Each commit subject is `F08 T55 Sn One sentence.`
 
 ## Definition of Done
 
