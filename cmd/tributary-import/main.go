@@ -1,0 +1,127 @@
+// Command tributary-import imports a corpus into a running Tributary instance.
+//
+// It is a separate binary from the server on purpose: fetching and extracting
+// happen here, so the server keeps its no-fetch property. See
+// planning/intents/F06.md.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"syscall"
+
+	"github.com/commoddity/tributary/internal/config"
+)
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
+		_, _ = fmt.Fprint(stdout, usage)
+		return 0
+	}
+
+	opts, code, ok := parseFlags(args, stdout, stderr)
+	if !ok {
+		return code
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	return importRun(ctx, opts, stdout, stderr)
+}
+
+// options is the resolved command line.
+type options struct {
+	ConfigPath string
+	ServerURL  string
+	Manifest   string
+	Export     string
+	CacheDir   string
+	StatePath  string
+	Token      string
+}
+
+// parseFlags validates the command line and loads config. It returns ok=false
+// with an exit code when the invocations cannot proceed.
+func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
+	fs := flag.NewFlagSet("tributary-import", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	configFlag := fs.String("config", "", "config file")
+	urlFlag := fs.String("url", "http://127.0.0.1:8080", "ingest API base URL")
+	manifestFlag := fs.String("manifest", "", "JSONL corpus manifest")
+	exportFlag := fs.String("export", "", "paginated export endpoint")
+	cacheFlag := fs.String("cache", "", "intermediate cache directory")
+	stateFlag := fs.String("state", "", "resume state file")
+
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, usage)
+			return options{}, 0, false
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary-import: flags: %v\n", err)
+		return options{}, 2, false
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary-import: takes no positional arguments")
+		return options{}, 2, false
+	}
+
+	// Exactly one source. A manifest and an export are different inputs to the
+	// same loader, so accepting both would make precedence unclear.
+	switch {
+	case *manifestFlag == "" && *exportFlag == "":
+		_, _ = fmt.Fprintln(stderr, "tributary-import: one of --manifest or --export is required")
+		return options{}, 2, false
+	case *manifestFlag != "" && *exportFlag != "":
+		_, _ = fmt.Fprintln(stderr, "tributary-import: --manifest and --export are mutually exclusive")
+		return options{}, 2, false
+	}
+
+	cfg, err := config.Load(config.PathFromFlag(*configFlag))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
+		return options{}, 1, false
+	}
+	if cfg.PushToken == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary-import: push token is not configured (TRIBUTARY_AUTH__PUSH_TOKEN)")
+		return options{}, 2, false
+	}
+
+	return options{
+		ConfigPath: config.PathFromFlag(*configFlag),
+		ServerURL:  *urlFlag,
+		Manifest:   *manifestFlag,
+		Export:     *exportFlag,
+		CacheDir:   *cacheFlag,
+		StatePath:  *stateFlag,
+		Token:      cfg.PushToken,
+	}, 0, true
+}
+
+const usage = `Usage: tributary-import [--config PATH] (--manifest PATH | --export URL) [flags]
+
+Imports a corpus into a running Tributary instance. Fetching and extraction
+happen here; the server never fetches.
+
+Source (exactly one):
+  --manifest PATH   JSONL manifest, one item per line
+  --export URL      paginated export endpoint
+
+Flags:
+  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+  --url URL       ingest API base URL (default http://127.0.0.1:8080)
+  --cache DIR     intermediate cache directory (default: user cache dir)
+  --state PATH    resume state file (default: beside the cache)
+
+The token is TRIBUTARY_AUTH__PUSH_TOKEN and must carry the ingest:write
+permission. Exit 0 clean, 1 a failed item, 2 usage or configuration.
+`

@@ -1,6 +1,6 @@
 # T41 — Import command
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T40
@@ -24,6 +24,7 @@ T42, which makes every resulting citation link back to its source.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
 | 2026-12-03 | planned | Pending | Planned | 5 slices; reuses push's wire shape | agent |
+| 2026-12-04 | started | Planned | InProgress | implementation begun | agent |
 
 ## Requirements
 
