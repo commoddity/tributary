@@ -17,6 +17,21 @@ import (
 // ErrResearchJobNotFound is a missing research job.
 var ErrResearchJobNotFound = errors.New("store: research job not found")
 
+// ErrStalePlan means the plan changed since the caller read it.
+var ErrStalePlan = errors.New("store: research plan is stale")
+
+// ErrWrongState means the job is not in a state that accepts this write.
+var ErrWrongState = errors.New("store: research job is in the wrong state")
+
+// ResearchSummary is one row of a caller's jobs list.
+type ResearchSummary struct {
+	ID        uuid.UUID
+	Question  string
+	State     string
+	Method    string
+	UpdatedAt time.Time
+}
+
 // ResearchJob is one persisted research job. Question is stored and is not
 // logged by the engine.
 type ResearchJob struct {
@@ -204,6 +219,46 @@ func (s *Store) CancelResearchJob(ctx context.Context, id uuid.UUID, actor strin
 		}
 		return q.DeleteResearchReservation(ctx, job.RequestID)
 	})
+}
+
+// ListResearchJobs returns the owner's jobs, newest first.
+func (s *Store) ListResearchJobs(ctx context.Context, owner string, limit int) ([]ResearchSummary, error) {
+	rows, err := db.New(s.pool).ListResearchJobs(ctx, db.ListResearchJobsParams{
+		OwnerSubject: owner, RowLimit: int32(limit),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ResearchSummary, len(rows))
+	for i, row := range rows {
+		out[i] = ResearchSummary{
+			ID: uuidFromPg(row.ID), Question: row.Question, State: row.State,
+			Method: row.Method, UpdatedAt: row.UpdatedAt.Time,
+		}
+	}
+	return out, nil
+}
+
+// UpdateResearchPlan replaces the plan of a job awaiting review. The caller
+// sends the version it read; a different stored version is ErrStalePlan.
+func (s *Store) UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte) error {
+	job, err := s.GetResearchJob(ctx, id)
+	if err != nil {
+		return err
+	}
+	if job.State != "awaiting_review" {
+		return ErrWrongState
+	}
+	n, err := db.New(s.pool).UpdateResearchPlanAwaitingReview(ctx, db.UpdateResearchPlanAwaitingReviewParams{
+		Plan: plan, ID: pgUUID(id), ExpectedVersion: expectedVersion,
+	})
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return ErrStalePlan
+	}
+	return nil
 }
 
 // ResearchEffects is how many step outputs have been committed for the job.

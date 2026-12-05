@@ -33,6 +33,22 @@ UPDATE research_jobs
 SET plan = sqlc.arg(plan)::jsonb
 WHERE id = sqlc.arg(id);
 
+-- name: ListResearchJobs :many
+SELECT id, owner_subject, question, state, method, plan, updated_at
+FROM research_jobs
+WHERE owner_subject = sqlc.arg(owner_subject)
+ORDER BY created_at DESC, id
+LIMIT sqlc.arg(row_limit)::int;
+
+-- name: UpdateResearchPlanAwaitingReview :execrows
+-- The version guard is in SQL, so two editors cannot both win.
+UPDATE research_jobs
+SET plan = sqlc.arg(plan)::jsonb,
+    updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND state = 'awaiting_review'
+  AND plan->>'version' = sqlc.arg(expected_version)::text;
+
 -- name: ClaimResearchJob :one
 UPDATE research_jobs AS j
 SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),

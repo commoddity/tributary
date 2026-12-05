@@ -17,11 +17,11 @@ func TestStartStoresAValidPlan(t *testing.T) {
 	}
 	mem := newMem()
 	svc := &Service{
-		Engine:  engine(mem, nil),
-		Model:   &scriptModel{texts: []string{string(raw)}},
-		Loader:  prompts.Loader{},
-		Methods: []string{"literature-review"},
-		Facets:  search.Facets{Topics: []search.FacetTopic{{Name: "Rivers"}}},
+		Engine:      engine(mem, nil),
+		Model:       &scriptModel{texts: []string{string(raw)}},
+		Loader:      prompts.Loader{},
+		MethodNames: []string{"literature-review"},
+		Facets:      search.Facets{Topics: []search.FacetTopic{{Name: "Rivers"}}},
 	}
 	view, err := svc.Start(context.Background(), "owner", "How did the term change?", "")
 	if err != nil {
@@ -34,7 +34,7 @@ func TestStartStoresAValidPlan(t *testing.T) {
 	if err := json.Unmarshal(view.Plan, &plan); err != nil {
 		t.Fatal(err)
 	}
-	if err := Validate(plan, svc.Methods); err != nil {
+	if err := Validate(plan, svc.MethodNames); err != nil {
 		t.Fatal(err)
 	}
 	again, err := svc.Get(context.Background(), "other", view.ID)
@@ -46,10 +46,10 @@ func TestStartStoresAValidPlan(t *testing.T) {
 func TestStartKeepsAnInvalidPlanInPlanning(t *testing.T) {
 	mem := newMem()
 	svc := &Service{
-		Engine:  engine(mem, nil),
-		Model:   &scriptModel{texts: []string{"{}", "{}"}},
-		Loader:  prompts.Loader{},
-		Methods: []string{"literature-review"},
+		Engine:      engine(mem, nil),
+		Model:       &scriptModel{texts: []string{"{}", "{}"}},
+		Loader:      prompts.Loader{},
+		MethodNames: []string{"literature-review"},
 	}
 	view, err := svc.Start(context.Background(), "owner", "How did the term change?", "literature-review")
 	if !errors.Is(err, ErrPlanInvalid) {

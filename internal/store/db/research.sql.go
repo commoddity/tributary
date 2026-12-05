@@ -371,6 +371,57 @@ func (q *Queries) InsertResearchReservation(ctx context.Context, arg InsertResea
 	return err
 }
 
+const listResearchJobs = `-- name: ListResearchJobs :many
+SELECT id, owner_subject, question, state, method, plan, updated_at
+FROM research_jobs
+WHERE owner_subject = $1
+ORDER BY created_at DESC, id
+LIMIT $2::int
+`
+
+type ListResearchJobsParams struct {
+	OwnerSubject string
+	RowLimit     int32
+}
+
+type ListResearchJobsRow struct {
+	ID           pgtype.UUID
+	OwnerSubject string
+	Question     string
+	State        string
+	Method       string
+	Plan         []byte
+	UpdatedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error) {
+	rows, err := q.db.Query(ctx, listResearchJobs, arg.OwnerSubject, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListResearchJobsRow
+	for rows.Next() {
+		var i ListResearchJobsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.OwnerSubject,
+			&i.Question,
+			&i.State,
+			&i.Method,
+			&i.Plan,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextResearchEventSequence = `-- name: NextResearchEventSequence :one
 SELECT (COALESCE(max(sequence), 0) + 1)::int AS sequence
 FROM research_events
@@ -414,4 +465,28 @@ type SetResearchPlanParams struct {
 func (q *Queries) SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error {
 	_, err := q.db.Exec(ctx, setResearchPlan, arg.Plan, arg.ID)
 	return err
+}
+
+const updateResearchPlanAwaitingReview = `-- name: UpdateResearchPlanAwaitingReview :execrows
+UPDATE research_jobs
+SET plan = $1::jsonb,
+    updated_at = now()
+WHERE id = $2
+  AND state = 'awaiting_review'
+  AND plan->>'version' = $3::text
+`
+
+type UpdateResearchPlanAwaitingReviewParams struct {
+	Plan            []byte
+	ID              pgtype.UUID
+	ExpectedVersion string
+}
+
+// The version guard is in SQL, so two editors cannot both win.
+func (q *Queries) UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateResearchPlanAwaitingReview, arg.Plan, arg.ID, arg.ExpectedVersion)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

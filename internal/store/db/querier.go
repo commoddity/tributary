@@ -89,6 +89,7 @@ type Querier interface {
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
+	ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error)
 	NextResearchEventSequence(ctx context.Context, jobID pgtype.UUID) (int32, error)
 	ReleaseResearchLease(ctx context.Context, arg ReleaseResearchLeaseParams) error
 	// The guard is evaluated in the same statement as the insert, so a concurrent
@@ -106,6 +107,8 @@ type Querier interface {
 	UpdateChunkFilters(ctx context.Context, id int64) error
 	UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error
 	UpdateEmbeddingFilters(ctx context.Context, documentID int64) error
+	// The version guard is in SQL, so two editors cannot both win.
+	UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int64, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)

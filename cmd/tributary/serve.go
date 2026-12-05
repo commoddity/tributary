@@ -271,6 +271,6 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
 			Log: slog.New(handler),
 		},
-		Model: mdl, Methods: methods, Ground: ground,
+		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
 	}
 }

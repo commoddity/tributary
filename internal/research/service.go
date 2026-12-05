@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -22,13 +23,23 @@ var ErrNotFound = errors.New("research: job not found")
 // in planning.
 var ErrPlanInvalid = errors.New("research: plan invalid")
 
-// View is what the API returns. It does not include the question.
+// View is what the API returns for one job.
 type View struct {
-	ID     uuid.UUID
-	State  string
-	Method string
-	Plan   json.RawMessage
-	Error  string
+	ID       uuid.UUID
+	Question string
+	State    string
+	Method   string
+	Plan     json.RawMessage
+	Error    string
+}
+
+// Summary is one row of the caller's jobs list.
+type Summary struct {
+	ID        uuid.UUID
+	Question  string
+	State     string
+	Method    string
+	UpdatedAt time.Time
 }
 
 // FacetLister supplies corpus names for the skeleton. It does not retrieve passages.
@@ -36,15 +47,22 @@ type FacetLister interface {
 	ListFacets(ctx context.Context) (search.Facets, error)
 }
 
+// CheckpointStore is the persistence the checkpoint needs beyond the engine.
+type CheckpointStore interface {
+	ListResearchJobs(ctx context.Context, owner string, limit int) ([]store.ResearchSummary, error)
+	UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte) error
+}
+
 // Service creates a job and runs the planning step.
 type Service struct {
-	Engine  *Engine
-	Model   model.Model
-	Loader  prompts.Loader
-	Facets  search.Facets
-	Ground  FacetLister
-	Methods []string
-	once    sync.Once
+	Engine      *Engine
+	Model       model.Model
+	Loader      prompts.Loader
+	Facets      search.Facets
+	Ground      FacetLister
+	MethodNames []string
+	Store       CheckpointStore
+	once        sync.Once
 }
 
 // Start creates a job and drafts a plan. An empty method uses literature-review
@@ -94,7 +112,7 @@ func (s *Service) preflight(question, method string) error {
 	if question == "" || utf8Len(question) > maxQuestionRunes {
 		return fmt.Errorf("research: question length")
 	}
-	if !contains(s.Methods, method) {
+	if !contains(s.MethodNames, method) {
 		return fmt.Errorf("research: unknown method %q", method)
 	}
 	return nil
@@ -119,7 +137,7 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
-	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.Methods)
+	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames)
 	if err != nil {
 		return StepResult{}, err
 	}
@@ -135,5 +153,114 @@ func viewOf(job store.ResearchJob) View {
 	if len(plan) == 0 {
 		plan = json.RawMessage(`{}`)
 	}
-	return View{ID: job.ID, State: job.State, Method: job.Method, Plan: plan, Error: job.Error}
+	return View{ID: job.ID, Question: job.Question, State: job.State, Method: job.Method, Plan: plan, Error: job.Error}
 }
+
+// List returns the caller's jobs, newest first.
+func (s *Service) List(ctx context.Context, owner string, limit int) ([]Summary, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	jobs, err := s.lister().ListResearchJobs(ctx, owner, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Summary, len(jobs))
+	for i, job := range jobs {
+		out[i] = Summary{ID: job.ID, Question: job.Question, State: job.State, Method: job.Method, UpdatedAt: job.UpdatedAt}
+	}
+	return out, nil
+}
+
+// MethodSummaries is the method menu the picker shows.
+func (s *Service) MethodSummaries() []map[string]string {
+	out := make([]map[string]string, 0, len(s.MethodNames))
+	for _, name := range s.MethodNames {
+		out = append(out, map[string]string{"name": name})
+	}
+	return out
+}
+
+// UpdatePlan replaces a plan that is awaiting review. The caller sends the
+// version it read, and the same validator the planner uses checks the edit.
+func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, version string, plan Plan) (View, error) {
+	job, err := s.Engine.Backend.Get(ctx, id)
+	if errors.Is(err, store.ErrResearchJobNotFound) {
+		return View{}, ErrNotFound
+	}
+	if err != nil {
+		return View{}, err
+	}
+	if job.Owner != owner {
+		return View{}, ErrNotFound
+	}
+	if err := Validate(plan, s.MethodNames); err != nil {
+		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+	}
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		return View{}, err
+	}
+	if version == "" {
+		version = plan.Version
+	}
+	if err := s.updater().UpdateResearchPlan(ctx, id, version, raw); err != nil {
+		return View{}, err
+	}
+	return s.Get(ctx, owner, id)
+}
+
+// Approve is the only way a job enters harvesting.
+func (s *Service) Approve(ctx context.Context, owner string, id uuid.UUID) (View, error) {
+	if err := s.own(ctx, owner, id); err != nil {
+		return View{}, err
+	}
+	job, err := s.Engine.Backend.Get(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	if job.State != string(AwaitingReview) {
+		return View{}, store.ErrWrongState
+	}
+	if err := s.Engine.Approve(ctx, id, owner); err != nil {
+		return View{}, err
+	}
+	return s.Get(ctx, owner, id)
+}
+
+// Cancel stops a job. It is a no-op on a finished job.
+func (s *Service) Cancel(ctx context.Context, owner string, id uuid.UUID) (View, error) {
+	if err := s.own(ctx, owner, id); err != nil {
+		return View{}, err
+	}
+	job, err := s.Engine.Backend.Get(ctx, id)
+	if err != nil {
+		return View{}, err
+	}
+	switch job.State {
+	case string(Done), string(Failed), string(Cancelled):
+		return viewOf(job), nil
+	}
+	if err := s.Engine.Cancel(ctx, id, owner); err != nil {
+		return View{}, err
+	}
+	return s.Get(ctx, owner, id)
+}
+
+func (s *Service) own(ctx context.Context, owner string, id uuid.UUID) error {
+	job, err := s.Engine.Backend.Get(ctx, id)
+	if errors.Is(err, store.ErrResearchJobNotFound) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if job.Owner != owner {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Service) lister() CheckpointStore { return s.Store }
+
+func (s *Service) updater() CheckpointStore { return s.Store }

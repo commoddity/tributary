@@ -108,6 +108,89 @@ func TestResearchRejectsBadInputAndLimits(t *testing.T) {
 	}
 }
 
+func TestResearchCheckpoint(t *testing.T) {
+	jobID := uuid.MustParse("33333333-3333-3333-3333-333333333333")
+	srv := researchServer(&researchFake{view: research.View{
+		ID: jobID, State: "awaiting_review", Method: "literature-review",
+		Question: "How did the term change?",
+		Plan:     json.RawMessage(`{"version":"v1","method":"literature-review"}`),
+	}})
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/research", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"jobs"`) {
+		t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/v1/research/methods", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "literature-review") {
+		t.Fatalf("methods %d %s", rec.Code, rec.Body.String())
+	}
+
+	edit := `{"version":"v1","plan":{"version":"v1","method":"literature-review","sub_questions":[],"concepts":[],"relations":[]}}`
+	req = httptest.NewRequest(http.MethodPatch, "/v1/research/"+jobID.String()+"/plan", strings.NewReader(edit))
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("edit %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPatch, "/v1/research/"+jobID.String()+"/plan", strings.NewReader(`{"plan":{}}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing version %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPatch, "/v1/research/"+jobID.String()+"/plan",
+		strings.NewReader(`{"version":"v0","plan":{"version":"v1","method":"literature-review"}}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "stale_plan") {
+		t.Fatalf("stale %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/research/"+jobID.String()+"/approve", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"harvesting"`) {
+		t.Fatalf("approve %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/research/"+jobID.String()+"/approve", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("second approve %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/research/"+jobID.String()+"/cancel", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"state":"cancelled"`) {
+		t.Fatalf("cancel %d %s", rec.Code, rec.Body.String())
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/v1/research/"+jobID.String()+"/cancel", nil)
+	req.Header.Set("Authorization", "Bearer other")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("other cancel %d", rec.Code)
+	}
+}
+
 func researchServer(fake *researchFake) *server.Server {
 	srv := server.New(server.Options{
 		Auth:    researchTokens{},
@@ -137,6 +220,46 @@ type researchFake struct {
 
 func (f *researchFake) Start(context.Context, string, string, string) (research.View, error) {
 	return f.view, f.err
+}
+
+func (f *researchFake) List(_ context.Context, owner string, _ int) ([]research.Summary, error) {
+	if owner != "owner" {
+		return nil, nil
+	}
+	return []research.Summary{{ID: f.view.ID, Question: "How did the term change?", State: f.view.State, Method: f.view.Method}}, nil
+}
+
+func (f *researchFake) MethodSummaries() []map[string]string {
+	return []map[string]string{{"name": "literature-review"}}
+}
+
+func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID, version string, _ research.Plan) (research.View, error) {
+	if owner != "owner" || id != f.view.ID {
+		return research.View{}, research.ErrNotFound
+	}
+	if version != "v1" {
+		return research.View{}, store.ErrStalePlan
+	}
+	return f.view, f.err
+}
+
+func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
+	if owner != "owner" || id != f.view.ID {
+		return research.View{}, research.ErrNotFound
+	}
+	if f.view.State != "awaiting_review" {
+		return research.View{}, store.ErrWrongState
+	}
+	f.view.State = "harvesting"
+	return f.view, nil
+}
+
+func (f *researchFake) Cancel(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
+	if owner != "owner" || id != f.view.ID {
+		return research.View{}, research.ErrNotFound
+	}
+	f.view.State = "cancelled"
+	return f.view, nil
 }
 
 func (f *researchFake) Get(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
