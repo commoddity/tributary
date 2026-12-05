@@ -459,15 +459,27 @@ func researchJob(id pgtype.UUID, owner, question, state, method string, budget, 
 	}
 }
 
-// ResolveDocumentTitles maps each title the corpus holds to its document id.
+// DocumentTitle is one titled work the corpus holds.
+type DocumentTitle struct {
+	ID     int64
+	Title  string
+	Author []string
+	// Year is the publication year the corpus records, or 0 when unknown.
+	Year int
+}
+
+// ResolveDocumentTitles maps each title the corpus holds to its document.
 //
 // A question that names a book should be answered from that book, not from the
 // articles written about it. Resolution is an exact case-insensitive title
 // match: a near-miss would silently point a sub-question at the wrong work, so
 // an unmatched title is simply absent from the result and the search stays
 // corpus-wide.
-func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]int64, error) {
-	out := make(map[string]int64, len(titles))
+//
+// The author and year come from the document row rather than from the plan:
+// the model names the work, and the corpus knows when it was published.
+func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]DocumentTitle, error) {
+	out := make(map[string]DocumentTitle, len(titles))
 	q := db.New(s.pool)
 	for _, title := range titles {
 		title = strings.TrimSpace(title)
@@ -481,7 +493,9 @@ func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map
 			}
 			return nil, fmt.Errorf("store: resolve title %q: %w", title, err)
 		}
-		out[title] = row.ID
+		out[title] = DocumentTitle{
+			ID: row.ID, Title: row.Title, Author: row.Authors, Year: int(row.PublishedYear),
+		}
 	}
 	return out, nil
 }

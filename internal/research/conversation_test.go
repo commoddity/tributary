@@ -211,3 +211,65 @@ func TestARefusedStartCreatesNoThread(t *testing.T) {
 		t.Fatalf("a refused start wrote a thread: created=%v userText=%q", writer.createdConv, writer.userText)
 	}
 }
+
+// worksStore resolves one title, so a work the corpus lacks is still listed and
+// marked as outside the library.
+type worksStore struct{ evidenceMem }
+
+func (w *worksStore) ResolveDocumentTitles(_ context.Context, titles []string) (map[string]store.DocumentTitle, error) {
+	out := map[string]store.DocumentTitle{}
+	for _, title := range titles {
+		if title == "How Europe Underdeveloped Africa" {
+			out[title] = store.DocumentTitle{
+				ID: 781, Title: title, Author: []string{"Walter Rodney"}, Year: 1972,
+			}
+		}
+	}
+	return out, nil
+}
+
+// TestPlanWorksComeFromTheCorpusNotTheModel is the difference between a citation
+// and a guess: the plan names a work, and the year and author are read from the
+// document row. A year the model invented is not evidence of anything.
+func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{
+		Conversations: writer,
+		Harvest:       HarvestDeps{Store: &worksStore{}},
+	}
+	plan := Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: samplePlan().SubQuestions,
+		Concepts: []Concept{
+			{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"},
+			{ID: "c2", Term: "Walter Rodney", Kind: "actor"},
+			{ID: "c3", Term: "underdevelopment", Kind: "concept"},
+			{ID: "c4", Term: "A Book We Do Not Hold", Kind: "work"},
+		},
+	}
+	if err := svc.planTurn(context.Background(), store.ResearchJob{ID: uuid.New(), Question: "q"}, plan); err != nil {
+		t.Fatal(err)
+	}
+	payload := writer.turns[0].Payload.(planPayload)
+	if len(payload.Works) != 3 {
+		t.Fatalf("works = %+v", payload.Works)
+	}
+	first := payload.Works[0]
+	if first.Title != "How Europe Underdeveloped Africa" || !first.InCorpus {
+		t.Fatalf("first work = %+v", first)
+	}
+	// The year and author are the corpus record.
+	if first.Year != 1972 || first.Author != "Walter Rodney" {
+		t.Fatalf("first work metadata = %+v", first)
+	}
+	last := payload.Works[2]
+	if last.Title != "A Book We Do Not Hold" || last.InCorpus {
+		t.Fatalf("unresolved work = %+v", last)
+	}
+	// An idea is never a work.
+	for _, work := range payload.Works {
+		if work.Title == "underdevelopment" {
+			t.Fatal("a concept was listed as a source")
+		}
+	}
+}

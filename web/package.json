@@ -19,6 +19,7 @@
     "@lucide/vue": "^1.86.0",
     "@stream-markdown/code": "2.2.0",
     "@vueuse/core": "15.1.0",
+    "@xyflow/vue": "^2.0.3",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "embla-carousel-vue": "^8.6.0",

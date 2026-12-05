@@ -52,6 +52,11 @@ func completePlan(ctx context.Context, m model.Model, prompt string, methods []s
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens: 8000,
 		Role:      model.RoleUtility,
+		// A structured caller: the answer is one JSON object, and ParsePlan
+		// decides whether the shape is usable. Without this the chat length
+		// floor rejected a valid plan whenever the model answered tersely, and
+		// reported it as "near-empty answer" — the same trap the writer hit.
+		AllowShort: true,
 	})
 	if err != nil {
 		return Plan{}, err
@@ -89,6 +94,9 @@ func RevisePlan(ctx context.Context, m model.Model, loader prompts.Loader, curre
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens: 8000,
 		Role:      model.RoleUtility,
+		// Structured, like the draft: the same length floor rejected valid
+		// revisions for being terse.
+		AllowShort: true,
 	})
 	if err != nil {
 		return Plan{}, err

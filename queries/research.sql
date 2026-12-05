@@ -140,10 +140,15 @@ WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
 -- competing with every article written about it. Deliberately an exact
 -- case-insensitive match: a fuzzy match would silently scope a question to the
 -- wrong work, which is worse than not scoping at all.
-SELECT id, title
-FROM documents
-WHERE lower(title) = lower(sqlc.arg(title))
-ORDER BY id
+--
+-- Authors and the publication year come back too: the plan's "works" section
+-- names the sources a job is grounded in, and the corpus record is the only
+-- place that knows when a work was published. The model's own guess at a year
+-- is not a citation.
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+FROM documents d
+WHERE lower(d.title) = lower(sqlc.arg(title))
+ORDER BY d.id
 LIMIT 1;
 
 -- name: RecordResearchStepFailure :one

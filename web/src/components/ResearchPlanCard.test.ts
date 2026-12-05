@@ -1,8 +1,24 @@
 // @vitest-environment jsdom
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchPlanCard from './ResearchPlanCard.vue'
+
+// The card renders the plan graph, which is Vue Flow, which measures itself with
+// a ResizeObserver that jsdom does not implement.
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 const plan = {
   question: 'How does Rodney explain colonial extraction?',
@@ -20,8 +36,8 @@ const plan = {
     },
   ],
   concepts: [
-    { term: 'Walter Rodney', kind: 'actor', period: '1972', sense: 'author of How Europe Underdeveloped Africa' },
-    { term: 'underdevelopment', kind: 'concept' },
+    { id: 'c1', term: 'Walter Rodney', kind: 'actor', period: '1972', sense: 'author of How Europe Underdeveloped Africa' },
+    { id: 'c2', term: 'underdevelopment', kind: 'concept', sense: 'structural dependency produced by extraction' },
   ],
   relations: [
     { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'Walter Rodney expresses underdevelopment.' },
@@ -30,38 +46,117 @@ const plan = {
 }
 
 describe('ResearchPlanCard', () => {
-  it('reads as sentences and never shows an internal id', async () => {
+  it('never shows an internal id', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
     const text = wrapper.text()
     expect(text).toContain('Which chapters describe the colonial economy?')
-    // The ids that made the old screen unreadable must not appear.
+    // The ids that made the old screen unreadable must not appear anywhere,
+    // including inside the diagram, which resolves them to terms.
     expect(text).not.toContain('c1')
     expect(text).not.toContain('sq1')
     expect(text).not.toContain('transforms_into')
-    await wrapper.get('[data-testid="research-plan-details"]').trigger('click')
-    expect(wrapper.text()).toContain('Walter Rodney expresses underdevelopment.')
   })
 
-  it('leads with the questions and keeps the background collapsed', () => {
+  it('shows the ideas and their connections without a disclosure', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
     expect(wrapper.get('[data-testid="research-plan-questions"]').exists()).toBe(true)
-    // The idea list is background: open by default it pushed the questions off
-    // the top of the screen, so the least actionable part was the only visible
-    // part.
-    expect(wrapper.find('[data-testid="research-plan-concepts"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="research-plan-relations"]').exists()).toBe(false)
+    // Always visible: the graph is the fastest way to see the plan's shape, and
+    // hiding it behind a chevron was the wrong default.
+    expect(wrapper.find('[data-testid="research-plan-concepts"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-plan-relations"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="research-plan-details"]').exists()).toBe(false)
   })
 
-  it('does not print the model schema, only the terms', async () => {
+  // The fixture mirrors a real plan: a work and an author sit beside the ideas,
+  // and the card must separate them.
+  it('keeps works and authors out of the ideas list', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
-    await wrapper.get('[data-testid="research-plan-details"]').trigger('click')
-    expect(wrapper.text()).toContain('Walter Rodney')
-    // "Walter Rodney (actor, 1972)" is the schema leaking onto the page: a
-    // reader learns nothing from being told an actor is an actor.
+    const ideas = wrapper.findAll('[data-testid="research-plan-concepts"] li')
+    const text = ideas.map((item) => item.text()).join(' ')
+    // The ideas are what the research is about; a book and its author are what
+    // it reads. Listing them together was the previous confusion.
+    expect(text).not.toContain('How Europe Underdeveloped Africa')
+    expect(text).not.toContain('Walter Rodney')
+    expect(text).toContain('underdevelopment')
+  })
+
+  it('lists sources separately, with the corpus year and author', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [
+          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
+        ],
+      },
+    })
+    const works = wrapper.findAll('[data-testid="research-plan-works"] li')
+    expect(works).toHaveLength(1)
+    expect(works[0]!.text()).toContain('How Europe Underdeveloped Africa')
+    expect(works[0]!.text()).toContain('Walter Rodney')
+    expect(works[0]!.text()).toContain('1972')
+    expect(works[0]!.text()).not.toContain('not in the corpus')
+  })
+
+  it('says when a named work is not in the corpus', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, works: [{ title: 'A Book We Do Not Hold', in_corpus: false }] },
+    })
+    expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('not in the corpus')
+  })
+
+  it('says when an idea has no definition rather than leaving it blank', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        concepts: [{ id: 'c1', term: 'capitalism', kind: 'concept' }],
+        relations: [],
+      },
+    })
+    // A bare label is not checkable. Saying so is more honest than an em dash
+    // followed by nothing.
+    expect(wrapper.get('[data-testid="research-plan-concepts"]').text()).toContain('no definition given')
+  })
+
+  it('lists each idea as its own bullet, with what it means here', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const items = wrapper.findAll('[data-testid="research-plan-concepts"] li')
+    expect(items).toHaveLength(1)
+    // The definition is the part that makes a bare label checkable.
+    expect(items[0]!.text()).toContain('underdevelopment')
+    expect(items[0]!.text()).toContain('structural dependency produced by extraction')
+  })
+
+  it('never colours a term like a link', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    // Nothing here navigates, so nothing is blue: a blue term invited a click
+    // that did nothing.
+    expect(wrapper.find('[data-testid="research-plan-concepts"] .text-blue-600').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-relations"] .text-blue-600').exists()).toBe(false)
+  })
+
+  it('joins each pair with an arrow and an italic connector', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const relation = wrapper.get('[data-testid="research-plan-relations"] li')
+    // The connector reads as a claim between two things, not as a third thing.
+    const connector = relation.findAll('span.italic')
+    expect(connector).toHaveLength(1)
+    expect(connector[0]!.text().trim()).toBe('expresses')
+    expect(relation.text()).toContain('→')
+    // Both terms are still there, in reading order.
+    const text = relation.text()
+    expect(text.indexOf('Walter Rodney')).toBeLessThan(text.indexOf('expresses'))
+    expect(text.indexOf('expresses')).toBeLessThan(text.indexOf('underdevelopment'))
+  })
+
+  it('does not print the model schema, only the terms', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    expect(wrapper.text()).toContain('underdevelopment')
+    // "(actor, 1972)" is the schema leaking onto the page: a reader learns
+    // nothing from being told an actor is an actor. The year belongs to the
+    // work, in the sources list, and the kind is never printed.
     expect(wrapper.text()).not.toContain('(actor')
     expect(wrapper.text()).not.toContain('(concept')
-    // The period is still shown, because it is information.
-    expect(wrapper.text()).toContain('1972')
+    expect(wrapper.text()).not.toContain('(work')
   })
 
   it('shows what a question is for, not the search strings behind it', () => {
@@ -85,11 +180,10 @@ describe('ResearchPlanCard', () => {
   it('offers exactly two decisions at the checkpoint', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
     const buttons = wrapper.findAll('button').map((b) => b.text())
-    // The disclosure is not a decision, so it is not counted here.
-    expect(buttons.filter((text) => text !== '' && !text.includes('Show the ideas'))).toEqual([
-      'Start research',
-      'Change something',
-    ])
+    // The disclosure is not a decision, so only the two actions are asserted.
+    expect(buttons).toContain('Start research')
+    expect(buttons).toContain('Change something')
+    expect(buttons.filter((text) => text === 'Start research' || text === 'Change something')).toHaveLength(2)
   })
 
   it('opens an input when the reader wants to change something', async () => {

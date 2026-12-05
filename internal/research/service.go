@@ -22,7 +22,7 @@ import (
 
 // titleResolver turns a titled work into the document the corpus holds.
 type titleResolver interface {
-	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]int64, error)
+	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
 // resolveScope finds the work a plan is about, when the question names one.
@@ -49,8 +49,8 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	// Deterministic when a question names several works: the first one the
 	// planner listed wins, so a re-run scopes the same way.
 	for _, title := range titles {
-		if id, ok := found[title]; ok {
-			return &SubQuestionScope{Title: title, DocumentID: id}
+		if doc, ok := found[title]; ok {
+			return &SubQuestionScope{Title: title, DocumentID: doc.ID}
 		}
 	}
 	return nil
@@ -196,9 +196,20 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 		}
 	}
 	if _, err := s.Engine.RunJob(ctx, "planner", job.ID); err != nil {
-		got, gerr := s.Engine.Backend.Get(ctx, job.ID)
+		// Re-read the job before deciding the plan failed. The step may have
+		// committed a good plan and then had the request context cancelled
+		// underneath it — the client navigated, or its fetch timed out — in
+		// which case RunJob reports an error for a job that is in fact ready.
+		// Reporting that as a 500 told the reader "internal error" about a plan
+		// sitting in their thread.
+		got, gerr := s.Engine.Backend.Get(context.WithoutCancel(ctx), job.ID)
 		if gerr != nil {
 			return View{}, err
+		}
+		if got.State == string(AwaitingReview) {
+			view := viewOf(got)
+			view.ConversationID = conv
+			return view, nil
 		}
 		view := viewOf(got)
 		view.ConversationID = conv

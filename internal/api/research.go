@@ -564,7 +564,12 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 	case strings.Contains(err.Error(), "question length"):
 		h.fail(w, http.StatusBadRequest, "invalid_question", "question is empty or too long")
 	default:
-		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		// Never swallow the reason. A bare `internal` here hid a failing start
+		// for two debugging rounds: the client saw a 500, the log said only
+		// "internal", and the job row looked healthy.
+		h.log.Error("research", "outcome", "failure", "operation", "start",
+			"error_class", "internal", "error", err.Error())
+		writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")
 	}
 }
 

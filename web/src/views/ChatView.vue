@@ -196,6 +196,26 @@ async function askResearch(text: string) {
   researchStatusError.value = ''
   streaming.value = true
   researchQuestion.value = question
+  // The status line appears before the job exists, so the wait for the plan is
+  // visibly work rather than a frozen page. `planning` is the honest state.
+  researchState.value = 'planning'
+  researchFinished.value = 0
+  researchTotal.value = 0
+  // Shown at once, because drafting the plan is a synchronous call that can
+  // take half a minute. A blank page for that long is indistinguishable from a
+  // click that did nothing. The reload that follows replaces this bubble with
+  // the server's own copy of the question.
+  messages.value.push({
+    id: `pending-${Date.now()}`,
+    role: 'user',
+    content: question,
+    citations: [],
+    warning: '',
+    error: '',
+    phase: '',
+    streaming: false,
+    pending: true,
+  })
   try {
     // A reply while a plan is waiting to be read is an instruction to change it,
     // not a second question: the thread never grows two plans for one decision.
@@ -315,7 +335,8 @@ function restoreComposer(text: string) {
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
 }
 
-/** researchErrorText names what to do, not just that something failed. */function researchErrorText(err: APIError): string {
+/** researchErrorText names what to do, not just that something failed. */
+function researchErrorText(err: APIError): string {
   if (err.code === 'plan_invalid') {
     return 'The model produced a plan that did not validate. Try asking again, or narrow the question.'
   }
@@ -772,6 +793,7 @@ function answerError(message: string) {
                 :method="message.payload.method ?? ''"
                 :sub-questions="message.payload.sub_questions ?? []"
                 :concepts="message.payload.concepts ?? []"
+                :works="message.payload.works ?? []"
                 :relations="message.payload.relations ?? []"
                 :editable="message.payload.state === 'awaiting_review'"
                 :busy="streaming"

@@ -29,6 +29,13 @@ export type ChatMessage = {
    */
   kind?: string
   payload?: ResearchTurnPayload
+  /**
+   * pending marks a local message the server has not confirmed yet. A research
+   * request drafts its plan synchronously and can take half a minute, so the
+   * question is shown immediately; the first thread reload replaces the whole
+   * array, which is what removes it.
+   */
+  pending?: boolean
 }
 
 function isAbort(err: unknown): boolean {

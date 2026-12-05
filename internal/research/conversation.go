@@ -30,6 +30,10 @@ type planPayload struct {
 	SubQuestions []planSubQuestion   `json:"sub_questions"`
 	Concepts     []planConceptOption `json:"concepts"`
 	Relations    []planRelation      `json:"relations"`
+	// Works are the sources the plan is grounded in, with the author and year
+	// the corpus records. Kept out of Concepts: an author is not an idea to
+	// investigate.
+	Works []planWork `json:"works,omitempty"`
 }
 
 type planSubQuestion struct {
@@ -42,6 +46,10 @@ type planSubQuestion struct {
 }
 
 type planConceptOption struct {
+	// ID is required by the plan view's graph: a relation names two concept
+	// ids, so a payload without them cannot be drawn — every node arrived with
+	// no identity and every edge pointed at nothing.
+	ID     string `json:"id"`
 	Term   string `json:"term"`
 	Kind   string `json:"kind"`
 	Period string `json:"period,omitempty"`
@@ -54,6 +62,69 @@ type planRelation struct {
 	Relation string `json:"relation"`
 	// Sentence is the readable form, so the view never renders ids.
 	Sentence string `json:"sentence"`
+}
+
+// planWork is one source the plan is grounded in.
+type planWork struct {
+	Title string `json:"title"`
+	// Author is the byline the corpus records, joined for display.
+	Author string `json:"author,omitempty"`
+	// Year is the publication year the corpus records. Zero when unknown, and
+	// the view omits it rather than guessing.
+	Year int `json:"year,omitempty"`
+	// InCorpus is false when the plan named a work the corpus does not hold.
+	// The view still shows it, because a reader deciding whether the plan points
+	// the right way needs to know a source is outside the library.
+	InCorpus bool `json:"in_corpus"`
+}
+
+// planWorks resolves the works and authors a plan names, in plan order.
+//
+// A concept kind of `work` is a titled text; `actor` is a person. Both are
+// sources rather than ideas, so they are collected here and kept out of the
+// concepts list the reader is asked to judge.
+func (s *Service) planWorks(ctx context.Context, plan Plan) []planWork {
+	seen := make(map[string]bool, len(plan.Concepts))
+	out := make([]planWork, 0, 2)
+	for _, concept := range plan.Concepts {
+		kind := strings.ToLower(strings.TrimSpace(concept.Kind))
+		if kind != "work" && kind != "actor" {
+			continue
+		}
+		term := strings.TrimSpace(concept.Term)
+		if term == "" || seen[term] {
+			continue
+		}
+		seen[term] = true
+		out = append(out, planWork{Title: term})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	resolver, ok := s.Harvest.Store.(titleResolver)
+	if !ok {
+		return out
+	}
+	titles := make([]string, 0, len(out))
+	for _, work := range out {
+		titles = append(titles, work.Title)
+	}
+	found, err := resolver.ResolveDocumentTitles(ctx, titles)
+	if err != nil {
+		return out
+	}
+	for i := range out {
+		doc, ok := found[out[i].Title]
+		if !ok {
+			continue
+		}
+		out[i].InCorpus = true
+		out[i].Year = doc.Year
+		if len(doc.Author) > 0 {
+			out[i].Author = strings.Join(doc.Author, ", ")
+		}
+	}
+	return out
 }
 
 // planTurn writes the plan into the conversation as a message. The plain
@@ -72,6 +143,13 @@ func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan
 		JobID: job.ID.String(), Question: job.Question, State: string(AwaitingReview),
 		Version: plan.Version, Method: plan.Method,
 	}
+	// The works the plan names, with the author and year the corpus records.
+	//
+	// An author or a title is not an idea to investigate; it is the source the
+	// ideas are read in, so it gets its own section. The year comes from the
+	// document row, never from the model: a year the model guessed is not a
+	// citation.
+	payload.Works = s.planWorks(ctx, plan)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
 		for _, sub := range plan.SubQuestions {
@@ -82,9 +160,9 @@ func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan
 	}
 	for _, c := range plan.Concepts {
 		terms[c.ID] = c.Term
-		payload.Concepts = append(payload.Concepts, planConceptOption{
-			Term: c.Term, Kind: c.Kind, Period: c.Period, Sense: c.Sense,
-		})
+		// A conversion, not a field-by-field copy: the two types are the same
+		// shape, and spelling it out is how the id got dropped once already.
+		payload.Concepts = append(payload.Concepts, planConceptOption(c))
 	}
 	for _, rel := range plan.Relations {
 		payload.Relations = append(payload.Relations, planRelation{

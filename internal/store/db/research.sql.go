@@ -589,22 +589,29 @@ func (q *Queries) UpdateResearchPlanAwaitingReview(ctx context.Context, arg Upda
 }
 
 const resolveDocumentByTitle = `-- name: ResolveDocumentByTitle :one
-SELECT id, title
-FROM documents
-WHERE lower(title) = lower($1)
-ORDER BY id
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+FROM documents d
+WHERE lower(d.title) = lower($1)
+ORDER BY d.id
 LIMIT 1
 `
 
 type ResolveDocumentByTitleRow struct {
-	ID    int64
-	Title string
+	ID            int64
+	Title         string
+	Authors       []string
+	PublishedYear int32
 }
 
 func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error) {
 	row := q.db.QueryRow(ctx, resolveDocumentByTitle, title)
 	var i ResolveDocumentByTitleRow
-	err := row.Scan(&i.ID, &i.Title)
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Authors,
+		&i.PublishedYear,
+	)
 	return i, err
 }
 

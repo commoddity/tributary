@@ -16,12 +16,12 @@ type fakeTitles struct {
 	calls []string
 }
 
-func (f *fakeTitles) ResolveDocumentTitles(_ context.Context, titles []string) (map[string]int64, error) {
+func (f *fakeTitles) ResolveDocumentTitles(_ context.Context, titles []string) (map[string]store.DocumentTitle, error) {
 	f.calls = append(f.calls, titles...)
-	out := map[string]int64{}
+	out := map[string]store.DocumentTitle{}
 	for _, title := range titles {
 		if id, ok := f.known[title]; ok {
-			out[title] = id
+			out[title] = store.DocumentTitle{ID: id, Title: title}
 		}
 	}
 	return out, nil
