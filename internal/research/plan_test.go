@@ -1,6 +1,31 @@
 package research
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestParsePlanAcceptsAFencedAnswer(t *testing.T) {
+	raw, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	methods := []string{"literature-review", "compare-sources", "build-a-timeline"}
+	// A real provider answers with a fence or a lead-in sentence; requiring a
+	// bare object rejected every plan while scripted tests passed.
+	for _, text := range []string{
+		"```json\n" + string(raw) + "\n```",
+		"Here is the plan:\n\n" + string(raw),
+		string(raw),
+	} {
+		if _, err := ParsePlan(text, methods); err != nil {
+			t.Fatalf("ParsePlan rejected %q: %v", text[:20], err)
+		}
+	}
+	if _, err := ParsePlan("no object here", methods); err == nil {
+		t.Fatal("a response with no object was accepted")
+	}
+}
 
 func TestValidatePlan(t *testing.T) {
 	methods := []string{"literature-review", "compare-sources", "build-a-timeline"}

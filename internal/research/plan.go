@@ -2,6 +2,7 @@ package research
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -111,14 +112,32 @@ func Validate(plan Plan, methods []string) error {
 	return nil
 }
 
-// ParsePlan decodes model output and validates it.
+// ParsePlan decodes model output and validates it. A model may wrap the object
+// in a code fence or a sentence, so the object is located first; the harvest and
+// writer parsers already do this, and requiring a bare response rejected every
+// real plan while passing every scripted test.
 func ParsePlan(raw string, methods []string) (Plan, error) {
+	body, err := jsonObject(raw)
+	if err != nil {
+		return Plan{}, fmt.Errorf("research: plan json: %w", err)
+	}
 	var plan Plan
-	if err := json.Unmarshal([]byte(raw), &plan); err != nil {
+	if err := json.Unmarshal(body, &plan); err != nil {
 		return Plan{}, fmt.Errorf("research: plan json: %w", err)
 	}
 	if err := Validate(plan, methods); err != nil {
 		return Plan{}, err
 	}
 	return plan, nil
+}
+
+// jsonObject returns the outermost {...} in text, ignoring any prose or code
+// fence around it.
+func jsonObject(text string) ([]byte, error) {
+	start := strings.Index(text, "{")
+	end := strings.LastIndex(text, "}")
+	if start < 0 || end <= start {
+		return nil, errors.New("no JSON object in the answer")
+	}
+	return []byte(text[start : end+1]), nil
 }
