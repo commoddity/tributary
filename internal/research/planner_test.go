@@ -47,6 +47,7 @@ func TestDraftPlanDoesNotSearch(t *testing.T) {
 
 type scriptModel struct {
 	texts    []string
+	repeat   string
 	calls    int
 	sawTopic bool
 }
@@ -55,6 +56,9 @@ func (s *scriptModel) Generate(_ context.Context, req model.GenerateRequest) (mo
 	s.calls++
 	if len(req.Messages) > 0 && strings.Contains(req.Messages[0].Content, "Rivers") {
 		s.sawTopic = true
+	}
+	if s.repeat != "" {
+		return model.GenerateResponse{Text: s.repeat, Provider: "fake", Model: "fake"}, nil
 	}
 	text := ""
 	if s.calls <= len(s.texts) {
