@@ -262,6 +262,25 @@ item. Kept as history; see the CLI reference for the built behaviour.)*
 
 ## F07 — Research mode
 
+### Ground research in contemporary material, not only the stored corpus
+
+- **What:** Let a research job draw on recent articles, releases and reporting — not just the ingested
+  corpus — with the same citation discipline: every such source is labelled by date and origin, and
+  kept visibly separate from corpus evidence so a reader can see which claims rest on the library and
+  which on the outside world.
+- **Why:** A question about a living debate is partly answerable from a library and partly not. Today
+  the plan's harvest searches the corpus only, so research on anything current returns a thin report
+  that says, accurately, that the corpus does not cover it.
+- **Prior art:** The operator has another local project that already fetches and reads contemporary
+  material. Read how it handles retrieval, freshness and provenance before designing this; do not copy
+  its storage model without checking it against the corpus contract.
+- **Depends on:** The F07 report contract (done), and the grounding-modes item above, because
+  "beyond the corpus" and "contemporary" are the same provenance question asked twice.
+- **How to start:** Treat it as a third evidence kind beside corpus passages, with its own fetch step
+  and its own label in the plan and the report. Keep the corpus path unchanged and make the outside
+  path opt-in per job. Deferred until after the MVP: it adds a network dependency, a freshness policy,
+  and a large quality surface that should be measured before it is offered.
+
 ### Typed concept graph
 
 - **What:** A curated graph of relations such as contradicts, mediates, and transforms into, with time periods and split senses of a term.
