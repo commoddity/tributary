@@ -75,12 +75,16 @@ async function readError(res: Response): Promise<APIError> {
   return new APIError(res.status, code, message)
 }
 
+// ResearchRequest marks a research question, so the server attaches it to a
+// thread even when the caller has no conversation yet.
+const researchRequest = 'research'
+
 export async function createResearch(
   question: string,
   method = '',
   conversationId = '',
 ): Promise<ResearchJob> {
-  const body: Record<string, unknown> = { question }
+  const body: Record<string, unknown> = { question, mode: researchRequest }
   if (method) {
     body.method = method
   }

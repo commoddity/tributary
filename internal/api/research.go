@@ -27,7 +27,7 @@ const maxResearchBody = 16_384
 
 // ResearchRunner creates a plan, reads it back, and runs the checkpoint.
 type ResearchRunner interface {
-	Start(ctx context.Context, owner string, conversationID *uuid.UUID, question, method string) (research.View, error)
+	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
 	MethodSummaries() []map[string]string
@@ -184,7 +184,10 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		Question       string `json:"question"`
 		Method         string `json:"method"`
 		ConversationID string `json:"conversation_id"`
-		Filters        *struct {
+		// Mode is "research" when the question came from the chat composer,
+		// which asks the server to open a thread for the job.
+		Mode    string `json:"mode"`
+		Filters *struct {
 			Topics  []string `json:"topics"`
 			Sources []string `json:"sources"`
 		} `json:"filters"`
@@ -215,7 +218,10 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		}
 		convID = &parsed
 	}
-	view, err := h.runner.Start(r.Context(), id.Subject, convID, body.Question, body.Method)
+	// A question from the chat composer asks for a thread, so its plan and
+	// report have somewhere to appear. A bare API call stays headless.
+	attach := body.Mode == "research" || convID != nil
+	view, err := h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
 	if err != nil {
 		h.writeStartErr(w, err, view)
 		return

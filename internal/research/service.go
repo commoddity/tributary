@@ -115,9 +115,10 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 }
 
 // Start creates a job and drafts a plan. An empty method uses literature-review
-// when that method is loaded. When conversationID is set, the plan lands in that
-// thread as a turn.
-func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, question, method string) (View, error) {
+// when that method is loaded. When attach is set, the job is attached to the
+// caller's thread, or to a new one, so the plan arrives as a turn in the chat
+// that asked for it.
+func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
 	if method == "" {
 		method = "literature-review"
 	}
@@ -125,12 +126,20 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 		return View{}, err
 	}
 	s.ensureStep()
+	conv := uuid.Nil
+	if attach {
+		var err error
+		conv, err = s.ensureConversation(ctx, owner, conversationID)
+		if err != nil {
+			return View{}, err
+		}
+	}
 	job, err := s.Engine.Create(ctx, owner, question, method)
 	if err != nil {
 		return View{}, err
 	}
-	if conversationID != nil && s.Conversations != nil {
-		if err := s.linkConversation(ctx, job.ID, *conversationID); err != nil {
+	if conv != uuid.Nil {
+		if err := s.linkConversation(ctx, job.ID, conv); err != nil {
 			return View{}, err
 		}
 	}
@@ -139,18 +148,49 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 		if gerr != nil {
 			return View{}, err
 		}
-		return viewOf(got), fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+		view := viewOf(got)
+		view.ConversationID = conv
+		return view, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
 	got, err := s.Engine.Backend.Get(ctx, job.ID)
 	if err != nil {
 		return View{}, err
 	}
-	return viewOf(got), nil
+	view := viewOf(got)
+	view.ConversationID = conv
+	return view, nil
+}
+
+// ConversationStarter creates a thread for a job that was asked from the chat
+// composer before that thread existed.
+type ConversationStarter interface {
+	BeginChatTurn(ctx context.Context, owner string, convID *uuid.UUID, userText string) (store.ChatTurn, error)
+}
+
+// ensureConversation returns the thread a job should write into, creating one
+// when the caller asked from chat but had no conversation yet. Without this a
+// research question sent from a fresh chat produced a job with no thread, so the
+// plan and report had nowhere to appear.
+func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID) (uuid.UUID, error) {
+	if s.Conversations == nil {
+		return uuid.Nil, nil
+	}
+	if conversationID != nil {
+		return *conversationID, nil
+	}
+	starter, ok := s.Conversations.(ConversationStarter)
+	if !ok {
+		return uuid.Nil, nil
+	}
+	turn, err := starter.BeginChatTurn(ctx, owner, nil, "")
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return turn.ConversationID, nil
 }
 
 // linkConversation attaches the job to a thread, so its plan and report become
-// turns there. A turn already written by the planner before the link is stored
-// on the first plan write instead.
+// turns there.
 func (s *Service) linkConversation(ctx context.Context, jobID, conversationID uuid.UUID) error {
 	linker, ok := s.Conversations.(interface {
 		LinkResearchJob(ctx context.Context, jobID, conversationID uuid.UUID) error

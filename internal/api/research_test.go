@@ -219,7 +219,7 @@ type researchFake struct {
 	err  error
 }
 
-func (f *researchFake) Start(context.Context, string, *uuid.UUID, string, string) (research.View, error) {
+func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
 	return f.view, f.err
 }
 

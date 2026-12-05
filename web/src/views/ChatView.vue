@@ -202,7 +202,9 @@ async function askResearch(text: string) {
       researchError.value = change
       return
     }
-    const job = await createResearch(question, '', conversationId.value || undefined)
+    // Always sent, even when empty: the server then opens a thread for the job,
+    // so the plan has somewhere to appear in this chat.
+    const job = await createResearch(question, '', conversationId.value)
     researchJobId.value = job.id
     if (!conversationId.value && job.conversation_id) {
       conversationId.value = job.conversation_id

@@ -62,7 +62,7 @@ func TestResearchPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("conversation: %v", err)
 	}
-	view, err := svc.Start(ctx, owner, &conv.ConversationID, "What does the sample book say about its subject?", "literature-review")
+	view, err := svc.Start(ctx, owner, &conv.ConversationID, true, "What does the sample book say about its subject?", "literature-review")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestResearchRestart(t *testing.T) {
 	}
 	owner := fmt.Sprintf("research-restart-%d", time.Now().UnixNano())
 	first := build()
-	view, err := first.Start(ctx, owner, nil, "What does the sample book say about its subject?", "literature-review")
+	view, err := first.Start(ctx, owner, nil, false, "What does the sample book say about its subject?", "literature-review")
 	if err != nil {
 		t.Fatal(err)
 	}

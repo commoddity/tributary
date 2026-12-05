@@ -23,7 +23,7 @@ func TestStartStoresAValidPlan(t *testing.T) {
 		MethodNames: []string{"literature-review"},
 		Facets:      search.Facets{Topics: []search.FacetTopic{{Name: "Rivers"}}},
 	}
-	view, err := svc.Start(context.Background(), "owner", nil, "How did the term change?", "")
+	view, err := svc.Start(context.Background(), "owner", nil, false, "How did the term change?", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestStartKeepsAnInvalidPlanInPlanning(t *testing.T) {
 		Loader:      prompts.Loader{},
 		MethodNames: []string{"literature-review"},
 	}
-	view, err := svc.Start(context.Background(), "owner", nil, "How did the term change?", "literature-review")
+	view, err := svc.Start(context.Background(), "owner", nil, false, "How did the term change?", "literature-review")
 	if !errors.Is(err, ErrPlanInvalid) {
 		t.Fatalf("err = %v", err)
 	}

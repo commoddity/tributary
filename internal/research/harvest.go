@@ -233,6 +233,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			Messages:  []model.Message{{Role: "user", Content: shortlist}},
 			MaxTokens: 400,
 			Role:      model.RoleUtility,
+			// The whole answer is a list of ids, or `[]` for nothing.
+			AllowShort: true,
 		})
 		if gerr != nil {
 			return kept, dropped, gerr
@@ -250,6 +252,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			Messages:  []model.Message{{Role: "user", Content: readPrompt}},
 			MaxTokens: 2000,
 			Role:      model.RoleUtility,
+			// `[]` is a valid answer meaning the passages do not bear on the
+			// sub-question, and the parser checks the shape.
+			AllowShort: true,
 		})
 		if gerr != nil {
 			return kept, dropped, gerr
