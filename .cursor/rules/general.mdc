@@ -55,6 +55,12 @@ on that proof branch, then opens the pull request into `main`. Do not
 `git push` intermediate task branches. Do not start the next feature until
 that pull request is merged.
 
+Before `gh pr create`, in a skill or outside one, run `make verify-all` and
+see it green. That command is `verify` plus the database and browser suites
+CI runs. `make verify` does not include them, and a pull request opened on
+`verify` alone can fail those jobs. Do not open the pull request while
+`make verify-all` is red.
+
 ## Stop and ask (irreversible)
 
 Pause for an explicit human yes before: auth/authorization changes, destructive
