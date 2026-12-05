@@ -97,7 +97,7 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	// answer claims, and doing them here is cheaper and more reliable than asking
 	// the model again. Provenance the model omitted is reported, never invented.
 	if repaired, fixes := RepairCitationForm(draft, passages); fixes > 0 {
-		e.Log.Info("citation_form_repaired", slog.Int("fixes", fixes))
+		e.Log.Info("citation_mechanics_repaired", slog.Int("fixes", fixes))
 		draft = repaired
 	}
 	if warnFallback {
@@ -223,15 +223,13 @@ func (e *Engine) generateDraft(ctx context.Context, tmpl, version, question stri
 // speaking — so attribution is a reading of the block rather than a guess from
 // prose style.
 //
-// The label ends with the exact wording to use when first citing the work. A model
-// asked in prose to "give the author in full and the title" produced "Marx" and
-// "Volume III" while every measured answer failed that dimension; a string it can
-// copy does not depend on it composing one correctly. The instruction and the
-// copyable form say the same thing, which is what makes the rule mechanical.
-//
 // A truncated passage says so, because Locator names the whole section while
 // Text is a window inside it. Without the marker a model reasonably treats a
 // partial chapter as the author's complete argument on the point.
+//
+// The label is for reading. The bibliographic form the reader sees — author,
+// title, section, kind — is rendered from this same record by the chip and the
+// footnote. The model cites the passage number and does not compose that line.
 func formatPassages(ps []Passage) string {
 	var b strings.Builder
 	for _, p := range ps {
@@ -240,41 +238,10 @@ func formatPassages(ps []Passage) string {
 			b.WriteString(label)
 			b.WriteString("\n")
 		}
-		if cite := p.FirstCite(); cite != "" {
-			fmt.Fprintf(&b, "first cite as: %s\n", cite)
-		}
 		b.WriteString(p.Text)
 		b.WriteString("\n\n")
 	}
 	return b.String()
-}
-
-// FirstCite is the exact prose to use the first time this work is cited.
-//
-// It is produced here rather than left to the model so that "full author name and
-// title" has one rendering. A commentary needs both voices named, which is why
-// the kind matters: an article about Marx must not be introduced as Marx.
-func (p Passage) FirstCite() string {
-	title := strings.TrimSpace(p.Title)
-	authors := p.Authors
-	var who string
-	switch {
-	case len(authors) == 1:
-		who = authors[0]
-	case len(authors) == 2:
-		who = authors[0] + " and " + authors[1]
-	case len(authors) > 2:
-		who = strings.Join(authors[:len(authors)-1], ", ") + " and " + authors[len(authors)-1]
-	case title != "":
-		// No author recorded: the work speaks for itself.
-		who = "*" + title + "*"
-	default:
-		return ""
-	}
-	if title == "" || who == "*"+title+"*" {
-		return who
-	}
-	return who + ", *" + title + "*"
 }
 
 // passageLabel is the one-line provenance for a passage: author, kind, date and

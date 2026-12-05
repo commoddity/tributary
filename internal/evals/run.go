@@ -23,10 +23,10 @@ type Answer struct {
 	Text       string    `json:"text"`
 	Passages   []Passage `json:"passages"`
 	Judgement  Judgement `json:"judgement"`
-	// Attribution counts markers that open a sentence rather than following a
-	// named claim. It is the mechanical half of the citation naming rule, and it
-	// is reported separately because a reader notices it immediately and the
-	// judge tends not to.
+	// Attribution is the raw count behind the citation-mechanics verdict: markers
+	// that open a sentence, and vague subjects standing in for a named work.
+	// The verdict is what the report scores; the map is the count a later run
+	// can recompute without calling the judge again.
 	Attribution map[string]int `json:"attribution_issues,omitempty"`
 	// Usage is what the answer cost, so a report can state its own price.
 	Usage     model.Usage `json:"usage"`
@@ -185,6 +185,13 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 		return out
 	}
 	out.Judgement = judgement
+	// Mechanics is attached after a valid judgement, never inside it. A judge
+	// that returned this dimension is rejected above, so the count cannot be
+	// overwritten by a model.
+	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
+		out.Attribution[chat.ReasonLeader],
+		out.Attribution[chat.ReasonVagueSubject],
+	))
 	out.JudgeCost = usage
 	return out
 }

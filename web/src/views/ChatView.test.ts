@@ -192,7 +192,7 @@ describe('ChatView', () => {
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('See')
     })
-    expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
+    expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
     expect(wrapper.findAll('span.text-muted-foreground').some((span) => span.text() === '[2]')).toBe(true)
     expect(wrapper.text()).toContain('Sources')
     expect(wrapper.text()).toContain('and')
@@ -497,9 +497,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
+    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes')
     await chip?.trigger('click')
     await flushPromises()
     // The chip opens the detail popover, not the reading panel. Nothing has
@@ -616,9 +616,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
+    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes')
     await chip?.trigger('click')
     await flushPromises()
     const expand = document.body.querySelector('[aria-label="Show in context"]')
@@ -700,9 +700,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes · podcast_episode')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
+    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes · podcast_episode')
     await chip?.trigger('click')
     await flushPromises()
     // The chip opens the detail popover, not the reading panel.

@@ -24,9 +24,9 @@ import (
 // passage's "Author, *Title*" for a bare surname works on a single citation but
 // corrupts a sentence that lists several works ("... *Capital I*, E. Ahmet Tonak
 // and Sungur Savran, *The World in Economic Depression*, ... support is a sharing
-// of ground"), and there is no reliable way to tell a list from prose. A missing
-// title is reported by AttributionIssues and judged by the rubric instead of
-// being patched badly.
+// of ground"), and there is no reliable way to tell a list from prose. The chip
+// renders the title from the passage record. This function must not invent the
+// sentence.
 func RepairCitationForm(draft string, passages []Passage) (string, int) {
 	if draft == "" || len(passages) == 0 {
 		return draft, 0

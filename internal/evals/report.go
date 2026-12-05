@@ -127,24 +127,37 @@ func (r Report) Markdown() string {
 			fmt.Fprintf(&b, " — failed: %s", strings.Join(names, ", "))
 		}
 		fmt.Fprintf(&b, "\n\n")
-		for _, v := range a.Judgement.Verdicts {
-			mark := "pass"
-			if !v.Pass {
-				mark = "**fail**"
+		// Report order, not the order the judge happened to emit. Mechanics is
+		// attached by the runner after the judged verdicts, and the table above
+		// already lists it before scholarship.
+		printed := map[Dimension]bool{}
+		for _, d := range AllDimensions {
+			for _, v := range a.Judgement.Verdicts {
+				if v.Dimension != d || printed[d] {
+					continue
+				}
+				printed[d] = true
+				writeVerdict(&b, v)
 			}
-			fmt.Fprintf(&b, "- %s: %s — %s\n", DimensionLabel(v.Dimension), mark, v.Note)
+		}
+		for _, v := range a.Judgement.Verdicts {
+			if printed[v.Dimension] {
+				continue
+			}
+			writeVerdict(&b, v)
 		}
 		fmt.Fprintf(&b, "\n**Passages supplied.** %d\n\n", len(a.Passages))
-		if len(a.Attribution) > 0 {
-			// Print both counted faults, since "citation form" as a judged score
-			// moves with the judge's mood while these do not.
-			fmt.Fprintf(&b, "**Citation form (counted).** %d marker(s) open a sentence; "+
-				"%d use \"the passages\"/\"the corpus\" where a name belongs.\n\n",
-				a.Attribution["marker_leads_sentence"], a.Attribution["vague_subject"])
-		}
 		fmt.Fprintf(&b, "<details><summary>The answer</summary>\n\n%s\n\n</details>\n\n", a.Text)
 	}
 	return b.String()
+}
+
+func writeVerdict(b *strings.Builder, v Verdict) {
+	mark := "pass"
+	if !v.Pass {
+		mark = "**fail**"
+	}
+	fmt.Fprintf(b, "- %s: %s — %s\n", DimensionLabel(v.Dimension), mark, v.Note)
 }
 
 // SortedByID returns answers sorted by question id, for deterministic output.

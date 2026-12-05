@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest'
 import {
   ACTION_LABELS,
   citationActions,
+  citationChipLabel,
   citationDetails,
   citationReference,
   formatAuthors,
   formatDate,
   isFileLink,
+  worksRead,
 } from './citation-display'
 
 describe('isFileLink', () => {
@@ -146,6 +148,42 @@ describe('citationActions', () => {
       expect(ACTION_LABELS[action].label.length).toBeGreaterThan(0)
       expect(ACTION_LABELS[action].hint.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('citationChipLabel', () => {
+  it('renders the surname and the title, and marks a commentary', () => {
+    expect(citationChipLabel({
+      n: 1,
+      quote: 'q',
+      title: 'Capital - Volume III',
+      authors: ['Karl Marx'],
+      kind: 'book',
+    })).toBe('Marx, Capital - Volume III')
+    expect(citationChipLabel({
+      n: 2,
+      quote: 'q',
+      title: 'Encountering Education',
+      authors: ['Derek R. Ford'],
+      kind: 'article',
+    })).toBe('Ford, Encountering Education · article')
+  })
+
+  it('falls back to the number when the record has no name', () => {
+    expect(citationChipLabel({ n: 4, quote: 'q' })).toBe('[4]')
+  })
+})
+
+describe('worksRead', () => {
+  it('lists each document once, in citation order', () => {
+    expect(worksRead([
+      { n: 1, quote: 'q', document_id: 9, title: 'Capital - Volume III', authors: ['Karl Marx'], kind: 'book' },
+      { n: 2, quote: 'q', document_id: 9, title: 'Capital - Volume III', authors: ['Karl Marx'], kind: 'book' },
+      { n: 3, quote: 'q', document_id: 4, title: 'Encountering Education', authors: ['Derek R. Ford'], kind: 'article' },
+    ])).toEqual([
+      'Marx, Capital - Volume III',
+      'Ford, Encountering Education · article',
+    ])
   })
 })
 

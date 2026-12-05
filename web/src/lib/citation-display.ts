@@ -44,6 +44,10 @@ export type CitationDetails = {
   source: string
   title: string
   authors: string
+  /** Document kind, e.g. "book" or "article". Empty when the record has none. */
+  kind: string
+  /** Section path joined for display. Empty when the locator has none. */
+  section: string
   /** Publication date, already formatted for display. */
   date: string
   summary: string
@@ -56,6 +60,68 @@ export type CitationDetails = {
   /** File URL for the download action, when `source_link` is a book/report file. */
   downloadUrl: string
   quote: string
+}
+
+/**
+ * citationChipLabel is the text of the marker in the sentence.
+ *
+ * The model emits a passage number. This renders who wrote the passage and
+ * which work it is, from the record, so the prose does not have to. A kind
+ * other than book is included because a commentary and a primary text must
+ * not look the same in the sentence. A passage with neither author nor title
+ * falls back to the number.
+ */
+export function citationChipLabel(citation: CitationPayload): string {
+  const who = shortAuthors(citation.authors)
+  const title = (citation.title ?? '').trim()
+  const kind = (citation.kind ?? '').trim()
+  let label = ''
+  if (who !== '' && title !== '') label = `${who}, ${title}`
+  else label = title || who
+  if (label !== '' && kind !== '' && kind !== 'book') label = `${label} · ${kind}`
+  if (label === '') return `[${citation.n}]`
+  return label
+}
+
+/**
+ * worksRead lists each cited work once, in the order the citations arrive.
+ *
+ * Two passages of one document are one work. A document id is the identity
+ * when the server sent one; otherwise the chip label is, which is all a
+ * citation without a document id can be distinguished by.
+ */
+export function worksRead(citations: CitationPayload[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const citation of citations) {
+    const label = citationChipLabel(citation)
+    const id = citation.document_id
+    const key = id !== undefined && id > 0 ? `d:${id}` : label
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(label)
+  }
+  return out
+}
+
+/** shortAuthors reduces a byline to surnames, which is what a chip can hold. */
+function shortAuthors(authors: string[] | undefined): string {
+  const names = (authors ?? []).map((name) => name.trim()).filter((name) => name !== '')
+  const surnames = names.map(surname)
+  if (surnames.length === 0) return ''
+  if (surnames.length === 1) return surnames[0] ?? ''
+  if (surnames.length === 2) return `${surnames[0]} and ${surnames[1]}`
+  return `${surnames[0]} and others`
+}
+
+function surname(name: string): string {
+  const parts = name.split(/\s+/).filter((part) => part !== '')
+  return parts[parts.length - 1] ?? name
+}
+
+function sectionLabel(citation: CitationPayload): string {
+  const path = citation.locator?.section_path ?? []
+  return path.map((part) => part.trim()).filter((part) => part !== '').join(' · ')
 }
 
 /** formatAuthors joins a citation's authors for display, skipping blanks. */
@@ -114,6 +180,8 @@ export function citationDetails(citation: CitationPayload): CitationDetails {
     source: (citation.source_name ?? '').trim(),
     title: (citation.title ?? '').trim(),
     authors: formatAuthors(citation.authors),
+    kind: (citation.kind ?? '').trim(),
+    section: sectionLabel(citation),
     date: formatDate(citation.published_at),
     summary: (citation.summary ?? '').trim(),
     externalUrl: pageURL(citation),

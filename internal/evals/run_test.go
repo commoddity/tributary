@@ -17,8 +17,8 @@ import (
 
 // judgeJSON is a complete judgement, since a partial one is an error.
 func judgeJSON() string {
-	verdicts := make([]string, 0, len(evals.AllDimensions))
-	for _, d := range evals.AllDimensions {
+	verdicts := make([]string, 0, len(evals.JudgeDimensions))
+	for _, d := range evals.JudgeDimensions {
 		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
 	}
 	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
@@ -126,6 +126,9 @@ func TestRunner_scoresAndReports(t *testing.T) {
 	if report.PassCount != len(evals.AllDimensions) {
 		t.Fatalf("pass count = %d, want %d", report.PassCount, len(evals.AllDimensions))
 	}
+	if !hasVerdict(ans.Judgement, evals.DimCitationMechanics, true) {
+		t.Fatalf("mechanics verdict missing: %+v", ans.Judgement.Verdicts)
+	}
 	if report.TotalCostUSD <= 0 {
 		t.Fatalf("cost = %v, want a priced run", report.TotalCostUSD)
 	}
@@ -159,6 +162,48 @@ func TestRunner_preservesPassages(t *testing.T) {
 	if ans.Passages[0].Title != "Capital - Volume III" || ans.Passages[0].Kind != "book" {
 		t.Fatalf("passage = %+v", ans.Passages[0])
 	}
+}
+
+// TestRunner_citationMechanicsFailsIndependently checks the split: a marker
+// that opens a sentence fails mechanics even when the judge passes scholarship.
+//
+// The fault is mid-line, after a sentence break. The repair pass only moves a
+// marker that starts a line, so this one survives into the text the runner
+// scores, which is the text a reader would see.
+func TestRunner_citationMechanicsFailsIndependently(t *testing.T) {
+	h := newHarness(t, harnessOpts{
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		answer:    "The rate falls for a reason that is long enough to cite. [1] shows the same movement in the accounts here.",
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	ans := report.Questions[0]
+	if ans.Err != "" {
+		t.Fatalf("answer error: %s", ans.Err)
+	}
+	if !hasVerdict(ans.Judgement, evals.DimCitationMechanics, false) {
+		t.Fatalf("mechanics should fail: %+v", ans.Judgement.Verdicts)
+	}
+	if !hasVerdict(ans.Judgement, evals.DimCitationScholarship, true) {
+		t.Fatalf("scholarship should stay the judge's pass: %+v", ans.Judgement.Verdicts)
+	}
+	if ans.Judgement.Passed() {
+		t.Fatal("a mechanics failure must fail the question")
+	}
+	if ans.Attribution[chat.ReasonLeader] < 1 {
+		t.Fatalf("attribution = %v", ans.Attribution)
+	}
+}
+
+func hasVerdict(j evals.Judgement, d evals.Dimension, pass bool) bool {
+	for _, v := range j.Verdicts {
+		if v.Dimension == d && v.Pass == pass && strings.TrimSpace(v.Note) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // TestRunner_judgeErrorIsRecorded checks that a judge returning a partial

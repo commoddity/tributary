@@ -50,7 +50,7 @@ describe('MessageResponse citation links', () => {
   it('swaps a citation link for a chip inside the prose', async () => {
     const { wrapper, opened } = await mountWithContext('See [1](#cite-1) now.')
     const button = wrapper.get('button')
-    expect(button.text()).toBe('[1]')
+    expect(button.text()).toBe('River Notes')
     // The chip opens a detail panel rather than emitting "open" immediately.
     // The panel is portalled and needs a ResizeObserver, so this asserts the
     // click reaches the popover trigger without teleporting it.

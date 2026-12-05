@@ -124,7 +124,7 @@ func validJudgement() string {
 		`{"dimension":"contradiction_integrity","pass":false,"note":"invented dispute"},` +
 		`{"dimension":"dialectical_structure","pass":true,"note":"builds"},` +
 		`{"dimension":"analytic_depth","pass":true,"note":"explains"},` +
-		`{"dimension":"citation_form","pass":true,"note":"names authors"}],` +
+		`{"dimension":"citation_scholarship","pass":true,"note":"names authors"}],` +
 		`"summary":"mixed"}`
 }
 
@@ -191,6 +191,38 @@ func TestParseJudgement(t *testing.T) {
 		}
 	})
 
+	// citation_form was the conflated dimension. Accepting it would put a
+	// surname slip and a leading marker back on the same score.
+	t.Run("the old citation_form name is rejected", func(t *testing.T) {
+		raw := strings.Replace(validJudgement(), `"dimension":"citation_scholarship"`, `"dimension":"citation_form"`, 1)
+		_, err := evals.ParseJudgement(raw)
+		if err == nil || !strings.Contains(err.Error(), "unknown dimension") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("the judge may not score citation mechanics", func(t *testing.T) {
+		raw := strings.Replace(validJudgement(), `"dimension":"citation_scholarship"`, `"dimension":"citation_mechanics"`, 1)
+		_, err := evals.ParseJudgement(raw)
+		if err == nil || !strings.Contains(err.Error(), "counted in code") {
+			t.Fatalf("error = %v", err)
+		}
+	})
+
+	t.Run("a judge result without mechanics does not pass", func(t *testing.T) {
+		raw := strings.ReplaceAll(validJudgement(), `"pass":false`, `"pass":true`)
+		j, err := evals.ParseJudgement(raw)
+		if err != nil {
+			t.Fatalf("ParseJudgement: %v", err)
+		}
+		if j.PassCount() != len(evals.JudgeDimensions) {
+			t.Fatalf("pass count = %d, want %d", j.PassCount(), len(evals.JudgeDimensions))
+		}
+		if j.Passed() {
+			t.Fatal("citation mechanics is attached by the runner, so a judge result alone cannot pass")
+		}
+	})
+
 	t.Run("a duplicated dimension is an error", func(t *testing.T) {
 		raw := strings.Replace(validJudgement(), `"dimension":"analytic_depth"`, `"dimension":"faithfulness"`, 1)
 		if _, err := evals.ParseJudgement(raw); err == nil {
@@ -230,6 +262,37 @@ func TestFormatPassages(t *testing.T) {
 	}
 }
 
+func TestMechanicsVerdict(t *testing.T) {
+	tests := []struct {
+		name    string
+		leaders int
+		vague   int
+		pass    bool
+	}{
+		{name: "clean", pass: true},
+		{name: "leading marker", leaders: 2, pass: false},
+		{name: "vague subject", vague: 1, pass: false},
+		{name: "both", leaders: 1, vague: 3, pass: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := evals.MechanicsVerdict(tt.leaders, tt.vague)
+			if got.Dimension != evals.DimCitationMechanics {
+				t.Fatalf("dimension = %q", got.Dimension)
+			}
+			if got.Pass != tt.pass {
+				t.Fatalf("pass = %v, want %v (%s)", got.Pass, tt.pass, got.Note)
+			}
+			if strings.TrimSpace(got.Note) == "" {
+				t.Fatal("a mechanics verdict needs a reason, same as a judged one")
+			}
+			if !tt.pass && !strings.Contains(got.Note, "marker") {
+				t.Fatalf("note = %q", got.Note)
+			}
+		})
+	}
+}
+
 func TestReport_markdownAndJSON(t *testing.T) {
 	report := evals.Report{
 		Set: "s", Description: "d", StartedAt: "2026-01-01T00:00:00Z",
@@ -259,6 +322,7 @@ func TestReport_markdownAndJSON(t *testing.T) {
 	md := report.Markdown()
 	for _, want := range []string{
 		"# Evaluation: s", "q1", "q2", "Cost: $0.0000", "Failures by dimension",
+		"Citation mechanics", "Citation scholarship",
 		"says more than the passage", "provider failed", "q3",
 	} {
 		if !strings.Contains(md, want) {

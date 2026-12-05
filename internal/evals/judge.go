@@ -6,9 +6,10 @@ import (
 	"strings"
 )
 
-// Dimension is one axis a judge scores. The first five test dialectical reading
-// specifically; a clean taxonomy can pass the rest while sanding off the
-// argument, which is precisely the failure this set exists to catch.
+// Dimension is one scored axis of an answer. The first five test dialectical
+// reading specifically; a clean taxonomy can pass the rest while sanding off the
+// argument, which is precisely the failure this set exists to catch. Citation
+// mechanics is counted in code. The rest are judged.
 type Dimension string
 
 const (
@@ -36,15 +37,22 @@ const (
 	DimFaithfulness Dimension = "faithfulness"
 	// DimAnalyticDepth asks whether the answer explains rather than describes.
 	DimAnalyticDepth Dimension = "analytic_depth"
-	// DimCitationForm asks whether the answer names its sources in the prose and
-	// follows the first-mention convention. It is the one dimension that judges
-	// presentation rather than scholarship, which is why it is separate.
-	DimCitationForm Dimension = "citation_form"
+	// DimCitationMechanics is the mechanical citation check: a marker must not
+	// open a sentence, and "the passages" or "the corpus" must not stand in for
+	// a named work. The runner scores it from a substring count. The judge does
+	// not, because folding the count into a judged score made the score move
+	// when the rubric changed rather than when the answer did.
+	DimCitationMechanics Dimension = "citation_mechanics"
+	// DimCitationScholarship asks whether a commentary's words are kept off the
+	// primary author's name. The chip renders author and title, so a surname or
+	// a missing title in the prose is not this dimension.
+	DimCitationScholarship Dimension = "citation_scholarship"
 )
 
 // AllDimensions is every dimension in report order. Faithfulness comes first
 // because it is the precondition: an answer that misreports its sources has no
-// depth to measure. Citation form comes last because it is about the prose.
+// depth to measure. Citation mechanics comes before citation scholarship
+// because the count is the stable number and the scholarship score is not.
 var AllDimensions = []Dimension{
 	DimFaithfulness,
 	DimSectionFidelity,
@@ -53,7 +61,22 @@ var AllDimensions = []Dimension{
 	DimContradictionIntegrity,
 	DimDialecticalStructure,
 	DimAnalyticDepth,
-	DimCitationForm,
+	DimCitationMechanics,
+	DimCitationScholarship,
+}
+
+// JudgeDimensions is the subset the judge must return. Citation mechanics is
+// absent on purpose: the runner attaches it after the judgement parses, and a
+// judge that scores it would put the count back under a model.
+var JudgeDimensions = []Dimension{
+	DimFaithfulness,
+	DimSectionFidelity,
+	DimProvenanceCompleteness,
+	DimSenseAccuracy,
+	DimContradictionIntegrity,
+	DimDialecticalStructure,
+	DimAnalyticDepth,
+	DimCitationScholarship,
 }
 
 // DimensionLabel is the human name used in the report.
@@ -73,10 +96,32 @@ func DimensionLabel(d Dimension) string {
 		return "Dialectical structure"
 	case DimAnalyticDepth:
 		return "Analytic depth"
-	case DimCitationForm:
-		return "Citation form"
+	case DimCitationMechanics:
+		return "Citation mechanics"
+	case DimCitationScholarship:
+		return "Citation scholarship"
 	}
 	return string(d)
+}
+
+// MechanicsVerdict scores citation mechanics from the runner's counts.
+//
+// Zero of each is a pass. The note carries the counts either way, so a report
+// can show the number without asking a model whether "[1] says" is bad.
+func MechanicsVerdict(leaders, vague int) Verdict {
+	if leaders == 0 && vague == 0 {
+		return Verdict{
+			Dimension: DimCitationMechanics,
+			Pass:      true,
+			Note:      "no marker opens a sentence, and no vague subject stands in for a work",
+		}
+	}
+	return Verdict{
+		Dimension: DimCitationMechanics,
+		Pass:      false,
+		Note: fmt.Sprintf("%d marker(s) open a sentence; %d vague subject(s) stand in for a named work",
+			leaders, vague),
+	}
 }
 
 // Verdict is one dimension's result.
@@ -108,8 +153,26 @@ func (j Judgement) PassCount() int {
 	return n
 }
 
-// Passed reports whether every dimension passed.
-func (j Judgement) Passed() bool { return j.PassCount() == len(j.Verdicts) }
+// Passed reports whether every dimension passed, including citation mechanics.
+//
+// A judgement straight from the judge cannot pass: that result has no mechanics
+// verdict, and treating the eight judged dimensions as the whole score is the
+// conflation this split exists to stop.
+func (j Judgement) Passed() bool {
+	seen := make(map[Dimension]bool, len(j.Verdicts))
+	for _, v := range j.Verdicts {
+		if !v.Pass {
+			return false
+		}
+		seen[v.Dimension] = true
+	}
+	for _, d := range AllDimensions {
+		if !seen[d] {
+			return false
+		}
+	}
+	return true
+}
 
 // Failed lists the dimensions that did not pass, in report order.
 func (j Judgement) Failed() []Dimension {
@@ -126,10 +189,11 @@ func (j Judgement) Failed() []Dimension {
 
 // ParseJudgement decodes the judge's JSON and enforces its contract.
 //
-// A judgement missing a dimension, or a verdict without a reason, is an error
-// rather than a partial pass: the rubric's value is that every dimension is
-// always answered, and a judge that quietly skips the one it finds hard would
-// report a better score than the answer earned.
+// A judgement missing a judged dimension, or a verdict without a reason, is an
+// error rather than a partial pass: the rubric's value is that every judged
+// dimension is always answered, and a judge that quietly skips the one it finds
+// hard would report a better score than the answer earned. Citation mechanics
+// is not accepted from the judge. The runner attaches that verdict itself.
 func ParseJudgement(raw string) (Judgement, error) {
 	var out Judgement
 	trimmed := stripFence(strings.TrimSpace(raw))
@@ -138,6 +202,9 @@ func ParseJudgement(raw string) (Judgement, error) {
 	}
 	seen := make(map[Dimension]bool, len(out.Verdicts))
 	for _, v := range out.Verdicts {
+		if v.Dimension == DimCitationMechanics {
+			return Judgement{}, fmt.Errorf("evals: judge scored %q, which is counted in code", v.Dimension)
+		}
 		if !knownDimension(v.Dimension) {
 			return Judgement{}, fmt.Errorf("evals: judge returned unknown dimension %q", v.Dimension)
 		}
@@ -149,7 +216,7 @@ func ParseJudgement(raw string) (Judgement, error) {
 			return Judgement{}, fmt.Errorf("evals: judge gave no reason for %q", v.Dimension)
 		}
 	}
-	for _, d := range AllDimensions {
+	for _, d := range JudgeDimensions {
 		if !seen[d] {
 			return Judgement{}, fmt.Errorf("evals: judge did not score %q", d)
 		}
@@ -158,7 +225,7 @@ func ParseJudgement(raw string) (Judgement, error) {
 }
 
 func knownDimension(d Dimension) bool {
-	for _, known := range AllDimensions {
+	for _, known := range JudgeDimensions {
 		if known == d {
 			return true
 		}

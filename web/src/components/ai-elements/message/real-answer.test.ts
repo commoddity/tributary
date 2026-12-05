@@ -67,7 +67,16 @@ describe('real answer citation rendering', () => {
     const { wrapper } = await mountReal(realAnswer)
     const buttons = wrapper.findAll('button')
     const labels = buttons.map((b) => b.text())
-    expect(labels).toEqual(['[7]', '[2]', '[10]', '[8]', '[7]', '[1]', '[5]', '[6]'])
+    expect(labels).toEqual([
+      'A Seventh Work',
+      'Unequal Exchange',
+      'A Tenth Work',
+      'An Eighth Work',
+      'A Seventh Work',
+      'Encountering Education',
+      'A Fifth Work',
+      'A Sixth Work',
+    ])
     wrapper.unmount()
   })
 
@@ -83,7 +92,7 @@ describe('real answer citation rendering', () => {
 
   it('opens each chip', async () => {
     const { wrapper } = await mountReal(realAnswer)
-    const buttons = wrapper.findAll('button').filter((b) => /^\[\d+\]$/.test(b.text()))
+    const buttons = wrapper.findAll('button')
     expect(buttons.length).toBe(8)
     // The chip opens a detail panel rather than emitting "open". Close it with its
     // own control between clicks, because a popover that stays open makes the next

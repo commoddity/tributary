@@ -74,8 +74,8 @@ func TestFormatPassages_labelsProvenance(t *testing.T) {
 		{
 			name:    "title without an author cites the work",
 			passage: Passage{Number: 3, Title: "Untitled", Text: "Text."},
-			want:    []string{"[3] Untitled\n", "first cite as: *Untitled*", "Text."},
-			absent:  []string{" · "},
+			want:    []string{"[3] Untitled\n", "Text."},
+			absent:  []string{" · ", "first cite as:"},
 		},
 		{
 			name:    "no title and no author has nothing to copy",

@@ -169,6 +169,12 @@ const open = ref(false)
             <span v-if="details.date">{{ details.date }}</span>
           </p>
 
+          <p v-if="details.kind || details.section" class="text-muted-foreground text-xs">
+            <span v-if="details.kind">{{ details.kind }}</span>
+            <span v-if="details.kind && details.section"> · </span>
+            <span v-if="details.section">{{ details.section }}</span>
+          </p>
+
           <p v-if="details.summary" class="text-sm leading-relaxed">
             {{ details.summary }}
           </p>
