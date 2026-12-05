@@ -158,4 +158,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+- The writer and reviewer prompts take the method body and glossary from `skills.Catalog.Get`, the same catalog the harvest uses. The model emits evidence ids. Footnotes are rendered in code (F07 D17).

@@ -154,4 +154,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+- Methods load through `skills.Load(cfg.ResearchMethodDirs)`. `List` is the planner menu. `Get` returns the body and glossary. An operator file replaces a shipped method of the same name. `research.method_dirs` is a comma-separated string, not a YAML sequence.

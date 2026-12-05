@@ -159,4 +159,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+- The chosen method's body and glossary come from `skills.Catalog.Get`. Inject both into the harvest prompt. `Get` of an unknown name is `skills.ErrNotFound`.

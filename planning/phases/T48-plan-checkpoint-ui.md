@@ -151,4 +151,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+- Method summaries for the picker come from `skills.Catalog.List`. Names are `build-a-timeline`, `compare-sources`, and `literature-review`, plus whatever `research.method_dirs` adds.

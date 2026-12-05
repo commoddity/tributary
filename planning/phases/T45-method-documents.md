@@ -1,6 +1,6 @@
 # T45 — Method documents
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T44
@@ -26,18 +26,19 @@ method documents.
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-05 | planned | Pending | Planned | Loader, three embedded examples, operator dirs, startup log | operator |
 | 2026-12-05 | started | Planned | InProgress | Execute the loader, the config key, and the startup log | operator |
+| 2026-12-05 | completed | InProgress | Done | Loader, config key, startup log, and the method page | operator |
 
 ## Requirements
 
-- [ ] Method document format: Markdown file with YAML front matter `name`, `description`, `when_to_use` (all required, non-empty); body = the investigation procedure in prose (F08 D3).
-- [ ] Loader in `internal/skills`: parse front matter + body; reject a file with missing/empty fields, duplicate `name`, or over a size cap, with an error naming the file; results sorted by `name` (never map order) (F08 D3).
-- [ ] Two sources: shipped examples embedded with `go:embed`, plus zero or more operator directories from config (e.g. `research.method_dirs`); operator methods live outside tracked files. Override rule when an operator `name` collides with a shipped one: chosen during /task-1-plan (F08 D3).
-- [ ] Ship at least three neutral, generic examples: *build a timeline*, *compare sources*, *literature review*. No corpus, website, publisher or person names; private-term scan passes (F08 D3).
-- [ ] API for consumers: list summaries (`name`, `description`, `when_to_use`) for the planner prompt and method picker; get full body by `name` for harvest/writer prompts; unknown name → typed error (F08 D3, D4).
-- [ ] Directory reads are bounded: only `*.md` files directly in each configured directory; behaviour for missing directory (startup error vs warning) chosen during /task-1-plan (F08 D3).
-- [ ] Optional `glossary` front-matter block: a mapping of term → sense. Absent is valid. A non-mapping, an empty term or an empty sense is a validation error naming the file (F08 D11).
-- [ ] Method bodies are retrievable by `name` for injection into the harvest, writer and reviewer prompts, not only the planner (F08 D11).
-- [ ] Startup log: count of methods loaded per source at info level; never method bodies (F08 D3).
+- [x] Method document format: Markdown file with YAML front matter `name`, `description`, `when_to_use` (all required, non-empty); body = the investigation procedure in prose (F07 D3).
+- [x] Loader in `internal/skills`: parse front matter + body; reject a file with missing/empty fields, duplicate `name`, or over a size cap, with an error naming the file; results sorted by `name` (never map order) (F07 D3).
+- [x] Two sources: shipped examples embedded with `go:embed`, plus zero or more operator directories from config (`research.method_dirs`); operator methods live outside tracked files. An operator file replaces a shipped method of the same name. Two operator files with the same name are an error (F07 D3).
+- [x] Ship at least three neutral, generic examples: *build a timeline*, *compare sources*, *literature review*. No corpus, website, publisher or person names; private-term scan passes (F07 D3).
+- [x] API for consumers: list summaries (`name`, `description`, `when_to_use`) for the planner prompt and method picker; get full body by `name` for harvest/writer prompts; unknown name → typed error (F07 D3, D4).
+- [x] Directory reads are bounded: only `*.md` files directly in each configured directory. A missing directory is a startup error naming the path (F07 D3).
+- [x] Optional `glossary` front-matter block: a mapping of term → sense. Absent is valid. A non-mapping, an empty term or an empty sense is a validation error naming the file (F07 D11).
+- [x] Method bodies are retrievable by `name` for injection into the harvest, writer and reviewer prompts, not only the planner (F07 D11).
+- [x] Startup log: count of methods loaded per source at info level; never method bodies (F07 D3). `methods_loaded` with `embedded` and `operator`.
 
 ## Implementation Plan
 
@@ -168,15 +169,15 @@ One capability: load and validate method files. Config and the startup log are t
 
 ## Acceptance Criteria
 
-- [ ] Shipped examples load from the binary with no configuration.
-- [ ] An operator directory configured in config adds methods without code changes; invalid files fail with a message naming the file.
-- [ ] Planner-facing summaries and full bodies are retrievable by `name`.
-- [ ] Docs: method documents guide (format, front matter fields, where operators put private methods, config key) added; configuration reference updated.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F07 T45 Sn One sentence.`
+- [x] Shipped examples load from the binary with no configuration. `TestLoadEmbeddedExamples`.
+- [x] An operator directory configured in config adds methods without code changes; invalid files fail with a message naming the file. `TestLoadFileCases`, `TestServeRejectsMissingMethodDir`.
+- [x] Planner-facing summaries and full bodies are retrievable by `name`. `Catalog.List` and `Catalog.Get`.
+- [x] Docs: method documents guide (format, front matter fields, where operators put private methods, config key) added; configuration reference updated.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F07 T45 Sn One sentence.`
 
 ## Definition of Done
 
@@ -187,21 +188,41 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S5 via the pre-commit hook (lint 0 issues, `go test`, web tests, web build, `go build`). Toolchain present: `Makefile` `verify`, `lefthook.yml`, `.golangci.yml`.
+
+Definition of done: acceptance criteria checked. Behavior is covered by tests that failed before the production edit (`Load` undefined, `ResearchMethodDirs` undefined, `serve` exited on a missing issuer instead of the method path).
+
+Security: operator method files are untrusted local input. The loader caps each file at 64 KiB, rejects a bad front matter before use, and does not pass the text to a shell or a query. This is not an HTTP path. No new dependency, secret, or destructive change. The commits revert with `git revert`.
+
+Observability: `serve` logs `methods_loaded` at info with `outcome=loaded`, `embedded`, and `operator` before it opens the database. A bad directory is a stderr line and exit 1. No method body is logged.
+
+Dialectic: graph refreshed by the post-commit hook. One YAML decode failure was visible from the error text (`field source not found in type Node`) and was fixed in the same slice by walking the mapping. Mode A: no trigger past one obvious failure. Mode B: the harness spoke already describes method documents. Nothing to capture — session was routine.
+
+Downstream: `docs/src/content/docs/reference/method-documents.md` and the configuration page state `research.method_dirs`. README points at `tributary.example.yaml` for keys and does not name this key itself. `FUTURE.md` does not describe method loading. Reality notes on T47–T50 name `skills.Load`.
+
+Feature sweep: not last task.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/skills/load.go`, `internal/skills/load_test.go`
+- `internal/skills/examples/build-a-timeline.md`, `compare-sources.md`, `literature-review.md`
+- `internal/config/config.go`, `internal/config/config_test.go`, `tributary.example.yaml`
+- `cmd/tributary/main.go`, `cmd/tributary/main_test.go`
+- `docs/src/content/docs/reference/method-documents.md`
+- `docs/src/content/docs/reference/configuration.md`
+- `planning/phases/T45-method-documents.md`, `INDEX.md`
+- Reality notes in T47, T48, T49, T50
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record the method document plan. | — |
-| S2 | Load method documents from front matter. | — |
-| S3 | Read operator method directories from configuration. | — |
-| S4 | Log method counts when the server starts. | — |
-| S5 | Document how method files are loaded. | — |
+| S1 | Record the method document plan. | `fdb7635` |
+| S2 | Load method documents from front matter. | `4884c0b` |
+| S3 | Read operator method directories from configuration. | `09a62f9` |
+| S4 | Log method counts when the server starts. | `927383f` |
+| S5 | Document how method files are loaded. | `4fa66be` |
+| S6 | Record close-out for method documents. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -215,12 +236,27 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. Load the shipped methods.
+
+   ```bash
+   go test ./internal/skills/ -count=1 -run TestLoadEmbeddedExamples
+   ```
+
+   Success: the line ends in `ok`.
+
+2. Reject a missing operator directory before any database connection.
+
+   ```bash
+   dir=$(mktemp -d)
+   sed 's#method_dirs: ""#method_dirs: /tmp/tributary-methods-missing#' tributary.example.yaml > "$dir/tributary.yaml"
+   go run ./cmd/tributary serve --config "$dir/tributary.yaml"; echo "exit $?"
+   ```
+
+   Success: exit status 1, stderr contains `/tmp/tributary-methods-missing`, and there is no `database_check` log line.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. The loader rejects a bad file by name, and the tests cover that. No spoke change.
 
 ## Reality notes
 
