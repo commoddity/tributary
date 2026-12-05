@@ -78,8 +78,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       class="bg-popover absolute bottom-full left-0 z-30 mb-1 max-h-[60vh] w-full overflow-y-auto rounded-md border p-2 shadow-lg"
     >
       <ol class="flex flex-col gap-1.5">
-        <li v-for="(ref, index) in references" :key="`${ref.citation.n}-${index}`" class="flex gap-2 text-sm">
-          <span class="text-muted-foreground shrink-0 tabular-nums">{{ index + 1 }}.</span>
+        <li v-for="(ref, index) in references" :key="`${ref.citation.chunk_id}-${index}`" class="flex gap-2 text-sm">
+          <span class="text-muted-foreground shrink-0" aria-hidden="true">—</span>
           <button
             type="button"
             class="hover:bg-muted min-w-0 flex-1 rounded-md px-1 py-0.5 text-left"

@@ -19,6 +19,7 @@ Index/query syntax: `paradedb.mdc`. Reranker API: `reranker.mdc`. MCP: `mcp-go-s
 - A selective filter must still fill the page (pgvector iterative scan); an integration test asserts page size.
 - When the reranker fails or times out, keep fused order, log `rerank_degraded` and add a `warnings` entry. Never fail the request.
 - Every hit carries a locator: `document_id` + section path or `start_ms`/`end_ms` + char offsets.
+- `FetchRequest.Offset` is always document-absolute, never relative to `Section`. `pageSource` returns the section's own start so `Fetch` rebases, and `FetchResult.Offset`/`NextOffset` stay in document coordinates. Passing a locator offset with a section used to index section text with a document offset: a section starting at char 108,941 was asked for char 139,066 of its 97,366 characters and returned nothing, so the citation popover and the reader pane both showed a blank passage while a section starting at 0 looked fine. An integration test asserts a non-zero section start.
 - The display-policy helper is the only code that trims verbatim output, with one table test per endpoint × policy. Harness-internal reads are untrimmed.
   - `quotes_only` (default): quote ≤ 60 words + deep link.
   - `no_external_original`: full text if no `canonical_url`.

@@ -41,6 +41,14 @@ func TestVerify(t *testing.T) {
 		// Prose with one quotation and several bare pointers, which is the
 		// shape a synthesised answer takes.
 		{name: "prose with one quote and bare markers", answer: `Both passages agree [1] "Alpha bravo delta." The second extends it [2].`, wantOK: 2},
+		// The answer prompt asks for the author to be named in the prose and the
+		// marker to follow the claim, with a whole sentence quoted when the
+		// wording carries the point. These are the shapes that produces.
+		{name: "named author then bare marker", answer: `Ford argues that the collective worker is capital's own product [1].`, wantOK: 1},
+		{name: "named author then full-sentence quote", answer: `Ford writes, "Alpha bravo delta." [1]`, wantOK: 1},
+		{name: "named author then quote then marker, no comma", answer: `As Ford puts it "Alpha bravo delta" [1].`, wantOK: 1},
+		{name: "two named citations in one sentence", answer: `Ford claims one thing [1] and the second passage another [2].`, wantOK: 2},
+		{name: "attribution of a commentary quoting a primary text", answer: `Ford, quoting Marx, reports that "Alpha bravo delta." [1]`, wantOK: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -57,6 +65,67 @@ func TestNormalizeQuote(t *testing.T) {
 	want := "alpha bravo"
 	if got != want {
 		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+// TestNormalizeQuote_hyphenation is the regression for valid quotations being
+// dropped because the corpus keeps PDF line-break hyphens.
+//
+// Books were extracted from PDFs, where a word broken across a line keeps the
+// hyphen: "liv-ing". A model tidying the quotation writes "living", which used
+// to fail the substring test and drop a correct citation.
+func TestNormalizeQuote_hyphenation(t *testing.T) {
+	tests := []struct {
+		name    string
+		passage string
+		quote   string
+		want    bool
+	}{
+		{
+			name:    "a tidied quote matches hyphenated text",
+			passage: "objectified labour confronts liv-ing labour within the process",
+			quote:   "objectified labour confronts living labour",
+			want:    true,
+		},
+		{
+			name:    "a quote keeping the hyphen also matches",
+			passage: "objectified labour confronts liv-ing labour within the process",
+			quote:   "objectified labour confronts liv-ing labour",
+			want:    true,
+		},
+		{
+			name:    "a hyphenated quote matches clean text",
+			passage: "the real subsumption of labor to capital",
+			quote:   "the real sub-sumption of labor",
+			want:    true,
+		},
+		{
+			name:    "a genuine compound still matches itself",
+			passage: "the use-value of the commodity",
+			quote:   "the use-value of the commodity",
+			want:    true,
+		},
+		{
+			name:    "folding does not make different words equal",
+			passage: "objectified labour confronts living labour",
+			quote:   "objectified labour confronts leaving labour",
+			want:    false,
+		},
+		{
+			name:    "a number range keeps its dash and still matches",
+			passage: "the years 1861-63 saw the manuscripts",
+			quote:   "the years 1861-63",
+			want:    true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := strings.Contains(NormalizeQuote(tt.passage), NormalizeQuote(tt.quote))
+			if got != tt.want {
+				t.Fatalf("contains = %v, want %v\n passage: %q\n quote: %q",
+					got, tt.want, NormalizeQuote(tt.passage), NormalizeQuote(tt.quote))
+			}
+		})
 	}
 }
 

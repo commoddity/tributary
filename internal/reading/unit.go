@@ -28,6 +28,15 @@ type Unit struct {
 	DeepLink     string
 	Citation     string
 	SourceLink   string
+	// Truncated reports that Text is a window inside the parent section rather
+	// than the whole of it, because the section exceeded MaxTokens.
+	//
+	// The window is why a citation must say so: a locator that names the right
+	// section makes a partial quotation look like the whole argument, and a
+	// reader checking a claim against a book sees a paragraph that never answers
+	// it. Callers that reason over the text, rather than quote it, need to know
+	// which they have.
+	Truncated bool
 }
 
 // Chapter is an optional transcript chapter that can replace the time window.
@@ -48,15 +57,21 @@ type Span struct {
 type runeSpan struct{ start, end int }
 
 // Select returns the parent text and span for one chunk.
-func Select(doc contract.Document, ch chunk.Chunk, pad time.Duration, chapter *Chapter) (string, Span, error) {
+//
+// truncated reports that the text is a window inside the parent section rather
+// than the whole of it, because the section exceeded MaxTokens. A caller that
+// only quotes still needs to know: the locator names the real section, so a
+// window passed off as that section reads as the author's whole argument when it
+// is one paragraph of it.
+func Select(doc contract.Document, ch chunk.Chunk, pad time.Duration, chapter *Chapter) (text string, span Span, truncated bool, err error) {
 	if doc.Sections != nil && doc.Segments != nil {
-		return "", Span{}, errors.New("reading: document has both sections and segments")
+		return "", Span{}, false, errors.New("reading: document has both sections and segments")
 	}
 	if doc.Segments != nil {
 		return selectTranscript(doc, ch, pad, chapter)
 	}
 	if doc.Sections == nil {
-		return "", Span{}, errors.New("reading: chunk locator incomplete")
+		return "", Span{}, false, errors.New("reading: chunk locator incomplete")
 	}
 	if doc.Kind == contract.KindArticle {
 		return selectArticle(doc, ch)
@@ -64,15 +79,15 @@ func Select(doc contract.Document, ch chunk.Chunk, pad time.Duration, chapter *C
 	return selectBook(doc, ch)
 }
 
-func selectTranscript(doc contract.Document, ch chunk.Chunk, pad time.Duration, chapter *Chapter) (string, Span, error) {
+func selectTranscript(doc contract.Document, ch chunk.Chunk, pad time.Duration, chapter *Chapter) (string, Span, bool, error) {
 	if pad < 0 {
-		return "", Span{}, errors.New("reading: invalid pad")
+		return "", Span{}, false, errors.New("reading: invalid pad")
 	}
 	if ch.StartMs == nil || ch.EndMs == nil {
-		return "", Span{}, errors.New("reading: chunk locator incomplete")
+		return "", Span{}, false, errors.New("reading: chunk locator incomplete")
 	}
 	if chapter != nil && *ch.StartMs >= chapter.StartMs && *ch.EndMs <= chapter.EndMs {
-		return chapter.Text, msSpan(chapter.StartMs, chapter.EndMs), nil
+		return chapter.Text, msSpan(chapter.StartMs, chapter.EndMs), false, nil
 	}
 	wantStart := *ch.StartMs - pad.Milliseconds()
 	if wantStart < 0 {
@@ -93,14 +108,14 @@ func selectTranscript(doc contract.Document, ch chunk.Chunk, pad time.Duration, 
 		}
 	}
 	if !any {
-		return "", Span{}, nil
+		return "", Span{}, false, nil
 	}
-	return strings.Join(texts, "\n\n"), msSpan(first, last), nil
+	return strings.Join(texts, "\n\n"), msSpan(first, last), false, nil
 }
 
-func selectArticle(doc contract.Document, ch chunk.Chunk) (string, Span, error) {
+func selectArticle(doc contract.Document, ch chunk.Chunk) (string, Span, bool, error) {
 	if len(doc.Sections) == 0 {
-		return "", Span{}, errors.New("reading: chunk locator incomplete")
+		return "", Span{}, false, errors.New("reading: chunk locator incomplete")
 	}
 	parts := make([]string, len(doc.Sections))
 	nonEmpty := 0
@@ -116,7 +131,7 @@ func selectArticle(doc contract.Document, ch chunk.Chunk) (string, Span, error) 
 	whole := strings.Join(parts, "\n\n")
 	n, err := countTokens(whole)
 	if err != nil {
-		return "", Span{}, err
+		return "", Span{}, false, err
 	}
 	if n <= MaxTokens {
 		var path []string
@@ -125,29 +140,32 @@ func selectArticle(doc contract.Document, ch chunk.Chunk) (string, Span, error) 
 		}
 		first := doc.Sections[0]
 		last := doc.Sections[len(doc.Sections)-1]
-		return whole, charSpan(path, first.StartChar, last.EndChar), nil
+		return whole, charSpan(path, first.StartChar, last.EndChar), false, nil
 	}
 	sec, err := sectionAt(doc, ch)
 	if err != nil {
-		return "", Span{}, err
+		return "", Span{}, false, err
 	}
-	return sec.Text, charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), nil
+	// One section is returned whole, but the article was larger, so the text is
+	// the section rather than the article. Whether that is truncation depends on
+	// what the locator promises, and it promises this section.
+	return sec.Text, charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), false, nil
 }
 
-func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, error) {
+func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, bool, error) {
 	if ch.StartChar == nil || ch.EndChar == nil {
-		return "", Span{}, errors.New("reading: chunk locator incomplete")
+		return "", Span{}, false, errors.New("reading: chunk locator incomplete")
 	}
 	sec, err := sectionAt(doc, ch)
 	if err != nil {
-		return "", Span{}, err
+		return "", Span{}, false, err
 	}
 	n, err := countTokens(sec.Text)
 	if err != nil {
-		return "", Span{}, err
+		return "", Span{}, false, err
 	}
 	if n <= MaxTokens {
-		return sec.Text, charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), nil
+		return sec.Text, charSpan(copyPath(sec.Path), *ch.StartChar, *ch.EndChar), false, nil
 	}
 	runes := []rune(sec.Text)
 	hitStart, hitEnd := clampHit(len(runes), *ch.StartChar-sec.StartChar, *ch.EndChar-sec.StartChar)
@@ -160,7 +178,7 @@ func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, error) {
 		seed := string(runes[paras[first].start:paras[last].end])
 		sn, serr := countTokens(seed)
 		if serr != nil {
-			return "", Span{}, serr
+			return "", Span{}, false, serr
 		}
 		if sn > MaxTokens {
 			lo, hi, err = runeWindow(runes, hitStart, hitEnd)
@@ -169,9 +187,12 @@ func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, error) {
 		}
 	}
 	if err != nil {
-		return "", Span{}, err
+		return "", Span{}, false, err
 	}
-	return string(runes[lo:hi]), charSpan(copyPath(sec.Path), sec.StartChar+lo, sec.StartChar+hi), nil
+	// A grown window can still cover the whole section, in which case nothing
+	// was left out and the citation is not truncated.
+	whole := lo == 0 && hi == len(runes)
+	return string(runes[lo:hi]), charSpan(copyPath(sec.Path), sec.StartChar+lo, sec.StartChar+hi), !whole, nil
 }
 
 func sectionAt(doc contract.Document, ch chunk.Chunk) (contract.Section, error) {
@@ -408,6 +429,10 @@ func countTokens(text string) (int, error) {
 	}
 	return n, nil
 }
+
+// CountTokens is the token count `Select` budgets against, exported so a caller
+// that assembles its own context measures text the same way this package does.
+func CountTokens(text string) (int, error) { return countTokens(text) }
 
 func copyPath(path []string) []string {
 	if len(path) == 0 {

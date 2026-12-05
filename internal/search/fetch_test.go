@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,12 @@ func TestFetch(t *testing.T) {
 	sections := []store.ReadingSection{{
 		Ordinal: 0, Path: []string{"Chapter I"}, Text: "aéxxx",
 	}}
+	// A second document whose section begins part-way through, which is the case
+	// that broke: the reader asks for a section and a document-absolute offset.
+	midDoc := []store.ReadingSection{
+		{Ordinal: 0, Path: []string{"Intro"}, Text: strings.Repeat("i", 500), StartChar: 0, EndChar: 500},
+		{Ordinal: 1, Path: []string{"Chapter II"}, Text: "the cited span lives here", StartChar: 502, EndChar: 528},
+	}
 
 	t.Run("metadata only", func(t *testing.T) {
 		st := &fetchStore{meta: meta, sectionsErr: errors.New("sections called")}
@@ -55,6 +62,68 @@ func TestFetch(t *testing.T) {
 		}
 		if got.Text != "aé" || got.NextOffset == nil || *got.NextOffset != 2 {
 			t.Fatalf("text %q next %v", got.Text, got.NextOffset)
+		}
+	})
+
+	// The reader sends a section and a locator offset, which is document-absolute.
+	// Applying that offset to the section text asked for character 502 of a
+	// 26-character section and returned nothing, so the popover and the "show in
+	// context" panel both showed no passage at all.
+	t.Run("document offset rebases onto the section", func(t *testing.T) {
+		st := &fetchStore{meta: meta, sections: midDoc}
+		got, err := New(st, nil, nil, Settings{}).Fetch(t.Context(), FetchRequest{
+			DocumentID: 7, Section: []string{"Chapter II"}, Offset: 502, MaxChars: 200,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(got.Text, "the cited span") {
+			t.Fatalf("text = %q, want the section from its own start", got.Text)
+		}
+		// The echoed offset stays in document coordinates so a caller paging with
+		// NextOffset keeps using one coordinate system.
+		if got.Offset != 502 {
+			t.Fatalf("offset = %d, want 502", got.Offset)
+		}
+	})
+
+	t.Run("document offset lands inside the section", func(t *testing.T) {
+		st := &fetchStore{meta: meta, sections: midDoc}
+		// "the cited" is 9 characters, so document offset 511 is " span lives here".
+		got, err := New(st, nil, nil, Settings{}).Fetch(t.Context(), FetchRequest{
+			DocumentID: 7, Section: []string{"Chapter II"}, Offset: 511, MaxChars: 200,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(got.Text, " span lives here") {
+			t.Fatalf("text = %q, want the page from the offset", got.Text)
+		}
+	})
+
+	t.Run("next offset stays in document coordinates", func(t *testing.T) {
+		st := &fetchStore{meta: meta, sections: midDoc}
+		got, err := New(st, nil, nil, Settings{}).Fetch(t.Context(), FetchRequest{
+			DocumentID: 7, Section: []string{"Chapter II"}, Offset: 502, MaxChars: 5,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.NextOffset == nil || *got.NextOffset != 507 {
+			t.Fatalf("next = %v, want 507", got.NextOffset)
+		}
+	})
+
+	t.Run("an offset before the section clamps to its start", func(t *testing.T) {
+		st := &fetchStore{meta: meta, sections: midDoc}
+		got, err := New(st, nil, nil, Settings{}).Fetch(t.Context(), FetchRequest{
+			DocumentID: 7, Section: []string{"Chapter II"}, Offset: 0, MaxChars: 200,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(got.Text, "the cited span") {
+			t.Fatalf("text = %q, want the section from its start", got.Text)
 		}
 	})
 

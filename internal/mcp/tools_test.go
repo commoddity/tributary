@@ -369,6 +369,18 @@ func (s *script) Expand(_ context.Context, chunkID int64) (reading.Unit, error) 
 	}, nil
 }
 
+func (s *script) ExpandWhole(ctx context.Context, chunkID int64) (reading.Unit, int, error) {
+	unit, err := s.Expand(ctx, chunkID)
+	if err != nil {
+		return reading.Unit{}, 0, err
+	}
+	n, cerr := reading.CountTokens(unit.Text)
+	if cerr != nil {
+		return reading.Unit{}, 0, cerr
+	}
+	return unit, n, nil
+}
+
 func (s *script) ListFacets(context.Context) (search.Facets, error) {
 	s.called++
 	return s.facets, nil

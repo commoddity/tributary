@@ -11,6 +11,7 @@ type FakeRetriever struct {
 	SearchFn      func(context.Context, SearchRequest) (SearchResponse, error)
 	FetchFn       func(context.Context, FetchRequest) (FetchResult, error)
 	ExpandFn      func(context.Context, int64) (reading.Unit, error)
+	ExpandWholeFn func(context.Context, int64) (reading.Unit, int, error)
 	ListFacetsFn  func(context.Context) (Facets, error)
 	Called        int
 	MaxQueryBytes int
@@ -45,6 +46,22 @@ func (f *FakeRetriever) Expand(ctx context.Context, chunkID int64) (reading.Unit
 		return f.ExpandFn(ctx, chunkID)
 	}
 	return reading.Unit{}, nil
+}
+
+func (f *FakeRetriever) ExpandWhole(ctx context.Context, chunkID int64) (reading.Unit, int, error) {
+	f.Called++
+	if f.ExpandWholeFn != nil {
+		return f.ExpandWholeFn(ctx, chunkID)
+	}
+	unit, err := f.Expand(ctx, chunkID)
+	if err != nil {
+		return reading.Unit{}, 0, err
+	}
+	n, cerr := reading.CountTokens(unit.Text)
+	if cerr != nil {
+		return reading.Unit{}, 0, cerr
+	}
+	return unit, n, nil
 }
 
 func (f *FakeRetriever) ListFacets(ctx context.Context) (Facets, error) {

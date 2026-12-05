@@ -165,3 +165,48 @@ uncovered.
 - The reference system's own note on its benchmark — that it ran on "a restricted, canonical slice" and that its
   advantage is expected to grow as the corpus broadens — is worth copying as a habit of mind.
 - The pricing above is a fixture assumption, not a quoted rate.
+
+## Second pass: what a live answer got wrong (2026-12-04)
+
+A real question on the operator's corpus — the relation between the socialisation of labour and the
+rising organic composition of capital — produced fluent, well-shaped, cited prose whose argument was
+not in the passages. Recorded because it separates defects that look stylistic from defects that are
+mechanical.
+
+**What the answer did.** It reported two categories as "two sides of a single process" without a
+passage stating that relation; quoted a work it attributed to Marx that was a secondary text quoting
+Marx; promoted one author's aside ("the difference need not detain us here") into a terminological
+dispute between sources and then dissolved it; and closed on the triad *content / form / expression
+of the contradiction*, which fits any pair of terms and needs no evidence.
+
+**Why the mechanics allowed it.**
+
+| Finding | Evidence |
+| --- | --- |
+| Passages carried a title and nothing else | `formatPassages` emitted `[n] Title` + text. Author, kind, date and section were on `Passage` and never shown, so a commentary quoting Marx read exactly like Marx. |
+| The primary text was absent, the commentary present | The cited "general intellect" formulation is in a secondary book and article. The Grundrisse is not in the corpus at all; 134 chunks mention it and none are it. |
+| A silent truncation hid the section | `reading.MaxTokens = 4000`. Capital III ch. 14 is 4,414 tokens, ch. 15 is 13,046, ch. 9 is 9,489; Capital I ch. 15 is 27,374. Every substantial chapter came back as a paragraph window under a locator naming the whole chapter. |
+| The defining passage ranked below the cut | Capital III's own resolution — the value-composition *is* the organic composition only in so far as it reflects the technical one — is chunk 59694. BM25 put it at rank 21 for the question; `search.keep` is 12. |
+| The prompt asked for disagreement | "Where the passages disagree, say so" was correct in intent and, over a top-12 lexical set, an instruction to find one. It found one. |
+
+**The lesson that generalises.** The reference system's first named failure — "silently blending
+later commentary into the primary voice" — is not a prompt problem. It is a missing label, and no
+amount of instruction recovers a fact the model was never shown.
+
+**Fixed here:** passage provenance (author, kind, publication, date, section) and an explicit
+truncation marker, both in the block the model reads; the conversation source list no longer
+renumbers markers it does not correspond to; the answer prompt gains the reading instruction and
+loses the standing invitation to manufacture a relation; and a total context budget
+(`chat.context_budget_tokens`, default 64,000) replaces the per-passage cap, so sections are supplied
+whole in rank order.
+
+**What the budget does to the real question.** Against the corpus, the twelve lexical candidates for
+Mariana's question total 259,100 tokens of sections. Under the old 4,000-token cap every one was
+clipped to a paragraph window. Under the budget the first four are supplied whole — 520, 19,596,
+13,127 and 30,158 tokens, 63,401 of the 64,000 allowance — and the rest are omitted. Fewer passages,
+none clipped, and spend fixed rather than multiplied by twelve.
+
+**Left to F07/F08:** the retrieval reach that finds a definitional passage ranked 21st; the skeleton
+and method documents that make a relation a plan rather than a flourish; and the judge that scores
+this answer as weak rather than strong. Until that judge exists, "the prompt is better" is an
+assertion.

@@ -18,13 +18,16 @@ func TestSelect(t *testing.T) {
 			contract.Section{Path: []string{"Intro"}, Text: "Alpha body."},
 			contract.Section{Path: []string{"Next"}, Text: "Beta body."},
 		)
-		got, span, err := reading.Select(doc, chunk.Chunk{}, 0, nil)
+		got, span, truncated, err := reading.Select(doc, chunk.Chunk{}, 0, nil)
 		if err != nil {
 			t.Fatalf("Select: %v", err)
 		}
 		want := "Alpha body.\n\nBeta body."
 		if got != want {
 			t.Fatalf("text = %q, want %q", got, want)
+		}
+		if truncated {
+			t.Fatal("a short article is not truncated")
 		}
 		if span.SectionPath != nil {
 			t.Fatalf("path = %#v, want nil", span.SectionPath)
@@ -51,7 +54,7 @@ func TestSelect(t *testing.T) {
 			StartChar:    intPtr(sec.StartChar + hs),
 			EndChar:      intPtr(sec.StartChar + he),
 		}
-		got, span, err := reading.Select(doc, ch, 0, nil)
+		got, span, truncated, err := reading.Select(doc, ch, 0, nil)
 		if err != nil {
 			t.Fatalf("Select: %v", err)
 		}
@@ -63,6 +66,11 @@ func TestSelect(t *testing.T) {
 		}
 		if !samePath(span.SectionPath, []string{"Body", "Part"}) {
 			t.Fatalf("path = %#v", span.SectionPath)
+		}
+		// The locator names the hit section, and that section came back whole,
+		// so the citation is not a window even though the article was longer.
+		if truncated {
+			t.Fatal("a section returned whole is not truncated")
 		}
 		assertChars(t, span, sec.StartChar, sec.EndChar)
 	})
@@ -78,7 +86,7 @@ func TestSelect(t *testing.T) {
 			StartChar:    intPtr(sec.StartChar),
 			EndChar:      intPtr(sec.EndChar),
 		}
-		got, span, err := reading.Select(doc, ch, 0, nil)
+		got, span, truncated, err := reading.Select(doc, ch, 0, nil)
 		if err != nil {
 			t.Fatalf("Select: %v", err)
 		}
@@ -87,6 +95,9 @@ func TestSelect(t *testing.T) {
 		}
 		if strings.Contains(got, "shallow") {
 			t.Fatal("book unit included a sibling section")
+		}
+		if truncated {
+			t.Fatal("a short chapter returned whole is not truncated")
 		}
 		if !samePath(span.SectionPath, sec.Path) {
 			t.Fatalf("path = %#v", span.SectionPath)
@@ -101,16 +112,22 @@ func TestSelect(t *testing.T) {
 
 	t.Run("book window in the middle", func(t *testing.T) {
 		hit := parts[len(parts)/2]
-		got, span := selectBookHit(t, book, section, hit)
+		got, span, truncated := selectBookHit(t, book, section, hit)
 		assertWindow(t, section.Text, got, hit, false, false)
 		assertSlice(t, section, got, span)
+		if !truncated {
+			t.Fatal("a window inside a long section must report truncation")
+		}
 	})
 
 	t.Run("window clamped at the start", func(t *testing.T) {
 		hit := parts[0]
-		got, span := selectBookHit(t, book, section, hit)
+		got, span, truncated := selectBookHit(t, book, section, hit)
 		assertWindow(t, section.Text, got, hit, true, false)
 		assertSlice(t, section, got, span)
+		if !truncated {
+			t.Fatal("a window inside a long section must report truncation")
+		}
 		if *span.StartChar != section.StartChar {
 			t.Fatalf("start char = %d, want %d", *span.StartChar, section.StartChar)
 		}
@@ -118,9 +135,12 @@ func TestSelect(t *testing.T) {
 
 	t.Run("window clamped at the end", func(t *testing.T) {
 		hit := parts[len(parts)-1]
-		got, span := selectBookHit(t, book, section, hit)
+		got, span, truncated := selectBookHit(t, book, section, hit)
 		assertWindow(t, section.Text, got, hit, false, true)
 		assertSlice(t, section, got, span)
+		if !truncated {
+			t.Fatal("a window inside a long section must report truncation")
+		}
 		if *span.EndChar != section.EndChar {
 			t.Fatalf("end char = %d, want %d", *span.EndChar, section.EndChar)
 		}
@@ -129,7 +149,7 @@ func TestSelect(t *testing.T) {
 	t.Run("transcript pad", func(t *testing.T) {
 		doc := transcriptDoc()
 		ch := chunk.Chunk{StartMs: int64Ptr(200_000), EndMs: int64Ptr(210_000)}
-		got, span, err := reading.Select(doc, ch, 120*time.Second, nil)
+		got, span, truncated, err := reading.Select(doc, ch, 120*time.Second, nil)
 		if err != nil {
 			t.Fatalf("Select: %v", err)
 		}
@@ -137,13 +157,16 @@ func TestSelect(t *testing.T) {
 		if got != want {
 			t.Fatalf("text = %q, want %q", got, want)
 		}
+		if truncated {
+			t.Fatal("a transcript window is its own unit and is not truncated")
+		}
 		assertMS(t, span, 100_000, 210_000)
 	})
 
 	t.Run("transcript clamped at 0", func(t *testing.T) {
 		doc := transcriptDoc()
 		ch := chunk.Chunk{StartMs: int64Ptr(0), EndMs: int64Ptr(10_000)}
-		got, span, err := reading.Select(doc, ch, 120*time.Second, nil)
+		got, span, truncated, err := reading.Select(doc, ch, 120*time.Second, nil)
 		if err != nil {
 			t.Fatalf("Select: %v", err)
 		}
@@ -155,13 +178,16 @@ func TestSelect(t *testing.T) {
 		if *span.StartMs < 0 {
 			t.Fatalf("start ms = %d, want >= 0", *span.StartMs)
 		}
+		if truncated {
+			t.Fatal("a transcript window is its own unit and is not truncated")
+		}
 	})
 
 	t.Run("chapter override", func(t *testing.T) {
 		doc := transcriptDoc()
 		ch := chunk.Chunk{StartMs: int64Ptr(200_000), EndMs: int64Ptr(210_000)}
 		chapter := &reading.Chapter{StartMs: 190_000, EndMs: 220_000, Text: "Chapter Charlie."}
-		got, span, err := reading.Select(doc, ch, 120*time.Second, chapter)
+		got, span, truncated, err := reading.Select(doc, ch, 120*time.Second, chapter)
 		if err != nil {
 			t.Fatalf("Select: %v", err)
 		}
@@ -171,6 +197,9 @@ func TestSelect(t *testing.T) {
 		if strings.Contains(got, "Bravo.") {
 			t.Fatal("chapter unit included the time window")
 		}
+		if truncated {
+			t.Fatal("a chapter override is a complete unit")
+		}
 		assertMS(t, span, chapter.StartMs, chapter.EndMs)
 	})
 
@@ -178,7 +207,7 @@ func TestSelect(t *testing.T) {
 		doc := transcriptDoc()
 		ch := chunk.Chunk{StartMs: int64Ptr(200_000), EndMs: int64Ptr(210_000)}
 		chapter := &reading.Chapter{StartMs: 0, EndMs: 15_000, Text: "Early chapter."}
-		got, span, err := reading.Select(doc, ch, 120*time.Second, chapter)
+		got, span, truncated, err := reading.Select(doc, ch, 120*time.Second, chapter)
 		if err != nil {
 			t.Fatalf("Select: %v", err)
 		}
@@ -187,6 +216,9 @@ func TestSelect(t *testing.T) {
 		}
 		if strings.Contains(got, chapter.Text) {
 			t.Fatal("chapter outside the hit replaced the window")
+		}
+		if truncated {
+			t.Fatal("a transcript window is its own unit and is not truncated")
 		}
 		assertMS(t, span, 100_000, 210_000)
 	})
@@ -204,7 +236,7 @@ func transcriptDoc() contract.Document {
 	}
 }
 
-func selectBookHit(t *testing.T, doc contract.Document, sec contract.Section, hit string) (string, reading.Span) {
+func selectBookHit(t *testing.T, doc contract.Document, sec contract.Section, hit string) (string, reading.Span, bool) {
 	t.Helper()
 	hs, he := paraOffsets(sec.Text, hit)
 	ch := chunk.Chunk{
@@ -212,11 +244,11 @@ func selectBookHit(t *testing.T, doc contract.Document, sec contract.Section, hi
 		StartChar:    intPtr(sec.StartChar + hs),
 		EndChar:      intPtr(sec.StartChar + he),
 	}
-	got, span, err := reading.Select(doc, ch, 0, nil)
+	got, span, truncated, err := reading.Select(doc, ch, 0, nil)
 	if err != nil {
 		t.Fatalf("Select: %v", err)
 	}
-	return got, span
+	return got, span, truncated
 }
 
 func assertWindow(t *testing.T, section, got, hit string, atStart, atEnd bool) {

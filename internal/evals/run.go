@@ -1,0 +1,329 @@
+package evals
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/commoddity/tributary/internal/chat"
+	"github.com/commoddity/tributary/internal/model"
+	internprompts "github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/search"
+)
+
+// Answer is one question's result: what the system said, what it was given, and
+// what the judge made of it.
+type Answer struct {
+	QuestionID string    `json:"question_id"`
+	Kind       Kind      `json:"kind"`
+	Question   string    `json:"question"`
+	Text       string    `json:"text"`
+	Passages   []Passage `json:"passages"`
+	Judgement  Judgement `json:"judgement"`
+	// Attribution counts markers that open a sentence rather than following a
+	// named claim. It is the mechanical half of the citation naming rule, and it
+	// is reported separately because a reader notices it immediately and the
+	// judge tends not to.
+	Attribution map[string]int `json:"attribution_issues,omitempty"`
+	// Usage is what the answer cost, so a report can state its own price.
+	Usage     model.Usage `json:"usage"`
+	Provider  string      `json:"provider"`
+	Model     string      `json:"model"`
+	JudgeCost model.Usage `json:"judge_usage"`
+	Err       string      `json:"error,omitempty"`
+}
+
+// Passage is the evaluation-side view of one supplied passage, keeping only what
+// the judge reads. Text is included in full: the judge is asked whether a claim
+// matches a passage's argument, which cannot be answered from a quote.
+type Passage struct {
+	Number      int      `json:"n"`
+	Title       string   `json:"title"`
+	Authors     []string `json:"authors,omitempty"`
+	Kind        string   `json:"kind,omitempty"`
+	SourceName  string   `json:"source_name,omitempty"`
+	PublishedAt string   `json:"published_at,omitempty"`
+	Section     []string `json:"section,omitempty"`
+	Truncated   bool     `json:"truncated,omitempty"`
+	Text        string   `json:"text"`
+}
+
+// Options describes one run.
+type Options struct {
+	Set       Set
+	Engine    *chat.Engine
+	Chain     *model.Chain
+	Prompts   internprompts.Loader
+	Log       *slog.Logger
+	Prices    model.PriceTable
+	MaxCost   USD
+	JudgeRole model.Role
+	// OnQuestion is called after each question finishes, with a one-based index.
+	// A run over a real corpus takes minutes, so the caller needs progress it can
+	// print rather than a silent wait.
+	OnQuestion func(done, total int, a Answer)
+	// DryRun reports the planned calls and their estimated cost without making
+	// any model call.
+	DryRun bool
+}
+
+// USD is a cost in United States dollars.
+type USD float64
+
+// Runner executes a question set.
+type Runner struct {
+	opts Options
+	spent
+}
+
+// spent tracks cumulative cost so the cap can stop a run part-way rather than
+// only before it starts.
+type spent struct {
+	mu  sync.Mutex
+	usd float64
+}
+
+// NewRunner returns a runner for one set.
+func NewRunner(opts Options) *Runner {
+	return &Runner{opts: opts}
+}
+
+// Run answers and judges every question, stopping when the cost cap is reached.
+//
+// The cap is checked before each question, not only at the start: a set of
+// twenty questions at eight cents each would otherwise overshoot a two-dollar
+// cap by sixty cents, and the point of a cap is that the operator can predict
+// the bill.
+//
+// Progress is reported through OnQuestion as each question finishes. A run over
+// a real corpus takes minutes per question (retrieval, then a long generation,
+// then a judgement), so a command that prints nothing until the end looks hung.
+func (r *Runner) Run(ctx context.Context) (Report, error) {
+	report := Report{
+		Set:         r.opts.Set.Name,
+		Description: r.opts.Set.Description,
+		Questions:   make([]Answer, 0, len(r.opts.Set.Questions)),
+	}
+	for i, q := range r.opts.Set.Questions {
+		if err := ctx.Err(); err != nil {
+			return report, err
+		}
+		if r.overCap() {
+			report.Skipped = append(report.Skipped, q.ID)
+			r.log().Warn("eval_cap_reached", slog.String("question", q.ID), slog.Int("index", i))
+			continue
+		}
+		r.log().Info("eval_question_start",
+			slog.String("question", q.ID), slog.Int("index", i+1), slog.Int("of", len(r.opts.Set.Questions)))
+		ans := r.runOne(ctx, q)
+		report.Questions = append(report.Questions, ans)
+		cost := r.cost(ans)
+		report.TotalCostUSD += cost
+		r.add(cost)
+		if r.opts.OnQuestion != nil {
+			r.opts.OnQuestion(i+1, len(r.opts.Set.Questions), ans)
+		}
+		r.log().Info("eval_question_done",
+			slog.String("question", q.ID),
+			slog.Int("passed", ans.Judgement.PassCount()),
+			slog.Int("dimensions", len(ans.Judgement.Verdicts)),
+			slog.Float64("cost_usd", cost),
+			slog.String("error_class", ans.Err))
+	}
+	report.finish()
+	return report, nil
+}
+
+// cost prices one answer's spend, including the judge call.
+func (r *Runner) cost(a Answer) float64 {
+	total := a.Usage.WithCost(r.opts.Prices, a.Provider, a.Model).USD +
+		a.JudgeCost.WithCost(r.opts.Prices, a.Provider, a.Model).USD
+	return total
+}
+
+func (r *Runner) runOne(ctx context.Context, q Question) Answer {
+	out := Answer{QuestionID: q.ID, Kind: q.Kind, Question: q.Question}
+
+	// Capture the passages the engine supplies. It reports them before
+	// generation, so a model failure still leaves the retrieved context in the
+	// record and the judge can be told what the answer did not use.
+	var captured []chat.Passage
+	r.opts.Engine.OnPassages = func(ps []chat.Passage) {
+		captured = ps
+	}
+
+	var text strings.Builder
+	sink := func(ev chat.Event) error {
+		switch ev.Type {
+		case chat.EventToken:
+			text.WriteString(ev.Text)
+		case chat.EventDone:
+			out.Usage = ev.Usage
+			out.Provider = ev.Provider
+			out.Model = ev.Model
+		}
+		return nil
+	}
+	if err := r.opts.Engine.Answer(ctx, q.Question, search.SearchRequest{}, sink); err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	out.Text = text.String()
+	out.Passages = ToPassages(captured)
+	if issues := chat.AttributionIssues(out.Text); len(issues) > 0 {
+		out.Attribution = make(map[string]int, len(issues))
+		for _, issue := range issues {
+			out.Attribution[issue.Reason]++
+		}
+	}
+	judgement, usage, err := r.judge(ctx, q, out.Text, out.Passages)
+	if err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	out.Judgement = judgement
+	out.JudgeCost = usage
+	return out
+}
+
+func (r *Runner) judge(ctx context.Context, q Question, answer string, passages []Passage) (Judgement, model.Usage, error) {
+	tmpl, err := r.opts.Prompts.Text("eval_judge.prompt")
+	if err != nil {
+		return Judgement{}, model.Usage{}, err
+	}
+	body := strings.ReplaceAll(tmpl, "{{question}}", q.Question)
+	body = strings.ReplaceAll(body, "{{kind}}", string(q.Kind))
+	body = strings.ReplaceAll(body, "{{notes}}", q.Notes)
+	body = strings.ReplaceAll(body, "{{must_cite}}", mustCiteBlock(q.MustCite))
+	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(passages))
+	body = strings.ReplaceAll(body, "{{answer}}", answer)
+	role := r.opts.JudgeRole
+	if role == "" {
+		role = model.RoleUtility
+	}
+	resp, err := r.opts.Chain.Generate(ctx, model.GenerateRequest{
+		Role:     role,
+		Messages: []model.Message{{Role: "user", Content: body}},
+		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts)},
+	})
+	if err != nil {
+		return Judgement{}, model.Usage{}, fmt.Errorf("evals: judge call: %w", err)
+	}
+	j, err := ParseJudgement(resp.Text)
+	if err != nil {
+		return Judgement{}, resp.Usage, err
+	}
+	return j, resp.Usage, nil
+}
+
+func mustCiteBlock(works []string) string {
+	if len(works) == 0 {
+		return ""
+	}
+	return "## Voices that must stay apart\n\nThe answer must not merge these with commentary on them: " +
+		strings.Join(works, "; ") + "."
+}
+
+// judgeVersion is recorded with every run so a score can be traced to the rubric
+// that produced it.
+func judgeVersion(p internprompts.Loader) string {
+	v, err := p.Version("eval_judge.prompt")
+	if err != nil {
+		return "unknown"
+	}
+	return v
+}
+
+// ToPassages converts engine passages to the judge's view.
+func ToPassages(ps []chat.Passage) []Passage {
+	out := make([]Passage, 0, len(ps))
+	for _, p := range ps {
+		pub := ""
+		if !p.PublishedAt.IsZero() {
+			pub = p.PublishedAt.UTC().Format("2006-01-02")
+		}
+		out = append(out, Passage{
+			Number: p.Number, Title: p.Title, Authors: p.Authors, Kind: string(p.Kind),
+			SourceName: p.SourceName, PublishedAt: pub, Section: p.Locator.SectionPath,
+			Truncated: p.Truncated, Text: p.Text,
+		})
+	}
+	return out
+}
+
+// FormatPassages renders passages for the judge in the same shape the answer
+// model saw, so the judge reads what the model read.
+func FormatPassages(ps []Passage) string {
+	var b strings.Builder
+	for _, p := range ps {
+		fmt.Fprintf(&b, "[%d] %s\n", p.Number, p.Title)
+		if label := p.label(); label != "" {
+			b.WriteString(label)
+			b.WriteString("\n")
+		}
+		b.WriteString(p.Text)
+		b.WriteString("\n\n")
+	}
+	if b.Len() == 0 {
+		return "(no passages were supplied)"
+	}
+	return b.String()
+}
+
+func (p Passage) label() string {
+	var parts []string
+	if len(p.Authors) > 0 {
+		parts = append(parts, strings.Join(p.Authors, ", "))
+	}
+	if p.Kind != "" {
+		parts = append(parts, p.Kind)
+	}
+	if p.SourceName != "" {
+		parts = append(parts, p.SourceName)
+	}
+	if p.PublishedAt != "" {
+		parts = append(parts, p.PublishedAt)
+	}
+	if len(p.Section) > 0 {
+		parts = append(parts, strings.Join(p.Section, " > "))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	out := strings.Join(parts, " · ")
+	if p.Truncated {
+		out += " · extract from a longer section, not the whole of it"
+	}
+	return out
+}
+
+func (r *Runner) overCap() bool {
+	if r.opts.MaxCost <= 0 {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.usd >= float64(r.opts.MaxCost)
+}
+
+func (r *Runner) add(usd float64) {
+	if usd == 0 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.usd += usd
+}
+
+func (r *Runner) log() *slog.Logger {
+	if r.opts.Log != nil {
+		return r.opts.Log
+	}
+	return slog.Default()
+}
+
+// Now is the run's timestamp source, replaceable in tests.
+var Now = time.Now

@@ -125,7 +125,7 @@ func assertExpanded(t *testing.T, svc *Service, st *store.Store, provider string
 		if err != nil {
 			t.Fatalf("Expand %s chunk %d: %v", doc.ExternalID, i, err)
 		}
-		text, span, err := reading.Select(doc, chunks[i], 120*time.Second, nil)
+		text, span, _, err := reading.Select(doc, chunks[i], 120*time.Second, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

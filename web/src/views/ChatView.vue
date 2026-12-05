@@ -289,6 +289,17 @@ function copyAnswer(content: string, citations: CitationPayload[]) {
  * answers must not appear three times: the key is the document, and the first
  * citation of it is kept so its number stays stable while the reader scans.
  */
+/**
+ * The conversation's cited works, deduplicated by document.
+ *
+ * Citation numbers are per answer: `n` is the passage number within one answer's
+ * context, so the same work can be `[3]` in one answer and `[7]` in the next.
+ * They are therefore never renumbered to a conversation-wide sequence — a list
+ * numbered 1..n invites the reader to match marker `[4]` in the prose to entry 4,
+ * and that entry is a different work whenever the answer cited fewer passages or
+ * the conversation holds more than one answer. The dock is a list of works, not
+ * an index of markers, so it shows no numbers at all.
+ */
 const conversationSources = computed(() => {
   const seen = new Set<number>()
   const out: CitationPayload[] = []
@@ -299,9 +310,7 @@ const conversationSources = computed(() => {
         continue
       }
       seen.add(key)
-      // Renumber for display so the list reads 1..n rather than echoing the
-      // per-answer marker numbers.
-      out.push({ ...citation, n: out.length + 1 })
+      out.push(citation)
     }
   }
   return out

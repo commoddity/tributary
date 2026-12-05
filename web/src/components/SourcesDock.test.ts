@@ -75,14 +75,21 @@ describe('SourcesDock', () => {
     wrapper.unmount()
   })
 
-  it('numbers rows by position, not by the marker numbers they came from', async () => {
+  // Marker numbers are per answer, so a conversation-wide 1..n sequence would
+  // claim a correspondence the prose does not have: `[4]` in an answer that
+  // cited four passages is the fourth of those, but entry 4 of a list gathered
+  // across several answers is a different work. The list names works; it must
+  // not print numbers that look like the markers.
+  it('never prints numbers that would be read as marker numbers', async () => {
     const wrapper = mount(SourcesDock, {
       props: { citations: [{ ...citations[0]!, n: 12 }, { ...citations[1]!, n: 4 }] },
     })
     await wrapper.get('button').trigger('click')
-    const text = wrapper.text()
-    expect(text).toContain('1.')
-    expect(text).toContain('2.')
+    const rows = wrapper.findAll('#sources-panel li')
+    expect(rows).toHaveLength(2)
+    expect(rows[0]!.text()).toContain('River Notes')
+    expect(rows[0]!.text()).not.toMatch(/^\s*1\./)
+    expect(rows[1]!.text()).not.toMatch(/^\s*2\./)
     wrapper.unmount()
   })
 })

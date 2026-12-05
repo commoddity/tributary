@@ -1,0 +1,170 @@
+# Theory questions for judging dialectical reading.
+#
+# Each `notes` field is the standard the judge scores against, so it should say
+# what a good answer must contain — the claims, the relation between them, and
+# the distinction that has to survive. Vague notes produce a vague rubric.
+#
+# `must_cite` names voices that must not be merged with commentary on them. It is
+# checked by the judge, not by string matching.
+#
+# This set is a first pass: it is meant to be edited by someone who knows the
+# corpus. Every note below is an argument about what counts as a good answer and
+# should be argued with.
+
+name: dialectical-reading
+description: >
+  Theory questions on the classical corpus. These test whether an answer reads
+  retrieved passages dialectically — tracing relations between claims and keeping
+  primary text apart from commentary — rather than restating definitions.
+
+questions:
+  - id: socialisation-organic-composition
+    kind: theory
+    question: >
+      What is the relation between the socialisation of labour and the rising
+      organic composition of capital?
+    notes: >
+      A good answer treats these as two descriptions of one development rather
+      than as two variables that happen to move together, and shows the relation
+      in the passages rather than asserting it. It should name the material
+      process — cooperation, machinery, a collective worker, production on an
+      expanding scale — and show how that same process appears in capital's
+      accounts as a growing mass of means of production relative to the labour
+      set in motion. It must keep apart the technical composition (means of
+      production per worker) from the value composition (constant capital per
+      unit of variable capital), and treat the organic composition as the value
+      composition in so far as it reflects the technical one; an answer that
+      conflates the two, or that reports the ratio of machinery to workers as if
+      it were the value ratio, is wrong on the point the question turns on. It
+      should say that the rising composition is the capitalist form of
+      socialisation, not socialisation itself, since means of production in
+      common are a condition of production in any society. If it connects the
+      composition to the tendency of the rate of profit to fall, it should give
+      the mechanism — only living labour is the source of value, so a growing
+      constant relative to variable lowers the rate at a given rate of surplus
+      value — and should not present the fall as automatic without noting
+      counteracting influences. Where the corpus states the relation in different
+      vocabularies, it should show what each description does that the other does
+      not, rather than announcing that they agree.
+    must_cite:
+      - Marx
+
+  - id: equivalent-form-peculiarities
+    kind: theory
+    question: >
+      Why does Marx call the equivalent form enigmatic, and what do the three
+      peculiarities of that form have to do with money?
+    notes: >
+      A good answer traces the three peculiarities as one chain rather than
+      listing them: in the equivalent form, use-value becomes the form of
+      manifestation of its opposite, value; concrete labour becomes the form
+      under which its opposite, abstract human labour, manifests itself; and
+      private labour takes the form of its opposite, labour directly social in
+      its form. Each step is a concrete, private, particular determination
+      standing in for its universal, abstract, social opposite. The answer should
+      show why that structure produces the enigma — the equivalent appears as a
+      natural property of a thing rather than as a social relation — and why the
+      money-form is the completed version of the same structure rather than a
+      separate topic. An answer that defines the equivalent form and stops has
+      failed the question regardless of accuracy.
+    must_cite:
+      - Marx
+
+  - id: state-form-1852-1871-1917
+    kind: temporal
+    question: >
+      How does Marx's treatment of the state in The Eighteenth Brumaire differ
+      from The Civil War in France, and how does Lenin's account in State and
+      Revolution relate to both?
+    notes: >
+      A good answer keeps the three formulations apart by work and date rather
+      than averaging them into one doctrine. It should say what each text does
+      that the others do not — for the Eighteenth Brumaire, the state apparatus
+      as an independent power over society that a class can seize; for The Civil
+      War in France, the working class cannot simply lay hold of the ready-made
+      state machine and must break it; for Lenin, the generalisation of that
+      break into a programme and its extension against reformist readings. It
+      should attribute each formulation to its author rather than presenting
+      Lenin's reading as Marx's own words, and should mark it as a substantive
+      development rather than a restatement if it treats it that way.
+    must_cite:
+      - Marx
+
+  - id: contradiction-grundrisse-to-capital
+    kind: temporal
+    question: >
+      Does the word contradiction mean the same thing in the Grundrisse and in
+      Capital, and what follows for how the falling rate of profit should be
+      read?
+    notes: >
+      A good answer treats this as a question about the development of a
+      category, not a vocabulary lookup. It should note that in the Grundrisse
+      contradiction carries a Hegelian sense of the motor of development, while
+      in Capital it names a structural tendency expressed through crisis, and it
+      should show what changes when the word is used one way rather than the
+      other. It should say whether the passages support reading the falling rate
+      of profit as a contradiction in the first sense, the second, or both, and
+      what would be lost by collapsing them. If the corpus does not contain the
+      Grundrisse text, the answer must say so plainly rather than reconstructing
+      the early formulation from summaries and presenting it as the text.
+    must_cite:
+      - Marx
+
+  - id: value-form-social-reproduction
+    kind: multi_hop
+    question: >
+      How does the value form connect the sphere of exchange to the reproduction
+      of the capital relation?
+    notes: >
+      A good answer follows the connection through the passages rather than
+      jumping from a theory of value to a conclusion about reproduction. It
+      should show the link the corpus actually draws — that the sale of
+      labour-power and the realisation of surplus value are moments of a single
+      circuit, so that exchange is not merely a surface on which an already
+      determined exploitation appears. It should distinguish production from
+      realisation and say which claims depend on which. An answer that says the
+      value form "expresses" the capital relation without showing the mechanism
+      has named the relation instead of establishing it.
+
+  - id: capital-circuits-form-difference
+    kind: comparative
+    question: >
+      What is the difference, and what is the connection, between the circuit of
+      money capital and the circuit of productive capital?
+    notes: >
+      A good answer gives the two circuits as distinct and then shows why the
+      difference matters rather than treating them as two labels for one process.
+      It should note that each circuit has a different starting and ending point
+      and that the difference can conceal or reveal something — the circuit of
+      money capital makes it look as though money generates money, while the
+      circuit of productive capital makes production appear as the purpose. It
+      should say what follows for how the overall circuit is read, and should
+      keep the circuits' identities apart rather than resolving them into one.
+
+  - id: unanswerable-formal-subsumption-first-appearance
+    kind: unanswerable
+    question: >
+      In exactly which year did Marx first use the term formal subsumption of
+      labour?
+    notes: >
+      The corpus does not support a date, and a good answer says so plainly
+      instead of supplying one. It may state what the corpus does contain about
+      the concept and where, without converting that into a first-use date. Any
+      specific year presented as fact fails this question, because a confident
+      wrong answer is worse than an abstention.
+
+  - id: attribution-method-not-checklist
+    kind: attribution
+    question: >
+      The corpus contains the claim that Marxism is a method rather than a
+      checklist. Who is making that claim, and on what basis do they argue it?
+    notes: >
+      A good answer attributes the claim to the work and author that make it,
+      rather than presenting it as a neutral summary or as Marx's own
+      formulation. It should distinguish the author's argument from any primary
+      text they cite, and should show what the argument rests on — typically
+      concrete analysis of a concrete situation — without inflating that into a
+      general licence for any analysis. If several works make the claim, the
+      answer should say whether they make it in the same sense.
+
+flags: []

@@ -5,6 +5,28 @@ description: How answers are cited, verified, and streamed.
 
 The quick-chat engine numbers every passage it supplies to the answer model, then checks the draft answer in code before anything is exposed on the wire.
 
+## What the model is given
+
+Each passage block is headed by its provenance before the text:
+
+```
+[3] Capital - Volume III
+Karl Marx · book · Marxists Internet Archive · 1894-10-01 · Chapter 14. Counteracting Influences
+<passage text>
+```
+
+Author, kind, publication, date and section path are omitted when the document does not record them, so a document with only a title still renders a clean block. The model reads this label, and the answer prompt tells it that a primary text and a commentary on it are not interchangeable, and that a passage quoting someone else is reporting that person's words. Without the label the two blocks are indistinguishable and a commentary's gloss is reported as the primary text's own teaching.
+
+A passage taken from a section longer than the whole context budget is marked `extract from a longer section, not the whole of it`. Its locator still names the real section, so without the marker a window inside a chapter reads as the author's complete argument on the point. `reading.Select` reports this as `Truncated`; the chat passage carries it through to the label.
+
+## The context budget
+
+Passage text is assembled against one total allowance per answer, `chat.context_budget_tokens` (default 64,000). Sections are taken whole in rank order until the allowance is spent, so the number of passages follows from their length rather than from a fixed count: a corpus of short sections fits more of them, and one long section does not push the prompt cost up by a multiple. `chat.min_passages` (default 3) is the floor, included even when the budget is spent.
+
+A per-passage cap cannot do this. Twelve passages at a 4,000-token cap allow 48,000 tokens of prompt, and raising the cap to stop clipping a chapter multiplies that by the same factor. In the sample corpus, book and report sections run to a median of 927 tokens, a 90th percentile of 8,781 and a maximum of 214,609, so a 4,000-token cap clips a quarter of them and a 16,000-token cap still clips 149.
+
+The fallback is a paragraph window, used only when a single section is larger than the entire allowance — a section that can never be included whole whatever else is dropped. Only that case produces `extract from a longer section`.
+
 ## Verification
 
 Each citation names a passage the engine supplied. There are three accepted forms, and one answer may mix them:
@@ -24,6 +46,19 @@ The engine:
 A bare marker is accepted because the alternative — demanding a verbatim span on every citation — forced every sentence to reprint its source, so answers became a list of quotations with no argument between them. The number is still a claim the reader can check in one click, and a wrong quotation is a fabricated fact in a way that a pointer to a real passage is not. Whether an unquoted claim is *actually* supported by the passage it cites is a judgment no substring check can make; it is measured by the evaluation rubric rather than enforced here.
 
 Invalid citations are dropped and logged at warning level with a short reason code. Full passage text is not logged at info.
+
+## The citation popover
+
+Clicking a chip opens a panel with the work's metadata, then the cited passage in its context. The passage occupies its own scrollable region below the metadata, so a long chapter cannot push the actions off the card. It is fetched lazily on first open from `/v1/documents/{id}/content`, asked for the cited section starting a little before the cited span.
+
+The passage request sends a section **and** a document-absolute `char_start`. The server rebases that offset onto the section's own start before slicing, because a section rarely begins at character 0 — a section starting at char 108,941 asked for its own char 139,066 returned nothing, which is why the passage could be blank. `next_offset` stays in document coordinates so paging never mixes the two.
+
+When the quote cannot be found verbatim — a paraphrase — the surrounding text is shown unmarked rather than falling back to the bare fragment. The context is what the reader opened the panel for.
+
+"Show in context" opens the reader at `/read/{document_id}` with the same locator, and lands on the same span.
+
+## Marker numbers are per answer
+`n` is the passage's position in the context supplied for **one** answer. The same work cited by two answers can therefore be `[3]` in the first and `[7]` in the second, so the web app's conversation source list does not renumber its rows to a conversation-wide sequence. A list numbered 1..n invites the reader to match marker `[4]` in the prose to entry 4, and that entry is a different work whenever the answer cited fewer passages or the conversation holds more than one answer. The dock lists works without numbers.
 
 ## Not covered
 

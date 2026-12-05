@@ -298,4 +298,4 @@ because the two systems' clocks disagree.
 
 ## Later commands
 
-`eval` (task T53) is not a command yet, so it exits 2 as unknown.
+Retrieval metrics, baselines and model sweeps are not built yet; `tributary eval run` currently answers and judges a question set. See [Evaluation](/tributary/evaluation/).
