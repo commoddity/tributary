@@ -201,6 +201,7 @@ the task requires them.
 | S2 | Load method documents from front matter. | — |
 | S3 | Read operator method directories from configuration. | — |
 | S4 | Log method counts when the server starts. | — |
+| S5 | Document how method files are loaded. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

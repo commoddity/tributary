@@ -260,10 +260,17 @@ Empty chains let the server start headless; chat and utility handlers return `no
 
 Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.
 
+## Research
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `research.method_dirs` | empty | `TRIBUTARY_RESEARCH__METHOD_DIRS` |
+
+`research.method_dirs` is one comma-separated string of directories of extra [method documents](/tributary/reference/method-documents/). A YAML sequence is invalid. An empty string loads only the three methods shipped in the binary. Pieces are trimmed and empty pieces are dropped. A value that is only commas fails startup with `config: invalid research.method_dirs`, and the error does not include the value. A configured directory that does not exist fails `tributary serve` before it opens the database.
+
 ## Later sections
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Accounts. Task T34.
-- Research. Task T46.
+- Research job budgets. Task T46.
 - Evaluation. Task T55.
