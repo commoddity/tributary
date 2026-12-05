@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,10 +51,23 @@ type HarvestDeps struct {
 	Loader    prompts.Loader
 	Store     EvidenceStore
 	Methods   []string
-	Config    HarvestConfig
-	Log       *slog.Logger
+	// Method returns the chosen method's procedure and declared senses. Nil
+	// leaves the prompt without them.
+	Method func(name string) (body string, glossary map[string]string)
+	// Gaps, when set, replaces the plan's sub-questions with a targeted pass
+	// for a self-review's gaps.
+	Gaps   []string
+	Config HarvestConfig
+	Log    *slog.Logger
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit func(event string, detail map[string]any)
+}
+
+// TargetedHarvest runs only the gaps a self-review listed. It reuses the
+// evidence table, so a chunk already kept is updated rather than duplicated.
+func TargetedHarvest(ctx context.Context, job store.ResearchJob, plan Plan, gaps []string, d HarvestDeps) (int, error) {
+	d.Gaps = gaps
+	return Harvest(ctx, job, plan, d)
 }
 
 // Harvest runs one bounded search loop per sub-question and stores what each
@@ -68,20 +82,22 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		cfg = DefaultHarvest()
 	}
 	done := map[string]bool{}
-	finished, err := d.Store.FinishedHarvests(ctx, job.ID)
+	harvests, err := d.Store.FinishedHarvests(ctx, job.ID)
 	if err != nil {
 		return 0, err
 	}
-	for _, id := range finished {
+	for _, id := range harvests {
 		done[id] = true
 	}
-	method := ""
-	if len(d.Methods) > 0 {
-		for _, name := range d.Methods {
-			if name == plan.Method {
-				method = name
-				break
-			}
+	methodBody, glossary := "", map[string]string{}
+	if d.Method != nil {
+		methodBody, glossary = d.Method(plan.Method)
+	}
+	subs := plan.SubQuestions
+	if len(d.Gaps) > 0 {
+		subs = make([]SubQuestion, 0, len(d.Gaps))
+		for i, gap := range d.Gaps {
+			subs = append(subs, SubQuestion{ID: fmt.Sprintf("gap-%d", i+1), Text: gap, Queries: []string{gap}})
 		}
 	}
 
@@ -89,12 +105,12 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	if cfg.Concurrency > 0 {
 		g.SetLimit(cfg.Concurrency)
 	}
-	for _, sub := range plan.SubQuestions {
+	for _, sub := range subs {
 		if done[sub.ID] {
 			continue
 		}
 		g.Go(func() error {
-			kept, dropped, herr := harvestOne(gctx, job, plan, sub, method, d, cfg)
+			kept, dropped, herr := harvestOne(gctx, job, plan, sub, methodBody, glossary, d, cfg)
 			if herr != nil {
 				return herr
 			}
@@ -121,7 +137,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 
 // harvestOne is the bounded loop. The model asks for a search, gets a short
 // ranked list, and answers with the passages it keeps.
-func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQuestion, method string, d HarvestDeps, cfg HarvestConfig) (int, int, error) {
+func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQuestion, method string, glossary map[string]string, d HarvestDeps, cfg HarvestConfig) (int, int, error) {
 	prompt, err := d.Loader.Text(harvestPromptFile)
 	if err != nil {
 		return 0, 0, err
@@ -138,6 +154,17 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	if method != "" {
 		transcript.WriteString("\n\nMethod:\n")
 		transcript.WriteString(method)
+	}
+	if len(glossary) > 0 {
+		transcript.WriteString("\n\nTerms, in the sense this method uses:\n")
+		terms := make([]string, 0, len(glossary))
+		for term := range glossary {
+			terms = append(terms, term)
+		}
+		slices.Sort(terms)
+		for _, term := range terms {
+			fmt.Fprintf(&transcript, "- %s: %s\n", term, glossary[term])
+		}
 	}
 
 	for calls < cfg.MaxToolCalls {

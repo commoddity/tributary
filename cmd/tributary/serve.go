@@ -253,9 +253,10 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 
 func researchService(cfg config.Config, st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) *research.Service {
 	methods := []string{"build-a-timeline", "compare-sources", "literature-review"}
-	if cat, err := skills.Load(cfg.ResearchMethodDirs); err == nil && len(cat.List()) > 0 {
+	catalog, _ := skills.Load(cfg.ResearchMethodDirs)
+	if names := catalog.List(); len(names) > 0 {
 		methods = methods[:0]
-		for _, item := range cat.List() {
+		for _, item := range names {
 			methods = append(methods, item.Name)
 		}
 	}
@@ -287,6 +288,6 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 			Log: log,
 		},
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
-		Harvest: deps, Hub: hub,
+		Harvest: deps, Hub: hub, Methods: &catalog,
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/search"
+	"github.com/commoddity/tributary/internal/skills"
 	"github.com/commoddity/tributary/internal/store"
 )
 
@@ -64,6 +65,8 @@ type Service struct {
 	Store       CheckpointStore
 	// Harvest runs the step after approval. Nil leaves the job in harvesting.
 	Harvest HarvestDeps
+	// Methods resolves a method name to its body and glossary.
+	Methods *skills.Catalog
 	Hub     *Hub
 	once    sync.Once
 }
@@ -154,6 +157,16 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 			}
 			detail["job_id"] = job.ID.String()
 			s.Hub.Publish(job.ID.String(), Event{Name: event, Detail: detail})
+		}
+	}
+	// The method body and its declared senses reach the sub-agent, so a
+	// passage is read in the tradition's sense rather than at face value.
+	if s.Methods != nil {
+		deps.Method = func(name string) (string, map[string]string) {
+			if m, err := s.Methods.Get(name); err == nil {
+				return m.Body, m.Glossary
+			}
+			return "", nil
 		}
 	}
 	count, err := Harvest(ctx, job, plan, deps)
