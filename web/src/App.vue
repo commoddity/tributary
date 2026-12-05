@@ -88,7 +88,13 @@ async function signOut() {
 <template>
   <div class="flex h-dvh flex-col">
     <header class="flex items-center justify-between gap-3 border-b px-3 py-2">
-      <router-link to="/" class="font-display text-lg leading-none tracking-[0.18em]">Tributary</router-link>
+      <div class="flex items-center gap-4">
+        <router-link to="/" class="font-display text-lg leading-none tracking-[0.18em]">Tributary</router-link>
+        <nav v-if="view === 'app'" class="flex items-center gap-3 text-sm" aria-label="Main">
+          <router-link to="/search" class="text-muted-foreground hover:text-foreground">Search</router-link>
+          <router-link to="/research" class="text-muted-foreground hover:text-foreground">Research</router-link>
+        </nav>
+      </div>
       <SettingsMenu
         v-if="view === 'app' && state && 'subject' in state"
         :subject="state.subject"

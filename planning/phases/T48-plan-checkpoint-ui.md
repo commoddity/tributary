@@ -162,6 +162,7 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | Record the checkpoint plan. | — |
 | S2 | List and edit a plan at the checkpoint. | — |
+| S3 | Add the research page and plan editor. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
