@@ -33,6 +33,18 @@ type ResearchRunner interface {
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
+	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
+}
+
+// ReportView is the stored report as the API returns it.
+type ReportView struct {
+	Summary        string
+	Sections       []map[string]any
+	Synthesis      []map[string]any
+	Contradictions []map[string]any
+	OpenQuestions  []string
+	Sources        []map[string]any
+	Partial        bool
 }
 
 // RegisterResearch mounts create and read for a research job.
@@ -49,6 +61,39 @@ func RegisterResearch(srv *server.Server, runner ResearchRunner, log *slog.Logge
 	srv.Handle("POST /v1/research/{id}/approve", auth.ResearchRun, http.HandlerFunc(h.approve))
 	srv.Handle("POST /v1/research/{id}/cancel", auth.ResearchRun, http.HandlerFunc(h.cancel))
 	srv.Handle("GET /v1/research/{id}/events", auth.ResearchRun, http.HandlerFunc(h.events))
+	srv.Handle("GET /v1/research/{id}/report", auth.ResearchRun, http.HandlerFunc(h.report))
+}
+
+func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	view, err := h.runner.Report(r.Context(), id.Subject, jobID)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrReportNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "this job has no report yet")
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"summary": view.Summary, "sections": view.Sections, "synthesis": view.Synthesis,
+			"contradictions": view.Contradictions, "open_questions": view.OpenQuestions,
+			"sources": view.Sources, "partial": view.Partial,
+		})
+	}
 }
 
 type researchHandler struct {

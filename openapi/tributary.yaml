@@ -46,6 +46,70 @@ components:
             type: object
             properties:
               name: {type: string}
+    ResearchReport:
+      type: object
+      required: [summary, sections, sources]
+      properties:
+        summary: {type: string}
+        partial: {type: boolean}
+        sections:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string}
+              title: {type: string}
+              blocks:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    text: {type: string}
+                    footnotes:
+                      type: array
+                      items: {type: integer}
+        synthesis:
+          type: array
+          items:
+            type: object
+            properties:
+              text: {type: string}
+              footnotes:
+                type: array
+                items: {type: integer}
+        contradictions:
+          type: array
+          items:
+            type: object
+            properties:
+              claim_a: {type: string}
+              evidence_a: {type: integer}
+              claim_b: {type: string}
+              evidence_b: {type: integer}
+              note: {type: string}
+        open_questions:
+          type: array
+          items: {type: string}
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              n: {type: integer}
+              title: {type: string}
+              kind: {type: string}
+              authors:
+                type: array
+                items: {type: string}
+              source_name: {type: string}
+              published_at: {type: string}
+              section_path:
+                type: array
+                items: {type: string}
+              deep_link: {type: string}
+              source_link: {type: string}
+              quote: {type: string}
+              truncated: {type: boolean}
     AdminUser:
       type: object
       properties:
@@ -1006,6 +1070,35 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/report:
+    get:
+      summary: Read the stored report for a finished job.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The report, with footnotes numbered by first use.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchReport"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the job has no report yet.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

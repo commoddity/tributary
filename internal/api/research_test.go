@@ -254,6 +254,13 @@ func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (r
 	return f.view, nil
 }
 
+func (f *researchFake) Report(_ context.Context, owner string, id uuid.UUID) (research.ReportView, error) {
+	if owner != "owner" || id != f.view.ID || f.view.State != "done" {
+		return research.ReportView{}, research.ErrNotFound
+	}
+	return research.ReportView{Summary: "It narrowed.", Partial: false}, nil
+}
+
 func (f *researchFake) Subscribe(string) (<-chan research.Event, func()) {
 	ch := make(chan research.Event)
 	return ch, func() { close(ch) }

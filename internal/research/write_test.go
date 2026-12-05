@@ -114,3 +114,7 @@ func (m *reportMem) SaveReport(_ context.Context, _ uuid.UUID, _ int, rep report
 	m.last = rep
 	return nil
 }
+
+func (m *reportMem) LatestReport(context.Context, uuid.UUID) (report.Report, error) {
+	return m.last, nil
+}

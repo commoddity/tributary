@@ -282,12 +282,13 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 		Retriever: retriever, Model: mdl, Store: st, Methods: methods,
 		Config: research.DefaultHarvest(), Log: logx.WithComponent(handler, "research"),
 	}
+	writer := research.WriteDeps{Model: mdl, Loader: prompts.Loader{}, Store: st}
 	return &research.Service{
 		Engine: &research.Engine{
 			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
 			Log: log,
 		},
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
-		Harvest: deps, Hub: hub, Methods: &catalog,
+		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
 	}
 }

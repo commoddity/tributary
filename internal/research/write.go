@@ -49,13 +49,13 @@ type WriteDeps struct {
 	Store   ReportStore
 	Partial bool
 	Method  func(name string) (string, map[string]string)
-	Log     func(string, ...any)
 }
 
 // ReportStore persists and reads reports.
 type ReportStore interface {
 	EvidenceRows(ctx context.Context, jobID uuid.UUID) ([]store.EvidenceRow, error)
 	SaveReport(ctx context.Context, jobID uuid.UUID, revision int, rep report.Report, writeVersion, reviewVersion string) error
+	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 }
 
 // Write builds the report for a job from its stored evidence.

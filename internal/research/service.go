@@ -12,6 +12,7 @@ import (
 
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/report"
 	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/skills"
 	"github.com/commoddity/tributary/internal/store"
@@ -34,7 +35,16 @@ type View struct {
 	Error    string
 }
 
-// Summary is one row of the caller's jobs list.
+// ReportView is the stored report as the HTTP layer returns it.
+type ReportView struct {
+	Summary        string
+	Sections       []map[string]any
+	Synthesis      []map[string]any
+	Contradictions []map[string]any
+	OpenQuestions  []string
+	Sources        []map[string]any
+	Partial        bool
+}
 type Summary struct {
 	ID        uuid.UUID
 	Question  string
@@ -65,10 +75,27 @@ type Service struct {
 	Store       CheckpointStore
 	// Harvest runs the step after approval. Nil leaves the job in harvesting.
 	Harvest HarvestDeps
+	// Writer writes and reviews the report.
+	Writer WriteDeps
 	// Methods resolves a method name to its body and glossary.
 	Methods *skills.Catalog
 	Hub     *Hub
 	once    sync.Once
+	// nextGaps carries a self-review's gaps into the next harvest.
+	nextGaps []string
+}
+
+// methodLookup returns a resolver for the method body and glossary.
+func (s *Service) methodLookup() func(string) (string, map[string]string) {
+	if s.Methods == nil {
+		return nil
+	}
+	return func(name string) (string, map[string]string) {
+		if m, err := s.Methods.Get(name); err == nil {
+			return m.Body, m.Glossary
+		}
+		return "", nil
+	}
 }
 
 // Start creates a job and drafts a plan. An empty method uses literature-review
@@ -131,12 +158,60 @@ func (s *Service) ensureStep() {
 		}
 		s.Engine.Steps[Planning] = s.planStep
 		s.Engine.Steps[Harvesting] = s.harvestStep
+		s.Engine.Steps[Writing] = s.writeStep
+		s.Engine.Steps[Reviewing] = s.reviewStep
 	})
 }
 
 // Steps installs every step handler the service owns. It is safe to call more
 // than once, so the server can start a worker before the first request.
 func (s *Service) Steps() { s.ensureStep() }
+
+// writeStep writes revision rounds+1 and moves the job to reviewing. The
+// revision number grows with each review loop, so a later pass never
+// overwrites an earlier one.
+func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
+	if s.Writer.Model == nil || s.Writer.Store == nil {
+		return StepResult{Next: Reviewing}, nil
+	}
+	var plan Plan
+	if err := json.Unmarshal(job.Plan, &plan); err != nil {
+		return StepResult{}, err
+	}
+	deps := s.Writer
+	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
+	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
+	if err != nil {
+		return StepResult{}, err
+	}
+	if s.Hub != nil {
+		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
+			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
+		}})
+	}
+	return StepResult{Next: Reviewing}, nil
+}
+
+// reviewStep asks for gaps. With gaps, rounds left and budget, the job goes
+// back to harvesting with that list. Otherwise it is done.
+func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
+	if s.Writer.Model == nil || s.Writer.Store == nil {
+		return StepResult{Next: Done}, nil
+	}
+	rep, err := s.Writer.Store.LatestReport(ctx, job.ID)
+	if err != nil {
+		rep = report.Report{Question: job.Question}
+	}
+	draft, err := Review(ctx, job, rep, s.Writer)
+	if err != nil || len(draft.Gaps) == 0 {
+		return StepResult{Next: Done}, nil
+	}
+	if job.ReviewRounds >= 2 || job.SpendUSD >= job.BudgetUSD {
+		return StepResult{Next: Done}, nil
+	}
+	s.nextGaps = draft.Gaps
+	return StepResult{Next: Harvesting, Reason: "review_gaps"}, nil
+}
 
 // harvestStep runs the plan's sub-questions and moves the job to writing with
 // the evidence it kept. A harvest that kept nothing fails the job with a
@@ -159,16 +234,11 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 			s.Hub.Publish(job.ID.String(), Event{Name: event, Detail: detail})
 		}
 	}
-	// The method body and its declared senses reach the sub-agent, so a
-	// passage is read in the tradition's sense rather than at face value.
-	if s.Methods != nil {
-		deps.Method = func(name string) (string, map[string]string) {
-			if m, err := s.Methods.Get(name); err == nil {
-				return m.Body, m.Glossary
-			}
-			return "", nil
-		}
+	if len(s.nextGaps) > 0 {
+		deps.Gaps = s.nextGaps
+		s.nextGaps = nil
 	}
+	deps.Method = s.methodLookup()
 	count, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err
@@ -325,4 +395,50 @@ func (s *Service) Subscribe(jobID string) (<-chan Event, func()) {
 		return ch, func() {}
 	}
 	return s.Hub.Subscribe(jobID)
+}
+
+// Report returns the stored report, with the same ownership rule as the job.
+func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (ReportView, error) {
+	if err := s.own(ctx, owner, id); err != nil {
+		return ReportView{}, err
+	}
+	if s.Writer.Store == nil {
+		return ReportView{}, store.ErrReportNotFound
+	}
+	rep, err := s.Writer.Store.LatestReport(ctx, id)
+	if err != nil {
+		return ReportView{}, err
+	}
+	out := ReportView{Summary: rep.Summary, OpenQuestions: rep.OpenQuestions, Partial: rep.Partial}
+	for _, section := range rep.Sections {
+		blocks := make([]map[string]any, len(section.Blocks))
+		for i, block := range section.Blocks {
+			blocks[i] = map[string]any{"text": block.Text, "footnotes": block.Footnotes}
+		}
+		out.Sections = append(out.Sections, map[string]any{
+			"id": section.ID, "title": section.Title, "blocks": blocks,
+		})
+	}
+	for _, block := range rep.Synthesis {
+		out.Synthesis = append(out.Synthesis, map[string]any{"text": block.Text, "footnotes": block.Footnotes})
+	}
+	for _, c := range rep.Contradictions {
+		out.Contradictions = append(out.Contradictions, map[string]any{
+			"claim_a": c.ClaimA, "evidence_a": c.EvidenceA,
+			"claim_b": c.ClaimB, "evidence_b": c.EvidenceB, "note": c.Note,
+		})
+	}
+	for i, src := range rep.Sources {
+		entry := map[string]any{
+			"n": i + 1, "title": src.Title, "kind": src.Kind, "authors": src.Authors,
+			"source_name": src.SourceName, "section_path": src.SectionPath,
+			"deep_link": src.DeepLink, "source_link": src.SourceLink,
+			"quote": src.Quote, "truncated": src.Truncated,
+		}
+		if src.PublishedAt != nil {
+			entry["published_at"] = src.PublishedAt.UTC().Format(time.RFC3339)
+		}
+		out.Sources = append(out.Sources, entry)
+	}
+	return out, nil
 }
