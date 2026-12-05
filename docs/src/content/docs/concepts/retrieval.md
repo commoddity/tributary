@@ -25,7 +25,7 @@ scripts/rerank-probe.sh my-questions.txt
 
 It runs each question twice — once through the reranker, once with `skip_rerank` on the request — and prints both orderings, the ids each one promoted or dropped, and how many questions changed order at all. `skip_rerank` is a diagnostic field on `POST /v1/search`; it is not a user preference, and it exists so this comparison needs no restart.
 
-Read the output like this: identical orderings mean the reranker is buying nothing on this corpus, so `rerank.provider: none` is the cheaper choice. A different ordering means the second list is what a reader would have got for free — open the promoted chunks and judge whether they are better. If only the tail differs, the window is larger than `search.keep` and the extra passages were paid for and discarded.
+Read the output like this: identical orderings mean the reranker is buying nothing on this corpus, so `rerank.provider: none` is the cheaper choice. A different ordering means the second list is what a reader would have got for free — open the promoted chunks and judge whether they are better. If only the tail differs, the window is larger than `search.keep` and the extra passages were paid for and discarded. The two halves can return different numbers of hits even though nothing is dropped: the per-document and per-source caps are applied after ranking, so a reordering changes which passages survive them.
 
 This measures ordering, not answer quality. To score answers, run the theory eval set with the reranker on and off and compare the judge's dimensions.
 

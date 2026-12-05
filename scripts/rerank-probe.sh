@@ -40,24 +40,30 @@ if ! curl -sf "$API/healthz" >/dev/null 2>&1; then
 fi
 
 if [[ -z "${TRIBUTARY_TOKEN:-}" ]]; then
-	cat >&2 <<'MSG'
-rerank-probe: set TRIBUTARY_TOKEN to a bearer token with chat:use.
-
-Mint one from the local auth server (needs `make auth-up`):
-
-  export TRIBUTARY_TOKEN="$(curl -sk -X POST https://localhost:8443/oauth/token \
-    -H 'content-type: application/json' \
-    -d '{"grant_type":"password","client_id":"tributary-web",
-         "audience":"https://api.example.test",
-         "username":"admin@example.test",
-         "password":"Local-Admin-Password-1"}' \
-    | jq -r .access_token)"
-
-If that answers unauthorized_client, the seeded web client allows only the
-authorization-code flow; sign in through the app instead and take the token
-from the browser, or use a client that holds the password grant.
+	# For a local stack, mint the dev token in-process so no token is ever
+	# written to disk or exported by hand. The client secret below is a
+	# published local-development value from deploy/auth/seed.yaml.
+	AUTH="${TRIBUTARY_AUTH:-https://localhost:8443}"
+	if TRIBUTARY_TOKEN="$(
+		curl -sk -X POST "$AUTH/oauth/token" \
+			-H 'content-type: application/json' \
+			-d '{"grant_type":"password","client_id":"tributary-local-user",
+      "client_secret":"local-user-secret-not-for-production",
+      "audience":"https://api.example.test",
+      "username":"admin@example.test",
+      "password":"Local-Admin-Password-1"}' |
+			jq -r '.access_token // empty'
+	)" && [[ -n "$TRIBUTARY_TOKEN" ]]; then
+		echo "rerank-probe: minted a local dev token from $AUTH" >&2
+	else
+		cat >&2 <<'MSG'
+rerank-probe: set TRIBUTARY_TOKEN to a bearer token with chat:use, or run the
+local auth server (`make auth-up`) with the seeded admin user. tributary-web does
+not allow the password grant; tributary-local-user exists for exactly this, and
+its published secret is not a credential.
 MSG
-	exit 1
+		exit 1
+	fi
 fi
 
 # The reranker must be configured, or both halves are the same run.
@@ -134,14 +140,14 @@ for i in "${!questions[@]}"; do
 		-d "$(jq -nc --arg q "$q" --argjson l "$TOP" '{q:$q, limit:$l, skip_rerank:true}')" \
 		"$API/v1/search")"
 
-	mapfile -t r_ids < <(ranked_ids <<<"$reranked")
-	mapfile -t f_ids < <(ranked_ids <<<"$fused")
+	r_ids="$(ranked_ids <<<"$reranked")"
+	f_ids="$(ranked_ids <<<"$skip")"
 
-	r_top="${r_ids[0]:-none}"
-	f_top="${f_ids[0]:-none}"
-	differ="$(
-		[[ "${r_ids[*]}" == "${f_ids[*]}" ]] && echo "no" || echo "yes"
-	)"
+	r_top="${r_ids%% *}"
+	f_top="${f_ids%% *}"
+	r_top="${r_top:-none}"
+	f_top="${f_top:-none}"
+	differ="$([[ "$r_ids" == "$f_ids" ]] && echo "no" || echo "yes")"
 	if [[ "$differ" == "yes" ]]; then
 		changed=$((changed + 1))
 	fi
@@ -157,10 +163,18 @@ for i in "${!questions[@]}"; do
 	if [[ "$differ" == "yes" ]]; then
 		{
 			echo "question $n: ${q}"
-			echo "  reranked: ${r_ids[*]}"
-			echo "  fused:    ${f_ids[*]}"
-			only_reranked="$(comm -23 <(tr ' ' '\n' <<<"${r_ids[*]}" | sort) <(tr ' ' '\n' <<<"${f_ids[*]}" | sort) | tr '\n' ' ')"
-			only_fused="$(comm -13 <(tr ' ' '\n' <<<"${r_ids[*]}" | sort) <(tr ' ' '\n' <<<"${f_ids[*]}" | sort) | tr '\n' ' ')"
+			echo "  reranked: ${r_ids}"
+			echo "  fused:    ${f_ids}"
+			# Compare chunk ids only: a chunk that moves 3 -> 1 is not new.
+			r_set="$(tr ' ' '\n' <<<"$r_ids" | cut -d: -f2- | sort -u)"
+			f_set="$(tr ' ' '\n' <<<"$f_ids" | cut -d: -f2- | sort -u)"
+			only_reranked="$(comm -23 <(printf '%s\n' "$r_set") <(printf '%s\n' "$f_set") | tr '\n' ' ')"
+			only_fused="$(comm -13 <(printf '%s\n' "$r_set") <(printf '%s\n' "$f_set") | tr '\n' ' ')"
+			if [[ -z "${only_reranked// }" && -z "${only_fused// }" ]]; then
+				# Same chunks, different order: the reranker reordered the list
+				# but did not change which passages the prompt sees.
+				echo "  same chunks, reordered only"
+			fi
 			[[ -n "${only_reranked// }" ]] && echo "  promoted by rerank: ${only_reranked}"
 			[[ -n "${only_fused// }" ]] && echo "  dropped by rerank:  ${only_fused}"
 			echo
@@ -185,6 +199,10 @@ How to read this:
     Open the promoted chunks above and judge whether they are genuinely better.
   - Only the tail differs: the window is too large. Everything past search.keep
     was paid for and then discarded.
+  - Different number of hits: not a failure. The per-document and per-source
+    caps are applied after ranking, so a reordering changes which passages
+    survive them. A shorter list means the reranker clustered several hits in
+    documents the caps already used up.
 
 This measures ordering, not answer quality. To score the answers themselves, run
 the eval set with the reranker on and off and compare the judge's dimensions:
