@@ -247,7 +247,7 @@ var defaults = map[string]string{
 	"search.bm25_limit":            "100",
 	"search.vector_limit":          "100",
 	"search.rrf_k":                 "60",
-	"search.rerank_candidates":     "100",
+	"search.rerank_candidates":     "40",
 	"search.keep":                  "12",
 	"search.max_per_document":      "3",
 	"search.max_per_source":        "4",
@@ -312,7 +312,7 @@ const (
 	maxJWKSCacheTTL              = 24 * time.Hour
 	maxIdentityLeeway            = 5 * time.Minute
 	maxIdentityAudienceBytes     = 2048
-	minSearchRerank              = 50
+	minSearchRerank              = 20
 	maxSearchRerank              = 150
 	minSearchKeep                = 10
 	maxSearchKeep                = 20

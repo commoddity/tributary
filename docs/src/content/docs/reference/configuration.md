@@ -81,13 +81,13 @@ Measured on a 16-core CPU with no GPU, ~150-token inputs, batch 32: `qwen3-embed
 | `search.bm25_limit` | `100` | `TRIBUTARY_SEARCH__BM25_LIMIT` |
 | `search.vector_limit` | `100` | `TRIBUTARY_SEARCH__VECTOR_LIMIT` |
 | `search.rrf_k` | `60` | `TRIBUTARY_SEARCH__RRF_K` |
-| `search.rerank_candidates` | `100` | `TRIBUTARY_SEARCH__RERANK_CANDIDATES` |
+| `search.rerank_candidates` | `40` | `TRIBUTARY_SEARCH__RERANK_CANDIDATES` |
 | `search.keep` | `12` | `TRIBUTARY_SEARCH__KEEP` |
 | `search.max_per_document` | `3` | `TRIBUTARY_SEARCH__MAX_PER_DOCUMENT` |
 | `search.max_per_source` | `4` | `TRIBUTARY_SEARCH__MAX_PER_SOURCE` |
 | `search.max_query_bytes` | `2000` | `TRIBUTARY_SEARCH__MAX_QUERY_BYTES` |
 
-`search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is how many fused rows are sent when `rerank.provider` is `voyage` (50–150, default 100). `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
+`search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is how many fused rows are sent when a reranker is configured (20–150, default 40). It is not a search-results limit: the reranker reorders that window and `search.keep` decides how many survive. A fused list shorter than 20 rows is not sent at all, because reranking a handful of rows costs the same per passage and changes nothing a reader notices. `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
 
 ## Chat
 

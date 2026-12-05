@@ -21,7 +21,7 @@ func TestLoad(t *testing.T) {
 		EmbedEndpointLabel: "local", EmbedBatchSize: 32, EmbedConcurrency: 4, EmbedRequestTimeout: 30 * time.Second, EmbedMaxRetries: 3, EmbedMaxInputTokens: 3072,
 		EmbedDimensions:       1024,
 		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
-		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 100,
+		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 40,
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
 		ChatContextBudgetTokens: 64000, ChatMinPassages: 3,
 		ResearchJobBudgetUSD: 0.25, ResearchLeaseTTL: 30 * time.Second,
@@ -222,7 +222,8 @@ func TestLoad(t *testing.T) {
 		{name: "quote words sequence", yaml: "display:\n  quote_words:\n    - 40\n", errHas: []string{"display.quote_words"}},
 		{name: "unknown search key", yaml: "search:\n  nope: 1\n", errHas: []string{"search.nope"}},
 		{name: "search keep 9", yaml: "search:\n  keep: 9\n", errHas: []string{"config: invalid search.keep"}},
-		{name: "search rerank candidates 40", yaml: "search:\n  rerank_candidates: 40\n", errHas: []string{"config: invalid search.rerank_candidates"}},
+		{name: "search rerank candidates 19", yaml: "search:\n  rerank_candidates: 19\n", errHas: []string{"config: invalid search.rerank_candidates"}},
+		{name: "search rerank candidates 20", yaml: "search:\n  rerank_candidates: 20\n", want: with(func(c *Config) { c.SearchRerankCandidates = 20 })},
 		{
 			name:    "search keep from env",
 			environ: []string{"TRIBUTARY_SEARCH__KEEP=15"},

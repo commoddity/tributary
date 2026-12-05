@@ -99,6 +99,12 @@ var _ Retriever = (*Service)(nil)
 
 const shortQueryAlnum = 3
 
+// rerankMinimumCandidates is the fused-list size below which the reranker is
+// skipped. A few dozen rows cost about two cents per thousand requests at the
+// default window, and reordering fewer than this buys nothing a reader notices
+// while still billing every passage twice.
+const rerankMinimumCandidates = 20
+
 // Search validates req, fuses BM25 with vectors, and diversifies the top hits.
 func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse, error) {
 	req, err := Validate(req, s.options.MaxQueryBytes)
@@ -197,6 +203,13 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 // A missing passage or a store error is returned and is not a degradation.
 func (s *Service) rerankFused(ctx context.Context, query string, fused []Fused) ([]Fused, bool, bool, error) {
 	if s.options.Reranker == nil || len(fused) == 0 {
+		return fused, false, false, nil
+	}
+	// A short fused list is already a precise answer: reranking it would bill
+	// every candidate twice (once in query x documents, once as document
+	// tokens) to reorder a handful of rows. The floor is deliberately below the
+	// configured window, so a narrow query costs nothing.
+	if len(fused) < rerankMinimumCandidates {
 		return fused, false, false, nil
 	}
 	n := s.options.RerankCandidates

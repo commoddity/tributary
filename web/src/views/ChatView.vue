@@ -197,7 +197,7 @@ async function askResearch(text: string) {
     if (pending?.payload) {
       const { change } = await editResearch(pending.payload.job_id, question)
       if (conversationId.value) {
-        await loadConversation(conversationId.value)
+        await loadConversation(conversationId.value, { force: true })
       }
       researchError.value = change
       return
@@ -208,6 +208,9 @@ async function askResearch(text: string) {
     researchJobId.value = job.id
     if (!conversationId.value && job.conversation_id) {
       conversationId.value = job.conversation_id
+      // Put the thread in the URL, so a reload lands on this conversation
+      // instead of starting a fresh one with the job stranded in another.
+      void router.replace({ path: '/', query: { conversation_id: conversationId.value } })
     }
     await refreshConversations()
     await followResearch(job.id)
@@ -233,7 +236,7 @@ async function startResearch(jobId: string) {
   try {
     await approveResearch(jobId)
     if (conversationId.value) {
-      await loadConversation(conversationId.value)
+      await loadConversation(conversationId.value, { force: true })
     }
     await followResearch(jobId)
   } catch (err) {
@@ -258,17 +261,21 @@ async function startResearch(jobId: string) {
 }
 
 /**
- * followResearch reloads the thread until the job leaves the states that change
- * it. The server writes each turn as the job advances, so the conversation
- * itself is the progress record: polling it costs one request and needs no
- * separate event stream plumbing.
+ * followResearch reloads the thread while the job advances. The first reload
+ * happens immediately: the planner writes the plan turn during the create
+ * request, so waiting for the first interval would show an empty thread for two
+ * seconds after the job already had a plan to read.
  */
 async function followResearch(jobId: string) {
   const deadline = Date.now() + 15 * 60 * 1000
+  let first = true
   while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 2000))
+    if (!first) {
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+    }
+    first = false
     if (conversationId.value) {
-      await loadConversation(conversationId.value)
+      await loadConversation(conversationId.value, { force: true })
     }
     let state = ''
     try {
@@ -282,6 +289,10 @@ async function followResearch(jobId: string) {
       continue
     }
     if (state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled') {
+      // One last read, so the turn written with that transition is on screen.
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
       return
     }
   }

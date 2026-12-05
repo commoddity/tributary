@@ -138,11 +138,23 @@ export function useChat() {
     }
   }
 
-  async function loadConversation(id: string) {
+  /**
+   * loadConversation replaces the thread from the server.
+   *
+   * A streaming chat answer owns the transcript: reloading mid-stream would
+   * drop the tokens already on screen. A research run is the opposite — nothing
+   * streams, the server writes turns, and the thread must be reloaded to see
+   * them. `force` is that distinction, and it is set only by the research
+   * follower.
+   */
+  async function loadConversation(id: string, options: { force?: boolean } = {}) {
     const gen = generation
     try {
       const detail = await getConversation(id)
-      if (gen !== generation || streaming.value) {
+      if (gen !== generation) {
+        return
+      }
+      if (streaming.value && !options.force) {
         return
       }
       conversationId.value = detail.id
