@@ -4,9 +4,17 @@ const origin = 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: './e2e',
+  // research-clarity drives the real Compose stack: a real sign-in and a real
+  // research job against the API. The CI suite runs on an isolated origin with
+  // no API behind it, so this spec only fails there for the wrong reason.
+  //
+  // The exclusion is conditional because Playwright applies testIgnore to an
+  // explicitly-named file too, which would make `yarn test:e2e-live` find no
+  // tests. TRIBUTARY_E2E_LIVE=1 is what that script sets.
+  testIgnore: process.env.TRIBUTARY_E2E_LIVE === '1' ? [] : ['**/research-clarity.spec.ts'],
   fullyParallel: false,
   workers: process.env.CI ? 1 : undefined,
-  globalTimeout: 3 * 60 * 1000,
+  globalTimeout: 5 * 60 * 1000,
   reporter: 'line',
   projects: [
     {

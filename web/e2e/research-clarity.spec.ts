@@ -25,16 +25,17 @@ test('a research question keeps its question, hides its queries, and edits in pl
   await page.goto('/')
 
   // The auth server renders its own form, so this is a real redirect and a real
-  // password, unlike the stubbed flow the playback spec uses.
+  // password, unlike the stubbed flow the playback spec uses. It is one page
+  // with both fields and one Continue button, not two steps.
   const signIn = page.getByRole('button', { name: /sign in/i })
   if (await signIn.isVisible().catch(() => false)) {
     await signIn.click()
     await page.waitForURL(/localhost:8443|127\.0\.0\.1:8443/, { timeout: 30_000 })
-    await page.locator('input[name=email], input[name=username]').first().fill('admin@example.test')
-    await page.getByRole('button', { name: /continue|next|submit/i }).first().click()
-    await page.locator('input[type=password]').fill('Local-Admin-Password-1')
+    await page.locator('input[name=username]').fill('admin@example.test')
+    await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
+    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
   }
 
   const question =
@@ -55,7 +56,24 @@ test('a research question keeps its question, hides its queries, and edits in pl
   await expect(page.getByTestId('research-plan-rationale').first()).toBeVisible()
   await expect(page.getByText('Searches:')).toHaveCount(0)
 
-  // 3. Change something opens an input the reader can type into.
+  // 3. The graph is always visible, not behind a disclosure, and it fits without
+  // scrolling in either direction.
+  const graph = page.getByTestId('research-plan-graph')
+  await expect(graph).toBeVisible()
+  const fits = await page.evaluate(() => {
+    const el = document.querySelector('.plan-flow') as HTMLElement | null
+    if (!el) return null
+    return { sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }
+  })
+  expect(fits).not.toBeNull()
+  expect(fits!.sw).toBeLessThanOrEqual(fits!.cw)
+  expect(fits!.sh).toBeLessThanOrEqual(fits!.ch)
+
+  // 4. Works and authors are their own section, with a definition per idea.
+  await expect(page.getByTestId('research-plan-works')).toBeVisible()
+  await expect(page.getByTestId('research-plan-concepts')).toBeVisible()
+
+  // 5. Change something opens an input the reader can type into.
   await page.getByRole('button', { name: 'Change something' }).click()
   const box = page.getByTestId('research-plan-instruction')
   await expect(box).toBeVisible()
@@ -64,7 +82,7 @@ test('a research question keeps its question, hides its queries, and edits in pl
   await expect(page.getByRole('button', { name: 'Apply the change' })).toBeEnabled()
   await page.screenshot({ path: 'test-results/research-plan.png', fullPage: true })
 
-  // 4. Starting the job shows live progress rather than a frozen page.
+  // 6. Starting the job shows live progress rather than a frozen page.
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: 'Start research' }).click()
   await expect(page.getByTestId('research-status')).toBeVisible({ timeout: 30_000 })
