@@ -55,4 +55,14 @@ After approval the worker runs one bounded loop per sub-question. Each turn sear
 
 Each sub-question that finishes is recorded, so a restarted harvest runs only what did not finish. The tool-call cap is 8 per sub-question. A harvest that keeps nothing fails the job with `no_evidence` rather than writing a report from nothing.
 
-`GET /v1/research/{id}/events` streams progress. The first event carries the current state; later events report each finished sub-question with its kept and dropped counts. The stream is live only, so a client that reconnects reads the job row for what it missed.
+## Report
+
+`GET /v1/research/{id}/report` returns the stored report: a summary, one section per sub-question, a synthesis, contradictions with a citation on each side, open questions, and the sources.
+
+The model cites evidence ids. Footnote numbers are assigned in code by first use, and each definition is rendered from the stored evidence row — author, title, date, section path, deep link and the quoted span. A paragraph whose citations do not resolve to this job's evidence is dropped, and so is a contradiction that lacks a valid citation on one side. A footnote whose section was supplied in part says so.
+
+After writing, a reviewer lists unsupported claims and gaps. Gaps send the job back to `harvesting` with that list, which runs a targeted search for them; a job makes at most two such rounds, and stops early when the budget is gone. A report written after the budget ran out is marked partial.
+
+## Progress
+
+`GET /v1/research/{id}/events` streams progress. The first event carries the current state; later events report each finished sub-question with its kept and dropped counts, and each written report with its section count. The stream is live only, so a client that reconnects reads the job row for what it missed. A heartbeat keeps the connection open.
