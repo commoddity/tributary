@@ -1,6 +1,6 @@
 # T51 — Report export
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T50
@@ -23,6 +23,7 @@ adds the export buttons to the report view.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Markdown, print page, EPUB built with archive/zip | operator |
 
 ## Requirements
 
@@ -49,41 +50,49 @@ adds the export buttons to the report view.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `8abca7b` on `T51-report-export`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+All three formats render the one `internal/report.Report`. EPUB is built with `archive/zip` rather than a library; `epub.mdc` records why. The exports are served by the binary.
+
+**Binding choices**
+
+- Routes: `GET /v1/research/{id}/export.md`, `/export.html`, `/export.epub`, all `research:run` and owner-only.
+- An export needs a stored report; a job without one is 404. `done`, `writing` and `reviewing` may have one; so may a `failed` job that wrote a partial report.
+- The display policy does not trim quotes in an export. A report is the reader's document, not a snippet API.
+- Content-Disposition filenames are ASCII and derived from the job id, so a title cannot break the header.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. Exports in `internal/report` with the structure tests.
+2. Export routes and handlers.
+3. Export buttons on the report view.
+4. Docs.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T51 S1 Record the report export plan.`
+2. `F07 T51 S2 Render a report as Markdown, print HTML, and EPUB.`
+3. `F07 T51 S3 Download a report as Markdown, HTML, or EPUB.`
+4. `F07 T51 S4 Document the report exports.`
+5. `F07 T51 S5 Record close-out for report export.`
 
 ### Verify commands
+
 - `make verify`
 
-### Risks / pitfalls
-- …
-
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- PDF rendering. The print page is what a browser saves as PDF.
 
 ## Test Plan
 
@@ -128,7 +137,8 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the report export plan. | — |
+| S2 | Render a report as Markdown, print HTML, and EPUB. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
