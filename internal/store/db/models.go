@@ -147,6 +147,40 @@ type Provider struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type ResearchEffect struct {
+	JobID pgtype.UUID
+	State string
+}
+
+type ResearchEvent struct {
+	JobID     pgtype.UUID
+	Sequence  int32
+	FromState string
+	ToState   string
+	Actor     string
+	At        pgtype.Timestamptz
+	Details   []byte
+}
+
+type ResearchJob struct {
+	ID            pgtype.UUID
+	OwnerSubject  string
+	Question      string
+	State         string
+	Plan          []byte
+	Method        string
+	BudgetUsd     pgtype.Numeric
+	SpendUsd      pgtype.Numeric
+	ReviewRounds  int32
+	EvidenceCount int32
+	Error         string
+	RequestID     pgtype.UUID
+	LeaseUntil    pgtype.Timestamptz
+	LeasedBy      string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
 type Section struct {
 	ID         int64
 	DocumentID int64

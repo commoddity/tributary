@@ -12,6 +12,9 @@ import (
 
 type Querier interface {
 	ActivateEmbeddingSet(ctx context.Context, id int64) (int64, error)
+	ApproveResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
+	CancelResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
+	ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error)
 	ClearActiveEmbeddingSets(ctx context.Context) error
 	CountActiveEmbeddingSets(ctx context.Context) (int64, error)
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)
@@ -21,7 +24,10 @@ type Querier interface {
 	CountDocuments(ctx context.Context) (int64, error)
 	CountDocumentsByProvider(ctx context.Context, slug string) (int64, error)
 	CountEmbeddingsByDocument(ctx context.Context, documentID int64) (int64, error)
+	CountOwnedResearchJobsSince(ctx context.Context, arg CountOwnedResearchJobsSinceParams) (int64, error)
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)
+	CountResearchEffects(ctx context.Context, jobID pgtype.UUID) (int64, error)
+	CountResearchEvents(ctx context.Context, jobID pgtype.UUID) (int64, error)
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountSegmentsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountTopicsBySlug(ctx context.Context, slug string) (int64, error)
@@ -32,6 +38,7 @@ type Querier interface {
 	DeleteDocumentsByProvider(ctx context.Context, slug string) error
 	DeleteMessageCitations(ctx context.Context, messageID pgtype.UUID) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
+	DeleteResearchReservation(ctx context.Context, requestID pgtype.UUID) error
 	DeleteSectionsByDocument(ctx context.Context, documentID int64) error
 	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
@@ -42,6 +49,7 @@ type Querier interface {
 	FacetTopics(ctx context.Context) ([]FacetTopicsRow, error)
 	FindDocument(ctx context.Context, arg FindDocumentParams) (int64, error)
 	FinishIngestRun(ctx context.Context, arg FinishIngestRunParams) error
+	FinishResearchJob(ctx context.Context, arg FinishResearchJobParams) (int64, error)
 	GetActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, error)
 	GetConversationByID(ctx context.Context, arg GetConversationByIDParams) (GetConversationByIDRow, error)
 	GetDocumentMeta(ctx context.Context, id int64) (GetDocumentMetaRow, error)
@@ -50,6 +58,7 @@ type Querier interface {
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
+	GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error)
 	GetUsageSettings(ctx context.Context) (UsageSetting, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) (int64, error)
@@ -61,6 +70,10 @@ type Querier interface {
 	InsertIngestRunItem(ctx context.Context, arg InsertIngestRunItemParams) (int64, error)
 	InsertMessage(ctx context.Context, arg InsertMessageParams) (Message, error)
 	InsertMessageCitation(ctx context.Context, arg InsertMessageCitationParams) error
+	InsertResearchEffect(ctx context.Context, arg InsertResearchEffectParams) error
+	InsertResearchEvent(ctx context.Context, arg InsertResearchEventParams) error
+	InsertResearchJob(ctx context.Context, arg InsertResearchJobParams) (InsertResearchJobRow, error)
+	InsertResearchReservation(ctx context.Context, arg InsertResearchReservationParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
@@ -76,6 +89,8 @@ type Querier interface {
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
+	NextResearchEventSequence(ctx context.Context, jobID pgtype.UUID) (int32, error)
+	ReleaseResearchLease(ctx context.Context, arg ReleaseResearchLeaseParams) error
 	// The guard is evaluated in the same statement as the insert, so a concurrent
 	// request cannot slip past a check made a moment earlier.
 	ReserveUsage(ctx context.Context, arg ReserveUsageParams) (UsageReservation, error)

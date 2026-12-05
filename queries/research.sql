@@ -1,0 +1,93 @@
+-- name: CountOwnedResearchJobsSince :one
+SELECT count(*)::bigint AS n
+FROM research_jobs
+WHERE owner_subject = sqlc.arg(owner_subject)
+  AND created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: InsertResearchJob :one
+INSERT INTO research_jobs (
+  id, owner_subject, question, state, method, budget_usd, request_id
+) VALUES (
+  $1, $2, $3, 'planning', $4, $5, $6
+)
+RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at;
+
+-- name: InsertResearchReservation :exec
+INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
+VALUES ($1, 'research', $2, $3);
+
+-- name: DeleteResearchReservation :exec
+DELETE FROM usage_reservations WHERE request_id = $1;
+
+-- name: GetResearchJob :one
+SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at
+FROM research_jobs
+WHERE id = $1;
+
+-- name: ClaimResearchJob :one
+UPDATE research_jobs AS j
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
+    leased_by = sqlc.arg(worker),
+    updated_at = now()
+WHERE j.id = (
+  SELECT id FROM research_jobs
+  WHERE state IN ('planning', 'harvesting', 'writing', 'reviewing')
+    AND (lease_until IS NULL OR lease_until < now())
+  ORDER BY created_at, id
+  FOR UPDATE SKIP LOCKED
+  LIMIT 1
+)
+RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at;
+
+-- name: ReleaseResearchLease :exec
+UPDATE research_jobs
+SET lease_until = NULL, leased_by = '', updated_at = now()
+WHERE id = $1 AND leased_by = $2;
+
+-- name: FinishResearchJob :execrows
+UPDATE research_jobs
+SET state = sqlc.arg(next_state),
+    spend_usd = sqlc.arg(spend_usd),
+    evidence_count = sqlc.arg(evidence_count),
+    review_rounds = sqlc.arg(review_rounds),
+    error = sqlc.arg(error),
+    lease_until = NULL,
+    leased_by = '',
+    updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND state = sqlc.arg(from_state)
+  AND leased_by = sqlc.arg(worker);
+
+-- name: NextResearchEventSequence :one
+SELECT (COALESCE(max(sequence), 0) + 1)::int AS sequence
+FROM research_events
+WHERE job_id = $1;
+
+-- name: InsertResearchEvent :exec
+INSERT INTO research_events (job_id, sequence, from_state, to_state, actor, details)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertResearchEffect :exec
+INSERT INTO research_effects (job_id, state) VALUES ($1, $2);
+
+-- name: CountResearchEffects :one
+SELECT count(*)::bigint AS n FROM research_effects WHERE job_id = $1;
+
+-- name: CountResearchEvents :one
+SELECT count(*)::bigint AS n FROM research_events WHERE job_id = $1;
+
+-- name: ApproveResearchJob :execrows
+UPDATE research_jobs
+SET state = 'harvesting', updated_at = now()
+WHERE id = $1 AND state = 'awaiting_review';
+
+-- name: CancelResearchJob :execrows
+UPDATE research_jobs
+SET state = 'cancelled', lease_until = NULL, leased_by = '', updated_at = now()
+WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
