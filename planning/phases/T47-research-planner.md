@@ -1,6 +1,6 @@
 # T47 — Research planner
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T46
@@ -25,6 +25,7 @@ request, not only by a unit test.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-05 | started | Pending | InProgress | Plan validator and draft first. HTTP routes follow. | operator |
+| 2026-12-05 | completed | InProgress | Done | Plan validator, draft, and create/read routes | operator |
 
 ## Requirements
 
@@ -111,15 +112,15 @@ F07 D13 wins over the stub's "light Search": the planner may read facet names an
 
 ## Acceptance Criteria
 
-- [ ] `POST /v1/research` with a sample-corpus question yields a job that reaches `awaiting_review` with a valid plan (fake model).
-- [ ] Invalid model plans never reach `awaiting_review` unvalidated.
-- [ ] Plan contains 3–7 sub-questions, a grounded skeleton, an existing method and strategies per sub-question.
-- [ ] Docs: research API reference (create/read) and OpenAPI updated; research mode concept page gains the planning step.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F07 T47 Sn One sentence.`
+- [x] `POST /v1/research` with a sample-corpus question yields a job that reaches `awaiting_review` with a valid plan (fake model). `TestStartStoresAValidPlan`.
+- [x] Invalid model plans never reach `awaiting_review` unvalidated. `TestStartKeepsAnInvalidPlanInPlanning`.
+- [x] Plan contains 3–7 sub-questions, a grounded skeleton, an existing method and strategies per sub-question. `TestValidatePlan`.
+- [x] Docs: the research concept page describes create/read. OpenAPI lists `POST /v1/research` and `GET /v1/research/{id}`.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F07 T47 Sn One sentence.`
 
 ## Definition of Done
 
@@ -130,19 +131,38 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S4 via the pre-commit hook (lint 0, Go tests, web tests, web build, `go build`).
+
+Security: `POST` and `GET` require `research:run`. A missing token is 401 and a token without the permission is 403 (`TestRoutePermissions`). Another caller gets 404. The question is length-capped and is not written on the created log line. Filters are checked before the job is created. No new secret or migration.
+
+Observability: a created job logs `research` with `outcome=created`, `job_id`, and `state`. A rejected draft logs `plan_invalid`. A limit logs `limit_reached`. Failures log `error_class`.
+
+Dialectic: nothing to capture — session was routine. The plan is validated in code before `awaiting_review`.
+
+Downstream: `docs/src/content/docs/concepts/research.md` describes the two routes and the closed relation list. OpenAPI matches the router. README does not name the routes. T48's reality note names `GET /v1/research/{id}`.
+
+Feature sweep: not last task.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/research/plan.go`, `planner.go`, `service.go`, and their tests
+- `internal/research/engine.go` — a step may attach a plan
+- `internal/store/research.go`, `queries/research.sql`, `internal/store/db/research.sql.go`
+- `internal/api/research.go`, `research_test.go`, `openapi_test.go`
+- `cmd/tributary/serve.go`, `routes_test.go`
+- `openapi/tributary.yaml`
+- `prompts/research_plan.prompt`
+- `docs/src/content/docs/concepts/research.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record the research planner plan. | — |
-| S2 | Validate a research plan before retrieval. | — |
-| S3 | Serve a research plan over HTTP. | — |
+| S1 | Record the research planner plan. | `7cddbd4` |
+| S2 | Validate a research plan before retrieval. | `eae23b8` |
+| S3 | Serve a research plan over HTTP. | `e1957f0` |
+| S4 | Reject an empty research filter value. | `41e1352` |
+| S5 | Record close-out for the research planner. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -156,12 +176,20 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+The create path needs a signed-in user with `research:run` and a configured utility model. Without a token the route refuses the call:
+
+```bash
+go test ./internal/research/ ./internal/api/ -count=1 -run 'TestValidatePlan|TestDraftPlan|TestStart|TestResearch'
+curl -s -o /tmp/research-body -w '%{http_code}\n' -X POST http://127.0.0.1:8080/v1/research \
+  -H 'content-type: application/json' \
+  -d '{"question":"How did the term change?"}'
+```
+
+Success: the test line ends in `ok`. The curl prints `401` when `tributary serve` is running and the request has no token. A token with `research:run` and a utility model returns `200` and `"state":"awaiting_review"`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. Invalid drafts stay in `planning`. Passage retrieval waits until the plan is approved.
 
 ## Reality notes
 

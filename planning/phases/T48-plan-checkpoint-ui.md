@@ -152,3 +152,4 @@ Subject machine check:
 ## Reality notes
 
 - Method summaries for the picker come from `skills.Catalog.List`. Names are `build-a-timeline`, `compare-sources`, and `literature-review`, plus whatever `research.method_dirs` adds.
+- `POST /v1/research` creates a job and drafts the plan. `GET /v1/research/{id}` returns `{id, state, method, plan, error}` to the owner only. There is no approve or edit route yet.
