@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/text/language"
 
@@ -65,7 +66,46 @@ func Understand(ctx context.Context, chain *model.Chain, prompt string, question
 		log.Warn("understand_too_many_rewrites")
 		raw.Rewrites = raw.Rewrites[:3]
 	}
+	raw.Rewrites = usableRewrites(raw.Rewrites, log)
 	return UnderstandResult{Rewrites: raw.Rewrites, Filters: raw.Filters}
+}
+
+// maxRewriteRunes bounds a rewrite. A search query is a phrase; anything longer
+// is the model answering the question instead of rewriting it for retrieval.
+const maxRewriteRunes = 300
+
+// usableRewrites keeps only rewrites that are plausibly search queries.
+//
+// The utility model sometimes answers the question instead of producing a query:
+// for a question about the Grundrisse it returned a paragraph of dialectics
+// analysis as one "rewrite". Passing that to search is worse than passing
+// nothing, because a long prose query matches no chunk and the whole answer
+// collapses to "the corpus does not cover this". A rewrite is an optimisation,
+// so an unusable one is dropped and the original question still runs.
+func usableRewrites(in []string, log *slog.Logger) []string {
+	out := make([]string, 0, len(in))
+	seen := make(map[string]struct{}, len(in))
+	for _, raw := range in {
+		q := strings.TrimSpace(raw)
+		if q == "" {
+			continue
+		}
+		if utf8.RuneCountInString(q) > maxRewriteRunes {
+			log.Warn("understand_rewrite_too_long", slog.Int("runes", utf8.RuneCountInString(q)))
+			continue
+		}
+		// A sentence with terminal punctuation is prose, not a query.
+		if strings.ContainsAny(q, "!?") || strings.HasSuffix(q, ".") {
+			log.Warn("understand_rewrite_is_prose")
+			continue
+		}
+		if _, dup := seen[q]; dup {
+			continue
+		}
+		seen[q] = struct{}{}
+		out = append(out, q)
+	}
+	return out
 }
 
 // MergeFilters overlays model filters onto caller filters.

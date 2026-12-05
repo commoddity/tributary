@@ -9,6 +9,7 @@ import (
 
 	"github.com/commoddity/tributary/internal/model"
 	internprompts "github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/reading"
 	"github.com/commoddity/tributary/internal/search"
 )
 
@@ -19,6 +20,16 @@ type Engine struct {
 	Prompts   internprompts.Loader
 	Log       *slog.Logger
 	Keep      int
+	// Budget bounds the total passage text in one answer. A zero Tokens value
+	// leaves the per-passage cap in force, which is what tests that do not care
+	// about budgeting get.
+	Budget reading.Budget
+	// OnPassages, when set, receives the passages actually supplied to the
+	// answer model. It exists for evaluation: a judge asked whether an answer
+	// reads its sources faithfully has to see what those sources were, and
+	// reconstructing them afterwards from citation events would miss every
+	// passage the answer quoted without citing. It must not block.
+	OnPassages func([]Passage)
 }
 
 // NewEngine returns an engine with defaults applied.
@@ -55,17 +66,39 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	under := Understand(ctx, e.Chain, underText, question, uVer, e.Log)
 	req := MergeFilters(filters, under.Filters)
 
-	passages, err := InitialRetrieve(ctx, e.Retriever, question, under.Rewrites, req, e.Keep)
+	passages, err := InitialRetrieve(ctx, e.Retriever, question, under.Rewrites, req, e.Keep, e.Budget, e.Log)
 	if err != nil {
 		return err
 	}
+	// A model-authored filter is an optimisation, and an over-selective one turns
+	// a good question into "the corpus does not cover this". When a filtered
+	// search finds nothing, retry once unfiltered: the corpus is then allowed to
+	// answer, and the reader gets an answer instead of a false abstention.
+	if len(passages) == 0 && hasModelFilters(filters, req) {
+		e.Log.Info("filter_retry_unfiltered")
+		passages, err = InitialRetrieve(ctx, e.Retriever, question, under.Rewrites, filters, e.Keep, e.Budget, e.Log)
+		if err != nil {
+			return err
+		}
+	}
 	if len(passages) == 0 {
 		return streamNotCovered(ctx, emit, e.Chain)
+	}
+	if e.OnPassages != nil {
+		e.OnPassages(passages)
 	}
 
 	draft, finalProv, warnFallback, err := e.generateDraft(ctx, ansText, ansVer, question, passages, req, emit)
 	if err != nil {
 		return err
+	}
+	// Repair the mechanical citation-form faults before anything is streamed or
+	// verified: a phrase substitution and a marker move cannot change what the
+	// answer claims, and doing them here is cheaper and more reliable than asking
+	// the model again. Provenance the model omitted is reported, never invented.
+	if repaired, fixes := RepairCitationForm(draft, passages); fixes > 0 {
+		e.Log.Info("citation_form_repaired", slog.Int("fixes", fixes))
+		draft = repaired
 	}
 	if warnFallback {
 		_ = emit(Event{Type: EventWarning, Message: "provider_fallback"})
@@ -81,6 +114,13 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	ok, bad := Verify(draft, passages)
 	for _, d := range bad {
 		e.Log.Warn("citation_dropped", slog.String("reason", d.Reason), slog.Int("n", d.Ref.N))
+	}
+	// The naming rule is prompt-only where it is a judgment about prose, but a
+	// marker that opens a sentence is mechanical and worth counting: one answer
+	// passed verification with every marker valid while opening sentences with
+	// "[1]" throughout, which is the shape readers objected to.
+	for _, issue := range AttributionIssues(draft) {
+		e.Log.Info("attribution_issue", slog.String("reason", issue.Reason), slog.Int("n", issue.N))
 	}
 	if len(ok) == 0 && !isAbstention(draft) {
 		for _, tok := range chunkTokens(NotCoveredAnswer) {
@@ -173,12 +213,98 @@ func (e *Engine) generateDraft(ctx context.Context, tmpl, version, question stri
 	return "", providerUsage{}, false, fmt.Errorf("tool loop exceeded")
 }
 
+// formatPassages renders the numbered context the answer model reads.
+//
+// Each passage is labelled with what it is, not just where it sits. A retrieved
+// corpus mixes primary texts with commentary, textbooks and journalism, and an
+// unlabelled block makes them interchangeable: a summary of Marx and Marx read
+// the same, and a work quoting Marx can be mistaken for Marx himself. The label
+// gives the model the one fact it cannot recover from the text — who is
+// speaking — so attribution is a reading of the block rather than a guess from
+// prose style.
+//
+// The label ends with the exact wording to use when first citing the work. A model
+// asked in prose to "give the author in full and the title" produced "Marx" and
+// "Volume III" while every measured answer failed that dimension; a string it can
+// copy does not depend on it composing one correctly. The instruction and the
+// copyable form say the same thing, which is what makes the rule mechanical.
+//
+// A truncated passage says so, because Locator names the whole section while
+// Text is a window inside it. Without the marker a model reasonably treats a
+// partial chapter as the author's complete argument on the point.
 func formatPassages(ps []Passage) string {
 	var b strings.Builder
 	for _, p := range ps {
-		fmt.Fprintf(&b, "[%d] %s\n%s\n\n", p.Number, p.Title, p.Text)
+		fmt.Fprintf(&b, "[%d] %s\n", p.Number, p.Title)
+		if label := passageLabel(p); label != "" {
+			b.WriteString(label)
+			b.WriteString("\n")
+		}
+		if cite := p.FirstCite(); cite != "" {
+			fmt.Fprintf(&b, "first cite as: %s\n", cite)
+		}
+		b.WriteString(p.Text)
+		b.WriteString("\n\n")
 	}
 	return b.String()
+}
+
+// FirstCite is the exact prose to use the first time this work is cited.
+//
+// It is produced here rather than left to the model so that "full author name and
+// title" has one rendering. A commentary needs both voices named, which is why
+// the kind matters: an article about Marx must not be introduced as Marx.
+func (p Passage) FirstCite() string {
+	title := strings.TrimSpace(p.Title)
+	authors := p.Authors
+	var who string
+	switch {
+	case len(authors) == 1:
+		who = authors[0]
+	case len(authors) == 2:
+		who = authors[0] + " and " + authors[1]
+	case len(authors) > 2:
+		who = strings.Join(authors[:len(authors)-1], ", ") + " and " + authors[len(authors)-1]
+	case title != "":
+		// No author recorded: the work speaks for itself.
+		who = "*" + title + "*"
+	default:
+		return ""
+	}
+	if title == "" || who == "*"+title+"*" {
+		return who
+	}
+	return who + ", *" + title + "*"
+}
+
+// passageLabel is the one-line provenance for a passage: author, kind, date and
+// section, plus a truncation note. Empty parts are omitted rather than rendered
+// as placeholders, so a document without authors still reads cleanly.
+func passageLabel(p Passage) string {
+	var parts []string
+	if len(p.Authors) > 0 {
+		parts = append(parts, strings.Join(p.Authors, ", "))
+	}
+	if p.Kind != "" {
+		parts = append(parts, string(p.Kind))
+	}
+	if p.SourceName != "" {
+		parts = append(parts, p.SourceName)
+	}
+	if !p.PublishedAt.IsZero() {
+		parts = append(parts, p.PublishedAt.UTC().Format("2006-01-02"))
+	}
+	if len(p.Locator.SectionPath) > 0 {
+		parts = append(parts, strings.Join(p.Locator.SectionPath, " > "))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	label := strings.Join(parts, " · ")
+	if p.Truncated {
+		label += " · extract from a longer section, not the whole of it"
+	}
+	return label
 }
 
 func chunkTokens(s string) []string {
@@ -202,7 +328,33 @@ func chunkTokens(s string) []string {
 
 func isAbstention(s string) bool {
 	lower := strings.ToLower(s)
-	return strings.Contains(lower, "does not cover") || strings.Contains(lower, NotCoveredAnswer)
+	// Recognise both the code-side sentence and the phrasings a model uses when
+	// it declines: the check guards the "replace an uncited factual answer"
+	// branch, so recognising more forms is safer than fewer.
+	for _, marker := range []string{
+		"does not cover",
+		"no passage in the indexed sources supports",
+		"does not establish an answer",
+		"the corpus does not answer",
+	} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return strings.Contains(s, NotCoveredAnswer)
+}
+
+// hasModelFilters reports whether the model contributed a filter the caller did
+// not ask for. Only then is an unfiltered retry a different query worth making.
+func hasModelFilters(caller, merged search.SearchRequest) bool {
+	return len(merged.Kinds) != len(caller.Kinds) ||
+		len(merged.Topics) != len(caller.Topics) ||
+		len(merged.Sources) != len(caller.Sources) ||
+		len(merged.DocumentIDs) != len(caller.DocumentIDs) ||
+		merged.Language != caller.Language ||
+		merged.Provider != caller.Provider ||
+		merged.PublishedAfter != caller.PublishedAfter ||
+		merged.PublishedBefore != caller.PublishedBefore
 }
 
 func streamNotCovered(_ context.Context, emit func(Event) error, _ *model.Chain) error {

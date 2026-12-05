@@ -31,7 +31,7 @@ func TestVoyage(t *testing.T) {
 			want string
 		}{
 			{name: "empty key", s: func() Settings { s := valid; s.APIKey = ""; return s }(), want: "rerank: missing api key"},
-			{name: "timeout", s: func() Settings { s := valid; s.Timeout = 4 * time.Second; return s }(), want: "rerank: invalid settings"},
+			{name: "timeout over the ceiling", s: func() Settings { s := valid; s.Timeout = MaxTimeout + time.Second; return s }(), want: "rerank: invalid settings"},
 			{name: "base ends in rerank", s: func() Settings { s := valid; s.BaseURL = "https://example.com/v1/rerank"; return s }(), want: "rerank: invalid base URL"},
 		}
 		for _, tt := range tests {

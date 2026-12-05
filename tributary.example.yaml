@@ -42,6 +42,15 @@ search:
   max_per_document: 3
   max_per_source: 4
   max_query_bytes: 2000
+# chat.context_budget_tokens bounds the total passage text supplied to one chat
+# answer, across every retrieved passage. Spend is fixed by this number however
+# long the sections are; the number of passages follows from it, so short
+# sections fit more passages and one huge section is supplied as a marked
+# extract rather than bloating the prompt. min_passages is the floor included
+# even when the budget is spent. 16000-1000000 and 1-10 respectively.
+chat:
+  context_budget_tokens: 64000
+  min_passages: 3
 reading:
   transcript_pad: 120s
 links:

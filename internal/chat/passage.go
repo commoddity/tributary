@@ -28,4 +28,7 @@ type Passage struct {
 	DeepLink    string
 	SourceLink  string
 	Locator     reading.Locator
+	// Truncated reports that Text is a window inside the section named by
+	// Locator, not the whole of it.
+	Truncated bool
 }

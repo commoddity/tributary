@@ -62,6 +62,13 @@ type Config struct {
 	SearchMaxPerSource     int
 	SearchMaxQueryBytes    int
 
+	// ChatContextBudgetTokens bounds the total passage text supplied to one
+	// chat answer. It replaces a per-passage cap: spend is fixed by this number
+	// however long the retrieved sections are, and the number of passages falls
+	// out of it.
+	ChatContextBudgetTokens int
+	ChatMinPassages         int
+
 	ReadingTranscriptPad time.Duration
 	LinksDenyHosts       []string
 
@@ -123,6 +130,7 @@ var allowed = map[string][]string{
 		"max_per_document", "max_per_source", "max_query_bytes",
 	},
 	"reading":  {"transcript_pad"},
+	"chat":     {"context_budget_tokens", "min_passages"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -167,6 +175,8 @@ var envKeys = map[string]string{
 	"TRIBUTARY_SEARCH__MAX_PER_DOCUMENT":       "search.max_per_document",
 	"TRIBUTARY_SEARCH__MAX_PER_SOURCE":         "search.max_per_source",
 	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":        "search.max_query_bytes",
+	"TRIBUTARY_CHAT__CONTEXT_BUDGET_TOKENS":    "chat.context_budget_tokens",
+	"TRIBUTARY_CHAT__MIN_PASSAGES":             "chat.min_passages",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
@@ -225,6 +235,8 @@ var defaults = map[string]string{
 	"search.max_per_document":      "3",
 	"search.max_per_source":        "4",
 	"search.max_query_bytes":       "2000",
+	"chat.context_budget_tokens":   "64000",
+	"chat.min_passages":            "3",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -286,6 +298,9 @@ const (
 	maxSearchPerDocument         = 20
 	maxSearchPerSource           = 50
 	maxSearchQueryBytes          = 8_000
+	minChatContextBudgetTokens   = 16_000
+	maxChatContextBudgetTokens   = 1_000_000
+	maxChatMinPassages           = 10
 	maxReadingTranscriptPad      = 600 * time.Second
 	labelChars                   = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_."
 	maxMCPNameBytes              = 64
@@ -340,7 +355,10 @@ func load(path string, environ []string) (Config, error) {
 	}
 	parsed, err := parseYAML(data)
 	if err != nil {
-		return Config{}, err
+		// Name the file. A bare "unknown key" sends the operator hunting through
+		// whichever config they think is in use, and the default path is a
+		// gitignored local file that can be stale for weeks.
+		return Config{}, fmt.Errorf("%w (in %s)", err, path)
 	}
 	values := parsed.values
 	var cfg Config
@@ -647,7 +665,7 @@ func loadRerank(cfg *Config, values map[string]string) error {
 	}
 	key := strings.TrimSpace(cfg.RerankAPIKey)
 	if provider != rerank.ProviderNone && key == "" {
-		return fmt.Errorf("config: missing rerank.api_key")
+		return fmt.Errorf("config: missing rerank.api_key; set TRIBUTARY_RERANK__API_KEY or use rerank.provider: none")
 	}
 	cfg.RerankProvider = provider
 	cfg.RerankModel = model
@@ -738,6 +756,8 @@ func loadSearch(cfg *Config, values map[string]string) error {
 		{"search.max_per_document", 1, maxSearchPerDocument, &cfg.SearchMaxPerDocument},
 		{"search.max_per_source", 1, maxSearchPerSource, &cfg.SearchMaxPerSource},
 		{"search.max_query_bytes", 1, maxSearchQueryBytes, &cfg.SearchMaxQueryBytes},
+		{"chat.context_budget_tokens", minChatContextBudgetTokens, maxChatContextBudgetTokens, &cfg.ChatContextBudgetTokens},
+		{"chat.min_passages", 1, maxChatMinPassages, &cfg.ChatMinPassages},
 	}
 	for _, in := range ints {
 		n, err := strconv.ParseInt(values[in.key], 10, 64)

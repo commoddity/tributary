@@ -114,7 +114,19 @@ func overlaps(found []positioned, start, end int) bool {
 	return false
 }
 
-// NormalizeQuote folds case, whitespace and quote variants for substring checks.
+// NormalizeQuote folds case, whitespace, quote variants and line-break
+// hyphenation for substring checks.
+//
+// The hyphenation fold is not cosmetic. Books in the corpus were extracted from
+// PDFs, where a word broken across a line keeps the hyphen: "liv-ing",
+// "ob-jectification". A model tidying a quotation writes "living", and the
+// substring test then rejected a correct quotation and dropped the citation.
+// One answer lost every one of its quotes this way. Folding "x-y" to "xy" on
+// both sides makes the check about the words rather than about the extraction.
+//
+// A genuine hyphen ("use-value") is folded to the same place on both sides, so a
+// correctly copied compound still matches; the fold only ever joins, never
+// splits, so it cannot make two different words equal.
 func NormalizeQuote(s string) string {
 	s = strings.TrimSpace(s)
 	s = strings.Map(func(r rune) rune {
@@ -127,7 +139,52 @@ func NormalizeQuote(s string) string {
 		return r
 	}, s)
 	s = strings.ToLower(s)
+	s = foldLineBreakHyphens(s)
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// foldLineBreakHyphens removes a hyphen that joins two letters, which covers the
+// PDF line-break case and genuine compounds alike. It runs after lowercasing and
+// before whitespace collapsing, so a hyphen next to a newline is handled the same
+// way as one inside a word.
+func foldLineBreakHyphens(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	runes := []rune(s)
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		if r != '-' {
+			b.WriteRune(r)
+			continue
+		}
+		// Keep a leading or trailing dash, and a dash between non-letters such as
+		// a number range: only a letter-dash-letter join is a broken word.
+		var prev, next rune
+		if i > 0 {
+			prev = runes[i-1]
+		}
+		if i+1 < len(runes) {
+			next = runes[i+1]
+		}
+		// The next rune may be a newline in the extracted text; look past it for
+		// the decision, but let whitespace collapsing deal with the break.
+		j := i + 1
+		for j < len(runes) && (runes[j] == '\n' || runes[j] == '\r') {
+			j++
+		}
+		if j < len(runes) {
+			next = runes[j]
+		}
+		if isLetter(prev) && isLetter(next) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func isLetter(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
 }
 
 // ParseCitations finds citation spans outside fenced code blocks, in either
@@ -175,6 +232,31 @@ func Verify(answer string, passages []Passage) (ok []VerifiedCitation, bad []Dro
 		ok = append(ok, VerifiedCitation{Ref: ref, PassageN: ref.N})
 	}
 	return ok, bad
+}
+
+// closesQuote reports whether a marker closes a quotation rather than following a
+// sentence of the answer's own prose.
+//
+// The punctuation that ends a quotation sits inside the closing quote
+// (`… point!" [10]`), so the closing mark comes *after* the sentence terminator.
+// A marker that follows it is the quote-then-marker citation form, which is
+// correct; one that follows prose punctuation is a marker opening a sentence.
+func closesQuote(line string, start, _ int) bool {
+	runes := []rune(line)
+	at := len([]rune(line[:start]))
+	// The terminator itself. Look immediately after it for a closing quote.
+	for at < len(runes) {
+		switch runes[at] {
+		case '!', '?', '.', ')', ' ':
+			at++
+			continue
+		case '"', '\'', '”', '’':
+			return true
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 func atoi(s string) int {

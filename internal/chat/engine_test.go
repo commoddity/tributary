@@ -153,6 +153,60 @@ func TestEngine_shortSkipsUnderstand(t *testing.T) {
 	}
 }
 
+// TestEngine_retriesUnfilteredWhenFiltersFindNothing is the regression for a
+// false abstention.
+//
+// The understand step can emit a filter that excludes every document — a kind or
+// topic that does not exist in this corpus. Search then returns nothing, the
+// engine abstains, and the reader is told the corpus does not cover a question it
+// covers well. A model filter is an optimisation, so an empty filtered result
+// retries once without it.
+func TestEngine_retriesUnfilteredWhenFiltersFindNothing(t *testing.T) {
+	var filtered, unfiltered int
+	fake := &search.FakeRetriever{
+		SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+			if len(req.Kinds) > 0 || len(req.Topics) > 0 {
+				filtered++
+				return search.SearchResponse{}, nil
+			}
+			unfiltered++
+			return search.SearchResponse{Hits: []search.Hit{{
+				ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Doc",
+				Kind: contract.KindArticle, Source: "src",
+			}}}, nil
+		},
+		ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+			return reading.Unit{ChunkID: 10, Text: "Alpha bravo delta."}, nil
+		},
+	}
+	rec := &model.MemRecorder{}
+	chain := &model.Chain{
+		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: `{"rewrites":[],"filters":{"kinds":["book"]}}`},
+		}, rec)}}},
+		Chat: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{
+			Text: `Alpha bravo delta is the claim [1].`, Provider: "p", Model: "m",
+		}}, rec)}}},
+		Recorder: rec,
+	}
+	eng := NewEngine(fake, chain, nil, 12)
+	var got []Event
+	err := eng.Answer(t.Context(), "a question long enough to run understand", search.SearchRequest{},
+		func(ev Event) error { got = append(got, ev); return nil })
+	if err != nil {
+		t.Fatalf("Answer: %v", err)
+	}
+	if filtered == 0 {
+		t.Fatal("the filtered search never ran, so the retry was not exercised")
+	}
+	if unfiltered == 0 {
+		t.Fatal("an empty filtered result must retry unfiltered")
+	}
+	if last(got).Type != EventDone {
+		t.Fatalf("no done event: %+v", got)
+	}
+}
+
 func runEngineTest(t *testing.T, answer string, check func([]Event)) {
 	t.Helper()
 	rec := &model.MemRecorder{}

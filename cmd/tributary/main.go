@@ -44,6 +44,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return embedCmd(args[1:], stdout, stderr)
 	case "push":
 		return pushCmd(args[1:], stdout, stderr)
+	case "eval":
+		return evalCmd(args[1:], stdout, stderr)
 	default:
 		_, _ = fmt.Fprintf(stderr, "tributary: unknown command %q\n\n%s", args[0], usage)
 		return 2
@@ -167,6 +169,7 @@ Commands:
   serve    start the HTTP service
   migrate  apply database migrations
   push     push documents
+  eval     run an evaluation question set
   embed    embedding tools
   version  print the version
 

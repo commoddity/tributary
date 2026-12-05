@@ -13,7 +13,6 @@ import (
 	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/chat"
 	"github.com/commoddity/tributary/internal/config"
-	"github.com/commoddity/tributary/internal/embed"
 	"github.com/commoddity/tributary/internal/identity"
 	"github.com/commoddity/tributary/internal/ingest"
 	"github.com/commoddity/tributary/internal/logx"
@@ -21,8 +20,7 @@ import (
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/prompts"
-	"github.com/commoddity/tributary/internal/rerank"
-	"github.com/commoddity/tributary/internal/search"
+	"github.com/commoddity/tributary/internal/reading"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
 	usagepkg "github.com/commoddity/tributary/internal/usage"
@@ -103,19 +101,9 @@ func headChatModel(cfg config.Config) func() (string, string) {
 }
 
 func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck, authn auth.Authenticator) (*server.Server, error) {
-	var emb *embed.Client
-	if cfg.EmbedBaseURL != "" && cfg.EmbedModel != "" {
-		c, err := embed.New(embed.Settings{
-			BaseURL: cfg.EmbedBaseURL, Model: cfg.EmbedModel, APIKey: cfg.EmbedAPIKey,
-			BatchSize: cfg.EmbedBatchSize, Concurrency: cfg.EmbedConcurrency,
-			RequestTimeout: cfg.EmbedRequestTimeout, MaxRetries: cfg.EmbedMaxRetries,
-			MaxInputTokens: cfg.EmbedMaxInputTokens, QueryInstruction: cfg.EmbedQueryInstruction,
-			Dimensions: cfg.EmbedDimensions,
-		})
-		if err != nil {
-			return nil, err
-		}
-		emb = c
+	emb, err := newEmbedder(cfg)
+	if err != nil {
+		return nil, err
 	}
 	srv := server.New(server.Options{
 		Listen: cfg.HTTPListen, ShutdownTimeout: cfg.ShutdownTimeout,
@@ -131,43 +119,9 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		Service: svc, MaxDocuments: cfg.MaxDocuments, MaxRequestBytes: cfg.MaxRequestBytes,
 		MaxDocumentBytes: cfg.MaxDocumentBytes, Log: logx.WithComponent(handler, "ingest"),
 	})
-	var retriever search.Retriever
-	if st != nil {
-		settings := search.Settings{
-			BM25Limit: cfg.SearchBM25Limit, VectorLimit: cfg.SearchVectorLimit, RRFK: cfg.SearchRRFK,
-			Keep: cfg.SearchKeep, MaxPerDocument: cfg.SearchMaxPerDocument, MaxPerSource: cfg.SearchMaxPerSource,
-			MaxQueryBytes: cfg.SearchMaxQueryBytes, TranscriptPad: cfg.ReadingTranscriptPad,
-			DenyHosts: cfg.LinksDenyHosts, RerankCandidates: cfg.SearchRerankCandidates,
-			RerankTimeout: cfg.RerankTimeout,
-		}
-		if cfg.RerankProvider == rerank.ProviderVoyage {
-			client, err := rerank.New(rerank.Settings{
-				BaseURL: cfg.RerankBaseURL, Model: cfg.RerankModel, APIKey: cfg.RerankAPIKey,
-				Timeout: cfg.RerankTimeout, MaxDocTokens: cfg.RerankMaxDocTokens,
-				MaxQueryTokens: cfg.RerankMaxQueryTokens, LogHandler: handler,
-			})
-			if err != nil {
-				return nil, err
-			}
-			settings.Reranker = client
-		}
-		if cfg.RerankProvider == rerank.ProviderDeepInfra {
-			client, err := rerank.NewDeepInfra(rerank.DeepInfraSettings{
-				BaseURL: cfg.RerankBaseURL, Model: cfg.RerankModel, APIKey: cfg.RerankAPIKey,
-				Timeout: cfg.RerankTimeout, MaxDocTokens: cfg.RerankMaxDocTokens,
-				MaxQueryTokens: cfg.RerankMaxQueryTokens, Instruction: cfg.RerankInstruction,
-				LogHandler: handler,
-			})
-			if err != nil {
-				return nil, err
-			}
-			settings.Reranker = client
-		}
-		if emb == nil {
-			retriever = search.New(st, nil, slog.New(handler), settings)
-		} else {
-			retriever = search.New(st, emb, slog.New(handler), settings)
-		}
+	retriever, err := newRetriever(cfg, st, emb, handler)
+	if err != nil {
+		return nil, err
 	}
 	api.Register(srv, api.Deps{
 		Retriever: retriever,
@@ -241,6 +195,10 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		}
 		if len(chain.Chat) > 0 {
 			chatEng = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
+			chatEng.Budget = reading.Budget{
+				Tokens:      cfg.ChatContextBudgetTokens,
+				MinPassages: cfg.ChatMinPassages,
+			}
 		}
 	}
 	api.RegisterAuthConfig(srv, cfg.WebAuth)

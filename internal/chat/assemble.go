@@ -41,6 +41,7 @@ func Assemble(expanded []ExpandedHit) []Passage {
 			DeepLink:    e.Hit.DeepLink,
 			SourceLink:  e.Hit.SourceLink,
 			Locator:     e.Hit.Locator,
+			Truncated:   e.Unit.Truncated,
 		})
 	}
 	return out

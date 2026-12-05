@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/pgvector/pgvector-go"
@@ -25,6 +26,11 @@ type Retriever interface {
 	Search(ctx context.Context, req SearchRequest) (SearchResponse, error)
 	Fetch(ctx context.Context, req FetchRequest) (FetchResult, error)
 	Expand(ctx context.Context, chunkID int64) (reading.Unit, error)
+	// ExpandWhole returns the chunk's parent text without clipping it to the
+	// reading cap, together with its token count, so a caller assembling a
+	// bounded prompt can decide whether to include it. Expand keeps its
+	// single-unit cap because it serves clients that display one passage.
+	ExpandWhole(ctx context.Context, chunkID int64) (reading.Unit, int, error)
 	ListFacets(ctx context.Context) (Facets, error)
 }
 
@@ -168,6 +174,11 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		"vector_candidates", len(vectorRows),
 		"reranked", reranked,
 		"degradation", degradation,
+		// Shape, never the text: an all-zero result is indistinguishable from an
+		// over-filtered or over-long query without these, and that ambiguity cost
+		// a debugging session.
+		"query_runes", utf8.RuneCountInString(req.Query),
+		"filters", filterCount(filter),
 	)
 	s.log.Debug("search", "query", req.Query)
 	return SearchResponse{Hits: hits, Warnings: warnings, Reranked: reranked, TookMS: took}, nil
@@ -283,26 +294,81 @@ func (s *Service) Expand(ctx context.Context, chunkID int64) (reading.Unit, erro
 }
 
 func (s *Service) expand(ctx context.Context, chunkID int64) (reading.Unit, error) {
-	row, err := s.store.GetReadingChunk(ctx, chunkID)
+	row, err := s.loadReadingChunk(ctx, chunkID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return reading.Unit{}, reading.ErrNotFound
-		}
 		return reading.Unit{}, err
 	}
 	doc, err := s.readingDocument(ctx, row)
 	if err != nil {
 		return reading.Unit{}, err
 	}
-	ch := chunk.Chunk{
+	ch := readingChunk(row)
+	text, span, truncated, err := reading.Select(doc, ch, s.options.TranscriptPad, nil)
+	if err != nil {
+		return reading.Unit{}, err
+	}
+	return s.unit(row, chunkID, text, span, truncated), nil
+}
+
+// ExpandWhole returns the chunk's parent text without clipping it to
+// reading.MaxTokens.
+//
+// It exists for prompt assembly, which has its own total budget and must choose
+// between a whole section and nothing rather than accept a silently shortened
+// one. The second return is the text's token count, so a caller can budget
+// before spending. Expand stays the single-unit surface for the API and MCP,
+// where one passage is displayed and the cap is the right behaviour.
+func (s *Service) ExpandWhole(ctx context.Context, chunkID int64) (reading.Unit, int, error) {
+	start := time.Now()
+	unit, tokens, err := s.expandWhole(ctx, chunkID)
+	s.logExpand(start, chunkID, err)
+	return unit, tokens, err
+}
+
+func (s *Service) expandWhole(ctx context.Context, chunkID int64) (reading.Unit, int, error) {
+	row, err := s.loadReadingChunk(ctx, chunkID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return reading.Unit{}, 0, reading.ErrNotFound
+		}
+		return reading.Unit{}, 0, err
+	}
+	doc, err := s.readingDocument(ctx, row)
+	if err != nil {
+		return reading.Unit{}, 0, err
+	}
+	ch := readingChunk(row)
+	text, span, _, err := reading.SelectWhole(doc, ch, s.options.TranscriptPad, nil, 0)
+	if err != nil {
+		return reading.Unit{}, 0, err
+	}
+	tokens, err := reading.CountTokens(text)
+	if err != nil {
+		return reading.Unit{}, 0, err
+	}
+	return s.unit(row, chunkID, text, span, false), tokens, nil
+}
+
+func (s *Service) loadReadingChunk(ctx context.Context, chunkID int64) (store.ReadingChunk, error) {
+	row, err := s.store.GetReadingChunk(ctx, chunkID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return store.ReadingChunk{}, reading.ErrNotFound
+		}
+		return store.ReadingChunk{}, err
+	}
+	return row, nil
+}
+
+func readingChunk(row store.ReadingChunk) chunk.Chunk {
+	return chunk.Chunk{
 		Text: row.Text, TokenCount: row.TokenCount, SectionPath: row.SectionPath,
 		SectionIndex: row.SectionIndex, StartChar: row.StartChar, EndChar: row.EndChar,
 		StartMs: row.StartMs, EndMs: row.EndMs, SegmentStart: row.SegmentStart, SegmentEnd: row.SegmentEnd,
 	}
-	text, span, err := reading.Select(doc, ch, s.options.TranscriptPad, nil)
-	if err != nil {
-		return reading.Unit{}, err
-	}
+}
+
+func (s *Service) unit(row store.ReadingChunk, chunkID int64, text string, span reading.Span, truncated bool) reading.Unit {
 	links := reading.Link(reading.LinkInput{
 		Kind: row.Kind, Title: row.Title, CanonicalURL: row.CanonicalURL, MediaURL: row.MediaURL,
 		DocumentID: row.DocumentID, SectionPath: span.SectionPath, Passage: row.Text,
@@ -312,8 +378,8 @@ func (s *Service) expand(ctx context.Context, chunkID int64) (reading.Unit, erro
 	return reading.Unit{
 		ChunkID: chunkID, Kind: row.Kind, Title: row.Title, Text: text, CanonicalURL: row.CanonicalURL,
 		Locator: reading.LocatorFrom(row.DocumentID, span), DeepLink: links.DeepLink,
-		Citation: links.Citation, SourceLink: links.SourceLink,
-	}, nil
+		Citation: links.Citation, SourceLink: links.SourceLink, Truncated: truncated,
+	}
 }
 
 func (s *Service) readingDocument(ctx context.Context, row store.ReadingChunk) (contract.Document, error) {
@@ -366,6 +432,27 @@ func errorClass(err error) string {
 		return string(se.Code)
 	}
 	return "internal"
+}
+
+// filterCount is how many filter dimensions narrowed a query. It lets a zero
+// result be attributed to filtering without logging any filter value.
+func filterCount(f store.Filter) int {
+	n := 0
+	for _, set := range []int{len(f.Kinds), len(f.Topics), len(f.Sources), len(f.DocumentIDs)} {
+		if set > 0 {
+			n++
+		}
+	}
+	if f.PublishedAfter != nil || f.PublishedBefore != nil {
+		n++
+	}
+	if f.Language != "" {
+		n++
+	}
+	if f.Provider != "" {
+		n++
+	}
+	return n
 }
 
 func storeFilter(req SearchRequest) store.Filter {

@@ -1,0 +1,213 @@
+package evals_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/commoddity/tributary/internal/chat"
+	"github.com/commoddity/tributary/internal/config"
+	"github.com/commoddity/tributary/internal/contract"
+	"github.com/commoddity/tributary/internal/evals"
+	"github.com/commoddity/tributary/internal/model"
+	"github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/reading"
+	"github.com/commoddity/tributary/internal/search"
+)
+
+// judgeJSON is a complete judgement, since a partial one is an error.
+func judgeJSON() string {
+	verdicts := make([]string, 0, len(evals.AllDimensions))
+	for _, d := range evals.AllDimensions {
+		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
+	}
+	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
+}
+
+// harness is one fully wired runner over scripted fakes.
+type harness struct {
+	runner *evals.Runner
+}
+
+type harnessOpts struct {
+	questions []evals.Question
+	answer    string
+	judge     string
+	retriever search.Retriever
+	maxCost   evals.USD
+}
+
+// newHarness builds a runner whose answer and judge calls are both scripted.
+//
+// The engine and the judge deliberately share one chain: the engine needs the
+// understand call and the answer call, the judge needs its own call, and one
+// scripted queue keeps the order visible. Understand is skipped for short
+// questions, so the answer is the first call the engine makes here.
+func newHarness(t *testing.T, o harnessOpts) *harness {
+	t.Helper()
+	retriever := o.retriever
+	if retriever == nil {
+		// A default hit, because an empty result set short-circuits to the
+		// "not covered" path before any passage is supplied, and these tests are
+		// about what happens to supplied passages.
+		retriever = &search.FakeRetriever{
+			SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+				return search.SearchResponse{Hits: []search.Hit{{
+					ChunkIDs: []int64{1}, Score: 1, DocumentID: 1, Title: "A Document",
+					Kind: contract.KindBook, Source: "src",
+				}}}, nil
+			},
+			ExpandFn: func(context.Context, int64) (reading.Unit, error) {
+				return reading.Unit{ChunkID: 1, Text: "A passage."}, nil
+			},
+		}
+	}
+	if o.answer == "" {
+		o.answer = "An answer that is long enough to be accepted [1]."
+	}
+	if o.judge == "" {
+		o.judge = judgeJSON()
+	}
+	if o.maxCost == 0 {
+		o.maxCost = 1.00
+	}
+	rec := &model.MemRecorder{}
+	// One queue serves every RoleChat call in the order the pipeline makes them:
+	// the understand step (skipped only for very short questions), then the
+	// answer, then the judge.
+	chain := &model.Chain{
+		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: `{"rewrites":[]}`, Repeat: true, Provider: "fake", Model: "m"},
+		}, rec)}}},
+		Chat: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
+			{Text: o.answer, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 1000, OutputTokens: 100}},
+			{Text: o.judge, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 500, OutputTokens: 200}},
+		}, rec)}}},
+		Recorder: rec,
+	}
+	engine := chat.NewEngine(retriever, chain, nil, 12)
+	var loader prompts.Loader
+	return &harness{runner: evals.NewRunner(evals.Options{
+		Set:       evals.Set{Name: "s", Questions: o.questions},
+		Engine:    engine,
+		Chain:     chain,
+		Prompts:   loader,
+		Prices:    model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m", InputPerMtok: 1, OutputPerMtok: 2}}),
+		MaxCost:   o.maxCost,
+		JudgeRole: model.RoleChat,
+	})}
+}
+
+// TestRunner_scoresAndReports runs one question end to end over fakes.
+func TestRunner_scoresAndReports(t *testing.T) {
+	h := newHarness(t, harnessOpts{
+		questions: []evals.Question{{
+			ID: "q1", Kind: evals.KindTheory, Question: "What is X?",
+			Notes: "It must say Y.", MustCite: []string{"Marx"},
+		}},
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(report.Questions) != 1 {
+		t.Fatalf("questions = %d", len(report.Questions))
+	}
+	ans := report.Questions[0]
+	if ans.Err != "" {
+		t.Fatalf("answer error: %s", ans.Err)
+	}
+	if !ans.Judgement.Passed() {
+		t.Fatalf("judgement did not pass: %+v", ans.Judgement)
+	}
+	if ans.Text == "" {
+		t.Fatal("answer text was not captured")
+	}
+	if report.PassCount != len(evals.AllDimensions) {
+		t.Fatalf("pass count = %d, want %d", report.PassCount, len(evals.AllDimensions))
+	}
+	if report.TotalCostUSD <= 0 {
+		t.Fatalf("cost = %v, want a priced run", report.TotalCostUSD)
+	}
+}
+
+// TestRunner_preservesPassages is the property the whole design rests on: the
+// judge sees the passages the answer model saw. If this breaks, every dimension
+// silently degrades into the judge marking the answer's own homework.
+func TestRunner_preservesPassages(t *testing.T) {
+	retriever := &search.FakeRetriever{
+		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
+			return search.SearchResponse{Hits: []search.Hit{{
+				ChunkIDs: []int64{10}, Score: 1, DocumentID: 1, Title: "Capital - Volume III",
+				Kind: contract.KindBook, Source: "src", Authors: []string{"Karl Marx"},
+				Locator: reading.Locator{SectionPath: []string{"Chapter 14"}},
+			}}}, nil
+		},
+	}
+	h := newHarness(t, harnessOpts{
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		retriever: retriever,
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	ans := report.Questions[0]
+	if len(ans.Passages) != 1 {
+		t.Fatalf("passages = %d, want 1", len(ans.Passages))
+	}
+	if ans.Passages[0].Title != "Capital - Volume III" || ans.Passages[0].Kind != "book" {
+		t.Fatalf("passage = %+v", ans.Passages[0])
+	}
+}
+
+// TestRunner_judgeErrorIsRecorded checks that a judge returning a partial
+// judgement fails the question rather than scoring it. A skipped dimension
+// would otherwise raise the pass rate.
+func TestRunner_judgeErrorIsRecorded(t *testing.T) {
+	partial := `{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"ok"}],"summary":"s"}`
+	h := newHarness(t, harnessOpts{
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		judge:     partial,
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if report.Questions[0].Err == "" {
+		t.Fatal("a partial judgement must be recorded as an error")
+	}
+	if !strings.Contains(report.Questions[0].Err, "did not score") {
+		t.Fatalf("error = %q", report.Questions[0].Err)
+	}
+	if report.DimCount != 0 {
+		t.Fatalf("dimensions counted = %d, want 0 for a failed question", report.DimCount)
+	}
+	if report.Failed != 1 {
+		t.Fatalf("failed = %d, want 1", report.Failed)
+	}
+}
+
+// TestRunner_costCapStopsRun checks that the cap stops before the next question
+// and names what it skipped, rather than overshooting silently.
+func TestRunner_costCapStopsRun(t *testing.T) {
+	h := newHarness(t, harnessOpts{
+		questions: []evals.Question{
+			{ID: "q1", Kind: evals.KindTheory, Question: "A?", Notes: "Y."},
+			{ID: "q2", Kind: evals.KindTheory, Question: "B?", Notes: "Y."},
+		},
+		// One answer costs 0.0012 and one judge call 0.0009, so a small cap is
+		// spent after the first question.
+		maxCost: 0.001,
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if len(report.Skipped) != 1 || report.Skipped[0] != "q2" {
+		t.Fatalf("skipped = %v, want [q2]", report.Skipped)
+	}
+	if len(report.Questions) != 1 {
+		t.Fatalf("questions run = %d, want 1", len(report.Questions))
+	}
+}

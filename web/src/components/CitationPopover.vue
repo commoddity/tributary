@@ -53,8 +53,9 @@ watch(
 
 async function loadContext() {
   const id = props.citation.document_id
-  if (contextLoaded.value || !id) return
+  if (contextLoaded.value) return
   contextLoaded.value = true
+  if (!id) return
   try {
     const locator = props.citation.locator
     const page = await getDocumentContent(id, {
@@ -62,7 +63,7 @@ async function loadContext() {
       offset: locator?.char_start,
       maxChars: 4000,
     })
-    contextText.value = page.text
+    contextText.value = page.text.trim()
   } catch {
     // Keep the model's quote; the excerpt is a convenience, not the citation.
     contextText.value = ''
@@ -73,8 +74,14 @@ async function loadContext() {
 const excerpt = computed(() => {
   if (contextText.value === '') return null
   const parts = excerptAround(contextText.value, details.value.quote)
-  return parts.mark === '' ? null : parts
+  // A quote the model paraphrased is not found verbatim; the surrounding text is
+  // still the context the reader came for, so show it unmarked rather than
+  // dropping back to the bare fragment.
+  return parts
 })
+
+/** Whether any passage text is available to show. */
+const hasPassage = computed(() => excerpt.value !== null || details.value.quote !== '')
 
 /** A citation with nothing but a number still needs a usable accessible name. */
 const triggerLabel = computed(() => {
@@ -140,9 +147,9 @@ const open = ref(false)
           <XIcon aria-hidden="true" class="size-3.5" />
         </button>
 
-        <!-- The text scrolls within a bounded height so the citation can never
-             run off the bottom; the actions below stay put. -->
-        <div class="flex max-h-[min(60vh,28rem)] flex-col gap-3 overflow-y-auto pr-5">
+        <!-- Metadata stays fixed at the top; only the source list scrolls, so the
+             title and actions can never be scrolled out of reach. -->
+        <div class="flex flex-col gap-2 pr-5">
           <!-- Publication only: repeating the title here made a book's card show
                the same words twice. -->
           <p
@@ -165,34 +172,38 @@ const open = ref(false)
           <p v-if="details.summary" class="text-sm leading-relaxed">
             {{ details.summary }}
           </p>
+        </div>
 
-          <!-- The quoted clause with its paragraph around it, the quote marked.
-               Before the excerpt loads, the bare quote stands in for it. -->
-          <blockquote
-            v-if="excerpt"
-            class="border-l-2 pl-3 text-sm leading-relaxed"
-          >
+        <!-- The cited passage in its context. This is the reason the reader opened
+             the popover, so it always occupies its own scrollable region below
+             the metadata rather than being a preview that may be missing. -->
+        <div
+          v-if="hasPassage"
+          class="border-border max-h-[min(50vh,22rem)] overflow-y-auto border-t pt-3"
+          data-testid="citation-passage"
+        >
+          <blockquote v-if="excerpt" class="border-l-2 pl-3 text-sm leading-relaxed">
             <span class="text-muted-foreground">{{ excerpt.before }}</span>
-            <mark class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25">{{ excerpt.mark }}</mark>
+            <mark
+              v-if="excerpt.mark !== ''"
+              class="bg-yellow-200/60 text-foreground dark:bg-yellow-500/25"
+            >{{ excerpt.mark }}</mark>
             <span class="text-muted-foreground">{{ excerpt.after }}</span>
           </blockquote>
-          <blockquote
-            v-else-if="details.quote"
-            class="border-l-2 pl-3 text-sm leading-relaxed italic"
-          >
+          <blockquote v-else class="border-l-2 pl-3 text-sm leading-relaxed italic">
             {{ details.quote }}
           </blockquote>
-
-          <a
-            v-if="details.externalUrl"
-            :href="details.externalUrl"
-            target="_blank"
-            rel="noopener noreferrer"
-            class="text-muted-foreground truncate text-xs underline"
-          >
-            {{ details.externalUrl }}
-          </a>
         </div>
+
+        <a
+          v-if="details.externalUrl"
+          :href="details.externalUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-muted-foreground truncate text-xs underline"
+        >
+          {{ details.externalUrl }}
+        </a>
 
         <div class="flex items-center gap-1 border-t pt-2">
           <Tooltip v-for="action in actions" :key="action">

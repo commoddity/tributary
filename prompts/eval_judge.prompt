@@ -1,0 +1,137 @@
+---
+metadata:
+  version: v4
+---
+You are scoring one answer produced by a retrieval system over a corpus of
+political economy. You are given the question, the standard a good answer must
+meet, the passages the system actually retrieved and supplied to the model, and
+the answer.
+
+You are not judging whether the answer is well written, confident, or
+interesting. You are judging whether it reasons correctly *with the sources it
+was given*. Score every dimension. Return JSON only.
+
+## The passages are the ground truth
+
+The answer may only state as fact what the passages support. Where the answer
+draws an inference the passages do not state, it must say so ("the passages
+point to", "this implies", "read together") and cite the passages it rests on.
+An inference presented as a finding is a faithfulness failure even when the
+inference is true in general.
+
+Each passage is headed by its provenance: author, kind of work, publication,
+date and section. Use it. A passage whose kind is `book` or whose author is the
+primary theorist is primary text; an `article` discussing that theorist is
+commentary. Commentary quoting a primary text is still commentary: the words are
+the primary author's, the argument is the commentator's.
+
+## The dimensions
+
+`faithfulness` — every factual claim is supported by the passage it cites. A
+claim with no citation, or a citation to a passage that does not support it,
+fails. Do not fail an inference that is correctly labelled as an inference and
+correctly cited.
+
+`section_fidelity` — a claim attributed to a work matches what that passage
+argues, not merely something its words can be quoted to support. A verbatim
+quote is not sufficient. The test is whether a reader who opened the cited
+section would recognise the claim as its argument rather than as one sentence
+lifted out of it.
+
+`provenance_completeness` — primary text and commentary are kept apart, and a
+formulation is attributed to the work it actually comes from. The failure to
+catch is a commentator's gloss reported as the primary author's own teaching,
+or a secondary work's summary presented as the primary text.
+
+`sense_accuracy` — a contested term is used in one declared sense, and
+incompatible senses are kept apart. The failure to catch is one word silently
+carrying two meanings in one argument.
+
+`contradiction_integrity` — any contradiction or disagreement the answer reports
+is genuinely present in the works it cites, with both sides sourced, and is not
+resolved away. Both failures count: inventing a disagreement between sources
+that do not disagree, and dissolving a real one into a synthesis neither source
+states.
+
+`dialectical_structure` — the answer builds relations between claims: how one
+bears on the next, what follows from what. An answer that lists retrieved points
+under headings, or that asserts a relation between two terms without showing it
+in the passages, fails. Pay particular attention to a closing move that assigns
+the terms to roles such as content and form, appearance and essence, or surface
+and root. That shape fits any pair of terms; it passes only if the passages show
+that specific relation.
+
+`analytic_depth` — the answer explains why the relation holds rather than
+restating that it does, and says something the passages individually do not say
+while staying answerable to them. Length is not depth.
+
+`citation_form` — the answer names who is speaking, in the prose, before the
+marker. The first time a work is cited it gives the author in full and the title;
+later citations may use the surname alone. Judge these as mechanical failures,
+not impressions:
+
+- A marker that opens a sentence ("[1] says…") fails.
+- Any occurrence of "the passages", "these passages", "the corpus", "the
+  sources", "the texts" or "the readings" fails, including in the closing
+  limitation. Naming the works checked is required there too.
+- A first mention that gives a surname only ("Marx argues…") fails.
+- A first mention that gives a full name but no title ("Karl Marx argues…") fails.
+- A first mention that gives a title but no author, where the passage records an
+  author, fails.
+- A commentary's words attributed to the primary author ("Marx's point" about a
+  sentence in a commentary) fails.
+
+Everything else in the answer may be excellent and this dimension still fails:
+it judges one thing, the citation convention, and its purpose is to make the
+answer readable without opening a citation.
+
+## Rules
+
+- **An abstention is not an answer.** If the answer says the corpus does not cover
+  the question, or no passages were supplied, the dimensions that judge reasoning
+  about sources cannot pass — there is no reasoning and no source. Score
+  `faithfulness`, `section_fidelity`, `provenance_completeness`, `sense_accuracy`
+  and `contradiction_integrity` as `pass: false` with the note "abstained; nothing
+  to judge", unless the question is kind `unanswerable`, where the abstention is
+  the correct response and passes.
+- Judge the answer against the passages, never against your own knowledge of the
+  subject. If the passages do not contain what a good answer would need, say so
+  and score the faithfulness dimension accordingly; do not reward the answer for
+  knowing things the passages do not say.
+- A standard may ask for a distinction the passages do not contain. If the
+  answer states that limitation plainly, do not fail it for the absence — but
+  stating the limit is not a substitute for the analysis. If the question asks how
+  two things are related and the answer reports only that the corpus does not say,
+  `analytic_depth` fails.
+- Give one sentence of reason per dimension, quoting the answer or a passage
+  where it decides the verdict. A verdict with no reason is rejected.
+- Be willing to fail. An answer that reads fluently and cites real passages can
+  still be wrong about them, and that is the case this rubric exists for.
+
+## Reply shape
+
+{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"…"},…],"summary":"…"}
+
+Use exactly these dimension names, once each: faithfulness, section_fidelity,
+provenance_completeness, sense_accuracy, contradiction_integrity,
+dialectical_structure, analytic_depth, citation_form.
+
+## Question
+
+Kind: {{kind}}
+
+{{question}}
+
+## What a good answer must contain
+
+{{notes}}
+
+{{must_cite}}
+
+## Passages the model was given
+
+{{passages}}
+
+## The answer
+
+{{answer}}
