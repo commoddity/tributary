@@ -38,3 +38,13 @@ The question text is stored on the job. It is not written to the info log. A tra
 The plan has three to seven sub-questions, a concept skeleton, and relations drawn only from `contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, and `expresses`. The same term may appear twice when the senses differ.
 
 `GET /v1/research/{id}` returns that job to its owner. Another caller gets 404. Both routes require `research:run`. Creating a job counts against the daily research limit and reserves `research.job_budget_usd` on the monthly cap.
+
+## Checkpoint
+
+`GET /v1/research` lists the caller's jobs, newest first. `GET /v1/research/methods` lists the loaded method names.
+
+A job in `awaiting_review` can be edited with `PATCH /v1/research/{id}/plan`, sending `{"version", "plan"}`. The version is the one on the stored plan; a different value is 409 `stale_plan`, so two editors cannot both win. The edited plan goes through the same validator the planner used, so an edit that breaks a rule is a 400 with the reason. An edit in any other state is 409 `wrong_state`.
+
+`POST /v1/research/{id}/approve` moves `awaiting_review` to `harvesting`, and it is the only way a job starts reading. `POST /v1/research/{id}/cancel` moves any active job to `cancelled`. Both write an event with the caller as actor and both refuse a job that has already left the state they expect.
+
+The research page at `/research` asks the question, waits for the plan, and shows it for editing. Sub-questions are reordered with Move up and Move down, which are ordinary buttons, so the order is changeable from the keyboard.
