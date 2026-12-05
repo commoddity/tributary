@@ -63,6 +63,16 @@ The model cites evidence ids. Footnote numbers are assigned in code by first use
 
 After writing, a reviewer lists unsupported claims and gaps. Gaps send the job back to `harvesting` with that list, which runs a targeted search for them; a job makes at most two such rounds, and stops early when the budget is gone. A report written after the budget ran out is marked partial.
 
+## Exports
+
+A report leaves in three formats, all rendered from the stored report so the footnote numbers agree:
+
+- `GET /v1/research/{id}/export.md` is Markdown with `[^n]` markers and one definition per footnote.
+- `GET /v1/research/{id}/export.html` is a standalone print page. Use the browser's print dialog to save it as PDF.
+- `GET /v1/research/{id}/export.epub` is an EPUB 3 package with two-way endnotes.
+
+All three require `research:run` and return 404 when the job has no report. The print page escapes every model-produced string and ships no scripts. The EPUB is written with `archive/zip`: `mimetype` is the first entry and uncompressed, and every content document is well-formed XHTML.
+
 ## Progress
 
 `GET /v1/research/{id}/events` streams progress. The first event carries the current state; later events report each finished sub-question with its kept and dropped counts, and each written report with its section count. The stream is live only, so a client that reconnects reads the job row for what it missed. A heartbeat keeps the connection open.
