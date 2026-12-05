@@ -116,7 +116,7 @@ INSERT INTO research_events (job_id, sequence, from_state, to_state, actor, deta
 VALUES ($1, $2, $3, $4, $5, $6);
 
 -- name: InsertResearchEffect :exec
-INSERT INTO research_effects (job_id, state) VALUES ($1, $2);
+INSERT INTO research_effects (job_id, state, sequence) VALUES ($1, $2, $3);
 
 -- name: CountResearchEffects :one
 SELECT count(*)::bigint AS n FROM research_effects WHERE job_id = $1;
@@ -133,3 +133,15 @@ WHERE id = $1 AND state = 'awaiting_review';
 UPDATE research_jobs
 SET state = 'cancelled', lease_until = NULL, leased_by = '', updated_at = now()
 WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
+
+-- name: ResolveDocumentByTitle :one
+-- Turns a titled work the question names into the one document the corpus
+-- holds, so a sub-question about a book can be scoped to that book instead of
+-- competing with every article written about it. Deliberately an exact
+-- case-insensitive match: a fuzzy match would silently scope a question to the
+-- wrong work, which is worse than not scoping at all.
+SELECT id, title
+FROM documents
+WHERE lower(title) = lower(sqlc.arg(title))
+ORDER BY id
+LIMIT 1;

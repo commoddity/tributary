@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/report"
 	"github.com/commoddity/tributary/internal/store"
@@ -117,4 +118,56 @@ func (m *reportMem) SaveReport(_ context.Context, _ uuid.UUID, _ int, rep report
 
 func (m *reportMem) LatestReport(context.Context, uuid.UUID) (report.Report, error) {
 	return m.last, nil
+}
+
+// requestModel records the request and answers with a fixed text.
+type requestModel struct {
+	text string
+	req  model.GenerateRequest
+}
+
+func (m *requestModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
+	m.req = req
+	return model.GenerateResponse{Text: m.text, Provider: "fake", Model: "fake"}, nil
+}
+
+func (m *requestModel) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
+// TestWriterIsAStructuredCaller pins the two properties that made a real job
+// retry writing forever: the budget has to leave room for reasoning, and the
+// answer must not be held to the chat length floor. A model that reasons before
+// writing spent the whole 3000-token budget on reasoning, returned no text, and
+// the chain reported "near-empty answer" on every attempt.
+func TestWriterIsAStructuredCaller(t *testing.T) {
+	m := &requestModel{text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	mem := &reportMem{rows: []store.EvidenceRow{{
+		ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation.",
+	}}}
+	if _, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q", Method: "literature-review"}, samplePlan(), 1, WriteDeps{
+		Model: m, Loader: prompts.Loader{}, Store: mem,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !m.req.AllowShort {
+		t.Fatal("the writer is a structured caller but was held to the chat length floor")
+	}
+	if m.req.MaxTokens < 8000 {
+		t.Fatalf("max tokens = %d, too small to leave room for reasoning", m.req.MaxTokens)
+	}
+}
+
+// TestReviewerIsAStructuredCaller covers the same trap in the review call, whose
+// valid answer `{}` also reads as near-empty to a chat-length guard.
+func TestReviewerIsAStructuredCaller(t *testing.T) {
+	m := &requestModel{text: `{"gaps":[]}`}
+	if _, err := Review(context.Background(), store.ResearchJob{Question: "q"}, report.Report{Question: "q"}, WriteDeps{
+		Model: m, Loader: prompts.Loader{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !m.req.AllowShort {
+		t.Fatal("the reviewer is a structured caller but was held to the chat length floor")
+	}
 }

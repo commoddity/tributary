@@ -497,6 +497,14 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 	}
 	timeout := time.NewTimer(30 * time.Minute)
 	defer timeout.Stop()
+	// The hub carries step-level progress, but a state transition is published
+	// by the engine to the log, not to the hub. Without this tick a client would
+	// hear "harvesting" once and then silence through writing and reviewing, so
+	// a long job looked stalled. Reading the job is cheap and is the same source
+	// the transition committed to.
+	tick := time.NewTicker(statePollInterval)
+	defer tick.Stop()
+	state := view.State
 	for {
 		select {
 		case <-r.Context().Done():
@@ -504,6 +512,23 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 		case <-timeout.C:
 			_ = sw.WriteEvent("warning", map[string]any{"job_id": view.ID.String(), "message": "progress stream timed out"})
 			return
+		case <-tick.C:
+			got, gerr := h.runner.Get(r.Context(), id.Subject, jobID)
+			if gerr != nil || got.State == state {
+				continue
+			}
+			state = got.State
+			detail := map[string]any{"job_id": got.ID.String(), "state": state}
+			if got.Error != "" {
+				detail["error"] = got.Error
+			}
+			if err := sw.WriteEvent("status", detail); err != nil {
+				return
+			}
+			if terminalState(state) {
+				_ = sw.WriteEvent("done", detail)
+				return
+			}
 		case ev, open := <-events:
 			if !open {
 				return

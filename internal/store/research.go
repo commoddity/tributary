@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -204,10 +205,16 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 				return err
 			}
 		}
-		if err := writeResearchEvent(ctx, q, id, from, fin.Next, fin.Actor, fin.Reason); err != nil {
+		seq, err := writeResearchEvent(ctx, q, id, from, fin.Next, fin.Actor, fin.Reason)
+		if err != nil {
 			return err
 		}
-		if err := q.InsertResearchEffect(ctx, db.InsertResearchEffectParams{JobID: pgUUID(id), State: from}); err != nil {
+		// Keyed on the transition, not the state: the review loop re-enters
+		// writing, and keying on the state made that second commit fail, which
+		// wedged the job in writing and retried it forever.
+		if err := q.InsertResearchEffect(ctx, db.InsertResearchEffectParams{
+			JobID: pgUUID(id), State: from, Sequence: seq,
+		}); err != nil {
 			return err
 		}
 		if fin.SpendDelta <= 0 {
@@ -245,7 +252,7 @@ func (s *Store) CancelResearchJob(ctx context.Context, id uuid.UUID, actor strin
 		if err != nil || n != 1 {
 			return err
 		}
-		if err := writeResearchEvent(ctx, q, id, job.State, "cancelled", actor, ""); err != nil {
+		if _, err := writeResearchEvent(ctx, q, id, job.State, "cancelled", actor, ""); err != nil {
 			return err
 		}
 		return q.DeleteResearchReservation(ctx, job.RequestID)
@@ -348,26 +355,34 @@ func moveResearch(ctx context.Context, s *Store, id uuid.UUID, move researchMove
 		if err != nil || n != 1 {
 			return err
 		}
-		return writeResearchEvent(ctx, q, id, from, to, actor, reason)
+		_, err = writeResearchEvent(ctx, q, id, from, to, actor, reason)
+		return err
 	})
 }
 
-func writeResearchEvent(ctx context.Context, q *db.Queries, id uuid.UUID, from, to, actor, reason string) error {
+// writeResearchEvent appends one transition and returns the sequence it used.
+// The sequence is the idempotency key for the step's effect, so it is returned
+// rather than recomputed: two reads of max+1 inside one transaction would agree,
+// but a second transaction would not.
+func writeResearchEvent(ctx context.Context, q *db.Queries, id uuid.UUID, from, to, actor, reason string) (int32, error) {
 	seq, err := q.NextResearchEventSequence(ctx, pgUUID(id))
 	if err != nil {
-		return err
+		return 0, err
 	}
 	details := []byte(`{}`)
 	if reason != "" {
 		raw, err := json.Marshal(map[string]string{"reason": reason})
 		if err != nil {
-			return err
+			return 0, err
 		}
 		details = raw
 	}
-	return q.InsertResearchEvent(ctx, db.InsertResearchEventParams{
+	if err := q.InsertResearchEvent(ctx, db.InsertResearchEventParams{
 		JobID: pgUUID(id), Sequence: seq, FromState: from, ToState: to, Actor: actor, Details: details,
-	})
+	}); err != nil {
+		return 0, err
+	}
+	return seq, nil
 }
 
 func researchJob(id pgtype.UUID, owner, question, state, method string, budget, spend pgtype.Numeric, rounds, evidence int32, errText string, request pgtype.UUID, plan []byte) ResearchJob {
@@ -378,4 +393,31 @@ func researchJob(id pgtype.UUID, owner, question, state, method string, budget, 
 		BudgetUSD: budgetF, SpendUSD: spendF, ReviewRounds: int(rounds), Evidence: int(evidence),
 		Error: errText, RequestID: uuidFromPg(request), Plan: plan,
 	}
+}
+
+// ResolveDocumentTitles maps each title the corpus holds to its document id.
+//
+// A question that names a book should be answered from that book, not from the
+// articles written about it. Resolution is an exact case-insensitive title
+// match: a near-miss would silently point a sub-question at the wrong work, so
+// an unmatched title is simply absent from the result and the search stays
+// corpus-wide.
+func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]int64, error) {
+	out := make(map[string]int64, len(titles))
+	q := db.New(s.pool)
+	for _, title := range titles {
+		title = strings.TrimSpace(title)
+		if title == "" {
+			continue
+		}
+		row, err := q.ResolveDocumentByTitle(ctx, title)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			return nil, fmt.Errorf("store: resolve title %q: %w", title, err)
+		}
+		out[title] = row.ID
+	}
+	return out, nil
 }

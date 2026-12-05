@@ -312,16 +312,17 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 }
 
 const insertResearchEffect = `-- name: InsertResearchEffect :exec
-INSERT INTO research_effects (job_id, state) VALUES ($1, $2)
+INSERT INTO research_effects (job_id, state, sequence) VALUES ($1, $2, $3)
 `
 
 type InsertResearchEffectParams struct {
-	JobID pgtype.UUID
-	State string
+	JobID    pgtype.UUID
+	State    string
+	Sequence int32
 }
 
 func (q *Queries) InsertResearchEffect(ctx context.Context, arg InsertResearchEffectParams) error {
-	_, err := q.db.Exec(ctx, insertResearchEffect, arg.JobID, arg.State)
+	_, err := q.db.Exec(ctx, insertResearchEffect, arg.JobID, arg.State, arg.Sequence)
 	return err
 }
 
@@ -585,4 +586,24 @@ func (q *Queries) UpdateResearchPlanAwaitingReview(ctx context.Context, arg Upda
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const resolveDocumentByTitle = `-- name: ResolveDocumentByTitle :one
+SELECT id, title
+FROM documents
+WHERE lower(title) = lower($1)
+ORDER BY id
+LIMIT 1
+`
+
+type ResolveDocumentByTitleRow struct {
+	ID    int64
+	Title string
+}
+
+func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error) {
+	row := q.db.QueryRow(ctx, resolveDocumentByTitle, title)
+	var i ResolveDocumentByTitleRow
+	err := row.Scan(&i.ID, &i.Title)
+	return i, err
 }
