@@ -1,6 +1,6 @@
 # T51 — Report export
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T50
@@ -24,6 +24,7 @@ adds the export buttons to the report view.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-05 | started | Pending | InProgress | Markdown, print page, EPUB built with archive/zip | operator |
+| 2026-12-05 | completed | InProgress | Done | Three exports, three routes, export buttons | operator |
 
 ## Requirements
 
@@ -127,7 +128,38 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S4 via the pre-commit hook (lint 0, Go tests, 293 web tests, web build, `go build`). `yarn typecheck` clean.
+
+Security: exports are owner-only and 404 for another caller or a job with no report. Every model-produced string is escaped before it reaches HTML or XHTML, and the print page sets a `default-src 'none'` CSP. The EPUB carries no scripts and no remote resources. Filenames are built from the job id, so a title cannot break `Content-Disposition`.
+
+Observability: `research_export` logs `outcome=written` with the job id and the format. Report text is not logged.
+
+Dialectic: nothing to capture — session was routine. The EPUB is written directly with `archive/zip` rather than a library, which keeps output deterministic; `epub.mdc` records the rejected candidates.
+
+Downstream: the research concept page has an Exports section. OpenAPI has the three export routes. T52's proof walks them.
+
+Feature sweep: not last task.
+
+## Files Modified
+
+- `internal/report/html.go`, `epub.go`, `hash.go`, `export_test.go`
+- `internal/api/research.go`, `research_test.go`
+- `internal/research/service.go`
+- `cmd/tributary/routes_test.go`
+- `openapi/tributary.yaml`
+- `web/src/lib/research.ts`, `web/src/components/ResearchReportView.vue` and its test, `web/src/views/ResearchView.vue`
+- `docs/src/content/docs/concepts/research.md`
+- `.cursor/rules/epub.mdc`
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the report export plan. | `241b463` |
+| S2 | Render a report as Markdown, print HTML, and EPUB. | `3b9653b` |
+| S3 | Download a report as Markdown, HTML, or EPUB. | `dc11453` |
+| S4 | Document the report exports. | `e815d18` |
+| S5 | Record close-out for report export. | — |
 
 ## Files Modified
 
@@ -155,12 +187,15 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```bash
+go test ./internal/report/ -count=1
+```
+
+Success: the line ends in `ok`. With a finished job on the local stack, the report section shows Markdown, Print page and EPUB. The Markdown file opens with `[^1]` markers and a `[^1]:` definition. The print page previews without app chrome. The EPUB opens in a reader with clickable endnotes.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. The EPUB is written with `archive/zip`, and `epub.mdc` records why no library is used.
 
 ## Reality notes
 
