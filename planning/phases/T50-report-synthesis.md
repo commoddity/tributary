@@ -1,6 +1,6 @@
 # T50 — Report synthesis
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T49
@@ -23,6 +23,7 @@ render the stored report. It adds the report view to the research page.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Report model, footnote validation, reviewer loop | operator |
 
 ## Requirements
 
@@ -54,41 +55,51 @@ render the stored report. It adds the report view to the research page.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `bebf88d` on `T50-report-synthesis`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+The writer sees the plan and the job's evidence, and returns sections that cite evidence ids. Code assigns footnote numbers by first use and renders each definition from the stored evidence row, never from the model. A claim with no valid citation is dropped. A contradiction needs a valid citation on each side or it is dropped.
+
+**Binding choices**
+
+- The writer cites `chunk_id` values, which are unique in a job's evidence for the purposes of a footnote after deduplication. Code builds a map from chunk id to the stored row and numbers footnotes by first appearance.
+- A claim is a block paragraph. The report is stored as sections of blocks, plus a Markdown rendering, in `research_reports` keyed `(job_id, revision)`.
+- Self-review runs at most twice. The reviewer returns `{unsupported[], gaps[]}`. Gaps that are non-empty and rounds remaining send the job back to `harvesting` with the gap list; otherwise `done`.
+- A report produced after the budget was exhausted is flagged `partial`.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. `internal/report` model and footnote rendering with tests.
+2. Writer step in `internal/research/write.go`, plus the reviewer.
+3. Migration and store for `research_reports`.
+4. Report view in the web app.
+5. Docs.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T50 S1 Record the report synthesis plan.`
+2. `F07 T50 S2 Render a report with numbered footnotes.`
+3. `F07 T50 S3 Write a report from stored evidence.`
+4. `F07 T50 S4 Review a report and harvest its gaps.`
+5. `F07 T50 S5 Show the report on the research page.`
+6. `F07 T50 S6 Record close-out for report synthesis.`
 
 ### Verify commands
+
 - `make verify`
 
-### Risks / pitfalls
-- …
-
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- Exports, which T51 renders from the same model.
 
 ## Test Plan
 
@@ -135,7 +146,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the report synthesis plan. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
