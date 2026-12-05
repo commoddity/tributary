@@ -97,6 +97,13 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		// the two orderings are compared. It is a diagnostic, not a user
 		// preference — a caller cannot ask for a cheaper answer.
 		SkipRerank bool `json:"skip_rerank"`
+		// ProseOnly excludes index, contents and bibliography sections. Useful to
+		// a caller that wants passages a person could cite.
+		ProseOnly bool `json:"prose_only"`
+		// UnlimitedPerDocument lifts the per-document cap for this request, for a
+		// caller asking about one long work. Diagnostic and research-facing: a
+		// public search wants diversity across documents, not depth within one.
+		UnlimitedPerDocument bool `json:"unlimited_per_document"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -105,16 +112,28 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		return search.SearchRequest{}, false
 	}
 	if body.Limit != 0 && (body.Limit < 1 || body.Limit > h.deps.Keep) {
-		h.fail(w, http.StatusBadRequest, "invalid_limit", "limit is out of range")
-		return search.SearchRequest{}, false
+		// A request that lifts the per-document cap may ask for a wider window,
+		// because that is what reading one long work needs. The ceiling still
+		// applies to everyone else.
+		if !body.UnlimitedPerDocument || body.Limit < 1 || body.Limit > maxUnlimitedLimit {
+			h.fail(w, http.StatusBadRequest, "invalid_limit", "limit is out of range")
+			return search.SearchRequest{}, false
+		}
 	}
-	return search.SearchRequest{
+	req := search.SearchRequest{
 		Query: body.Q, Limit: body.Limit, Kinds: body.Kinds, Topics: body.Topics, Sources: body.Sources,
 		DocumentIDs: body.DocumentIDs, Language: body.Language, Provider: body.Provider,
 		PublishedAfter: body.PublishedAfter, PublishedBefore: body.PublishedBefore,
-		SkipRerank: body.SkipRerank,
-	}, true
+		SkipRerank: body.SkipRerank, ProseOnly: body.ProseOnly,
+	}
+	if body.UnlimitedPerDocument {
+		req.MaxPerDocument = search.MaxPerDocumentUnlimited
+	}
+	return req, true
 }
+
+// maxUnlimitedLimit bounds a search that lifted its per-document cap.
+const maxUnlimitedLimit = 60
 
 func (h *handler) runSearch(ctx context.Context, w http.ResponseWriter, req search.SearchRequest) {
 	if h.deps.Retriever == nil {

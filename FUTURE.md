@@ -262,24 +262,90 @@ item. Kept as history; see the CLI reference for the built behaviour.)*
 
 ## F07 — Research mode
 
-### Ground research in contemporary material, not only the stored corpus
+### Secondary-source expansion: a per-job toggle with its own filters
 
-- **What:** Let a research job draw on recent articles, releases and reporting — not just the ingested
-  corpus — with the same citation discipline: every such source is labelled by date and origin, and
-  kept visibly separate from corpus evidence so a reader can see which claims rest on the library and
-  which on the outside world.
-- **Why:** A question about a living debate is partly answerable from a library and partly not. Today
-  the plan's harvest searches the corpus only, so research on anything current returns a thin report
-  that says, accurately, that the corpus does not cover it.
+- **What:** A toggle in the research composer, **Include secondary sources**, which widens a job from
+  the work being studied to the material *about* it: reviews, responses, commentary, later scholarship.
+  Off by default. On, the plan gains sub-questions that read the secondary literature and the report
+  keeps those findings visibly separate from the primary text.
+- **Why:** The gap is concrete, not hypothetical. A plan for a Rodney question produced the
+  sub-question *"How do scholarly reviews and secondary literature characterize the unity or duality of
+  Rodney's argument?"* and the harvest could not answer it, because the corpus holds the book and not
+  its reception. The planner was right to ask; the system had no way to look. A reader researching an
+  argument needs to know how it has been received, and that is a different question from what the text
+  says.
+- **The distinction this must preserve:** primary evidence is *what the work argues*; secondary
+  evidence is *what others say about it*. They must never be blended into one unsourced voice, or the
+  report's audit trail — the thing that makes this worth more than a plain chat — stops working. Each
+  claim carries which kind it rests on, and the report says so.
+
+#### The filter set
+
+The search layer already supports `kinds`, `topics`, `sources`, `published_after`,
+`published_before` and `provider`, and the corpus has seven kinds (`article`, `book`, `report`,
+`podcast_episode`, `video`, `documentary`, `other`). The toggle should be a small form over those,
+not a new query language.
+
+**Media to include** (multi-select over kinds; the ones that make sense as commentary):
+`article`, `podcast_episode`, `video`, `documentary`, `report`, `book`. Exclude `other` by default —
+it is a catch-all and its inclusion would silently widen the search.
+
+**Recency**, which matters for commentary in a way it never does for primary texts:
+- Published after / before, as an absolute range.
+- *Within the last N years* as a quick option, because "recent scholarship" is what a reader actually
+  wants and a date picker makes them work it out.
+- *Written after the primary work* — derived from the work's own year, so a Rodney (1972) question
+  never returns commentary published before it could exist. This one is worth having as a default
+  rather than an option: it is a correctness constraint, not a preference.
+
+**Further filters worth offering**, in rough order of how often a researcher would reach for them:
+- **Exclude the primary work's own author.** A search for Rodney's reception should not return Rodney.
+  Cheap to do from the `authors` field and it is the single most annoying false positive.
+- **Language**, when the corpus grows beyond English.
+- **Publication** (`sources`), already a filter: a reader may trust some outlets and not others.
+- **Peer-reviewed vs journalistic vs advocacy**, which is a judgement about publication rather than
+  about text. It needs a source-level attribute the corpus does not record today; record it on
+  `sources` when the corpus grows commentary deliberately.
+- **Exclude a source**, the mirror of the above, for a reader who wants to see the argument without a
+  particular critic.
+- **Length**, so a reader can ask for essays rather than abstracts. Needs a per-chunk or per-document
+  token count surfaced as a filter; documents already carry enough to derive it.
+- **Citation-count or influence**, once there is any signal. Not worth inventing a proxy for: a bad
+  metric here would quietly reorder the evidence.
+- **Named-critic or school**, which is really a topic filter with a friendlier front end: "responses
+  from the dependency-theory tradition". Possible once topics are curated rather than derived.
+
+#### What the planner should do differently
+
+With the toggle on, the planner should be told the secondary path exists, so it asks reception
+questions *knowingly* rather than by accident, and marks which sub-questions are secondary. The
+harvest then routes each sub-question down one path or the other. Mixing them in one sub-question is
+what produced the failure that started this: a question about the book's reception searched the book.
+
+#### What the report should do differently
+
+- A separate section, or a per-claim label, saying which findings come from the work and which from
+  its reception. Not one blended narrative.
+- A short line naming what was searched: "secondary sources: articles and podcasts, 1990-2025, 14
+  found". The reader should be able to tell whether an empty secondary section means "no one has
+  written about this" or "the filters excluded everything".
+- Never cite a secondary source as if the primary work said it. The existing citation contract handles
+  this if the two paths carry different evidence kinds.
+
 - **Prior art:** The operator has another local project that already fetches and reads contemporary
   material. Read how it handles retrieval, freshness and provenance before designing this; do not copy
   its storage model without checking it against the corpus contract.
-- **Depends on:** The F07 report contract (done), and the grounding-modes item above, because
-  "beyond the corpus" and "contemporary" are the same provenance question asked twice.
-- **How to start:** Treat it as a third evidence kind beside corpus passages, with its own fetch step
-  and its own label in the plan and the report. Keep the corpus path unchanged and make the outside
-  path opt-in per job. Deferred until after the MVP: it adds a network dependency, a freshness policy,
-  and a large quality surface that should be measured before it is offered.
+- **Depends on:** The F07 report contract (done), the grounding-modes item above, and the evidence-kind
+  distinction in the report. Also a corpus that actually contains commentary in more than one medium:
+  building the filters before there is anything to filter would produce six options that all return
+  the same three articles.
+- **How to start:** Add `secondary` as an evidence kind with its own filter set on the create request,
+  default off. Give the planner a flag so it can mark sub-questions as primary or secondary. Route the
+  harvest by that mark. Label the report. Then measure: run the F08 comparison with the toggle on and
+  off on a question whose reception is known, and check that the secondary section cites things the
+  primary path never could. Deferred until after the MVP because it adds a large quality surface — what
+  counts as good commentary, how to rank it, and how to keep it from drowning the primary text — that
+  should be measured before it is offered.
 
 ### Typed concept graph
 

@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/commoddity/tributary/internal/reading"
@@ -100,9 +101,10 @@ func (r *recordingRetriever) ListFacets(context.Context) (search.Facets, error) 
 	return search.Facets{}, nil
 }
 
-// TestHarvestScopesTheSearchAndFallsBack covers both halves of the harvest
-// behaviour: the scoped search runs with the document id, and an empty scoped
-// result falls back to the corpus once so scoping sharpens rather than caps.
+// TestHarvestScopesTheSearchAndFallsBack covers the harvest behaviour a scoped
+// sub-question needs: the search runs against the document id, the per-document
+// cap is lifted so a book is not limited to three of its passages, only prose is
+// searched, and an empty scoped result still falls back to the corpus once.
 func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
 	retriever := &recordingRetriever{}
 	plan := Plan{
@@ -124,14 +126,39 @@ func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
 	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {
 		t.Fatal(err)
 	}
-	if len(retriever.calls) != 2 {
+	if len(retriever.calls) < 2 {
 		t.Fatalf("searches = %d, want the scoped one and the fallback", len(retriever.calls))
 	}
-	if got := retriever.calls[0].DocumentIDs; len(got) != 1 || got[0] != 42 {
+	first := retriever.calls[0]
+	if got := first.DocumentIDs; len(got) != 1 || got[0] != 42 {
 		t.Fatalf("first search scope = %v", got)
 	}
-	if got := retriever.calls[1].DocumentIDs; len(got) != 0 {
-		t.Fatalf("fallback search was still scoped: %v", got)
+	// A question about one work must be able to read more than three passages of
+	// it: the configured cap is what limits a broad query, and applying it here
+	// was the bug.
+	if first.MaxPerDocument != search.MaxPerDocumentUnlimited {
+		t.Fatalf("per-document cap = %d, want unlimited for a scoped search", first.MaxPerDocument)
+	}
+	// The index names every term a query contains and can never answer one.
+	if !first.ProseOnly {
+		t.Fatal("a research search did not exclude non-prose sections")
+	}
+	// The scoped window is wider than the corpus-wide one, which is the point.
+	if first.Limit <= harvestCandidates {
+		t.Fatalf("scoped candidate window = %d, want more than the unscoped %d", first.Limit, harvestCandidates)
+	}
+	// The fallback searches the corpus, and stays prose-only.
+	found := false
+	for _, call := range retriever.calls[1:] {
+		if len(call.DocumentIDs) == 0 {
+			found = true
+			if !call.ProseOnly {
+				t.Fatal("the corpus fallback searched non-prose sections")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no corpus fallback was made")
 	}
 }
 
@@ -167,4 +194,39 @@ func TestHarvestWithoutScopeSearchesTheCorpus(t *testing.T) {
 func testResearchJob(t *testing.T) store.ResearchJob {
 	t.Helper()
 	return store.ResearchJob{ID: uuidMust(t), State: string(Harvesting), Question: "What does the book argue?"}
+}
+
+// TestShortlistPromptStaysWithinItsBudget is the failure that made a whole job
+// return no evidence: 24 candidates of the median length produced a prompt of
+// about 44,000 characters, the model spent its whole output budget thinking and
+// returned nothing, and every sub-question looked like a corpus with nothing to
+// say. The bound is characters, not candidates, because chunk length varies by
+// an order of magnitude.
+func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
+	hits := make([]search.Hit, 0, 40)
+	passage := strings.Repeat("a passage of about two thousand characters. ", 50)
+	for i := range 40 {
+		hits = append(hits, search.Hit{
+			ChunkIDs: []int64{int64(i + 1)}, Title: "A Book", Passage: passage,
+			SectionPath: []string{"5"},
+		})
+	}
+	sub := SubQuestion{ID: "q1", Text: "What does it argue?", Rationale: "Because."}
+	prompt := shortlistPrompt("base prompt", store.ResearchJob{Question: "q"}, sub, "literature-review", nil, "a query", hits)
+
+	// The passage portion must respect the budget. The prompt also carries the
+	// method body and the instruction text, so the check is that the passages
+	// alone did not exceed it plus one clip's worth of slack.
+	if len(prompt) > shortlistBudget+shortlistClip+4000 {
+		t.Fatalf("shortlist prompt is %d characters, budget is %d", len(prompt), shortlistBudget)
+	}
+	// And it must actually bound the work: 40 long candidates cannot all appear.
+	if strings.Count(prompt, "- chunk ") > 20 {
+		t.Fatalf("shortlist showed %d candidates", strings.Count(prompt, "- chunk "))
+	}
+	// The model is told the list was cut, so it judges from what it has rather
+	// than assuming the results ended.
+	if !strings.Contains(prompt, "further results were not shown") {
+		t.Fatal("the shortlist did not say it was truncated")
+	}
 }

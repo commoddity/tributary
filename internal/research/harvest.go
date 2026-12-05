@@ -244,7 +244,22 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		scopeIDs = []int64{d.Scope.DocumentID}
 	}
 
-	for call := 0; call < cfg.MaxToolCalls; call++ {
+	// Candidates per call, and calls per sub-question.
+	//
+	// A scoped sub-question reads one work, so it needs far more of it: six
+	// passages out of a 467-chunk book is 1.3%, and the first six were the title
+	// page, the contents and the index. Unscoped searches keep the smaller window
+	// because a broad question wants breadth, not depth.
+	candidates := harvestCandidates
+	calls := cfg.MaxToolCalls
+	if len(scopeIDs) > 0 {
+		candidates = scopedHarvestCandidates
+		if calls < scopedMaxToolCalls {
+			calls = scopedMaxToolCalls
+		}
+	}
+
+	for call := 0; call < calls; call++ {
 		if ctx.Err() != nil {
 			// The wall-time cap closed the step. Keep what was found.
 			return kept, dropped, nil
@@ -253,10 +268,21 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if call > 0 && len(sub.Queries) > call {
 			query = sub.Queries[call]
 		}
-		resp, gerr := d.Retriever.Search(ctx, search.SearchRequest{
-			Query: query, Limit: harvestCandidates, SkipRerank: d.SkipRerank,
+		req := search.SearchRequest{
+			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: scopeIDs,
-		})
+			// Research wants passages a reader could cite, so the index and
+			// contents are excluded: they name every term a query contains and
+			// can never answer one.
+			ProseOnly: true,
+		}
+		if len(scopeIDs) > 0 {
+			// The reader asked about this work, so the per-document cap is the
+			// wrong tool: it exists to stop a broad query being filled by one
+			// article's near-duplicates.
+			req.MaxPerDocument = search.MaxPerDocumentUnlimited
+		}
+		resp, gerr := d.Retriever.Search(ctx, req)
 		if gerr != nil {
 			return kept, dropped, gerr
 		}
@@ -266,7 +292,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		// search without capping what can be found.
 		if len(resp.Hits) == 0 && len(scopeIDs) > 0 {
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
-				Query: query, Limit: harvestCandidates, SkipRerank: d.SkipRerank,
+				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
+				ProseOnly: true,
 			})
 			if gerr != nil {
 				return kept, dropped, gerr
@@ -284,8 +311,15 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		// Stage one: which of these are worth reading in full?
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits)
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages:  []model.Message{{Role: "user", Content: shortlist}},
-			MaxTokens: 400,
+			Messages: []model.Message{{Role: "user", Content: shortlist}},
+			// The answer is a short list of ids, but the budget is for reasoning,
+			// not for the answer. A reasoning model given 400 tokens spent all of
+			// them thinking and returned nothing, with finish reason "length" —
+			// so every sub-question kept zero passages and the whole job failed
+			// with no_evidence. The same trap hit the planner and the writer.
+			// The input is now bounded by shortlistBudget, so 4,000 covers a
+			// judgement over about 3,000 tokens of passage plus thinking.
+			MaxTokens: 4000,
 			Role:      model.RoleUtility,
 			// The whole answer is a list of ids, or `[]` for nothing.
 			AllowShort: true,
@@ -293,18 +327,39 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if gerr != nil {
 			return kept, dropped, gerr
 		}
+		// A truncated answer is a budget failure, not "nothing is relevant".
+		// Saying so turns a silent empty harvest into an error that names its
+		// cause; returning [] here made five sub-questions look like a corpus
+		// that had nothing to say about the book.
+		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
+			return kept, dropped, fmt.Errorf("research: the shortlist answer was cut off at the output budget; raise it")
+		}
 		wanted := parseChunkIDs(choice.Text, visible)
 		if len(wanted) == 0 {
 			// Nothing looked worth reading. Ask with the next query rather than
 			// re-reading the same result set.
+			//
+			// Log the shape of the answer, never the prompt: a shortlist that
+			// returns `[]` for every sub-question looks identical to a model that
+			// returned malformed JSON, and that ambiguity cost a debugging round
+			// where five sub-questions kept nothing with no error anywhere.
+			d.logInfo("research_harvest", "outcome", "shortlist_empty", "job_id", job.ID.String(),
+				"sub_question", sub.ID, "candidates", len(resp.Hits),
+				"answer_runes", len([]rune(choice.Text)), "finish", choice.FinishReason,
+				"answer", clip(choice.Text, 200))
 			continue
 		}
 
 		// Stage two: read those passages and quote them.
 		readPrompt := readPrompt(prompt, job, sub, method, glossary, wanted)
 		answer, gerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages:  []model.Message{{Role: "user", Content: readPrompt}},
-			MaxTokens: 2000,
+			Messages: []model.Message{{Role: "user", Content: readPrompt}},
+			// Four whole passages of about 1,800 characters is roughly 2,000
+			// tokens of input, and the answer is a JSON array of quotes that must
+			// be copied exactly — so the budget is for four quotes plus reasoning.
+			// 6,000 covers it; a truncated answer now reports itself as a budget
+			// failure rather than looking like an empty evidence set.
+			MaxTokens: 6000,
 			Role:      model.RoleUtility,
 			// `[]` is a valid answer meaning the passages do not bear on the
 			// sub-question, and the parser checks the shape.
@@ -312,6 +367,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		})
 		if gerr != nil {
 			return kept, dropped, gerr
+		}
+		if answer.FinishReason == "length" && strings.TrimSpace(answer.Text) == "" {
+			return kept, dropped, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
 		}
 		items, perr := parseEvidence(answer.Text)
 		if perr != nil {
@@ -336,29 +394,90 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 // harvestCandidates is how many ranked passages one search shows the model.
 const harvestCandidates = 6
 
+// scopedHarvestCandidates is the window when a sub-question is confined to one
+// named work.
+//
+// Six passages of a 467-chunk book is 1.3% of it, and the first six for a
+// term-heavy query were the title page, the contents and the index. A question
+// about a book has to be able to read a meaningful slice of that book.
+//
+// These numbers are a first correction, not a settled answer. How wide the
+// window should be against the cost of a long prompt, and how many turns a
+// sub-question should get, are questions for the evaluation stage rather than
+// judgement calls here: see the F08 note in planning/phases/INDEX.md. Raising
+// them is cheap to try and easy to overfit, so the values are named constants in
+// one place.
+const (
+	scopedHarvestCandidates = 24
+	scopedMaxToolCalls      = 6
+)
+
+// shortlistClip is how much of each passage stage one shows.
+//
+// The median chunk in this corpus is about 1,800 characters, so a 240-character
+// clip was 13% of the text: an index entry and an argument passage look equally
+// uninformative in that much, and the model was being asked to judge what to
+// read from a fragment. 700 is still a clip, but it contains a paragraph's
+// subject and at least one claim.
+const shortlistClip = 700
+
+// shortlistBudget bounds the passage text in one shortlist prompt, in
+// characters.
+//
+// A candidate *count* is the wrong bound, because chunks vary hugely: 24
+// candidates of the median length is about 44,000 characters, roughly 10,000
+// tokens, which is too much for a utility call to reason over — a real job
+// truncated its answer at the output budget because the input left no room to
+// think. Twenty short candidates and four long ones cost very different amounts,
+// and only a character budget controls the cost.
+//
+// 12,000 characters is about 3,000 tokens of passage: enough for six to eight
+// median chunks with their opening paragraphs, which is what a judgement needs.
+const shortlistBudget = 12000
+
 // shortlistPrompt lists the candidates by title and section so the model
 // chooses what to read, instead of quoting from a clip it cannot see.
+//
+// The passage text is bounded by shortlistBudget, not by a candidate count: the
+// number of candidates that fit depends entirely on how long they are, and an
+// unbounded prompt left a real job unable to answer at all. Candidates that do
+// not fit are not shown, which is honest — the search still ranked them, and the
+// next turn asks with the next query.
 func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, query string, hits []search.Hit) string {
 	var b strings.Builder
 	b.WriteString(base)
 	b.WriteString("\n\nStage 1 of 2: choose passages worth reading.\n")
 	writeContext(&b, job, sub, method, glossary)
 	fmt.Fprintf(&b, "\nSearch results for %q:\n", query)
+	spent, shown := 0, 0
 	for _, hit := range hits {
 		if len(hit.ChunkIDs) == 0 {
 			continue
 		}
+		clipText := clip(hit.Passage, shortlistClip)
+		if spent+len(clipText) > shortlistBudget {
+			break
+		}
+		spent += len(clipText)
+		shown++
 		section := strings.Join(hit.SectionPath, " › ")
 		fmt.Fprintf(&b, "- chunk %d: %s", hit.ChunkIDs[0], hit.Title)
 		if section != "" {
+			// The section is how a reader tells a chapter from an index entry, so
+			// the model needs it too.
 			fmt.Fprintf(&b, " — %s", section)
 		}
 		b.WriteString("\n  ")
-		b.WriteString(clip(hit.Passage, 240))
+		b.WriteString(clipText)
 		b.WriteString("\n")
 	}
+	if shown < len(hits) {
+		// Saying so lets the model judge from what it has rather than infer that
+		// the list ended.
+		fmt.Fprintf(&b, "\n(%d further results were not shown; decide from those above.)\n", len(hits)-shown)
+	}
 	b.WriteString("\nAnswer with the chunk ids worth reading in full, as a JSON array of numbers, and nothing else. Example: [12, 15]\n")
-	b.WriteString("Choose at most 4. Choose only passages that bear on the sub-question. If none do, answer [].\n")
+	fmt.Fprintf(&b, "Choose at most %d. Choose only passages that bear on the sub-question. If none do, answer [].\n", maxReadPerTurn)
 	return b.String()
 }
 
@@ -444,6 +563,16 @@ func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
 }
 
 // maxReadPerTurn bounds stage two, so one turn cannot send a whole book.
+//
+// Four, not eight. Stage two must send passages *whole*, because the quote check
+// compares the model's quote against the stored text; eight median chunks is
+// about 14,000 characters of prompt, and a real job truncated its answer at the
+// output budget with that much input. The shortlist budget already shows the
+// model more candidates than it can read in one turn, which is the trade worth
+// making: cheap wide look, then a narrow read of the best of it.
+//
+// Like the candidate window this is a first estimate to be settled by
+// evaluation, not a measured optimum.
 const maxReadPerTurn = 4
 
 // parseEvidence reads the model's JSON array. An answer that is not the array

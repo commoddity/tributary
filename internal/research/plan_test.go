@@ -58,17 +58,24 @@ func TestValidatePlan(t *testing.T) {
 	if err := Validate(ok, methods); err != nil {
 		t.Fatal(err)
 	}
-	two := ok
-	two.SubQuestions = ok.SubQuestions[:2]
-	if err := Validate(two, methods); err == nil {
-		t.Fatal("two sub-questions were accepted")
+	// The count follows the question's complexity: the planner is told to use as
+	// many sub-questions as the question needs, so two is valid and eight is
+	// valid. What must not pass is a plan with too few to be research, or a
+	// runaway one that would spend a job's budget before retrieving anything.
+	one := ok
+	one.SubQuestions = ok.SubQuestions[:1]
+	if err := Validate(one, methods); err == nil {
+		t.Fatal("a one sub-question plan was accepted")
 	}
-	eight := ok
-	for i := range 5 {
-		eight.SubQuestions = append(eight.SubQuestions, SubQuestion{ID: "x" + string(rune('a'+i)), Text: "More.", Queries: []string{"q"}, Rationale: "Because it is another line of inquiry."})
+	many := ok
+	for i := range 19 {
+		many.SubQuestions = append(many.SubQuestions, SubQuestion{
+			ID: "x" + string(rune('a'+i)), Text: "More.", Queries: []string{"q"},
+			Rationale: "Because it is another line of inquiry.",
+		})
 	}
-	if err := Validate(eight, methods); err == nil {
-		t.Fatal("eight sub-questions were accepted")
+	if err := Validate(many, methods); err == nil {
+		t.Fatal("a 22 sub-question plan was accepted")
 	}
 	unknown := ok
 	unknown.Method = "missing"

@@ -16,8 +16,14 @@ var Relations = []string{
 }
 
 const (
-	minSubQuestions  = 3
-	maxSubQuestions  = 7
+	minSubQuestions = 2
+	// maxSubQuestions is a safety ceiling, not a plan shape. The planner is told
+	// to use as many sub-questions as the question genuinely needs, so the count
+	// follows the topic's complexity; a cap of seven was a shape, and it forced a
+	// complex question to merge parts of itself. This is only here to stop a
+	// runaway response spending a job's whole budget before it retrieves
+	// anything, and it is high enough that a real question never meets it.
+	maxSubQuestions  = 20
 	maxQuestionRunes = 4000
 	maxQueryRunes    = 500
 	// A plan is a checkpoint a person reads, not a database. A real run
