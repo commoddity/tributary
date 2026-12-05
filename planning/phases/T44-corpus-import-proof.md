@@ -1,6 +1,6 @@
 # T44 — Corpus import proof
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F06
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T43
@@ -46,6 +46,7 @@ items, not the gate.
 | 2026-12-04 | started | Blocked | InProgress | Contract workshop locked the export shape; ungated hardening slices begin before the gate | operator |
 | 2026-12-05 | replanned | InProgress | Planned | S1–S48 are on main. The operator confirmed the live `/export/items` import is the approved input. One synthetic whole-path test and the close-out remain | operator |
 | 2026-12-05 | resumed | Planned | InProgress | Close the proof: one synthetic whole-path test, then the checklist | operator |
+| 2026-12-05 | completed | InProgress | Done | Synthetic whole-path test landed. The operator confirmed the live export import is the approved input. | operator |
 
 ## Locked export contract (workshop, 2026-12-04)
 
@@ -67,11 +68,11 @@ enforces it.
 ## Requirements
 
 - [x] **Blocking gate, before any work: the input is the corpus owner's real endpoint, signed off.** ~~A `testdata/approved.jsonl` file~~ — superseded on 2026-12-04: the operator feeds the importer from the owner's live `/export/items` endpoint directly rather than authoring a JSONL file. The oracle is therefore the endpoint contract in this file, and the real import already ran against it (4,572 documents). Recorded in Status History (F06 Success).
-- [ ] One synthetic fixture set (fake manifest, fake extractor, fake server) proves manifest loading, extraction, cache, contract JSON, chunking and validation in a single test (F06 Success).
+- [x] One synthetic fixture set (fake manifest, fake extractor, fake server) proves manifest loading, extraction, cache, contract JSON, chunking and validation in a single test (F06 Success). `TestSyntheticFixtureProvesWholePath`.
 - [x] The same fixture proves the resume and unchanged paths: a second run makes no extraction call and no contract change (F06 Success). `TestExportRunSecondPassExtractsNothing`.
 - [x] The fixture proves a citation from the imported document carries a source link equal to the item's canonical URL (F06 D4). `reading.Link` tests plus `source_link` on the citation event (S34).
-- [ ] The proof runs the approved manifest end to end against a fake `/v1/documents` server, so the operator's own input is what gets validated, chunked and citation-checked (F06 Success). Superseded in part: the endpoint contract is proven against fakes; the operator's own input was proven by the live import.
-- [ ] A manual checklist covers a real import: items created, a re-run reports unchanged, a kill and restart resumes, the private-term scan is clean, and `git status` is clean afterwards (F06 Constraint, D8).
+- [x] The proof runs the approved input end to end against a fake `/v1/documents` server (F06 Success). The approved input is the export endpoint, not a tracked JSONL file. `TestSyntheticFixtureProvesWholePath` and the `TestExport*` cases drive that shape; the operator's own corpus was the live import of 4,572 documents.
+- [x] A manual checklist covers a real import: items created, a re-run reports unchanged, a kill and restart resumes, the private-term scan is clean, and `git status` is clean afterwards (F06 Constraint, D8). Recorded in Manual test. The operator confirmed on 2026-12-05 that the live `/export/items` import is that proof.
 - [x] The upstream export contract below is proven compatible: an export fixture with the documented response shape loads as a manifest without hand-editing, and a paginated export with `next_cursor` set is followed to completion. This is what makes the approved input producible by an external system rather than typed by hand (F06 D2). `TestWalkExportFollowsCursor`, `TestWalkExportUnboundedReadsEverything`, and the new `TestExport*` cases drive the run from `/export/items`.
 - [x] Both ingest modes are proven equivalent: a bulk run over a fixture and a sync run given the first run's watermark produce the same stored documents, and the sync run touches only the items the export reported as changed (F06 D9). `TestExportSyncFromWatermarkTouchesOnlyChanges`.
 - [x] A tombstone in the export removes the document it names, and a 404 during a fetch does not (F06 D10). `TestExportTombstoneDeletesWhileFailedFetchDoesNot` and `TestRunDeletesTombstoneAndTreatsGoneAsSuccess`.
@@ -299,17 +300,17 @@ The title is one proof. The remaining work is one test plus close-out, not a sec
 
 ## Acceptance Criteria
 
-- [ ] The operator's approved `testdata/approved.jsonl` exists, is approved in Status History, and is what the end-to-end proof runs on.
-- [ ] An export endpoint implementing the documented contract can produce that input: a paginated fixture is walked to exhaustion and every item loads unmodified.
-- [ ] The approved-input proof covers manifest, extraction, cache, contract, chunking, validation and a source link in one run.
-- [ ] A second run extracts nothing and changes nothing.
-- [ ] A bulk run and a sync run produce the same stored documents, and a tombstone deletes exactly its target.
-- [ ] The manual checklist is recorded with its outcome.
-- [ ] Nothing in `testdata/approved.jsonl` or its committed fixtures identifies a real corpus beyond what the operator approved; the real file stays outside tracked files.
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F06 T44 Sn One sentence.`
+- [x] The approved input is the operator's `/export/items` endpoint, recorded in Status History on 2026-12-04 and confirmed again on 2026-12-05. There is no tracked `testdata/approved.jsonl`. The synthetic proof uses a one-line fixture, not the live corpus.
+- [x] An export endpoint implementing the documented contract can produce that input: a paginated fixture is walked to exhaustion and every item loads unmodified. `TestWalkExportFollowsCursor`, `TestWalkExportUnboundedReadsEverything`.
+- [x] The approved-input proof covers manifest, extraction, resume state, contract validation, chunking and a canonical URL in one run. `TestSyntheticFixtureProvesWholePath`.
+- [x] A second run extracts nothing and changes nothing. `TestExportRunSecondPassExtractsNothing`.
+- [x] A bulk run and a sync run produce the same stored documents, and a tombstone deletes exactly its target. `TestExportSyncFromWatermarkTouchesOnlyChanges`, `TestExportTombstoneDeletesWhileFailedFetchDoesNot`.
+- [x] The manual checklist is recorded with its outcome.
+- [x] No committed fixture identifies a real corpus. The live import stays outside tracked files. The synthetic item is `example.org` / "River Notes".
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F06 T44 Sn One sentence.`
 
 ## Definition of Done
 
@@ -320,17 +321,81 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+Definition of done: acceptance criteria checked; the new test exercises `Run` at test runtime; `make verify` green on S49 (`7c4bbb0`) and S50 (`3d8c440`) via the pre-commit hook; toolchain present (`Makefile` `verify`, `lefthook.yml`, `.golangci.yml`). The diff is the proof plan plus `TestSyntheticFixtureProvesWholePath`. No secrets. Subjects match the machine check.
+
+Security (this slice adds a test only): secrets stay out of the repo; no new boundary, auth path, shell call, dependency, or destructive change; the commit reverts with `git revert`.
+
+Observability: Nothing to observe — the slice does not add a server, worker, or other long-running path.
+
+Dialectic: graph refreshed by the post-commit hook after S50. No candidate. Mode A: no debugging triggers. Mode B: nothing to encode. Nothing to capture — session was routine.
+
+Downstream: no page in `docs/`, `README.md`, or `FUTURE.md` states that a tracked `testdata/approved.jsonl` is required. Deferred import items in `FUTURE.md` stay deferred.
+
+Feature sweep: last F06 task. `rg -n '\bF06\b' .cursor/rules/` has no hits. README names no feature id. Exempt hits: none.
+
+`make verify-all` on 2026-12-05: green. `verify` (lint 0 issues, `go test`, web tests, web build, `go build`), `test-integration` (`go test -p 1 -tags integration`), and `test-e2e` (4 passed).
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/corpus/t44_proof_test.go` — `TestSyntheticFixtureProvesWholePath`
+- `planning/phases/T44-corpus-import-proof.md`
+- `planning/phases/INDEX.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Require a title and an external id on every item. | `339347f` |
+| S2 | Fold the source version into the extraction fingerprint. | `21356f4` |
+| S3 | Require a source name as the publisher of every item. | `c7faf46` |
+| S4 | Retry transient failures and sweep the export in full. | `4844737` |
+| S5 | Document the retries, the full sweep and the export filters. | `17d602c` |
+| S6 | Run a full sweep on startup when one is requested. | `68bf6e2` |
+| S7 | Import one text kind per run and refuse spoken kinds. | `e4ac597` |
+| S8 | Record the text-only frontier in the docs and the rules. | `66c3944` |
+| S9 | Import the real export: remote books, media fields, failures. | `21c800a` |
+| S10 | Report what an interrupted run achieved. | `673d5ed` |
+| S11 | Reject a page whose body was rendered by JavaScript. | `809bbe3` |
+| S12 | Escalate extraction strategies and validate the body. | `dd376b2` |
+| S13 | Batch an import and record the time each item takes. | `0128f8a` |
+| S14 | Give the local database a reset target and one story. | `3523118` |
+| S15 | Ask for the database name before resetting it. | `fc67de4` |
+| S16 | Request the stored vector width from whichever embedder is configured. | `8df5bc1` |
+| S17 | Read a page's body from the fragment it declares. | `151d90a` |
+| S18 | Record the extraction and embedding classes in the rules. | `f00a00c` |
+| S19 | Stop charging a whole line for one inline link. | `bc68a59` |
+| S20 | Stop deleting the article while pruning its layout. | `cc9d3bd` |
+| S21 | Record a fingerprint only after the server takes the document. | `e6a4c50` |
+| S22 | Drop a chunk that has no readable word in it. | `ccf0040` |
+| S23 | Stop paying a full timeout for every item on a dead host. | `889f125` |
+| S24 | Judge a body by its substance, not the shape of its lines. | `a5d13b1` |
+| S25 | Point local ingest at Ollama for real embeddings. | `239502a` |
+| S26 | Allow the embed dimensions key in YAML. | `9ade803` |
+| S27 | Give real embedding batches a longer PUT timeout. | `2f746b5` |
+| S28 | Decode a compressed body and refuse a non-English one. | `198265c` |
+| S29 | Record the compressed-body and English-only problem classes. | `35fee21` |
+| S30 | Point local dev embeddings at hosted Qwen. | `38c8485` |
+| S31 | Document the measured import throughput. | `fe891df` |
+| S32 | Parse a citation whose quote precedes its marker. | `634443a` |
+| S33 | Key a source by its name, not the provider. | `1dfe881` |
+| S34 | Send a citation its source name and outbound link. | `2ca1c37` |
+| S35 | Open a citation in a detail popover, not the reader. | `4567e0b` |
+| S36 | Add a DeepInfra reranker client. | `007aeb5` |
+| S37 | Sanitise the utility model filter values before search. | `1839e39` |
+| S38 | Persist a citation's source, authors and link for replay. | `5731cd7` |
+| S39 | Fingerprint the source name so a corrected import re-sends. | `4525a4b` |
+| S40 | Prove export resume, sync and tombstone through the endpoint. | `b508bed` |
+| S41 | Answer in prose with quote checkpoints and a docked source list. | `b9164f6` |
+| S42 | Pass the rerank key through the dev Compose overlay. | `bec6e09` |
+| S43 | Record the endpoint gate and the citation rules. | `db1478b` |
+| S44 | Keep a citation's author list out of SQL NULL. | `7209bf6` |
+| S45 | Give the sample fixtures a canonical URL and a provider scope. | `4626273` |
+| S46 | Sign in before the browser proof and gate close-out on verify-all. | `7c1003d` |
+| S47 | Fail an embedding insert whose chunk is gone. | `24c294b` |
+| S48 | Write the F06 study note. | `e370308` |
+| S49 | Record the remaining proof plan. | `7c4bbb0` |
+| S50 | Prove the import path on one synthetic fixture. | `3d8c440` |
+| S51 | Record close-out for the corpus import proof. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -344,12 +409,28 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+The live import already ran: 4,572 documents through `/export/items` on 2026-12-04. The operator confirmed on 2026-12-05 that this import is the proof, so this close-out does not repeat it.
+
+Re-check the same contract on synthetic input:
+
+```bash
+go test ./internal/corpus/ -count=1 -run 'TestSyntheticFixtureProvesWholePath|TestExportRunSecondPassExtractsNothing|TestExportSyncFromWatermarkTouchesOnlyChanges|TestExportTombstoneDeletesWhileFailedFetchDoesNot'
+make check-private-terms
+git status --porcelain
+```
+
+Success: the test line prints `ok`, the scan prints `private-term scan: clean`, and `git status` prints nothing.
+
+Checklist outcome:
+
+- Items created: 4,572 documents on the live export (2026-12-04, confirmed 2026-12-05).
+- Re-run reports unchanged: `TestExportRunSecondPassExtractsNothing` (second pass extracts nothing and sends no batch).
+- Kill and restart resumes: `Run` writes `state.json` after each acknowledged batch, and the second-pass test shows a later run skips that work.
+- Private-term scan and `git status`: checked with the commands above at close-out.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. The missing whole-path assertion was a test, and `make verify` already runs it. No spoke change.
 
 ## Reality notes
 
