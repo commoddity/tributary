@@ -174,18 +174,28 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-1. Run the automated path, which needs the local database and no paid key.
+1. Run the automated path, which needs only the database.
 
    ```bash
-   make dev-up
+   make stack-db
    go test -tags integration -p 1 -count=1 -run 'TestResearchPath|TestResearchRestart|TestResearchDailyLimit' ./internal/research/
    ```
 
-   Success: the line ends in `ok`.
+   Success: the line ends in `ok`. The integration suite needs Postgres, not the API, the app, or a
+   signed-in user.
 
-2. With a utility and chat model configured, sign in and open `http://127.0.0.1:5173/research`.
+2. Start the stack with authentication and sign in. Every research route needs a bearer token, and
+   `tributary serve` refuses to start without `identity.issuer` and `identity.audience`, which plain
+   `make dev-up` leaves empty; only the auth overlay supplies them.
 
-   Success: the ask form, the method menu, and the jobs list render. Ask a question; the job shows `planning`, then `awaiting_review` with a plan you can edit.
+   ```bash
+   make auth-up
+   make dev-up-auth
+   ```
+
+   Success: `http://127.0.0.1:8080/readyz` reports `"status":"ok"`, and `http://127.0.0.1:5173/research`
+   renders the ask form once signed in with an account that holds `research:run`. Ask a question; the
+   job shows `planning`, then `awaiting_review` with a plan you can edit.
 
 3. Reorder a sub-question, save, then approve.
 
