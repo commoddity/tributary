@@ -44,6 +44,8 @@ items, not the gate.
 | 2026-12-03 | created | — | Pending | stub seeded with the F06 insertion | |
 | — | gated | — | Blocked | Awaiting the operator's approved `testdata/approved.jsonl`; no execution before it | — |
 | 2026-12-04 | started | Blocked | InProgress | Contract workshop locked the export shape; ungated hardening slices begin before the gate | operator |
+| 2026-12-05 | replanned | InProgress | Planned | S1–S48 are on main. The operator confirmed the live `/export/items` import is the approved input. One synthetic whole-path test and the close-out remain | operator |
+| 2026-12-05 | resumed | Planned | InProgress | Close the proof: one synthetic whole-path test, then the checklist | operator |
 
 ## Locked export contract (workshop, 2026-12-04)
 
@@ -212,45 +214,74 @@ One loader, three entry points:
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
+**Date:** 2026-12-05
+**Codebase snapshot:** `bc1e1fa` (main, includes merged F06 proof through `e370308` and later citation work)
 **Feature:** F06
-**Execute model:** medium/small (default) | large (only if justified)
 **Behavior change:** no
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+Slices S1–S48 already landed and are ancestors of `main`. The operator confirmed on 2026-12-05 that the approved input is the corpus owner's `/export/items` endpoint, which emits the same JSONL object the manifest loader accepts. A live import of 4,572 documents already ran. Do not create `testdata/approved.jsonl` and do not copy any real corpus text into the repo.
+
+The open product gap is one synthetic test. Resume, sync, tombstone, contract validation and source links already have their own tests. Nothing in this slice changes import behavior.
+
+### Key files
+
+- `internal/corpus/t44_proof_test.go` — add the whole-path test beside the export fakes
+- `internal/corpus/run_test.go` — reuse `writeManifest`, `fakeServer`, `fakeExtractor` (same package)
+- `internal/corpus/run.go` — `Run` loads, extracts, encodes, sends, and writes `state.json`
+- `internal/contract/validate.go` — `Validate`
+- `internal/chunk/chunk.go` — `Split` after `contract.Normalize`
+
+### Invariants
+
+- Fakes only. No network, no database, no paid API.
+- Fixture names stay neutral (`example.org`, "River Notes").
+- Resume state stays in `t.TempDir()`, never inside the repo.
+- `CacheDir` is recorded on the result. The resume cache that `Run` actually writes is `state.json`.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+
+1. Add `TestSyntheticFixtureProvesWholePath` in `internal/corpus/t44_proof_test.go`. One synthetic JSONL line, `fakeExtractor`, `fakeServer`. Assert one extraction, one created document, a non-empty resume state, `contract.Validate` success, `canonical_url` equal to the item URL, and `chunk.Split` of the normalized document yielding a chunk whose text contains the extracted sentence. → verify: `go test ./internal/corpus/ -count=1 -run TestSyntheticFixtureProvesWholePath` passes. This is a test of behavior that already exists, so a red run is not required.
+2. Run `make verify` and commit only that test file. → verify: subject `F06 T44 S50 Prove the import path on one synthetic fixture.` and the hook is green.
+3. Leave the manual checklist and the acceptance boxes for `/task-3-complete`. → verify: `git status` shows only the task file dirty after the test commit.
 
 ### Tests to add
-- …
+
+- `TestSyntheticFixtureProvesWholePath`: manifest load, fake extraction, resume state, contract validation, canonical URL, and chunking of that document in one test.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F06 T44 S49 Record the remaining proof plan.`
+2. `F06 T44 S50 Prove the import path on one synthetic fixture.`
+3. `F06 T44 S51 Record close-out for the corpus import proof.`
 
 ### Verify commands
-- `make verify`
+
+- `go test ./internal/corpus/ -count=1 -run TestSyntheticFixtureProvesWholePath`
+- `make verify` before the product commit
+- `make verify-all` before the close-out commit (this is the feature proof task)
 
 ### Risks / pitfalls
-- …
+
+- Do not treat `CacheDir` as a directory `Run` fills. The written resume cache is `state.json`.
+- `contract.Document` has no JSON tags. Decode with `contract.Validate`, then `contract.Normalize`, then `chunk.Split`.
+- Chunk config must be `MaxTokens: 400` and `Window: 90 * time.Second`.
 
 ### Pause points
-- **P0 — hard gate, before any work.** Stop unless `testdata/approved.jsonl`
-  exists and its approval is recorded in Status History with a date and a `User`
-  value. Ask the operator for it if missing; do not write a stand-in and proceed.
-  Everything in this task is validated against that file, so starting without it
-  produces a proof of the wrong thing.
+
+- none. The old `testdata/approved.jsonl` gate was superseded on 2026-12-04 and confirmed by the operator on 2026-12-05. The live endpoint is the approved input. No auth, migration, or secret change in this slice.
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- Re-running the 4,572-document import.
+- Changing the importer, the contract, or the chunker.
+- Any F07 research work.
+
+### Size note
+
+The title is one proof. The remaining work is one test plus close-out, not a second capability.
 
 ## Test Plan
 
