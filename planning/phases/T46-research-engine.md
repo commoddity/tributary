@@ -1,6 +1,6 @@
 # T46 — Research job engine
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T45
@@ -24,6 +24,7 @@ this task are fakes.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Postgres job machine, lease, budget, fake steps | operator |
 
 ## Requirements
 
@@ -53,41 +54,90 @@ this task are fakes.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `c1c90db` on `T46-research-engine`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+A research job lives in Postgres. Step handlers in this task are fakes. The stub's F08 citations mean F07 D1 and D2.
+
+**Binding choices**
+
+- Lease column, not a lock held for the whole step. `lease_until` and `leased_by`. A claim is one short `UPDATE … FOR UPDATE SKIP LOCKED`. The lease lasts `research.lease_ttl` (default `30s`). A crashed worker is claimable again after the lease expires. The finish statement updates the row only when `state` is still the claimed state and `leased_by` is the worker, so a cancel that landed first makes the finish write nothing.
+- The daily research count is taken when the job is created, not at approval. One job is one research request. The count is `research_jobs` rows for that subject since UTC midnight, compared with `usage_settings.daily_research`. The monthly cap reservation is `research.job_budget_usd` (default `0.25`, range `0.05` to `2`) inserted into `usage_reservations` with `kind = 'research'` in the same transaction as the job row. Cancel releases that reservation. It does not refund the daily count.
+- Spend is USD on the job. A fake step reports a spend delta. The engine adds a `usage_events` row with `job_id` set to the job id in the same transaction as the transition. If the new spend exceeds the job budget, the next state is `writing` when `evidence_count > 0`, otherwise `failed`. The event details include `reason: budget_exhausted`.
+- `review_rounds` increments on `reviewing → harvesting`. `Allowed` refuses that edge when `review_rounds` is already 2.
+- Question text is stored and never logged at info. Transition logs are `job_id`, `from`, `to`, `actor`, `outcome`.
+
+### Key files
+
+- `internal/research/state.go` — `State`, `Allowed`
+- `internal/research/state_test.go`
+- `migrations/00008_research_jobs.sql`
+- `queries/research.sql`
+- `internal/store/db` — `sqlc generate`
+- `internal/store/research.go`
+- `internal/research/engine.go` — `Create`, `Approve`, `Cancel`, `RunOnce`
+- `internal/research/engine_test.go` — memory double of the store for transitions, budget, cancel
+- `internal/research/engine_integration_test.go` — two workers, kill and resume
+- `internal/config/config.go` — `research.job_budget_usd`, `research.lease_ttl`
+- `docs/src/content/docs/concepts/research.md`
+- `docs/src/content/docs/reference/configuration.md`
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+
+1. Write `TestAllowed` for every pair of the eight states, the review-round cap, and budget routing. → verify: `go test ./internal/research/ -count=1 -run TestAllowed` fails to compile.
+2. Implement `Allowed` and `BudgetRoute`. → verify: the test passes. Commit `F07 T46 S2 Define the research job transitions.`
+3. Add the migration, queries, store methods, and engine. Unit tests use an in-memory store. Integration tests (`//go:build integration`) race two workers and cancel a step before commit. → verify: `go test ./internal/research/ -count=1` passes, then `go test -tags integration -p 1 -count=1 ./internal/research/` passes. Commit `F07 T46 S3 Store research jobs and run one step at a time.`
+4. Add the two config keys and the example YAML. → verify: config tests pass. Commit `F07 T46 S4 Configure the research job budget and lease.`
+5. Replace the planned research concept page with the state machine, the budget rule, and restart behaviour. Add the keys to the configuration page. → verify: the pages name the states and `research.job_budget_usd`. Commit `F07 T46 S5 Document the research job state machine.`
+
+The plan commit is `F07 T46 S1 Record the research job plan.`
 
 ### Tests to add
-- …
+
+- `TestAllowed` exhaustive table.
+- `TestBudgetRoute`.
+- `TestEngineWalk`, `TestEngineReviewCap`, `TestEngineBudget`, `TestEngineCancelDropsStep` on the memory store.
+- `TestWorkersDoNotShareAStep` and `TestResumeAfterCancel` with the integration build tag.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T46 S1 Record the research job plan.`
+2. `F07 T46 S2 Define the research job transitions.`
+3. `F07 T46 S3 Store research jobs and run one step at a time.`
+4. `F07 T46 S4 Configure the research job budget and lease.`
+5. `F07 T46 S5 Document the research job state machine.`
+6. `F07 T46 S6 Record close-out for the research job engine.`
 
 ### Verify commands
-- `make verify`
+
+- `go test ./internal/research/ ./internal/config/ ./internal/store/ -count=1`
+- `go test -tags integration -p 1 -count=1 ./internal/research/`
+- `make verify` before each commit
 
 ### Risks / pitfalls
-- …
+
+- Do not hold a transaction across the fake step. Claim, run, then commit the transition.
+- `pgtype.Numeric` must be scaled. Use the store helper that writes micro-units. Do not scan a float into `numeric`.
+- A nil plan JSON is SQL NULL. Store `'{}'` .
+- Integration tests delete the rows they insert. They must not assert on other subjects' jobs.
+- `sqlc generate` output is committed with the SQL. Do not hand-edit `internal/store/db`.
 
 ### Pause points
-- none
+
+- none. The migration creates empty tables. It does not drop or rewrite existing rows.
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- Real model steps, the planner JSON shape beyond an opaque object, harvest, the HTTP API, and the checkpoint UI.
+
+### Size note
+
+One capability: the job machine. Schema, worker, and budget are parts of that machine, not separate products.
 
 ## Test Plan
 
@@ -134,7 +184,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the research job plan. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
