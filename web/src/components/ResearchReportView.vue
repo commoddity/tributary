@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import { footnoteOf, sourceLine, type ResearchReport } from '@/lib/research'
+import { footnoteOf, sourceLine, exportURL, type ResearchReport } from '@/lib/research'
 
-const props = defineProps<{ report: ResearchReport }>()
+const props = defineProps<{ report: ResearchReport; jobId?: string }>()
 
 const sections = computed(() => props.report.sections ?? [])
 const synthesis = computed(() => props.report.synthesis ?? [])
@@ -18,6 +18,14 @@ const sources = computed(() => props.report.sources ?? [])
       Partial report: the job reached its budget before every section was finished.
     </p>
     <p v-if="report.summary" class="text-sm leading-relaxed">{{ report.summary }}</p>
+
+    <div v-if="props.jobId" class="flex flex-wrap gap-2" data-testid="report-exports">
+      <a :href="exportURL(props.jobId, 'md')" class="border-input rounded-md border px-2 py-1 text-xs" download>Markdown</a>
+      <a :href="exportURL(props.jobId, 'html')" target="_blank" rel="noopener" class="border-input rounded-md border px-2 py-1 text-xs">
+        Print page
+      </a>
+      <a :href="exportURL(props.jobId, 'epub')" class="border-input rounded-md border px-2 py-1 text-xs" download>EPUB</a>
+    </div>
 
     <section v-for="section in sections" :key="section.id">
       <h3 class="font-display text-base">{{ section.title }}</h3>

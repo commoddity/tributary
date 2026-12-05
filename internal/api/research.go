@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/commoddity/tributary/internal/auth"
 	"github.com/commoddity/tributary/internal/logx"
+	"github.com/commoddity/tributary/internal/report"
 	"github.com/commoddity/tributary/internal/research"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
@@ -34,6 +36,7 @@ type ResearchRunner interface {
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
+	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
 }
 
 // ReportView is the stored report as the API returns it.
@@ -62,6 +65,70 @@ func RegisterResearch(srv *server.Server, runner ResearchRunner, log *slog.Logge
 	srv.Handle("POST /v1/research/{id}/cancel", auth.ResearchRun, http.HandlerFunc(h.cancel))
 	srv.Handle("GET /v1/research/{id}/events", auth.ResearchRun, http.HandlerFunc(h.events))
 	srv.Handle("GET /v1/research/{id}/report", auth.ResearchRun, http.HandlerFunc(h.report))
+	srv.Handle("GET /v1/research/{id}/export.md", auth.ResearchRun, http.HandlerFunc(h.exportMarkdown))
+	srv.Handle("GET /v1/research/{id}/export.html", auth.ResearchRun, http.HandlerFunc(h.exportHTML))
+	srv.Handle("GET /v1/research/{id}/export.epub", auth.ResearchRun, http.HandlerFunc(h.exportEPUB))
+}
+
+// export loads the report and writes it in one format.
+func (h *researchHandler) export(w http.ResponseWriter, r *http.Request, format string) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	rep, err := h.runner.Export(r.Context(), id.Subject, jobID)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrReportNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "this job has no report yet")
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	name := "report-" + jobID.String()
+	switch format {
+	case "md":
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, name))
+		_, _ = io.WriteString(w, rep.Markdown())
+	case "html":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		_, _ = io.WriteString(w, rep.PrintHTML())
+	case "epub":
+		raw, berr := rep.EPUB()
+		if berr != nil {
+			h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+			return
+		}
+		w.Header().Set("Content-Type", "application/epub+zip")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.epub"`, name))
+		_, _ = w.Write(raw)
+	}
+	h.log.Info("research_export", "outcome", "written", "job_id", jobID.String(), "format", format)
+}
+
+func (h *researchHandler) exportMarkdown(w http.ResponseWriter, r *http.Request) {
+	h.export(w, r, "md")
+}
+
+func (h *researchHandler) exportHTML(w http.ResponseWriter, r *http.Request) {
+	h.export(w, r, "html")
+}
+
+func (h *researchHandler) exportEPUB(w http.ResponseWriter, r *http.Request) {
+	h.export(w, r, "epub")
 }
 
 func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {

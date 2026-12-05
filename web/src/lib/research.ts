@@ -167,6 +167,10 @@ export function footnoteOf(report: ResearchReport, n: number): ReportSource | un
   return report.sources.find((src) => src.n === n)
 }
 
+export function exportURL(id: string, format: 'md' | 'html' | 'epub'): string {
+  return `/v1/research/${encodeURIComponent(id)}/export.${format}`
+}
+
 /** sourceLine is the footnote definition for the report view. */
 export function sourceLine(source: ReportSource): string {
   const parts: string[] = []

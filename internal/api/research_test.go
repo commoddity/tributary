@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/report"
 	"github.com/commoddity/tributary/internal/research"
 	"github.com/commoddity/tributary/internal/server"
 	"github.com/commoddity/tributary/internal/store"
@@ -252,6 +253,16 @@ func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (r
 	}
 	f.view.State = "harvesting"
 	return f.view, nil
+}
+
+func (f *researchFake) Export(_ context.Context, owner string, id uuid.UUID) (report.Report, error) {
+	if owner != "owner" || id != f.view.ID || f.view.State != "done" {
+		if owner != "owner" || id != f.view.ID {
+			return report.Report{}, research.ErrNotFound
+		}
+		return report.Report{}, store.ErrReportNotFound
+	}
+	return report.Report{Question: "How did the term change?", Summary: "It narrowed."}, nil
 }
 
 func (f *researchFake) Report(_ context.Context, owner string, id uuid.UUID) (research.ReportView, error) {

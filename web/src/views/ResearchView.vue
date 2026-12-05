@@ -366,7 +366,7 @@ async function onCancel() {
 
     <section v-if="report" aria-labelledby="research-report">
       <h2 id="research-report" class="font-display text-lg">Report</h2>
-      <ResearchReportView :report="report" />
+      <ResearchReportView :report="report" :job-id="job?.id" />
     </section>
   </div>
 </template>

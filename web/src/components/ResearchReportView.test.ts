@@ -59,6 +59,13 @@ describe('ResearchReportView', () => {
     expect(wrapper.text()).toContain('Open original')
   })
 
+  it('offsets the export buttons to the job', () => {
+    const wrapper = mount(ResearchReportView, { props: { report, jobId: 'abc' } })
+    const exports = wrapper.get('[data-testid="report-exports"]')
+    expect(exports.html()).toContain('/v1/research/abc/export.md')
+    expect(exports.html()).toContain('/v1/research/abc/export.epub')
+  })
+
   it('marks a partial report', () => {
     const wrapper = mount(ResearchReportView, { props: { report: { ...report, partial: true } } })
     expect(wrapper.get('[data-testid="report-partial"]').text()).toContain('Partial report')

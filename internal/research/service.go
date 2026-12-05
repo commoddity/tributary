@@ -397,6 +397,17 @@ func (s *Service) Subscribe(jobID string) (<-chan Event, func()) {
 	return s.Hub.Subscribe(jobID)
 }
 
+// Export returns the stored report for rendering.
+func (s *Service) Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error) {
+	if err := s.own(ctx, owner, id); err != nil {
+		return report.Report{}, err
+	}
+	if s.Writer.Store == nil {
+		return report.Report{}, store.ErrReportNotFound
+	}
+	return s.Writer.Store.LatestReport(ctx, id)
+}
+
 // Report returns the stored report, with the same ownership rule as the job.
 func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (ReportView, error) {
 	if err := s.own(ctx, owner, id); err != nil {
