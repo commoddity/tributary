@@ -112,7 +112,7 @@ func (s *Service) Start(ctx context.Context, owner, question, method string) (Vi
 	if err != nil {
 		return View{}, err
 	}
-	if _, err := s.Engine.RunOnce(ctx, "planner"); err != nil {
+	if _, err := s.Engine.RunJob(ctx, "planner", job.ID); err != nil {
 		got, gerr := s.Engine.Backend.Get(ctx, job.ID)
 		if gerr != nil {
 			return View{}, err

@@ -64,7 +64,19 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at;
+  created_at, updated_at, plan;
+
+-- name: ClaimResearchJobByID :one
+UPDATE research_jobs AS j
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
+    leased_by = sqlc.arg(worker),
+    updated_at = now()
+WHERE j.id = sqlc.arg(id)
+  AND j.state IN ('planning', 'harvesting', 'writing', 'reviewing')
+  AND (j.lease_until IS NULL OR j.lease_until < now())
+RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at, plan;
 
 -- name: ReleaseResearchLease :exec
 UPDATE research_jobs

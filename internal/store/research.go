@@ -124,7 +124,7 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		}); err != nil {
 			return err
 		}
-		out = researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID)
+		out = researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, nil)
 		return nil
 	})
 	if err != nil {
@@ -146,7 +146,23 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	if err != nil {
 		return ResearchJob{}, false, err
 	}
-	return researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID), true, nil
+	return researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan), true, nil
+}
+
+// ClaimResearchJobByID leases one specific runnable job. It is what a caller
+// uses to step the job it just created, rather than whichever job is oldest.
+func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker string, lease time.Duration) (ResearchJob, bool, error) {
+	secs := int32(lease / time.Second)
+	row, err := db.New(s.pool).ClaimResearchJobByID(ctx, db.ClaimResearchJobByIDParams{
+		LeaseSeconds: secs, Worker: worker, ID: pgUUID(id),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ResearchJob{}, false, nil
+	}
+	if err != nil {
+		return ResearchJob{}, false, err
+	}
+	return researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan), true, nil
 }
 
 // ReleaseResearchLease drops a lease without changing state, so a failed step
@@ -282,7 +298,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	if err != nil {
 		return ResearchJob{}, err
 	}
-	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID)
+	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, nil)
 	job.Plan = row.Plan
 	return job, nil
 }
@@ -318,12 +334,12 @@ func writeResearchEvent(ctx context.Context, q *db.Queries, id uuid.UUID, from, 
 	})
 }
 
-func researchJob(id pgtype.UUID, owner, question, state, method string, budget, spend pgtype.Numeric, rounds, evidence int32, errText string, request pgtype.UUID) ResearchJob {
+func researchJob(id pgtype.UUID, owner, question, state, method string, budget, spend pgtype.Numeric, rounds, evidence int32, errText string, request pgtype.UUID, plan []byte) ResearchJob {
 	budgetF, _ := numericFloat(budget)
 	spendF, _ := numericFloat(spend)
 	return ResearchJob{
 		ID: uuidFromPg(id), Owner: owner, Question: question, State: state, Method: method,
 		BudgetUSD: budgetF, SpendUSD: spendF, ReviewRounds: int(rounds), Evidence: int(evidence),
-		Error: errText, RequestID: uuidFromPg(request),
+		Error: errText, RequestID: uuidFromPg(request), Plan: plan,
 	}
 }

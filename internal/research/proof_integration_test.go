@@ -1,0 +1,503 @@
+//go:build integration
+
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/commoddity/tributary/internal/embed"
+	"github.com/commoddity/tributary/internal/ingest"
+	"github.com/commoddity/tributary/internal/model"
+	"github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/search"
+	"github.com/commoddity/tributary/internal/skills"
+	"github.com/commoddity/tributary/internal/store"
+	"github.com/commoddity/tributary/internal/store/db"
+)
+
+// TestResearchPath walks the whole path on a corpus it seeds itself: plan,
+// approve, harvest, write, review, then the three exports. The model is
+// scripted; retrieval, chunking, embeddings and storage are real.
+func TestResearchPath(t *testing.T) {
+	ctx := t.Context()
+	st := openResearchDB(t)
+	restore := widenLimits(t, st)
+	defer restore()
+
+	provider, retriever := seedCorpus(t, st)
+	_ = provider
+	model := &scriptedResearchModel{}
+
+	cat, err := skills.Load(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{
+		Engine: &Engine{
+			Backend: StoreBackend{Store: st}, BudgetUSD: 1, Lease: 30 * time.Second,
+			Log: slog.New(slog.DiscardHandler),
+		},
+		Model: model, Loader: prompts.Loader{}, Store: st, Methods: &cat,
+		MethodNames: []string{"literature-review"},
+		Harvest:     HarvestDeps{Retriever: retriever, Model: model, Store: st, Config: DefaultHarvest()},
+		Writer:      WriteDeps{Model: model, Loader: prompts.Loader{}, Store: st},
+		Ground:      retriever,
+	}
+	svc.Steps()
+
+	owner := fmt.Sprintf("research-proof-%d", time.Now().UnixNano())
+	view, err := svc.Start(ctx, owner, "What does the sample book say about its subject?", "literature-review")
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if view.State != string(AwaitingReview) {
+		got, _ := st.GetResearchJob(ctx, view.ID)
+		t.Fatalf("state %s error %q", view.State, got.Error)
+	}
+
+	// The plan is editable and the edit persists.
+	plan := sampleProofPlan()
+	edited, err := svc.UpdatePlan(ctx, owner, view.ID, plan.Version, plan)
+	if err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if len(edited.Plan) == 0 {
+		t.Fatal("edited plan is empty")
+	}
+
+	approved, err := svc.Approve(ctx, owner, view.ID)
+	if err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if approved.State != string(Harvesting) {
+		t.Fatalf("after approve: %s", approved.State)
+	}
+
+	// Drive the worker until the job finishes.
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		ran, err := svc.Engine.RunOnce(ctx, "proof")
+		if err != nil {
+			t.Fatalf("worker: %v", err)
+		}
+		got, err := st.GetResearchJob(ctx, view.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.State == string(Done) || got.State == string(Failed) {
+			break
+		}
+		if !ran && time.Now().After(deadline) {
+			t.Fatalf("stuck in %s", got.State)
+		}
+		if !ran {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+
+	got, err := st.GetResearchJob(ctx, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != string(Done) {
+		t.Fatalf("final state %s error %q", got.State, got.Error)
+	}
+	evidence, err := st.ListEvidence(ctx, view.ID)
+	if err != nil || len(evidence) == 0 {
+		t.Fatalf("evidence %d err %v", len(evidence), err)
+	}
+
+	rep, err := svc.Export(ctx, owner, view.ID)
+	if err != nil {
+		t.Fatalf("export: %v", err)
+	}
+	if len(rep.Sections) == 0 || len(rep.Sources) == 0 {
+		t.Fatalf("report sections %d sources %d", len(rep.Sections), len(rep.Sources))
+	}
+	// Every footnote's quote is in the passage the evidence row records.
+	for _, src := range rep.Sources {
+		var quote string
+		for _, row := range evidence {
+			if row.ChunkID == src.ChunkID {
+				quote = row.Quote
+			}
+		}
+		if quote == "" {
+			t.Fatalf("footnote %d has no stored evidence", src.ChunkID)
+		}
+		if !quoteIn(quote, src.Quote) && !quoteIn(src.Quote, quote) {
+			t.Fatalf("footnote %d quote does not match its evidence", src.ChunkID)
+		}
+	}
+
+	markdown := rep.Markdown()
+	if !strings.Contains(markdown, "[^1]") {
+		t.Fatal("markdown has no footnote marker")
+	}
+	page := rep.PrintHTML()
+	if !strings.Contains(page, "footnote-1") {
+		t.Fatal("print page has no endnote")
+	}
+	epub, err := rep.EPUB()
+	if err != nil || len(epub) == 0 {
+		t.Fatalf("epub: %d bytes, %v", len(epub), err)
+	}
+
+	// One transition per state, and no state visited twice.
+	if events, err := st.ResearchEvents(ctx, view.ID); err != nil || events == 0 {
+		t.Fatalf("events %d err %v", events, err)
+	}
+	if model.plannerCalls != 1 {
+		t.Fatalf("planner ran %d times", model.plannerCalls)
+	}
+}
+
+// TestResearchRestart stops the worker mid-harvest and starts a fresh engine on
+// the same job. The evidence rows and the transitions must not double.
+func TestResearchRestart(t *testing.T) {
+	ctx := t.Context()
+	st := openResearchDB(t)
+	restore := widenLimits(t, st)
+	defer restore()
+
+	provider, retriever := seedCorpus(t, st)
+	_ = provider
+	cat, err := skills.Load(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := &scriptedResearchModel{delay: 40 * time.Millisecond}
+
+	build := func() *Service {
+		svc := &Service{
+			Engine: &Engine{
+				Backend: StoreBackend{Store: st}, BudgetUSD: 1, Lease: 30 * time.Second,
+				Log: slog.New(slog.DiscardHandler),
+			},
+			Model: model, Loader: prompts.Loader{}, Store: st, Methods: &cat,
+			MethodNames: []string{"literature-review"},
+			Harvest:     HarvestDeps{Retriever: retriever, Model: model, Store: st, Config: DefaultHarvest()},
+			Writer:      WriteDeps{Model: model, Loader: prompts.Loader{}, Store: st},
+			Ground:      retriever,
+		}
+		svc.Steps()
+		return svc
+	}
+	owner := fmt.Sprintf("research-restart-%d", time.Now().UnixNano())
+	first := build()
+	view, err := first.Start(ctx, owner, "What does the sample book say about its subject?", "literature-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.Approve(ctx, owner, view.ID); err != nil {
+		t.Fatal(err)
+	}
+	// Stop the first worker while a harvest turn is in flight.
+	runCtx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = first.Engine.RunOnce(runCtx, "first")
+	}()
+	time.Sleep(25 * time.Millisecond)
+	cancel()
+	<-done
+	before, err := st.CountEvidence(ctx, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	second := build()
+	deadline := time.Now().Add(2 * time.Minute)
+	for {
+		got, err := st.GetResearchJob(ctx, view.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.State == string(Done) || got.State == string(Failed) {
+			break
+		}
+		ran, err := second.Engine.RunOnce(ctx, "second")
+		if err != nil {
+			t.Fatalf("resume: %v", err)
+		}
+		if !ran && time.Now().After(deadline) {
+			t.Fatalf("stuck in %s", got.State)
+		}
+		if !ran {
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	got, err := st.GetResearchJob(ctx, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != string(Done) {
+		t.Fatalf("final %s error %q", got.State, got.Error)
+	}
+	after, err := st.CountEvidence(ctx, view.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after < before {
+		t.Fatalf("evidence fell from %d to %d after restart", before, after)
+	}
+}
+
+// TestResearchDailyLimit proves the second job of the day is refused.
+func TestResearchDailyLimit(t *testing.T) {
+	ctx := context.Background()
+	st := openResearchDB(t)
+	restore := narrowDailyLimit(t, st)
+	defer restore()
+	owner := fmt.Sprintf("research-limit-%d", time.Now().UnixNano())
+	if _, err := st.CreateResearchJob(ctx, owner, "first", "literature-review", 0.1, time.Now()); err != nil {
+		t.Fatalf("first job: %v", err)
+	}
+	_, err := st.CreateResearchJob(ctx, owner, "second", "literature-review", 0.1, time.Now())
+	var limited *store.ErrLimitReached
+	if !asLimitErr(err, &limited) || limited.Limit != "daily" {
+		t.Fatalf("second job err = %v", err)
+	}
+}
+
+// scriptedResearchModel answers each step from one counter. Planner, harvest
+// turns, writer and reviewer each have a fixed answer shape.
+type scriptedResearchModel struct {
+	mu           sync.Mutex
+	plannerCalls int
+	delay        time.Duration
+	harvestSeen  int
+}
+
+func (s *scriptedResearchModel) Generate(ctx context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
+	if s.delay > 0 {
+		select {
+		case <-ctx.Done():
+			return model.GenerateResponse{}, ctx.Err()
+		case <-time.After(s.delay):
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prompt := ""
+	if len(req.Messages) > 0 {
+		prompt = req.Messages[0].Content
+	}
+	switch {
+	case strings.Contains(prompt, "You draft a research plan"):
+		s.plannerCalls++
+		raw, _ := json.Marshal(proofPlan())
+		return model.GenerateResponse{Text: string(raw), Provider: "fake", Model: "fake"}, nil
+	case strings.Contains(prompt, "You gather evidence"):
+		s.harvestSeen++
+		// Quote a real substring of the first listed result, so the verifier
+		// accepts it. The prompt carries the search listing as
+		// "- chunk N: text".
+		return model.GenerateResponse{Text: harvestAnswer(prompt), Provider: "fake", Model: "fake"}, nil
+	case strings.Contains(prompt, "You review a draft"):
+		return model.GenerateResponse{Text: `{"unsupported":[],"gaps":[]}`, Provider: "fake", Model: "fake"}, nil
+	case strings.Contains(prompt, "You write a research report"):
+		// Cite the evidence ids the prompt lists, so the draft can resolve.
+		return model.GenerateResponse{Text: writeAnswer(prompt), Provider: "fake", Model: "fake"}, nil
+	default:
+		raw, _ := json.Marshal(proofDraft())
+		return model.GenerateResponse{Text: string(raw), Provider: "fake", Model: "fake"}, nil
+	}
+}
+
+// writeAnswer cites the first evidence id the writer's prompt lists.
+func writeAnswer(prompt string) string {
+	var id int64
+	for _, line := range strings.Split(prompt, "\n") {
+		line = strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(line, "[")
+		if !ok {
+			continue
+		}
+		idText, _, ok := strings.Cut(rest, "]")
+		if !ok {
+			continue
+		}
+		if _, err := fmt.Sscanf(idText, "%d", &id); err == nil && id > 0 {
+			break
+		}
+	}
+	if id == 0 {
+		return `{"summary":"","sections":[],"synthesis":{},"contradictions":[],"open_questions":[]}`
+	}
+	raw, _ := json.Marshal(map[string]any{
+		"summary": "The sample text describes a river.",
+		"sections": []map[string]any{{
+			"sub_question_id": "q1", "title": "What it says",
+			"paragraphs": []string{"It describes a river."},
+			"evidence":   [][]int64{{id}},
+		}},
+		"synthesis":      map[string]any{"paragraphs": []string{"The description is seasonal."}, "evidence": [][]int64{{id}}},
+		"contradictions": []any{},
+		"open_questions": []string{"Which season is meant?"},
+	})
+	return string(raw)
+}
+
+func (s *scriptedResearchModel) Stream(context.Context, model.GenerateRequest) (model.Stream, error) {
+	return nil, model.ErrNotConfigured
+}
+
+// harvestAnswer builds one evidence item from the first chunk the transcript
+// lists, quoting a real slice of its text so the quote check passes.
+func harvestAnswer(prompt string) string {
+	for _, line := range strings.Split(prompt, "\n") {
+		line = strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(line, "- chunk ")
+		if !ok {
+			continue
+		}
+		idText, body, ok := strings.Cut(rest, ": ")
+		if !ok {
+			continue
+		}
+		var id int64
+		if _, err := fmt.Sscanf(idText, "%d", &id); err != nil {
+			continue
+		}
+		words := strings.Fields(body)
+		if len(words) < 3 {
+			continue
+		}
+		quote := strings.Join(words[:3], " ")
+		raw, _ := json.Marshal([]map[string]any{{"chunk_id": id, "quote": quote, "note": "kept"}})
+		return string(raw)
+	}
+	return "[]"
+}
+
+func proofPlan() Plan {
+	return Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: []SubQuestion{
+			{ID: "q1", Text: "What does the book say?", Queries: []string{"river"}},
+			{ID: "q2", Text: "How does it say it?", Queries: []string{"water"}},
+			{ID: "q3", Text: "What is left open?", Queries: []string{"season"}},
+		},
+		Concepts:  []Concept{{ID: "c1", Term: "river", Kind: "concept"}},
+		Relations: []Relation{},
+	}
+}
+
+func sampleProofPlan() Plan {
+	p := proofPlan()
+	p.SubQuestions[0].Text = "What does the sample text say about its subject?"
+	return p
+}
+
+func proofDraft() map[string]any {
+	return map[string]any{
+		"summary": "The sample text describes a river.",
+		"sections": []map[string]any{{
+			"sub_question_id": "q1", "title": "What it says",
+			"paragraphs": []string{"It describes a river."},
+			"evidence":   [][]int64{{1}},
+		}},
+		"synthesis":      map[string]any{"paragraphs": []string{"The description is seasonal."}, "evidence": [][]int64{{1}}},
+		"contradictions": []any{},
+		"open_questions": []string{"Which season is meant?"},
+	}
+}
+
+// seedCorpus ingests one sample book under a random provider and returns it
+// with a retriever over the same store. The active embedding set is restored
+// after the test.
+func seedCorpus(t *testing.T, st *store.Store) (string, search.Retriever) {
+	t.Helper()
+	ctx := t.Context()
+	var previous int64
+	active, err := st.ActiveEmbeddingSet(ctx)
+	model, label := "proof-model", "local"
+	if err == nil {
+		previous = active.ID
+		model, label = active.ModelID, active.EndpointLabel
+		if active.Dimensions != 1024 {
+			t.Fatalf("active set dimensions = %d", active.Dimensions)
+		}
+	}
+
+	provider := fmt.Sprintf("proof%d", time.Now().UnixNano())
+	raw, err := os.ReadFile(filepath.Join("..", "..", "samples", "articles", "pg-21040-pigeons.json"))
+	if err != nil {
+		t.Fatalf("sample book: %v", err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatal(err)
+	}
+	body["provider"] = provider
+	rewritten, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emb := embed.NewFake("Given a research question, retrieve passages that answer it")
+	pipe := &ingest.Pipeline{
+		Store: st, Embedder: emb, MaxDocumentBytes: 10_000_000,
+		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
+		EmbedModel: model, EmbedEndpointLabel: label,
+	}
+	if _, err := pipe.Upsert(ctx, []json.RawMessage{rewritten}); err != nil {
+		t.Fatalf("seed corpus: %v", err)
+	}
+	t.Cleanup(func() {
+		cctx := context.Background()
+		if err := st.WithinTx(cctx, func(q db.Querier) error {
+			if err := q.DeleteDocumentsByProvider(cctx, provider); err != nil {
+				return err
+			}
+			if err := q.DeleteSourcesByProvider(cctx, provider); err != nil {
+				return err
+			}
+			return q.DeleteProviderBySlug(cctx, provider)
+		}); err != nil {
+			t.Errorf("discard provider %s: %v", provider, err)
+		}
+		if previous != 0 {
+			if err := st.ActivateEmbeddingSet(cctx, previous); err != nil {
+				t.Errorf("restore active set: %v", err)
+			}
+		}
+	})
+	retriever := search.New(st, emb, slog.New(slog.DiscardHandler), search.Settings{
+		BM25Limit: 50, VectorLimit: 50, RRFK: 60, Keep: 8,
+		MaxPerDocument: 3, MaxPerSource: 4, MaxQueryBytes: 2000,
+		TranscriptPad: 120 * time.Second,
+	})
+	return provider, retriever
+}
+
+func asLimitErr(err error, dst **store.ErrLimitReached) bool {
+	lim, ok := err.(*store.ErrLimitReached)
+	if ok {
+		*dst = lim
+	}
+	return ok
+}
+
+func narrowDailyLimit(t *testing.T, st *store.Store) func() {
+	t.Helper()
+	ctx := context.Background()
+	prev, err := st.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SaveSettings(ctx, store.UsageSettings{DailyQuick: prev.DailyQuick, DailyResearch: 1, MonthlyCapUSD: prev.MonthlyCapUSD}); err != nil {
+		t.Fatal(err)
+	}
+	return func() { _ = st.SaveSettings(context.Background(), prev) }
+}

@@ -15,6 +15,7 @@ type Querier interface {
 	ApproveResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	CancelResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error)
+	ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error)
 	ClearActiveEmbeddingSets(ctx context.Context) error
 	CountActiveEmbeddingSets(ctx context.Context) (int64, error)
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)

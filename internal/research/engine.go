@@ -28,6 +28,9 @@ type StepResult struct {
 type Backend interface {
 	Create(ctx context.Context, owner, question, method string, budget float64, now time.Time) (store.ResearchJob, error)
 	Claim(ctx context.Context, worker string, lease time.Duration) (store.ResearchJob, bool, error)
+	// ClaimByID leases one specific job, so a caller steps the job it created
+	// rather than whichever job happens to be oldest.
+	ClaimByID(ctx context.Context, id uuid.UUID, worker string, lease time.Duration) (store.ResearchJob, bool, error)
 	Release(ctx context.Context, worker string, id uuid.UUID) error
 	Finish(ctx context.Context, worker string, id uuid.UUID, from string, fin store.ResearchFinish) error
 	Approve(ctx context.Context, id uuid.UUID, actor string) error
@@ -45,6 +48,9 @@ func (b StoreBackend) Create(ctx context.Context, owner, question, method string
 }
 func (b StoreBackend) Claim(ctx context.Context, worker string, lease time.Duration) (store.ResearchJob, bool, error) {
 	return b.Store.ClaimResearchJob(ctx, worker, lease)
+}
+func (b StoreBackend) ClaimByID(ctx context.Context, id uuid.UUID, worker string, lease time.Duration) (store.ResearchJob, bool, error) {
+	return b.Store.ClaimResearchJobByID(ctx, id, worker, lease)
 }
 func (b StoreBackend) Release(ctx context.Context, worker string, id uuid.UUID) error {
 	return b.Store.ReleaseResearchLease(ctx, worker, id)
@@ -113,6 +119,21 @@ func (e *Engine) RunOnce(ctx context.Context, worker string) (bool, error) {
 	if err != nil || !ok {
 		return false, err
 	}
+	return e.run(ctx, worker, job)
+}
+
+// RunJob steps one specific job. It is what a request uses after creating a
+// job, so it never steps an older job belonging to someone else.
+func (e *Engine) RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error) {
+	job, ok, err := e.Backend.ClaimByID(ctx, id, worker, e.Lease)
+	if err != nil || !ok {
+		return false, err
+	}
+	return e.run(ctx, worker, job)
+}
+
+// run executes the claimed step and commits the transition.
+func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) (bool, error) {
 	step := e.Steps[State(job.State)]
 	if step == nil {
 		// No handler for this state yet. Release it quietly so a worker loop

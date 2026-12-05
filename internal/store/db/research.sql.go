@@ -54,7 +54,7 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at
+  created_at, updated_at, plan
 `
 
 type ClaimResearchJobParams struct {
@@ -78,6 +78,7 @@ type ClaimResearchJobRow struct {
 	LeasedBy      string
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	Plan          []byte
 }
 
 func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error) {
@@ -99,6 +100,69 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.LeasedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Plan,
+	)
+	return i, err
+}
+
+const claimResearchJobByID = `-- name: ClaimResearchJobByID :one
+UPDATE research_jobs AS j
+SET lease_until = now() + make_interval(secs => $1::int),
+    leased_by = $2,
+    updated_at = now()
+WHERE j.id = $3
+  AND j.state IN ('planning', 'harvesting', 'writing', 'reviewing')
+  AND (j.lease_until IS NULL OR j.lease_until < now())
+RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at, plan
+`
+
+type ClaimResearchJobByIDParams struct {
+	LeaseSeconds int32
+	Worker       string
+	ID           pgtype.UUID
+}
+
+type ClaimResearchJobByIDRow struct {
+	ID            pgtype.UUID
+	OwnerSubject  string
+	Question      string
+	State         string
+	Method        string
+	BudgetUsd     pgtype.Numeric
+	SpendUsd      pgtype.Numeric
+	ReviewRounds  int32
+	EvidenceCount int32
+	Error         string
+	RequestID     pgtype.UUID
+	LeaseUntil    pgtype.Timestamptz
+	LeasedBy      string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	Plan          []byte
+}
+
+func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error) {
+	row := q.db.QueryRow(ctx, claimResearchJobByID, arg.LeaseSeconds, arg.Worker, arg.ID)
+	var i ClaimResearchJobByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerSubject,
+		&i.Question,
+		&i.State,
+		&i.Method,
+		&i.BudgetUsd,
+		&i.SpendUsd,
+		&i.ReviewRounds,
+		&i.EvidenceCount,
+		&i.Error,
+		&i.RequestID,
+		&i.LeaseUntil,
+		&i.LeasedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Plan,
 	)
 	return i, err
 }

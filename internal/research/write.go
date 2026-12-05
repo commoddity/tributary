@@ -28,7 +28,7 @@ type writeDraft struct {
 		Paragraphs    []string  `json:"paragraphs"`
 		Evidence      [][]int64 `json:"evidence"`
 	} `json:"sections"`
-	Synthesis []struct {
+	Synthesis struct {
 		Paragraphs []string  `json:"paragraphs"`
 		Evidence   [][]int64 `json:"evidence"`
 	} `json:"synthesis"`
@@ -216,8 +216,8 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, sources []repo
 		}
 		rep.Sections = append(rep.Sections, report.Section{ID: section.SubQuestionID, Title: title, Blocks: blocks})
 	}
-	for _, paragraph := range draft.Synthesis {
-		rep.Synthesis = append(rep.Synthesis, buildBlocks(paragraph.Paragraphs, paragraph.Evidence, byChunk)...)
+	if len(draft.Synthesis.Paragraphs) > 0 {
+		rep.Synthesis = append(rep.Synthesis, buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, byChunk)...)
 	}
 	for _, c := range draft.Contradictions {
 		a, okA := firstFootnote(c.EvidenceA, byChunk)

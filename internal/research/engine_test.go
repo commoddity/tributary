@@ -296,6 +296,17 @@ func (m *memStore) Claim(_ context.Context, worker string, _ time.Duration) (sto
 	return store.ResearchJob{}, false, nil
 }
 
+func (m *memStore) ClaimByID(_ context.Context, id uuid.UUID, worker string, _ time.Duration) (store.ResearchJob, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	job := m.jobs[id]
+	if job == nil || !Runnable(State(job.State)) || m.leased[id] != "" {
+		return store.ResearchJob{}, false, nil
+	}
+	m.leased[id] = worker
+	return *job, true, nil
+}
+
 func (m *memStore) Release(_ context.Context, worker string, id uuid.UUID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
