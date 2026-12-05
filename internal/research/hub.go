@@ -2,9 +2,13 @@ package research
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/commoddity/tributary/internal/model"
+	"github.com/commoddity/tributary/internal/store"
 )
 
 // Hub carries live progress for running jobs to the SSE handler. It is
@@ -69,6 +73,27 @@ type Worker struct {
 	Every  time.Duration
 }
 
+// errorClass names the failure family so logs stay groupable, while the raw
+// error text goes in its own field.
+func errorClass(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, model.ErrNotConfigured):
+		return "not_configured"
+	case errors.Is(err, model.ErrAllProvidersFailed), errors.Is(err, model.ErrRefused):
+		return "model"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "cancelled"
+	case errors.Is(err, store.ErrUnavailable):
+		return "store"
+	default:
+		return "internal"
+	}
+}
+
 // Run polls until ctx is cancelled. A missing step for a state leaves the job
 // for a later slice, without an error on every tick.
 func (w *Worker) Run(ctx context.Context) {
@@ -84,9 +109,11 @@ func (w *Worker) Run(ctx context.Context) {
 				if ctx.Err() != nil {
 					return
 				}
-				if w.Log != nil {
-					w.Log.Error("research_worker", "outcome", "failed", "operation", "step", "error_class", "internal")
-				}
+				// Never swallow the reason. A bare error_class made every
+				// research failure look identical, so a stuck job could only be
+				// diagnosed by reading the database.
+				w.Log.Error("research_worker", "outcome", "failed", "operation", "step",
+					"error_class", errorClass(err), "error", err.Error())
 			}
 			if !ok {
 				break

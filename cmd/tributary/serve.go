@@ -281,6 +281,7 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 	deps := research.HarvestDeps{
 		Retriever: retriever, Model: mdl, Store: st, Methods: methods,
 		Config: research.DefaultHarvest(), Log: logx.WithComponent(handler, "research"),
+		SkipRerank: !cfg.ResearchRerank,
 	}
 	writer := research.WriteDeps{Model: mdl, Loader: prompts.Loader{}, Store: st}
 	return &research.Service{

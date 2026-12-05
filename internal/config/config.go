@@ -109,6 +109,10 @@ type Config struct {
 	// created, and is the job's own spend ceiling.
 	ResearchJobBudgetUSD float64
 	ResearchLeaseTTL     time.Duration
+	// ResearchRerank lets research harvest searches use the reranker. Off by
+	// default: ranking candidates through a remote model cost ten seconds a
+	// query and pushed the harvest past its lease.
+	ResearchRerank bool
 
 	WebAuth WebAuthConfig
 
@@ -139,7 +143,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs", "job_budget_usd", "lease_ttl"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "rerank"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -189,6 +193,7 @@ var envKeys = map[string]string{
 	"TRIBUTARY_RESEARCH__METHOD_DIRS":          "research.method_dirs",
 	"TRIBUTARY_RESEARCH__JOB_BUDGET_USD":       "research.job_budget_usd",
 	"TRIBUTARY_RESEARCH__LEASE_TTL":            "research.lease_ttl",
+	"TRIBUTARY_RESEARCH__RERANK":               "research.rerank",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
@@ -252,6 +257,7 @@ var defaults = map[string]string{
 	"research.method_dirs":         "",
 	"research.job_budget_usd":      "0.25",
 	"research.lease_ttl":           "30s",
+	"research.rerank":              "false",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -732,9 +738,14 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	if err != nil || lease < 5*time.Second || lease > 120*time.Second {
 		return fmt.Errorf("config: invalid research.lease_ttl")
 	}
+	rerank, err := strconv.ParseBool(values["research.rerank"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.rerank")
+	}
 	cfg.ResearchMethodDirs = dirs
 	cfg.ResearchJobBudgetUSD = budget
 	cfg.ResearchLeaseTTL = lease
+	cfg.ResearchRerank = rerank
 	return nil
 }
 

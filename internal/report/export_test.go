@@ -29,6 +29,21 @@ func TestPrintHTMLEscapesAndLinks(t *testing.T) {
 	}
 }
 
+func TestReportNamesUnansweredSubQuestions(t *testing.T) {
+	r := sample()
+	r.Unanswered = []string{"What did independence change?"}
+	md := r.Markdown()
+	if !strings.Contains(md, "did not yield a usable passage") || !strings.Contains(md, "What did independence change?") {
+		t.Fatalf("markdown does not name the unanswered question:\n%s", md)
+	}
+	if !strings.Contains(r.PrintHTML(), "did not yield a usable passage") {
+		t.Fatal("print page does not name the unanswered question")
+	}
+	if _, err := r.EPUB(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestEPUBStructure(t *testing.T) {
 	raw, err := sample().EPUB()
 	if err != nil {

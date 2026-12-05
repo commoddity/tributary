@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,15 +35,32 @@ const harvestPromptFile = "research_harvest.prompt"
 
 // HarvestConfig bounds one run.
 type HarvestConfig struct {
+	// MaxToolCalls is how many search-and-read turns one sub-question may
+	// take before it is closed with whatever it kept.
 	MaxToolCalls int
 	MaxCalls     int
 	Concurrency  int
+	// WallTime caps the whole step. A harvest that runs longer finishes with
+	// the evidence it has rather than holding the lease indefinitely.
+	WallTime time.Duration
 }
 
 // DefaultHarvest bounds a run that was not configured.
 func DefaultHarvest() HarvestConfig {
-	return HarvestConfig{MaxToolCalls: 8, MaxCalls: 500, Concurrency: 3}
+	return HarvestConfig{MaxToolCalls: 3, MaxCalls: 40, Concurrency: 3, WallTime: 4 * time.Minute}
 }
+
+// HarvestResult is what one run achieved. A sub-question that kept nothing is
+// named, so the writer can say which part of the question the corpus did not
+// answer instead of quietly producing a thinner report.
+type HarvestResult struct {
+	Evidence   int
+	Answered   []string
+	Unanswered []string
+}
+
+// Empty reports that the corpus yielded no usable passage for this job.
+func (r HarvestResult) Empty() bool { return r.Evidence == 0 }
 
 // HarvestDeps wires the harvest step.
 type HarvestDeps struct {
@@ -56,35 +74,40 @@ type HarvestDeps struct {
 	Method func(name string) (body string, glossary map[string]string)
 	// Gaps, when set, replaces the plan's sub-questions with a targeted pass
 	// for a self-review's gaps.
-	Gaps   []string
-	Config HarvestConfig
-	Log    *slog.Logger
+	Gaps []string
+	// SkipRerank keeps harvest searches on fused order. See HarvestConfig.
+	SkipRerank bool
+	Config     HarvestConfig
+	Log        *slog.Logger
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit func(event string, detail map[string]any)
 }
 
 // TargetedHarvest runs only the gaps a self-review listed. It reuses the
 // evidence table, so a chunk already kept is updated rather than duplicated.
-func TargetedHarvest(ctx context.Context, job store.ResearchJob, plan Plan, gaps []string, d HarvestDeps) (int, error) {
+func TargetedHarvest(ctx context.Context, job store.ResearchJob, plan Plan, gaps []string, d HarvestDeps) (HarvestResult, error) {
 	d.Gaps = gaps
 	return Harvest(ctx, job, plan, d)
 }
 
-// Harvest runs one bounded search loop per sub-question and stores what each
+// Harvest runs one bounded research pass per sub-question and stores what each
 // sub-agent kept. A sub-question a previous run finished is skipped, so a
 // restart resumes rather than repeating.
-func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDeps) (int, error) {
+func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDeps) (HarvestResult, error) {
 	if d.Retriever == nil || d.Model == nil || d.Store == nil {
-		return 0, errors.New("research: harvest is not configured")
+		return HarvestResult{}, errors.New("research: harvest is not configured")
 	}
 	cfg := d.Config
 	if cfg.MaxToolCalls <= 0 {
 		cfg = DefaultHarvest()
 	}
+	if cfg.WallTime <= 0 {
+		cfg.WallTime = DefaultHarvest().WallTime
+	}
 	done := map[string]bool{}
 	harvests, err := d.Store.FinishedHarvests(ctx, job.ID)
 	if err != nil {
-		return 0, err
+		return HarvestResult{}, err
 	}
 	for _, id := range harvests {
 		done[id] = true
@@ -101,12 +124,23 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		}
 	}
 
-	g, gctx := errgroup.WithContext(ctx)
+	// The wall-time cap is a deadline, not a hard kill: a sub-question checks it
+	// between turns and closes with what it has, so a slow provider degrades
+	// into a thinner report instead of a job that never finishes.
+	runCtx, cancel := context.WithTimeout(ctx, cfg.WallTime)
+	defer cancel()
+
+	var mu sync.Mutex
+	var out HarvestResult
+	g, gctx := errgroup.WithContext(runCtx)
 	if cfg.Concurrency > 0 {
 		g.SetLimit(cfg.Concurrency)
 	}
 	for _, sub := range subs {
 		if done[sub.ID] {
+			mu.Lock()
+			out.Answered = append(out.Answered, sub.ID)
+			mu.Unlock()
 			continue
 		}
 		g.Go(func() error {
@@ -117,85 +151,104 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 			if err := d.Store.FinishHarvest(gctx, job.ID, sub.ID, kept, dropped); err != nil {
 				return err
 			}
-			if d.Log != nil {
-				d.Log.Info("research_harvest", "outcome", "sub_question", "job_id", job.ID.String(),
-					"sub_question", sub.ID, "kept", kept, "dropped", dropped)
-			}
+			d.logInfo("research_harvest", "outcome", "sub_question", "job_id", job.ID.String(),
+				"sub_question", sub.ID, "kept", kept, "dropped", dropped)
 			if d.Emit != nil {
 				d.Emit("progress", map[string]any{
 					"job_id": job.ID.String(), "sub_question": sub.ID, "kept": kept, "dropped": dropped,
 				})
 			}
+			mu.Lock()
+			if kept > 0 {
+				out.Answered = append(out.Answered, sub.ID)
+			} else {
+				out.Unanswered = append(out.Unanswered, sub.ID)
+			}
+			mu.Unlock()
 			return nil
 		})
 	}
 	if err := g.Wait(); err != nil {
-		return 0, err
+		return HarvestResult{}, err
 	}
-	return d.Store.CountEvidence(ctx, job.ID)
+	total, err := d.Store.CountEvidence(ctx, job.ID)
+	if err != nil {
+		return HarvestResult{}, err
+	}
+	out.Evidence = total
+	slices.Sort(out.Answered)
+	slices.Sort(out.Unanswered)
+	return out, nil
 }
 
-// harvestOne is the bounded loop. The model asks for a search, gets a short
-// ranked list, and answers with the passages it keeps.
+func (d HarvestDeps) logInfo(msg string, args ...any) {
+	if d.Log != nil {
+		d.Log.Info(msg, args...)
+	}
+}
+
+// harvestOne runs one sub-question in two stages per turn.
+//
+// Stage one shows the model a short list — title, section, and the opening of
+// each passage — and asks which ones are worth reading. Stage two sends those
+// passages in full and asks for the quotes. The split exists because the
+// earlier one-shot prompt clipped every passage to 400 characters while the
+// median chunk is over 1,800, so the model could not quote anything and
+// answered with an empty array: the harvest stored nothing and the job spun.
 func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQuestion, method string, glossary map[string]string, d HarvestDeps, cfg HarvestConfig) (int, int, error) {
 	prompt, err := d.Loader.Text(harvestPromptFile)
 	if err != nil {
 		return 0, 0, err
 	}
-	calls := 0
 	var kept, dropped int
 	visible := map[int64]search.Hit{}
-	var transcript strings.Builder
-	transcript.WriteString(prompt)
-	transcript.WriteString("\n\nSub-question: ")
-	transcript.WriteString(sub.Text)
-	transcript.WriteString("\n\nThe question: ")
-	transcript.WriteString(job.Question)
-	if method != "" {
-		transcript.WriteString("\n\nMethod:\n")
-		transcript.WriteString(method)
-	}
-	if len(glossary) > 0 {
-		transcript.WriteString("\n\nTerms, in the sense this method uses:\n")
-		terms := make([]string, 0, len(glossary))
-		for term := range glossary {
-			terms = append(terms, term)
-		}
-		slices.Sort(terms)
-		for _, term := range terms {
-			fmt.Fprintf(&transcript, "- %s: %s\n", term, glossary[term])
-		}
-	}
 
-	for calls < cfg.MaxToolCalls {
-		calls++
-		// Each turn lets the model ask for one more search or declare the
-		// passages it keeps. A turn that keeps evidence ends the loop.
-		query := sub.Queries[0]
-		if calls > 1 && len(sub.Queries) >= calls {
-			query = sub.Queries[calls-1]
+	for call := 0; call < cfg.MaxToolCalls; call++ {
+		if ctx.Err() != nil {
+			// The wall-time cap closed the step. Keep what was found.
+			return kept, dropped, nil
 		}
-		resp, gerr := d.Retriever.Search(ctx, search.SearchRequest{Query: query, Limit: 5})
+		query := sub.Queries[0]
+		if call > 0 && len(sub.Queries) > call {
+			query = sub.Queries[call]
+		}
+		resp, gerr := d.Retriever.Search(ctx, search.SearchRequest{
+			Query: query, Limit: harvestCandidates, SkipRerank: d.SkipRerank,
+		})
 		if gerr != nil {
 			return kept, dropped, gerr
+		}
+		if len(resp.Hits) == 0 {
+			continue
 		}
 		for _, hit := range resp.Hits {
 			if len(hit.ChunkIDs) > 0 {
 				visible[hit.ChunkIDs[0]] = hit
 			}
 		}
-		transcript.WriteString("\n\nSearch results for ")
-		transcript.WriteString(query)
-		transcript.WriteString(":\n")
-		for _, hit := range resp.Hits {
-			if len(hit.ChunkIDs) == 0 {
-				continue
-			}
-			fmt.Fprintf(&transcript, "- chunk %d: %s\n", hit.ChunkIDs[0], clip(hit.Passage, 400))
+
+		// Stage one: which of these are worth reading in full?
+		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits)
+		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
+			Messages:  []model.Message{{Role: "user", Content: shortlist}},
+			MaxTokens: 400,
+			Role:      model.RoleUtility,
+		})
+		if gerr != nil {
+			return kept, dropped, gerr
 		}
+		wanted := parseChunkIDs(choice.Text, visible)
+		if len(wanted) == 0 {
+			// Nothing looked worth reading. Ask with the next query rather than
+			// re-reading the same result set.
+			continue
+		}
+
+		// Stage two: read those passages and quote them.
+		readPrompt := readPrompt(prompt, job, sub, method, glossary, wanted)
 		answer, gerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages:  []model.Message{{Role: "user", Content: transcript.String()}},
-			MaxTokens: 800,
+			Messages:  []model.Message{{Role: "user", Content: readPrompt}},
+			MaxTokens: 2000,
 			Role:      model.RoleUtility,
 		})
 		if gerr != nil {
@@ -204,9 +257,6 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		items, perr := parseEvidence(answer.Text)
 		if perr != nil {
 			dropped++
-			continue
-		}
-		if len(items) == 0 {
 			continue
 		}
 		for _, item := range items {
@@ -220,13 +270,114 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			}
 			kept++
 		}
-		// The first turn that keeps evidence ends this sub-question.
-		if kept > 0 {
-			return kept, dropped, nil
-		}
 	}
 	return kept, dropped, nil
 }
+
+// harvestCandidates is how many ranked passages one search shows the model.
+const harvestCandidates = 6
+
+// shortlistPrompt lists the candidates by title and section so the model
+// chooses what to read, instead of quoting from a clip it cannot see.
+func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, query string, hits []search.Hit) string {
+	var b strings.Builder
+	b.WriteString(base)
+	b.WriteString("\n\nStage 1 of 2: choose passages worth reading.\n")
+	writeContext(&b, job, sub, method, glossary)
+	fmt.Fprintf(&b, "\nSearch results for %q:\n", query)
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) == 0 {
+			continue
+		}
+		section := strings.Join(hit.SectionPath, " › ")
+		fmt.Fprintf(&b, "- chunk %d: %s", hit.ChunkIDs[0], hit.Title)
+		if section != "" {
+			fmt.Fprintf(&b, " — %s", section)
+		}
+		b.WriteString("\n  ")
+		b.WriteString(clip(hit.Passage, 240))
+		b.WriteString("\n")
+	}
+	b.WriteString("\nAnswer with the chunk ids worth reading in full, as a JSON array of numbers, and nothing else. Example: [12, 15]\n")
+	b.WriteString("Choose at most 4. Choose only passages that bear on the sub-question. If none do, answer [].\n")
+	return b.String()
+}
+
+// readPrompt sends the chosen passages whole, so every quote comes from text
+// the model actually read.
+func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, hits []search.Hit) string {
+	var b strings.Builder
+	b.WriteString(base)
+	b.WriteString("\n\nStage 2 of 2: keep what you can quote.\n")
+	writeContext(&b, job, sub, method, glossary)
+	b.WriteString("\nPassages:\n")
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) == 0 {
+			continue
+		}
+		section := strings.Join(hit.SectionPath, " › ")
+		fmt.Fprintf(&b, "\n[chunk %d] %s", hit.ChunkIDs[0], hit.Title)
+		if section != "" {
+			fmt.Fprintf(&b, " — %s", section)
+		}
+		b.WriteString("\n")
+		b.WriteString(hit.Passage)
+		b.WriteString("\n")
+	}
+	b.WriteString("\nAnswer with a JSON array and nothing else: [{\"chunk_id\": 12, \"quote\": \"words copied from that passage\", \"note\": \"why it matters\"}]\n")
+	b.WriteString("The quote must appear word for word in the passage. If nothing answers the sub-question, answer [].\n")
+	return b.String()
+}
+
+func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string) {
+	b.WriteString("\nSub-question: ")
+	b.WriteString(sub.Text)
+	b.WriteString("\n\nThe question: ")
+	b.WriteString(job.Question)
+	if method != "" {
+		b.WriteString("\n\nMethod:\n")
+		b.WriteString(method)
+	}
+	if len(glossary) == 0 {
+		return
+	}
+	b.WriteString("\n\nTerms, in the sense this method uses:\n")
+	terms := make([]string, 0, len(glossary))
+	for term := range glossary {
+		terms = append(terms, term)
+	}
+	slices.Sort(terms)
+	for _, term := range terms {
+		fmt.Fprintf(b, "- %s: %s\n", term, glossary[term])
+	}
+}
+
+// parseChunkIDs reads the shortlist answer. Ids the search did not return are
+// ignored, so the model cannot introduce a passage.
+func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
+	start := strings.Index(raw, "[")
+	end := strings.LastIndex(raw, "]")
+	if start < 0 || end <= start {
+		return nil
+	}
+	var ids []int64
+	if err := json.Unmarshal([]byte(raw[start:end+1]), &ids); err != nil {
+		return nil
+	}
+	out := make([]search.Hit, 0, len(ids))
+	for _, id := range ids {
+		if hit, ok := visible[id]; ok && len(hit.ChunkIDs) > 0 {
+			out = append(out, hit)
+		}
+		if len(out) == maxReadPerTurn {
+			break
+		}
+	}
+	return out
+}
+
+// maxReadPerTurn bounds stage two, so one turn cannot send a whole book.
+const maxReadPerTurn = 4
 
 // parseEvidence reads the model's JSON array. An answer that is not the array
 // is a dropped turn, not a fatal error, because the loop is bounded anyway.

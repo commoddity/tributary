@@ -21,20 +21,29 @@ func TestHarvestKeepsOnlyQuotedEvidence(t *testing.T) {
 		{ChunkIDs: []int64{7}, DocumentID: 1, Title: "River Notes", Kind: "article", SourceName: "Example Gazette", PublishedAt: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC), Passage: "The river rises in spring and falls in autumn."},
 		{ChunkIDs: []int64{8}, DocumentID: 2, Title: "Other", Kind: "article", SourceName: "Example Gazette", Passage: "Unrelated."},
 	}}
-	fake := &scriptModel{texts: []string{`[{"chunk_id":7,"quote":"rises in spring","note":"the seasonal claim"},{"chunk_id":999,"quote":"not real"},{"chunk_id":7,"quote":"a paraphrase that is not there"}]`}}
+	// Stage one picks the two ids; stage two answers with a valid quote, an id
+	// the search did not return, and a paraphrase that is not in the text.
+	fake := &scriptModel{texts: []string{
+		`[7, 8]`,
+		`[{"chunk_id":7,"quote":"rises in spring","note":"the seasonal claim"},{"chunk_id":999,"quote":"not real"},{"chunk_id":7,"quote":"a paraphrase that is not there"}]`,
+	}}
 	mem := newEvidenceMem()
 	deps := HarvestDeps{
 		Retriever: retriever, Model: fake, Loader: prompts.Loader{}, Store: mem,
-		Config: HarvestConfig{MaxToolCalls: 2, Concurrency: 1},
+		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
 	}
 	plan := samplePlan()
+	// One sub-question keeps evidence; the rest answer [] and record it.
 	job := store.ResearchJob{ID: uuidMust(t), Question: "q"}
-	n, err := Harvest(context.Background(), job, plan, deps)
+	result, err := Harvest(context.Background(), job, plan, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 || len(mem.saved) != 1 {
-		t.Fatalf("evidence %d saved %d", n, len(mem.saved))
+	if len(mem.saved) != 1 {
+		t.Fatalf("saved %d evidence rows", len(mem.saved))
+	}
+	if result.Evidence != 1 {
+		t.Fatalf("result evidence = %d", result.Evidence)
 	}
 	if mem.saved[0].ChunkID != 7 || !strings.Contains(mem.saved[0].Quote, "rises") {
 		t.Fatalf("saved %+v", mem.saved[0])
@@ -44,6 +53,9 @@ func TestHarvestKeepsOnlyQuotedEvidence(t *testing.T) {
 	}
 	if len(mem.finished) != 3 {
 		t.Fatalf("finished %d sub-questions", len(mem.finished))
+	}
+	if len(result.Answered) == 0 {
+		t.Fatalf("no sub-question recorded as answered: %+v", result)
 	}
 }
 

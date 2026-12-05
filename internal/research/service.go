@@ -83,6 +83,10 @@ type Service struct {
 	once    sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps []string
+	// lastUnanswered names the sub-questions the last harvest could not fill,
+	// so the writer can mark them in the report.
+	lastUnanswered    []string
+	lastUnansweredJob uuid.UUID
 }
 
 // methodLookup returns a resolver for the method body and glossary.
@@ -180,6 +184,7 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	}
 	deps := s.Writer
 	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
+	deps.Unanswered = s.unansweredNames(job.ID, plan)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
 	if err != nil {
 		return StepResult{}, err
@@ -239,14 +244,39 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		s.nextGaps = nil
 	}
 	deps.Method = s.methodLookup()
-	count, err := Harvest(ctx, job, plan, deps)
+	result, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err
 	}
-	if count == 0 {
+	if result.Empty() {
 		return StepResult{Next: Failed, Reason: "no_evidence"}, nil
 	}
-	return StepResult{Next: Writing, EvidenceDelta: count}, nil
+	// A sub-question that found nothing is recorded on the job, so the report
+	// can say which part of the question the corpus did not answer.
+	s.lastUnanswered = result.Unanswered
+	s.lastUnansweredJob = job.ID
+	return StepResult{Next: Writing, EvidenceDelta: result.Evidence}, nil
+}
+
+// unansweredNames turns the harvest's unanswered sub-question ids into the
+// sentences from the plan, so the report names the question rather than "sq4".
+func (s *Service) unansweredNames(jobID uuid.UUID, plan Plan) []string {
+	if len(s.lastUnanswered) == 0 || s.lastUnansweredJob != jobID {
+		return nil
+	}
+	text := make(map[string]string, len(plan.SubQuestions))
+	for _, sub := range plan.SubQuestions {
+		text[sub.ID] = sub.Text
+	}
+	out := make([]string, 0, len(s.lastUnanswered))
+	for _, id := range s.lastUnanswered {
+		if sentence, ok := text[id]; ok {
+			out = append(out, sentence)
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
 }
 
 func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {

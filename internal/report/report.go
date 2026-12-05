@@ -60,7 +60,11 @@ type Report struct {
 	Contradictions []Contradiction
 	Sources        []Source
 	Partial        bool
-	GeneratedAt    time.Time
+	// Unanswered names the sub-questions the harvest could not fill. A report
+	// that silently drops one of six questions reads as a complete answer to a
+	// narrower question than the one that was asked.
+	Unanswered  []string
+	GeneratedAt time.Time
 }
 
 // FootnoteOf returns the source for a footnote number, or false.
@@ -79,6 +83,11 @@ func (r Report) Markdown() string {
 	b.WriteString("\n\n")
 	if r.Partial {
 		b.WriteString("> Partial report: the job reached its budget before every section was finished.\n\n")
+	}
+	if len(r.Unanswered) > 0 {
+		b.WriteString("> The corpus did not yield a usable passage for: ")
+		b.WriteString(strings.Join(r.Unanswered, "; "))
+		b.WriteString(".\n\n")
 	}
 	if r.Summary != "" {
 		b.WriteString(r.Summary)

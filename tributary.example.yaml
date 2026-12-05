@@ -57,6 +57,7 @@ chat:
 research:
   method_dirs: ""
   job_budget_usd: 0.25   # 0.05..2, reserved when a job is created
+  rerank: false         # research searches use fused order; the reranker costs ~10s per query
   lease_ttl: 30s         # 5s..120s, how long a worker holds a job
 reading:
   transcript_pad: 120s

@@ -113,6 +113,10 @@ func (r Report) reportXHTML() string {
 	if r.Partial {
 		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")
 	}
+	if len(r.Unanswered) > 0 {
+		fmt.Fprintf(&b, "<p class=\"partial\">The corpus did not yield a usable passage for: %s.</p>\n",
+			html.EscapeString(strings.Join(r.Unanswered, "; ")))
+	}
 	if r.Summary != "" {
 		fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(r.Summary))
 	}

@@ -316,6 +316,18 @@ func (m *memStore) Release(_ context.Context, worker string, id uuid.UUID) error
 	return nil
 }
 
+// Renew mirrors the SQL guard: only the worker holding the lease, and only in
+// the state it claimed, may extend it.
+func (m *memStore) Renew(_ context.Context, worker string, id uuid.UUID, state string, _ time.Duration) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	job := m.jobs[id]
+	if job == nil || m.leased[id] != worker || job.State != state {
+		return false, nil
+	}
+	return true, nil
+}
+
 func (m *memStore) Finish(_ context.Context, worker string, id uuid.UUID, from string, fin store.ResearchFinish) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()

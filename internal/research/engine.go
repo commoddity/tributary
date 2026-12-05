@@ -32,6 +32,9 @@ type Backend interface {
 	// rather than whichever job happens to be oldest.
 	ClaimByID(ctx context.Context, id uuid.UUID, worker string, lease time.Duration) (store.ResearchJob, bool, error)
 	Release(ctx context.Context, worker string, id uuid.UUID) error
+	// Renew extends a lease the worker still holds, reporting false when the
+	// lease was lost.
+	Renew(ctx context.Context, worker string, id uuid.UUID, state string, lease time.Duration) (bool, error)
 	Finish(ctx context.Context, worker string, id uuid.UUID, from string, fin store.ResearchFinish) error
 	Approve(ctx context.Context, id uuid.UUID, actor string) error
 	Cancel(ctx context.Context, id uuid.UUID, actor string) error
@@ -54,6 +57,9 @@ func (b StoreBackend) ClaimByID(ctx context.Context, id uuid.UUID, worker string
 }
 func (b StoreBackend) Release(ctx context.Context, worker string, id uuid.UUID) error {
 	return b.Store.ReleaseResearchLease(ctx, worker, id)
+}
+func (b StoreBackend) Renew(ctx context.Context, worker string, id uuid.UUID, state string, lease time.Duration) (bool, error) {
+	return b.Store.RenewResearchLease(ctx, worker, id, state, lease)
 }
 func (b StoreBackend) Finish(ctx context.Context, worker string, id uuid.UUID, from string, fin store.ResearchFinish) error {
 	return b.Store.FinishResearchJob(ctx, worker, id, from, fin)
@@ -132,7 +138,10 @@ func (e *Engine) RunJob(ctx context.Context, worker string, id uuid.UUID) (bool,
 	return e.run(ctx, worker, job)
 }
 
-// run executes the claimed step and commits the transition.
+// run executes the claimed step and commits the transition. The lease is
+// renewed while the step runs: a step that outlives it would otherwise be
+// reclaimed and restarted by the same worker, which is how a slow harvest
+// looped forever without ever storing a passage.
 func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) (bool, error) {
 	step := e.Steps[State(job.State)]
 	if step == nil {
@@ -141,7 +150,9 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		_ = e.Backend.Release(context.WithoutCancel(ctx), worker, job.ID)
 		return false, nil
 	}
-	result, err := step(ctx, job)
+	stepCtx, stopHeartbeat := e.keepLease(ctx, worker, job)
+	result, err := step(stepCtx, job)
+	stopHeartbeat()
 	// The step's context is cancelled when the worker is stopped. Releasing
 	// the lease has to use a context that is still live, or the job stays
 	// leased until the lease expires.
@@ -183,6 +194,50 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 
 func (e *Engine) transition(id uuid.UUID, from, to State, actor string) {
 	e.log().Info("research_job", "outcome", "transition", "job_id", id.String(), "from", string(from), "to", string(to), "actor", actor)
+}
+
+// keepLease extends the lease while a step runs, at a third of its length. A
+// lost lease cancels the step, so a job that was cancelled or taken over stops
+// working instead of writing a result nobody owns.
+func (e *Engine) keepLease(ctx context.Context, worker string, job store.ResearchJob) (context.Context, func()) {
+	lease := e.Lease
+	if lease <= 0 {
+		lease = 30 * time.Second
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	every := lease / 3
+	if every < time.Second {
+		every = time.Second
+	}
+	go func() {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				ok, err := e.Backend.Renew(context.WithoutCancel(ctx), worker, job.ID, job.State, lease)
+				if err != nil {
+					// A transient failure is not fatal: the next tick retries,
+					// and the step still finishes or expires on its own.
+					continue
+				}
+				if !ok {
+					e.log().Info("research_lease", "outcome", "lost", "job_id", job.ID.String(), "state", job.State)
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	return ctx, func() {
+		close(done)
+		cancel()
+	}
 }
 
 func (e *Engine) now() time.Time {

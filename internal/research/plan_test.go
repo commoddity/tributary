@@ -5,6 +5,30 @@ import (
 	"testing"
 )
 
+func TestPlanCapsKeepTheCheckpointReadable(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	for i := range 7 {
+		plan.Concepts = append(plan.Concepts, Concept{ID: "extra" + string(rune('a'+i)), Term: "term" + string(rune('a'+i)), Kind: "concept"})
+	}
+	if len(plan.Concepts) != 9 {
+		t.Fatalf("fixture has %d concepts", len(plan.Concepts))
+	}
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("a nine-concept plan was accepted")
+	}
+	plan = samplePlan()
+	for range 6 {
+		plan.Relations = append(plan.Relations, Relation{From: "c1", To: "c2", Relation: "presupposes"})
+	}
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("a seven-relation plan was accepted")
+	}
+	if err := Validate(samplePlan(), methods); err != nil {
+		t.Fatalf("a two-concept plan was rejected: %v", err)
+	}
+}
+
 func TestParsePlanAcceptsAFencedAnswer(t *testing.T) {
 	raw, err := json.Marshal(samplePlan())
 	if err != nil {

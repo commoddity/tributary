@@ -171,6 +171,20 @@ func (s *Store) ReleaseResearchLease(ctx context.Context, worker string, id uuid
 	return db.New(s.pool).ReleaseResearchLease(ctx, db.ReleaseResearchLeaseParams{ID: pgUUID(id), LeasedBy: worker})
 }
 
+// RenewResearchLease extends a lease the worker still holds. It reports false
+// when the lease was lost (the job was cancelled, or another worker took it),
+// so the caller can stop working on a job it no longer owns.
+func (s *Store) RenewResearchLease(ctx context.Context, worker string, id uuid.UUID, state string, lease time.Duration) (bool, error) {
+	secs := int32(lease / time.Second)
+	n, err := db.New(s.pool).RenewResearchLease(ctx, db.RenewResearchLeaseParams{
+		LeaseSeconds: secs, ID: pgUUID(id), Worker: worker, State: state,
+	})
+	if err != nil {
+		return false, err
+	}
+	return n == 1, nil
+}
+
 // FinishResearchJob commits the step output, the event, and the effect row
 // together. A lost race or a cancel that landed first writes nothing.
 func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UUID, from string, fin ResearchFinish) error {

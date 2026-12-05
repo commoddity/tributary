@@ -20,6 +20,13 @@ const (
 	maxSubQuestions  = 7
 	maxQuestionRunes = 4000
 	maxQueryRunes    = 500
+	// A plan is a checkpoint a person reads, not a database. A real run
+	// produced fifteen concepts and twelve relations, which is why the review
+	// screen read as a form. These caps keep the planner to what a question
+	// actually turns on; anything it cannot state in these is not a plan a
+	// person can check.
+	maxConcepts  = 8
+	maxRelations = 6
 )
 
 // Plan is the object a person reviews before any passage is retrieved.
@@ -144,6 +151,9 @@ func Validate(plan Plan, methods []string) error {
 	}
 	ids := map[string]Concept{}
 	senses := map[string]bool{}
+	if len(plan.Concepts) > maxConcepts {
+		return fmt.Errorf("research: plan has %d concepts, the most a checkpoint shows is %d", len(plan.Concepts), maxConcepts)
+	}
 	for _, c := range plan.Concepts {
 		if c.ID == "" || strings.TrimSpace(c.Term) == "" {
 			return fmt.Errorf("research: concept %q is invalid", c.ID)
@@ -157,6 +167,9 @@ func Validate(plan Plan, methods []string) error {
 		}
 		senses[key] = true
 		ids[c.ID] = c
+	}
+	if len(plan.Relations) > maxRelations {
+		return fmt.Errorf("research: plan has %d relations, the most a checkpoint shows is %d", len(plan.Relations), maxRelations)
 	}
 	for _, rel := range plan.Relations {
 		if !slices.Contains(Relations, rel.Relation) {

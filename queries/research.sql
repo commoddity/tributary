@@ -83,6 +83,15 @@ UPDATE research_jobs
 SET lease_until = NULL, leased_by = '', updated_at = now()
 WHERE id = $1 AND leased_by = $2;
 
+-- name: RenewResearchLease :execrows
+-- A step that outlives the lease would be reclaimed and restarted while it is
+-- still working. The worker extends its own lease while the step runs.
+UPDATE research_jobs
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int)
+WHERE id = sqlc.arg(id)
+  AND leased_by = sqlc.arg(worker)
+  AND state = sqlc.arg(state);
+
 -- name: FinishResearchJob :execrows
 UPDATE research_jobs
 SET state = sqlc.arg(next_state),

@@ -61,6 +61,11 @@ type SearchRequest struct {
 	Provider        string
 	DocumentIDs     []int64
 	Limit           int
+	// SkipRerank bypasses the reranker for this request. Research harvest
+	// searches set it: ranking a hundred candidates through a remote model
+	// cost ten seconds per query, and fusion order is enough to choose what to
+	// read in full.
+	SkipRerank bool
 }
 
 var (

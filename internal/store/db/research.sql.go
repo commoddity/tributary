@@ -515,6 +515,36 @@ func (q *Queries) ReleaseResearchLease(ctx context.Context, arg ReleaseResearchL
 	return err
 }
 
+const renewResearchLease = `-- name: RenewResearchLease :execrows
+UPDATE research_jobs
+SET lease_until = now() + make_interval(secs => $1::int)
+WHERE id = $2
+  AND leased_by = $3
+  AND state = $4
+`
+
+type RenewResearchLeaseParams struct {
+	LeaseSeconds int32
+	ID           pgtype.UUID
+	Worker       string
+	State        string
+}
+
+// A step that outlives the lease would be reclaimed and restarted while it is
+// still working. The worker extends its own lease while the step runs.
+func (q *Queries) RenewResearchLease(ctx context.Context, arg RenewResearchLeaseParams) (int64, error) {
+	result, err := q.db.Exec(ctx, renewResearchLease,
+		arg.LeaseSeconds,
+		arg.ID,
+		arg.Worker,
+		arg.State,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setResearchPlan = `-- name: SetResearchPlan :exec
 UPDATE research_jobs
 SET plan = $1::jsonb

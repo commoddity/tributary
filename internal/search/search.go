@@ -144,7 +144,16 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
-	window, reranked, degraded, err := s.rerankFused(ctx, req.Query, fused)
+	var window []Fused
+	var reranked, degraded bool
+	if req.SkipRerank {
+		// Caller asked for fused order. Do not call the reranker at all: a
+		// harvest search that spent ten seconds per query waiting for a remote
+		// reranker is what pushed the harvest past its lease.
+		window = fused
+	} else {
+		window, reranked, degraded, err = s.rerankFused(ctx, req.Query, fused)
+	}
 	if err != nil {
 		s.logFailure(err)
 		return SearchResponse{}, err

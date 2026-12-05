@@ -48,7 +48,10 @@ type WriteDeps struct {
 	Loader  prompts.Loader
 	Store   ReportStore
 	Partial bool
-	Method  func(name string) (string, map[string]string)
+	// Unanswered names sub-questions the harvest could not fill. They are
+	// carried into the report so a thin report says why it is thin.
+	Unanswered []string
+	Method     func(name string) (string, map[string]string)
 }
 
 // ReportStore persists and reads reports.
@@ -117,6 +120,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	}
 	rep := assemble(job, plan, draft, sources, byChunk)
 	rep.Partial = d.Partial
+	rep.Unanswered = d.Unanswered
 	rep.GeneratedAt = time.Now().UTC()
 	writeVersion, _ := d.Loader.Version(writePromptFile)
 	if err := d.Store.SaveReport(ctx, job.ID, revision, rep, writeVersion, ""); err != nil {
