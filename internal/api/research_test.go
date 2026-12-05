@@ -79,6 +79,14 @@ func TestResearchRejectsBadInputAndLimits(t *testing.T) {
 		t.Fatalf("long question %d", rec.Code)
 	}
 
+	req = httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"How did the term change?","filters":{"topics":[""]}}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("blank topic %d %s", rec.Code, rec.Body.String())
+	}
+
 	req = httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"How did the term change?"}`))
 	req.Header.Set("Authorization", "Bearer research")
 	rec = httptest.NewRecorder()
