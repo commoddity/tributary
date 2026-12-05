@@ -11,6 +11,24 @@ Filters are kinds, inclusive publication dates, topic slugs (every slug must mat
 
 One info log line per search records `took_ms`, candidate counts, `reranked`, and `degradation`. The rerank log records `total_tokens` and does not record the query or the key. The query text is debug only.
 
+## Fusion and reranking, measured
+
+Fusion is local and free: BM25 and vector each return a ranked list and RRF merges them by rank position. Reranking is a paid call that reads the query and each passage together.
+
+Whether reranking earns its cost is a measurement, not an opinion, and `scripts/rerank-probe.sh` makes it:
+
+```bash
+export TRIBUTARY_TOKEN=...            # a token with chat:use
+scripts/rerank-probe.sh               # built-in questions
+scripts/rerank-probe.sh my-questions.txt
+```
+
+It runs each question twice — once through the reranker, once with `skip_rerank` on the request — and prints both orderings, the ids each one promoted or dropped, and how many questions changed order at all. `skip_rerank` is a diagnostic field on `POST /v1/search`; it is not a user preference, and it exists so this comparison needs no restart.
+
+Read the output like this: identical orderings mean the reranker is buying nothing on this corpus, so `rerank.provider: none` is the cheaper choice. A different ordering means the second list is what a reader would have got for free — open the promoted chunks and judge whether they are better. If only the tail differs, the window is larger than `search.keep` and the extra passages were paid for and discarded.
+
+This measures ordering, not answer quality. To score answers, run the theory eval set with the reranker on and off and compare the judge's dimensions.
+
 ## Latency
 
 On the 13-document sample corpus, with a fake embedder and no rerank, measured p50 of repeated searches is `p50_ms=34`. A larger proof reuses the scale database `tributary_t18scale` and loads only until a target chunk count. Set `TRIBUTARY_SCALE_PROOF=1` and run `TestScaleCorpusLatency`. The default target is 50,000 chunks (`TRIBUTARY_SCALE_CHUNKS` unset), about twenty minutes on a typical laptop and enough to assert warm p50 ≤ 300 ms without rerank. Set `TRIBUTARY_SCALE_CHUNKS=400000` for the full intent bar (expect hours). A run picks the existing `t18*` provider with the most chunks and resumes document ids from `scale-<n>` instead of reloading from zero.

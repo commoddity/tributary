@@ -92,6 +92,11 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		Provider        string     `json:"provider"`
 		PublishedAfter  *time.Time `json:"published_after"`
 		PublishedBefore *time.Time `json:"published_before"`
+		// SkipRerank measures the reranker's own contribution: the same query
+		// runs twice, once through the reranker and once on fused order, and
+		// the two orderings are compared. It is a diagnostic, not a user
+		// preference — a caller cannot ask for a cheaper answer.
+		SkipRerank bool `json:"skip_rerank"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -107,6 +112,7 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		Query: body.Q, Limit: body.Limit, Kinds: body.Kinds, Topics: body.Topics, Sources: body.Sources,
 		DocumentIDs: body.DocumentIDs, Language: body.Language, Provider: body.Provider,
 		PublishedAfter: body.PublishedAfter, PublishedBefore: body.PublishedBefore,
+		SkipRerank: body.SkipRerank,
 	}, true
 }
 

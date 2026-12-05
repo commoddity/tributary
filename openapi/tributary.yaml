@@ -820,6 +820,12 @@ paths:
                 provider: {type: string}
                 published_after: {type: string, format: date-time}
                 published_before: {type: string, format: date-time}
+                skip_rerank:
+                  type: boolean
+                  description: >
+                    Diagnostic only: return fused order for this request without
+                    calling the reranker, so a caller can measure what the
+                    reranker changed. Not a user preference.
       responses:
         "200":
           description: Ranked passages.
