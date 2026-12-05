@@ -2,7 +2,6 @@ package research
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -116,8 +115,10 @@ func (e *Engine) RunOnce(ctx context.Context, worker string) (bool, error) {
 	}
 	step := e.Steps[State(job.State)]
 	if step == nil {
+		// No handler for this state yet. Release it quietly so a worker loop
+		// does not log an error every tick for a step a later slice adds.
 		_ = e.Backend.Release(context.WithoutCancel(ctx), worker, job.ID)
-		return false, fmt.Errorf("research: no step for %s", job.State)
+		return false, nil
 	}
 	result, err := step(ctx, job)
 	// The step's context is cancelled when the worker is stopped. Releasing

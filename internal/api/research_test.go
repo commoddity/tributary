@@ -254,6 +254,11 @@ func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (r
 	return f.view, nil
 }
 
+func (f *researchFake) Subscribe(string) (<-chan research.Event, func()) {
+	ch := make(chan research.Event)
+	return ch, func() { close(ch) }
+}
+
 func (f *researchFake) Cancel(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
 	if owner != "owner" || id != f.view.ID {
 		return research.View{}, research.ErrNotFound

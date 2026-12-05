@@ -980,6 +980,35 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/events:
+    get:
+      summary: Stream progress for one research job.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Server-sent events. The first event carries the current state.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/research/{id}/plan:
     patch:
       summary: Replace the plan of a job awaiting review.

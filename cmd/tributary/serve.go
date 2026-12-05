@@ -215,8 +215,17 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			Limiter: api.UsageAdapter{Limiter: limiter},
 			Log:     slog.New(handler),
 		})
-		api.RegisterResearch(srv, researchService(cfg, st, retriever, chain, handler), slog.New(handler))
-
+		svc := researchService(cfg, st, retriever, chain, handler)
+		api.RegisterResearch(srv, svc, slog.New(handler))
+		srv.SetBackground(func(ctx context.Context) {
+			svc.Steps()
+			if svc.Harvest.Retriever == nil || svc.Harvest.Model == nil {
+				// No retrieval or model configured: a job stays in harvesting
+				// rather than failing at the first tool call.
+				return
+			}
+			(&research.Worker{Engine: svc.Engine, Hub: svc.Hub, Log: logx.WithComponent(handler, "research")}).Run(ctx)
+		})
 		// The admin screen needs the Management API. Without it the routes are
 		// simply absent, so an instance with no auth server still starts.
 		if mgmtClient, err := identity.NewHTTPClient(cfg.IdentityCAFile); err == nil {
@@ -266,11 +275,18 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 	if retriever != nil {
 		ground = retriever
 	}
+	hub := research.NewHub()
+	log := slog.New(handler)
+	deps := research.HarvestDeps{
+		Retriever: retriever, Model: mdl, Store: st, Methods: methods,
+		Config: research.DefaultHarvest(), Log: logx.WithComponent(handler, "research"),
+	}
 	return &research.Service{
 		Engine: &research.Engine{
 			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
-			Log: slog.New(handler),
+			Log: log,
 		},
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
+		Harvest: deps, Hub: hub,
 	}
 }

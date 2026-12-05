@@ -32,6 +32,7 @@ type ResearchRunner interface {
 	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, version string, plan research.Plan) (research.View, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	Subscribe(jobID string) (<-chan research.Event, func())
 }
 
 // RegisterResearch mounts create and read for a research job.
@@ -47,6 +48,7 @@ func RegisterResearch(srv *server.Server, runner ResearchRunner, log *slog.Logge
 	srv.Handle("PATCH /v1/research/{id}/plan", auth.ResearchRun, http.HandlerFunc(h.patchPlan))
 	srv.Handle("POST /v1/research/{id}/approve", auth.ResearchRun, http.HandlerFunc(h.approve))
 	srv.Handle("POST /v1/research/{id}/cancel", auth.ResearchRun, http.HandlerFunc(h.cancel))
+	srv.Handle("GET /v1/research/{id}/events", auth.ResearchRun, http.HandlerFunc(h.events))
 }
 
 type researchHandler struct {
@@ -272,6 +274,71 @@ func planMessage(err error) string {
 		return "the plan is invalid"
 	}
 	return msg
+}
+
+func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	view, err := h.runner.Get(r.Context(), id.Subject, jobID)
+	if errors.Is(err, research.ErrNotFound) {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	if err != nil {
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	events, cancel := h.runner.Subscribe(jobID.String())
+	defer cancel()
+	if err := startSSE(w, r); err != nil {
+		return
+	}
+	sw, err := newSSEWriter(w, defaultHeartbeat)
+	if err != nil {
+		return
+	}
+	defer sw.close()
+	// The current state is sent first, so a client that connects after the
+	// step started is not blind until the next progress line.
+	_ = sw.WriteEvent("status", map[string]any{"job_id": view.ID.String(), "state": view.State})
+	if terminalState(view.State) {
+		_ = sw.WriteEvent("done", map[string]any{"job_id": view.ID.String(), "state": view.State})
+		return
+	}
+	timeout := time.NewTimer(30 * time.Minute)
+	defer timeout.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-timeout.C:
+			_ = sw.WriteEvent("warning", map[string]any{"job_id": view.ID.String(), "message": "progress stream timed out"})
+			return
+		case ev, open := <-events:
+			if !open {
+				return
+			}
+			if err := sw.WriteEvent(ev.Name, ev.Detail); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func terminalState(state string) bool {
+	return state == "done" || state == "failed" || state == "cancelled"
 }
 
 func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view research.View) {

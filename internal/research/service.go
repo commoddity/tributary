@@ -62,7 +62,10 @@ type Service struct {
 	Ground      FacetLister
 	MethodNames []string
 	Store       CheckpointStore
-	once        sync.Once
+	// Harvest runs the step after approval. Nil leaves the job in harvesting.
+	Harvest HarvestDeps
+	Hub     *Hub
+	once    sync.Once
 }
 
 // Start creates a job and drafts a plan. An empty method uses literature-review
@@ -124,7 +127,43 @@ func (s *Service) ensureStep() {
 			s.Engine.Steps = map[State]Step{}
 		}
 		s.Engine.Steps[Planning] = s.planStep
+		s.Engine.Steps[Harvesting] = s.harvestStep
 	})
+}
+
+// Steps installs every step handler the service owns. It is safe to call more
+// than once, so the server can start a worker before the first request.
+func (s *Service) Steps() { s.ensureStep() }
+
+// harvestStep runs the plan's sub-questions and moves the job to writing with
+// the evidence it kept. A harvest that kept nothing fails the job with a
+// reason rather than writing from an empty evidence set.
+func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
+	if s.Harvest.Retriever == nil || s.Harvest.Model == nil || s.Harvest.Store == nil {
+		return StepResult{Next: Writing}, nil
+	}
+	var plan Plan
+	if err := json.Unmarshal(job.Plan, &plan); err != nil {
+		return StepResult{}, err
+	}
+	deps := s.Harvest
+	if s.Hub != nil {
+		deps.Emit = func(event string, detail map[string]any) {
+			if detail == nil {
+				detail = map[string]any{}
+			}
+			detail["job_id"] = job.ID.String()
+			s.Hub.Publish(job.ID.String(), Event{Name: event, Detail: detail})
+		}
+	}
+	count, err := Harvest(ctx, job, plan, deps)
+	if err != nil {
+		return StepResult{}, err
+	}
+	if count == 0 {
+		return StepResult{Next: Failed, Reason: "no_evidence"}, nil
+	}
+	return StepResult{Next: Writing, EvidenceDelta: count}, nil
 }
 
 func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
@@ -261,6 +300,16 @@ func (s *Service) own(ctx context.Context, owner string, id uuid.UUID) error {
 	return nil
 }
 
-func (s *Service) lister() CheckpointStore { return s.Store }
-
+func (s *Service) lister() CheckpointStore  { return s.Store }
 func (s *Service) updater() CheckpointStore { return s.Store }
+
+// Subscribe exposes the hub for the SSE route. A service with no hub has no
+// live progress, and the route then sends the state and closes.
+func (s *Service) Subscribe(jobID string) (<-chan Event, func()) {
+	if s.Hub == nil {
+		ch := make(chan Event)
+		close(ch)
+		return ch, func() {}
+	}
+	return s.Hub.Subscribe(jobID)
+}

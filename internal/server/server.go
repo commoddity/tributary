@@ -69,6 +69,14 @@ type Server struct {
 	httpLog *slog.Logger
 	authLog *slog.Logger
 	routes  []Route
+	// background runs while the listener is up. A worker installs itself here
+	// so it starts and stops with the server.
+	background func(ctx context.Context)
+}
+
+// SetBackground installs a function that runs for the life of the listener.
+func (s *Server) SetBackground(run func(ctx context.Context)) {
+	s.background = run
 }
 
 // New returns a Server with the health, readiness and whoami routes registered.
@@ -138,6 +146,9 @@ func (s *Server) Run(ctx context.Context) error {
 func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
 	srv := &http.Server{Handler: s, ReadHeaderTimeout: 5 * time.Second}
 	s.log.Info("listen", "outcome", "success", "addr", ln.Addr().String())
+	if s.background != nil {
+		go s.background(ctx)
+	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 
