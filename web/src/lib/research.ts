@@ -122,6 +122,72 @@ export async function savePlan(id: string, version: string, plan: ResearchPlan):
   return (await res.json()) as ResearchJob
 }
 
+export type ResearchReport = {
+  summary: string
+  partial: boolean
+  sections: { id: string; title: string; blocks: ReportBlock[] }[]
+  synthesis: ReportBlock[]
+  contradictions: {
+    claim_a: string
+    evidence_a: number
+    claim_b: string
+    evidence_b: number
+    note: string
+  }[]
+  open_questions: string[]
+  sources: ReportSource[]
+}
+
+export type ReportBlock = { text: string; footnotes: number[] }
+
+export type ReportSource = {
+  n: number
+  title: string
+  kind: string
+  authors: string[]
+  source_name: string
+  published_at?: string
+  section_path: string[]
+  deep_link: string
+  source_link: string
+  quote: string
+  truncated: boolean
+}
+
+export async function getReport(id: string): Promise<ResearchReport> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/report`, { headers: authHeaders() })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchReport
+}
+
+/** footnoteOf returns the source for a marker, or undefined. */
+export function footnoteOf(report: ResearchReport, n: number): ReportSource | undefined {
+  return report.sources.find((src) => src.n === n)
+}
+
+/** sourceLine is the footnote definition for the report view. */
+export function sourceLine(source: ReportSource): string {
+  const parts: string[] = []
+  if (source.authors.length > 0) {
+    parts.push(source.authors.join(', '))
+  }
+  if (source.title) {
+    parts.push(source.title)
+  }
+  if (source.published_at) {
+    parts.push(source.published_at.slice(0, 10))
+  }
+  if (source.section_path.length > 0) {
+    parts.push(source.section_path.join(' › '))
+  }
+  if (source.source_name) {
+    parts.push(source.source_name)
+  }
+  return parts.join(', ')
+}
+
 export async function approveResearch(id: string): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}/approve`, {
     method: 'POST',

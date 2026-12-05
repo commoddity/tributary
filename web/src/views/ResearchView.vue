@@ -2,11 +2,13 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { Button } from '@/components/ui/button'
+import ResearchReportView from '@/components/ResearchReportView.vue'
 import { APIError } from '@/lib/api'
 import {
   approveResearch,
   cancelResearch,
   createResearch,
+  getReport,
   getResearch,
   listMethods,
   listResearch,
@@ -17,6 +19,7 @@ import {
   type ResearchJob,
   type ResearchJobSummary,
   type ResearchPlan,
+  type ResearchReport,
 } from '@/lib/research'
 
 const question = ref('')
@@ -26,6 +29,7 @@ const jobs = ref<ResearchJobSummary[]>([])
 const job = ref<ResearchJob | null>(null)
 const plan = ref<ResearchPlan | null>(null)
 const version = ref('')
+const report = ref<ResearchReport | null>(null)
 const busy = ref(false)
 const alert = ref('')
 const loadError = ref('')
@@ -88,6 +92,18 @@ function open(next: ResearchJob) {
   job.value = next
   plan.value = structuredClone(next.plan)
   version.value = next.plan?.version ?? ''
+  report.value = null
+  if (next.state === 'done' || next.state === 'reviewing' || next.state === 'writing') {
+    void loadReport(next.id)
+  }
+}
+
+async function loadReport(id: string) {
+  try {
+    report.value = await getReport(id)
+  } catch {
+    report.value = null
+  }
 }
 
 async function onAsk() {
@@ -343,6 +359,14 @@ async function onCancel() {
         <Button type="button" :disabled="busy || issues.length > 0" @click="onApprove">Approve and read</Button>
         <Button type="button" variant="outline" :disabled="busy" @click="onCancel">Cancel job</Button>
       </div>
+      <Button v-if="job.state === 'cancelled'" type="button" variant="outline" class="mt-6" :disabled="busy" @click="onCancel">
+        Cancel job
+      </Button>
+    </section>
+
+    <section v-if="report" aria-labelledby="research-report">
+      <h2 id="research-report" class="font-display text-lg">Report</h2>
+      <ResearchReportView :report="report" />
     </section>
   </div>
 </template>

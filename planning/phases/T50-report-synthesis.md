@@ -150,6 +150,7 @@ the task requires them.
 | S2 | Render a report with numbered footnotes. | — |
 | S3 | Write a report from stored evidence. | — |
 | S4 | Review a report and harvest its gaps. | — |
+| S5 | Show the report on the research page. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
