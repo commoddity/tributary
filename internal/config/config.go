@@ -105,6 +105,10 @@ type Config struct {
 	// ResearchMethodDirs are operator directories of method files. Empty means
 	// the shipped examples only.
 	ResearchMethodDirs []string
+	// ResearchJobBudgetUSD is reserved against the monthly cap when a job is
+	// created, and is the job's own spend ceiling.
+	ResearchJobBudgetUSD float64
+	ResearchLeaseTTL     time.Duration
 
 	WebAuth WebAuthConfig
 
@@ -135,7 +139,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -183,6 +187,8 @@ var envKeys = map[string]string{
 	"TRIBUTARY_CHAT__CONTEXT_BUDGET_TOKENS":    "chat.context_budget_tokens",
 	"TRIBUTARY_CHAT__MIN_PASSAGES":             "chat.min_passages",
 	"TRIBUTARY_RESEARCH__METHOD_DIRS":          "research.method_dirs",
+	"TRIBUTARY_RESEARCH__JOB_BUDGET_USD":       "research.job_budget_usd",
+	"TRIBUTARY_RESEARCH__LEASE_TTL":            "research.lease_ttl",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
@@ -244,6 +250,8 @@ var defaults = map[string]string{
 	"chat.context_budget_tokens":   "64000",
 	"chat.min_passages":            "3",
 	"research.method_dirs":         "",
+	"research.job_budget_usd":      "0.25",
+	"research.lease_ttl":           "30s",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -716,7 +724,17 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	if err != nil {
 		return err
 	}
+	budget, err := strconv.ParseFloat(values["research.job_budget_usd"], 64)
+	if err != nil || budget < 0.05 || budget > 2 {
+		return fmt.Errorf("config: invalid research.job_budget_usd")
+	}
+	lease, err := time.ParseDuration(values["research.lease_ttl"])
+	if err != nil || lease < 5*time.Second || lease > 120*time.Second {
+		return fmt.Errorf("config: invalid research.lease_ttl")
+	}
 	cfg.ResearchMethodDirs = dirs
+	cfg.ResearchJobBudgetUSD = budget
+	cfg.ResearchLeaseTTL = lease
 	return nil
 }
 

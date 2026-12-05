@@ -56,6 +56,8 @@ chat:
 # Private method files stay outside this repository.
 research:
   method_dirs: ""
+  job_budget_usd: 0.25   # 0.05..2, reserved when a job is created
+  lease_ttl: 30s         # 5s..120s, how long a worker holds a job
 reading:
   transcript_pad: 120s
 links:

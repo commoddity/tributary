@@ -187,6 +187,7 @@ the task requires them.
 | S1 | Record the research job plan. | — |
 | S2 | Define the research job transitions. | — |
 | S3 | Store research jobs and run one step at a time. | — |
+| S4 | Configure the research job budget and lease. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

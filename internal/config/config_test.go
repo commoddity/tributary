@@ -24,6 +24,7 @@ func TestLoad(t *testing.T) {
 		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 100,
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
 		ChatContextBudgetTokens: 64000, ChatMinPassages: 3,
+		ResearchJobBudgetUSD: 0.25, ResearchLeaseTTL: 30 * time.Second,
 		ReadingTranscriptPad: 120 * time.Second,
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
 		RerankProvider: rerank.ProviderNone, RerankModel: rerank.DefaultModel, RerankBaseURL: rerank.DefaultBaseURL,
@@ -186,6 +187,13 @@ func TestLoad(t *testing.T) {
 		},
 		{name: "method dirs sequence", yaml: "research:\n  method_dirs:\n    - /tmp/methods-a\n", errHas: []string{"config: invalid research.method_dirs"}},
 		{name: "unknown research key", yaml: "research:\n  nope: 1\n", errHas: []string{"config: unknown key \"research.nope\""}},
+		{
+			name: "research budget and lease",
+			yaml: "research:\n  job_budget_usd: 0.5\n  lease_ttl: 45s\n",
+			want: with(func(c *Config) { c.ResearchJobBudgetUSD = 0.5; c.ResearchLeaseTTL = 45 * time.Second }),
+		},
+		{name: "research budget too small", yaml: "research:\n  job_budget_usd: 0.01\n", errHas: []string{"config: invalid research.job_budget_usd"}, errNot: "0.01"},
+		{name: "research lease too long", yaml: "research:\n  lease_ttl: 121s\n", errHas: []string{"config: invalid research.lease_ttl"}},
 		{
 			name: "display mode from file",
 			yaml: "display:\n  full_text: all\n",
