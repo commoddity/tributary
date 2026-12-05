@@ -38,10 +38,21 @@ import {
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
+import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import { useChat } from '@/composables/useChat'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
-import { listFacets, APIError, type CitationPayload, type ConversationSummary, type FacetsResponse } from '@/lib/api'
+import { nanoid } from 'nanoid'
+
+import {
+  listFacets,
+  APIError,
+  type CitationPayload,
+  type ConversationSummary,
+  type FacetsResponse,
+} from '@/lib/api'
+import { approveResearch, createResearch, editResearch, getResearch, type ResearchPlan } from '@/lib/research'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -99,6 +110,14 @@ const selectedKinds = ref<string[]>([])
 const selectedSources = ref<string[]>([])
 const filtersError = ref('')
 const filtersOpen = ref(false)
+/**
+ * Which pipeline a message goes to. Research is a mode of the same composer
+ * rather than a separate screen: the question, the plan and the report all live
+ * in this thread, so a person never leaves the conversation they are reading.
+ */
+const mode = ref<'chat' | 'research'>('chat')
+const researchJobId = ref('')
+const researchError = ref('')
 
 onMounted(() => {
   void refreshConversations()
@@ -143,6 +162,127 @@ function openSource(citation: CitationPayload) {
 
 function ask(text: string) {
   void send(text, { kinds: selectedKinds.value, sources: selectedSources.value })
+}
+
+/**
+ * Ask a research question from the same composer.
+ *
+ * The job is created against this conversation, so its plan and report arrive as
+ * turns in this thread. The local user message is shown immediately; the plan
+ * appears when the server writes it, which a short poll picks up.
+ */
+async function askResearch(text: string) {
+  const question = text.trim()
+  if (question === '' || streaming.value) {
+    return
+  }
+  researchError.value = ''
+  streaming.value = true
+  messages.value.push({
+    id: nanoid(),
+    role: 'user',
+    content: question,
+    citations: [],
+    warning: '',
+    error: '',
+    phase: '',
+    streaming: false,
+  })
+  try {
+    // A reply while a plan is waiting to be read is an instruction to change it,
+    // not a second question: the thread never grows two plans for one decision.
+    const pending = messages.value.find(
+      (message) => message.kind === 'research_plan' && message.payload?.state === 'awaiting_review',
+    )
+    if (pending?.payload) {
+      const { change } = await editResearch(pending.payload.job_id, question)
+      if (conversationId.value) {
+        await loadConversation(conversationId.value)
+      }
+      researchError.value = change
+      return
+    }
+    const job = await createResearch(question, '', conversationId.value || undefined)
+    researchJobId.value = job.id
+    if (!conversationId.value && job.conversation_id) {
+      conversationId.value = job.conversation_id
+    }
+    await refreshConversations()
+    await followResearch(job.id)
+  } catch (err) {
+    researchError.value =
+      err instanceof APIError ? researchErrorText(err) : 'The research job could not be started.'
+  } finally {
+    streaming.value = false
+  }
+}
+
+/**
+ * startResearch approves the plan the reader just read. Approval is the only
+ * way a job begins reading the corpus, so this button is the decision the
+ * checkpoint exists for.
+ */
+async function startResearch(jobId: string) {
+  if (!jobId || streaming.value) {
+    return
+  }
+  researchError.value = ''
+  streaming.value = true
+  try {
+    await approveResearch(jobId)
+    if (conversationId.value) {
+      await loadConversation(conversationId.value)
+    }
+    await followResearch(jobId)
+  } catch (err) {
+    researchError.value =
+      err instanceof APIError ? researchErrorText(err) : 'The plan could not be approved.'
+  } finally {
+    streaming.value = false
+  }
+}
+
+/** researchErrorText names what to do, not just that something failed. */function researchErrorText(err: APIError): string {
+  if (err.code === 'plan_invalid') {
+    return 'The model produced a plan that did not validate. Try asking again, or narrow the question.'
+  }
+  if (err.code === 'limit_reached') {
+    return 'The daily research limit has been reached. It resets at midnight UTC.'
+  }
+  if (err.status === 403) {
+    return 'This account does not include research. Ask an administrator for the researcher role.'
+  }
+  return err.message
+}
+
+/**
+ * followResearch reloads the thread until the job leaves the states that change
+ * it. The server writes each turn as the job advances, so the conversation
+ * itself is the progress record: polling it costs one request and needs no
+ * separate event stream plumbing.
+ */
+async function followResearch(jobId: string) {
+  const deadline = Date.now() + 15 * 60 * 1000
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2000))
+    if (conversationId.value) {
+      await loadConversation(conversationId.value)
+    }
+    let state = ''
+    try {
+      const job = await getResearch(jobId)
+      state = job.state
+      if (job.error) {
+        researchError.value = job.error
+      }
+    } catch {
+      // Keep polling: a transient read failure is not the job ending.
+      continue
+    }
+    if (state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled') {
+      return
+    }
+  }
 }
 
 watch(
@@ -271,6 +411,10 @@ async function removeChat(id: string) {
 function onSubmit(payload: { text: string }) {
   if (streaming.value) {
     stop()
+    return
+  }
+  if (mode.value === 'research') {
+    void askResearch(payload.text)
     return
   }
   ask(payload.text)
@@ -459,22 +603,47 @@ function answerError(message: string) {
               {{ message.content }}
             </MessageContent>
             <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
-              <AnswerWaiting
-                v-if="message.streaming && message.content === ''"
-                :phase="message.phase"
+              <!-- A plan turn and a report turn carry a payload the chat view
+                   renders instead of prose, so the checkpoint and the report
+                   read like the rest of the conversation. -->
+              <ResearchPlanCard
+                v-if="message.kind === 'research_plan' && message.payload"
+                :question="message.payload.question ?? ''"
+                :method="message.payload.method ?? ''"
+                :sub-questions="message.payload.sub_questions ?? []"
+                :concepts="message.payload.concepts ?? []"
+                :relations="message.payload.relations ?? []"
+                :editable="message.payload.state === 'awaiting_review'"
+                :busy="streaming"
+                @start="startResearch(message.payload.job_id)"
+                @edit="mode = 'research'"
               />
-              <!-- Kept for screen readers and existing assertions: the phase
-                   word is the accessible name of the animated placeholder. -->
-              <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
-                {{ phaseWord(message.phase) }}
-              </p>
-              <CitedAnswer
-                v-if="message.content !== ''"
-                :content="message.content"
+              <ResearchReportMessage
+                v-else-if="message.kind === 'research_report' && message.payload"
+                :payload="message.payload"
                 :citations="message.citations"
+                :content="message.content"
                 @open="openSource"
                 @copy="copyAnswer(message.content, message.citations)"
               />
+              <template v-else>
+                <AnswerWaiting
+                  v-if="message.streaming && message.content === ''"
+                  :phase="message.phase"
+                />
+                <!-- Kept for screen readers and existing assertions: the phase
+                     word is the accessible name of the animated placeholder. -->
+                <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
+                  {{ phaseWord(message.phase) }}
+                </p>
+                <CitedAnswer
+                  v-if="message.content !== ''"
+                  :content="message.content"
+                  :citations="message.citations"
+                  @open="openSource"
+                  @copy="copyAnswer(message.content, message.citations)"
+                />
+              </template>
               <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
                 {{ answerError(message.error) }}
               </p>
@@ -496,6 +665,34 @@ function answerError(message: string) {
               </p>
               <template v-else>
                 <div class="flex flex-wrap items-center gap-2">
+                  <!-- Research is a mode of this composer, not a separate
+                       screen: the plan and the report arrive as turns in this
+                       thread, so the reader never leaves what they are
+                       reading. -->
+                  <div
+                    class="border-input inline-flex overflow-hidden rounded-full border text-sm"
+                    role="group"
+                    aria-label="Answer mode"
+                  >
+                    <button
+                      type="button"
+                      class="px-3 py-1"
+                      :class="mode === 'chat' ? 'bg-foreground text-background' : 'hover:bg-muted'"
+                      :aria-pressed="mode === 'chat'"
+                      @click="mode = 'chat'"
+                    >
+                      Chat
+                    </button>
+                    <button
+                      type="button"
+                      class="px-3 py-1"
+                      :class="mode === 'research' ? 'bg-foreground text-background' : 'hover:bg-muted'"
+                      :aria-pressed="mode === 'research'"
+                      @click="mode = 'research'"
+                    >
+                      Research
+                    </button>
+                  </div>
                   <button
                     type="button"
                     class="hover:bg-muted flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
@@ -528,8 +725,7 @@ function answerError(message: string) {
               />
               </template>
             </div>
-            <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />
-          </PromptInputFooter>
+            <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />          </PromptInputFooter>
         </PromptInput>
       </div>
     </section>

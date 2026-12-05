@@ -25,11 +25,12 @@ var ErrWrongState = errors.New("store: research job is in the wrong state")
 
 // ResearchSummary is one row of a caller's jobs list.
 type ResearchSummary struct {
-	ID        uuid.UUID
-	Question  string
-	State     string
-	Method    string
-	UpdatedAt time.Time
+	ID             uuid.UUID
+	Question       string
+	State          string
+	Method         string
+	UpdatedAt      time.Time
+	ConversationID uuid.UUID
 }
 
 // ResearchJob is one persisted research job. Question is stored and is not
@@ -264,6 +265,7 @@ func (s *Store) ListResearchJobs(ctx context.Context, owner string, limit int) (
 		out[i] = ResearchSummary{
 			ID: uuidFromPg(row.ID), Question: row.Question, State: row.State,
 			Method: row.Method, UpdatedAt: row.UpdatedAt.Time,
+			ConversationID: uuidFromPg(row.ConversationID),
 		}
 	}
 	return out, nil

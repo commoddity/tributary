@@ -51,12 +51,19 @@ type scriptModel struct {
 	calls    int
 	sawTopic bool
 	last     string
+	// keepAllPrompts records every prompt, so a test can assert that a turn
+	// which happens later still carries the same context.
+	keepAllPrompts bool
+	allPrompts     []string
 }
 
 func (s *scriptModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	s.calls++
 	if len(req.Messages) > 0 {
 		s.last = req.Messages[0].Content
+		if s.keepAllPrompts {
+			s.allPrompts = append(s.allPrompts, req.Messages[0].Content)
+		}
 	}
 	if len(req.Messages) > 0 && strings.Contains(req.Messages[0].Content, "Rivers") {
 		s.sawTopic = true

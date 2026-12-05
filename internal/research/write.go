@@ -195,6 +195,7 @@ func sourcesOf(rows []store.EvidenceRow) ([]report.Source, map[int64]int) {
 			SourceName: row.SourceName, PublishedAt: row.PublishedAt,
 			SectionPath: row.SectionPath, DeepLink: row.DeepLink,
 			SourceLink: row.SourceLink, Quote: row.Quote, Truncated: row.Truncated,
+			Locator: row.Locator,
 		})
 	}
 	return sources, byChunk

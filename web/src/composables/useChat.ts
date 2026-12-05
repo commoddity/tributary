@@ -10,6 +10,7 @@ import {
   setConversationArchived,
   type CitationPayload,
   type ConversationSummary,
+  type ResearchTurnPayload,
 } from '@/lib/api'
 import type { SSEMessage } from '@/lib/sse'
 
@@ -22,6 +23,12 @@ export type ChatMessage = {
   error: string
   phase: string
   streaming: boolean
+  /**
+   * A research turn carries a structured payload the view renders instead of
+   * plain prose: a plan, or a report. Chat leaves it undefined.
+   */
+  kind?: string
+  payload?: ResearchTurnPayload
 }
 
 function isAbort(err: unknown): boolean {
@@ -149,6 +156,8 @@ export function useChat() {
         error: '',
         phase: '',
         streaming: false,
+        kind: m.kind,
+        payload: m.payload,
       }))
     } catch (err) {
       if (gen !== generation || streaming.value) {

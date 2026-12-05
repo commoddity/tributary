@@ -19,7 +19,6 @@ export type ResearchSubQuestion = {
   text: string
   queries: string[]
 }
-
 export type ResearchPlan = {
   version: string
   method: string
@@ -35,6 +34,8 @@ export type ResearchJob = {
   method: string
   plan: ResearchPlan
   error?: string
+  /** The thread the job belongs to, when it was started from one. */
+  conversation_id?: string
 }
 
 export type ResearchJobSummary = {
@@ -43,6 +44,8 @@ export type ResearchJobSummary = {
   state: string
   method: string
   updated_at: string
+  /** The thread the job belongs to, when it was started from one. */
+  conversation_id?: string
 }
 
 export const RELATIONS = [
@@ -72,17 +75,45 @@ async function readError(res: Response): Promise<APIError> {
   return new APIError(res.status, code, message)
 }
 
-export async function createResearch(question: string, method = ''): Promise<ResearchJob> {
+export async function createResearch(
+  question: string,
+  method = '',
+  conversationId = '',
+): Promise<ResearchJob> {
+  const body: Record<string, unknown> = { question }
+  if (method) {
+    body.method = method
+  }
+  if (conversationId) {
+    body.conversation_id = conversationId
+  }
   const res = await fetch('/v1/research', {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify(method ? { question, method } : { question }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) {
     throw await readError(res)
   }
   return (await res.json()) as ResearchJob
 }
+
+/** editResearch applies a spoken change to a plan awaiting review. */
+export async function editResearch(id: string, instruction: string): Promise<{ job: ResearchJob; change: string }> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/edit`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ instruction }),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  const body = (await res.json()) as ResearchJob & { change?: string }
+  return { job: body, change: body.change ?? '' }
+}
+
+/** savePlanById is savePlan under the name the chat view reads. */
+export const savePlanById = savePlan
 
 export async function getResearch(id: string): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}`, { headers: authHeaders() })
@@ -213,8 +244,7 @@ export async function cancelResearch(id: string): Promise<ResearchJob> {
   }
   return (await res.json()) as ResearchJob
 }
-
-/** moveSubQuestion reorders in place and returns a new list. */
+/** moveSubQuestion reorders a list and returns a new one. */
 export function moveSubQuestion<T>(list: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {
     return list.slice()
@@ -223,34 +253,4 @@ export function moveSubQuestion<T>(list: T[], from: number, to: number): T[] {
   const [item] = copy.splice(from, 1)
   copy.splice(to, 0, item)
   return copy
-}
-
-/** planIssues lists the validator rules the editor can check locally. */
-export function planIssues(plan: ResearchPlan, methods: string[]): string[] {
-  const issues: string[] = []
-  const n = plan.sub_questions.length
-  if (n < 3 || n > 7) {
-    issues.push('A plan needs 3 to 7 sub-questions.')
-  }
-  if (methods.length > 0 && !methods.includes(plan.method)) {
-    issues.push('Choose one of the loaded methods.')
-  }
-  plan.sub_questions.forEach((q, i) => {
-    if (q.text.trim() === '') {
-      issues.push(`Sub-question ${i + 1} has no text.`)
-    }
-    if (q.queries.filter((q2) => q2.trim() !== '').length === 0) {
-      issues.push(`Sub-question ${i + 1} has no search query.`)
-    }
-  })
-  const ids = new Set(plan.concepts.map((c) => c.id))
-  plan.relations.forEach((r) => {
-    if (!RELATIONS.includes(r.relation as (typeof RELATIONS)[number])) {
-      issues.push(`Relation ${r.relation} is not in the allowed set.`)
-    }
-    if (!ids.has(r.from) || !ids.has(r.to)) {
-      issues.push('A relation points at a concept that is not in the plan.')
-    }
-  })
-  return issues
 }

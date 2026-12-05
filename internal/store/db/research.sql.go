@@ -436,7 +436,7 @@ func (q *Queries) InsertResearchReservation(ctx context.Context, arg InsertResea
 }
 
 const listResearchJobs = `-- name: ListResearchJobs :many
-SELECT id, owner_subject, question, state, method, plan, updated_at
+SELECT id, owner_subject, question, state, method, plan, updated_at, conversation_id
 FROM research_jobs
 WHERE owner_subject = $1
 ORDER BY created_at DESC, id
@@ -449,13 +449,14 @@ type ListResearchJobsParams struct {
 }
 
 type ListResearchJobsRow struct {
-	ID           pgtype.UUID
-	OwnerSubject string
-	Question     string
-	State        string
-	Method       string
-	Plan         []byte
-	UpdatedAt    pgtype.Timestamptz
+	ID             pgtype.UUID
+	OwnerSubject   string
+	Question       string
+	State          string
+	Method         string
+	Plan           []byte
+	UpdatedAt      pgtype.Timestamptz
+	ConversationID pgtype.UUID
 }
 
 func (q *Queries) ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error) {
@@ -475,6 +476,7 @@ func (q *Queries) ListResearchJobs(ctx context.Context, arg ListResearchJobsPara
 			&i.Method,
 			&i.Plan,
 			&i.UpdatedAt,
+			&i.ConversationID,
 		); err != nil {
 			return nil, err
 		}

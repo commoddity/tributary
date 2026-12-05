@@ -41,7 +41,8 @@ SELECT count(*)::bigint AS n FROM research_evidence WHERE job_id = $1;
 
 -- name: ListResearchEvidence :many
 SELECT chunk_id, document_id, quote, note, title, kind, source_name, authors,
-  published_at, deep_link, source_link, section_path, truncated, sub_question_id
+  published_at, deep_link, source_link, section_path, truncated, sub_question_id,
+  locator
 FROM research_evidence
 WHERE job_id = $1
 ORDER BY sub_question_id, chunk_id;

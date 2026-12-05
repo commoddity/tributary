@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,12 +29,13 @@ var ErrPlanInvalid = errors.New("research: plan invalid")
 
 // View is what the API returns for one job.
 type View struct {
-	ID       uuid.UUID
-	Question string
-	State    string
-	Method   string
-	Plan     json.RawMessage
-	Error    string
+	ID             uuid.UUID
+	Question       string
+	State          string
+	Method         string
+	Plan           json.RawMessage
+	Error          string
+	ConversationID uuid.UUID
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -45,12 +48,15 @@ type ReportView struct {
 	Sources        []map[string]any
 	Partial        bool
 }
+
+// Summary is one row of the caller's jobs list.
 type Summary struct {
-	ID        uuid.UUID
-	Question  string
-	State     string
-	Method    string
-	UpdatedAt time.Time
+	ID             uuid.UUID
+	Question       string
+	State          string
+	Method         string
+	UpdatedAt      time.Time
+	ConversationID uuid.UUID
 }
 
 // FacetLister supplies corpus names for the skeleton. It does not retrieve passages.
@@ -79,8 +85,14 @@ type Service struct {
 	Writer WriteDeps
 	// Methods resolves a method name to its body and glossary.
 	Methods *skills.Catalog
-	Hub     *Hub
-	once    sync.Once
+	// Conversations writes plan, progress and report turns into the chat
+	// thread that asked for the job. Nil keeps a job API-only.
+	Conversations ConversationWriter
+	Hub           *Hub
+	// Log records the conversation writer's own failures, which must never
+	// fail the step that produced the content.
+	Log  *slog.Logger
+	once sync.Once
 	// nextGaps carries a self-review's gaps into the next harvest.
 	nextGaps []string
 	// lastUnanswered names the sub-questions the last harvest could not fill,
@@ -103,8 +115,9 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 }
 
 // Start creates a job and drafts a plan. An empty method uses literature-review
-// when that method is loaded.
-func (s *Service) Start(ctx context.Context, owner, question, method string) (View, error) {
+// when that method is loaded. When conversationID is set, the plan lands in that
+// thread as a turn.
+func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, question, method string) (View, error) {
 	if method == "" {
 		method = "literature-review"
 	}
@@ -115,6 +128,11 @@ func (s *Service) Start(ctx context.Context, owner, question, method string) (Vi
 	job, err := s.Engine.Create(ctx, owner, question, method)
 	if err != nil {
 		return View{}, err
+	}
+	if conversationID != nil && s.Conversations != nil {
+		if err := s.linkConversation(ctx, job.ID, *conversationID); err != nil {
+			return View{}, err
+		}
 	}
 	if _, err := s.Engine.RunJob(ctx, "planner", job.ID); err != nil {
 		got, gerr := s.Engine.Backend.Get(ctx, job.ID)
@@ -130,6 +148,19 @@ func (s *Service) Start(ctx context.Context, owner, question, method string) (Vi
 	return viewOf(got), nil
 }
 
+// linkConversation attaches the job to a thread, so its plan and report become
+// turns there. A turn already written by the planner before the link is stored
+// on the first plan write instead.
+func (s *Service) linkConversation(ctx context.Context, jobID, conversationID uuid.UUID) error {
+	linker, ok := s.Conversations.(interface {
+		LinkResearchJob(ctx context.Context, jobID, conversationID uuid.UUID) error
+	})
+	if !ok {
+		return nil
+	}
+	return linker.LinkResearchJob(ctx, jobID, conversationID)
+}
+
 // Get returns the job when owner matches. Anyone else gets ErrNotFound.
 func (s *Service) Get(ctx context.Context, owner string, id uuid.UUID) (View, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
@@ -142,7 +173,13 @@ func (s *Service) Get(ctx context.Context, owner string, id uuid.UUID) (View, er
 	if job.Owner != owner {
 		return View{}, ErrNotFound
 	}
-	return viewOf(job), nil
+	view := viewOf(job)
+	if s.Conversations != nil {
+		if conv, ok := s.Conversations.ResearchJobConversation(ctx, id); ok {
+			view.ConversationID = conv
+		}
+	}
+	return view, nil
 }
 
 func (s *Service) preflight(question, method string) error {
@@ -189,6 +226,10 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	if err != nil {
 		return StepResult{}, err
 	}
+	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
+		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
+	}
+	s.NoteProgress(ctx, job, "Wrote the report.")
 	if s.Hub != nil {
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
 			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
@@ -248,7 +289,9 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	if err != nil {
 		return StepResult{}, err
 	}
+	s.NoteProgress(ctx, job, "Finished reading the corpus.")
 	if result.Empty() {
+		s.NoteProgress(ctx, job, "The corpus did not yield a usable passage for any of the questions.")
 		return StepResult{Next: Failed, Reason: "no_evidence"}, nil
 	}
 	// A sub-question that found nothing is recorded on the job, so the report
@@ -297,6 +340,11 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 	if err != nil {
 		return StepResult{}, err
 	}
+	// The plan reaches the thread now that it is stored on the job, so the
+	// turn the writer shows is the plan the person approved.
+	if err := s.planTurn(ctx, job, plan); err != nil && s.Log != nil {
+		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "plan_turn", "job_id", job.ID.String())
+	}
 	return StepResult{Next: AwaitingReview, Plan: raw}, nil
 }
 
@@ -305,7 +353,10 @@ func viewOf(job store.ResearchJob) View {
 	if len(plan) == 0 {
 		plan = json.RawMessage(`{}`)
 	}
-	return View{ID: job.ID, Question: job.Question, State: job.State, Method: job.Method, Plan: plan, Error: job.Error}
+	return View{
+		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
+		Plan: plan, Error: job.Error,
+	}
 }
 
 // List returns the caller's jobs, newest first.
@@ -319,7 +370,10 @@ func (s *Service) List(ctx context.Context, owner string, limit int) ([]Summary,
 	}
 	out := make([]Summary, len(jobs))
 	for i, job := range jobs {
-		out[i] = Summary{ID: job.ID, Question: job.Question, State: job.State, Method: job.Method, UpdatedAt: job.UpdatedAt}
+		out[i] = Summary{
+			ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
+			UpdatedAt: job.UpdatedAt, ConversationID: job.ConversationID,
+		}
 	}
 	return out, nil
 }
@@ -362,7 +416,86 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, ve
 	return s.Get(ctx, owner, id)
 }
 
-// Approve is the only way a job enters harvesting.
+// EditPlan applies a change a person described in words to a plan awaiting
+// review, and reports what changed. The model rewrites the plan; the same
+// validator the planner uses checks the result, so a reply cannot smuggle in an
+// invalid plan, and the diff is shown rather than the plan silently mutating.
+func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction string) (View, string, error) {
+	job, err := s.Engine.Backend.Get(ctx, id)
+	if errors.Is(err, store.ErrResearchJobNotFound) {
+		return View{}, "", ErrNotFound
+	}
+	if err != nil {
+		return View{}, "", err
+	}
+	if job.Owner != owner {
+		return View{}, "", ErrNotFound
+	}
+	if job.State != string(AwaitingReview) {
+		return View{}, "", store.ErrWrongState
+	}
+	if s.Model == nil {
+		return View{}, "", fmt.Errorf("research: model not configured")
+	}
+	var current Plan
+	if err := json.Unmarshal(job.Plan, &current); err != nil {
+		return View{}, "", err
+	}
+	revised, err := RevisePlan(ctx, s.Model, s.Loader, current, instruction, s.MethodNames)
+	if err != nil {
+		return View{}, "", err
+	}
+	raw, err := json.Marshal(revised)
+	if err != nil {
+		return View{}, "", err
+	}
+	if err := s.updater().UpdateResearchPlan(ctx, id, current.Version, raw); err != nil {
+		return View{}, "", err
+	}
+	view, err := s.Get(ctx, owner, id)
+	if err != nil {
+		return View{}, "", err
+	}
+	return view, describePlanChange(current, revised, instruction), nil
+}
+
+// describePlanChange says what the revision did, in the terms a reader used.
+func describePlanChange(before, after Plan, instruction string) string {
+	var parts []string
+	beforeText := make(map[string]bool, len(before.SubQuestions))
+	for _, sub := range before.SubQuestions {
+		beforeText[sub.Text] = true
+	}
+	afterText := make(map[string]bool, len(after.SubQuestions))
+	for _, sub := range after.SubQuestions {
+		afterText[sub.Text] = true
+	}
+	dropped, added := 0, 0
+	for text := range beforeText {
+		if !afterText[text] {
+			dropped++
+		}
+	}
+	for text := range afterText {
+		if !beforeText[text] {
+			added++
+		}
+	}
+	switch {
+	case dropped == 0 && added == 0:
+		parts = append(parts, "I did not change the questions")
+	case dropped > 0 && added > 0:
+		parts = append(parts, fmt.Sprintf("I replaced %d question(s)", dropped))
+	case dropped > 0:
+		parts = append(parts, fmt.Sprintf("I dropped %d question(s)", dropped))
+	default:
+		parts = append(parts, fmt.Sprintf("I added %d question(s)", added))
+	}
+	if after.Method != before.Method {
+		parts = append(parts, fmt.Sprintf("and switched the method to %s", after.Method))
+	}
+	return fmt.Sprintf("%s, as you asked: %s", strings.Join(parts, " "), instruction)
+}
 func (s *Service) Approve(ctx context.Context, owner string, id uuid.UUID) (View, error) {
 	if err := s.own(ctx, owner, id); err != nil {
 		return View{}, err

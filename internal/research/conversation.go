@@ -1,0 +1,265 @@
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/internal/report"
+	"github.com/commoddity/tributary/internal/store"
+)
+
+// ConversationWriter turns research steps into chat turns. A nil writer leaves
+// a job without a conversation, which is what a caller that only wants the API
+// gets.
+type ConversationWriter interface {
+	AppendResearchTurn(ctx context.Context, turn store.ResearchTurn) (uuid.UUID, error)
+	ResearchJobConversation(ctx context.Context, jobID uuid.UUID) (uuid.UUID, bool)
+}
+
+// planPayload is what the chat view renders for a plan turn.
+type planPayload struct {
+	JobID        string              `json:"job_id"`
+	Question     string              `json:"question"`
+	State        string              `json:"state"`
+	Version      string              `json:"version"`
+	Method       string              `json:"method"`
+	SubQuestions []planSubQuestion   `json:"sub_questions"`
+	Concepts     []planConceptOption `json:"concepts"`
+	Relations    []planRelation      `json:"relations"`
+}
+
+type planSubQuestion struct {
+	ID      string   `json:"id"`
+	Text    string   `json:"text"`
+	Queries []string `json:"queries"`
+}
+
+type planConceptOption struct {
+	Term   string `json:"term"`
+	Kind   string `json:"kind"`
+	Period string `json:"period,omitempty"`
+	Sense  string `json:"sense,omitempty"`
+}
+
+type planRelation struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Relation string `json:"relation"`
+	// Sentence is the readable form, so the view never renders ids.
+	Sentence string `json:"sentence"`
+}
+
+// planTurn writes the plan into the conversation as a message. The plain
+// content is the fallback a CLI or a screen reader reads; the payload is what
+// the chat view renders.
+func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan) error {
+	if s.Conversations == nil {
+		return nil
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return nil
+	}
+	terms := make(map[string]string, len(plan.Concepts))
+	payload := planPayload{
+		JobID: job.ID.String(), Question: job.Question, State: string(AwaitingReview),
+		Version: plan.Version, Method: plan.Method,
+	}
+	if len(plan.SubQuestions) > 0 {
+		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
+		for _, sub := range plan.SubQuestions {
+			payload.SubQuestions = append(payload.SubQuestions, planSubQuestion(sub))
+		}
+	}
+	for _, c := range plan.Concepts {
+		terms[c.ID] = c.Term
+		payload.Concepts = append(payload.Concepts, planConceptOption{
+			Term: c.Term, Kind: c.Kind, Period: c.Period, Sense: c.Sense,
+		})
+	}
+	for _, rel := range plan.Relations {
+		payload.Relations = append(payload.Relations, planRelation{
+			From: rel.From, To: rel.To, Relation: rel.Relation,
+			Sentence: relationSentence(terms, rel),
+		})
+	}
+	_, err := s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchPlan,
+		Content: planSummary(job.Question, plan), Payload: payload,
+	})
+	return err
+}
+
+// relationSentence says what a relation claims in words a reader can check.
+func relationSentence(terms map[string]string, rel Relation) string {
+	from, to := terms[rel.From], terms[rel.To]
+	if from == "" {
+		from = rel.From
+	}
+	if to == "" {
+		to = rel.To
+	}
+	verb := strings.ReplaceAll(rel.Relation, "_", " ")
+	return fmt.Sprintf("%s %s %s.", from, verb, to)
+}
+
+// planSummary is the plain sentence a plan turn carries.
+func planSummary(question string, plan Plan) string {
+	var b strings.Builder
+	b.WriteString("Here is the plan for: ")
+	b.WriteString(question)
+	b.WriteString("\n\n")
+	for i, sub := range plan.SubQuestions {
+		fmt.Fprintf(&b, "%d. %s\n", i+1, sub.Text)
+	}
+	if len(plan.Concepts) > 0 {
+		terms := make([]string, 0, len(plan.Concepts))
+		for _, c := range plan.Concepts {
+			terms = append(terms, c.Term)
+		}
+		fmt.Fprintf(&b, "\nConcepts: %s.\n", strings.Join(terms, ", "))
+	}
+	return b.String()
+}
+
+// reportPayload is what the chat view renders for the finished report.
+type reportPayload struct {
+	JobID          string                 `json:"job_id"`
+	Partial        bool                   `json:"partial"`
+	Unanswered     []string               `json:"unanswered,omitempty"`
+	Summary        string                 `json:"summary"`
+	Sections       []reportSectionPayload `json:"sections"`
+	Synthesis      []reportBlockPayload   `json:"synthesis"`
+	Contradictions []reportContradiction  `json:"contradictions"`
+	OpenQuestions  []string               `json:"open_questions"`
+	Exports        map[string]string      `json:"exports"`
+}
+
+type reportSectionPayload struct {
+	Title  string               `json:"title"`
+	Blocks []reportBlockPayload `json:"blocks"`
+}
+
+type reportBlockPayload struct {
+	Text      string `json:"text"`
+	Footnotes []int  `json:"footnotes"`
+}
+
+type reportContradiction struct {
+	ClaimA    string `json:"claim_a"`
+	EvidenceA int    `json:"evidence_a"`
+	ClaimB    string `json:"claim_b"`
+	EvidenceB int    `json:"evidence_b"`
+	Note      string `json:"note"`
+}
+
+// reportTurn writes the finished report into the conversation with the same
+// citation rows a chat answer stores, so the chips open the same popover.
+func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep report.Report) error {
+	if s.Conversations == nil {
+		return nil
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return nil
+	}
+	payload := reportPayload{
+		JobID: job.ID.String(), Partial: rep.Partial, Unanswered: rep.Unanswered,
+		Summary: rep.Summary, OpenQuestions: rep.OpenQuestions,
+		Exports: map[string]string{
+			"markdown": fmt.Sprintf("/v1/research/%s/export.md", job.ID),
+			"html":     fmt.Sprintf("/v1/research/%s/export.html", job.ID),
+			"epub":     fmt.Sprintf("/v1/research/%s/export.epub", job.ID),
+		},
+	}
+	for _, section := range rep.Sections {
+		entry := reportSectionPayload{Title: section.Title}
+		for _, block := range section.Blocks {
+			entry.Blocks = append(entry.Blocks, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
+		}
+		payload.Sections = append(payload.Sections, entry)
+	}
+	for _, block := range rep.Synthesis {
+		payload.Synthesis = append(payload.Synthesis, reportBlockPayload{Text: block.Text, Footnotes: block.Footnotes})
+	}
+	for _, c := range rep.Contradictions {
+		payload.Contradictions = append(payload.Contradictions, reportContradiction{
+			ClaimA: c.ClaimA, EvidenceA: c.EvidenceA,
+			ClaimB: c.ClaimB, EvidenceB: c.EvidenceB, Note: c.Note,
+		})
+	}
+
+	citations := make([]store.StoredCitation, 0, len(rep.Sources))
+	for i, src := range rep.Sources {
+		citations = append(citations, store.StoredCitation{
+			N: i + 1, ChunkID: src.ChunkID, Title: src.Title, Kind: src.Kind,
+			SourceName: src.SourceName, Authors: src.Authors, PublishedAt: src.PublishedAt,
+			Quote: src.Quote, DeepLink: src.DeepLink, SourceLink: src.SourceLink,
+			Locator: src.Locator,
+		})
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	_, err = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchReport,
+		Content: reportContent(payload), Payload: json.RawMessage(raw), Citations: citations,
+	})
+	return err
+}
+
+// reportContent is the prose a consumer that does not render the payload sees.
+func reportContent(payload reportPayload) string {
+	var b strings.Builder
+	if payload.Partial {
+		b.WriteString("Partial report: the job reached its budget before every section finished.\n\n")
+	}
+	if len(payload.Unanswered) > 0 {
+		b.WriteString("The corpus did not yield a usable passage for: ")
+		b.WriteString(strings.Join(payload.Unanswered, "; "))
+		b.WriteString(".\n\n")
+	}
+	if payload.Summary != "" {
+		b.WriteString(payload.Summary)
+		b.WriteString("\n\n")
+	}
+	for _, section := range payload.Sections {
+		b.WriteString("## ")
+		b.WriteString(section.Title)
+		b.WriteString("\n\n")
+		for _, block := range section.Blocks {
+			b.WriteString(block.Text)
+			for _, n := range block.Footnotes {
+				fmt.Fprintf(&b, " [%d]", n)
+			}
+			b.WriteString("\n\n")
+		}
+	}
+	return b.String()
+}
+
+// NoteProgress records one progress line, so a finished thread still shows what
+// happened after a reload. Failures are ignored: the thread is a record, not the
+// live signal, and a missing line must never fail a step that worked.
+func (s *Service) NoteProgress(ctx context.Context, job store.ResearchJob, line string) {
+	s.progressTurn(ctx, job, line)
+}
+
+// progressTurn writes the line and swallows a write failure.
+func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line string) {
+	if s.Conversations == nil {
+		return
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return
+	}
+	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchProgress, Content: line,
+	})
+}

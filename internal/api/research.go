@@ -27,13 +27,14 @@ const maxResearchBody = 16_384
 
 // ResearchRunner creates a plan, reads it back, and runs the checkpoint.
 type ResearchRunner interface {
-	Start(ctx context.Context, owner, question, method string) (research.View, error)
+	Start(ctx context.Context, owner string, conversationID *uuid.UUID, question, method string) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
 	MethodSummaries() []map[string]string
 	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, version string, plan research.Plan) (research.View, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction string) (research.View, string, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -61,6 +62,7 @@ func RegisterResearch(srv *server.Server, runner ResearchRunner, log *slog.Logge
 	srv.Handle("GET /v1/research/methods", auth.ResearchRun, http.HandlerFunc(h.methods))
 	srv.Handle("GET /v1/research/{id}", auth.ResearchRun, http.HandlerFunc(h.get))
 	srv.Handle("PATCH /v1/research/{id}/plan", auth.ResearchRun, http.HandlerFunc(h.patchPlan))
+	srv.Handle("POST /v1/research/{id}/edit", auth.ResearchRun, http.HandlerFunc(h.edit))
 	srv.Handle("POST /v1/research/{id}/approve", auth.ResearchRun, http.HandlerFunc(h.approve))
 	srv.Handle("POST /v1/research/{id}/cancel", auth.ResearchRun, http.HandlerFunc(h.cancel))
 	srv.Handle("GET /v1/research/{id}/events", auth.ResearchRun, http.HandlerFunc(h.events))
@@ -179,9 +181,10 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Question string `json:"question"`
-		Method   string `json:"method"`
-		Filters  *struct {
+		Question       string `json:"question"`
+		Method         string `json:"method"`
+		ConversationID string `json:"conversation_id"`
+		Filters        *struct {
 			Topics  []string `json:"topics"`
 			Sources []string `json:"sources"`
 		} `json:"filters"`
@@ -203,7 +206,16 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusBadRequest, "invalid_filter", "filters are invalid")
 		return
 	}
-	view, err := h.runner.Start(r.Context(), id.Subject, body.Question, body.Method)
+	var convID *uuid.UUID
+	if raw := strings.TrimSpace(body.ConversationID); raw != "" {
+		parsed, perr := uuid.Parse(raw)
+		if perr != nil {
+			h.fail(w, http.StatusBadRequest, "invalid_conversation", "conversation_id is not a UUID")
+			return
+		}
+		convID = &parsed
+	}
+	view, err := h.runner.Start(r.Context(), id.Subject, convID, body.Question, body.Method)
 	if err != nil {
 		h.writeStartErr(w, err, view)
 		return
@@ -269,6 +281,9 @@ func (h *researchHandler) list(w http.ResponseWriter, r *http.Request) {
 			"id": job.ID, "question": job.Question, "state": job.State,
 			"method": job.Method, "updated_at": job.UpdatedAt.UTC().Format(time.RFC3339),
 		}
+		if job.ConversationID != uuid.Nil {
+			out[i]["conversation_id"] = job.ConversationID.String()
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
 }
@@ -329,6 +344,51 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 	default:
 		h.log.Info("research", "outcome", "plan_updated", "job_id", jobID.String())
 		writeJSON(w, http.StatusOK, researchJSON(view))
+	}
+}
+
+// edit applies a change a person described in words to a plan awaiting review.
+func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	var body struct {
+		Instruction string `json:"instruction"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxResearchBody)).Decode(&body); err != nil {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
+		return
+	}
+	if strings.TrimSpace(body.Instruction) == "" {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "say what you want changed")
+		return
+	}
+	view, change, err := h.runner.EditPlan(r.Context(), id.Subject, jobID, body.Instruction)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrWrongState):
+		h.fail(w, http.StatusConflict, "wrong_state", "only a plan awaiting review can be changed")
+	case errors.Is(err, research.ErrPlanInvalid):
+		h.fail(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+	default:
+		h.log.Info("research", "outcome", "plan_revised", "job_id", jobID.String())
+		body := researchJSON(view)
+		body["change"] = change
+		writeJSON(w, http.StatusOK, body)
 	}
 }
 
@@ -505,7 +565,16 @@ func researchJSON(view research.View) map[string]any {
 	return map[string]any{
 		"id": view.ID, "question": view.Question, "state": view.State,
 		"method": view.Method, "plan": plan, "error": view.Error,
+		"conversation_id": conversationID(view),
 	}
+}
+
+// conversationID is the thread a job belongs to, empty when it has none.
+func conversationID(view research.View) string {
+	if view.ConversationID == uuid.Nil {
+		return ""
+	}
+	return view.ConversationID.String()
 }
 
 func (h *researchHandler) fail(w http.ResponseWriter, status int, code, message string) {

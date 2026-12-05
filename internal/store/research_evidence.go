@@ -98,6 +98,10 @@ type EvidenceRow struct {
 	SourceLink  string
 	SectionPath []string
 	Truncated   bool
+	// Locator is carried so the report can build the same citation payload a
+	// chat answer uses, which is what lets a research report reuse the chat
+	// citation chips instead of inventing a second style.
+	Locator reading.Locator
 }
 
 // ListEvidence returns the job's evidence in reading order.
@@ -119,6 +123,9 @@ func (s *Store) ListEvidence(ctx context.Context, jobID uuid.UUID) ([]EvidenceRo
 			SourceName: row.SourceName, Authors: row.Authors, PublishedAt: published,
 			DeepLink: row.DeepLink, SourceLink: row.SourceLink,
 			SectionPath: row.SectionPath, Truncated: row.Truncated,
+		}
+		if len(row.Locator) > 0 {
+			_ = json.Unmarshal(row.Locator, &out[i].Locator)
 		}
 	}
 	return out, nil

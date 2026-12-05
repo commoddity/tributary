@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"encoding/json"
+
 	"github.com/commoddity/tributary/internal/model"
 	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/search"
@@ -60,6 +62,46 @@ func completePlan(ctx context.Context, m model.Model, prompt string, methods []s
 		return Plan{}, fmt.Errorf("research: the model returned no text (finish reason %q); raise the output budget", resp.FinishReason)
 	}
 	return ParsePlan(resp.Text, methods)
+}
+
+// revisePlanPromptFile is the instruction for applying a spoken change to a
+// plan a person has already read.
+const revisePlanPromptFile = "research_revise_plan.prompt"
+
+// RevisePlan applies one stated change to a plan. The model returns the whole
+// plan; Validate then checks it, so a reply cannot produce a plan the planner
+// itself would have been refused. The stored version is kept, so the
+// checkpoint's stale-write guard still compares against what the reader saw.
+func RevisePlan(ctx context.Context, m model.Model, loader prompts.Loader, current Plan, instruction string, methods []string) (Plan, error) {
+	if m == nil {
+		return Plan{}, fmt.Errorf("research: model not configured")
+	}
+	text, err := loader.Text(revisePlanPromptFile)
+	if err != nil {
+		return Plan{}, err
+	}
+	raw, err := json.Marshal(current)
+	if err != nil {
+		return Plan{}, err
+	}
+	prompt := text + "\n\nCurrent plan:\n" + string(raw) + "\n\nWhat they want changed:\n" + instruction
+	resp, err := m.Generate(ctx, model.GenerateRequest{
+		Messages:  []model.Message{{Role: "user", Content: prompt}},
+		MaxTokens: 8000,
+		Role:      model.RoleUtility,
+	})
+	if err != nil {
+		return Plan{}, err
+	}
+	if strings.TrimSpace(resp.Text) == "" {
+		return Plan{}, fmt.Errorf("research: the model returned no text (finish reason %q)", resp.FinishReason)
+	}
+	revised, err := ParsePlan(resp.Text, methods)
+	if err != nil {
+		return Plan{}, err
+	}
+	revised.Version = current.Version
+	return revised, nil
 }
 
 func facetLines(facets search.Facets) string {

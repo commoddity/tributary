@@ -34,7 +34,7 @@ SET plan = sqlc.arg(plan)::jsonb
 WHERE id = sqlc.arg(id);
 
 -- name: ListResearchJobs :many
-SELECT id, owner_subject, question, state, method, plan, updated_at
+SELECT id, owner_subject, question, state, method, plan, updated_at, conversation_id
 FROM research_jobs
 WHERE owner_subject = sqlc.arg(owner_subject)
 ORDER BY created_at DESC, id

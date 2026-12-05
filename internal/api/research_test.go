@@ -219,7 +219,7 @@ type researchFake struct {
 	err  error
 }
 
-func (f *researchFake) Start(context.Context, string, string, string) (research.View, error) {
+func (f *researchFake) Start(context.Context, string, *uuid.UUID, string, string) (research.View, error) {
 	return f.view, f.err
 }
 
@@ -242,6 +242,10 @@ func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID,
 		return research.View{}, store.ErrStalePlan
 	}
 	return f.view, f.err
+}
+
+func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string) (research.View, string, error) {
+	return f.view, "I did not change the questions", f.err
 }
 
 func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (research.View, error) {

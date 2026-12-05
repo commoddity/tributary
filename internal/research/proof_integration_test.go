@@ -47,15 +47,22 @@ func TestResearchPath(t *testing.T) {
 			Log: slog.New(slog.DiscardHandler),
 		},
 		Model: model, Loader: prompts.Loader{}, Store: st, Methods: &cat,
-		MethodNames: []string{"literature-review"},
-		Harvest:     HarvestDeps{Retriever: retriever, Model: model, Store: st, Config: DefaultHarvest()},
-		Writer:      WriteDeps{Model: model, Loader: prompts.Loader{}, Store: st},
-		Ground:      retriever,
+		MethodNames:   []string{"literature-review"},
+		Harvest:       HarvestDeps{Retriever: retriever, Model: model, Store: st, Config: DefaultHarvest()},
+		Writer:        WriteDeps{Model: model, Loader: prompts.Loader{}, Store: st},
+		Ground:        retriever,
+		Conversations: st,
 	}
 	svc.Steps()
 
 	owner := fmt.Sprintf("research-proof-%d", time.Now().UnixNano())
-	view, err := svc.Start(ctx, owner, "What does the sample book say about its subject?", "literature-review")
+	// The run belongs to a conversation, so the plan and report are turns the
+	// thread can replay.
+	conv, err := st.BeginChatTurn(ctx, owner, nil, "What does the sample book say about its subject?")
+	if err != nil {
+		t.Fatalf("conversation: %v", err)
+	}
+	view, err := svc.Start(ctx, owner, &conv.ConversationID, "What does the sample book say about its subject?", "literature-review")
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
@@ -64,9 +71,19 @@ func TestResearchPath(t *testing.T) {
 		t.Fatalf("state %s error %q", view.State, got.Error)
 	}
 
-	// The plan is editable and the edit persists.
+	// The plan is editable and the edit persists. The caller sends the version
+	// the planner stored, which is the prompt version, not the model's "v1".
 	plan := sampleProofPlan()
-	edited, err := svc.UpdatePlan(ctx, owner, view.ID, plan.Version, plan)
+	plan.Version = view.Method
+	current, err := st.GetResearchJob(ctx, view.ID)
+	if err != nil {
+		t.Fatalf("read job: %v", err)
+	}
+	var stored Plan
+	if err := json.Unmarshal(current.Plan, &stored); err != nil {
+		t.Fatalf("stored plan: %v", err)
+	}
+	edited, err := svc.UpdatePlan(ctx, owner, view.ID, stored.Version, plan)
 	if err != nil {
 		t.Fatalf("edit: %v", err)
 	}
@@ -139,6 +156,33 @@ func TestResearchPath(t *testing.T) {
 		}
 	}
 
+	// The report arrived as a turn in the thread, with the same citations a
+	// chat answer stores, so reopening the conversation replays it.
+	detail, err := st.GetConversation(ctx, owner, conv.ConversationID)
+	if err != nil {
+		t.Fatalf("conversation: %v", err)
+	}
+	var sawPlan, sawReport bool
+	var reportCitations int
+	for _, message := range detail.Messages {
+		switch message.Kind {
+		case store.MessageKindResearchPlan:
+			sawPlan = true
+		case store.MessageKindResearchReport:
+			sawReport = true
+			reportCitations = len(message.Citations)
+		}
+	}
+	if !sawPlan || !sawReport {
+		t.Fatalf("thread turns: plan=%v report=%v", sawPlan, sawReport)
+	}
+	if reportCitations == 0 {
+		t.Fatal("the report turn carries no citations")
+	}
+	if reportCitations != len(rep.Sources) {
+		t.Fatalf("report turn has %d citations, report has %d sources", reportCitations, len(rep.Sources))
+	}
+
 	markdown := rep.Markdown()
 	if !strings.Contains(markdown, "[^1]") {
 		t.Fatal("markdown has no footnote marker")
@@ -194,7 +238,7 @@ func TestResearchRestart(t *testing.T) {
 	}
 	owner := fmt.Sprintf("research-restart-%d", time.Now().UnixNano())
 	first := build()
-	view, err := first.Start(ctx, owner, "What does the sample book say about its subject?", "literature-review")
+	view, err := first.Start(ctx, owner, nil, "What does the sample book say about its subject?", "literature-review")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,14 +342,21 @@ func (s *scriptedResearchModel) Generate(ctx context.Context, req model.Generate
 		s.plannerCalls++
 		raw, _ := json.Marshal(proofPlan())
 		return model.GenerateResponse{Text: string(raw), Provider: "fake", Model: "fake"}, nil
-	case strings.Contains(prompt, "You gather evidence"):
+	case strings.Contains(prompt, "Stage 1 of 2"):
+		// Shortlist: name the chunk ids worth reading in full.
+		return model.GenerateResponse{Text: shortlistAnswer(prompt), Provider: "fake", Model: "fake"}, nil
+	case strings.Contains(prompt, "Stage 2 of 2"):
 		s.harvestSeen++
-		// Quote a real substring of the first listed result, so the verifier
-		// accepts it. The prompt carries the search listing as
-		// "- chunk N: text".
-		return model.GenerateResponse{Text: harvestAnswer(prompt), Provider: "fake", Model: "fake"}, nil
+		// Quote a real substring of the first full passage supplied.
+		if answer := harvestAnswer(prompt); answer != "" {
+			return model.GenerateResponse{Text: answer, Provider: "fake", Model: "fake"}, nil
+		}
+		return model.GenerateResponse{Text: `{"unsupported":[],"gaps":[]}`, Provider: "fake", Model: "fake"}, nil
 	case strings.Contains(prompt, "You review a draft"):
 		return model.GenerateResponse{Text: `{"unsupported":[],"gaps":[]}`, Provider: "fake", Model: "fake"}, nil
+	case strings.Contains(prompt, "You revise a research plan"):
+		raw, _ := json.Marshal(proofPlan())
+		return model.GenerateResponse{Text: string(raw), Provider: "fake", Model: "fake"}, nil
 	case strings.Contains(prompt, "You write a research report"):
 		// Cite the evidence ids the prompt lists, so the draft can resolve.
 		return model.GenerateResponse{Text: writeAnswer(prompt), Provider: "fake", Model: "fake"}, nil
@@ -353,24 +404,58 @@ func (s *scriptedResearchModel) Stream(context.Context, model.GenerateRequest) (
 	return nil, model.ErrNotConfigured
 }
 
-// harvestAnswer builds one evidence item from the first chunk the transcript
-// lists, quoting a real slice of its text so the quote check passes.
-func harvestAnswer(prompt string) string {
+// shortlistAnswer names the chunk ids listed in the stage-one prompt, which
+// carries each candidate as "- chunk N: title".
+func shortlistAnswer(prompt string) string {
+	var ids []int64
 	for _, line := range strings.Split(prompt, "\n") {
 		line = strings.TrimSpace(line)
 		rest, ok := strings.CutPrefix(line, "- chunk ")
 		if !ok {
 			continue
 		}
-		idText, body, ok := strings.Cut(rest, ": ")
+		idText, _, ok := strings.Cut(rest, ":")
 		if !ok {
 			continue
 		}
 		var id int64
-		if _, err := fmt.Sscanf(idText, "%d", &id); err != nil {
+		if _, err := fmt.Sscanf(strings.TrimSpace(idText), "%d", &id); err == nil {
+			ids = append(ids, id)
+		}
+		if len(ids) == 2 {
+			break
+		}
+	}
+	if len(ids) == 0 {
+		return "[]"
+	}
+	raw, _ := json.Marshal(ids)
+	return string(raw)
+}
+
+// harvestAnswer builds one evidence item from the first full passage the
+// stage-two prompt carries, quoting a real slice of its text.
+func harvestAnswer(prompt string) string {
+	lines := strings.Split(prompt, "\n")
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		rest, ok := strings.CutPrefix(line, "[chunk ")
+		if !ok {
 			continue
 		}
-		words := strings.Fields(body)
+		idText, _, ok := strings.Cut(rest, "]")
+		if !ok {
+			continue
+		}
+		var id int64
+		if _, err := fmt.Sscanf(strings.TrimSpace(idText), "%d", &id); err != nil {
+			continue
+		}
+		// The passage follows the header line.
+		if i+1 >= len(lines) {
+			continue
+		}
+		words := strings.Fields(lines[i+1])
 		if len(words) < 3 {
 			continue
 		}

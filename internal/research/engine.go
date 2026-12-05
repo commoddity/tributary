@@ -206,9 +206,12 @@ func (e *Engine) keepLease(ctx context.Context, worker string, job store.Researc
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
+	// Renew at a third of the lease. The floor is 50ms, not a second: a floor
+	// longer than the lease would mean the lease expires before the first
+	// renewal, which is the failure this heartbeat exists to prevent.
 	every := lease / 3
-	if every < time.Second {
-		every = time.Second
+	if every < 50*time.Millisecond {
+		every = 50 * time.Millisecond
 	}
 	go func() {
 		t := time.NewTicker(every)

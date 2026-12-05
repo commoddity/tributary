@@ -8,6 +8,13 @@ UPDATE conversations
 SET updated_at = now()
 WHERE id = $1 AND owner_subject = $2;
 
+-- name: TouchConversationForResearch :exec
+-- A research step writes into a conversation it reached through the job, so it
+-- has the conversation id but not the owner.
+UPDATE conversations
+SET updated_at = now()
+WHERE id = $1;
+
 -- name: GetConversationByID :one
 SELECT id, owner_subject, created_at, updated_at
 FROM conversations
@@ -39,10 +46,18 @@ DELETE FROM conversations
 WHERE id = $1 AND owner_subject = $2;
 
 -- name: InsertMessage :one
-INSERT INTO messages (id, conversation_id, role, content)
-VALUES ($1, $2, $3, $4)
+INSERT INTO messages (id, conversation_id, role, content, kind, payload)
+VALUES ($1, $2, $3, $4, sqlc.arg(kind), sqlc.narg(payload)::jsonb)
 RETURNING id, conversation_id, role, content, model, provider, prompt_version,
   input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, created_at;
+
+-- name: ListMessagesByConversation :many
+SELECT id, conversation_id, role, content, model, provider, prompt_version,
+  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, created_at,
+  kind, payload
+FROM messages
+WHERE conversation_id = $1
+ORDER BY created_at ASC, (role = 'user') DESC, id ASC;
 
 -- name: UpdateAssistantMessage :exec
 UPDATE messages
@@ -66,13 +81,6 @@ INSERT INTO message_citations (
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
 );
-
--- name: ListMessagesByConversation :many
-SELECT id, conversation_id, role, content, model, provider, prompt_version,
-  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, created_at
-FROM messages
-WHERE conversation_id = $1
-ORDER BY created_at ASC, (role = 'user') DESC, id ASC;
 
 -- name: ListCitationsByMessage :many
 SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, quote, locator, deep_link,

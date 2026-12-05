@@ -149,19 +149,29 @@ func TestMethodReachesHarvestPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := &scriptModel{repeat: "[]"}
+	// The retriever returns one hit, so the harvest runs both stages. The prompt
+	// record keeps every prompt the model saw, because the method must reach
+	// stage two: that is the turn where the passage is actually read.
+	model.keepAllPrompts = true
 	_, err = Harvest(context.Background(), store.ResearchJob{ID: uuid4(t), Question: "q"}, proofPlan(), HarvestDeps{
-		Retriever: &fakeRetriever{}, Model: model, Loader: prompts.Loader{}, Store: newEvidenceMem(),
+		Retriever: &fakeRetriever{hits: []search.Hit{{ChunkIDs: []int64{7}, Passage: "The river rises in spring.", Title: "River Notes"}}},
+		Model:     model, Loader: prompts.Loader{}, Store: newEvidenceMem(),
 		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
 		Method: func(string) (string, map[string]string) { return method.Body, method.Glossary },
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !containsText(model.last, method.Body) {
-		t.Fatal("the method body is missing from the sub-agent prompt")
+	if len(model.allPrompts) < 2 {
+		t.Fatalf("only %d model calls, want a shortlist and a read", len(model.allPrompts))
 	}
-	if !containsText(model.last, "source:") && !containsText(model.last, "source") {
-		t.Fatal("the glossary is missing from the sub-agent prompt")
+	for i, prompt := range model.allPrompts {
+		if !containsText(prompt, method.Body) {
+			t.Fatalf("call %d is missing the method body", i+1)
+		}
+		if !containsText(prompt, "source") {
+			t.Fatalf("call %d is missing the glossary", i+1)
+		}
 	}
 }
 

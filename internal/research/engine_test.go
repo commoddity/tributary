@@ -3,6 +3,7 @@ package research
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"log/slog"
 	"strings"
 	"sync"
@@ -251,6 +252,16 @@ type memStore struct {
 	effects map[uuid.UUID]int
 	leased  map[uuid.UUID]string
 	today   map[string]int
+	// renewCount is how many times a lease was extended. A step that outlives
+	// its lease must renew, or the job is reclaimed while still being worked.
+	renewCount int
+}
+
+// renewals is how many lease extensions the store has served.
+func (m *memStore) renewals() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.renewCount
 }
 
 func newMem() *memStore {
@@ -325,6 +336,7 @@ func (m *memStore) Renew(_ context.Context, worker string, id uuid.UUID, state s
 	if job == nil || m.leased[id] != worker || job.State != state {
 		return false, nil
 	}
+	m.renewCount++
 	return true, nil
 }
 
@@ -372,6 +384,16 @@ func (m *memStore) Cancel(_ context.Context, id uuid.UUID, _ string) error {
 	delete(m.leased, id)
 	m.events[id]++
 	return nil
+}
+
+// mustJSON marshals a value for a scripted model answer.
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
 }
 
 func (m *memStore) Get(_ context.Context, id uuid.UUID) (store.ResearchJob, error) {

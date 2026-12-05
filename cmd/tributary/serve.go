@@ -291,5 +291,6 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 		},
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
+		Conversations: st, Log: log,
 	}
 }

@@ -75,9 +75,14 @@ type ConversationDetail struct {
 
 // ConversationMessage is one message in a conversation detail response.
 type ConversationMessage struct {
-	ID            uuid.UUID
-	Role          string
-	Content       string
+	ID      uuid.UUID
+	Role    string
+	Content string
+	// Kind is chat, research_plan, research_progress or research_report.
+	Kind string
+	// Payload is the structured part a research turn carries: the plan or the
+	// report. Nil for chat.
+	Payload       json.RawMessage
 	Model         string
 	Provider      string
 	PromptVersion string
@@ -117,6 +122,7 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 		uid := uuid.New()
 		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
 			ID: pgUUID(uid), ConversationID: cid, Role: "user", Content: userText,
+			Kind: MessageKindChat,
 		}); err != nil {
 			return fmt.Errorf("store: insert user message: %w", err)
 		}
@@ -124,6 +130,7 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 		aid := uuid.New()
 		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
 			ID: pgUUID(aid), ConversationID: cid, Role: "assistant", Content: "",
+			Kind: MessageKindChat,
 		}); err != nil {
 			return fmt.Errorf("store: insert assistant message: %w", err)
 		}
@@ -266,6 +273,7 @@ func (s *Store) GetConversation(ctx context.Context, owner string, id uuid.UUID)
 	for i, m := range msgs {
 		cm := ConversationMessage{
 			ID: uuidFromPg(m.ID), Role: m.Role, Content: m.Content,
+			Kind: m.Kind, Payload: m.Payload,
 			CreatedAt: m.CreatedAt.Time.UTC(),
 			Usage: model.Usage{
 				InputTokens: int(m.InputTokens), OutputTokens: int(m.OutputTokens),

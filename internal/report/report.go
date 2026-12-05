@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/commoddity/tributary/internal/reading"
 )
 
 // Source is one footnote's work. It is rendered from the stored evidence row,
@@ -24,6 +26,9 @@ type Source struct {
 	SourceLink  string
 	Quote       string
 	Truncated   bool
+	// Locator is carried through so a report's source becomes the same
+	// citation payload a chat answer uses.
+	Locator reading.Locator
 }
 
 // Block is one paragraph of prose plus the chunks it cites.
