@@ -172,20 +172,26 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 		return View{}, err
 	}
 	s.ensureStep()
-	conv := uuid.Nil
-	if attach {
-		var err error
-		conv, err = s.ensureConversation(ctx, owner, conversationID, question)
-		if err != nil {
-			return View{}, err
-		}
-	}
+	// The job is created first, because that is where the limits are enforced.
+	// Creating the thread before it left a stranded conversation holding the
+	// question with no job behind it: a refused request looked like a question
+	// the system had accepted and then ignored, and a refresh showed the question
+	// and no answer. A refusal must write nothing at all.
 	job, err := s.Engine.Create(ctx, owner, question, method)
 	if err != nil {
 		return View{}, err
 	}
-	if conv != uuid.Nil {
+	conv := uuid.Nil
+	if attach {
+		conv, err = s.ensureConversation(ctx, owner, conversationID, question)
+		if err != nil {
+			// The job exists now but has nowhere to report. Cancel it rather than
+			// leave a job that runs with no reader and no thread to appear in.
+			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+			return View{}, err
+		}
 		if err := s.linkConversation(ctx, job.ID, conv); err != nil {
+			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
 			return View{}, err
 		}
 	}

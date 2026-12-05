@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -172,5 +173,41 @@ func TestPlanTurnCarriesTheQuestion(t *testing.T) {
 	}
 	if writer.turns[0].Payload.(planPayload).Question != question {
 		t.Fatalf("payload question = %q", writer.turns[0].Payload.(planPayload).Question)
+	}
+}
+
+// failingCreate refuses CreateResearchJob, the way the daily limit does.
+type failingCreate struct {
+	*memStore
+	err error
+}
+
+func (f *failingCreate) Create(context.Context, string, string, string, float64, time.Time) (store.ResearchJob, error) {
+	return store.ResearchJob{}, f.err
+}
+
+// TestARefusedStartCreatesNoThread is the bug a reader hit as "my question
+// vanished and nothing happened".
+//
+// Start created the conversation and wrote the question before the job, so a
+// daily-limit refusal left a thread holding the question with no job behind it.
+// A refresh then showed the question and no answer, forever, with no error
+// anywhere. A refusal must write nothing at all.
+func TestARefusedStartCreatesNoThread(t *testing.T) {
+	mem := newMem()
+	writer := &fakeTurns{}
+	eng := engine(mem, nil)
+	eng.Backend = &failingCreate{memStore: mem, err: &store.ErrLimitReached{Limit: "daily"}}
+	svc := &Service{
+		Engine:        eng,
+		MethodNames:   []string{"literature-review"},
+		Conversations: writer,
+	}
+	_, err := svc.Start(context.Background(), "owner", nil, true, "A question", "")
+	if err == nil {
+		t.Fatal("a refused start reported success")
+	}
+	if writer.createdConv || writer.userText != "" {
+		t.Fatalf("a refused start wrote a thread: created=%v userText=%q", writer.createdConv, writer.userText)
 	}
 }

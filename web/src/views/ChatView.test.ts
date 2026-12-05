@@ -1042,5 +1042,46 @@ describe('ChatView', () => {
       })
       wrapper.unmount()
     })
+
+    // The bug a reader hit: the question vanished and nothing happened. A
+    // refusal wrote no turn, so the error had nowhere to render and the composer
+    // had already cleared itself.
+    it('shows why a refused question was not accepted, and gives it back', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research') {
+          return new Response(JSON.stringify({
+            code: 'limit_reached',
+            message: 'daily research limit reached',
+            resets_at: '2026-12-06T00:00:00Z',
+          }), { status: 429, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await wrapper.findAll('button').find((b) => b.text() === 'Research')?.trigger('click')
+      const question = 'What does Rodney argue about extraction?'
+      const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+      await area.setValue(question)
+      await wrapper.get('form').trigger('submit')
+
+      // The reason is on screen, not swallowed.
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="research-error"]').text()).toContain('daily research limit')
+      })
+      // The reader's words are back in the composer, so retrying is one keypress.
+      await vi.waitFor(() => {
+        expect((wrapper.get('textarea[placeholder="What would you like to know?"]').element as HTMLTextAreaElement).value).toBe(question)
+      })
+      wrapper.unmount()
+    })
   })
 })

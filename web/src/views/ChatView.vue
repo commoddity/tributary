@@ -180,10 +180,12 @@ function ask(text: string) {
 /**
  * Ask a research question from the same composer.
  *
- * The job is created against this conversation, so its plan and report arrive as
- * turns in this thread. The server writes the question as the user's turn too,
- * which is why the optimistic bubble is not added here: a second copy would
- * appear beside it on the first reload, and the reload happens immediately.
+ * The server writes the question as the user's turn, so the optimistic bubble is
+ * not added on the happy path: a second copy would appear beside it on the first
+ * reload, and the reload happens immediately. But a request that fails produces
+ * no turn at all, so on failure the question is put back in the composer rather
+ * than silently lost — a refused request used to leave the page exactly as it
+ * was before the reader typed, which reads as "nothing happened".
  */
 async function askResearch(text: string) {
   const question = text.trim()
@@ -191,6 +193,7 @@ async function askResearch(text: string) {
     return
   }
   researchError.value = ''
+  researchStatusError.value = ''
   streaming.value = true
   researchQuestion.value = question
   try {
@@ -227,6 +230,10 @@ async function askResearch(text: string) {
   } catch (err) {
     researchError.value =
       err instanceof APIError ? researchErrorText(err) : 'The research job could not be started.'
+    // The composer cleared itself on submit and the server never stored the
+    // question, so without this the reader's words are gone and the page looks
+    // untouched.
+    restoreComposer(question)
   } finally {
     streaming.value = false
   }
@@ -257,6 +264,9 @@ async function startResearch(jobId: string, total = 0) {
   } catch (err) {
     researchError.value =
       err instanceof APIError ? researchErrorText(err) : 'The plan could not be approved.'
+    // The plan is still on screen, so there is nothing to restore into the
+    // composer; the error line above it is the whole recovery.
+    researchState.value = 'awaiting_review'
   } finally {
     streaming.value = false
   }
@@ -290,8 +300,22 @@ async function changePlan(jobId: string, instruction: string) {
   }
 }
 
-/** researchErrorText names what to do, not just that something failed. */
-function researchErrorText(err: APIError): string {
+/**
+ * composerDraft is the text to put back in the composer after a failed request,
+ * with a counter so the same text restores twice.
+ *
+ * The composer clears itself on submit, and a refused research request stores no
+ * turn, so without this the reader's words were simply gone: the page looked
+ * exactly as it did before they typed, which reads as a broken button rather
+ * than a refusal.
+ */
+const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
+
+function restoreComposer(text: string) {
+  composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
+}
+
+/** researchErrorText names what to do, not just that something failed. */function researchErrorText(err: APIError): string {
   if (err.code === 'plan_invalid') {
     return 'The model produced a plan that did not validate. Try asking again, or narrow the question.'
   }
@@ -793,6 +817,24 @@ function answerError(message: string) {
              over the transcript, so the control is reachable at any scroll
              position and the composer never moves. -->
         <SourcesDock :citations="conversationSources" @open="openSource" />
+        <!-- A research request that failed left no turn to show the reason, so
+             the error had nowhere to appear and the page looked untouched. It
+             sits above the composer, where the reader is already looking. -->
+        <p
+          v-if="researchError !== ''"
+          role="alert"
+          data-testid="research-error"
+          class="border-destructive/40 text-destructive mb-2 rounded-md border px-3 py-2 text-sm"
+        >
+          <span>{{ researchError }}</span>
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground ml-2 underline"
+            @click="researchError = ''"
+          >
+            Dismiss
+          </button>
+        </p>
         <!-- The state of the job this thread is following. Without it a job
              that is reading looked identical to one that had died: the plan
              card is static and nothing else on the page moves. It disappears
@@ -807,7 +849,7 @@ function answerError(message: string) {
           :error="researchStatusError"
           class="mb-2"
         />
-        <PromptInput @submit="onSubmit">
+        <PromptInput :draft="composerDraft" @submit="onSubmit">
           <PromptInputTextarea />
           <PromptInputFooter>
             <div class="flex min-w-0 flex-1 flex-col gap-2">
