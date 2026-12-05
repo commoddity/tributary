@@ -464,7 +464,7 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 			"resets_at": limited.ResetAt.UTC().Format(time.RFC3339),
 		})
 	case errors.Is(err, research.ErrPlanInvalid):
-		h.log.Info("research", "outcome", "plan_invalid", "job_id", view.ID.String())
+		h.log.Info("research", "outcome", "plan_invalid", "job_id", view.ID.String(), "reason", planMessage(err))
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"error": "plan_invalid", "message": "the plan was not valid", "job": researchJSON(view),
 		})

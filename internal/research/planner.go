@@ -48,11 +48,16 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
 	resp, err := m.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens: 2000,
+		MaxTokens: 8000,
 		Role:      model.RoleUtility,
 	})
 	if err != nil {
 		return Plan{}, err
+	}
+	// A reasoning model can spend the whole budget thinking and return no text
+	// at all. Say that, rather than reporting a JSON error for an empty string.
+	if strings.TrimSpace(resp.Text) == "" {
+		return Plan{}, fmt.Errorf("research: the model returned no text (finish reason %q); raise the output budget", resp.FinishReason)
 	}
 	return ParsePlan(resp.Text, methods)
 }

@@ -32,19 +32,79 @@ type Plan struct {
 }
 
 // SubQuestion is one line of inquiry and the queries harvest will run later.
+//
+// The aliases are not decoration. The prompt asks for "the question text" and
+// "search queries", and a real provider answers with `question` and
+// `search_queries`; a scripted fake using the struct's own field names hid
+// that, so every real plan decoded to empty sub-questions and failed
+// validation with "sub-question is invalid".
 type SubQuestion struct {
 	ID      string   `json:"id"`
 	Text    string   `json:"text"`
 	Queries []string `json:"queries"`
 }
 
+// UnmarshalJSON accepts `question` and `search_queries` as well as the
+// canonical names.
+func (s *SubQuestion) UnmarshalJSON(raw []byte) error {
+	var alias struct {
+		ID       string   `json:"id"`
+		Text     string   `json:"text"`
+		Question string   `json:"question"`
+		Queries  []string `json:"queries"`
+		Search   []string `json:"search_queries"`
+	}
+	if err := json.Unmarshal(raw, &alias); err != nil {
+		return err
+	}
+	s.ID = alias.ID
+	s.Text = firstNonEmpty(alias.Text, alias.Question)
+	if len(alias.Queries) > 0 {
+		s.Queries = alias.Queries
+	} else {
+		s.Queries = alias.Search
+	}
+	return nil
+}
+
 // Concept is one node. The same term may appear twice when the senses differ.
+// `type` is accepted as a synonym for `kind`, for the same reason as above.
 type Concept struct {
 	ID     string `json:"id"`
 	Term   string `json:"term"`
 	Kind   string `json:"kind"`
 	Period string `json:"period,omitempty"`
 	Sense  string `json:"sense,omitempty"`
+}
+
+// UnmarshalJSON accepts `type` as well as `kind`.
+func (c *Concept) UnmarshalJSON(raw []byte) error {
+	var alias struct {
+		ID     string `json:"id"`
+		Term   string `json:"term"`
+		Kind   string `json:"kind"`
+		Type   string `json:"type"`
+		Period string `json:"period"`
+		Sense  string `json:"sense"`
+	}
+	if err := json.Unmarshal(raw, &alias); err != nil {
+		return err
+	}
+	c.ID = alias.ID
+	c.Term = alias.Term
+	c.Kind = firstNonEmpty(alias.Kind, alias.Type)
+	c.Period = alias.Period
+	c.Sense = alias.Sense
+	return nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 // Relation links two concept ids with a closed predicate.
