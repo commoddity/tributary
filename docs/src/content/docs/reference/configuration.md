@@ -196,7 +196,7 @@ Every answered question is metered. Before the model call, Tributary reserves a 
 | Key | Default | Environment | Meaning |
 | --- | --- | --- | --- |
 | `daily_quick` | `20` | `TRIBUTARY_USAGE__DAILY_QUICK` | Answers per subject per UTC day. `0` refuses every answer. |
-| `daily_research` | `1` | `TRIBUTARY_USAGE__DAILY_RESEARCH` | Research reports per subject per UTC day. Enforcement lands with research mode. |
+| `daily_research` | `1` | `TRIBUTARY_USAGE__DAILY_RESEARCH` | Research jobs per subject per UTC day. A job counts when it is created. |
 | `monthly_cap_usd` | `20` | `TRIBUTARY_USAGE__MONTHLY_CAP_USD` | Instance spending cap per UTC month. `0` refuses every model call. |
 | `estimate_output_tokens` | `800` | `TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS` | Output-token budget reserved before a call, between 1 and 8192. |
 
