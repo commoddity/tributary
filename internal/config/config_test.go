@@ -175,6 +175,18 @@ func TestLoad(t *testing.T) {
 		{name: "deny hosts sequence", yaml: "links:\n  deny_hosts:\n    - example.com\n", errHas: []string{"config: invalid links.deny_hosts"}},
 		{name: "unknown links key", yaml: "links:\n  nope: 1\n", errHas: []string{"config: unknown key \"links.nope\""}},
 		{
+			name: "method dirs",
+			yaml: "research:\n  method_dirs: \" /tmp/methods-a, /tmp/methods-b \"\n",
+			want: with(func(c *Config) { c.ResearchMethodDirs = []string{"/tmp/methods-a", "/tmp/methods-b"} }),
+		},
+		{
+			name:    "method dirs from env",
+			environ: []string{"TRIBUTARY_RESEARCH__METHOD_DIRS=/tmp/methods-a,/tmp/methods-b"},
+			want:    with(func(c *Config) { c.ResearchMethodDirs = []string{"/tmp/methods-a", "/tmp/methods-b"} }),
+		},
+		{name: "method dirs sequence", yaml: "research:\n  method_dirs:\n    - /tmp/methods-a\n", errHas: []string{"config: invalid research.method_dirs"}},
+		{name: "unknown research key", yaml: "research:\n  nope: 1\n", errHas: []string{"config: unknown key \"research.nope\""}},
+		{
 			name: "display mode from file",
 			yaml: "display:\n  full_text: all\n",
 			want: with(func(c *Config) { c.DisplayFullText = policy.All }),

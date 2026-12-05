@@ -51,6 +51,11 @@ search:
 chat:
   context_budget_tokens: 64000
   min_passages: 3
+# research.method_dirs is a comma-separated list of directories. Each directory
+# holds extra method files. Empty uses only the methods shipped in the binary.
+# Private method files stay outside this repository.
+research:
+  method_dirs: ""
 reading:
   transcript_pad: 120s
 links:

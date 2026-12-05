@@ -102,6 +102,10 @@ type Config struct {
 	UsageMonthlyCapUSD        float64
 	UsageEstimateOutputTokens int
 
+	// ResearchMethodDirs are operator directories of method files. Empty means
+	// the shipped examples only.
+	ResearchMethodDirs []string
+
 	WebAuth WebAuthConfig
 
 	Models       ModelsConfig
@@ -131,6 +135,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
+	"research": {"method_dirs"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -177,6 +182,7 @@ var envKeys = map[string]string{
 	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":        "search.max_query_bytes",
 	"TRIBUTARY_CHAT__CONTEXT_BUDGET_TOKENS":    "chat.context_budget_tokens",
 	"TRIBUTARY_CHAT__MIN_PASSAGES":             "chat.min_passages",
+	"TRIBUTARY_RESEARCH__METHOD_DIRS":          "research.method_dirs",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
@@ -237,6 +243,7 @@ var defaults = map[string]string{
 	"search.max_query_bytes":       "2000",
 	"chat.context_budget_tokens":   "64000",
 	"chat.min_passages":            "3",
+	"research.method_dirs":         "",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -454,6 +461,9 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, err
 	}
 	if err := loadLinks(&cfg, values); err != nil {
+		return Config{}, err
+	}
+	if err := loadResearch(&cfg, values); err != nil {
 		return Config{}, err
 	}
 	if err := loadDisplay(&cfg, values); err != nil {
@@ -699,6 +709,33 @@ func loadReading(cfg *Config, values map[string]string) error {
 	}
 	cfg.ReadingTranscriptPad = pad
 	return nil
+}
+
+func loadResearch(cfg *Config, values map[string]string) error {
+	dirs, err := methodDirs(values["research.method_dirs"])
+	if err != nil {
+		return err
+	}
+	cfg.ResearchMethodDirs = dirs
+	return nil
+}
+
+func methodDirs(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(raw, ",") {
+		dir := strings.TrimSpace(part)
+		if dir == "" {
+			continue
+		}
+		out = append(out, dir)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("config: invalid research.method_dirs")
+	}
+	return out, nil
 }
 
 func loadLinks(cfg *Config, values map[string]string) error {
