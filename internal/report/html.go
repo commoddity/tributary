@@ -1,0 +1,104 @@
+package report
+
+import (
+	"fmt"
+	"html"
+	"strings"
+)
+
+// PrintHTML renders a standalone print page. Every model-produced string is
+// escaped, so a passage that contains markup is shown, not parsed.
+func (r Report) PrintHTML() string {
+	var b strings.Builder
+	b.WriteString("<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n")
+	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>")
+	b.WriteString(html.EscapeString(r.Question))
+	b.WriteString("</title>\n<style>")
+	b.WriteString(printCSS)
+	b.WriteString("</style>\n</head>\n<body>\n<main>\n<h1>")
+	b.WriteString(html.EscapeString(r.Question))
+	b.WriteString("</h1>\n")
+	if r.Partial {
+		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")
+	}
+	if r.Summary != "" {
+		fmt.Fprintf(&b, "<p class=\"summary\">%s</p>\n", html.EscapeString(r.Summary))
+	}
+	for _, section := range r.Sections {
+		fmt.Fprintf(&b, "<section>\n<h2>%s</h2>\n", html.EscapeString(section.Title))
+		writeHTMLBlocks(&b, section.Blocks)
+		b.WriteString("</section>\n")
+	}
+	if len(r.Synthesis) > 0 {
+		b.WriteString("<section>\n<h2>Synthesis</h2>\n")
+		writeHTMLBlocks(&b, r.Synthesis)
+		b.WriteString("</section>\n")
+	}
+	if len(r.Contradictions) > 0 {
+		b.WriteString("<section>\n<h2>Contradictions</h2>\n<ul>\n")
+		for _, c := range r.Contradictions {
+			fmt.Fprintf(&b, "<li>%s %s Against: %s %s",
+				html.EscapeString(c.ClaimA), marker(c.EvidenceA),
+				html.EscapeString(c.ClaimB), marker(c.EvidenceB))
+			if c.Note != "" {
+				fmt.Fprintf(&b, " — %s", html.EscapeString(c.Note))
+			}
+			b.WriteString("</li>\n")
+		}
+		b.WriteString("</ul>\n</section>\n")
+	}
+	if len(r.OpenQuestions) > 0 {
+		b.WriteString("<section>\n<h2>Open questions</h2>\n<ul>\n")
+		for _, q := range r.OpenQuestions {
+			fmt.Fprintf(&b, "<li>%s</li>\n", html.EscapeString(q))
+		}
+		b.WriteString("</ul>\n</section>\n")
+	}
+	if len(r.Sources) > 0 {
+		b.WriteString("<section class=\"endnotes\">\n<h2>Sources</h2>\n<ol>\n")
+		for i, src := range r.Sources {
+			fmt.Fprintf(&b, "<li id=\"footnote-%d\">%s", i+1, html.EscapeString(src.Definition()))
+			if src.DeepLink != "" {
+				fmt.Fprintf(&b, ` <a href="%s">Read</a>`, html.EscapeString(src.DeepLink))
+			}
+			b.WriteString("</li>\n")
+		}
+		b.WriteString("</ol>\n</section>\n")
+	}
+	b.WriteString("</main>\n</body>\n</html>\n")
+	return b.String()
+}
+
+const printCSS = `
+:root { color-scheme: light; }
+body { font-family: Georgia, "Times New Roman", serif; line-height: 1.5; margin: 0; color: #111; }
+main { max-width: 42rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 1rem; }
+h2 { font-size: 1.15rem; margin: 1.75rem 0 0.5rem; }
+p { margin: 0 0 0.9rem; }
+a { color: inherit; }
+.mark { vertical-align: super; font-size: 0.7em; text-decoration: none; }
+.partial { border: 1px solid #b00; color: #b00; padding: 0.5rem 0.75rem; }
+.endnotes ol { padding-left: 1.25rem; font-size: 0.9rem; }
+.endnotes li { margin-bottom: 0.75rem; }
+@media print {
+  main { max-width: none; padding: 0; }
+  a { text-decoration: none; }
+  .partial { border-color: #000; color: #000; }
+}
+`
+
+func writeHTMLBlocks(b *strings.Builder, blocks []Block) {
+	for _, block := range blocks {
+		b.WriteString("<p>")
+		b.WriteString(html.EscapeString(block.Text))
+		for _, n := range block.Footnotes {
+			b.WriteString(marker(n))
+		}
+		b.WriteString("</p>\n")
+	}
+}
+
+func marker(n int) string {
+	return fmt.Sprintf(` <a class="mark" href="#footnote-%d">[%d]</a>`, n, n)
+}
