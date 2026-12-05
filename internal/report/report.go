@@ -1,0 +1,183 @@
+// Package report is the research report model and its renderings. Every format
+// renders one model, so footnote numbers cannot drift between Markdown, the
+// print page and the EPUB.
+package report
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Source is one footnote's work. It is rendered from the stored evidence row,
+// never composed by the model.
+type Source struct {
+	ChunkID     int64
+	Title       string
+	Kind        string
+	Authors     []string
+	SourceName  string
+	PublishedAt *time.Time
+	SectionPath []string
+	DeepLink    string
+	SourceLink  string
+	Quote       string
+	Truncated   bool
+}
+
+// Block is one paragraph of prose plus the chunks it cites.
+type Block struct {
+	Text      string
+	Footnotes []int
+}
+
+// Section is one part of the report.
+type Section struct {
+	ID      string
+	Title   string
+	Blocks  []Block
+	Partial bool
+}
+
+// Contradiction is two claims with a source on each side.
+type Contradiction struct {
+	ClaimA    string
+	EvidenceA int
+	ClaimB    string
+	EvidenceB int
+	Note      string
+}
+
+// Report is the renderable form.
+type Report struct {
+	Question       string
+	Method         string
+	Summary        string
+	Sections       []Section
+	Synthesis      []Block
+	OpenQuestions  []string
+	Contradictions []Contradiction
+	Sources        []Source
+	Partial        bool
+	GeneratedAt    time.Time
+}
+
+// FootnoteOf returns the source for a footnote number, or false.
+func (r Report) FootnoteOf(n int) (Source, bool) {
+	if n < 1 || n > len(r.Sources) {
+		return Source{}, false
+	}
+	return r.Sources[n-1], true
+}
+
+// Markdown renders the report with [^n] markers and one definition each.
+func (r Report) Markdown() string {
+	var b strings.Builder
+	b.WriteString("# ")
+	b.WriteString(r.Question)
+	b.WriteString("\n\n")
+	if r.Partial {
+		b.WriteString("> Partial report: the job reached its budget before every section was finished.\n\n")
+	}
+	if r.Summary != "" {
+		b.WriteString(r.Summary)
+		b.WriteString("\n\n")
+	}
+	for _, section := range r.Sections {
+		b.WriteString("## ")
+		b.WriteString(section.Title)
+		b.WriteString("\n\n")
+		writeBlocks(&b, section.Blocks)
+	}
+	if len(r.Synthesis) > 0 {
+		b.WriteString("## Synthesis\n\n")
+		writeBlocks(&b, r.Synthesis)
+	}
+	if len(r.Contradictions) > 0 {
+		b.WriteString("## Contradictions\n\n")
+		for _, c := range r.Contradictions {
+			fmt.Fprintf(&b, "- %s [^%d] Against: %s [^%d]", c.ClaimA, c.EvidenceA, c.ClaimB, c.EvidenceB)
+			if c.Note != "" {
+				fmt.Fprintf(&b, " — %s", c.Note)
+			}
+			b.WriteString("\n")
+		}
+		b.WriteString("\n")
+	}
+	if len(r.OpenQuestions) > 0 {
+		b.WriteString("## Open questions\n\n")
+		for _, q := range r.OpenQuestions {
+			b.WriteString("- ")
+			b.WriteString(q)
+			b.WriteString("\n")
+		}
+		b.WriteString("\n")
+	}
+	if len(r.Sources) > 0 {
+		b.WriteString("## Sources\n\n")
+		for i, src := range r.Sources {
+			fmt.Fprintf(&b, "[^%d]: %s\n", i+1, src.Definition())
+		}
+	}
+	return b.String()
+}
+
+func writeBlocks(b *strings.Builder, blocks []Block) {
+	for _, block := range blocks {
+		b.WriteString(block.Text)
+		for _, n := range block.Footnotes {
+			fmt.Fprintf(b, " [^%d]", n)
+		}
+		b.WriteString("\n\n")
+	}
+}
+
+// Definition is the footnote line: author, title, date, section, link.
+func (s Source) Definition() string {
+	parts := make([]string, 0, 5)
+	if len(s.Authors) > 0 {
+		parts = append(parts, strings.Join(s.Authors, ", "))
+	}
+	if s.Title != "" {
+		parts = append(parts, "«"+s.Title+"»")
+	}
+	if s.PublishedAt != nil {
+		parts = append(parts, s.PublishedAt.UTC().Format("2006-01-02"))
+	}
+	if len(s.SectionPath) > 0 {
+		parts = append(parts, strings.Join(s.SectionPath, " › "))
+	}
+	if s.SourceName != "" {
+		parts = append(parts, s.SourceName)
+	}
+	line := strings.Join(parts, ", ")
+	if s.Truncated {
+		line += " (section supplied in part)"
+	}
+	if s.DeepLink != "" {
+		line += " — " + s.DeepLink
+	}
+	if s.Quote != "" {
+		line += " — “" + clip(s.Quote, 240) + "”"
+	}
+	return line
+}
+
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…"
+}
+
+// SortedNumbers returns footnote numbers in ascending order.
+func SortedNumbers(m map[int]bool) []int {
+	out := make([]int, 0, len(m))
+	for n := range m {
+		out = append(out, n)
+	}
+	sort.Ints(out)
+	return out
+}
