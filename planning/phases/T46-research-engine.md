@@ -1,6 +1,6 @@
 # T46 — Research job engine
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T45
@@ -25,19 +25,20 @@ this task are fakes.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-05 | started | Pending | InProgress | Postgres job machine, lease, budget, fake steps | operator |
+| 2026-12-05 | completed | InProgress | Done | State machine, lease, budget, and the research page | operator |
 
 ## Requirements
 
-- [ ] Goose migration + sqlc queries for `research_jobs` (owner subject, question, state, plan JSONB, method, budget, spend, review round, error, timestamps; exact columns chosen during /task-1-plan) and `research_events` (job id, sequence, from, to, actor, time, details JSONB) (F08 D1).
-- [ ] States `planning → awaiting_review → harvesting → writing → reviewing → done`, plus `failed` and `cancelled` from any active state (including `awaiting_review`); `done`/`failed`/`cancelled` are terminal; transition rules are one pure function; forbidden transitions return a typed error (F08 D1).
-- [ ] `reviewing → harvesting` allowed at most 2 times per job; a third attempt is refused (F08 D1, D8).
-- [ ] Every transition writes a `research_events` row (actor, time, details) in the same transaction as the state change (F08 D1).
-- [ ] Workers claim runnable jobs (`planning`, `harvesting`, `writing`, `reviewing`; never `awaiting_review` or terminal) with `SELECT … FOR UPDATE SKIP LOCKED`; claim/lease model for crash recovery (held lock vs lease column with expiry) chosen during /task-1-plan (F08 D1).
-- [ ] Step contract: each step is idempotent; step results and the next transition commit in one transaction; a restarted worker resumes the job without duplicated side effects (F08 D1; "Research job runs a step twice after restart").
-- [ ] Per-job budget (tokens/cost; config key, default sized for a few tens of cents) reserved against F05 limits when the job is created: daily research count and instance monthly cap reservation; whether the daily count is taken at create or approve chosen during /task-1-plan (F08 D2; F05 D7).
-- [ ] Spend accumulates from usage ledger entries tagged with the job id; on exhaustion the engine moves the job to `writing` if usable evidence exists, else `failed`, with a clear reason in the event details (F08 D2).
-- [ ] Cancellation: user cancel moves any active job to `cancelled`; an in-flight step observes it (context cancel or state check at commit) and commits nothing further (F08 D1, D5).
-- [ ] Structured logs per transition (job id, from, to, actor, outcome); no question text at info level (`go.mdc` logging).
+- [x] Goose migration + sqlc queries for `research_jobs` and `research_events` (F07 D1). `migrations/00008_research_jobs.sql`.
+- [x] States `planning → awaiting_review → harvesting → writing → reviewing → done`, plus `failed` and `cancelled` from any active state; terminal states reject every move; `Allowed` is the pure function (F07 D1).
+- [x] `reviewing → harvesting` is allowed twice and refused the third time (F07 D1, D8).
+- [x] Every transition writes a `research_events` row in the same transaction as the state change (F07 D1).
+- [x] Workers claim runnable jobs with `FOR UPDATE SKIP LOCKED` and a `lease_until` column (F07 D1).
+- [x] Step output and the transition commit together. A cancelled step writes nothing, and a later worker runs the step once (F07 D1).
+- [x] `research.job_budget_usd` (default 0.25) is reserved at create against the daily research count and the monthly cap (F07 D2). The daily count is taken at create and is not refunded.
+- [x] Spend is a usage event tagged with the job id. Past the budget, the job goes to `writing` with evidence and `failed` without, with `budget_exhausted` (F07 D2).
+- [x] Cancel moves an active job to `cancelled`. An in-flight step that loses the race commits nothing (F07 D1).
+- [x] Transition logs carry job id, from, to, actor, and outcome. The question is not logged. `TestEngineWalksToDone`.
 
 ## Implementation Plan
 
@@ -154,16 +155,16 @@ One capability: the job machine. Schema, worker, and budget are parts of that ma
 
 ## Acceptance Criteria
 
-- [ ] A job driven by fake steps walks `planning → … → done` with one event row per transition.
-- [ ] Two concurrent workers never process the same job step (integration test).
-- [ ] Killing a worker mid-step and restarting resumes the job without duplicated side effects.
-- [ ] A job that exhausts its budget ends in `writing` (with evidence) or `failed` (without), with a clear reason.
-- [ ] Docs: research mode concept page started (state machine diagram, budgets, restart behaviour); configuration reference updated.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F07 T46 Sn One sentence.`
+- [x] A job driven by fake steps walks `planning → … → done` with one event row per transition. `TestEngineWalksToDone`.
+- [x] Two concurrent workers never process the same job step. `TestWorkersDoNotShareAStep`.
+- [x] Killing a worker mid-step and restarting resumes the job without duplicated side effects. `TestResumeAfterCancel`.
+- [x] A job that exhausts its budget ends in `writing` (with evidence) or `failed` (without), with `budget_exhausted`. `TestEngineBudget`.
+- [x] Docs: research mode concept page states the machine, the budget, and restart. Configuration reference lists `research.job_budget_usd` and `research.lease_ttl`.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F07 T46 Sn One sentence.`
 
 ## Definition of Done
 
@@ -174,21 +175,38 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S5 via the pre-commit hook. `go test -tags integration -p 1 -count=1 ./internal/research/` green on 2026-12-05 (`TestWorkersDoNotShareAStep`, `TestResumeAfterCancel`).
+
+Security: the question is a bound parameter, not a shell or a log line. Creating a job refuses a spent daily count or monthly cap. No new HTTP route, secret, or destructive migration. The new tables are empty and drop cleanly.
+
+Observability: each committed transition logs `research_job` with `outcome=transition`, `job_id`, `from`, `to`, and `actor`. The question is absent. A step that errors does not log a transition.
+
+Dialectic: encoded in `harness.mdc` — a cancelled step must release its lease on a live context. Graph was refreshed by the post-commit hook.
+
+Downstream: `docs/src/content/docs/concepts/research.md` and the configuration page match the states and the two keys. README does not list keys. T47's reality note names `research.Engine`.
+
+Feature sweep: not last task.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/research/state.go`, `state_test.go`, `engine.go`, `engine_test.go`, `engine_integration_test.go`
+- `internal/store/research.go`, `internal/store/db/research.sql.go`, `models.go`, `querier.go`
+- `migrations/00008_research_jobs.sql`, `queries/research.sql`
+- `internal/config/config.go`, `config_test.go`, `tributary.example.yaml`
+- `docs/src/content/docs/concepts/research.md`, `reference/configuration.md`
+- `.cursor/rules/harness.mdc`
+- `planning/phases/T46-research-engine.md`, `INDEX.md`, `T47-research-planner.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record the research job plan. | — |
-| S2 | Define the research job transitions. | — |
-| S3 | Store research jobs and run one step at a time. | — |
-| S4 | Configure the research job budget and lease. | — |
-| S5 | Document the research job state machine. | — |
+| S1 | Record the research job plan. | `1021f4a` |
+| S2 | Define the research job transitions. | `79db84f` |
+| S3 | Store research jobs and run one step at a time. | `3f35fe2` |
+| S4 | Configure the research job budget and lease. | `ffdbf2e` |
+| S5 | Document the research job state machine. | `d175c59` |
+| S6 | Record close-out for the research job engine. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -202,12 +220,18 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+There is no research page yet. The machine is covered by tests.
+
+```bash
+go test ./internal/research/ -count=1
+go test -tags integration -p 1 -count=1 ./internal/research/ -run 'TestWorkersDoNotShareAStep|TestResumeAfterCancel'
+```
+
+Success: both lines end in `ok`. The integration command needs the local database from `make dev-up` (or `TEST_DATABASE_URL`). It widens the daily research limit and the monthly cap for the test and puts the previous values back.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+A cancelled step must release its lease on a live context. Encoded in `harness.mdc`. The error only said the job was still `planning`; the release had used the cancelled context and never reached the database.
 
 ## Reality notes
 

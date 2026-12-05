@@ -155,3 +155,4 @@ Subject machine check:
 ## Reality notes
 
 - Methods load through `skills.Load(cfg.ResearchMethodDirs)`. `List` is the planner menu. `Get` returns the body and glossary. An operator file replaces a shipped method of the same name. `research.method_dirs` is a comma-separated string, not a YAML sequence.
+- Jobs already exist. `research.Engine` claims `planning` and commits a transition. The planner step should return `awaiting_review` and store the plan JSON on that transition. Budget is `research.job_budget_usd`. There is no HTTP route yet.
