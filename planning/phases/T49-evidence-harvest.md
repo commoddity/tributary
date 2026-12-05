@@ -1,6 +1,6 @@
 # T49 — Evidence harvest
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T48
@@ -24,6 +24,7 @@ progress over SSE, since harvest is the first long-running step a user waits on.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Evidence table, bounded sub-agent loop, SSE progress | operator |
 
 ## Requirements
 
@@ -54,41 +55,59 @@ progress over SSE, since harvest is the first long-running step a user waits on.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `7ac7b99` on `T49-evidence-harvest`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+The harvest is one bounded loop per sub-question. Each turn searches once and asks the model to keep passages. A quote that is not a substring of the passage after normalization is dropped. A chunk id the loop did not see is dropped. A sub-question that finished is skipped on a later run.
+
+**Binding choices**
+
+- Concurrency is `errgroup` with a limit of 3. Provider limiters stay in the model chain, which already bounds per-key requests, so the harvest does not add a second limiter.
+- The tool-call cap is 8 per sub-question (`research.DefaultHarvest`). Exhausting it records the sub-question as finished with what it kept.
+- A harvest that keeps nothing moves the job to `failed` with `no_evidence` rather than writing from nothing.
+- Evidence rows are keyed `(job_id, sub_question_id, chunk_id)`, so a replayed sub-agent updates.
+- `GET /v1/research/{id}/events` streams the current state first, then hub events. Nothing is replayed, so the client reads the job row for the state it missed.
+- The worker starts with the listener and stops with it.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. Migration `00009_research_evidence.sql`, queries, store methods. → verify: `go build ./internal/store/...`.
+2. `internal/research/harvest.go` and its tests with a fake retriever and a scripted model. → verify: `go test ./internal/research/ -count=1 -run TestHarvest`.
+3. `harvestStep` on the service, `Hub`, and `Worker`. → verify: `go test ./internal/research/ -count=1`.
+4. The SSE route and its OpenAPI entry. → verify: `go test ./internal/api/ ./cmd/tributary/ -count=1`.
+5. Document the harvest and the events route. → verify: the concept page names the events route.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T49 S1 Record the evidence harvest plan.`
+2. `F07 T49 S2 Store evidence per sub-question.`
+3. `F07 T49 S3 Harvest a bounded loop for each sub-question.`
+4. `F07 T49 S4 Stream research progress.`
+5. `F07 T49 S5 Document the harvest and its progress stream.`
+6. `F07 T49 S6 Record close-out for the evidence harvest.`
 
 ### Verify commands
+
 - `make verify`
 
 ### Risks / pitfalls
-- …
+
+- Do not run the harvest inside the claim transaction.
+- A quote check compares against the passage the search hit carried, not the whole document.
+- `sqlc` needs named arguments for a `jsonb` column; a positional `$7::jsonb` failed to type.
 
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- The writer, the reviewer, and targeted re-harvest. T50 owns those.
 
 ## Test Plan
 
@@ -136,7 +155,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the evidence harvest plan. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
