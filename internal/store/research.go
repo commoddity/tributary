@@ -18,6 +18,10 @@ import (
 // ErrResearchJobNotFound is a missing research job.
 var ErrResearchJobNotFound = errors.New("store: research job not found")
 
+// ErrResearchLeaseLost reports that a worker tried to record a step failure for
+// a job it no longer holds, or one that has already moved on.
+var ErrResearchLeaseLost = errors.New("store: research lease lost")
+
 // ErrStalePlan means the plan changed since the caller read it.
 var ErrStalePlan = errors.New("store: research plan is stale")
 
@@ -318,6 +322,66 @@ func (s *Store) ExecForTest(ctx context.Context, sql string, args ...any) (int64
 		return 0, err
 	}
 	return tag.RowsAffected(), nil
+}
+
+// FailResearchStep records one failed step in a state and fails the job when the
+// budget for that state is spent.
+//
+// The returned state says what happened: still runnable, or failed. A
+// deterministic failure used to retry forever because a step error released the
+// lease and committed nothing, so nothing ever counted the attempts. The count
+// is per state because the review loop re-enters writing, and is reset by the
+// next successful step.
+func (s *Store) FailResearchStep(ctx context.Context, worker string, id uuid.UUID, state string, maxAttempts int, reason string) (string, int, error) {
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+	row, err := db.New(s.pool).RecordResearchStepFailure(ctx, db.RecordResearchStepFailureParams{
+		State: state, MaxAttempts: int32(maxAttempts), Reason: reason,
+		ID: pgUUID(id), Worker: worker,
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// The lease was lost or the state moved. Nothing to count, and the
+			// caller must not treat this as a job failure.
+			return "", 0, ErrResearchLeaseLost
+		}
+		return "", 0, fmt.Errorf("store: record step failure: %w", err)
+	}
+	return row.State, int(row.Attempts), nil
+}
+
+// NoteResearchFailure appends a failed transition to the event log.
+//
+// FailStep has already moved the row to failed; this records why, so the history
+// can distinguish a job that gave up from one that was never claimed. It is
+// deliberately separate from the state change: if the log write fails, the job
+// stays failed rather than reverting.
+func (s *Store) NoteResearchFailure(ctx context.Context, id uuid.UUID, from, reason string, attempts int) error {
+	details, err := json.Marshal(map[string]any{"reason": reason, "attempts": attempts})
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		seq, err := q.NextResearchEventSequence(ctx, pgUUID(id))
+		if err != nil {
+			return err
+		}
+		return q.InsertResearchEvent(ctx, db.InsertResearchEventParams{
+			JobID: pgUUID(id), Sequence: seq, FromState: from, ToState: "failed",
+			Actor: "worker", Details: details,
+		})
+	})
+}
+
+// ClearResearchStepAttempts starts a fresh failure budget after a committed
+// step, so a later state is not judged by an earlier state's mistakes.
+func (s *Store) ClearResearchStepAttempts(ctx context.Context, id uuid.UUID) error {
+	if err := db.New(s.pool).ClearResearchStepAttempts(ctx, pgUUID(id)); err != nil {
+		return fmt.Errorf("store: clear step attempts: %w", err)
+	}
+	return nil
 }
 
 // ResearchEffects is how many step outputs have been committed for the job.

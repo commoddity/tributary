@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -252,6 +253,9 @@ type memStore struct {
 	effects map[uuid.UUID]int
 	leased  map[uuid.UUID]string
 	today   map[string]int
+	// attempts and attemptState mirror the per-state failure budget.
+	attempts     map[uuid.UUID]int
+	attemptState map[uuid.UUID]string
 	// renewCount is how many times a lease was extended. A step that outlives
 	// its lease must renew, or the job is reclaimed while still being worked.
 	renewCount int
@@ -269,6 +273,7 @@ func newMem() *memStore {
 		daily: 10, capUSD: 20,
 		jobs: map[uuid.UUID]*store.ResearchJob{}, events: map[uuid.UUID]int{},
 		effects: map[uuid.UUID]int{}, leased: map[uuid.UUID]string{}, today: map[string]int{},
+		attempts: map[uuid.UUID]int{}, attemptState: map[uuid.UUID]string{},
 	}
 }
 
@@ -324,6 +329,46 @@ func (m *memStore) Release(_ context.Context, worker string, id uuid.UUID) error
 	if m.leased[id] == worker {
 		delete(m.leased, id)
 	}
+	return nil
+}
+
+// FailStep mirrors the SQL: count the failure for this state, and move the job
+// to failed once the budget is spent. It refuses when the lease is not held,
+// which is what the real query's WHERE clause does.
+func (m *memStore) FailStep(_ context.Context, worker string, id uuid.UUID, state string, maxAttempts int, reason string) (string, int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	job := m.jobs[id]
+	if job == nil || job.State != state || m.leased[id] != worker {
+		return "", 0, store.ErrResearchLeaseLost
+	}
+	if m.attemptState[id] != state {
+		m.attemptState[id] = state
+		m.attempts[id] = 0
+	}
+	m.attempts[id]++
+	// The SQL clears the lease on every recorded failure, not only when the job
+	// gives up: the job has to be claimable again for the retry to happen.
+	delete(m.leased, id)
+	if m.attempts[id] >= maxAttempts {
+		job.State = string(Failed)
+		job.Error = reason
+	}
+	return job.State, m.attempts[id], nil
+}
+
+func (m *memStore) ClearAttempts(_ context.Context, id uuid.UUID) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.attempts[id] = 0
+	m.attemptState[id] = ""
+	return nil
+}
+
+func (m *memStore) NoteFailure(_ context.Context, id uuid.UUID, _, _ string, _ int) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.events[id]++
 	return nil
 }
 
@@ -412,4 +457,121 @@ func (m *memStore) Events(_ context.Context, id uuid.UUID) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.events[id], nil
+}
+
+// TestAFailingStepStopsAfterItsBudget is the bug that made a job look hung.
+//
+// A step error released the lease and committed nothing, so the worker claimed
+// the same job again on its next tick and ran the same deterministic failure.
+// Nothing counted the attempts, so a writer whose output budget was too small
+// for a reasoning model retried in `writing` for minutes with no visible sign
+// that anything was wrong.
+func TestAFailingStepStopsAfterItsBudget(t *testing.T) {
+	mem := newMem()
+	var runs int
+	eng := engine(mem, nil)
+	eng.MaxStepAttempts = 3
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			runs++
+			return StepResult{}, errors.New("model: all providers failed: near-empty answer")
+		},
+	}
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drive the worker the way the loop does: claim, run, repeat. A failed step
+	// reports ok=false, so the loop must not treat that as "nothing to do" — it
+	// has to look at the job's state. Without the budget this never ends.
+	for range 10 {
+		_, err := eng.RunJob(context.Background(), "w", job.ID)
+		if err != nil && !strings.Contains(err.Error(), "near-empty answer") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		got, gerr := mem.Get(context.Background(), job.ID)
+		if gerr != nil {
+			t.Fatal(gerr)
+		}
+		if got.State == string(Failed) {
+			break
+		}
+	}
+	got, err := mem.Get(context.Background(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != string(Failed) {
+		t.Fatalf("state = %s, want failed after the attempt budget", got.State)
+	}
+	if runs != 3 {
+		t.Fatalf("ran %d times, want exactly the budget of 3", runs)
+	}
+	if got.Error == "" {
+		t.Fatal("the job failed with no reason recorded")
+	}
+}
+
+// TestASuccessfulStepResetsTheBudget stops one transient failure from counting
+// against the next state. The review loop re-enters writing, and that pass is
+// entitled to its own budget.
+func TestASuccessfulStepResetsTheBudget(t *testing.T) {
+	mem := newMem()
+	var runs int
+	eng := engine(mem, nil)
+	eng.MaxStepAttempts = 3
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			runs++
+			if runs == 1 {
+				return StepResult{}, errors.New("transient")
+			}
+			return StepResult{Next: AwaitingReview}, nil
+		},
+	}
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eng.RunJob(context.Background(), "w", job.ID); err == nil {
+		t.Fatal("the first run should have failed")
+	}
+	if _, err := eng.RunJob(context.Background(), "w", job.ID); err != nil {
+		t.Fatalf("the retry failed: %v", err)
+	}
+	if mem.attempts[job.ID] != 0 {
+		t.Fatalf("attempts = %d after success, want 0", mem.attempts[job.ID])
+	}
+}
+
+// TestAShutdownIsNotAFailure keeps a deploy from spending a job's budget: the
+// worker stopping is the process's problem, not the step's.
+func TestAShutdownIsNotAFailure(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	eng.MaxStepAttempts = 1
+	eng.Steps = map[State]Step{
+		Planning: func(ctx context.Context, _ store.ResearchJob) (StepResult, error) {
+			return StepResult{}, ctx.Err()
+		},
+	}
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := eng.RunJob(ctx, "w", job.ID); err == nil {
+		t.Fatal("want the cancelled step to report an error")
+	}
+	got, err := mem.Get(context.Background(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State == string(Failed) {
+		t.Fatal("a shutdown failed the job")
+	}
+	if mem.attempts[job.ID] != 0 {
+		t.Fatalf("attempts = %d, want 0 after a shutdown", mem.attempts[job.ID])
+	}
 }

@@ -145,3 +145,43 @@ FROM documents
 WHERE lower(title) = lower(sqlc.arg(title))
 ORDER BY id
 LIMIT 1;
+
+-- name: RecordResearchStepFailure :one
+-- Counts one failed step and moves the job to failed when the budget is spent.
+--
+-- Both in one statement, so the count can never be recorded without the
+-- matching decision. The previous behaviour - release the lease and commit
+-- nothing - retried a deterministic failure forever.
+--
+-- The count resets when the failing state differs from the one already counted,
+-- which is what makes it "consecutive failures in this state". The review loop
+-- re-enters writing, and that second pass gets its own budget.
+UPDATE research_jobs
+SET attempts = CASE WHEN attempt_state = sqlc.arg(state)::text THEN attempts + 1 ELSE 1 END,
+    attempt_state = sqlc.arg(state)::text,
+    state = CASE
+      WHEN (CASE WHEN attempt_state = sqlc.arg(state)::text THEN attempts + 1 ELSE 1 END)
+           >= sqlc.arg(max_attempts)::int
+        THEN 'failed'
+      ELSE state
+    END,
+    error = CASE
+      WHEN (CASE WHEN attempt_state = sqlc.arg(state)::text THEN attempts + 1 ELSE 1 END)
+           >= sqlc.arg(max_attempts)::int
+        THEN sqlc.arg(reason)::text
+      ELSE error
+    END,
+    lease_until = NULL,
+    leased_by = '',
+    updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND state = sqlc.arg(state)::text
+  AND leased_by = sqlc.arg(worker)::text
+RETURNING state, attempts, error;
+
+-- name: ClearResearchStepAttempts :exec
+-- A step that committed a transition starts a fresh budget, so a later state
+-- that fails is not judged by an earlier state's mistakes.
+UPDATE research_jobs
+SET attempts = 0, attempt_state = ''
+WHERE id = sqlc.arg(id);

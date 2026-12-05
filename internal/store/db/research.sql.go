@@ -607,3 +607,66 @@ func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (Res
 	err := row.Scan(&i.ID, &i.Title)
 	return i, err
 }
+
+const recordResearchStepFailure = `-- name: RecordResearchStepFailure :one
+UPDATE research_jobs
+SET attempts = CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END,
+    attempt_state = $1::text,
+    state = CASE
+      WHEN (CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END)
+           >= $2::int
+        THEN 'failed'
+      ELSE state
+    END,
+    error = CASE
+      WHEN (CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END)
+           >= $2::int
+        THEN $3::text
+      ELSE error
+    END,
+    lease_until = NULL,
+    leased_by = '',
+    updated_at = now()
+WHERE id = $4
+  AND state = $1::text
+  AND leased_by = $5::text
+RETURNING state, attempts, error
+`
+
+type RecordResearchStepFailureParams struct {
+	State       string
+	MaxAttempts int32
+	Reason      string
+	ID          pgtype.UUID
+	Worker      string
+}
+
+type RecordResearchStepFailureRow struct {
+	State    string
+	Attempts int32
+	Error    string
+}
+
+func (q *Queries) RecordResearchStepFailure(ctx context.Context, arg RecordResearchStepFailureParams) (RecordResearchStepFailureRow, error) {
+	row := q.db.QueryRow(ctx, recordResearchStepFailure,
+		arg.State,
+		arg.MaxAttempts,
+		arg.Reason,
+		arg.ID,
+		arg.Worker,
+	)
+	var i RecordResearchStepFailureRow
+	err := row.Scan(&i.State, &i.Attempts, &i.Error)
+	return i, err
+}
+
+const clearResearchStepAttempts = `-- name: ClearResearchStepAttempts :exec
+UPDATE research_jobs
+SET attempts = 0, attempt_state = ''
+WHERE id = $1
+`
+
+func (q *Queries) ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchStepAttempts, id)
+	return err
+}

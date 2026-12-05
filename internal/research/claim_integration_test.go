@@ -22,8 +22,7 @@ import (
 func TestUpdatePlanStaleVersion(t *testing.T) {
 	ctx := t.Context()
 	st := openResearchDB(t)
-	restore := widenLimits(t, st)
-	defer restore()
+	widenLimits(t, st)
 
 	owner := "research-stale-" + time.Now().Format(time.RFC3339Nano)
 	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
@@ -79,8 +78,7 @@ func TestUpdatePlanStaleVersion(t *testing.T) {
 func TestHarvestWithoutEvidenceFails(t *testing.T) {
 	ctx := t.Context()
 	st := openResearchDB(t)
-	restore := widenLimits(t, st)
-	defer restore()
+	widenLimits(t, st)
 
 	cat, err := skills.Load(nil)
 	if err != nil {

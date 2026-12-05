@@ -30,8 +30,7 @@ import (
 func TestResearchPath(t *testing.T) {
 	ctx := t.Context()
 	st := openResearchDB(t)
-	restore := widenLimits(t, st)
-	defer restore()
+	widenLimits(t, st)
 
 	provider, retriever := seedCorpus(t, st)
 	_ = provider
@@ -210,8 +209,7 @@ func TestResearchPath(t *testing.T) {
 func TestResearchRestart(t *testing.T) {
 	ctx := t.Context()
 	st := openResearchDB(t)
-	restore := widenLimits(t, st)
-	defer restore()
+	widenLimits(t, st)
 
 	provider, retriever := seedCorpus(t, st)
 	_ = provider
@@ -301,8 +299,7 @@ func TestResearchRestart(t *testing.T) {
 func TestResearchDailyLimit(t *testing.T) {
 	ctx := context.Background()
 	st := openResearchDB(t)
-	restore := narrowDailyLimit(t, st)
-	defer restore()
+	narrowDailyLimit(t, st)
 	owner := fmt.Sprintf("research-limit-%d", time.Now().UnixNano())
 	if _, err := st.CreateResearchJob(ctx, owner, "first", "literature-review", 0.1, time.Now()); err != nil {
 		t.Fatalf("first job: %v", err)
@@ -574,15 +571,19 @@ func asLimitErr(err error, dst **store.ErrLimitReached) bool {
 	return ok
 }
 
-func narrowDailyLimit(t *testing.T, st *store.Store) func() {
+// narrowDailyLimit sets the daily research limit to one so a test can prove the
+// second job of the day is refused. It restores the previous values with
+// t.Cleanup, so a failed or panicking test puts them back too.
+func narrowDailyLimit(t *testing.T, st *store.Store) {
 	t.Helper()
-	ctx := context.Background()
-	prev, err := st.Settings(ctx)
+	prev, err := st.Settings(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveSettings(ctx, store.UsageSettings{DailyQuick: prev.DailyQuick, DailyResearch: 1, MonthlyCapUSD: prev.MonthlyCapUSD}); err != nil {
+	if err := st.SaveSettings(t.Context(), store.UsageSettings{
+		DailyQuick: prev.DailyQuick, DailyResearch: 1, MonthlyCapUSD: prev.MonthlyCapUSD,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	return func() { _ = st.SaveSettings(context.Background(), prev) }
+	t.Cleanup(func() { _ = st.SaveSettings(context.Background(), prev) })
 }

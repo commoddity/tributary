@@ -32,6 +32,14 @@ type Backend interface {
 	// rather than whichever job happens to be oldest.
 	ClaimByID(ctx context.Context, id uuid.UUID, worker string, lease time.Duration) (store.ResearchJob, bool, error)
 	Release(ctx context.Context, worker string, id uuid.UUID) error
+	// FailStep counts one failed step and fails the job once the budget for
+	// that state is spent. It reports the resulting state and attempt count.
+	FailStep(ctx context.Context, worker string, id uuid.UUID, state string, maxAttempts int, reason string) (string, int, error)
+	// ClearAttempts starts a fresh failure budget after a committed step.
+	ClearAttempts(ctx context.Context, id uuid.UUID) error
+	// NoteFailure appends the failed transition to the event log after a job has
+	// given up, so the thread and the history say why.
+	NoteFailure(ctx context.Context, id uuid.UUID, from, reason string, attempts int) error
 	// Renew extends a lease the worker still holds, reporting false when the
 	// lease was lost.
 	Renew(ctx context.Context, worker string, id uuid.UUID, state string, lease time.Duration) (bool, error)
@@ -57,6 +65,15 @@ func (b StoreBackend) ClaimByID(ctx context.Context, id uuid.UUID, worker string
 }
 func (b StoreBackend) Release(ctx context.Context, worker string, id uuid.UUID) error {
 	return b.Store.ReleaseResearchLease(ctx, worker, id)
+}
+func (b StoreBackend) FailStep(ctx context.Context, worker string, id uuid.UUID, state string, maxAttempts int, reason string) (string, int, error) {
+	return b.Store.FailResearchStep(ctx, worker, id, state, maxAttempts, reason)
+}
+func (b StoreBackend) ClearAttempts(ctx context.Context, id uuid.UUID) error {
+	return b.Store.ClearResearchStepAttempts(ctx, id)
+}
+func (b StoreBackend) NoteFailure(ctx context.Context, id uuid.UUID, from, reason string, attempts int) error {
+	return b.Store.NoteResearchFailure(ctx, id, from, reason, attempts)
 }
 func (b StoreBackend) Renew(ctx context.Context, worker string, id uuid.UUID, state string, lease time.Duration) (bool, error) {
 	return b.Store.RenewResearchLease(ctx, worker, id, state, lease)
@@ -85,9 +102,12 @@ type Engine struct {
 	Backend   Backend
 	BudgetUSD float64
 	Lease     time.Duration
-	Steps     map[State]Step
-	Log       *slog.Logger
-	Now       func() time.Time
+	// MaxStepAttempts is how many consecutive failures of one state are allowed
+	// before the job fails. Zero uses defaultMaxStepAttempts.
+	MaxStepAttempts int
+	Steps           map[State]Step
+	Log             *slog.Logger
+	Now             func() time.Time
 }
 
 // Create starts a job in planning.
@@ -158,7 +178,30 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	// leased until the lease expires.
 	clean := context.WithoutCancel(ctx)
 	if err != nil {
-		_ = e.Backend.Release(clean, worker, job.ID)
+		if ctx.Err() != nil {
+			// The worker is shutting down. Release and leave the job alone: a
+			// shutdown is not the job's failure, and counting it would spend the
+			// budget on deploys.
+			_ = e.Backend.Release(clean, worker, job.ID)
+			return false, err
+		}
+		state, attempts, ferr := e.Backend.FailStep(clean, worker, job.ID, job.State, e.maxAttempts(), err.Error())
+		if ferr != nil {
+			// A lost lease is expected: the job was cancelled, taken over, or
+			// already moved on. There is nothing to count and nothing to fail.
+			_ = e.Backend.Release(clean, worker, job.ID)
+			return false, err
+		}
+		if state != job.State {
+			// The budget is spent and the job is now failed. Record the
+			// transition so the thread and the UI can say why.
+			e.log().Info("research_job", "outcome", "gave_up", "job_id", job.ID.String(),
+				"state", job.State, "attempts", attempts, "error", err.Error())
+			e.recordFailure(clean, job, attempts, err)
+			return true, err
+		}
+		e.log().Warn("research_job", "outcome", "retrying", "job_id", job.ID.String(),
+			"state", job.State, "attempts", attempts, "max_attempts", e.maxAttempts(), "error", err.Error())
 		return false, err
 	}
 	spend := job.SpendUSD + result.SpendDelta
@@ -189,7 +232,42 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		return false, err
 	}
 	e.transition(job.ID, State(job.State), next, worker)
+	// The step committed, so its failure budget is spent correctly: the next
+	// state starts from zero.
+	if err := e.Backend.ClearAttempts(clean, job.ID); err != nil {
+		e.log().Warn("research_job", "outcome", "attempts_not_cleared", "job_id", job.ID.String(), "error", err.Error())
+	}
 	return true, nil
+}
+
+// maxAttempts is how many consecutive failures of one state are allowed before
+// the job is failed. A step failure is usually deterministic — a bad prompt, an
+// output budget too small for the provider, a schema the model cannot satisfy —
+// so a third try is not a retry, it is a loop.
+func (e *Engine) maxAttempts() int {
+	if e.MaxStepAttempts > 0 {
+		return e.MaxStepAttempts
+	}
+	return defaultMaxStepAttempts
+}
+
+// defaultMaxStepAttempts is the budget when none is configured.
+const defaultMaxStepAttempts = 3
+
+// recordFailure writes the failed transition into the event log, so a job that
+// gave up is distinguishable from one that was never claimed. The row was
+// already moved to failed by FailStep, which owns the atomic part; this only
+// records history and must never undo that decision.
+func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attempts int, cause error) {
+	reason := cause.Error()
+	if reason == "" {
+		reason = "step_failed"
+	}
+	if err := e.Backend.NoteFailure(ctx, job.ID, job.State, reason, attempts); err != nil {
+		e.log().Warn("research_job", "outcome", "failure_event_not_written",
+			"job_id", job.ID.String(), "attempts", attempts, "error", err.Error())
+	}
+	e.transition(job.ID, State(job.State), Failed, "worker")
 }
 
 func (e *Engine) transition(id uuid.UUID, from, to State, actor string) {

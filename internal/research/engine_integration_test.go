@@ -4,8 +4,10 @@ package research
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,8 +19,7 @@ import (
 
 func TestWorkersDoNotShareAStep(t *testing.T) {
 	st := openResearchDB(t)
-	restore := widenLimits(t, st)
-	defer restore()
+	widenLimits(t, st)
 	eng := &Engine{
 		Backend: StoreBackend{Store: st}, BudgetUSD: 0.05, Lease: 30 * time.Second,
 		Steps: map[State]Step{
@@ -74,8 +75,7 @@ func TestWorkersDoNotShareAStep(t *testing.T) {
 
 func TestResumeAfterCancel(t *testing.T) {
 	st := openResearchDB(t)
-	restore := widenLimits(t, st)
-	defer restore()
+	widenLimits(t, st)
 	started := make(chan struct{})
 	eng := &Engine{
 		Backend: StoreBackend{Store: st}, BudgetUSD: 0.05, Lease: 30 * time.Second,
@@ -140,8 +140,7 @@ func TestResumeAfterCancel(t *testing.T) {
 // log, so from the UI it looked like a job that would never finish.
 func TestReviewLoopCanRevisitWriting(t *testing.T) {
 	st := openResearchDB(t)
-	restore := widenLimits(t, st)
-	defer restore()
+	widenLimits(t, st)
 	var writes int
 	eng := &Engine{
 		Backend: StoreBackend{Store: st}, BudgetUSD: 5, Lease: 30 * time.Second,
@@ -242,17 +241,79 @@ func openResearchDB(t *testing.T) *store.Store {
 	return st
 }
 
-func widenLimits(t *testing.T, st *store.Store) func() {
+// widenLimits raises the daily and monthly limits so a test can create the jobs
+// it needs, and restores them when the test ends.
+//
+// The values are deliberately bounded rather than absurd. A restore only runs if
+// the process survives to the end of the test; a killed run (a timeout, a panic,
+// Ctrl-C) leaves whatever was written behind. An earlier version widened the cap
+// to $1,000,000 so nothing could ever trip it, and a killed integration run left
+// the operator's database with a million-dollar cap until someone noticed. A
+// bounded value means the worst case of a leak is a slightly generous local
+// limit, not an off switch for the spend guard.
+//
+// t.Cleanup rather than a returned function: it also runs when a test fails or
+// panics, which is when the limits most need putting back.
+func widenLimits(t *testing.T, st *store.Store) {
 	t.Helper()
-	ctx := context.Background()
-	prev, err := st.Settings(ctx)
+	prev, err := st.Settings(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SaveSettings(ctx, store.UsageSettings{DailyQuick: prev.DailyQuick, DailyResearch: 1000, MonthlyCapUSD: 1_000_000}); err != nil {
+	if err := st.SaveSettings(t.Context(), store.UsageSettings{
+		DailyQuick: prev.DailyQuick, DailyResearch: 200, MonthlyCapUSD: 100,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	return func() {
-		_ = st.SaveSettings(context.Background(), prev)
+	t.Cleanup(func() { _ = st.SaveSettings(context.Background(), prev) })
+}
+
+// TestADeterministicFailureStopsInPostgres proves the budget against the real
+// SQL, not the memory double. The count and the decision are one statement, so
+// a failure cannot be recorded without the matching state change.
+func TestADeterministicFailureStopsInPostgres(t *testing.T) {
+	st := openResearchDB(t)
+	widenLimits(t, st)
+	var runs int
+	eng := &Engine{
+		Backend: StoreBackend{Store: st}, BudgetUSD: 5, Lease: 30 * time.Second,
+		MaxStepAttempts: 2,
+		Steps: map[State]Step{
+			Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+				runs++
+				return StepResult{}, errors.New("model: all providers failed: near-empty answer")
+			},
+		},
+	}
+	owner := fmt.Sprintf("research-budget-%d", time.Now().UnixNano())
+	job, err := eng.Create(context.Background(), owner, "q", "compare-sources")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 6 {
+		_, rerr := eng.RunJob(context.Background(), "w", job.ID)
+		if rerr != nil && !strings.Contains(rerr.Error(), "near-empty answer") {
+			t.Fatalf("unexpected error: %v", rerr)
+		}
+		got, gerr := st.GetResearchJob(context.Background(), job.ID)
+		if gerr != nil {
+			t.Fatal(gerr)
+		}
+		if got.State == string(Failed) {
+			break
+		}
+	}
+	got, err := st.GetResearchJob(context.Background(), job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != string(Failed) {
+		t.Fatalf("state = %s, want failed", got.State)
+	}
+	if runs != 2 {
+		t.Fatalf("ran %d times, want the budget of 2", runs)
+	}
+	if !strings.Contains(got.Error, "near-empty") {
+		t.Fatalf("error = %q, want the real cause", got.Error)
 	}
 }

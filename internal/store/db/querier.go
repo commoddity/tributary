@@ -29,6 +29,7 @@ type Querier interface {
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)
 	CountResearchEffects(ctx context.Context, jobID pgtype.UUID) (int64, error)
 	CountResearchEvents(ctx context.Context, jobID pgtype.UUID) (int64, error)
+	ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error
 	CountResearchEvidence(ctx context.Context, jobID pgtype.UUID) (int64, error)
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountSegmentsByDocument(ctx context.Context, documentID int64) (int64, error)
@@ -87,6 +88,9 @@ type Querier interface {
 	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)
 	ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]ListChunksByIDsRow, error)
 	ListCitationsByMessage(ctx context.Context, messageID pgtype.UUID) ([]MessageCitation, error)
+	// Numbers are per conversation, so an answer continues where the last one
+	// stopped instead of restarting at 1.
+	HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error)
 	ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error)
 	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
@@ -99,6 +103,9 @@ type Querier interface {
 	ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error)
 	NextResearchEventSequence(ctx context.Context, jobID pgtype.UUID) (int32, error)
 	ReleaseResearchLease(ctx context.Context, arg ReleaseResearchLeaseParams) error
+	// A failed step is counted in the same statement that fails the job once the
+	// budget is spent, so a deterministic failure cannot retry forever.
+	RecordResearchStepFailure(ctx context.Context, arg RecordResearchStepFailureParams) (RecordResearchStepFailureRow, error)
 	// A step that outlives the lease would be reclaimed and restarted while it is
 	// still working. The worker extends its own lease while the step runs.
 	RenewResearchLease(ctx context.Context, arg RenewResearchLeaseParams) (int64, error)
