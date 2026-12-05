@@ -147,3 +147,24 @@ func TestMigrateHidesDatabaseURL(t *testing.T) {
 		t.Fatalf("stderr = %q, want a migrate failed log with error_class unavailable", stderr.String())
 	}
 }
+
+func TestServeRejectsMissingMethodDir(t *testing.T) {
+	raw, err := os.ReadFile(writeConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "no-methods")
+	updated := strings.Replace(string(raw), "method_dirs: \"\"", "method_dirs: "+missing, 1)
+	if updated == string(raw) {
+		t.Fatal("example config has no method_dirs key to replace")
+	}
+	path := filepath.Join(t.TempDir(), "tributary.yaml")
+	if err := os.WriteFile(path, []byte(updated), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := serve([]string{"--config", path}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), missing) {
+		t.Fatalf("code=%d stderr=%s", code, stderr.String())
+	}
+}
