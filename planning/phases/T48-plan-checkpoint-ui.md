@@ -1,6 +1,6 @@
 # T48 — Plan checkpoint UI
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T47
@@ -23,6 +23,7 @@ jobs list that T49–T51 extend with progress, report view and export buttons.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Checkpoint API, then the research page | operator |
 
 ## Requirements
 
@@ -50,41 +51,72 @@ jobs list that T49–T51 extend with progress, report view and export buttons.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `653c0d7` on `T48-plan-checkpoint-ui`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+Add the checkpoint to the existing job machine. The routes are `GET /v1/research`, `GET /v1/research/methods`, `PATCH /v1/research/{id}/plan`, `POST /v1/research/{id}/approve`, and `POST /v1/research/{id}/cancel`, all with `research:run` and owner-only. Another caller gets 404.
+
+**Binding choices**
+
+- Stale-write protection is the plan `version` field the planner already writes. `PATCH` must send the `version` it read. The server compares it with the stored plan and answers 409 `stale_plan` when they differ.
+- `PATCH` is allowed only in `awaiting_review`. The edited plan is validated by `research.Validate`, the same function the planner uses. Errors name the field.
+- Approve and cancel re-check state inside the transaction, so a double click produces one transition. T46's `ApproveResearchJob` and `CancelResearchJob` already do this; the handler treats zero rows as a 409.
+- The web page polls `GET /v1/research/{id}` every 2 s while the state is `planning`. SSE belongs to T49.
+- Reordering is two buttons per row (move up, move down), not drag.
+
+### Key files
+
+- `internal/research/service.go` — `List`, `Methods`, `UpdatePlan`, `Approve`, `Cancel`
+- `internal/api/research.go` — the five routes
+- `queries/research.sql` and `internal/store/research.go` — list and plan update
+- `openapi/tributary.yaml`, `cmd/tributary/routes_test.go`, `internal/api/openapi_test.go`
+- `web/src/lib/research.ts` — typed client
+- `web/src/views/ResearchView.vue` — ask form, plan editor, jobs list
+- `web/src/router.ts`, `web/src/components/SettingsMenu.vue` — a link to the page
+- `docs/src/content/docs/concepts/research.md`
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. Add store queries `ListResearchJobs`, `CountOwnedResearchJobs`, `UpdateResearchPlan` with the version match, and typed errors `ErrStalePlan`, `ErrWrongState`. → verify: `go test ./internal/store/ -count=1` passes.
+2. Add `Service.List`, `Methods`, `UpdatePlan`, `Approve`, `Cancel` and unit tests on the memory store. → verify: `go test ./internal/research/ -count=1` passes.
+3. Add the five routes with handler tests (401, 403, 404, 409, 400 field error, approve twice). → verify: `go test ./internal/api/ -count=1 -run TestResearch` passes.
+4. Update OpenAPI and the route permission map. → verify: `go test ./internal/api/ ./cmd/tributary/ -count=1` passes.
+5. Add `web/src/lib/research.ts` and its test. → verify: `cd web && yarn test research`.
+6. Add `ResearchView.vue` with the ask form, jobs list, plan editor, approve and cancel, and component tests. → verify: `cd web && yarn test`.
+7. Document the routes on the research concept page. → verify: the page names all five routes.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T48 S1 Record the checkpoint plan.`
+2. `F07 T48 S2 List and edit a plan at the checkpoint.`
+3. `F07 T48 S3 Approve or cancel a research job.`
+4. `F07 T48 S4 Add the research page and plan editor.`
+5. `F07 T48 S5 Document the research checkpoint.`
+6. `F07 T48 S6 Record close-out for the plan checkpoint.`
 
 ### Verify commands
+
 - `make verify`
+- `cd web && yarn test`
 
 ### Risks / pitfalls
-- …
+
+- A plan `version` is required on `PATCH`. Without it, every write is a 400, not a silent overwrite.
+- Keep the question out of the list payload? No: the jobs list shows the question, so `List` returns it for the owner only.
+- Vue tests use `@vue/test-utils` and `jsdom`; mock `fetch` rather than starting a server.
 
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- SSE, harvest, report, export.
 
 ## Test Plan
 
@@ -128,7 +160,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the checkpoint plan. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

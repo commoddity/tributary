@@ -74,7 +74,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T45 | F07 | [Method documents](./T45-method-documents.md) | ✅ | T44 | T46 | L3 | Path: question → report. Loader + neutral examples |
 | T46 | F07 | [Research job engine](./T46-research-engine.md) | ✅ | T45 | T47 | L4 | Path: question → report. Postgres state machine, workers, budgets |
 | T47 | F07 | [Research planner](./T47-research-planner.md) | ✅ | T46 | T48 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
-| T48 | F07 | [Plan checkpoint UI](./T48-plan-checkpoint-ui.md) | Pending | T47 | T49 | L7 | Path: question → report. Review, edit, approve |
+| T48 | F07 | [Plan checkpoint UI](./T48-plan-checkpoint-ui.md) | InProgress | T47 | T49 | L7 | Path: question → report. Review, edit, approve |
 | T49 | F07 | [Evidence harvest](./T49-evidence-harvest.md) | Pending | T48 | T50 | L5 | Path: question → report. Parallel sub-agents, limiters |
 | T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | Pending | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
 | T51 | F07 | [Report export](./T51-report-export.md) | Pending | T50 | T52 | L7 | Path: question → report. Markdown, print page, EPUB |
