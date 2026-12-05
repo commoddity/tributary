@@ -48,3 +48,11 @@ A job in `awaiting_review` can be edited with `PATCH /v1/research/{id}/plan`, se
 `POST /v1/research/{id}/approve` moves `awaiting_review` to `harvesting`, and it is the only way a job starts reading. `POST /v1/research/{id}/cancel` moves any active job to `cancelled`. Both write an event with the caller as actor and both refuse a job that has already left the state they expect.
 
 The research page at `/research` asks the question, waits for the plan, and shows it for editing. Sub-questions are reordered with Move up and Move down, which are ordinary buttons, so the order is changeable from the keyboard.
+
+## Harvest
+
+After approval the worker runs one bounded loop per sub-question. Each turn searches once, and the model answers with the passages it keeps as `{"chunk_id", "quote", "note"}`. A chunk id the loop did not see is dropped, and so is a quote that is not a substring of the passage after whitespace, case and line-break hyphen normalization. A formulation that is contested is kept on both sides rather than resolved.
+
+Each sub-question that finishes is recorded, so a restarted harvest runs only what did not finish. The tool-call cap is 8 per sub-question. A harvest that keeps nothing fails the job with `no_evidence` rather than writing a report from nothing.
+
+`GET /v1/research/{id}/events` streams progress. The first event carries the current state; later events report each finished sub-question with its kept and dropped counts. The stream is live only, so a client that reconnects reads the job row for what it missed.

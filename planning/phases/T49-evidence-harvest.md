@@ -159,6 +159,7 @@ the task requires them.
 | S2 | Store evidence per sub-question. | — |
 | S3 | Harvest a bounded loop for each sub-question. | — |
 | S4 | Stream research progress. | — |
+| S5 | Document the harvest and its progress stream. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
