@@ -1,6 +1,6 @@
 # T52 — Research proof
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T51
@@ -24,6 +24,7 @@ step with an explicit cost cap.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | End-to-end proof with a scripted model | operator |
 
 ## Requirements
 
@@ -50,41 +51,46 @@ step with an explicit cost cap.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `e815d18` on `T52-research-proof`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+An integration test drives a job through the real engine, store, retriever and report writers, with a scripted model. It needs the local Postgres and a seeded corpus, so it carries `//go:build integration`.
+
+**Binding choices**
+
+- The proof seeds its own corpus with a random provider, so it never depends on what a developer happens to have stored.
+- The scripted model answers the planner, the harvest turns, the writer and the reviewer in order; a counter picks the answer.
+- The restart case cancels the worker context mid-harvest and starts a second engine on the same job.
+- The limit case uses the store's own `CreateResearchJob` with the daily limit set to 1.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. Write the end-to-end proof. → verify: `go test -tags integration -p 1 -count=1 -run TestResearchPath ./internal/research/` passes.
+2. Write the restart and limit cases. → verify: the same command with `-run 'TestResearchPath|TestResearchRestart|TestResearchDailyLimit'`.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T52 S1 Record the research proof plan.`
+2. `F07 T52 S2 Prove the research path end to end.`
+3. `F07 T52 S3 Record close-out for the research proof.`
 
 ### Verify commands
-- `make verify`
 
-### Risks / pitfalls
-- …
+- `make verify`
+- `go test -tags integration -p 1 -count=1 ./internal/research/`
 
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- A paid model run; that is the optional manual step.
 
 ## Test Plan
 
@@ -130,7 +136,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the research proof plan. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
