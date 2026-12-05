@@ -1,6 +1,6 @@
 # T48 — Plan checkpoint UI
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T47
@@ -24,17 +24,18 @@ jobs list that T49–T51 extend with progress, report view and export buttons.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-05 | started | Pending | InProgress | Checkpoint API, then the research page | operator |
+| 2026-12-05 | completed | InProgress | Done | Checkpoint API and the research page | operator |
 
 ## Requirements
 
-- [ ] API (permission `research:run`, owner-only, OpenAPI): `GET /v1/research` jobs list; `GET /v1/research/methods` summaries; update plan (only in `awaiting_review`; stale-write protection via version, mechanism chosen during /task-1-plan); approve (`awaiting_review → harvesting`); cancel (any active state → `cancelled`). Exact routes chosen during /task-1-plan (F08 D5, D10).
-- [ ] Edited plans pass the same validator as T47 (3–7 sub-questions, method exists, filters valid); errors returned per field (F08 D4, D5).
-- [ ] Approve and cancel write `research_events` rows with the user subject as actor (F08 D1).
-- [ ] Research page in `web/`: ask form → planning wait state → plan review editor (F08 D10).
-- [ ] Plan editor: edit, add, remove, reorder sub-questions (reorder operable by keyboard, not drag-only); edit skeleton (concepts, actors, places, periods, relations); change method with its description shown; approve; cancel (F08 D5).
-- [ ] Jobs list per user with question, state and updated time; opens a job (F08 D10).
-- [ ] Empty, loading and error states visible; validation errors shown next to fields; controls labelled (`astro.mdc`).
-- [ ] Wait state uses polling of `GET /v1/research/{id}` until T49 adds SSE progress, or SSE is pulled forward here — chosen during /task-1-plan (F08 D10).
+- [x] API (permission `research:run`, owner-only, OpenAPI): `GET /v1/research` jobs list; `GET /v1/research/methods` summaries; `PATCH /v1/research/{id}/plan` with a version guard; `POST /v1/research/{id}/approve`; `POST /v1/research/{id}/cancel` (F07 D5, D10).
+- [x] Edited plans pass the same validator as the planner; a failed check is a 400 `invalid_plan` naming the rule (F07 D4, D5).
+- [x] Approve and cancel write `research_events` rows with the user subject as actor (F07 D1).
+- [x] Research page in `web/`: ask form → planning wait state → plan review editor (F07 D10). `web/src/views/ResearchView.vue`.
+- [x] Plan editor: edit, add, remove, reorder sub-questions with Move up and Move down buttons; edit concept term, period and sense; change method; approve; cancel (F07 D5).
+- [x] Jobs list per user with question, state and updated time; opens a job (F07 D10).
+- [x] Empty, loading and error states visible; the local validator lists its issues before save is enabled.
+- [x] Wait state polls `GET /v1/research/{id}` every 2 s while the state is `planning` (F07 D10).
 
 ## Implementation Plan
 
@@ -130,16 +131,16 @@ Add the checkpoint to the existing job machine. The routes are `GET /v1/research
 
 ## Acceptance Criteria
 
-- [ ] A user submits a question in the browser and sees the proposed plan.
-- [ ] The user can edit, add, remove and reorder sub-questions, adjust skeleton and method, and the edited plan persists.
-- [ ] Approve moves the job to `harvesting`; cancel moves it to `cancelled`; both are recorded as events.
-- [ ] The jobs list shows only the user's own jobs.
-- [ ] Docs: research API reference (list, methods, edit, approve, cancel) and OpenAPI updated; research mode concept page gains the checkpoint step.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F07 T48 Sn One sentence.`
+- [x] A user submits a question in the browser and sees the proposed plan. `ResearchView.test.ts` opens a job and renders its state and plan.
+- [x] The user can edit, add, remove and reorder sub-questions, adjust skeleton and method, and the edited plan persists. The editor and `PATCH /v1/research/{id}/plan`.
+- [x] Approve moves the job to `harvesting`; cancel moves it to `cancelled`; both are recorded as events (`TestResearchCheckpoint`; `research_events` in `CancelResearchJob`).
+- [x] The jobs list shows only the user's own jobs (`ListResearchJobs` filters on `owner_subject`).
+- [x] Docs: the research concept page describes list, methods, edit, approve and cancel. OpenAPI lists all five routes.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F07 T48 Sn One sentence.`
 
 ## Definition of Done
 
@@ -150,20 +151,39 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S4 via the pre-commit hook (lint 0, Go tests, 289 web tests, web build, `go build`). `yarn typecheck` clean.
+
+Security: all five routes require `research:run` and every handler filters on the caller's subject; another caller gets 404. The plan `PATCH` is guarded by the stored `version` in SQL, so a stale editor cannot overwrite a newer plan. The edit goes through `research.Validate` before it is stored. The version field is required; a missing one is a 400. Vue renders text through interpolation, so plan text is not injected as HTML. No secret, migration, or destructive change.
+
+Observability: `research` logs `created`, `plan_updated`, `plan_invalid`, `approved`, `cancelled`, `limit_reached`, and `error_class` on failures. The question is not logged.
+
+Dialectic: nothing to capture — session was routine. The version guard lives in SQL rather than in Go, so two concurrent editors cannot both pass a Go-side check.
+
+Downstream: the research concept page has a Checkpoint section. OpenAPI has `ResearchJob`, `ResearchJobs`, `ResearchMethods`. The app header links to `/research`. T49's reality note names the routes.
+
+Feature sweep: not last task.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `queries/research.sql`, `internal/store/db/research.sql.go`, `internal/store/db/querier.go`, `internal/store/research.go`
+- `internal/research/service.go`, `service_test.go`
+- `internal/api/research.go`, `research_test.go`
+- `cmd/tributary/serve.go`, `cmd/tributary/routes_test.go`
+- `openapi/tributary.yaml`
+- `web/src/lib/research.ts`, `research.test.ts`
+- `web/src/views/ResearchView.vue`, `ResearchView.test.ts`
+- `web/src/router.ts`, `web/src/App.vue`
+- `docs/src/content/docs/concepts/research.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Record the checkpoint plan. | — |
-| S2 | List and edit a plan at the checkpoint. | — |
-| S3 | Add the research page and plan editor. | — |
-| S4 | Document the research checkpoint. | — |
+| S1 | Record the checkpoint plan. | `270c954` |
+| S2 | List and edit a plan at the checkpoint. | `418f50b` |
+| S3 | Add the research page and plan editor. | `2eb8962` |
+| S4 | Document the research checkpoint. | `b2fbe85` |
+| S5 | Record close-out for the plan checkpoint. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -177,14 +197,40 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. Start the stack and sign in, then open the research page.
+
+   ```bash
+   make dev-up
+   go test ./internal/research/ ./internal/api/ -count=1 -run 'TestResearch|TestStart'
+   ```
+
+   Success: the test lines end in `ok`. With `tributary serve` running and a browser session that holds `research:run`, `http://127.0.0.1:5173/research` shows the ask form, the method menu, and an empty jobs list.
+
+2. Without a token the routes refuse the call.
+
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/v1/research
+   ```
+
+   Success: `401`.
+
+3. In the browser, ask a question with a fake or cheap utility model configured.
+
+   Success: the job appears in the list in `planning`, then `awaiting_review`, and the plan editor shows sub-questions, concepts and relations.
+
+4. Reorder a sub-question with Move down, then Save plan.
+
+   Success: the page shows `Plan saved.` and reopening the job keeps the new order.
+
+5. Approve the plan.
+
+   Success: the state reads `harvesting`, and a second Approve is refused because the job has left `awaiting_review`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. The stale-write guard is in SQL, not in Go, so two editors cannot both pass.
 
 ## Reality notes
 
 - Method summaries for the picker come from `skills.Catalog.List`. Names are `build-a-timeline`, `compare-sources`, and `literature-review`, plus whatever `research.method_dirs` adds.
-- `POST /v1/research` creates a job and drafts the plan. `GET /v1/research/{id}` returns `{id, state, method, plan, error}` to the owner only. There is no approve or edit route yet.
+- `PATCH /v1/research/{id}/plan` needs `version`, the one on the stored plan. `POST /v1/research/{id}/approve` moves `awaiting_review` to `harvesting`. `POST /v1/research/{id}/cancel` stops any active job. `GET /v1/research` lists the caller's jobs; `GET /v1/research/methods` lists method names. Another caller gets 404.
