@@ -199,7 +199,7 @@ func (q *Queries) FinishResearchJob(ctx context.Context, arg FinishResearchJobPa
 const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at
+  created_at, updated_at, plan
 FROM research_jobs
 WHERE id = $1
 `
@@ -220,6 +220,7 @@ type GetResearchJobRow struct {
 	LeasedBy      string
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	Plan          []byte
 }
 
 func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error) {
@@ -241,6 +242,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.LeasedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Plan,
 	)
 	return i, err
 }
@@ -395,5 +397,21 @@ type ReleaseResearchLeaseParams struct {
 
 func (q *Queries) ReleaseResearchLease(ctx context.Context, arg ReleaseResearchLeaseParams) error {
 	_, err := q.db.Exec(ctx, releaseResearchLease, arg.ID, arg.LeasedBy)
+	return err
+}
+
+const setResearchPlan = `-- name: SetResearchPlan :exec
+UPDATE research_jobs
+SET plan = $1::jsonb
+WHERE id = $2
+`
+
+type SetResearchPlanParams struct {
+	Plan []byte
+	ID   pgtype.UUID
+}
+
+func (q *Queries) SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error {
+	_, err := q.db.Exec(ctx, setResearchPlan, arg.Plan, arg.ID)
 	return err
 }

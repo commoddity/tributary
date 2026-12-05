@@ -14,6 +14,9 @@ import (
 	"github.com/commoddity/tributary/internal/store/db"
 )
 
+// ErrResearchJobNotFound is a missing research job.
+var ErrResearchJobNotFound = errors.New("store: research job not found")
+
 // ResearchJob is one persisted research job. Question is stored and is not
 // logged by the engine.
 type ResearchJob struct {
@@ -28,6 +31,7 @@ type ResearchJob struct {
 	Evidence     int
 	Error        string
 	RequestID    uuid.UUID
+	Plan         []byte
 }
 
 // ResearchFinish is the transition a worker commits with its step output.
@@ -40,6 +44,7 @@ type ResearchFinish struct {
 	Error        string
 	Actor        string
 	SpendDelta   float64
+	Plan         []byte
 }
 
 // CreateResearchJob inserts a planning job and reserves its budget against
@@ -148,6 +153,11 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 		if err != nil || n != 1 {
 			return err
 		}
+		if len(fin.Plan) > 0 {
+			if err := q.SetResearchPlan(ctx, db.SetResearchPlanParams{ID: pgUUID(id), Plan: fin.Plan}); err != nil {
+				return err
+			}
+		}
 		if err := writeResearchEvent(ctx, q, id, from, fin.Next, fin.Actor, fin.Reason); err != nil {
 			return err
 		}
@@ -211,10 +221,15 @@ func (s *Store) ResearchEvents(ctx context.Context, id uuid.UUID) (int, error) {
 // GetResearchJob reads one job.
 func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, error) {
 	row, err := db.New(s.pool).GetResearchJob(ctx, pgUUID(id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ResearchJob{}, ErrResearchJobNotFound
+	}
 	if err != nil {
 		return ResearchJob{}, err
 	}
-	return researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID), nil
+	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID)
+	job.Plan = row.Plan
+	return job, nil
 }
 
 type researchMover func(q *db.Queries) (int64, string, string, error)

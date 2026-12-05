@@ -30,3 +30,11 @@ Creating a job reserves `research.job_budget_usd` (default 0.25) against the ins
 Spend is recorded on the job and as a usage event tagged with the job id. When spend passes the job budget, the job goes to `writing` if it already has evidence, and to `failed` if it does not. The transition records `budget_exhausted`.
 
 The question text is stored on the job. It is not written to the info log. A transition log carries the job id, the two states, the actor, and the outcome.
+
+## Planning
+
+`POST /v1/research` with `{"question","method"}` creates a job and drafts a plan. `method` may be omitted; the default is `literature-review`. The draft uses the utility model and the names of topics and sources already in the corpus. It does not retrieve passages. A valid plan moves the job to `awaiting_review`. An invalid draft is retried once and, if it is still invalid, the job stays in `planning` and the request answers 422.
+
+The plan has three to seven sub-questions, a concept skeleton, and relations drawn only from `contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, and `expresses`. The same term may appear twice when the senses differ.
+
+`GET /v1/research/{id}` returns that job to its owner. Another caller gets 404. Both routes require `research:run`. Creating a job counts against the daily research limit and reserves `research.job_budget_usd` on the monthly cap.

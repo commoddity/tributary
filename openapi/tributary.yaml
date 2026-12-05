@@ -14,6 +14,15 @@ components:
       properties:
         error: {type: string}
         message: {type: string}
+    ResearchJob:
+      type: object
+      required: [id, state, method, plan]
+      properties:
+        id: {type: string, format: uuid}
+        state: {type: string}
+        method: {type: string}
+        plan: {type: object}
+        error: {type: string}
     AdminUser:
       type: object
       properties:
@@ -874,6 +883,69 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "403":
           description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research:
+    post:
+      summary: Start a research job and draft a plan.
+      responses:
+        "200":
+          description: The job reached awaiting review with a valid plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "400":
+          description: The question or method is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "422":
+          description: The draft plan was invalid. The job stays in planning.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "429":
+          description: The daily research limit or the monthly cap is spent.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}:
+    get:
+      summary: Read one research job owned by the caller.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The job state and plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

@@ -98,6 +98,7 @@ type Querier interface {
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
+	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
 	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
 	SumOutstandingReservations(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
 	TouchConversation(ctx context.Context, arg TouchConversationParams) error

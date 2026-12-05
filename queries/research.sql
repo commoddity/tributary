@@ -24,9 +24,14 @@ DELETE FROM usage_reservations WHERE request_id = $1;
 -- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at
+  created_at, updated_at, plan
 FROM research_jobs
 WHERE id = $1;
+
+-- name: SetResearchPlan :exec
+UPDATE research_jobs
+SET plan = sqlc.arg(plan)::jsonb
+WHERE id = sqlc.arg(id);
 
 -- name: ClaimResearchJob :one
 UPDATE research_jobs AS j

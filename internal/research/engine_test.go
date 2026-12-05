@@ -314,6 +314,9 @@ func (m *memStore) Finish(_ context.Context, worker string, id uuid.UUID, from s
 	}
 	job.State = fin.Next
 	job.SpendUSD = fin.SpendUSD
+	if len(fin.Plan) > 0 {
+		job.Plan = fin.Plan
+	}
 	job.Evidence = fin.Evidence
 	job.ReviewRounds = fin.ReviewRounds
 	job.Error = fin.Error

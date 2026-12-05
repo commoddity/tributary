@@ -142,6 +142,7 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | Record the research planner plan. | — |
 | S2 | Validate a research plan before retrieval. | — |
+| S3 | Serve a research plan over HTTP. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

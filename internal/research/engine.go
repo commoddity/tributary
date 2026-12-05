@@ -21,6 +21,7 @@ type StepResult struct {
 	SpendDelta    float64
 	EvidenceDelta int
 	Reason        string
+	Plan          []byte
 }
 
 // Backend is the persistence an engine needs. The Postgres implementation is
@@ -150,6 +151,7 @@ func (e *Engine) RunOnce(ctx context.Context, worker string) (bool, error) {
 	if err := e.Backend.Finish(clean, worker, job.ID, job.State, store.ResearchFinish{
 		Next: string(next), SpendUSD: spend, Evidence: evidence, ReviewRounds: rounds,
 		Reason: reason, Error: errText, Actor: worker, SpendDelta: result.SpendDelta,
+		Plan: result.Plan,
 	}); err != nil {
 		return false, err
 	}

@@ -21,7 +21,10 @@ import (
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/reading"
+	"github.com/commoddity/tributary/internal/research"
+	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
+	"github.com/commoddity/tributary/internal/skills"
 	"github.com/commoddity/tributary/internal/store"
 	usagepkg "github.com/commoddity/tributary/internal/usage"
 )
@@ -212,6 +215,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			Limiter: api.UsageAdapter{Limiter: limiter},
 			Log:     slog.New(handler),
 		})
+		api.RegisterResearch(srv, researchService(cfg, st, retriever, chain, handler), slog.New(handler))
 
 		// The admin screen needs the Management API. Without it the routes are
 		// simply absent, so an instance with no auth server still starts.
@@ -236,4 +240,37 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		}
 	}
 	return srv, nil
+}
+
+func researchService(cfg config.Config, st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) *research.Service {
+	methods := []string{"build-a-timeline", "compare-sources", "literature-review"}
+	if cat, err := skills.Load(cfg.ResearchMethodDirs); err == nil && len(cat.List()) > 0 {
+		methods = methods[:0]
+		for _, item := range cat.List() {
+			methods = append(methods, item.Name)
+		}
+	}
+	budget := cfg.ResearchJobBudgetUSD
+	if budget <= 0 {
+		budget = 0.25
+	}
+	lease := cfg.ResearchLeaseTTL
+	if lease <= 0 {
+		lease = 30 * time.Second
+	}
+	var mdl model.Model
+	if chain != nil {
+		mdl = chain
+	}
+	var ground research.FacetLister
+	if retriever != nil {
+		ground = retriever
+	}
+	return &research.Service{
+		Engine: &research.Engine{
+			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
+			Log: slog.New(handler),
+		},
+		Model: mdl, Methods: methods, Ground: ground,
+	}
 }
