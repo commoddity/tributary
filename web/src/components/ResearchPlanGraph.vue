@@ -39,14 +39,16 @@ const props = defineProps<{
  */
 const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
   const data = props.data as unknown as { term: string; sense: string; isolated: boolean }
+  // No line clamp and no fixed height: the node is sized by nodeHeightFor to fit
+  // this text, and clamping it here was what cut every definition off mid-word.
   const children = [
-    h('span', { class: 'text-[11px] leading-tight font-medium' }, data.term),
+    h('span', { class: 'text-[11px] leading-[14px] font-medium' }, data.term),
   ]
   if (data.sense) {
     children.push(
       h(
         'span',
-        { class: 'text-muted-foreground mt-0.5 line-clamp-2 text-[9px] leading-tight' },
+        { class: 'text-muted-foreground mt-1 text-[9px] leading-[13px]' },
         data.sense,
       ),
     )
@@ -55,12 +57,10 @@ const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
     'div',
     {
       class: [
-        'relative flex h-full w-full flex-col justify-center rounded-md border px-2 py-1 text-center',
-        data.isolated
-          ? 'border-dashed border-slate-500/50 text-muted-foreground'
-          : 'border-slate-500 bg-background',
+        'relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-md border px-2 py-1.5 text-center',
+        'border-slate-400 bg-background dark:border-slate-600',
       ],
-      title: data.term,
+      title: data.sense ? `${data.term} — ${data.sense}` : data.term,
     },
     [
       // An edge attaches to a handle. Without these the nodes render and every
@@ -107,9 +107,11 @@ const drawable = computed(
 <template>
   <figure v-if="drawable" class="m-0" data-testid="research-plan-graph">
     <!--
-      The height is the layout's own height, capped. Vue Flow is told not to pan
-      or zoom, so the whole graph is on screen at every width: on a narrow phone
-      the node boxes wrap rather than the diagram scrolling.
+      The height is the layout's own height, which is now the content's height:
+      nodes are sized to their text, so nothing is clipped and the figure grows
+      rather than cropping. Vue Flow is told not to pan or zoom, so the whole
+      graph is on screen at every width; a narrow viewport wraps columns instead
+      of introducing a scrollbar.
     -->
     <div
       class="plan-flow w-full overflow-hidden rounded-md border"

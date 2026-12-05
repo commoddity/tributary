@@ -59,23 +59,29 @@ describe('ResearchPlanGraph', () => {
     expect(graph.edges.every((e) => !e.label.includes('_'))).toBe(true)
   })
 
-  it('sizes its container so the graph cannot need scrolling', () => {
+  it('sizes its container to its content, so nothing is clipped', () => {
     const wrapper = mount(ResearchPlanGraph, { props: { concepts, relations } })
     const container = wrapper.get('.plan-flow').element as HTMLElement
     const height = Number.parseInt(container.style.height, 10)
     expect(height).toBeGreaterThan(0)
-    // Three columns in one row, so the height stays small: the container is
-    // fixed and the canvas is not pannable.
-    expect(height).toBeLessThan(NODE_HEIGHT * 4)
+    // The figure grows with its nodes rather than cropping them; the canvas is
+    // not pannable, so there is no scrolling in either direction.
+    const graph = buildGraph(concepts, relations)
+    expect(height).toBe(graph.height)
+    expect(graph.nodes.every((node) => node.height >= NODE_HEIGHT)).toBe(true)
     wrapper.unmount()
   })
 
-  it('draws a concept the plan named but never connected', () => {
+  // A work, an author, or a concept the plan never related is not part of the
+  // argument the diagram exists to show. Drawing them as dashed orphans filled
+  // the picture with boxes that meant nothing and pushed the real nodes off the
+  // bottom.
+  it('draws only the concepts a relation connects', () => {
     const wrapper = mount(ResearchPlanGraph, {
       props: { concepts: [...concepts, { id: 'c4', term: 'Walter Rodney', kind: 'actor' }], relations },
     })
-    expect(wrapper.findAll('.vue-flow__node')).toHaveLength(4)
-    expect(wrapper.text()).toContain('Walter Rodney')
+    expect(wrapper.findAll('.vue-flow__node')).toHaveLength(3)
+    expect(wrapper.text()).not.toContain('Walter Rodney')
     wrapper.unmount()
   })
 
@@ -96,13 +102,11 @@ describe('ResearchPlanGraph', () => {
 })
 
 describe('buildGraph', () => {
-  it('lays a chain out left to right in one row', () => {
+  it('gives each depth its own column, so a chain reads left to right', () => {
     const graph = buildGraph(concepts, relations)
     const [a, b, c] = graph.nodes
     expect(a!.position.x).toBeLessThan(b!.position.x)
     expect(b!.position.x).toBeLessThan(c!.position.x)
-    // One row means the y is shared, which is what makes the chain read.
-    expect(a!.position.y).toBe(b!.position.y)
   })
 
   it('keeps the whole graph inside the width it was given', () => {
@@ -113,9 +117,30 @@ describe('buildGraph', () => {
     expect(graph.width).toBeLessThanOrEqual(420)
   })
 
-  it('marks an unconnected concept as isolated', () => {
+  // A fixed 54px box truncated every definition. The height is computed from
+  // the text, and the layout stacks by it, so a long definition makes the node
+  // taller instead of being cut off.
+  it('grows a node to fit its definition rather than clipping it', () => {
+    const short = buildGraph(
+      [{ id: 'a', term: 'capitalism', sense: 'an economic system' }, { id: 'b', term: 'imperialism', sense: 'expansion' }],
+      [{ from: 'a', to: 'b', relation: 'expresses' }],
+    )
+    const long = buildGraph(
+      [
+        { id: 'a', term: 'capitalism', sense: 'an economic system whose expansion produces dependency elsewhere and reorganises it' },
+        { id: 'b', term: 'imperialism', sense: 'expansion' },
+      ],
+      [{ from: 'a', to: 'b', relation: 'expresses' }],
+    )
+    const shortA = short.nodes.find((n) => n.id === 'a')
+    const longA = long.nodes.find((n) => n.id === 'a')
+    expect(longA!.height).toBeGreaterThan(shortA!.height)
+  })
+
+  it('does not draw a concept no relation touches', () => {
     const graph = buildGraph([...concepts, { id: 'c4', term: 'Walter Rodney' }], relations)
-    const orphan = graph.nodes.find((n) => n.id === 'c4')
-    expect(orphan?.data.isolated).toBe(true)
+    expect(graph.nodes.find((n) => n.id === 'c4')).toBeUndefined()
+    // And the drawn nodes are exactly the connected ones.
+    expect(graph.nodes.map((n) => n.id).sort()).toEqual(['c1', 'c2', 'c3'])
   })
 })

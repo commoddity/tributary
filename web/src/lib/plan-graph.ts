@@ -62,13 +62,76 @@ export type PlanGraph = {
   height: number
 }
 
-export const NODE_WIDTH = 150
-export const NODE_HEIGHT = 54
-const GAP_X = 74
-const GAP_Y = 30
+// NODE_WIDTH is sized so four columns fit the default 640px figure:
+// 4*148 + 3*48 + 2*8 = 752, so it is three by default and four on a wide
+// container. The number matters because a column that does not fit wraps into a
+// second band, which breaks the left-to-right reading of a chain.
+export const NODE_WIDTH = 152
+/**
+ * NODE_HEIGHT is the minimum. A node grows to fit its text: a term plus a
+ * one-sentence definition does not fit in a fixed 54px box, so every node
+ * truncated its definition and the diagram read as a set of broken labels. The
+ * height is computed per node in nodeHeightFor and the layout stacks by the real
+ * height.
+ */
+export const NODE_HEIGHT = 46
+const LINE_HEIGHT = 13
+const TERM_LINE_HEIGHT = 14
+const NODE_PADDING_Y = 10
+// A narrow gap: the relation label is drawn on the edge, and the columns have to
+// share the width with three of them.
+const GAP_X = 52
+const GAP_Y = 26
 const PADDING = 8
 /** Room under the deepest row so an edge label never clips. */
 const LABEL_ROOM = 26
+
+/** Approximate characters per line at NODE_WIDTH, for each font size. */
+const TERM_CHARS = 22
+const SENSE_CHARS = 30
+
+/**
+ * wrapText breaks text into lines of at most max characters on word boundaries.
+ *
+ * The node is drawn as SVG-free HTML with a fixed width, so wrapping here keeps
+ * the computed height and the rendered height in agreement: the layout stacks by
+ * this height, and a mismatch would overlap nodes. No ellipsis — the whole text
+ * is shown and the node is made tall enough.
+ */
+export function wrapText(text: string, max: number): string[] {
+  const words = text.trim().split(/\s+/).filter((w) => w !== '')
+  if (words.length === 0) return []
+  const lines: string[] = []
+  let line = ''
+  for (const word of words) {
+    const candidate = line === '' ? word : `${line} ${word}`
+    if (candidate.length <= max || line === '') {
+      line = candidate
+      continue
+    }
+    lines.push(line)
+    line = word
+  }
+  if (line !== '') lines.push(line)
+  return lines
+}
+
+/**
+ * nodeHeightFor sizes a node to its content.
+ *
+ * A long term or a two-line definition needs the room; truncating it was the
+ * bug. Capped so one pathological definition cannot make a node taller than the
+ * diagram, but the cap is generous enough that real content fits.
+ */
+export function nodeHeightFor(term: string, sense: string): number {
+  const termLines = wrapText(term, TERM_CHARS).length
+  const senseLines = sense === '' ? 0 : wrapText(sense, SENSE_CHARS).length
+  const raw = NODE_PADDING_Y + termLines * TERM_LINE_HEIGHT + senseLines * LINE_HEIGHT
+  return Math.max(NODE_HEIGHT, Math.min(MAX_NODE_HEIGHT, raw))
+}
+
+/** MAX_NODE_HEIGHT bounds one node so a stray definition cannot dominate. */
+const MAX_NODE_HEIGHT = 140
 
 /**
  * hasResolvableEdges reports whether a graph can honestly be drawn.
@@ -141,10 +204,9 @@ function depthOf(ids: string[], relations: PlanRelation[]): Map<string, number> 
 export function buildGraph(
   concepts: PlanConcept[],
   relations: PlanRelation[],
-  options: { maxWidth?: number; maxHeight?: number } = {},
+  options: { maxWidth?: number } = {},
 ): PlanGraph {
   const maxWidth = options.maxWidth ?? 640
-  const maxHeight = options.maxHeight ?? 420
   const list = concepts.map((concept, index) => ({
     id: concept.id && concept.id !== '' ? concept.id : `auto-${index + 1}`,
     term: (concept.term ?? '').trim(),
@@ -166,103 +228,81 @@ export function buildGraph(
 
   const depth = depthOf(ids, usable)
   const maxDepth = Math.max(...depth.values())
-  const isolated = list.filter((n) => !connected.has(n.id))
+  // Only connected concepts are drawn. A work, an author, and a concept the plan
+  // named but never related are not part of the argument; they have their own
+  // sections, and drawing them as dashed orphans filled the picture with boxes
+  // that meant nothing and pushed the real ones off the bottom.
   const argued = list.filter((n) => connected.has(n.id))
+  if (argued.length === 0) {
+    return { nodes: [], edges: [], width: 0, height: 0 }
+  }
 
-  // How many columns fit across the widest a node is allowed to be.
-  const columnsThatFit = Math.max(1, Math.floor((maxWidth - PADDING * 2 + GAP_X) / (NODE_WIDTH + GAP_X)))
-  // The chain's own length is what matters: if it fits, keep one row so the
-  // left-to-right reading is never broken.
-  const chainColumns = maxDepth + 1
-  const columnsPerRow = Math.min(columnsThatFit, Math.max(chainColumns, 1))
-
-  const rows = new Map<number, string[]>()
+  // Columns are depths. Each column stacks its members vertically, with the real
+  // height of each node, so nothing overlaps and nothing is clipped.
+  const columnsOf = new Map<number, typeof argued>()
   for (const node of argued) {
     const d = depth.get(node.id) ?? 0
-    const row = Math.floor(d / columnsPerRow)
-    const bucket = rows.get(row) ?? []
-    bucket.push(node.id)
-    rows.set(row, bucket)
+    const bucket = columnsOf.get(d) ?? []
+    bucket.push(node)
+    columnsOf.set(d, bucket)
   }
+  const columnKeys = Array.from(columnsOf.keys()).sort((a, b) => a - b)
 
-  // Position each node by its depth, stacking nodes that share a depth.
-  //
-  // Depth alone does not give a position: two roots are both depth 0, and giving
-  // them the same x and y drew them on top of each other. Each column therefore
-  // tracks how many boxes it already holds.
-  const columnCount = new Map<number, number>()
+  // A column that does not fit the width wraps into a second band of columns
+  // rather than shrinking the text: a diagram you have to squint at is not more
+  // readable than one that is slightly taller.
+  const columnsThatFit = Math.max(
+    1,
+    Math.floor((maxWidth - PADDING * 2 + GAP_X) / (NODE_WIDTH + GAP_X)),
+  )
+  const nodeWidth = NODE_WIDTH
+  const columnPitch = nodeWidth + GAP_X
+
   const nodes: PlanNode[] = []
-  let y = PADDING
-  const rowKeys = Array.from(rows.keys()).sort((a, b) => a - b)
-  for (const row of rowKeys) {
-    const members = rows.get(row) ?? []
-    // Within a row, order by depth so a chain still reads left to right.
-    members.sort((a, b) => (depth.get(a) ?? 0) - (depth.get(b) ?? 0))
-    let stack = 0
-    let lastDepth = -1
-    for (const id of members) {
-      const node = byId.get(id)
-      if (!node) continue
-      const d = depth.get(id) ?? 0
-      const column = d % columnsPerRow
-      // A second node at the same depth goes below the first, not on top of it.
-      if (d === lastDepth) {
-        stack += 1
-      } else {
-        stack = 0
-        lastDepth = d
+  const placed = new Set<string>()
+  const bandTop = new Map<number, number>()
+  let band = 0
+  let bandY = PADDING
+  let bandHeight = 0
+  let inBand = 0
+
+  for (const d of columnKeys) {
+    if (inBand === columnsThatFit) {
+      bandY += bandHeight + GAP_Y + LABEL_ROOM
+      band += 1
+      bandHeight = 0
+      inBand = 0
+    }
+    const columnInBand = inBand
+    let y = bandY
+    for (const node of columnsOf.get(d) ?? []) {
+      const height = nodeHeightFor(node.term, node.sense)
+      if (!placed.has(node.id)) {
+        nodes.push({
+          id: node.id,
+          type: 'plan',
+          position: { x: PADDING + columnInBand * columnPitch, y },
+          data: { term: node.term, sense: node.sense, isolated: false },
+          width: nodeWidth,
+          height,
+          draggable: false,
+          connectable: false,
+        })
+        placed.add(node.id)
       }
-      columnCount.set(column, (columnCount.get(column) ?? 0) + 1)
-      nodes.push({
-        id,
-        type: 'plan',
-        position: {
-          x: PADDING + column * (NODE_WIDTH + GAP_X),
-          y: y + stack * (NODE_HEIGHT + GAP_Y),
-        },
-        data: { term: node.term, sense: node.sense, isolated: false },
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-        draggable: false,
-        connectable: false,
-      })
+      y += height + GAP_Y
     }
-    const tallest = Math.max(1, ...Array.from(columnCount.values()))
-    void tallest
-    // The row is as tall as its fullest column, so the next row never overlaps.
-    const perColumn = new Map<number, number>()
-    for (const id of members) {
-      const d = depth.get(id) ?? 0
-      const column = d % columnsPerRow
-      perColumn.set(column, (perColumn.get(column) ?? 0) + 1)
-    }
-    const deepest = Math.max(1, ...Array.from(perColumn.values()))
-    y += deepest * (NODE_HEIGHT + GAP_Y) + LABEL_ROOM
+    bandHeight = Math.max(bandHeight, y - bandY)
+    bandTop.set(band, bandY)
+    inBand += 1
+    void maxDepth
   }
 
-  // The isolated concepts go in one dashed row below, so they read as "named
-  // but unused" rather than as a second argument.
-  if (isolated.length > 0) {
-    const perRow = Math.max(1, Math.floor((maxWidth - PADDING * 2 + GAP_X) / (NODE_WIDTH + GAP_X)))
-    isolated.forEach((node, index) => {
-      const column = index % perRow
-      const row = Math.floor(index / perRow)
-      nodes.push({
-        id: node.id,
-        type: 'plan',
-        position: {
-          x: PADDING + column * (NODE_WIDTH + GAP_X),
-          y: y + row * (NODE_HEIGHT + GAP_Y),
-        },
-        data: { term: node.term, sense: node.sense, isolated: true },
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-        draggable: false,
-        connectable: false,
-      })
-    })
-    y += Math.ceil(isolated.length / perRow) * (NODE_HEIGHT + GAP_Y)
-  }
+  const contentBottom = bandY + bandHeight
+  const contentRight = Math.max(
+    PADDING,
+    ...nodes.map((n) => n.position.x + n.width),
+  )
 
   const edges: PlanEdge[] = usable.map((relation, index) => ({
     id: `e${index}-${relation.from}-${relation.to}`,
@@ -297,8 +337,10 @@ export function buildGraph(
   return {
     nodes,
     edges,
-    width: Math.min(maxWidth, Math.max(...nodes.map((n) => n.position.x + n.width)) + PADDING * 2),
-    height: Math.min(maxHeight, y + PADDING),
+    width: Math.min(maxWidth, contentRight + PADDING),
+    // The height is the content, never clipped: a cut-off node is worse than a
+    // taller figure.
+    height: contentBottom + PADDING,
   }
 }
 

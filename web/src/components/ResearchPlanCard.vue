@@ -60,6 +60,23 @@ const concepts = computed(() => props.concepts ?? [])
 /** ideas are what the research is about; sources are what it reads. */
 const ideas = computed(() => concepts.value.filter((concept) => !isSource(concept)))
 const sources = computed(() => props.works ?? [])
+
+/**
+ * graphConcepts is what the diagram draws: the ideas a relation touches.
+ *
+ * A work, an author, and a concept the plan named but never used are not part of
+ * the argument the diagram exists to show. They have their own sections, and
+ * drawing them as dashed orphans made the picture mostly empty space with two
+ * boxes cut off at the bottom.
+ */
+const graphConcepts = computed(() => {
+  const related = new Set<string>()
+  for (const relation of props.relations ?? []) {
+    related.add(relation.from)
+    related.add(relation.to)
+  }
+  return ideas.value.filter((concept) => concept.id !== undefined && related.has(concept.id))
+})
 const relations = computed(() => props.relations ?? [])
 const subQuestions = computed(() => props.subQuestions ?? [])
 
@@ -164,10 +181,15 @@ function submitEdit() {
       <h3 class="mt-4 text-sm font-semibold">How the ideas connect</h3>
       <!-- Shown always, not behind a chevron: it is the fastest way to see
            whether the plan points the right way, and hiding the most useful part
-           of the page behind a disclosure was the wrong default. -->
+           of the page behind a disclosure was the wrong default.
+
+           Only the ideas that are actually connected: a work, an author and an
+           unrelated place are sources and background, not part of the argument
+           the diagram is showing. They have their own sections below, and
+           drawing them as dashed orphans made the picture mostly empty space. -->
       <ResearchPlanGraph
-        v-if="relations.length > 0"
-        :concepts="concepts"
+        v-if="graphConcepts.length > 0"
+        :concepts="graphConcepts"
         :relations="relations"
         class="mt-2"
       />
