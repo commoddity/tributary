@@ -1,6 +1,6 @@
 # T47 — Research planner
 
-**Status**: Pending
+**Status**: InProgress
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T46
@@ -24,6 +24,7 @@ request, not only by a unit test.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Plan validator and draft first. HTTP routes follow. | operator |
 
 ## Requirements
 
@@ -53,41 +54,49 @@ request, not only by a unit test.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `59ffb34` on `T47-research-planner`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+F07 D13 wins over the stub's "light Search": the planner may read facet names and must not retrieve passages. Harvest after approval is the first retrieval. Invalid model JSON is retried once, then the job stays in `planning`. The utility model role is used. Relations are the closed set in `internal/research.Relations`.
+
+### Binding choices
+
+- One retry, then a typed error. No second plan row.
+- `POST /v1/research` and `GET /v1/research/{id}` are the next slice. They are not in S1.
+- Question length cap is 4000 runes.
+
+### Key files
+
+- `internal/research/plan.go`, `plan_test.go`
+- `internal/research/planner.go`, `planner_test.go`
+- `prompts/research_plan.prompt` version `v1`
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. `Validate` and `DraftPlan` are in S1. → verify: `go test ./internal/research/ -count=1 -run 'TestValidate|TestDraft'` passes.
+2. Next slice: store the plan JSON on the finish transition, add the two routes with `research:run`, owner checks, and OpenAPI. → verify: route test and handler tests pass.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T47 S1 Record the research planner plan.`
+2. `F07 T47 S2 Validate a research plan before retrieval.`
 
 ### Verify commands
+
 - `make verify`
 
-### Risks / pitfalls
-- …
-
 ### Pause points
+
 - none
 
-### Out of scope
-- …
+### Out of scope for S1
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- HTTP, OpenAPI, and wiring `DraftPlan` into `Engine.RunOnce`.
 
 ## Test Plan
 
@@ -131,7 +140,8 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the research planner plan. | — |
+| S2 | Validate a research plan before retrieval. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

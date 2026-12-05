@@ -73,7 +73,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T44 | F06 | [Corpus import proof](./T44-corpus-import-proof.md) | ✅ | T43 | T45 | L8 | Holistic proof on the export endpoint; both modes; defines the export contract |
 | T45 | F07 | [Method documents](./T45-method-documents.md) | ✅ | T44 | T46 | L3 | Path: question → report. Loader + neutral examples |
 | T46 | F07 | [Research job engine](./T46-research-engine.md) | ✅ | T45 | T47 | L4 | Path: question → report. Postgres state machine, workers, budgets |
-| T47 | F07 | [Research planner](./T47-research-planner.md) | Pending | T46 | T48 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
+| T47 | F07 | [Research planner](./T47-research-planner.md) | InProgress | T46 | T48 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
 | T48 | F07 | [Plan checkpoint UI](./T48-plan-checkpoint-ui.md) | Pending | T47 | T49 | L7 | Path: question → report. Review, edit, approve |
 | T49 | F07 | [Evidence harvest](./T49-evidence-harvest.md) | Pending | T48 | T50 | L5 | Path: question → report. Parallel sub-agents, limiters |
 | T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | Pending | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
