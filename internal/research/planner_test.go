@@ -50,10 +50,14 @@ type scriptModel struct {
 	repeat   string
 	calls    int
 	sawTopic bool
+	last     string
 }
 
 func (s *scriptModel) Generate(_ context.Context, req model.GenerateRequest) (model.GenerateResponse, error) {
 	s.calls++
+	if len(req.Messages) > 0 {
+		s.last = req.Messages[0].Content
+	}
 	if len(req.Messages) > 0 && strings.Contains(req.Messages[0].Content, "Rivers") {
 		s.sawTopic = true
 	}

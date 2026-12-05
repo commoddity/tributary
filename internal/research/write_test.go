@@ -1,0 +1,116 @@
+package research
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/report"
+	"github.com/commoddity/tributary/internal/store"
+)
+
+func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
+	rows := []store.EvidenceRow{
+		{ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."},
+		{ChunkID: 12, Title: "Other Notes", SourceName: "Example Gazette", Quote: "It fell."},
+	}
+	sources, byChunk := sourcesOf(rows)
+	plan := samplePlan()
+	draft := writeDraft{Summary: "It narrowed."}
+	draft.Sections = append(draft.Sections, struct {
+		SubQuestionID string    `json:"sub_question_id"`
+		Title         string    `json:"title"`
+		Paragraphs    []string  `json:"paragraphs"`
+		Evidence      [][]int64 `json:"evidence"`
+	}{SubQuestionID: "q1", Title: "Early use", Paragraphs: []string{
+		"Supported claim.", "Uncited claim.", "Claim citing a stranger.", "Second supported claim.",
+	}, Evidence: [][]int64{{11}, {}, {999}, {12}}})
+	draft.Contradictions = append(draft.Contradictions, struct {
+		ClaimA    string  `json:"claim_a"`
+		EvidenceA []int64 `json:"evidence_a"`
+		ClaimB    string  `json:"claim_b"`
+		EvidenceB []int64 `json:"evidence_b"`
+		Note      string  `json:"note"`
+	}{ClaimA: "One side only.", EvidenceA: []int64{11}, ClaimB: "Nothing.", EvidenceB: []int64{999}})
+	draft.Contradictions = append(draft.Contradictions, struct {
+		ClaimA    string  `json:"claim_a"`
+		EvidenceA []int64 `json:"evidence_a"`
+		ClaimB    string  `json:"claim_b"`
+		EvidenceB []int64 `json:"evidence_b"`
+		Note      string  `json:"note"`
+	}{ClaimA: "It rose.", EvidenceA: []int64{11}, ClaimB: "It fell.", EvidenceB: []int64{12}})
+
+	rep := assemble(store.ResearchJob{Question: "q", Method: "literature-review"}, plan, draft, sources, byChunk)
+	if len(rep.Sections) != 1 || len(rep.Sections[0].Blocks) != 2 {
+		t.Fatalf("blocks %+v", rep.Sections)
+	}
+	if rep.Sections[0].Blocks[0].Text != "Supported claim." || rep.Sections[0].Blocks[1].Text != "Second supported claim." {
+		t.Fatalf("kept the wrong blocks: %+v", rep.Sections[0].Blocks)
+	}
+	if rep.Sections[0].Blocks[0].Footnotes[0] != 1 || rep.Sections[0].Blocks[1].Footnotes[0] != 2 {
+		t.Fatalf("footnotes %+v", rep.Sections[0].Blocks)
+	}
+	if len(rep.Contradictions) != 1 {
+		t.Fatalf("contradictions %+v", rep.Contradictions)
+	}
+	if rep.Contradictions[0].EvidenceA != 1 || rep.Contradictions[0].EvidenceB != 2 {
+		t.Fatalf("contradiction refs %+v", rep.Contradictions[0])
+	}
+}
+
+func TestWriteStoresOneReport(t *testing.T) {
+	rows := []store.EvidenceRow{{ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."}}
+	mem := &reportMem{rows: rows}
+	fake := &scriptModel{repeat: `{"summary":"It narrowed.","sections":[{"sub_question_id":"q1","title":"Early","paragraphs":["A relation."],"evidence":[[11]]}],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	plan := samplePlan()
+	rep, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "How did it change?", Method: "literature-review"}, plan, 1, WriteDeps{
+		Model: fake, Loader: prompts.Loader{}, Store: mem,
+		Method: func(string) (string, map[string]string) {
+			return "Read the section.", map[string]string{"value": "a relation"}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mem.saved != 1 || len(rep.Sources) != 1 {
+		t.Fatalf("saved %d sources %d", mem.saved, len(rep.Sources))
+	}
+	if !strings.Contains(fake.last, "Read the section.") || !strings.Contains(fake.last, "value: a relation") {
+		t.Fatal("the method body or glossary is missing from the prompt")
+	}
+	if !strings.Contains(rep.Markdown(), "^1") {
+		t.Fatalf("markdown:\n%s", rep.Markdown())
+	}
+}
+
+func TestReviewReturnsGaps(t *testing.T) {
+	fake := &scriptModel{repeat: `{"unsupported":["one claim"],"gaps":["what changed in 1867"]}`}
+	draft, err := Review(context.Background(), store.ResearchJob{Question: "q"}, report.Report{Question: "q"}, WriteDeps{
+		Model: fake, Loader: prompts.Loader{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(draft.Gaps) != 1 || draft.Gaps[0] != "what changed in 1867" || len(draft.Unsupported) != 1 {
+		t.Fatalf("draft %+v", draft)
+	}
+}
+
+type reportMem struct {
+	rows  []store.EvidenceRow
+	saved int
+	last  report.Report
+}
+
+func (m *reportMem) EvidenceRows(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
+	return m.rows, nil
+}
+
+func (m *reportMem) SaveReport(_ context.Context, _ uuid.UUID, _ int, rep report.Report, _, _ string) error {
+	m.saved++
+	m.last = rep
+	return nil
+}

@@ -75,10 +75,12 @@ type Querier interface {
 	InsertResearchEffect(ctx context.Context, arg InsertResearchEffectParams) error
 	InsertResearchEvent(ctx context.Context, arg InsertResearchEventParams) error
 	InsertResearchJob(ctx context.Context, arg InsertResearchJobParams) (InsertResearchJobRow, error)
+	InsertResearchReport(ctx context.Context, arg InsertResearchReportParams) error
 	InsertResearchReservation(ctx context.Context, arg InsertResearchReservationParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
+	LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (LatestResearchReportRow, error)
 	ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error)
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
 	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)

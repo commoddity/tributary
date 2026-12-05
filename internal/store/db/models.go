@@ -209,6 +209,22 @@ type ResearchJob struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
+type ResearchReport struct {
+	JobID          pgtype.UUID
+	Revision       int32
+	Summary        string
+	Sections       []byte
+	Synthesis      []byte
+	Contradictions []byte
+	OpenQuestions  []byte
+	Sources        []byte
+	Markdown       string
+	Partial        bool
+	PromptWrite    string
+	PromptReview   string
+	CreatedAt      pgtype.Timestamptz
+}
+
 type Section struct {
 	ID         int64
 	DocumentID int64
