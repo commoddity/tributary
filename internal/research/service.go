@@ -213,6 +213,13 @@ type ConversationStarter interface {
 	BeginChatTurn(ctx context.Context, owner string, convID *uuid.UUID, userText string) (store.ChatTurn, error)
 }
 
+// ResearchThreadStarter opens a thread with only the question in it. A research
+// run writes its own turns, so it must not reserve the empty assistant row that
+// a streaming chat answer needs.
+type ResearchThreadStarter interface {
+	StartResearchThread(ctx context.Context, owner, question string) (uuid.UUID, error)
+}
+
 // UserTurnWriter records the question as the user's turn in a thread that
 // already exists. It also proves the thread is the caller's: the writer loads
 // the conversation under the owner's subject, so a job can never attach to
@@ -241,6 +248,11 @@ func (s *Service) ensureConversation(ctx context.Context, owner string, conversa
 			}
 		}
 		return *conversationID, nil
+	}
+	// Prefer the research-specific opener: it records the question without
+	// reserving a placeholder that nothing will ever stream into.
+	if starter, ok := s.Conversations.(ResearchThreadStarter); ok {
+		return starter.StartResearchThread(ctx, owner, question)
 	}
 	starter, ok := s.Conversations.(ConversationStarter)
 	if !ok {

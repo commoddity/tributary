@@ -30,16 +30,38 @@ const plan = {
 }
 
 describe('ResearchPlanCard', () => {
-  it('reads as sentences and never shows an internal id', () => {
+  it('reads as sentences and never shows an internal id', async () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
     const text = wrapper.text()
     expect(text).toContain('Which chapters describe the colonial economy?')
-    expect(text).toContain('Walter Rodney (actor, 1972)')
-    expect(text).toContain('Walter Rodney expresses underdevelopment.')
     // The ids that made the old screen unreadable must not appear.
     expect(text).not.toContain('c1')
     expect(text).not.toContain('sq1')
     expect(text).not.toContain('transforms_into')
+    await wrapper.get('[data-testid="research-plan-details"]').trigger('click')
+    expect(wrapper.text()).toContain('Walter Rodney expresses underdevelopment.')
+  })
+
+  it('leads with the questions and keeps the background collapsed', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    expect(wrapper.get('[data-testid="research-plan-questions"]').exists()).toBe(true)
+    // The idea list is background: open by default it pushed the questions off
+    // the top of the screen, so the least actionable part was the only visible
+    // part.
+    expect(wrapper.find('[data-testid="research-plan-concepts"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-relations"]').exists()).toBe(false)
+  })
+
+  it('does not print the model schema, only the terms', async () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    await wrapper.get('[data-testid="research-plan-details"]').trigger('click')
+    expect(wrapper.text()).toContain('Walter Rodney')
+    // "Walter Rodney (actor, 1972)" is the schema leaking onto the page: a
+    // reader learns nothing from being told an actor is an actor.
+    expect(wrapper.text()).not.toContain('(actor')
+    expect(wrapper.text()).not.toContain('(concept')
+    // The period is still shown, because it is information.
+    expect(wrapper.text()).toContain('1972')
   })
 
   it('shows what a question is for, not the search strings behind it', () => {
@@ -63,7 +85,11 @@ describe('ResearchPlanCard', () => {
   it('offers exactly two decisions at the checkpoint', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
     const buttons = wrapper.findAll('button').map((b) => b.text())
-    expect(buttons).toEqual(['Start research', 'Change something'])
+    // The disclosure is not a decision, so it is not counted here.
+    expect(buttons.filter((text) => text !== '' && !text.includes('Show the ideas'))).toEqual([
+      'Start research',
+      'Change something',
+    ])
   })
 
   it('opens an input when the reader wants to change something', async () => {
@@ -100,7 +126,11 @@ describe('ResearchPlanCard', () => {
 
   it('hides the actions once the plan is no longer editable', () => {
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, editable: false } })
-    expect(wrapper.findAll('button')).toHaveLength(0)
+    // The disclosure is a button too, so assert on the decisions rather than on
+    // every button in the card.
+    const decisions = wrapper.findAll('button').map((b) => b.text())
+    expect(decisions).not.toContain('Start research')
+    expect(decisions).not.toContain('Change something')
   })
 
   it('shows what changed after an edit', () => {

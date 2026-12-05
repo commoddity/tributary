@@ -20,6 +20,9 @@ type fakeTurns struct {
 	userText string
 	// started is true when the thread was created by the call under test.
 	createdConv bool
+	// beginCalled records that a streaming chat turn was reserved, which a
+	// research thread must not do: the assistant row would stay empty.
+	beginCalled bool
 }
 
 func (f *fakeTurns) AppendResearchTurn(_ context.Context, turn store.ResearchTurn) (uuid.UUID, error) {
@@ -33,11 +36,19 @@ func (f *fakeTurns) ResearchJobConversation(context.Context, uuid.UUID) (uuid.UU
 
 func (f *fakeTurns) BeginChatTurn(_ context.Context, _ string, convID *uuid.UUID, userText string) (store.ChatTurn, error) {
 	f.userText = userText
+	f.beginCalled = true
 	if convID == nil {
 		f.conv = uuid.New()
 		f.createdConv = true
 	}
 	return store.ChatTurn{ConversationID: f.conv}, nil
+}
+
+func (f *fakeTurns) StartResearchThread(_ context.Context, _ string, question string) (uuid.UUID, error) {
+	f.userText = question
+	f.conv = uuid.New()
+	f.createdConv = true
+	return f.conv, nil
 }
 
 func (f *fakeTurns) AppendUserTurn(_ context.Context, _ string, _ uuid.UUID, text string) error {
@@ -67,6 +78,11 @@ func TestStartWritesTheQuestionAsAUserTurn(t *testing.T) {
 	}
 	if writer.userText != question {
 		t.Fatalf("user turn = %q, want the question", writer.userText)
+	}
+	// A research thread has no streaming answer, so reserving an assistant row
+	// leaves a blank bubble between the question and the plan.
+	if writer.beginCalled {
+		t.Fatal("a research thread reserved a streaming assistant row")
 	}
 }
 

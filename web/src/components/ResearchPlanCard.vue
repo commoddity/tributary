@@ -2,6 +2,8 @@
 import { computed, nextTick, ref } from 'vue'
 
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ChevronRightIcon } from '@lucide/vue'
 
 /**
  * A research plan, rendered as something a person reads rather than a database
@@ -19,7 +21,9 @@ import { Button } from '@/components/ui/button'
  * person can actually judge.
  */
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
-type PlanConcept = { term: string; kind: string; period?: string; sense?: string }
+// The kind is still part of the payload, because the server uses it to decide
+// whether a concept is a named work worth scoping to. The card does not show it.
+type PlanConcept = { term: string; kind?: string; period?: string; sense?: string }
 type PlanRelation = { from: string; to: string; relation: string; sentence: string }
 
 const props = defineProps<{
@@ -53,6 +57,15 @@ const subQuestions = computed(() => props.subQuestions ?? [])
 const editing = ref(false)
 const instruction = ref('')
 const editBox = ref<HTMLTextAreaElement | null>(null)
+/**
+ * The supporting sections start collapsed.
+ *
+ * The plan's job is to let a person check that the research points the right
+ * way; the questions are that, and the concept list is background. Left open,
+ * the list pushed the questions off the top of the screen, so the least
+ * actionable part of the plan was the only part visible.
+ */
+const detailsOpen = ref(false)
 
 async function beginEdit() {
   editing.value = true
@@ -75,10 +88,23 @@ function submitEdit() {
   editing.value = false
 }
 
+/**
+ * conceptLine renders one idea the way a reader would say it.
+ *
+ * The kind used to be printed in parentheses — "Africa (place)", "Rodney
+ * (actor)" — which is the model's schema leaking onto the page: a reader learns
+ * nothing from being told that a place is a place. The sense is kept because it
+ * is the only part that carries meaning when one term has two readings, and the
+ * period only when it is not already obvious from the term.
+ */
 function conceptLine(concept: PlanConcept): string {
-  const details = [concept.kind, concept.period].filter((part) => part && part.trim() !== '')
-  const head = details.length > 0 ? `${concept.term} (${details.join(', ')})` : concept.term
-  return concept.sense ? `${head} — ${concept.sense}` : head
+  const head = concept.term
+  const details: string[] = []
+  if (concept.period && concept.period.trim() !== '' && !head.includes(concept.period)) {
+    details.push(concept.period)
+  }
+  const withDetails = details.length > 0 ? `${head} (${details.join(', ')})` : head
+  return concept.sense ? `${withDetails} — ${concept.sense}` : withDetails
 }
 </script>
 
@@ -111,22 +137,36 @@ function conceptLine(concept: PlanConcept): string {
       </li>
     </ol>
 
-    <template v-if="concepts.length > 0">
-      <h3 class="mt-4 text-sm font-semibold">The ideas in play</h3>
-      <ul class="mt-2 flex flex-col gap-1 text-sm" data-testid="research-plan-concepts">
-        <li v-for="concept in concepts" :key="concept.term + (concept.sense ?? '')">
-          {{ conceptLine(concept) }}
-        </li>
-      </ul>
-    </template>
+    <template v-if="concepts.length > 0 || relations.length > 0">
+      <Collapsible v-model:open="detailsOpen" class="mt-4">
+        <CollapsibleTrigger
+          class="text-muted-foreground hover:text-foreground flex items-center gap-1 text-xs"
+          data-testid="research-plan-details"
+        >
+          <ChevronRightIcon class="size-3.5 transition-transform" />
+          <span v-if="detailsOpen">Hide the ideas and how they connect</span>
+          <span v-else>Show the ideas and how they connect</span>
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <template v-if="concepts.length > 0">
+            <h3 class="mt-3 text-sm font-semibold">The ideas in play</h3>
+            <ul class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm" data-testid="research-plan-concepts">
+              <li v-for="concept in concepts" :key="concept.term + (concept.sense ?? '')">
+                {{ conceptLine(concept) }}
+              </li>
+            </ul>
+          </template>
 
-    <template v-if="relations.length > 0">
-      <h3 class="mt-4 text-sm font-semibold">How they connect</h3>
-      <ul class="mt-2 flex flex-col gap-1 text-sm" data-testid="research-plan-relations">
-        <li v-for="relation in relations" :key="relation.sentence">
-          {{ relation.sentence }}
-        </li>
-      </ul>
+          <template v-if="relations.length > 0">
+            <h3 class="mt-4 text-sm font-semibold">How they connect</h3>
+            <ul class="mt-2 flex flex-col gap-1 text-sm" data-testid="research-plan-relations">
+              <li v-for="relation in relations" :key="relation.sentence">
+                {{ relation.sentence }}
+              </li>
+            </ul>
+          </template>
+        </CollapsibleContent>
+      </Collapsible>
     </template>
 
     <p class="text-muted-foreground mt-4 text-xs">

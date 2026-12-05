@@ -23,8 +23,14 @@ func TestDraftPlanRetriesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Version != "v4" || plan.Method != "literature-review" || len(plan.SubQuestions) != 3 {
-		t.Fatalf("plan %+v", plan)
+	// The version comes from the prompt's metadata, so assert that relationship
+	// rather than a literal that has to be edited on every prompt revision.
+	wantVersion, err := prompts.Loader{}.Version(planPromptFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Version != wantVersion || plan.Method != "literature-review" || len(plan.SubQuestions) != 3 {
+		t.Fatalf("plan %+v, want version %q from the prompt", plan, wantVersion)
 	}
 	if fake.calls != 2 {
 		t.Fatalf("calls %d, want 2", fake.calls)

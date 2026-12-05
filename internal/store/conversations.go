@@ -146,6 +146,38 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 	return turn, nil
 }
 
+// StartResearchThread opens a conversation for a research question and records
+// the question as its user turn.
+//
+// It does not reserve an empty assistant message. BeginChatTurn does, because a
+// chat answer streams into that row; a research turn is written by the step, so
+// the reserved row would stay empty and render as a blank bubble between the
+// question and the plan.
+func (s *Store) StartResearchThread(ctx context.Context, owner, question string) (uuid.UUID, error) {
+	id := uuid.New()
+	err := s.WithinTx(ctx, func(q db.Querier) error {
+		row, err := q.InsertConversation(ctx, db.InsertConversationParams{
+			ID: pgUUID(id), OwnerSubject: owner,
+		})
+		if err != nil {
+			return fmt.Errorf("store: insert conversation: %w", err)
+		}
+		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
+			ID: pgUUID(uuid.New()), ConversationID: row.ID, Role: "user", Content: question,
+			Kind: MessageKindChat,
+		}); err != nil {
+			return fmt.Errorf("store: insert user message: %w", err)
+		}
+		return q.TouchConversation(ctx, db.TouchConversationParams{
+			ID: row.ID, OwnerSubject: owner,
+		})
+	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
 // AppendUserTurn writes one user message into a thread the owner already has.
 // It returns ErrConversationNotFound when the thread is missing or belongs to
 // someone else, so a caller cannot write into a thread it does not own.
