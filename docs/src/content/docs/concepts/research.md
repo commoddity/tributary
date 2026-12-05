@@ -21,7 +21,9 @@ A worker claims `planning`, `harvesting`, `writing`, and `reviewing`. It does no
 
 A worker claims a job by setting a lease (`research.lease_ttl`, default 30 seconds). The claim is one short update. The step then runs. Its output, the transition, and a usage row are committed together. If the worker is stopped during the step, the lease is released and nothing is written. Another worker can run the same step. A crash that does not release the lease waits until the lease expires, then the job can be claimed again.
 
-Two workers cannot commit the same step. The finish update matches the state and the worker that holds the lease.
+The worker renews its own lease every third of the lease while the step runs. Without that renewal a step longer than the lease was reclaimed and restarted by the same worker before it could store anything, so a slow harvest looped forever and looked like a job that did nothing.
+
+Two workers cannot commit the same step. The finish update matches the state and the worker that holds the lease. A job cancelled during a step loses its lease, and the worker stops rather than writing a result nobody owns.
 
 ## Budget
 
@@ -35,7 +37,7 @@ The question text is stored on the job. It is not written to the info log. A tra
 
 `POST /v1/research` with `{"question","method"}` creates a job and drafts a plan. `method` may be omitted; the default is `literature-review`. The draft uses the utility model and the names of topics and sources already in the corpus. It does not retrieve passages. A valid plan moves the job to `awaiting_review`. An invalid draft is retried once and, if it is still invalid, the job stays in `planning` and the request answers 422.
 
-The plan has three to seven sub-questions, a concept skeleton, and relations drawn only from `contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, and `expresses`. The same term may appear twice when the senses differ.
+The plan has three to seven sub-questions, at most eight concepts, and at most six relations drawn only from `contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, and `expresses`. The same term may appear twice when the senses differ. Those caps exist because the plan is a checkpoint a person reads: a real run produced fifteen concepts and twelve relations, and a plan that long is a form rather than a decision.
 
 `GET /v1/research/{id}` returns that job to its owner. Another caller gets 404. Both routes require `research:run`. Creating a job counts against the daily research limit and reserves `research.job_budget_usd` on the monthly cap.
 
@@ -45,15 +47,19 @@ The plan has three to seven sub-questions, a concept skeleton, and relations dra
 
 A job in `awaiting_review` can be edited with `PATCH /v1/research/{id}/plan`, sending `{"version", "plan"}`. The version is the one on the stored plan; a different value is 409 `stale_plan`, so two editors cannot both win. The edited plan goes through the same validator the planner used, so an edit that breaks a rule is a 400 with the reason. An edit in any other state is 409 `wrong_state`.
 
+`POST /v1/research/{id}/edit` with `{"instruction"}` applies a change a person described in words: the model rewrites the plan, the same validator checks it, and the response carries a sentence saying what changed. That is how a plan is edited in the chat, by replying to it.
+
 `POST /v1/research/{id}/approve` moves `awaiting_review` to `harvesting`, and it is the only way a job starts reading. `POST /v1/research/{id}/cancel` moves any active job to `cancelled`. Both write an event with the caller as actor and both refuse a job that has already left the state they expect.
 
-The research page at `/research` asks the question, waits for the plan, and shows it for editing. Sub-questions are reordered with Move up and Move down, which are ordinary buttons, so the order is changeable from the keyboard.
+Research is a mode of the chat, not a separate screen. The composer has a **Chat** / **Research** switch; a research question sent from it creates the job against that conversation (`"conversation_id"` on the create request), and the plan and the report arrive as turns in the same thread. `/research` lists past jobs and opens the thread each belongs to.
 
 ## Harvest
 
-After approval the worker runs one bounded loop per sub-question. Each turn searches once, and the model answers with the passages it keeps as `{"chunk_id", "quote", "note"}`. A chunk id the loop did not see is dropped, and so is a quote that is not a substring of the passage after whitespace, case and line-break hyphen normalization. A formulation that is contested is kept on both sides rather than resolved.
+After approval the worker runs a bounded research pass per sub-question. Each turn searches, then shows the model a shortlist — title, section and the opening of each passage — and asks which are worth reading. The chosen passages are then sent **in full**, and the model answers with what it keeps as `{"chunk_id", "quote", "note"}`. The two stages exist because a one-stage prompt clipped every passage to 400 characters while the median chunk is over 1,800, so the model could never quote anything and returned an empty list.
 
-Each sub-question that finishes is recorded, so a restarted harvest runs only what did not finish. The tool-call cap is 8 per sub-question. A harvest that keeps nothing fails the job with `no_evidence` rather than writing a report from nothing.
+A chunk id the loop did not see is dropped, and so is a quote that is not a substring of the passage after whitespace, case and line-break hyphen normalization. A formulation that is contested is kept on both sides rather than resolved.
+
+Each sub-question that finishes is recorded, so a restarted harvest runs only what did not finish. Research searches use fused order rather than the reranker (`research.rerank`, default `false`): ranking a hundred candidates through a remote model cost about ten seconds a query. The whole step is capped at four minutes. A harvest that keeps evidence for some sub-questions but not others writes a partial report naming the ones the corpus did not answer; a harvest that keeps nothing at all fails the job with `no_evidence`.
 
 ## Report
 
@@ -72,6 +78,12 @@ A report leaves in three formats, all rendered from the stored report so the foo
 - `GET /v1/research/{id}/export.epub` is an EPUB 3 package with two-way endnotes.
 
 All three require `research:run` and return 404 when the job has no report. The print page escapes every model-produced string and ships no scripts. The EPUB is written with `archive/zip`: `mimetype` is the first entry and uncompressed, and every content document is well-formed XHTML.
+
+## In the chat
+
+A finished report is a turn in the conversation, rendered as a chat answer with the same citation chips and the same source list. Below it are three downloads: Markdown, a print page (browser print or save as PDF), and EPUB. A report that could not answer every sub-question says so at the top, naming them; a report cut short by the budget is marked partial.
+
+While a job runs, the thread shows one line that updates: writing a plan, reading two of six sub-questions, writing the report, checking its own work. On failure the line carries the real reason rather than a generic error.
 
 ## Progress
 

@@ -267,10 +267,11 @@ Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is 
 | `research.method_dirs` | empty | `TRIBUTARY_RESEARCH__METHOD_DIRS` |
 | `research.job_budget_usd` | `0.25` | `TRIBUTARY_RESEARCH__JOB_BUDGET_USD` |
 | `research.lease_ttl` | `30s` | `TRIBUTARY_RESEARCH__LEASE_TTL` |
+| `research.rerank` | `false` | `TRIBUTARY_RESEARCH__RERANK` |
 
 `research.method_dirs` is one comma-separated string of directories of extra [method documents](/tributary/reference/method-documents/). A YAML sequence is invalid. An empty string loads only the three methods shipped in the binary. Pieces are trimmed and empty pieces are dropped. A value that is only commas fails startup with `config: invalid research.method_dirs`, and the error does not include the value. A configured directory that does not exist fails `tributary serve` before it opens the database.
 
-`research.job_budget_usd` is from 0.05 to 2. It is reserved against the monthly cap when a job is created, and it is that job's spend ceiling. `research.lease_ttl` is a Go duration from `5s` to `120s`. It is how long a worker holds a claimed job. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [research](/tributary/concepts/research/) page describes the states and what happens when the budget is spent.
+`research.job_budget_usd` is from 0.05 to 2. It is reserved against the monthly cap when a job is created, and it is that job's spend ceiling. `research.lease_ttl` is a Go duration from `5s` to `120s`. It is how long a worker holds a claimed job, renewed every third of that while a step runs. `research.rerank` is `true` or `false` and defaults to `false`: research searches keep fused order instead of paying for the reranker, which cost about ten seconds per query on a real corpus. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [research](/tributary/concepts/research/) page describes the states and what happens when the budget is spent.
 
 ## Later sections
 
