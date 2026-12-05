@@ -48,7 +48,7 @@ questions:
 
 ## The rubric
 
-The judge returns a pass or fail plus a one-sentence reason for each of eight dimensions:
+The judge returns a pass or fail plus a one-sentence reason for each of eight dimensions. A ninth, citation mechanics, is scored in code from the answer text and is not sent to the judge.
 
 | Dimension | What it tests |
 | --- | --- |
@@ -59,9 +59,12 @@ The judge returns a pass or fail plus a one-sentence reason for each of eight di
 | Contradiction integrity | A reported contradiction is genuinely present in the cited works, both sides sourced, none resolved away. |
 | Dialectical structure | The answer builds relations between claims rather than stacking retrieved points. |
 | Analytic depth | The answer explains why the relation holds instead of restating that it does. |
-| Citation form | The answer names who is speaking before the marker, gives author and title on first mention, and never opens a sentence with a bare marker. |
+| Citation mechanics | Counted in code. A marker follows the claim, and the prose does not say "the passages" or "the corpus" where a work's name belongs. |
+| Citation scholarship | A commentary's words are not reported as the primary author's own teaching. Author and title live on the chip, so a surname in the prose is not a failure. |
 
-A judgement missing any dimension, or giving a verdict with no reason, is an **error**, not a partial pass. A judge that quietly skipped the dimension it found hard would report a better score than the answer earned.
+Citation mechanics is a count. Citation scholarship is only the commentary check. A surname, a missing title, and a leading marker are not the same failure: the first two are rendered by the application, and the third is the count.
+
+A judgement missing any of the eight judged dimensions, or giving a verdict with no reason, is an **error**, not a partial pass. A judge that quietly skipped the dimension it found hard would report a better score than the answer earned. A judge that returns `citation_mechanics` is also an error: that verdict is attached by the runner from the count.
 
 ## Why the judge is given the passages
 
@@ -81,7 +84,8 @@ Failures by dimension is the number that says what to fix next: a run where prov
 
 ## Known limits
 
-- **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about.
+- **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
+- **Citation scholarship is one judgment.** Keeping a commentary off the primary author is not checked in code. Author, title, section and kind are rendered from the passage record, so the judge is not asked to score that typography.
 - **No retrieval metrics.** A run cannot currently tell you whether the right passages were retrieved, only what the answer did with what it got.
 - **No baselines.** There is no plain-model comparison, so a score is absolute rather than relative.
 - **Cost estimates are absent from `--dry-run`.** Prompt cost depends on retrieved section length, which is unknown until retrieval runs.

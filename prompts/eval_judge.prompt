@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v4
+  version: v6
 ---
 You are scoring one answer produced by a retrieval system over a corpus of
 political economy. You are given the question, the standard a good answer must
@@ -65,25 +65,16 @@ that specific relation.
 restating that it does, and says something the passages individually do not say
 while staying answerable to them. Length is not depth.
 
-`citation_form` — the answer names who is speaking, in the prose, before the
-marker. The first time a work is cited it gives the author in full and the title;
-later citations may use the surname alone. Judge these as mechanical failures,
-not impressions:
+`citation_scholarship` — a commentary's words are not put in the primary
+author's mouth. The chip, not the prose, carries the full author and title, so
+a surname ("Marx argues [1]") or a bare marker after a claim does not fail this
+dimension. A sentence that reports a commentary passage as the primary author's
+own teaching does.
 
-- A marker that opens a sentence ("[1] says…") fails.
-- Any occurrence of "the passages", "these passages", "the corpus", "the
-  sources", "the texts" or "the readings" fails, including in the closing
-  limitation. Naming the works checked is required there too.
-- A first mention that gives a surname only ("Marx argues…") fails.
-- A first mention that gives a full name but no title ("Karl Marx argues…") fails.
-- A first mention that gives a title but no author, where the passage records an
-  author, fails.
-- A commentary's words attributed to the primary author ("Marx's point" about a
-  sentence in a commentary) fails.
-
-Everything else in the answer may be excellent and this dimension still fails:
-it judges one thing, the citation convention, and its purpose is to make the
-answer readable without opening a citation.
+Do not fail this dimension because a marker opens a sentence, or because the
+prose says "the passages", "the corpus", "the sources", "the texts" or "the
+readings". Those faults are counted in code. Do not fail it because a first
+mention lacks a title or a full given name. The application renders those.
 
 ## Rules
 
@@ -114,7 +105,10 @@ answer readable without opening a citation.
 
 Use exactly these dimension names, once each: faithfulness, section_fidelity,
 provenance_completeness, sense_accuracy, contradiction_integrity,
-dialectical_structure, analytic_depth, citation_form.
+dialectical_structure, analytic_depth, citation_scholarship.
+
+Do not return `citation_mechanics` or `citation_form`. The first is counted in
+code. The second is not a dimension.
 
 ## Question
 

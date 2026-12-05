@@ -15,7 +15,7 @@ Karl Marx · book · Marxists Internet Archive · 1894-10-01 · Chapter 14. Coun
 <passage text>
 ```
 
-Author, kind, publication, date and section path are omitted when the document does not record them, so a document with only a title still renders a clean block. The model reads this label, and the answer prompt tells it that a primary text and a commentary on it are not interchangeable, and that a passage quoting someone else is reporting that person's words. Without the label the two blocks are indistinguishable and a commentary's gloss is reported as the primary text's own teaching.
+Author, kind, publication, date and section path are omitted when the document does not record them, so a document with only a title still renders a clean block. The model reads this label so it can tell a primary text from a commentary. It cites the passage number. The chip renders the author, title and kind from the same record, so the prose does not compose the bibliography.
 
 A passage taken from a section longer than the whole context budget is marked `extract from a longer section, not the whole of it`. Its locator still names the real section, so without the marker a window inside a chapter reads as the author's complete argument on the point. `reading.Select` reports this as `Truncated`; the chat passage carries it through to the label.
 
@@ -43,7 +43,9 @@ The engine:
 2. For a quoted span, normalizes case, whitespace, and quote marks on both the quote and the passage text.
 3. Requires a quoted span to appear as a substring of the passage. A bare marker is accepted on its passage number alone.
 
-A bare marker is accepted because the alternative — demanding a verbatim span on every citation — forced every sentence to reprint its source, so answers became a list of quotations with no argument between them. The number is still a claim the reader can check in one click, and a wrong quotation is a fabricated fact in a way that a pointer to a real passage is not. Whether an unquoted claim is *actually* supported by the passage it cites is a judgment no substring check can make; it is measured by the evaluation rubric rather than enforced here.
+A bare marker is the ordinary form. A quotation belongs in the prose only when the wording is the claim: a definition, a formula, or a contested phrase. Demanding a verbatim span on every citation forced every sentence to reprint its source, so answers became a list of quotations with no argument between them. A wrong quotation is a fabricated fact in a way that a pointer to a real passage is not. Whether an unquoted claim is *actually* supported by the passage it cites is a judgment no substring check can make; it is measured by the evaluation rubric rather than enforced here.
+
+Above the answer, the works the answer cites are listed from those citation records. A final line beginning `Disagreement:` or `Limit:` is lifted out of the prose and shown under the argument.
 
 Invalid citations are dropped and logged at warning level with a short reason code. Full passage text is not logged at info.
 

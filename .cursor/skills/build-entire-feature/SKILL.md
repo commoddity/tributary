@@ -150,7 +150,7 @@ When no `Fnn` row is open, every task has local commits on the proof tip
 branch but nothing was pushed during the task loop. Confirm that, then run the
 finish sequence. Slice commits happen inside the task skills. The finish sequence
 commits the study note, the claim check commits any tests it adds, and
-an audit fix is its own commit. The first `git push` for this feature is step 7.
+an audit fix is its own commit. The first `git push` for this feature is step 8, after `make verify-all` is green.
 
 1. `git status --porcelain` is empty. If it is not, read and follow `/task-3-complete` (`.cursor/skills/task-3-complete/SKILL.md`) for the last task again and stop this step until that returns `COMPLETED`.
 2. The feature sweep left only exempt `Fnn` hits: `rg -n '\bFnn\b' .cursor/rules/`.
@@ -158,9 +158,10 @@ an audit fix is its own commit. The first `git push` for this feature is step 7.
 4. Write `planning/learnings/Fnn.md` from the current `HEAD`. Do not read `.private/` to write it. If an older copy exists at `.private/learnings/Fnn.md`, delete that copy after the tracked file is written. Do not copy any other file out of `.private/`. The note is how a reader studies this feature: industry names for the RAG concepts this feature's code actually applies, why the code does it that way, and the file and line numbers to read. Cite lines at that SHA. Start the file with the feature id, the feature name, and the SHA. Include a mermaid diagram for each flow this feature built. Skip a concept the code does not implement. Include a **Glossary** section near the top, immediately after the opening summary paragraph and before the first deep technical section. Format it as a markdown table with columns `Term`, `Definition`, and `Learn more`. One row per RAG or retrieval term the feature uses. Definitions are one short sentence tied to what this repo’s code does. **Learn more** is a single intro-level link (official docs, specification, or a stable overview article). No paywalled links. End the file with a **Manual testing** section: numbered steps a human can run on this project's local stack (Compose, migrate, dev token, sample corpus where relevant). Each step is a copy-paste shell command or a short sequence (`curl`, `go run ./cmd/tributary serve`, MCP initialize, and so on). After each step, say what success looks like (HTTP status, JSON field, log line, visible UI). No paid API keys unless the step is explicitly optional and labeled optional. Do not reference feature or task ids in the commands. A later feature writes its own file and does not rewrite this one. Commit only that file. Subject: the next `Fnn Tnn Sn` sentence, where `Tnn` is this feature's last task.
 5. Run the claim check in this chat. Follow the claim-check prompt below, with the ids filled in. Do not spawn a subagent for it. Write a missing test before changing product code, and change product code only when a test fails because the code does not do what the note says. Commit each test slice. If the result is `BLOCKED`, stop and give the user the reason. Do not start the audit with a dirty tree.
 6. Run `/audit-rules` (`.cursor/skills/audit-rules/SKILL.md`) in this chat. It does not edit files. `PENDING_SCAFFOLD` is expected and stays. Any `BROKEN`, `STALE`, `MISSING`, `CONTRADICTION`, or `GAP` is fixed in a follow-up commit on this branch, then the audit is run again until only `PENDING_SCAFFOLD` remains.
-7. `git push -u origin HEAD` so the branch matches what will be reviewed.
-8. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature. `git status --porcelain` is empty.
-9. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
+7. Run `make verify-all` in this chat and see it green. It is `verify` plus `test-integration` plus `test-e2e`, which is the database and browser work CI runs and `make verify` does not. Do not push and do not open the pull request while it is red. Fix the failure and run it again. When Docker is not running, stop with `NEEDS_HUMAN: integration/e2e not run` rather than opening the pull request.
+8. `git push -u origin HEAD` so the branch matches what will be reviewed.
+9. `git status -sb`, `git diff`, and `git log --oneline origin/main..HEAD`. The tip branch contains every task branch of this feature. `git status --porcelain` is empty.
+10. If `gh pr view --json url` finds an open pull request for this branch, use that URL. Otherwise create one:
 
 ```bash
 gh pr create --base main --head "$(git branch --show-current)" --title "F01 Foundation and ingest." --body "$(cat <<'EOF'
@@ -168,8 +169,7 @@ gh pr create --base main --head "$(git branch --show-current)" --title "F01 Foun
 - <what this feature ships, from the intent outcome>
 
 ## Test plan
-- [ ] `make verify` is green on this branch
-- [ ] `make verify-all` is green (adds integration and e2e, which CI runs and `verify` does not)
+- [x] `make verify-all` was green in this chat immediately before the push (integration and e2e, which CI runs and `verify` does not)
 - [ ] Manual test from the last task's close-out
 
 EOF
@@ -231,6 +231,7 @@ and the claim that has no test.
 | "It's autonomous, so I'll approve the auth step." | Irreversible steps always go to the human via `AskQuestion`. |
 | "The plan is ambiguous; I'll ask the human." | Resolve it from the intent and record it. Ask only if it changes scope, cost or security. |
 | "Verify is flaky; mark it done and move on." | `BLOCKED` → replan once → ask. Never ✅ on red. |
+| "`make verify` passed, so the pull request can open." | Run `make verify-all` and see it green before the push. Do not open the pull request while it is red. |
 | "Run two independent tasks in parallel." | Sequential only; branches and S ids depend on order. |
 | "Docs can be refreshed in a later feature." | The complete skill updates the page that states the old fact before the next task starts. |
 | "The study note can wait until the next feature." | Write `planning/learnings/Fnn.md`, commit it, then run the claim check and the audit before the pull request. |
@@ -246,6 +247,7 @@ and the claim that has no test.
 - A phase that skipped dialectic, the DoD or the sweep
 - Starting a feature while the previous feature's pull request is open or missing
 - A finished feature with no pull request into `main`
+- A pull request opened, or the proof branch pushed, without a green `make verify-all` in this chat
 - Pausing for a non-critical choice
 - A completed task whose docs still state a fact that task made false
 - A finished feature with no committed `planning/learnings/Fnn.md`, or with that note left only under `.private/`
@@ -261,7 +263,7 @@ and the claim that has no test.
 
 - [ ] Every open `Fnn` task followed `/task-1-plan`, then `/task-2-execute`, then `/task-3-complete` in this chat, after reading that skill's `SKILL.md`
 - [ ] Every pause was a critical decision, asked via `AskQuestion`
-- [ ] All `Fnn` rows are `✅`, `make verify` is green
+- [ ] All `Fnn` rows are `✅`, `make verify` is green, and `make verify-all` was green immediately before the push and the pull request
 - [ ] Feature sweep left only exempt `Fnn` hits in rules
 - [ ] Previous feature's pull request was merged before this feature started
 - [ ] The working tree was clean, the branch was pushed, and a pull request into `main` was opened

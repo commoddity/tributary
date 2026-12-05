@@ -297,9 +297,9 @@ async function openSource(page: Page, citation: CitationBody, document: Document
   await signIn(page)
   await page.getByPlaceholder('What would you like to know?').fill('hello')
   await page.getByRole('button', { name: 'Submit' }).click()
-  // A citation now opens a detail popover rather than the pane; the pane is
-  // behind the popover's explicit "Show in context" action.
-  await page.getByRole('button', { name: /Citation \[1\]/ }).click()
+  // The chip's accessible name is the rendered work, not the passage number.
+  // The pane is behind the popover's explicit "Show in context" action.
+  await page.getByRole('button', { name: /Citation River Notes/ }).click()
   await page.getByRole('button', { name: 'Show in context' }).click()
   await expect(page.locator('aside[aria-label="Source"]')).toBeVisible()
   return { forbidden, seen }
