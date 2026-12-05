@@ -277,6 +277,26 @@ func (s *Store) UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVe
 	return nil
 }
 
+// SetPlanForTest stores a plan on a job without the checkpoint's version
+// guard. It exists so a proof can start from a known plan; product code never
+// calls it.
+func (s *Store) SetPlanForTest(ctx context.Context, id uuid.UUID, plan []byte) error {
+	if _, err := s.pool.Exec(ctx, "UPDATE research_jobs SET plan = $1::jsonb WHERE id = $2", plan, pgUUID(id)); err != nil {
+		return err
+	}
+	return nil
+}
+
+// ExecForTest runs one statement for test setup and cleanup. Product code
+// never calls it.
+func (s *Store) ExecForTest(ctx context.Context, sql string, args ...any) (int64, error) {
+	tag, err := s.pool.Exec(ctx, sql, args...)
+	if err != nil {
+		return 0, err
+	}
+	return tag.RowsAffected(), nil
+}
+
 // ResearchEffects is how many step outputs have been committed for the job.
 func (s *Store) ResearchEffects(ctx context.Context, id uuid.UUID) (int, error) {
 	n, err := db.New(s.pool).CountResearchEffects(ctx, pgUUID(id))
