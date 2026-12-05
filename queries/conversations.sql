@@ -88,3 +88,14 @@ SELECT message_id, n, chunk_id, document_id, title, kind, source, published_at, 
 FROM message_citations
 WHERE message_id = $1
 ORDER BY n ASC;
+-- name: HighestCitationNumber :one
+-- The largest citation number already used anywhere in a conversation.
+--
+-- Numbers are per conversation, not per answer. A reader following a citation
+-- expects [4] to mean one passage for as long as the chat lasts, and a second
+-- answer that restarts at [1] makes every earlier marker ambiguous. A new answer
+-- starts from this value plus one.
+SELECT COALESCE(max(c.n), 0)::int AS n
+FROM message_citations c
+JOIN messages m ON m.id = c.message_id
+WHERE m.conversation_id = $1;

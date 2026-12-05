@@ -33,6 +33,9 @@ import (
 type memChatStore struct {
 	mu    sync.Mutex
 	convs map[uuid.UUID]store.ConversationDetail
+	// highestCitation is what HighestCitationNumber reports, so a test can start
+	// a conversation mid-numbering.
+	highestCitation int
 }
 
 func newMemChatStore() *memChatStore {
@@ -117,6 +120,14 @@ func (m *memChatStore) DeleteConversation(_ context.Context, _ string, id uuid.U
 	}
 	delete(m.convs, id)
 	return nil
+}
+
+// HighestCitationNumber reports the highest number this fake has stored, so a
+// test can prove a second answer continues the conversation's numbering.
+func (m *memChatStore) HighestCitationNumber(_ context.Context, _ uuid.UUID) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.highestCitation, nil
 }
 
 type sseFrame struct {

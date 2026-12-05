@@ -198,15 +198,30 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		})
 	}
 
+	// Citation numbers are per conversation, not per report. A reader following
+	// [4] expects it to mean the same passage for as long as the thread lasts,
+	// so the report continues from wherever the chat left off, and its prose is
+	// shifted by the same amount so a marker and its chip always agree.
+	offset := 0
+	if h, ok := s.Conversations.(interface {
+		HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error)
+	}); ok {
+		if highest, err := h.HighestCitationNumber(ctx, conv); err == nil {
+			offset = highest
+		}
+	}
 	citations := make([]store.StoredCitation, 0, len(rep.Sources))
 	for i, src := range rep.Sources {
 		citations = append(citations, store.StoredCitation{
-			N: i + 1, ChunkID: src.ChunkID, Title: src.Title, Kind: src.Kind,
+			N: i + 1 + offset, ChunkID: src.ChunkID, Title: src.Title, Kind: src.Kind,
 			SourceName: src.SourceName, Authors: src.Authors, PublishedAt: src.PublishedAt,
 			Quote: src.Quote, DeepLink: src.DeepLink, SourceLink: src.SourceLink,
 			Locator: src.Locator,
 		})
 	}
+	// The payload's footnotes are shifted with the rows, or the rendered report
+	// would point at numbers the citation list does not contain.
+	payload = shiftReportFootnotes(payload, offset)
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return err
@@ -216,6 +231,41 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		Content: reportContent(payload), Payload: json.RawMessage(raw), Citations: citations,
 	})
 	return err
+}
+
+// shiftReportFootnotes moves every footnote number in a report payload by
+// offset, so a report rendered in a thread continues the conversation's
+// numbering instead of restarting at 1.
+func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
+	if offset <= 0 {
+		return payload
+	}
+	shift := func(ns []int) []int {
+		if len(ns) == 0 {
+			return ns
+		}
+		// Copied, not shifted in place: the slice belongs to the stored report,
+		// and mutating it here would renumber the export as a side effect.
+		out := make([]int, len(ns))
+		for i, n := range ns {
+			out[i] = n + offset
+		}
+		return out
+	}
+	for si := range payload.Sections {
+		for bi := range payload.Sections[si].Blocks {
+			block := &payload.Sections[si].Blocks[bi]
+			block.Footnotes = shift(block.Footnotes)
+		}
+	}
+	for bi := range payload.Synthesis {
+		payload.Synthesis[bi].Footnotes = shift(payload.Synthesis[bi].Footnotes)
+	}
+	for ci := range payload.Contradictions {
+		payload.Contradictions[ci].EvidenceA += offset
+		payload.Contradictions[ci].EvidenceB += offset
+	}
+	return payload
 }
 
 // reportContent is the prose a consumer that does not render the payload sees.

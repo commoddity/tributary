@@ -192,11 +192,14 @@ describe('ChatView', () => {
     await vi.waitFor(() => {
       expect(wrapper.text()).toContain('See')
     })
-    expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
+    // A verified marker is a numbered chip; the work's name lives in the
+    // popover it opens, not in the prose.
+    expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
     expect(wrapper.findAll('span.text-muted-foreground').some((span) => span.text() === '[2]')).toBe(true)
     expect(wrapper.text()).toContain('Sources')
     expect(wrapper.text()).toContain('and')
-    expect(wrapper.findAll('button').some((button) => button.text() === '[2]')).toBe(false)
+    // The unverified marker has no citation, so it is never a chip.
+    expect(wrapper.findAll('button').filter((button) => button.text() === '[2]')).toHaveLength(0)
     expect(wrapper.findAll('a').every((anchor) => !anchor.text().includes('[2]'))).toBe(true)
     expect(bodies[0]).toEqual({ message: 'hello corpus' })
     expect(wrapper.html()).not.toMatch(/<script/i)
@@ -497,9 +500,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes')
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
     // The chip opens the detail popover, not the reading panel. Nothing has
@@ -616,9 +619,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes')
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
     const expand = document.body.querySelector('[aria-label="Show in context"]')
@@ -700,9 +703,9 @@ describe('ChatView', () => {
     await area.setValue('hello')
     await wrapper.get('form').trigger('submit')
     await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes · podcast_episode')).toBe(true)
+      expect(wrapper.findAll('button').some((button) => button.text() === '[1]')).toBe(true)
     })
-    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes · podcast_episode')
+    const chip = wrapper.findAll('button').find((button) => button.text() === '[1]')
     await chip?.trigger('click')
     await flushPromises()
     // The chip opens the detail popover, not the reading panel.

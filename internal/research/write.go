@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -215,7 +217,7 @@ func sourcesOf(rows []store.EvidenceRow) ([]report.Source, map[int64]int) {
 // A claim whose citations do not resolve is dropped, and so is a contradiction
 // without a valid citation on each side.
 func assemble(job store.ResearchJob, plan Plan, draft writeDraft, sources []report.Source, byChunk map[int64]int) report.Report {
-	rep := report.Report{Question: job.Question, Method: job.Method, Summary: draft.Summary, Sources: sources}
+	rep := report.Report{Question: job.Question, Method: job.Method, Summary: rewriteMarkers(draft.Summary, byChunk), Sources: sources}
 	titles := make(map[string]string, len(plan.SubQuestions))
 	for _, sub := range plan.SubQuestions {
 		titles[sub.ID] = sub.Text
@@ -251,6 +253,7 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, sources []repo
 func buildBlocks(paragraphs []string, evidence [][]int64, byChunk map[int64]int) []report.Block {
 	blocks := make([]report.Block, 0, len(paragraphs))
 	for i, text := range paragraphs {
+		text = rewriteMarkers(text, byChunk)
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
@@ -267,6 +270,41 @@ func buildBlocks(paragraphs []string, evidence [][]int64, byChunk map[int64]int)
 		blocks = append(blocks, report.Block{Text: text, Footnotes: marks})
 	}
 	return blocks
+}
+
+// markerPattern matches a bracketed number in report prose.
+var markerPattern = regexp.MustCompile(`\[(\d{1,9})\]`)
+
+// rewriteMarkers makes the numbers in a paragraph agree with the footnotes the
+// report will render.
+//
+// The model is given evidence ids and naturally writes them into the prose, so a
+// paragraph arrives as "…the surplus [3887]" while the report's footnotes are
+// numbered 1..n. The prose marker pointed at nothing: the page showed a dead
+// grey [3887] and had to name the work in words instead. A chunk id is rewritten
+// to its footnote number; a number that resolves to nothing is removed rather
+// than left as a link that goes nowhere.
+func rewriteMarkers(text string, byChunk map[int64]int) string {
+	valid := make(map[int64]bool, len(byChunk))
+	for _, n := range byChunk {
+		valid[int64(n)] = true
+	}
+	return markerPattern.ReplaceAllStringFunc(text, func(match string) string {
+		id, err := strconv.ParseInt(match[1:len(match)-1], 10, 64)
+		if err != nil {
+			return ""
+		}
+		if n, ok := byChunk[id]; ok {
+			return fmt.Sprintf("[%d]", n)
+		}
+		if valid[id] {
+			// Already a footnote number this report has.
+			return match
+		}
+		// A number that resolves to nothing is a link to nowhere. Removing it is
+		// honest; the paragraph still carries its assigned footnotes.
+		return ""
+	})
 }
 
 func footnotesFor(chunks []int64, byChunk map[int64]int) []int {

@@ -3,7 +3,6 @@ import { computed, inject } from 'vue'
 
 import CitationPopover from '@/components/CitationPopover.vue'
 import type { CitationPayload } from '@/lib/api'
-import { citationChipLabel } from '@/lib/citation-display'
 import { citationContextKey, citeNumber } from '@/lib/citation-context'
 
 defineOptions({ inheritAttrs: false })
@@ -23,9 +22,20 @@ const citation = computed<CitationPayload | null>(() => {
   return context.citations.find((item) => item.n === n.value) ?? null
 })
 
+/**
+ * The marker is the number, and the number is the link to the passage.
+ *
+ * It used to read "[1] Rodney, How Europe Underdeveloped Africa", which printed
+ * the whole reference after every passage: a report citing one book nine times
+ * showed the book's title nine times, and the part a reader needs — which
+ * passage — was what got lost. The popover and the sources dock carry the
+ * reference; the marker carries the number.
+ */
 const label = computed(() => {
-  if (citation.value) return citationChipLabel(citation.value)
-  return n.value === null ? '' : `[${n.value}]`
+  if (n.value === null) {
+    return ''
+  }
+  return `[${n.value}]`
 })
 
 function open() {

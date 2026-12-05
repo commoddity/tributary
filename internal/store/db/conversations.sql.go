@@ -442,3 +442,17 @@ func (q *Queries) UpdateAssistantMessage(ctx context.Context, arg UpdateAssistan
 	)
 	return err
 }
+
+const highestCitationNumber = `-- name: HighestCitationNumber :one
+SELECT COALESCE(max(c.n), 0)::int AS n
+FROM message_citations c
+JOIN messages m ON m.id = c.message_id
+WHERE m.conversation_id = $1
+`
+
+func (q *Queries) HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, highestCitationNumber, conversationID)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}

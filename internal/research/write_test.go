@@ -171,3 +171,52 @@ func TestReviewerIsAStructuredCaller(t *testing.T) {
 		t.Fatal("the reviewer is a structured caller but was held to the chat length floor")
 	}
 }
+
+// TestParagraphMarkersBecomeFootnoteNumbers is the bug behind a page full of
+// dead [3887] links. The model is given evidence ids and writes them into the
+// prose; the report numbers its footnotes 1..n. The marker pointed at nothing,
+// so the page showed it as grey text and had to name the work in words instead.
+func TestParagraphMarkersBecomeFootnoteNumbers(t *testing.T) {
+	byChunk := map[int64]int{3887: 1, 3942: 2, 4094: 3}
+	cases := []struct{ in, want string }{
+		{"The surplus leaves Africa [3887].", "The surplus leaves Africa [1]."},
+		{"Two passages agree [3887][4094].", "Two passages agree [1][3]."},
+		// A number already in the report's own range is left alone.
+		{"Already a footnote [2].", "Already a footnote [2]."},
+		// A number that resolves to nothing is removed, not left as a dead link.
+		{"A stray marker [9999] here.", "A stray marker  here."},
+		{"No markers at all.", "No markers at all."},
+	}
+	for _, c := range cases {
+		if got := rewriteMarkers(c.in, byChunk); got != c.want {
+			t.Errorf("rewriteMarkers(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestWriteRenumbersTheProseEndToEnd proves the rewrite reaches the stored
+// report, not only the helper: a model that writes chunk ids into a paragraph
+// must produce prose whose markers match the footnotes the report renders.
+func TestWriteRenumbersTheProseEndToEnd(t *testing.T) {
+	rows := []store.EvidenceRow{
+		{ChunkID: 9001, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."},
+		{ChunkID: 9002, Title: "Other Notes", SourceName: "Example Gazette", Quote: "It fell."},
+	}
+	fake := &scriptModel{repeat: `{"summary":"s","sections":[{"sub_question_id":"q1","title":"Early","paragraphs":["The river rose [9002] and fell [9001]."],"evidence":[[9001,9002]]}],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	rep, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "q", Method: "literature-review"}, samplePlan(), 1, WriteDeps{
+		Model: fake, Loader: prompts.Loader{}, Store: &reportMem{rows: rows},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Sections) != 1 || len(rep.Sections[0].Blocks) != 1 {
+		t.Fatalf("report %+v", rep)
+	}
+	got := rep.Sections[0].Blocks[0].Text
+	if strings.Contains(got, "9001") || strings.Contains(got, "9002") {
+		t.Fatalf("a chunk id survived into the prose: %q", got)
+	}
+	if !strings.Contains(got, "[1]") || !strings.Contains(got, "[2]") {
+		t.Fatalf("the markers were not renumbered: %q", got)
+	}
+}

@@ -178,6 +178,20 @@ func (s *Store) StartResearchThread(ctx context.Context, owner, question string)
 	return id, nil
 }
 
+// HighestCitationNumber is the largest citation number already used in a
+// conversation, or zero.
+//
+// Numbers are per conversation: a reader following [4] expects it to mean one
+// passage for as long as the chat lasts, so a second answer continues from the
+// highest number already shown rather than restarting at 1.
+func (s *Store) HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error) {
+	n, err := db.New(s.pool).HighestCitationNumber(ctx, pgUUID(conversationID))
+	if err != nil {
+		return 0, fmt.Errorf("store: highest citation number: %w", err)
+	}
+	return int(n), nil
+}
+
 // AppendUserTurn writes one user message into a thread the owner already has.
 // It returns ErrConversationNotFound when the thread is missing or belongs to
 // someone else, so a caller cannot write into a thread it does not own.
