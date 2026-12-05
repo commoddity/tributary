@@ -65,7 +65,7 @@ export type ResearchTurnPayload = {
   partial?: boolean;
   unanswered?: string[];
   summary?: string;
-  sub_questions?: { id: string; text: string; queries: string[] }[];
+  sub_questions?: { id: string; text: string; rationale?: string }[];
   concepts?: { term: string; kind: string; period?: string; sense?: string }[];
   relations?: { from: string; to: string; relation: string; sentence: string }[];
   method?: string;

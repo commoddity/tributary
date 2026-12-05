@@ -40,10 +40,10 @@ import {
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
+import ResearchStatus from '@/components/ResearchStatus.vue'
 import { useChat } from '@/composables/useChat'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
-import { nanoid } from 'nanoid'
 
 import {
   listFacets,
@@ -52,7 +52,7 @@ import {
   type ConversationSummary,
   type FacetsResponse,
 } from '@/lib/api'
-import { approveResearch, createResearch, editResearch, getResearch, type ResearchPlan } from '@/lib/research'
+import { approveResearch, createResearch, editResearch, followResearchEvents, getResearch } from '@/lib/research'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -118,6 +118,19 @@ const filtersOpen = ref(false)
 const mode = ref<'chat' | 'research'>('chat')
 const researchJobId = ref('')
 const researchError = ref('')
+/**
+ * The live state of the job this thread is following. `ResearchStatus` renders
+ * it, so a running job is visibly running rather than looking stuck behind a
+ * static plan card.
+ */
+const researchState = ref('')
+const researchTotal = ref(0)
+const researchFinished = ref(0)
+const researchStatusError = ref('')
+/** The sub-question the job is on now, when the stream named one. */
+const researchCurrent = ref('')
+/** The question last asked in this thread, kept so the plan can repeat it. */
+const researchQuestion = ref('')
 
 onMounted(() => {
   void refreshConversations()
@@ -168,8 +181,9 @@ function ask(text: string) {
  * Ask a research question from the same composer.
  *
  * The job is created against this conversation, so its plan and report arrive as
- * turns in this thread. The local user message is shown immediately; the plan
- * appears when the server writes it, which a short poll picks up.
+ * turns in this thread. The server writes the question as the user's turn too,
+ * which is why the optimistic bubble is not added here: a second copy would
+ * appear beside it on the first reload, and the reload happens immediately.
  */
 async function askResearch(text: string) {
   const question = text.trim()
@@ -178,16 +192,7 @@ async function askResearch(text: string) {
   }
   researchError.value = ''
   streaming.value = true
-  messages.value.push({
-    id: nanoid(),
-    role: 'user',
-    content: question,
-    citations: [],
-    warning: '',
-    error: '',
-    phase: '',
-    streaming: false,
-  })
+  researchQuestion.value = question
   try {
     // A reply while a plan is waiting to be read is an instruction to change it,
     // not a second question: the thread never grows two plans for one decision.
@@ -195,7 +200,9 @@ async function askResearch(text: string) {
       (message) => message.kind === 'research_plan' && message.payload?.state === 'awaiting_review',
     )
     if (pending?.payload) {
-      const { change } = await editResearch(pending.payload.job_id, question)
+      const { job, change } = await editResearch(pending.payload.job_id, question)
+      researchState.value = job.state
+      researchQuestion.value = job.question || question
       if (conversationId.value) {
         await loadConversation(conversationId.value, { force: true })
       }
@@ -206,6 +213,9 @@ async function askResearch(text: string) {
     // so the plan has somewhere to appear in this chat.
     const job = await createResearch(question, '', conversationId.value)
     researchJobId.value = job.id
+    researchState.value = job.state
+    researchFinished.value = 0
+    researchTotal.value = job.plan?.sub_questions?.length ?? 0
     if (!conversationId.value && job.conversation_id) {
       conversationId.value = job.conversation_id
       // Put the thread in the URL, so a reload lands on this conversation
@@ -227,14 +237,19 @@ async function askResearch(text: string) {
  * way a job begins reading the corpus, so this button is the decision the
  * checkpoint exists for.
  */
-async function startResearch(jobId: string) {
+async function startResearch(jobId: string, total = 0) {
   if (!jobId || streaming.value) {
     return
   }
   researchError.value = ''
+  researchStatusError.value = ''
   streaming.value = true
+  researchState.value = 'harvesting'
+  researchFinished.value = 0
+  researchTotal.value = total
   try {
     await approveResearch(jobId)
+    researchJobId.value = jobId
     if (conversationId.value) {
       await loadConversation(conversationId.value, { force: true })
     }
@@ -247,7 +262,36 @@ async function startResearch(jobId: string) {
   }
 }
 
-/** researchErrorText names what to do, not just that something failed. */function researchErrorText(err: APIError): string {
+/**
+ * changePlan applies a typed instruction to the plan awaiting review and shows
+ * what changed. The card owns the input; this owns the request and the reload,
+ * so clicking through the edit never leaves the reader on an unchanged page.
+ */
+async function changePlan(jobId: string, instruction: string) {
+  if (!jobId || streaming.value) {
+    return
+  }
+  researchError.value = ''
+  researchStatusError.value = ''
+  streaming.value = true
+  try {
+    const { job, change } = await editResearch(jobId, instruction)
+    researchState.value = job.state
+    researchQuestion.value = job.question || researchQuestion.value
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+    researchError.value = change
+  } catch (err) {
+    researchError.value =
+      err instanceof APIError ? researchErrorText(err) : 'The plan could not be changed.'
+  } finally {
+    streaming.value = false
+  }
+}
+
+/** researchErrorText names what to do, not just that something failed. */
+function researchErrorText(err: APIError): string {
   if (err.code === 'plan_invalid') {
     return 'The model produced a plan that did not validate. Try asking again, or narrow the question.'
   }
@@ -260,41 +304,120 @@ async function startResearch(jobId: string) {
   return err.message
 }
 
+/** terminalResearchState is a state the follower can stop on. */
+function terminalResearchState(state: string): boolean {
+  return state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled'
+}
+
 /**
- * followResearch reloads the thread while the job advances. The first reload
- * happens immediately: the planner writes the plan turn during the create
- * request, so waiting for the first interval would show an empty thread for two
- * seconds after the job already had a plan to read.
+ * showResearchStatus is whether the thread has a job worth narrating.
+ *
+ * A failed or cancelled job keeps its line, because the reason it stopped is
+ * the most useful thing on the page. A job that is done does not: its report is
+ * in the thread, and "Done." under it is noise.
+ */
+const showResearchStatus = computed(() => {
+  if (researchState.value === '') {
+    return false
+  }
+  return researchState.value !== 'done'
+})
+
+/**
+ * followResearch keeps the thread current until the job needs a decision or
+ * finishes.
+ *
+ * It reads the job's event stream, which is what makes progress visible: the
+ * stream reports each state change and each sub-question that finishes. The
+ * thread is reloaded only when a turn is actually written — on a state change,
+ * and on the last one — because reloading on a timer replaced the whole
+ * transcript every two seconds and made the page flicker.
+ *
+ * The stream can drop without the job ending, so a slow poll runs alongside it
+ * as the backstop. It is deliberately the slower of the two: the stream is the
+ * signal, the poll only proves the job is still moving.
  */
 async function followResearch(jobId: string) {
+  const controller = new AbortController()
   const deadline = Date.now() + 15 * 60 * 1000
-  let first = true
-  while (Date.now() < deadline) {
-    if (!first) {
-      await new Promise((resolve) => setTimeout(resolve, 2000))
-    }
-    first = false
+  let settled = false
+
+  async function reload() {
     if (conversationId.value) {
       await loadConversation(conversationId.value, { force: true })
     }
-    let state = ''
-    try {
-      const job = await getResearch(jobId)
-      state = job.state
-      if (job.error) {
-        researchError.value = job.error
-      }
-    } catch {
-      // Keep polling: a transient read failure is not the job ending.
-      continue
-    }
-    if (state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled') {
-      // One last read, so the turn written with that transition is on screen.
-      if (conversationId.value) {
-        await loadConversation(conversationId.value, { force: true })
-      }
+  }
+
+  // The planner writes the plan turn during the create request, so the thread
+  // already has something to show. Waiting for the first state change would
+  // leave the page empty for as long as the planner took.
+  await reload()
+
+  async function finish() {
+    if (settled) {
       return
     }
+    settled = true
+    controller.abort()
+    await reload()
+  }
+
+  const stream = followResearchEvents(
+    jobId,
+    (ev) => {
+      if (ev.event === 'status') {
+        if (typeof ev.data.state === 'string' && ev.data.state !== researchState.value) {
+          researchState.value = ev.data.state
+          void reload()
+        }
+        if (typeof ev.data.error === 'string' && ev.data.error !== '') {
+          researchStatusError.value = ev.data.error
+        }
+        return
+      }
+      if (ev.event === 'progress') {
+        researchFinished.value += 1
+        researchState.value = 'harvesting'
+        if (typeof ev.data.text === 'string') {
+          researchCurrent.value = ev.data.text
+        }
+        return
+      }
+      if (ev.event === 'done') {
+        void finish()
+      }
+    },
+    controller.signal,
+  )
+
+  try {
+    while (!settled && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 4000))
+      if (settled) {
+        break
+      }
+      let job
+      try {
+        job = await getResearch(jobId)
+      } catch {
+        continue
+      }
+      researchState.value = job.state
+      if (job.error) {
+        researchStatusError.value = job.error
+      }
+      if (terminalResearchState(job.state)) {
+        await finish()
+      }
+    }
+    if (!settled) {
+      await finish()
+    }
+  } finally {
+    controller.abort()
+    // The stream resolves on abort; awaiting it here keeps a test from seeing a
+    // pending reader after the follower returns.
+    await stream
   }
 }
 
@@ -621,15 +744,16 @@ function answerError(message: string) {
                    read like the rest of the conversation. -->
               <ResearchPlanCard
                 v-if="message.kind === 'research_plan' && message.payload"
-                :question="message.payload.question ?? ''"
+                :question="message.payload.question ?? researchQuestion"
                 :method="message.payload.method ?? ''"
                 :sub-questions="message.payload.sub_questions ?? []"
                 :concepts="message.payload.concepts ?? []"
                 :relations="message.payload.relations ?? []"
                 :editable="message.payload.state === 'awaiting_review'"
                 :busy="streaming"
-                @start="startResearch(message.payload.job_id)"
-                @edit="mode = 'research'"
+                :change-note="researchError"
+                @start="startResearch(message.payload.job_id, (message.payload.sub_questions ?? []).length)"
+                @edit="(instruction: string) => changePlan(message.payload!.job_id, instruction)"
               />
               <ResearchReportMessage
                 v-else-if="message.kind === 'research_report' && message.payload"
@@ -669,6 +793,20 @@ function answerError(message: string) {
              over the transcript, so the control is reachable at any scroll
              position and the composer never moves. -->
         <SourcesDock :citations="conversationSources" @open="openSource" />
+        <!-- The state of the job this thread is following. Without it a job
+             that is reading looked identical to one that had died: the plan
+             card is static and nothing else on the page moves. It disappears
+             once the report is in the thread, because a finished job needs no
+             running commentary. -->
+        <ResearchStatus
+          v-if="showResearchStatus"
+          :state="researchState"
+          :finished="researchFinished"
+          :total="researchTotal"
+          :current="researchCurrent"
+          :error="researchStatusError"
+          class="mb-2"
+        />
         <PromptInput @submit="onSubmit">
           <PromptInputTextarea />
           <PromptInputFooter>

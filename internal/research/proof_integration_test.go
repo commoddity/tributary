@@ -470,9 +470,9 @@ func proofPlan() Plan {
 	return Plan{
 		Version: "v1", Method: "literature-review",
 		SubQuestions: []SubQuestion{
-			{ID: "q1", Text: "What does the book say?", Queries: []string{"river"}},
-			{ID: "q2", Text: "How does it say it?", Queries: []string{"water"}},
-			{ID: "q3", Text: "What is left open?", Queries: []string{"season"}},
+			{ID: "q1", Text: "What does the book say?", Queries: []string{"river"}, Rationale: "Finds the passage that answers the question."},
+			{ID: "q2", Text: "How does it say it?", Queries: []string{"water"}, Rationale: "Finds the passage on how the argument is made."},
+			{ID: "q3", Text: "What is left open?", Queries: []string{"season"}, Rationale: "Finds what the book does not settle."},
 		},
 		Concepts:  []Concept{{ID: "c1", Term: "river", Kind: "concept"}},
 		Relations: []Relation{},

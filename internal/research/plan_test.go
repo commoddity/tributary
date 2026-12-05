@@ -64,7 +64,7 @@ func TestValidatePlan(t *testing.T) {
 	}
 	eight := ok
 	for i := range 5 {
-		eight.SubQuestions = append(eight.SubQuestions, SubQuestion{ID: "x" + string(rune('a'+i)), Text: "More.", Queries: []string{"q"}})
+		eight.SubQuestions = append(eight.SubQuestions, SubQuestion{ID: "x" + string(rune('a'+i)), Text: "More.", Queries: []string{"q"}, Rationale: "Because it is another line of inquiry."})
 	}
 	if err := Validate(eight, methods); err == nil {
 		t.Fatal("eight sub-questions were accepted")
@@ -96,14 +96,44 @@ func samplePlan() Plan {
 		Version: "v1",
 		Method:  "literature-review",
 		SubQuestions: []SubQuestion{
-			{ID: "q1", Text: "How is the term introduced?", Queries: []string{"term introduction"}},
-			{ID: "q2", Text: "What later formulation revises it?", Queries: []string{"later formulation"}},
-			{ID: "q3", Text: "Where do the two disagree?", Queries: []string{"disagreement"}},
+			{ID: "q1", Text: "How is the term introduced?", Queries: []string{"term introduction"}, Rationale: "Finds the first use, so a later change can be measured against it."},
+			{ID: "q2", Text: "What later formulation revises it?", Queries: []string{"later formulation"}, Rationale: "Locates the revision the question turns on."},
+			{ID: "q3", Text: "Where do the two disagree?", Queries: []string{"disagreement"}, Rationale: "Tests whether the two passages argue or merely differ."},
 		},
 		Concepts: []Concept{
 			{ID: "c1", Term: "value", Kind: "concept", Sense: "mature"},
 			{ID: "c2", Term: "labour", Kind: "concept"},
 		},
 		Relations: []Relation{{From: "c1", To: "c2", Relation: "presupposes"}},
+	}
+}
+
+// TestValidateRequiresARationale guards the only part of a sub-question a
+// reader sees. The queries are model instructions and are not rendered, so a
+// plan without a rationale leaves the checkpoint as a bare question with no
+// reason to research it.
+func TestValidateRequiresARationale(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.SubQuestions[0].Rationale = ""
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("a sub-question with no rationale was accepted")
+	}
+}
+
+// TestParsePlanAcceptsWhyAsARationale covers the provider naming drift that has
+// bitten this parser before: the prompt asks for a rationale and a model
+// answers with `why`.
+func TestParsePlanAcceptsWhyAsARationale(t *testing.T) {
+	raw := `{"version":"v1","method":"literature-review","sub_questions":[
+		{"id":"q1","question":"One?","search_queries":["a"],"why":"Because it locates the first use."},
+		{"id":"q2","question":"Two?","search_queries":["b"],"why":"Because it names the revision."},
+		{"id":"q3","question":"Three?","search_queries":["c"],"why":"Because it separates argument from mechanism."}]}`
+	plan, err := ParsePlan(raw, []string{"literature-review"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.SubQuestions[0].Rationale != "Because it locates the first use." {
+		t.Fatalf("rationale %q", plan.SubQuestions[0].Rationale)
 	}
 }

@@ -1,4 +1,5 @@
 import { APIError, authHeaders } from './api'
+import { feedSSE } from './sse'
 
 export type ResearchConcept = {
   id: string
@@ -17,7 +18,8 @@ export type ResearchRelation = {
 export type ResearchSubQuestion = {
   id: string
   text: string
-  queries: string[]
+  /** Why this line of inquiry is worth a researcher's time, for the reader. */
+  rationale?: string
 }
 export type ResearchPlan = {
   version: string
@@ -125,6 +127,63 @@ export async function getResearch(id: string): Promise<ResearchJob> {
     throw await readError(res)
   }
   return (await res.json()) as ResearchJob
+}
+
+/** One line of live progress from the job's event stream. */
+export type ResearchEvent = {
+  event: string
+  data: {
+    state?: string
+    error?: string
+    text?: string
+    kept?: number
+    dropped?: number
+  }
+}
+
+/**
+ * followResearchEvents reads the job's SSE stream to completion.
+ *
+ * The old follower polled GET every two seconds and showed nothing in between,
+ * so a job that was working and a job that had died looked identical. The
+ * stream sends a state change when the job moves and a line each time a
+ * sub-question finishes, which is what the status line renders.
+ *
+ * It resolves on the terminal event or when the signal aborts; a network
+ * failure resolves rather than throwing, because losing the progress stream
+ * must not fail a job that is still running on the server.
+ */
+export async function followResearchEvents(
+  id: string,
+  onEvent: (ev: ResearchEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  let res: Response
+  try {
+    res = await fetch(`/v1/research/${encodeURIComponent(id)}/events`, {
+      headers: authHeaders(),
+      signal,
+    })
+  } catch {
+    return
+  }
+  if (!res.ok || res.body === null) {
+    return
+  }
+  const reader = res.body.getReader()
+  try {
+    for await (const message of feedSSE(reader)) {
+      if (signal.aborted) {
+        return
+      }
+      onEvent(message as ResearchEvent)
+    }
+  } catch {
+    // An aborted read is the normal way this ends when the reader leaves.
+    return
+  } finally {
+    reader.releaseLock()
+  }
 }
 
 export async function listResearch(limit = 20): Promise<ResearchJobSummary[]> {

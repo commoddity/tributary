@@ -20,6 +20,52 @@ import (
 	"github.com/commoddity/tributary/internal/store"
 )
 
+// titleResolver turns a titled work into the document the corpus holds.
+type titleResolver interface {
+	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]int64, error)
+}
+
+// resolveScope finds the work a plan is about, when the question names one.
+//
+// Only a concept the planner typed as a work is considered, and only an exact
+// title the corpus holds. A question that names no work is not scoped at all:
+// searching the whole corpus is the right default, and guessing a scope from a
+// subject word would quietly hide the evidence.
+func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
+	titles := make([]string, 0, len(plan.Concepts))
+	for _, c := range plan.Concepts {
+		if !isWorkKind(c.Kind) {
+			continue
+		}
+		titles = append(titles, c.Term)
+	}
+	if len(titles) == 0 {
+		return nil
+	}
+	found, err := resolver.ResolveDocumentTitles(ctx, titles)
+	if err != nil || len(found) == 0 {
+		return nil
+	}
+	// Deterministic when a question names several works: the first one the
+	// planner listed wins, so a re-run scopes the same way.
+	for _, title := range titles {
+		if id, ok := found[title]; ok {
+			return &SubQuestionScope{Title: title, DocumentID: id}
+		}
+	}
+	return nil
+}
+
+// isWorkKind reports whether a concept kind names a work rather than an idea.
+func isWorkKind(kind string) bool {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "work", "book", "text", "title", "source":
+		return true
+	default:
+		return false
+	}
+}
+
 // ErrNotFound is a missing job or a job owned by someone else.
 var ErrNotFound = errors.New("research: job not found")
 
@@ -129,7 +175,7 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 	conv := uuid.Nil
 	if attach {
 		var err error
-		conv, err = s.ensureConversation(ctx, owner, conversationID)
+		conv, err = s.ensureConversation(ctx, owner, conversationID, question)
 		if err != nil {
 			return View{}, err
 		}
@@ -167,22 +213,40 @@ type ConversationStarter interface {
 	BeginChatTurn(ctx context.Context, owner string, convID *uuid.UUID, userText string) (store.ChatTurn, error)
 }
 
+// UserTurnWriter records the question as the user's turn in a thread that
+// already exists. It also proves the thread is the caller's: the writer loads
+// the conversation under the owner's subject, so a job can never attach to
+// someone else's thread.
+type UserTurnWriter interface {
+	AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error
+}
+
 // ensureConversation returns the thread a job should write into, creating one
 // when the caller asked from chat but had no conversation yet. Without this a
 // research question sent from a fresh chat produced a job with no thread, so the
 // plan and report had nowhere to appear.
-func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID) (uuid.UUID, error) {
+//
+// The question is written as the user's turn here, not left to the client. The
+// chat view reloads the thread to pick up the plan, and a reload replaces the
+// optimistic bubble with whatever the server stored — so an empty user turn
+// made the question vanish the moment the first result arrived.
+func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID, question string) (uuid.UUID, error) {
 	if s.Conversations == nil {
 		return uuid.Nil, nil
 	}
 	if conversationID != nil {
+		if writer, ok := s.Conversations.(UserTurnWriter); ok {
+			if err := writer.AppendUserTurn(ctx, owner, *conversationID, question); err != nil {
+				return uuid.Nil, err
+			}
+		}
 		return *conversationID, nil
 	}
 	starter, ok := s.Conversations.(ConversationStarter)
 	if !ok {
 		return uuid.Nil, nil
 	}
-	turn, err := starter.BeginChatTurn(ctx, owner, nil, "")
+	turn, err := starter.BeginChatTurn(ctx, owner, nil, question)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -325,6 +389,14 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		s.nextGaps = nil
 	}
 	deps.Method = s.methodLookup()
+	// Resolve any work the plan names, so its sub-questions read that work
+	// rather than the commentary about it. A title the corpus does not hold is
+	// simply not scoped.
+	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
+		if scope := s.resolveScope(ctx, resolver, plan); scope != nil {
+			deps.Scope = scope
+		}
+	}
 	result, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err

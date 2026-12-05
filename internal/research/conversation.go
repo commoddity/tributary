@@ -33,9 +33,12 @@ type planPayload struct {
 }
 
 type planSubQuestion struct {
-	ID      string   `json:"id"`
-	Text    string   `json:"text"`
-	Queries []string `json:"queries"`
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	// Rationale is what the reader sees under the question. Queries are
+	// deliberately absent: they are model instructions, they read as noise,
+	// and a person cannot act on them.
+	Rationale string `json:"rationale,omitempty"`
 }
 
 type planConceptOption struct {
@@ -72,7 +75,9 @@ func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
 		for _, sub := range plan.SubQuestions {
-			payload.SubQuestions = append(payload.SubQuestions, planSubQuestion(sub))
+			payload.SubQuestions = append(payload.SubQuestions, planSubQuestion{
+				ID: sub.ID, Text: sub.Text, Rationale: sub.Rationale,
+			})
 		}
 	}
 	for _, c := range plan.Concepts {

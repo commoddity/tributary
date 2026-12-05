@@ -49,23 +49,35 @@ type SubQuestion struct {
 	ID      string   `json:"id"`
 	Text    string   `json:"text"`
 	Queries []string `json:"queries"`
+	// Rationale is why this line of inquiry is worth a sub-agent, in a
+	// sentence a person can check. The queries stay server-side: they are
+	// model instructions, and showing them made the checkpoint read as
+	// technical noise rather than a plan.
+	Rationale string `json:"rationale,omitempty"`
+	// Scope is the work this sub-question is confined to, filled in at harvest
+	// time from the plan's concepts. It is not part of the stored plan: it is
+	// derived when the job runs, so it never drifts from the corpus.
+	Scope string `json:"-"`
 }
 
-// UnmarshalJSON accepts `question` and `search_queries` as well as the
+// UnmarshalJSON accepts `question`, `search_queries` and `why` as well as the
 // canonical names.
 func (s *SubQuestion) UnmarshalJSON(raw []byte) error {
 	var alias struct {
-		ID       string   `json:"id"`
-		Text     string   `json:"text"`
-		Question string   `json:"question"`
-		Queries  []string `json:"queries"`
-		Search   []string `json:"search_queries"`
+		ID        string   `json:"id"`
+		Text      string   `json:"text"`
+		Question  string   `json:"question"`
+		Queries   []string `json:"queries"`
+		Search    []string `json:"search_queries"`
+		Rationale string   `json:"rationale"`
+		Why       string   `json:"why"`
 	}
 	if err := json.Unmarshal(raw, &alias); err != nil {
 		return err
 	}
 	s.ID = alias.ID
 	s.Text = firstNonEmpty(alias.Text, alias.Question)
+	s.Rationale = firstNonEmpty(alias.Rationale, alias.Why)
 	if len(alias.Queries) > 0 {
 		s.Queries = alias.Queries
 	} else {
@@ -140,8 +152,18 @@ func Validate(plan Plan, methods []string) error {
 			return fmt.Errorf("research: sub-question %q is invalid", q.ID)
 		}
 		seenQ[q.ID] = true
+		if strings.TrimSpace(q.Text) == "" {
+			return fmt.Errorf("research: sub-question %q has no text", q.ID)
+		}
 		if len(q.Queries) == 0 {
 			return fmt.Errorf("research: sub-question %q has no query", q.ID)
+		}
+		// The rationale is the only part of a sub-question a reader sees besides
+		// the question, because the queries are model instructions. A plan
+		// without one renders as a bare list, which is what made the checkpoint
+		// look like a form.
+		if strings.TrimSpace(q.Rationale) == "" {
+			return fmt.Errorf("research: sub-question %q has no rationale", q.ID)
 		}
 		for _, query := range q.Queries {
 			if strings.TrimSpace(query) == "" || utf8.RuneCountInString(query) > maxQueryRunes {

@@ -10,6 +10,13 @@ describe('ResearchStatus', () => {
     expect(wrapper.text()).toContain('2 of 6')
   })
 
+  it('names the question it is working on', () => {
+    const wrapper = mount(ResearchStatus, {
+      props: { state: 'harvesting', finished: 1, total: 5, current: 'What independence changed' },
+    })
+    expect(wrapper.get('[data-testid="research-status-current"]').text()).toContain('What independence changed')
+  })
+
   it('names the real error instead of a generic failure', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'failed', error: 'no_evidence' } })
     expect(wrapper.text()).toContain('no_evidence')
@@ -18,9 +25,9 @@ describe('ResearchStatus', () => {
 
   it('uses plain labels for the other states', () => {
     const cases: [string, string][] = [
-      ['planning', 'Writing a plan'],
+      ['planning', 'Working out how to answer'],
       ['writing', 'Writing the report'],
-      ['reviewing', 'Checking its own work'],
+      ['reviewing', 'Checking its own report'],
       ['done', 'Done'],
       ['cancelled', 'Cancelled'],
     ]
@@ -28,5 +35,12 @@ describe('ResearchStatus', () => {
       const wrapper = mount(ResearchStatus, { props: { state } })
       expect(wrapper.text()).toContain(expected)
     }
+  })
+
+  it('shows a moving mark only while work is happening', () => {
+    const running = mount(ResearchStatus, { props: { state: 'harvesting' } })
+    expect(running.find('.animate-spin').exists()).toBe(true)
+    const stopped = mount(ResearchStatus, { props: { state: 'failed', error: 'no_evidence' } })
+    expect(stopped.find('.animate-spin').exists()).toBe(false)
   })
 })

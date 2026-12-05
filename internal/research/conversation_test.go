@@ -1,0 +1,160 @@
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/internal/store"
+)
+
+// fakeTurns records what a research step writes into a thread.
+type fakeTurns struct {
+	conv uuid.UUID
+	// attached is false when the job has no thread, so a writer is never called.
+	attached bool
+	turns    []store.ResearchTurn
+	// userText is the question written as the user's turn, empty when none was.
+	userText string
+	// started is true when the thread was created by the call under test.
+	createdConv bool
+}
+
+func (f *fakeTurns) AppendResearchTurn(_ context.Context, turn store.ResearchTurn) (uuid.UUID, error) {
+	f.turns = append(f.turns, turn)
+	return uuid.New(), nil
+}
+
+func (f *fakeTurns) ResearchJobConversation(context.Context, uuid.UUID) (uuid.UUID, bool) {
+	return f.conv, f.attached
+}
+
+func (f *fakeTurns) BeginChatTurn(_ context.Context, _ string, convID *uuid.UUID, userText string) (store.ChatTurn, error) {
+	f.userText = userText
+	if convID == nil {
+		f.conv = uuid.New()
+		f.createdConv = true
+	}
+	return store.ChatTurn{ConversationID: f.conv}, nil
+}
+
+func (f *fakeTurns) AppendUserTurn(_ context.Context, _ string, _ uuid.UUID, text string) error {
+	f.userText = text
+	return nil
+}
+
+// TestStartWritesTheQuestionAsAUserTurn is the bug that made a research
+// question vanish: the thread was created with an empty user message, so the
+// first reload replaced the client's optimistic bubble with nothing.
+func TestStartWritesTheQuestionAsAUserTurn(t *testing.T) {
+	mem := newMem()
+	plan, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &fakeTurns{}
+	svc := &Service{
+		Engine:        engine(mem, nil),
+		Model:         &scriptModel{texts: []string{string(plan)}},
+		MethodNames:   []string{"literature-review"},
+		Conversations: writer,
+	}
+	const question = "How does Rodney connect extraction to the dependent economy?"
+	if _, err := svc.Start(context.Background(), "owner", nil, true, question, ""); err != nil {
+		t.Fatal(err)
+	}
+	if writer.userText != question {
+		t.Fatalf("user turn = %q, want the question", writer.userText)
+	}
+}
+
+// TestStartWritesTheQuestionIntoAnExistingThread covers the second half: a
+// question asked in a thread that already exists must be recorded there, or the
+// thread shows the plan with no visible question above it.
+func TestStartWritesTheQuestionIntoAnExistingThread(t *testing.T) {
+	mem := newMem()
+	plan, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing := uuid.New()
+	writer := &fakeTurns{conv: existing, attached: true}
+	svc := &Service{
+		Engine:        engine(mem, nil),
+		Model:         &scriptModel{texts: []string{string(plan)}},
+		MethodNames:   []string{"literature-review"},
+		Conversations: writer,
+	}
+	if _, err := svc.Start(context.Background(), "owner", &existing, true, "A follow-up?", ""); err != nil {
+		t.Fatal(err)
+	}
+	if writer.userText != "A follow-up?" {
+		t.Fatalf("user turn = %q", writer.userText)
+	}
+	if writer.createdConv {
+		t.Fatal("an existing thread was replaced")
+	}
+}
+
+// TestPlanTurnHidesTheQueries is the readability fix. The queries are model
+// instructions; rendering them made the checkpoint read as a technical dump,
+// and a reader cannot act on them.
+func TestPlanTurnHidesTheQueries(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Conversations: writer}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Does Rodney argue one thing or two?"}
+	if err := svc.planTurn(context.Background(), job, samplePlan()); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.turns) != 1 {
+		t.Fatalf("turns = %d", len(writer.turns))
+	}
+	raw, err := json.Marshal(writer.turns[0].Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload planPayload
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if len(payload.SubQuestions) != 3 {
+		t.Fatalf("sub-questions = %d", len(payload.SubQuestions))
+	}
+	if payload.SubQuestions[0].Rationale == "" {
+		t.Fatal("the rationale did not reach the reader")
+	}
+	// The query strings exist in the plan; they must not be in the payload.
+	var fields map[string]any
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatal(err)
+	}
+	subs, ok := fields["sub_questions"].([]any)
+	if !ok || len(subs) == 0 {
+		t.Fatalf("sub_questions = %v", fields["sub_questions"])
+	}
+	first, ok := subs[0].(map[string]any)
+	if !ok {
+		t.Fatalf("sub-question = %v", subs[0])
+	}
+	if _, leaked := first["queries"]; leaked {
+		t.Fatalf("the plan payload leaked search queries: %v", first)
+	}
+}
+
+// TestPlanTurnCarriesTheQuestion pins the question in the payload. The card
+// repeats it, so a reader scrolling back to the plan does not have to hunt for
+// the message above it.
+func TestPlanTurnCarriesTheQuestion(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Conversations: writer}
+	const question = "One argument or two mechanisms?"
+	job := store.ResearchJob{ID: uuid.New(), Question: question}
+	if err := svc.planTurn(context.Background(), job, samplePlan()); err != nil {
+		t.Fatal(err)
+	}
+	if writer.turns[0].Payload.(planPayload).Question != question {
+		t.Fatalf("payload question = %q", writer.turns[0].Payload.(planPayload).Question)
+	}
+}

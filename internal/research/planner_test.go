@@ -23,7 +23,7 @@ func TestDraftPlanRetriesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Version != "v2" || plan.Method != "literature-review" || len(plan.SubQuestions) != 3 {
+	if plan.Version != "v4" || plan.Method != "literature-review" || len(plan.SubQuestions) != 3 {
 		t.Fatalf("plan %+v", plan)
 	}
 	if fake.calls != 2 {

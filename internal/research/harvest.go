@@ -30,6 +30,14 @@ type EvidenceStore interface {
 	ListEvidence(ctx context.Context, jobID uuid.UUID) ([]store.EvidenceRow, error)
 }
 
+// SubQuestionScope confines a sub-question's searches to one document.
+type SubQuestionScope struct {
+	// Title is the work as the question named it, shown to the model so it
+	// knows which text it is reading.
+	Title      string
+	DocumentID int64
+}
+
 // harvestPromptFile is the system prompt for one sub-agent.
 const harvestPromptFile = "research_harvest.prompt"
 
@@ -77,8 +85,17 @@ type HarvestDeps struct {
 	Gaps []string
 	// SkipRerank keeps harvest searches on fused order. See HarvestConfig.
 	SkipRerank bool
-	Config     HarvestConfig
-	Log        *slog.Logger
+	// Scope is the document a sub-question is confined to, when the question
+	// named a work the corpus holds. Empty searches the whole corpus.
+	//
+	// Without this, a question about a book competed against every article
+	// written about that book: the top hits were all commentary, the model
+	// correctly found nothing quotable in them, and five of six sub-questions
+	// kept no evidence at all — so the report answered "the evidence does not
+	// contain..." instead of answering the question.
+	Scope  *SubQuestionScope
+	Config HarvestConfig
+	Log    *slog.Logger
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit func(event string, detail map[string]any)
 }
@@ -117,10 +134,26 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		methodBody, glossary = d.Method(plan.Method)
 	}
 	subs := plan.SubQuestions
+	if d.Scope != nil {
+		// Copy, so the stored plan is never mutated: the scope is derived at run
+		// time and must not leak into what the reader approved.
+		scoped := make([]SubQuestion, len(subs))
+		copy(scoped, subs)
+		for i := range scoped {
+			scoped[i].Scope = d.Scope.Title
+		}
+		subs = scoped
+	}
 	if len(d.Gaps) > 0 {
 		subs = make([]SubQuestion, 0, len(d.Gaps))
 		for i, gap := range d.Gaps {
-			subs = append(subs, SubQuestion{ID: fmt.Sprintf("gap-%d", i+1), Text: gap, Queries: []string{gap}})
+			subs = append(subs, SubQuestion{
+				ID: fmt.Sprintf("gap-%d", i+1), Text: gap, Queries: []string{gap},
+				// A gap is already the reason: it is what the self-review said
+				// the report could not answer. The rationale only has to exist,
+				// because a plan-shaped sub-question is validated the same way.
+				Rationale: "The self-review found the report does not answer this.",
+			})
 		}
 	}
 
@@ -156,6 +189,8 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 			if d.Emit != nil {
 				d.Emit("progress", map[string]any{
 					"job_id": job.ID.String(), "sub_question": sub.ID, "kept": kept, "dropped": dropped,
+					// The text is what a person reads. The id is for the log.
+					"text": sub.Text,
 				})
 			}
 			mu.Lock()
@@ -202,6 +237,12 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	}
 	var kept, dropped int
 	visible := map[int64]search.Hit{}
+	// The sub-question is confined to the work the question named, when the
+	// corpus holds it. See HarvestDeps.Scope.
+	var scopeIDs []int64
+	if d.Scope != nil && d.Scope.DocumentID > 0 {
+		scopeIDs = []int64{d.Scope.DocumentID}
+	}
 
 	for call := 0; call < cfg.MaxToolCalls; call++ {
 		if ctx.Err() != nil {
@@ -214,9 +255,22 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		}
 		resp, gerr := d.Retriever.Search(ctx, search.SearchRequest{
 			Query: query, Limit: harvestCandidates, SkipRerank: d.SkipRerank,
+			DocumentIDs: scopeIDs,
 		})
 		if gerr != nil {
 			return kept, dropped, gerr
+		}
+		// A scoped search that finds nothing is not the end of the search: the
+		// reader's question may be about how the work is discussed, which lives
+		// outside it. Fall back to the corpus once, so scoping sharpens the
+		// search without capping what can be found.
+		if len(resp.Hits) == 0 && len(scopeIDs) > 0 {
+			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
+				Query: query, Limit: harvestCandidates, SkipRerank: d.SkipRerank,
+			})
+			if gerr != nil {
+				return kept, dropped, gerr
+			}
 		}
 		if len(resp.Hits) == 0 {
 			continue
@@ -339,6 +393,14 @@ func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, me
 	b.WriteString(sub.Text)
 	b.WriteString("\n\nThe question: ")
 	b.WriteString(job.Question)
+	// Naming the work is what keeps the model from judging a passage harshly
+	// for not being "about" the book: it is from the book, and that is the
+	// scope the reader asked for.
+	if sub.Scope != "" {
+		b.WriteString("\n\nThese results are confined to the work \"")
+		b.WriteString(sub.Scope)
+		b.WriteString("\". A passage that states how that work argues is on point even when it does not name the work.")
+	}
 	if method != "" {
 		b.WriteString("\n\nMethod:\n")
 		b.WriteString(method)

@@ -82,7 +82,7 @@ func TestRevisePlanKeepsTheVersionAndAppliesTheChange(t *testing.T) {
 	revised.Method = "compare-sources"
 	revised.SubQuestions = revised.SubQuestions[:2]
 	revised.SubQuestions = append(revised.SubQuestions,
-		SubQuestion{ID: "q4", Text: "What did the 1970s debt crisis change?", Queries: []string{"debt crisis"}})
+		SubQuestion{ID: "q4", Text: "What did the 1970s debt crisis change?", Queries: []string{"debt crisis"}, Rationale: "Adds the break the reader asked about."})
 	fake := &scriptModel{repeat: mustJSON(t, revised)}
 	out, err := RevisePlan(context.Background(), fake, prompts.Loader{}, current, "add a question about the debt crisis", []string{"literature-review", "compare-sources"})
 	if err != nil {

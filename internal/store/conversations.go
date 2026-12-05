@@ -146,6 +146,32 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 	return turn, nil
 }
 
+// AppendUserTurn writes one user message into a thread the owner already has.
+// It returns ErrConversationNotFound when the thread is missing or belongs to
+// someone else, so a caller cannot write into a thread it does not own.
+func (s *Store) AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error {
+	return s.WithinTx(ctx, func(q db.Querier) error {
+		row, err := q.GetConversationByID(ctx, db.GetConversationByIDParams{
+			ID: pgUUID(conversationID), OwnerSubject: owner,
+		})
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrConversationNotFound
+			}
+			return fmt.Errorf("store: get conversation: %w", err)
+		}
+		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
+			ID: pgUUID(uuid.New()), ConversationID: row.ID, Role: "user", Content: text,
+			Kind: MessageKindChat,
+		}); err != nil {
+			return fmt.Errorf("store: insert user message: %w", err)
+		}
+		return q.TouchConversation(ctx, db.TouchConversationParams{
+			ID: row.ID, OwnerSubject: owner,
+		})
+	})
+}
+
 // SaveAssistantMessage updates the assistant row and citation children.
 func (s *Store) SaveAssistantMessage(ctx context.Context, in AssistantSave) error {
 	return s.WithinTx(ctx, func(q db.Querier) error {

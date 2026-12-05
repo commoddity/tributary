@@ -14,9 +14,9 @@ const providerPlanJSON = `{
   "version": "v1",
   "method": "literature-review",
   "sub_questions": [
-    {"id": "sq1", "question": "How does Rodney define underdevelopment?", "search_queries": ["Rodney underdevelopment definition"]},
-    {"id": "sq2", "question": "What does independence change?", "search_queries": ["independence dependent economy"]},
-    {"id": "sq3", "question": "Is one mechanism or two at work?", "search_queries": ["colonial extraction mechanism"]}
+    {"id": "sq1", "question": "How does Rodney define underdevelopment?", "search_queries": ["Rodney underdevelopment definition"], "rationale": "Fixes the definition the rest of the book argues from."},
+    {"id": "sq2", "question": "What does independence change?", "search_queries": ["independence dependent economy"], "rationale": "Locates the passage on what independence did to the colonial structure."},
+    {"id": "sq3", "question": "Is one mechanism or two at work?", "search_queries": ["colonial extraction mechanism"], "rationale": "Tests whether the two passages argue one point or describe different mechanisms."}
   ],
   "concepts": [
     {"id": "c1", "term": "Walter Rodney", "type": "actor", "period": "20th century", "sense": "author"},

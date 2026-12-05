@@ -902,4 +902,142 @@ describe('ChatView', () => {
     expect(wrapper.get('mark').text()).toBe('beta')
     wrapper.unmount()
   })
+
+  // Research mode: a plan arrives as a turn in this thread, and the job's
+  // progress must be visible while it runs. The three bugs these cover were all
+  // invisible to the earlier suite — it only ever asserted the plan's text.
+  describe('research mode', () => {
+    const planPayload = {
+      job_id: 'job-1',
+      question: 'One argument or two mechanisms?',
+      state: 'awaiting_review',
+      version: 'v1',
+      method: 'literature-review',
+      sub_questions: [
+        { id: 'sq1', text: 'How was the colonial economy structured?', rationale: 'Finds the passage on restructuring.' },
+        { id: 'sq2', text: 'What did independence change?', rationale: 'Locates what independence did to it.' },
+      ],
+      concepts: [{ term: 'colonial extraction', kind: 'concept' }],
+      relations: [],
+    }
+
+    function researchThread(payload: unknown, state = 'awaiting_review') {
+      return new Response(JSON.stringify({
+        id: 'c1',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+        messages: [
+          { id: 'm0', role: 'user', content: payload ? 'One argument or two mechanisms?' : 'hello', created_at: '2026-01-01T00:00:00Z' },
+          {
+            id: 'm1',
+            role: 'assistant',
+            content: '',
+            kind: 'research_plan',
+            payload,
+            created_at: '2026-01-01T00:00:01Z',
+            state,
+          },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+
+    it('keeps the question visible and shows the plan as the job runs', async () => {
+      stubStorage()
+      let released: (() => void) | undefined
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          // Hold the stream open, the way a real job does while it works.
+          const stream = new ReadableStream({
+            start(controller) {
+              released = () => {
+                controller.enqueue(new TextEncoder().encode(
+                  'event: status\ndata: {"state":"harvesting"}\n\n',
+                ))
+              }
+            },
+          })
+          return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread(planPayload)
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      const researchMode = wrapper.findAll('button').find((b) => b.text() === 'Research')
+      await researchMode?.trigger('click')
+      const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+      await area.setValue(planPayload.question)
+      await wrapper.get('form').trigger('submit')
+
+      // The question is in the thread after the reload. It reached the server
+      // as the user's turn rather than being a bubble the reload wiped.
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('How was the colonial economy structured?')
+      })
+      expect(wrapper.text()).toContain(planPayload.question)
+      expect(wrapper.text()).not.toContain('Searches')
+
+      // Progress is on screen, not just a static plan card.
+      released?.()
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="research-status"]').text()).toContain('Reading the corpus')
+      })
+      wrapper.unmount()
+    })
+
+    it('edits the plan from the card instead of doing nothing', async () => {
+      stubStorage()
+      const instructions: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/v1/research/job-1/edit')) {
+          instructions.push(JSON.parse(String(init?.body)).instruction)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+            change: 'I replaced 1 question',
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread(planPayload)
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      const change = wrapper.findAll('button').find((b) => b.text() === 'Change something')
+      await change?.trigger('click')
+      await wrapper.get('[data-testid="research-plan-instruction"]').setValue('Ask about the chapter.')
+      await wrapper.get('[data-testid="research-plan"] form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(instructions).toEqual(['Ask about the chapter.'])
+      })
+      wrapper.unmount()
+    })
+  })
 })
