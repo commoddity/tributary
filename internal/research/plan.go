@@ -96,11 +96,21 @@ type Concept struct {
 	Sense  string `json:"sense,omitempty"`
 }
 
-// UnmarshalJSON accepts `type` as well as `kind`.
+// UnmarshalJSON accepts the field names a provider actually uses.
+//
+// This is the third time this parser has lost data to naming drift: `question`
+// for `text`, `type` for `kind`, and now the concept's own name. A real plan
+// arrived with eight concepts and every `term` empty because the model wrote
+// `name`, so nothing on the page had a label. Accepting the plausible aliases is
+// cheaper than another debugging round, and `Validate` refuses a plan that ends
+// up with no terms at all.
 func (c *Concept) UnmarshalJSON(raw []byte) error {
 	var alias struct {
 		ID     string `json:"id"`
 		Term   string `json:"term"`
+		Name   string `json:"name"`
+		Label  string `json:"label"`
+		Title  string `json:"title"`
 		Kind   string `json:"kind"`
 		Type   string `json:"type"`
 		Period string `json:"period"`
@@ -110,7 +120,7 @@ func (c *Concept) UnmarshalJSON(raw []byte) error {
 		return err
 	}
 	c.ID = alias.ID
-	c.Term = alias.Term
+	c.Term = firstNonEmpty(alias.Term, alias.Name, alias.Label, alias.Title)
 	c.Kind = firstNonEmpty(alias.Kind, alias.Type)
 	c.Period = alias.Period
 	c.Sense = alias.Sense
@@ -171,15 +181,37 @@ func Validate(plan Plan, methods []string) error {
 			}
 		}
 	}
+	// Drop a concept with no id or no term before validating.
+	//
+	// The model occasionally emits an id with an empty term, which makes the
+	// concept meaningless but leaves the rest of the plan sound. Rejecting the
+	// whole plan cost a full retry — about fifty seconds — to fix one broken
+	// entry. Dropping it is honest: a nameless concept is not something a reader
+	// could check, and the relations that needed it fail validation below, which
+	// is the part that matters.
+	kept := plan.Concepts[:0]
+	for _, c := range plan.Concepts {
+		if c.ID == "" || strings.TrimSpace(c.Term) == "" {
+			continue
+		}
+		kept = append(kept, c)
+	}
+	// Every concept losing its name is not a thin plan, it is a decoding
+	// failure: a real plan arrived with eight concepts all named "", so the page
+	// rendered eight unlabelled boxes. Say that instead of storing nothing
+	// useful, because "the model used a field name we do not read" is a code bug
+	// and "the model wrote a bad plan" is a prompt bug, and they are fixed in
+	// different places.
+	if len(plan.Concepts) > 0 && len(kept) == 0 {
+		return fmt.Errorf("research: every concept in the plan had an empty term; the response used an unexpected field name")
+	}
+	plan.Concepts = kept
 	ids := map[string]Concept{}
 	senses := map[string]bool{}
 	if len(plan.Concepts) > maxConcepts {
 		return fmt.Errorf("research: plan has %d concepts, the most a checkpoint shows is %d", len(plan.Concepts), maxConcepts)
 	}
 	for _, c := range plan.Concepts {
-		if c.ID == "" || strings.TrimSpace(c.Term) == "" {
-			return fmt.Errorf("research: concept %q is invalid", c.ID)
-		}
 		if _, ok := ids[c.ID]; ok {
 			return fmt.Errorf("research: duplicate concept id %q", c.ID)
 		}
@@ -190,18 +222,31 @@ func Validate(plan Plan, methods []string) error {
 		senses[key] = true
 		ids[c.ID] = c
 	}
+	// Drop a relation whose endpoint is not a concept in this plan.
+	//
+	// The model invents endpoints — `c3`, `colonial_extraction`,
+	// `c_colonial_extraction` for the same idea — so a relation regularly names
+	// something the concept list does not contain. Rejecting the plan for that
+	// cost a full retry every time, and the rest of the plan was sound. Dropping
+	// the relation is honest: a claim between two things where one does not exist
+	// cannot be drawn or checked.
+	keptRelations := plan.Relations[:0]
+	for _, rel := range plan.Relations {
+		if _, ok := ids[rel.From]; !ok {
+			continue
+		}
+		if _, ok := ids[rel.To]; !ok {
+			continue
+		}
+		keptRelations = append(keptRelations, rel)
+	}
+	plan.Relations = keptRelations
 	if len(plan.Relations) > maxRelations {
 		return fmt.Errorf("research: plan has %d relations, the most a checkpoint shows is %d", len(plan.Relations), maxRelations)
 	}
 	for _, rel := range plan.Relations {
 		if !slices.Contains(Relations, rel.Relation) {
 			return fmt.Errorf("research: unknown relation %q", rel.Relation)
-		}
-		if _, ok := ids[rel.From]; !ok {
-			return fmt.Errorf("research: relation from unknown concept %q", rel.From)
-		}
-		if _, ok := ids[rel.To]; !ok {
-			return fmt.Errorf("research: relation to unknown concept %q", rel.To)
 		}
 	}
 	return nil

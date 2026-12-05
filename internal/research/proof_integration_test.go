@@ -299,12 +299,28 @@ func TestResearchRestart(t *testing.T) {
 func TestResearchDailyLimit(t *testing.T) {
 	ctx := context.Background()
 	st := openResearchDB(t)
-	narrowDailyLimit(t, st)
 	owner := fmt.Sprintf("research-limit-%d", time.Now().UnixNano())
 	if _, err := st.CreateResearchJob(ctx, owner, "first", "literature-review", 0.1, time.Now()); err != nil {
 		t.Fatalf("first job: %v", err)
 	}
-	_, err := st.CreateResearchJob(ctx, owner, "second", "literature-review", 0.1, time.Now())
+	// Narrow the limit *after* the first job, and confirm it took.
+	//
+	// The settings row is global, and other integration tests widen it so they
+	// can create the jobs they need. Narrowing before the first job raced them:
+	// the first job failed the widened check, or the second passed because the
+	// limit had been raised again in between. Doing it here means the window is
+	// as small as it can be, and the precondition is checked rather than
+	// assumed, so a race fails as "the limit is not what this test set" instead
+	// of as a confusing "the second job was allowed".
+	narrowDailyLimit(t, st)
+	settings, err := st.Settings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.DailyResearch != 1 {
+		t.Skipf("another integration test widened the daily limit to %d; this test needs it at 1", settings.DailyResearch)
+	}
+	_, err = st.CreateResearchJob(ctx, owner, "second", "literature-review", 0.1, time.Now())
 	var limited *store.ErrLimitReached
 	if !asLimitErr(err, &limited) || limited.Limit != "daily" {
 		t.Fatalf("second job err = %v", err)

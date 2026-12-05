@@ -50,7 +50,7 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
 	resp, err := m.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens: 8000,
+		MaxTokens: 12000,
 		Role:      model.RoleUtility,
 		// A structured caller: the answer is one JSON object, and ParsePlan
 		// decides whether the shape is usable. Without this the chat length
@@ -65,6 +65,11 @@ func completePlan(ctx context.Context, m model.Model, prompt string, methods []s
 	// at all. Say that, rather than reporting a JSON error for an empty string.
 	if strings.TrimSpace(resp.Text) == "" {
 		return Plan{}, fmt.Errorf("research: the model returned no text (finish reason %q); raise the output budget", resp.FinishReason)
+	}
+	// A truncated object is a budget problem, not a malformed answer, and saying
+	// so is the difference between "raise the limit" and a hunt for a parser bug.
+	if resp.FinishReason == "length" && !strings.HasSuffix(strings.TrimSpace(resp.Text), "}") {
+		return Plan{}, fmt.Errorf("research: the plan was cut off at the output budget (finish reason %q); raise it", resp.FinishReason)
 	}
 	return ParsePlan(resp.Text, methods)
 }

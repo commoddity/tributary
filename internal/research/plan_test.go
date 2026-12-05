@@ -2,6 +2,7 @@ package research
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 )
 
@@ -135,5 +136,79 @@ func TestParsePlanAcceptsWhyAsARationale(t *testing.T) {
 	}
 	if plan.SubQuestions[0].Rationale != "Because it locates the first use." {
 		t.Fatalf("rationale %q", plan.SubQuestions[0].Rationale)
+	}
+}
+
+// TestAConceptWithNoTermIsDroppedNotFatal is the failure a real plan hit: the
+// model emitted an id with an empty term, and the whole plan was rejected —
+// costing a full retry to fix one broken entry. A nameless concept is not
+// something a reader could check, but it does not poison the rest.
+func TestAConceptWithNoTermIsDroppedNotFatal(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.Concepts = append(plan.Concepts, Concept{ID: "c9", Term: "   "})
+	if err := Validate(plan, methods); err != nil {
+		t.Fatalf("a blank concept failed the whole plan: %v", err)
+	}
+}
+
+// TestARelationToAMissingConceptIsDropped is the failure three real plans hit in
+// a row: the model invented endpoints (`c3`, `colonial_extraction`,
+// `c_colonial_extraction`) that matched no concept id, and the whole plan was
+// rejected — a full retry each time to fix one dangling edge.
+//
+// The relation is dropped because a claim between two things, one of which does
+// not exist, cannot be drawn or checked. The plan survives.
+func TestARelationToAMissingConceptIsDropped(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.Concepts = append(plan.Concepts, Concept{ID: "c9"})
+	plan.Relations = append(plan.Relations, Relation{From: "c1", To: "c9", Relation: "presupposes"})
+	// c9 arrives with no term above, so it is dropped, and the relation with it.
+	plan.Relations = append(plan.Relations, Relation{From: "c1", To: "does-not-exist", Relation: "presupposes"})
+	if err := Validate(plan, methods); err != nil {
+		t.Fatalf("a dangling relation failed the whole plan: %v", err)
+	}
+}
+
+// TestARelationStillNeedsAKnownPredicate guards the part that must stay strict:
+// the closed vocabulary is the whole point of the relation list, so an
+// unrecognised word is still a failure.
+func TestARelationStillNeedsAKnownPredicate(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.Relations = []Relation{{From: "c1", To: "c2", Relation: "is-related-to"}}
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("an unknown predicate was accepted")
+	}
+}
+
+// TestEveryConceptWithoutATermFails covers the decoding bug, not a thin plan: a
+// real response arrived with eight concepts and every term empty because the
+// model wrote a field name the parser did not read. Storing that produced eight
+// unlabelled boxes and an empty sources list.
+func TestEveryConceptWithoutATermFails(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	for i := range plan.Concepts {
+		plan.Concepts[i].Term = ""
+	}
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("a plan whose every concept had no term was accepted")
+	}
+}
+
+// TestConceptAcceptsAPlausibleNameField pins the alias set: three times this
+// parser has lost data to a provider naming a field differently.
+func TestConceptAcceptsAPlausibleNameField(t *testing.T) {
+	for _, field := range []string{"term", "name", "label", "title"} {
+		raw := fmt.Sprintf(`{"id":"c1","%s":"underdevelopment","kind":"concept"}`, field)
+		var concept Concept
+		if err := json.Unmarshal([]byte(raw), &concept); err != nil {
+			t.Fatalf("%s: %v", field, err)
+		}
+		if concept.Term != "underdevelopment" {
+			t.Fatalf("%s: term = %q", field, concept.Term)
+		}
 	}
 }
