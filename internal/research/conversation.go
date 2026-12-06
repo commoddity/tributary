@@ -144,6 +144,47 @@ func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan
 	if !ok {
 		return nil
 	}
+	payload := s.planPayload(ctx, job, plan)
+	_, err := s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchPlan,
+		Content: planSummary(job.Question, plan), Payload: payload,
+	})
+	return err
+}
+
+// refreshPlanTurn rewrites the plan turn after an edit, so the card shows the
+// plan the job now holds.
+//
+// An edit used to update the job and leave the turn alone, so the card kept
+// rendering the version written at planning time: the reader asked for a source
+// to be added, got "I did not change the questions", and saw the same card. A
+// stale card after a successful edit is indistinguishable from a broken button.
+//
+// A missing turn is not an error — an API-only job has none — and a failure here
+// must not fail the edit, which has already been stored.
+func (s *Service) refreshPlanTurn(ctx context.Context, job store.ResearchJob, plan Plan) {
+	if s.Conversations == nil {
+		return
+	}
+	updater, ok := s.Conversations.(interface {
+		ReplaceResearchPlanTurn(ctx context.Context, conversationID, jobID uuid.UUID, content string, payload any) (bool, error)
+	})
+	if !ok {
+		return
+	}
+	conv, found := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !found {
+		return
+	}
+	if _, err := updater.ReplaceResearchPlanTurn(ctx, conv, job.ID, planSummary(job.Question, plan), s.planPayload(ctx, job, plan)); err != nil && s.Log != nil {
+		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "refresh_plan_turn", "job_id", job.ID.String())
+	}
+}
+
+// planPayload builds the structured part of a plan turn. Both writing the turn
+// and refreshing it after an edit go through here, so the card cannot show one
+// shape when a plan is drafted and another after it is changed.
+func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan Plan) planPayload {
 	terms := make(map[string]string, len(plan.Concepts))
 	payload := planPayload{
 		JobID: job.ID.String(), Question: job.Question, State: string(AwaitingReview),
@@ -177,11 +218,7 @@ func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan
 			Why:      rel.Why,
 		})
 	}
-	_, err := s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
-		ConversationID: conv, Kind: store.MessageKindResearchPlan,
-		Content: planSummary(job.Question, plan), Payload: payload,
-	})
-	return err
+	return payload
 }
 
 // relationSentence says what a relation claims in words a reader can check.

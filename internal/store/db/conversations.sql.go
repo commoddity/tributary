@@ -68,6 +68,26 @@ func (q *Queries) GetConversationByID(ctx context.Context, arg GetConversationBy
 	return i, err
 }
 
+const highestCitationNumber = `-- name: HighestCitationNumber :one
+SELECT COALESCE(max(c.n), 0)::int AS n
+FROM message_citations c
+JOIN messages m ON m.id = c.message_id
+WHERE m.conversation_id = $1
+`
+
+// The largest citation number already used anywhere in a conversation.
+//
+// Numbers are per conversation, not per answer. A reader following a citation
+// expects [4] to mean one passage for as long as the chat lasts, and a second
+// answer that restarts at [1] makes every earlier marker ambiguous. A new answer
+// starts from this value plus one.
+func (q *Queries) HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, highestCitationNumber, conversationID)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
 const insertConversation = `-- name: InsertConversation :one
 INSERT INTO conversations (id, owner_subject)
 VALUES ($1, $2)
@@ -443,16 +463,39 @@ func (q *Queries) UpdateAssistantMessage(ctx context.Context, arg UpdateAssistan
 	return err
 }
 
-const highestCitationNumber = `-- name: HighestCitationNumber :one
-SELECT COALESCE(max(c.n), 0)::int AS n
-FROM message_citations c
-JOIN messages m ON m.id = c.message_id
-WHERE m.conversation_id = $1
+const updateResearchPlanTurn = `-- name: UpdateResearchPlanTurn :execrows
+UPDATE messages
+SET content = $1::text,
+  payload = $2::jsonb
+WHERE conversation_id = $3::uuid
+  AND kind = 'research_plan'
+  AND payload->>'job_id' = $4::text
 `
 
-func (q *Queries) HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, highestCitationNumber, conversationID)
-	var n int32
-	err := row.Scan(&n)
-	return n, err
+type UpdateResearchPlanTurnParams struct {
+	Content        string
+	Payload        []byte
+	ConversationID pgtype.UUID
+	JobID          string
+}
+
+// Rewrites the plan turn a job already wrote, so an edit is visible in the card
+// and survives a reload.
+//
+// The card renders the stored payload, which is written once when the plan is
+// drafted. An edit changed the job's plan and left the turn alone, so the reader
+// saw "I did not change the questions" over a card that had not changed either.
+// Scoped by job id rather than message id: the caller knows which job it edited,
+// and looking the message up by that job is one statement instead of two.
+func (q *Queries) UpdateResearchPlanTurn(ctx context.Context, arg UpdateResearchPlanTurnParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateResearchPlanTurn,
+		arg.Content,
+		arg.Payload,
+		arg.ConversationID,
+		arg.JobID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

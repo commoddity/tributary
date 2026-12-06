@@ -3,6 +3,7 @@ package research
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"unicode/utf8"
 )
@@ -146,6 +147,72 @@ func TestAGlossIsClippedNotRejected(t *testing.T) {
 	}
 	if got := utf8.RuneCountInString(plan.Concepts[0].Gloss); got > maxGlossRunes {
 		t.Fatalf("gloss is %d runes, want at most %d", got, maxGlossRunes)
+	}
+}
+
+// TestAddingASourceIsReportedAndAllowed is the bug a reader hit: they asked for
+// a work to be added to the sources, and the note said "I did not change the
+// questions" — true of the questions, false of the plan, and it read as a
+// refusal.
+//
+// Two things had to be wrong for that. The note only counted sub-questions, and
+// a plan already holding its full complement of concepts had no room for the
+// source, so the model made the smallest change it could: none.
+func TestAddingASourceIsReportedAndAllowed(t *testing.T) {
+	before := samplePlan()
+	after := samplePlan()
+	after.Concepts = append(after.Concepts,
+		Concept{ID: "w1", Term: "Decolonial Marxism", Kind: "work", Sense: "a collection the reader named"})
+
+	note := describePlanChange(before, after, "Add Decolonial Marxism to the sources", false)
+	if strings.Contains(note, "did not change") {
+		t.Fatalf("a source change reported as no change: %q", note)
+	}
+	if !strings.Contains(note, "added 1 source") {
+		t.Fatalf("the note does not say what changed: %q", note)
+	}
+	// The reader's own words are still there, so they can see what was understood.
+	if !strings.Contains(note, "Decolonial Marxism") {
+		t.Fatalf("the note dropped the request: %q", note)
+	}
+}
+
+// TestAnEditThatChangesNothingSaysSo keeps the honest case honest: when nothing
+// moved, including the sources, the note should say the plan did not change.
+func TestAnEditThatChangesNothingSaysSo(t *testing.T) {
+	note := describePlanChange(samplePlan(), samplePlan(), "make it better", false)
+	if !strings.Contains(note, "did not change the plan") {
+		t.Fatalf("note = %q", note)
+	}
+}
+
+// TestAFullIdeaListStillAcceptsASource is the second half of that bug.
+//
+// Ideas and sources shared one cap, so a plan with eight concepts had no room
+// for the work the reader asked to add. They are counted separately now, because
+// adding the book a question is about does not make the argument more
+// complicated.
+func TestAFullIdeaListStillAcceptsASource(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.Concepts = nil
+	for i := range maxConcepts {
+		plan.Concepts = append(plan.Concepts, Concept{
+			ID: "i" + string(rune('a'+i)), Term: "idea" + string(rune('a'+i)),
+			Kind: "concept", Sense: "a sense", Gloss: "a gloss",
+		})
+	}
+	plan.Relations = nil
+	plan.Concepts = append(plan.Concepts,
+		Concept{ID: "w1", Term: "Decolonial Marxism", Kind: "work", Sense: "a collection"})
+	if err := Validate(plan, methods); err != nil {
+		t.Fatalf("a full idea list refused a source: %v", err)
+	}
+	// The idea cap still holds on its own.
+	plan.Concepts = append(plan.Concepts,
+		Concept{ID: "i9", Term: "one too many", Kind: "concept", Sense: "s", Gloss: "g"})
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("a ninth idea was accepted")
 	}
 }
 

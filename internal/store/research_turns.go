@@ -31,6 +31,32 @@ type ResearchTurn struct {
 	Citations      []StoredCitation
 }
 
+// ReplaceResearchPlanTurn rewrites the plan turn a job already wrote, so an edit
+// is visible in the chat card and survives a reload.
+//
+// The card renders the stored payload, which is written once when the plan is
+// drafted. An edit changed the job's plan and left the turn alone, so a reader
+// who asked for a change saw a "nothing changed" note over a card that also had
+// not changed. Returns false when there is no plan turn to rewrite (an API-only
+// job), which is not an error.
+func (s *Store) ReplaceResearchPlanTurn(ctx context.Context, conversationID, jobID uuid.UUID, content string, payload any) (bool, error) {
+	if payload == nil {
+		return false, nil
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+	n, err := db.New(s.pool).UpdateResearchPlanTurn(ctx, db.UpdateResearchPlanTurnParams{
+		Content: content, Payload: raw,
+		ConversationID: pgUUID(conversationID), JobID: jobID.String(),
+	})
+	if err != nil {
+		return false, fmt.Errorf("store: update plan turn: %w", err)
+	}
+	return n > 0, nil
+}
+
 // AppendResearchTurn writes one research message into a conversation and
 // returns its id. Citations are written in the same transaction, so a reloaded
 // thread shows the same chips as the live one.

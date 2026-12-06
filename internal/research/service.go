@@ -643,6 +643,10 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err := s.updater().UpdateResearchPlan(ctx, id, current.Version, raw); err != nil {
 		return View{}, "", err
 	}
+	// The card renders the stored turn, not the job. Refreshing it here is what
+	// makes an edit visible: without it the reader is told what changed while
+	// looking at a card that did not.
+	s.refreshPlanTurn(ctx, job, revised)
 	view, err := s.Get(ctx, owner, id)
 	if err != nil {
 		return View{}, "", err
@@ -671,6 +675,11 @@ func (s *Service) draftFor(ctx context.Context, question, version, method string
 }
 
 // describePlanChange says what the revision did, in the terms a reader used.
+//
+// It reports works and concepts as well as sub-questions. A request to add a
+// source moved no question, so the note said "I did not change the questions" —
+// which was true of the questions and false of the plan, and read as a refusal
+// of a change that had in fact been made.
 func describePlanChange(before, after Plan, instruction string, switched bool) string {
 	var parts []string
 	beforeText := make(map[string]bool, len(before.SubQuestions))
@@ -692,9 +701,17 @@ func describePlanChange(before, after Plan, instruction string, switched bool) s
 			added++
 		}
 	}
+
+	addedWorks, removedWorks := diffWorks(before, after)
+	addedIdeas, removedIdeas := diffIdeas(before, after)
+
 	switch {
 	case dropped == 0 && added == 0:
-		parts = append(parts, "I did not change the questions")
+		// Only say the questions did not move when nothing else did either: on
+		// its own the sentence reads as "nothing happened".
+		if addedWorks == 0 && removedWorks == 0 && addedIdeas == 0 && removedIdeas == 0 {
+			parts = append(parts, "I did not change the plan")
+		}
 	case dropped > 0 && added > 0:
 		parts = append(parts, fmt.Sprintf("I replaced %d question(s)", dropped))
 	case dropped > 0:
@@ -702,13 +719,72 @@ func describePlanChange(before, after Plan, instruction string, switched bool) s
 	default:
 		parts = append(parts, fmt.Sprintf("I added %d question(s)", added))
 	}
+	if addedWorks > 0 {
+		parts = append(parts, fmt.Sprintf("and added %d source(s)", addedWorks))
+	}
+	if removedWorks > 0 {
+		parts = append(parts, fmt.Sprintf("and removed %d source(s)", removedWorks))
+	}
+	if addedIdeas > 0 {
+		parts = append(parts, fmt.Sprintf("and added %d idea(s)", addedIdeas))
+	}
+	if removedIdeas > 0 {
+		parts = append(parts, fmt.Sprintf("and removed %d idea(s)", removedIdeas))
+	}
 	if after.Method != before.Method || switched {
 		parts = append(parts, fmt.Sprintf("and switched the method to %s", after.Method))
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "I could not change anything")
 	}
 	if strings.TrimSpace(instruction) == "" {
 		return fmt.Sprintf("%s, and re-read the question under the new method.", strings.Join(parts, " "))
 	}
 	return fmt.Sprintf("%s, as you asked: %s", strings.Join(parts, " "), instruction)
+}
+
+// diffWorks counts the sources a revision added and removed, by title.
+//
+// A source is a `work` or `actor` concept: the thing the research reads, as
+// opposed to an idea it reasons with. Case is folded because a model re-emitting
+// "decolonial marxism" for "Decolonial Marxism" is the same source renamed, not
+// two sources.
+func diffWorks(before, after Plan) (added, removed int) {
+	return diffTerms(before, after, isSourceKind)
+}
+
+// diffIdeas counts the ideas a revision added and removed.
+func diffIdeas(before, after Plan) (added, removed int) {
+	return diffTerms(before, after, func(kind string) bool { return !isSourceKind(kind) })
+}
+
+func diffTerms(before, after Plan, want func(kind string) bool) (added, removed int) {
+	key := func(c Concept) string {
+		return strings.ToLower(strings.TrimSpace(c.Term))
+	}
+	was := make(map[string]bool, len(before.Concepts))
+	for _, c := range before.Concepts {
+		if want(c.Kind) && key(c) != "" {
+			was[key(c)] = true
+		}
+	}
+	now := make(map[string]bool, len(after.Concepts))
+	for _, c := range after.Concepts {
+		if want(c.Kind) && key(c) != "" {
+			now[key(c)] = true
+		}
+	}
+	for term := range now {
+		if !was[term] {
+			added++
+		}
+	}
+	for term := range was {
+		if !now[term] {
+			removed++
+		}
+	}
+	return added, removed
 }
 func (s *Service) Approve(ctx context.Context, owner string, id uuid.UUID) (View, error) {
 	if err := s.own(ctx, owner, id); err != nil {

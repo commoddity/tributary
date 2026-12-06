@@ -33,6 +33,11 @@ const (
 	// person can check.
 	maxConcepts  = 8
 	maxRelations = 6
+	// maxSources bounds the works and people a plan reads, apart from its ideas.
+	// Separate from maxConcepts because they are different things to a reader: a
+	// question can turn on more works than it turns on ideas, and adding the book
+	// it is about must not be refused for want of concept room.
+	maxSources = 12
 	// maxGlossRunes bounds the diagram node text. Six words at roughly six
 	// characters each is what fits two lines of a 152px box; the field is one
 	// phrase, not a second definition.
@@ -236,8 +241,27 @@ func Validate(plan Plan, methods []string) error {
 	plan.Concepts = kept
 	ids := map[string]Concept{}
 	senses := map[string]bool{}
-	if len(plan.Concepts) > maxConcepts {
-		return fmt.Errorf("research: plan has %d concepts, the most a checkpoint shows is %d", len(plan.Concepts), maxConcepts)
+	// Ideas and sources are capped separately.
+	//
+	// They share one cap today, and that is what made "add this work" fail on a
+	// plan that already held eight concepts: there was no room, the prompt tells
+	// the model to make the smallest change that comes closest, and the smallest
+	// change was none. A source is not an idea — a reader can add the book their
+	// question is about without the argument getting more complicated — so the
+	// idea cap keeps the checkpoint readable and the source cap bounds the rest.
+	ideas, sources := 0, 0
+	for _, c := range plan.Concepts {
+		if isSourceKind(c.Kind) {
+			sources++
+			continue
+		}
+		ideas++
+	}
+	if ideas > maxConcepts {
+		return fmt.Errorf("research: plan has %d ideas, the most a checkpoint shows is %d", ideas, maxConcepts)
+	}
+	if sources > maxSources {
+		return fmt.Errorf("research: plan has %d sources, the most a checkpoint shows is %d", sources, maxSources)
 	}
 	for _, c := range plan.Concepts {
 		if _, ok := ids[c.ID]; ok {

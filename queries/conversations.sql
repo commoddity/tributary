@@ -71,6 +71,22 @@ SET content = $2,
   cached_input_tokens = $9
 WHERE id = $1;
 
+-- name: UpdateResearchPlanTurn :execrows
+-- Rewrites the plan turn a job already wrote, so an edit is visible in the card
+-- and survives a reload.
+--
+-- The card renders the stored payload, which is written once when the plan is
+-- drafted. An edit changed the job's plan and left the turn alone, so the reader
+-- saw "I did not change the questions" over a card that had not changed either.
+-- Scoped by job id rather than message id: the caller knows which job it edited,
+-- and looking the message up by that job is one statement instead of two.
+UPDATE messages
+SET content = sqlc.arg(content)::text,
+  payload = sqlc.arg(payload)::jsonb
+WHERE conversation_id = sqlc.arg(conversation_id)::uuid
+  AND kind = 'research_plan'
+  AND payload->>'job_id' = sqlc.arg(job_id)::text;
+
 -- name: DeleteMessageCitations :exec
 DELETE FROM message_citations WHERE message_id = $1;
 

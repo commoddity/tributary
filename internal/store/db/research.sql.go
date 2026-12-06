@@ -167,6 +167,19 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 	return i, err
 }
 
+const clearResearchStepAttempts = `-- name: ClearResearchStepAttempts :exec
+UPDATE research_jobs
+SET attempts = 0, attempt_state = ''
+WHERE id = $1
+`
+
+// A step that committed a transition starts a fresh budget, so a later state
+// that fails is not judged by an earlier state's mistakes.
+func (q *Queries) ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchStepAttempts, id)
+	return err
+}
+
 const countOwnedResearchJobsSince = `-- name: CountOwnedResearchJobsSince :one
 SELECT count(*)::bigint AS n
 FROM research_jobs
@@ -502,6 +515,67 @@ func (q *Queries) NextResearchEventSequence(ctx context.Context, jobID pgtype.UU
 	return sequence, err
 }
 
+const recordResearchStepFailure = `-- name: RecordResearchStepFailure :one
+UPDATE research_jobs
+SET attempts = CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END,
+    attempt_state = $1::text,
+    state = CASE
+      WHEN (CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END)
+           >= $2::int
+        THEN 'failed'
+      ELSE state
+    END,
+    error = CASE
+      WHEN (CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END)
+           >= $2::int
+        THEN $3::text
+      ELSE error
+    END,
+    lease_until = NULL,
+    leased_by = '',
+    updated_at = now()
+WHERE id = $4
+  AND state = $1::text
+  AND leased_by = $5::text
+RETURNING state, attempts, error
+`
+
+type RecordResearchStepFailureParams struct {
+	State       string
+	MaxAttempts int32
+	Reason      string
+	ID          pgtype.UUID
+	Worker      string
+}
+
+type RecordResearchStepFailureRow struct {
+	State    string
+	Attempts int32
+	Error    string
+}
+
+// Counts one failed step and moves the job to failed when the budget is spent.
+//
+// Both in one statement, so the count can never be recorded without the
+// matching decision. The previous behaviour - release the lease and commit
+// nothing - retried a deterministic failure forever.
+//
+// The count resets when the failing state differs from the one already counted,
+// which is what makes it "consecutive failures in this state". The review loop
+// re-enters writing, and that second pass gets its own budget.
+func (q *Queries) RecordResearchStepFailure(ctx context.Context, arg RecordResearchStepFailureParams) (RecordResearchStepFailureRow, error) {
+	row := q.db.QueryRow(ctx, recordResearchStepFailure,
+		arg.State,
+		arg.MaxAttempts,
+		arg.Reason,
+		arg.ID,
+		arg.Worker,
+	)
+	var i RecordResearchStepFailureRow
+	err := row.Scan(&i.State, &i.Attempts, &i.Error)
+	return i, err
+}
+
 const releaseResearchLease = `-- name: ReleaseResearchLease :exec
 UPDATE research_jobs
 SET lease_until = NULL, leased_by = '', updated_at = now()
@@ -548,6 +622,43 @@ func (q *Queries) RenewResearchLease(ctx context.Context, arg RenewResearchLease
 	return result.RowsAffected(), nil
 }
 
+const resolveDocumentByTitle = `-- name: ResolveDocumentByTitle :one
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+FROM documents d
+WHERE lower(d.title) = lower($1)
+ORDER BY d.id
+LIMIT 1
+`
+
+type ResolveDocumentByTitleRow struct {
+	ID            int64
+	Title         string
+	Authors       []string
+	PublishedYear int32
+}
+
+// Turns a titled work the question names into the one document the corpus
+// holds, so a sub-question about a book can be scoped to that book instead of
+// competing with every article written about it. Deliberately an exact
+// case-insensitive match: a fuzzy match would silently scope a question to the
+// wrong work, which is worse than not scoping at all.
+//
+// Authors and the publication year come back too: the plan's "works" section
+// names the sources a job is grounded in, and the corpus record is the only
+// place that knows when a work was published. The model's own guess at a year
+// is not a citation.
+func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error) {
+	row := q.db.QueryRow(ctx, resolveDocumentByTitle, title)
+	var i ResolveDocumentByTitleRow
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Authors,
+		&i.PublishedYear,
+	)
+	return i, err
+}
+
 const setResearchPlan = `-- name: SetResearchPlan :exec
 UPDATE research_jobs
 SET plan = $1::jsonb
@@ -586,94 +697,4 @@ func (q *Queries) UpdateResearchPlanAwaitingReview(ctx context.Context, arg Upda
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const resolveDocumentByTitle = `-- name: ResolveDocumentByTitle :one
-SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
-FROM documents d
-WHERE lower(d.title) = lower($1)
-ORDER BY d.id
-LIMIT 1
-`
-
-type ResolveDocumentByTitleRow struct {
-	ID            int64
-	Title         string
-	Authors       []string
-	PublishedYear int32
-}
-
-func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error) {
-	row := q.db.QueryRow(ctx, resolveDocumentByTitle, title)
-	var i ResolveDocumentByTitleRow
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.Authors,
-		&i.PublishedYear,
-	)
-	return i, err
-}
-
-const recordResearchStepFailure = `-- name: RecordResearchStepFailure :one
-UPDATE research_jobs
-SET attempts = CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END,
-    attempt_state = $1::text,
-    state = CASE
-      WHEN (CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END)
-           >= $2::int
-        THEN 'failed'
-      ELSE state
-    END,
-    error = CASE
-      WHEN (CASE WHEN attempt_state = $1::text THEN attempts + 1 ELSE 1 END)
-           >= $2::int
-        THEN $3::text
-      ELSE error
-    END,
-    lease_until = NULL,
-    leased_by = '',
-    updated_at = now()
-WHERE id = $4
-  AND state = $1::text
-  AND leased_by = $5::text
-RETURNING state, attempts, error
-`
-
-type RecordResearchStepFailureParams struct {
-	State       string
-	MaxAttempts int32
-	Reason      string
-	ID          pgtype.UUID
-	Worker      string
-}
-
-type RecordResearchStepFailureRow struct {
-	State    string
-	Attempts int32
-	Error    string
-}
-
-func (q *Queries) RecordResearchStepFailure(ctx context.Context, arg RecordResearchStepFailureParams) (RecordResearchStepFailureRow, error) {
-	row := q.db.QueryRow(ctx, recordResearchStepFailure,
-		arg.State,
-		arg.MaxAttempts,
-		arg.Reason,
-		arg.ID,
-		arg.Worker,
-	)
-	var i RecordResearchStepFailureRow
-	err := row.Scan(&i.State, &i.Attempts, &i.Error)
-	return i, err
-}
-
-const clearResearchStepAttempts = `-- name: ClearResearchStepAttempts :exec
-UPDATE research_jobs
-SET attempts = 0, attempt_state = ''
-WHERE id = $1
-`
-
-func (q *Queries) ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, clearResearchStepAttempts, id)
-	return err
 }
