@@ -406,3 +406,30 @@ describe('ResearchPlanCard expected sources', () => {
     expect(wrapper.find('[data-testid="research-plan-expected"]').exists()).toBe(false)
   })
 })
+
+// The reader's report: "it doesn't have a single source?". The card printed
+// "Sources it will read" over an empty list, because that plan named no work at
+// all — a survey question, where the corpus is the subject. The list was not
+// missing; the heading was a promise about a list that did not exist.
+describe('ResearchPlanCard with no named works', () => {
+  const preview = [
+    { title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true },
+    { title: 'Decolonial Marxism', author: 'Walter Rodney', year: 2022, in_corpus: true },
+  ]
+
+  it('says the whole library is the subject instead of promising a list', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: preview } })
+    const text = wrapper.text()
+    expect(text).toContain('No works named')
+    expect(text).toContain('searches the corpus and cites whatever it finds')
+    // The old wording, which read as a plan with no sources.
+    expect(text).not.toContain('Starting points.')
+  })
+
+  it('renders no empty sources list', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: preview } })
+    expect(wrapper.find('[data-testid="research-plan-works"]').exists()).toBe(false)
+    // But the works the corpus offers are still there, which is the useful half.
+    expect(wrapper.get('[data-testid="research-plan-expected"]').text()).toContain('The Darker Nations')
+  })
+})

@@ -157,6 +157,22 @@ const expectedWorks = computed(() => {
  * silently false for that case and the whole section vanished, which is the worst
  * outcome: the reader saw neither the sources nor the reason there were none.
  */
+/**
+ * hasNamedWorks is whether the plan named any work at all.
+ *
+ * A survey question legitimately produces a plan with none: the corpus is the
+ * subject, and the search finds its own sources. Without this the card printed a
+ * "Sources it will read" heading over an empty list, which reads as a plan with no
+ * sources rather than one aimed at everything.
+ */
+const hasNamedWorks = computed(
+  () =>
+    heldWorks.value.length > 0 ||
+    removedWorks.value.length > 0 ||
+    addedWorks.value.length > 0 ||
+    backgroundWorks.value.length > 0,
+)
+
 const hasSourcesSection = computed(
   () =>
     heldWorks.value.length > 0 ||
@@ -297,12 +313,19 @@ function conceptDetail(concept: PlanConcept): string {
     </div>
 
     <div v-if="hasSourcesSection" class="mt-6">
+      <!-- The heading must not promise a list that is empty.
+           A survey plan names no works: the whole corpus is the subject. The card
+           used to print "Sources it will read" over an empty list and then, further
+           down, the works a search had actually found — which read as though the
+           plan had no source at all. -->
       <SectionHeading
-        title="Sources it will read"
+        :title="hasNamedWorks ? 'Sources it will read' : 'No works named — the whole library is the subject'"
         :note="
-          scoped
-            ? 'Works in this library. Each claim in the report cites one.'
-            : 'Starting points. The search is not limited to these, so the report may cite other works in this library.'
+          hasNamedWorks
+            ? scoped
+              ? 'Works in this library. Each claim in the report cites one.'
+              : 'Starting points. The search is not limited to these, so the report may cite other works in this library.'
+            : 'This plan names no particular work, so the research searches the corpus and cites whatever it finds.'
         "
       />
       <!-- Read-only, like every other section here. Every control lives in the
@@ -310,7 +333,11 @@ function conceptDetail(concept: PlanConcept): string {
            and "what I can change" are never mixed on the page. Pending changes
            are shown here anyway, because a reader who scrolled back to the plan
            should see them in the section they affect. -->
-      <ul class="mt-2 flex flex-col gap-1.5 text-sm" data-testid="research-plan-works">
+      <ul
+        v-if="hasNamedWorks"
+        class="mt-2 flex flex-col gap-1.5 text-sm"
+        data-testid="research-plan-works"
+      >
         <li v-for="work in removedWorks" :key="'rm-' + work.title" class="flex items-baseline gap-2">
           <span class="font-medium italic line-through opacity-50">{{ work.title }}</span>
           <span class="text-muted-foreground/70 text-xs italic">will be removed</span>
