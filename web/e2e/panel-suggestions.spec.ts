@@ -27,28 +27,46 @@ test('the panel offers the previewed works as one-click sources', async ({ page 
     await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
   }
 
-  // A plan that names works the corpus only partly holds is the case that produced
-  // a one-source card, so it is the one worth checking.
-  const area = page.getByPlaceholder('What would you like to know?')
-  await area.fill(
-    'How do classical Marxist, dependency and postcolonial accounts disagree over whether the national bourgeoisie can break with foreign capital?',
-  )
-  await area.press('Enter')
+  // Open a plan that is already awaiting review. Planning takes minutes and this
+  // check is about the panel, not the planner.
+  await page.evaluate(() => {
+    window.history.pushState({}, '', '/?conversation_id=cc86fc98-4a85-42c8-b588-ef349b763dac')
+    window.dispatchEvent(new PopStateEvent('popstate'))
+  })
 
-  await expect(page.getByTestId('research-plan')).toBeVisible({ timeout: 180_000 })
+  await expect(page.getByTestId('research-plan')).toBeVisible({ timeout: 60_000 })
+
+  // The panel is collapsible and starts closed when there are no unsaved changes,
+  // so open it before looking for anything inside it.
+  const header = page.getByRole('button', { name: /Modify Research Plan/i })
+  if (await header.isVisible().catch(() => false)) {
+    const expanded = await header.getAttribute('aria-expanded')
+    if (expanded === 'false') {
+      await header.click()
+    }
+  }
 
   const suggestions = page.getByTestId('research-plan-suggestions')
   await expect(suggestions).toBeVisible({ timeout: 30_000 })
   const buttons = suggestions.locator('button')
   const count = await buttons.count()
   expect(count).toBeGreaterThan(0)
-  console.log(`SUGGESTIONS (${count}): ${(await buttons.allTextContents()).join(' | ')}`)
+  const titles = await buttons.allTextContents()
+  console.log(`SUGGESTIONS (${count}): ${titles.join(' | ')}`)
 
-  // Clicking one stages it, which is the whole point: the preview becomes a choice.
+  // Clicking one stages it. The button then leaves the suggestion list, because a
+  // staged work is no longer something worth suggesting — so count from a fresh
+  // locator rather than reusing a handle to a node that is about to be removed.
+  const first = titles[0]!.replace(/^\+\s*/, '').trim()
   await buttons.first().click()
-  await expect(page.getByTestId('research-modify-plan')).toContainText('will be added', {
+
+  // The staged marker appears, and the suggestion for that same work is gone.
+  await expect(page.getByText('(will be added)').first()).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTestId('research-plan-suggestions')).not.toContainText(first, {
     timeout: 10_000,
   })
 
-  await page.getByTestId('research-modify-plan').screenshot({ path: '/tmp/panel-suggestions.png' })
+  // A viewport screenshot, not an element one: element screenshots of a node
+  // inside the scrolling panel hung the run rather than failing it.
+  await page.screenshot({ path: '/tmp/panel-suggestions.png' })
 })
