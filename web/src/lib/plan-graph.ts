@@ -442,6 +442,53 @@ export function buildGraph(
     gutters.set(`${link.from}\u0000${link.to}`, 0)
   }
 
+  // predsOf is the same relation index the ordering pass uses, kept here so a
+  // row can be placed under the rows above it.
+  const predsOf = new Map<string, string[]>()
+  for (const link of usable) {
+    predsOf.set(link.to, [...(predsOf.get(link.to) ?? []), link.from])
+  }
+
+  // columnOf gives every node a column, in rank order.
+  //
+  // A node prefers its first parent's column so the edge between them is vertical.
+  // A column already taken in that row pushes it sideways one place, which turns
+  // what would have been two long diagonals into one short hop. Roots take the
+  // leftmost free column.
+  //
+  // Rows are visited in order because a child can only follow a parent that has
+  // already been placed. A cycle cannot break this: a node whose parents are all
+  // unplaced (or none) falls back to the leftmost free column.
+  const columnOf = new Map<string, number>()
+  for (let row = 0; row < rowCount; row++) {
+    // Counts, not a set: a parent's column is only "taken" for the purpose of
+    // pushing a sibling, and the check needs to know how many children already
+    // took it.
+    const used = new Map<number, number>()
+    for (const id of members[row] ?? []) {
+      const parents = (predsOf.get(id) ?? []).filter((parent) => columnOf.has(parent))
+      // A parent's column is the preference, so the edge is vertical. Clamped to
+      // the row width: a parent far to the right would otherwise push this node
+      // past the figure, and the row would need a scrollbar.
+      //
+      // A second child of the same parent takes the next column instead of
+      // doubling up. Two children sharing a column forces both of their edges to
+      // leave the same point, which is one of the two remaining crossings; giving
+      // the second its own column turns its edge into a single clean hop.
+      let column = 0
+      if (parents.length > 0) {
+        const shared = parents.filter((parent) => (used.get(columnOf.get(parent)!) ?? 0) > 0).length
+        column = Math.min(columnOf.get(parents[0]!)! + (shared > 0 ? 1 : 0), fitsPerRow - 1)
+      }
+      if (used.has(column)) {
+        const taken = new Set(used.keys())
+        column = nearestFreeColumn(column, taken, fitsPerRow)
+      }
+      used.set(column, (used.get(column) ?? 0) + 1)
+      columnOf.set(id, column)
+    }
+  }
+
   const nodes: PlanNode[] = []
   const pointOf = new Map<string, { x: number; y: number }>()
   /** boxOf records each concept's placed box, so an edge can be routed around one. */
@@ -463,14 +510,27 @@ export function buildGraph(
     for (let start = 0; start < rowMembers.length; start += fitsPerRow) {
       const rowIDs = rowMembers.slice(start, start + fitsPerRow)
       const rowHeight = Math.max(...rowIDs.map((id) => heights.get(id)!))
-      const rowWidth = rowIDs.length * NODE_WIDTH + (rowIDs.length - 1) * GAP_X
-      // Centred in the figure, so a rank of one sits under the middle of the
-      // one above rather than pinned to the left gutter.
-      const left = Math.max(PADDING, (maxWidth - rowWidth) / 2)
+      // Each node takes the column of the things that point at it.
+      //
+      // Index slots are what made the figure unreadable. A node's x depended on how
+      // many nodes shared its rank instead of on where its parent sat, so a parent
+      // and its only child could land three columns apart: one real plan drew
+      // `national_bourgeoisie -> neocolonialism` across 294px, which then had to be
+      // routed out to the margin and read as a disconnected box.
+      //
+      // A column is a small integer, so an edge is vertical when the column matches
+      // and a single hop when it does not. Nothing spans the width of the figure.
+      const xs = rowIDs.map((id) => {
+        // `column` is a visual column, already bounded by the row width in
+        // columnOf, so this is a straight multiplication and two nodes never share
+        // an x.
+        const column = columnOf.get(id) ?? 0
+        return PADDING + column * (NODE_WIDTH + GAP_X)
+      })
       rowIDs.forEach((id, at) => {
         const node = byId.get(id)!
         const height = heights.get(id)!
-        const x = left + at * (NODE_WIDTH + GAP_X)
+        const x = xs[at]!
         // A shorter node in a row of taller ones is centred against them, so the
         // row reads as a line rather than as ragged tops.
         const top = y + (rowHeight - height) / 2
@@ -507,15 +567,22 @@ export function buildGraph(
    * box's own bottom and entering its own top is the edge doing its job.
    */
   const crossesABox = (fromID: string, toID: string, left: number, right: number) => {
+    const from = boxOf.get(fromID)
+    const to = boxOf.get(toID)
+    const top = from ? from.bottom : 0
+    const bottomY = to ? to.top : 0
     for (const [id, box] of boxOf) {
       if (id === fromID || id === toID) continue
-      // The band the vertical run occupies.
+      // The band the route occupies horizontally.
       if (right < box.left || left > box.right) continue
-      const from = boxOf.get(fromID)
-      const to = boxOf.get(toID)
-      const top = from ? from.bottom : box.top
-      const bottomY = to ? to.top : box.bottom
-      if (bottomY <= box.top || top >= box.bottom) continue
+      // Only a box strictly between the two ranks is in the way. A node in the
+      // SOURCE or TARGET row is not: the route leaves one bottom and enters the
+      // other top, and passes over the corridor between them, where no box sits.
+      // Testing rows rather than a y-span is what makes a one-column hop legal —
+      // the old band test flagged it, so every offset edge took a detour to the
+      // margin and read as detached from the graph.
+      const overlapsCorridor = box.bottom > top && box.top < bottomY
+      if (!overlapsCorridor) continue
       return true
     }
     return false
@@ -706,6 +773,23 @@ export function buildGraph(
 const GUTTER_LANE = 6
 /** GUTTER_MIN_WIDTH is the narrowest strip a routed edge may travel down. */
 const GUTTER_MIN_WIDTH = 14
+
+/**
+ * nearestFreeColumn is the closest column to `want` that this row has not used.
+ *
+ * Right first, then left: reading order means an added node is easier to follow
+ * when it appears after the one it was pushed out of.
+ */
+function nearestFreeColumn(want: number, used: Set<number>, limit: number): number {
+  for (let step = 1; step < limit + 1; step++) {
+    if (want + step < limit && !used.has(want + step)) return want + step
+    if (want - step >= 0 && !used.has(want - step)) return want - step
+  }
+  // Every column in this band is taken. Reusing one overlaps two nodes, which is
+  // worse than a wide edge, so the caller's row-splitting should have prevented
+  // this; returning `want` keeps the layout inside the figure rather than throwing.
+  return want
+}
 
 /** CORRIDOR_LABEL_STEP is how far each successive label in a corridor shifts. */
 const CORRIDOR_LABEL_STEP = 15

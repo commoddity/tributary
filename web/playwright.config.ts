@@ -26,6 +26,8 @@ export default defineConfig({
           '**/plan-preview.spec.ts',
           '**/plan-diagram.spec.ts',
           '**/report-visible.spec.ts',
+          '**/plan-diagram-7.spec.ts',
+          '**/panel-suggestions.spec.ts',
         ],
   fullyParallel: false,
   workers: process.env.CI ? 1 : undefined,

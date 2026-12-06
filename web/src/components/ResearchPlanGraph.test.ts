@@ -450,3 +450,52 @@ describe('edges never cross a node', () => {
     expect(new Set(placed).size).toBe(placed.length)
   })
 })
+
+describe('the seven-idea plan a reader photographed', () => {
+  // That diagram was legible apart from one orphaned box: `neocolonialism` drew
+  // with no arrows though the plan relates `national bourgeoisie -> neocolonialism`.
+  // The cause was a band test that treated a node in the source or target row as
+  // an obstacle, so every offset edge detoured to the margin and one of them ended
+  // up detached. These pin the properties that fix depends on.
+  const ideas = [
+    { id: 'nb', term: 'national bourgeoisie', gloss: 'contested local capitalist agent' },
+    { id: 'imp', term: 'imperialism', gloss: 'external constraint on local capital' },
+    { id: 'cb', term: 'comprador bourgeoisie', gloss: 'foreign-tied local capital' },
+    { id: 'dd', term: 'dependent development', gloss: 'growth without sovereignty' },
+    { id: 'ait', term: 'transformed sovereignty', gloss: 'sovereignty project at stake' },
+    { id: 'ca', term: 'class alliance', gloss: 'coalition conditioning reliability' },
+    { id: 'neo', term: 'neocolonialism', gloss: 'test of bourgeois reliability' },
+    { id: 'ndr', term: 'national democratic revolution', gloss: 'stage for bourgeois leadership' },
+  ]
+  const rels = [
+    { from: 'imp', to: 'nb', relation: 'determines' },
+    { from: 'nb', to: 'cb', relation: 'transforms_into' },
+    { from: 'cb', to: 'dd', relation: 'reproduces' },
+    { from: 'nb', to: 'neo', relation: 'reproduces' },
+    { from: 'ndr', to: 'ca', relation: 'presupposes' },
+    { from: 'ndr', to: 'ait', relation: 'transforms_into' },
+  ]
+
+  it('draws every relation, so no idea is left orphaned', () => {
+    const graph = buildGraph(ideas, rels, { maxWidth: 640 })
+    // One edge per relation: nothing merged, nothing dropped.
+    expect(graph.edges).toHaveLength(rels.length)
+    // And every idea with a relation is reachable from some edge.
+    const touched = new Set<string>()
+    for (const edge of graph.edges) {
+      touched.add(edge.source)
+      touched.add(edge.target)
+    }
+    for (const idea of ideas) {
+      expect(touched.has(idea.id), `${idea.id} is orphaned`).toBe(true)
+    }
+  })
+
+  it('keeps most edges vertical rather than routing them across the figure', () => {
+    const graph = buildGraph(ideas, rels, { maxWidth: 640 })
+    const routed = graph.edges.filter((e) => e.data?.gutterX !== undefined)
+    // A detour to the margin is the last resort. If most edges need one, the
+    // layout is putting parents and children in different columns.
+    expect(routed.length).toBeLessThanOrEqual(2)
+  })
+})
