@@ -473,3 +473,60 @@ describe('ResearchModifyPlan', () => {
     wrapper.unmount()
   })
 
+  it('marks a planner-chosen work as from the plan and offers no removal', () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [
+          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
+          { title: 'Decolonial Marxism', year: 2022, in_corpus: true, added_by_reader: true },
+        ],
+      },
+    })
+    // Two works, different origins. The bug a reader reported: both showed "from
+    // the plan", because the distinction lived in page state that a reload
+    // cleared. It now comes from the plan itself.
+    const fixed = wrapper.findAll('[data-testid="research-plan-fixed-source"]')
+    const removable = wrapper.findAll('[data-testid="research-plan-remove-source"]')
+    expect(fixed).toHaveLength(1)
+    expect(removable).toHaveLength(1)
+    expect(fixed[0].element.closest('li')?.textContent).toContain('How Europe Underdeveloped Africa')
+    expect(removable[0].element.closest('li')?.textContent).toContain('Decolonial Marxism')
+  })
+
+  it('stages the removal of a reader-added work and sends it', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [
+          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
+          { title: 'Decolonial Marxism', in_corpus: true, added_by_reader: true },
+        ],
+      },
+    })
+    await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
+    expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+    const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
+    expect(emitted[0][0].removedSources).toEqual(['Decolonial Marxism'])
+  })
+
+  it('will not stage a removal for a planner-chosen work', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+      },
+    })
+    // No control exists, and the handler refuses too: the flag is on the plan, so
+    // a stale view cannot talk the panel into deleting the plan's own book.
+    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
+  })
+

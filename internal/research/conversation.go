@@ -59,6 +59,9 @@ type planConceptOption struct {
 	Gloss  string `json:"gloss,omitempty"`
 	Period string `json:"period,omitempty"`
 	Sense  string `json:"sense,omitempty"`
+	// AddedByReader survives into the payload so a reloaded plan knows which
+	// works the reader added, and therefore which may be taken back.
+	AddedByReader bool `json:"added_by_reader,omitempty"`
 }
 
 type planRelation struct {
@@ -83,6 +86,11 @@ type planWork struct {
 	// The view still shows it, because a reader deciding whether the plan points
 	// the right way needs to know a source is outside the library.
 	InCorpus bool `json:"in_corpus"`
+	// AddedByReader is true for a work the reader added at the checkpoint. Only
+	// such a work can be removed: the planner's own choices are the plan's
+	// proposal about what to read, and deleting one would let a reader ask a
+	// different question while appearing to edit this one.
+	AddedByReader bool `json:"added_by_reader,omitempty"`
 }
 
 // planWorks resolves the works and authors a plan names, in plan order.
@@ -113,7 +121,7 @@ func (s *Service) planWorks(ctx context.Context, plan Plan) []planWork {
 			continue
 		}
 		seen[term] = true
-		out = append(out, planWork{Title: term})
+		out = append(out, planWork{Title: term, AddedByReader: concept.AddedByReader})
 	}
 	if len(out) == 0 {
 		return nil

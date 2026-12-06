@@ -123,6 +123,16 @@ type Concept struct {
 	Gloss  string `json:"gloss,omitempty"`
 	Period string `json:"period,omitempty"`
 	Sense  string `json:"sense,omitempty"`
+	// AddedByReader marks a work the reader added at the checkpoint, as opposed to
+	// one the planner proposed.
+	//
+	// It has to live on the plan: whether a work may be removed is a property of
+	// the plan, not of the page. Storing it in component state meant the
+	// distinction survived until the next reload and then vanished, so every work
+	// looked planner-chosen and a reader who had added one saw it described as
+	// "from the plan" — accurate about the stored plan and wrong about how it got
+	// there.
+	AddedByReader bool `json:"added_by_reader,omitempty"`
 }
 
 // UnmarshalJSON accepts the field names a provider actually uses.

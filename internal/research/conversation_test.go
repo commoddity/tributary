@@ -384,3 +384,40 @@ func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 		t.Fatalf("document_id = %d, want 42: a citation without it cannot open the reader", got)
 	}
 }
+
+// TestPlanWorksCarryTheirOrigin pins the field the checkpoint needs to know which
+// works a reader may take back.
+//
+// Whether a work is removable is a property of the plan, not of the page. Holding
+// it in component state meant it survived until the next reload and then vanished,
+// so every work looked planner-chosen and a reader who had added one saw it
+// described as "from the plan" — accurate about the stored plan and wrong about
+// how it got there.
+func TestPlanWorksCarryTheirOrigin(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{
+		Conversations: writer,
+		Harvest:       HarvestDeps{Store: &worksStore{}},
+	}
+	plan := Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: samplePlan().SubQuestions,
+		Concepts: []Concept{
+			{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"},
+			{ID: "c2", Term: "Decolonial Marxism", Kind: "work", AddedByReader: true},
+		},
+	}
+	if err := svc.planTurn(context.Background(), store.ResearchJob{ID: uuid.New(), Question: "q"}, plan); err != nil {
+		t.Fatal(err)
+	}
+	works := writer.turns[0].Payload.(planPayload).Works
+	if len(works) != 2 {
+		t.Fatalf("works = %+v", works)
+	}
+	if works[0].AddedByReader {
+		t.Fatalf("a planner-chosen work is marked as reader-added: %+v", works[0])
+	}
+	if !works[1].AddedByReader {
+		t.Fatalf("a reader-added work lost its origin: %+v", works[1])
+	}
+}

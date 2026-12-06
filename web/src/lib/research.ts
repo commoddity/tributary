@@ -7,6 +7,14 @@ export type ResearchConcept = {
   kind: string
   period?: string
   sense?: string
+  /**
+   * True for a work the reader added at the checkpoint.
+   *
+   * On the plan, not in page state, because whether a work may be removed has to
+   * survive a reload: after a refresh local state cleared and every work looked
+   * planner-chosen.
+   */
+  added_by_reader?: boolean
 }
 
 export type ResearchRelation = {

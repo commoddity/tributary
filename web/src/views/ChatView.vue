@@ -531,7 +531,12 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
       kind: 'work',
       // A work needs no gloss: the diagram draws ideas, and a source is not drawn.
       sense: 'A work the reader added to this plan.',
-    })
+      // Recorded on the plan, not in the page. Whether a work may be removed has
+      // to survive a reload, and local state does not: after a refresh every work
+      // looked planner-chosen, so a reader who had added one saw it described as
+      // "from the plan".
+      added_by_reader: true,
+    } as ResearchPlan['concepts'][number])
   }
   const changed =
     change.method !== '' || gone.size > 0 || change.addedSources.length > 0

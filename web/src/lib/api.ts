@@ -67,7 +67,14 @@ export type ResearchTurnPayload = {
   summary?: string;
   sub_questions?: { id: string; text: string; rationale?: string }[];
   concepts?: { id?: string; term: string; kind: string; period?: string; sense?: string }[];
-  works?: { title: string; author?: string; year?: number; in_corpus: boolean }[];
+  works?: {
+    title: string;
+    author?: string;
+    year?: number;
+    in_corpus: boolean;
+    /** True for a work the reader added, which is the only kind removable. */
+    added_by_reader?: boolean;
+  }[];
   relations?: { from: string; to: string; relation: string; sentence: string }[];
   method?: string;
   version?: string;

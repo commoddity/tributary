@@ -31,7 +31,20 @@ import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
 type PlanConcept = { id?: string; term: string; kind?: string; period?: string; sense?: string; gloss?: string }
 type PlanMethod = { name: string; description?: string; when_to_use?: string }
-type PlanWork = { title: string; author?: string; year?: number; in_corpus: boolean }
+type PlanWork = {
+  title: string
+  author?: string
+  year?: number
+  in_corpus: boolean
+  /**
+   * True for a work the reader added. Only those can be taken back: the planner's
+   * own choices are the plan's proposal about what to read.
+   *
+   * It comes from the plan rather than from this component's state, because a
+   * reload clears local state and every work then looked planner-chosen.
+   */
+  added_by_reader?: boolean
+}
 
 const props = defineProps<{
   method: string
@@ -65,13 +78,11 @@ type PlanModification = {
   method: string
   addedSources: string[]
   /**
-   * Works the reader removed. The panel no longer produces one — a work the plan
-   * came with has no remove control, and an addition is undone rather than
-   * removed — but the field stays optional because the view's diff and the
-   * server's validator still understand a removal, and a future surface may
-   * offer one deliberately.
+   * Works the reader removed. Only a work the plan marks `added_by_reader` can
+   * appear here, so this takes back a reader's own addition and never one the
+   * planner chose.
    */
-  removedSources?: string[]
+  removedSources: string[]
   instruction: string
   /** Set by Start: write the change, then approve. */
   thenApprove?: boolean
@@ -83,6 +94,27 @@ function isSource(concept: PlanConcept): boolean {
 }
 
 const heldWorks = computed(() => (props.works ?? []).filter((work) => work.in_corpus))
+/** planWorks are the works the plan reads, with their origin. */
+const planWorks = computed(() => heldWorks.value.filter((work) => !removedStaged.value.includes(work.title)))
+/**
+ * removedStaged holds works the reader removed from the plan.
+ *
+ * Only works the plan marks `added_by_reader` can enter this list, so a removal
+ * here always takes back something the reader added. It is kept so the write can
+ * send it, not so the UI can express arbitrary deletion.
+ */
+const removedStaged = ref<string[]>([])
+
+/** removeStoredSource stages the removal of a work the reader added. */
+function removeStoredSource(title: string) {
+  const work = planWorks.value.find((item) => item.title === title)
+  // Refused rather than trusted: only a reader-added work may be taken back, and
+  // the flag lives on the plan so this cannot be spoofed by a stale view.
+  if (!work?.added_by_reader) return
+  if (!removedStaged.value.includes(title)) {
+    removedStaged.value.push(title)
+  }
+}
 /** missingWorks are the works the plan names that the library does not hold. */
 const missingWorks = computed(() =>
   (props.works ?? []).filter((work) => !work.in_corpus).map((work) => work.title),
@@ -122,6 +154,7 @@ const planFingerprint = computed(() =>
 watch(planFingerprint, () => {
   stagedMethod.value = props.method
   addedSources.value = []
+  removedStaged.value = []
   instruction.value = ''
 })
 
@@ -133,11 +166,14 @@ const dirty = computed(
   () =>
     stagedMethodChange.value !== '' ||
     addedSources.value.length > 0 ||
+    removedStaged.value.length > 0 ||
     instruction.value.trim() !== '',
 )
 
-/** remainingSources is what the plan would read after the staged additions. */
-const remainingSources = computed(() => heldWorks.value.length + addedSources.value.length)
+/** remainingSources is what the plan would read after the staged changes. */
+const remainingSources = computed(
+  () => Math.max(0, heldWorks.value.length - removedStaged.value.length + addedSources.value.length),
+)
 
 /**
  * canRemoveSources is false: a work the plan came with is fixed.
@@ -219,6 +255,7 @@ function apply() {
   emit('modify', {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
+    removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
   })
 }
@@ -242,6 +279,7 @@ function confirmStartAndStart() {
   emit('modify', {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
+    removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
     thenApprove: true,
   })
@@ -257,6 +295,7 @@ function confirmStartDiscarding() {
   confirmStart.value = false
   stagedMethod.value = props.method
   addedSources.value = []
+  removedStaged.value = []
   instruction.value = ''
   emit('start')
 }
@@ -371,16 +410,20 @@ const summary = computed(() => {
               above to add a work it does have, or import the missing one first.
             </p>
 
-            <!-- Added works appear here, next to the control that added them. They
-                 used to be listed only in the read-only section above, which is
-                 scrolled away — so an add looked like it had failed. -->
+            <!-- Every work the plan reads, with a control only where one is allowed.
+                 A work the reader added is removable; a work the planner chose is
+                 not.
+                 The distinction comes from the plan (`added_by_reader`), not from
+                 this component's staging state: staging clears on reload, so every
+                 work then looked planner-chosen and a work the reader had added was
+                 described as "from the plan". -->
             <ul
-              v-if="heldWorks.length > 0 || addedSources.length > 0"
+              v-if="planWorks.length > 0 || addedSources.length > 0"
               class="flex flex-col gap-0.5"
               data-testid="research-plan-source-list"
             >
               <li
-                v-for="work in heldWorks"
+                v-for="work in planWorks"
                 :key="'src-' + work.title"
                 class="flex items-baseline justify-between gap-2 text-sm"
               >
@@ -388,11 +431,18 @@ const summary = computed(() => {
                   <span class="italic">{{ work.title }}</span>
                   <span v-if="work.year" class="text-xs">, {{ work.year }}</span>
                 </span>
-                <!-- No remove control on a work the plan came with, whichever else
-                     is present. The plan is a proposal about what to read; letting a
-                     reader delete the book the question names would let them ask a
-                     different question while appearing to edit this one. -->
+                <button
+                  v-if="work.added_by_reader"
+                  type="button"
+                  class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline whitespace-nowrap"
+                  :aria-label="`Remove ${work.title}`"
+                  data-testid="research-plan-remove-source"
+                  @click="removeStoredSource(work.title)"
+                >
+                  remove
+                </button>
                 <span
+                  v-else
                   class="text-muted-foreground/60 shrink-0 text-xs italic whitespace-nowrap"
                   data-testid="research-plan-fixed-source"
                   :title="WORKS_FIXED_HINT"
@@ -406,13 +456,13 @@ const summary = computed(() => {
                 class="flex items-baseline justify-between gap-2 text-sm"
                 data-testid="research-plan-added-source"
               >
-                <span class="text-muted-foreground">
+                <span class="text-muted-foreground min-w-0">
                   <span class="italic">{{ title }}</span>
-                  <span class="text-muted-foreground/70 ml-1 text-xs">(added)</span>
+                  <span class="text-muted-foreground/70 ml-1 text-xs">(will be added)</span>
                 </span>
                 <button
                   type="button"
-                  class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline"
+                  class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline whitespace-nowrap"
                   data-testid="research-plan-undo-add"
                   @click="removeSource(title)"
                 >
