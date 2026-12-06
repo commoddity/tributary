@@ -23,6 +23,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F08 | Evaluation | horizontal layers | [`planning/intents/F08.md`](../intents/F08.md) | T53–T56 |
 | F09 | Import CLI | horizontal layers | [`planning/intents/F09.md`](../intents/F09.md) | T57–T59 |
 | F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
+| F11 | Research methods as distinct flows | vertical user paths (one question, three methods, three shapes) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T67 |
 
 ## Tasks
 
@@ -90,7 +91,11 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T60 | F10 | [Evidence provenance](./T60-evidence-provenance.md) | Pending | T59 | T61 | L3 | Path: report → web sources. Web rows, provenance, citation fields |
 | T61 | F10 | [Web search](./T61-web-search.md) | Pending | T60 | T62 | L5 | Path: report → web sources. Search API client, labelled section, call billing |
 | T62 | F10 | [Two follow-up actions](./T62-followup-actions.md) | Pending | T61 | T63 | L7 | Path: report → clarification → answer. Reuses internal/chat |
-| T63 | F10 | [F10 proof](./T63-f10-proof.md) | Pending | T62 | — | L8 | Holistic proof of F10 and of the research product |
+| T63 | F10 | [F10 proof](./T63-f10-proof.md) | Pending | T62 | T64 | L8 | Holistic proof of F10 and of the research product |
+| T64 | F11 | [Method requirements](./T64-method-requirements.md) | Pending | T63 | T65 | L3 | Declared in front matter; the hard-coded compare-sources rule moves there |
+| T65 | F11 | [Per-stage instructions](./T65-per-stage-instructions.md) | Pending | T64 | T66 | L5 | plan/harvest/write sections; the harvest stops reading writing advice |
+| T66 | F11 | [Method-shaped reports](./T66-method-shaped-reports.md) | Pending | T65 | T67 | L5 | Per-work comparison, period-ordered timeline |
+| T67 | F11 | [F11 proof](./T67-f11-proof.md) | Pending | T66 | — | L8 | One question, three methods, three shapes |
 
 ## Slice shape
 
@@ -120,4 +125,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F10.md`.
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F11.md` (F11 proposed).
