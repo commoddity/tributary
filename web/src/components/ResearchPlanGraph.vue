@@ -84,29 +84,13 @@ const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
 }
 
 /**
- * Waypoint is an invisible node an edge routes through.
- *
- * An edge that skips a rank has to cross the gap where that rank's nodes sit, and
- * a straight curve between its endpoints cut underneath them — which is what made
- * `class formation → post-independence dependence` disappear behind an unrelated
- * box. buildGraph splits such an edge into short hops through a waypoint in each
- * gap it crosses, so every visible segment is strictly between adjacent rows and
- * has a lane reserved for it. The node itself draws nothing.
- */
-const Waypoint: FunctionalComponent<NodeProps<PlanNodeShape>> = () =>
-  h('div', { class: 'pointer-events-none h-0 w-0' }, [
-    h(Handle, { id: 'in', type: 'target', position: Position.Top, class: '!h-0 !w-0 !border-0 !bg-transparent' }),
-    h(Handle, { id: 'out', type: 'source', position: Position.Bottom, class: '!h-0 !w-0 !border-0 !bg-transparent' }),
-  ])
-
-/**
  * nodeTypes maps the 'plan' node type to its component.
  *
  * Vue Flow resolves a node's renderer through this map, not through a template
  * slot: a `#node-plan` slot is ignored, which is why the boxes rendered empty and
  * every edge resolved to nothing.
  */
-const nodeTypes = { plan: PlanNode, waypoint: Waypoint }
+const nodeTypes = { plan: PlanNode }
 
 /**
  * edgeTypes maps the 'labelled' edge to the component that draws its word.

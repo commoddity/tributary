@@ -344,3 +344,28 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.find('[data-testid="research-plan-works"] button').exists()).toBe(false)
   })
 
+
+// The reader's report: a survey question showed one book under "Sources it will
+// read" with the note "Each claim in the report cites one", and the report then
+// cited seventeen works. The list was right; the promise was wrong.
+describe('ResearchPlanCard sources note', () => {
+  const works = [
+    { title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true },
+    { title: 'Class Struggles in Tanzania', in_corpus: false },
+  ]
+
+  it('promises a closed set only when the harvest is confined to it', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works, scoped: true } })
+    expect(wrapper.text()).toContain('Each claim in the report cites one.')
+    expect(wrapper.text()).not.toContain('may cite other works')
+  })
+
+  it('says the search ranges wider when the plan is not scoped', () => {
+    // Not scoped means the corpus holds only some of the named works, so the
+    // harvest searches everything. The card must not claim the report will cite
+    // only what is listed.
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works, scoped: false } })
+    expect(wrapper.text()).toContain('may cite other works')
+    expect(wrapper.text()).not.toContain('Each claim in the report cites one.')
+  })
+})

@@ -36,6 +36,13 @@ type planPayload struct {
 	// the corpus records. Kept out of Concepts: an author is not an idea to
 	// investigate.
 	Works []planWork `json:"works,omitempty"`
+	// Scoped is whether the harvest will read only these works.
+	//
+	// False means the search stays corpus-wide and will find sources this card
+	// never named, so the section must not promise that the report cites only what
+	// is listed. It is the same rule resolveScope applies, reported to the reader:
+	// a plan is scoped only when the corpus holds every work it names.
+	Scoped bool `json:"scoped,omitempty"`
 }
 
 type planSubQuestion struct {
@@ -216,6 +223,12 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	// document row, never from the model: a year the model guessed is not a
 	// citation.
 	payload.Works = s.planWorks(ctx, plan)
+	// The card says "each claim in the report cites one of these". That is only
+	// true when the harvest is confined to them, which needs the corpus to hold
+	// every work the plan named. Otherwise the search is corpus-wide and the
+	// report will cite sources this list never showed, so the card has to say so
+	// rather than promise a closed set it cannot deliver.
+	payload.Scoped = s.planIsScoped(ctx, plan)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
 		for _, sub := range plan.SubQuestions {

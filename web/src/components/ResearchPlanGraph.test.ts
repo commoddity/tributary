@@ -259,19 +259,26 @@ describe('rank-skipping edges', () => {
     }
   })
 
-  it('routes a skipping relation through an invisible waypoint', () => {
+  it('routes a skipping relation without inventing a node for it', () => {
     const graph = buildGraph(six, sixRelations)
-    const waypoints = graph.nodes.filter((n) => n.type === 'waypoint')
-    // Two relations skip a rank here, so at least two waypoints exist.
-    expect(waypoints.length).toBeGreaterThanOrEqual(2)
-    // They draw nothing visible but must have a real box: Vue Flow attaches a
-    // handle to a node's measured size, and a zero-size waypoint rendered no edge
-    // at all — which is how the two skipping relations vanished the first time.
-    for (const waypoint of waypoints) {
-      expect(waypoint.width).toBeGreaterThan(0)
-      expect(waypoint.height).toBeGreaterThan(0)
-      expect(waypoint.data.term).toBe('')
+    // Waypoints are gone. They were real nodes with tiny boxes, and their lanes had
+    // to be predicted before the boxes were placed — so a rank that wrapped moved a
+    // box into a predicted lane and the edge crossed it. A gutter is in the margin
+    // and cannot be occupied whatever the ranks do.
+    expect(graph.nodes.filter((n) => n.type === 'waypoint')).toHaveLength(0)
+    // The relation still reaches its target, through however many segments.
+    const reaches = (from: string, to: string) => {
+      const seen = new Set<string>()
+      const walk = (id: string): boolean => {
+        if (id === to) return true
+        if (seen.has(id)) return false
+        seen.add(id)
+        return graph.edges.filter((e) => e.source === id).some((e) => walk(e.target))
+      }
+      return walk(from)
     }
+    expect(reaches('class_formation', 'post_independence_dependence')).toBe(true)
+    expect(reaches('colonial_extraction', 'underdevelopment')).toBe(true)
   })
 
   it('keeps the relation label on the hop a reader meets first', () => {
@@ -369,5 +376,77 @@ describe('edge labels', () => {
       expect(edge.data?.labelY, `edge "${edge.label}" has no label position`).toBeTypeOf('number')
       expect(edge.type).toBe('labelled')
     }
+  })
+})
+
+describe('edges never cross a node', () => {
+  // The reader's screenshot: lines sweeping across boxes, several converging in
+  // one gap, and no way to tell which box an arrow left. The cause was bezier
+  // routing — two boxes in adjacent ranks are rarely aligned, so the curve bowed
+  // sideways through the boxes sharing the corridor.
+  //
+  // Every edge is now orthogonal: a straight drop when the columns line up, or a
+  // detour through a reserved side gutter when a straight drop would cross a box.
+  // The gutter is in the figure's margin, so no box can occupy it whatever the
+  // ranks did with their wrapping.
+  const tangled = [
+    { id: 'a', term: 'comprador bourgeoisie', gloss: 'transmission belt for dependence' },
+    { id: 'b', term: 'state capital', gloss: 'lever against comprador capital' },
+    { id: 'c', term: 'national bourgeoisie', gloss: 'vacillating anti-imperial agent' },
+    { id: 'd', term: 'dependent development', gloss: 'the dependent outcome' },
+    { id: 'e', term: 'transformed sovereignty', gloss: 'test of genuine independence' },
+    { id: 'f', term: 'national-popular alliance', gloss: 'disciplining mechanism' },
+    { id: 'g', term: 'Third World decolonisation', gloss: 'window for class realignment' },
+  ]
+  const tangledRelations = [
+    { from: 'a', to: 'd', relation: 'reproduces' },
+    { from: 'b', to: 'c', relation: 'determines' },
+    { from: 'c', to: 'e', relation: 'mediates' },
+    { from: 'f', to: 'c', relation: 'determines' },
+    { from: 'g', to: 'c', relation: 'presupposes' },
+    { from: 'g', to: 'e', relation: 'mediates' },
+    { from: 'f', to: 'e', relation: 'determines' },
+  ]
+
+  it('is drawn by our own edge renderer, never a default bezier', () => {
+    // A `default` edge is Vue Flow's bezier, which is the shape that swept across
+    // the boxes. Every edge going through the labelled renderer is what makes the
+    // orthogonal guarantee hold for all of them.
+    const graph = buildGraph(tangled, tangledRelations, { maxWidth: 640 })
+    for (const edge of graph.edges) {
+      expect(edge.type, edge.id).toBe('labelled')
+    }
+  })
+
+  it('routes a crossing edge into a gutter outside every column', () => {
+    const graph = buildGraph(tangled, tangledRelations, { maxWidth: 640 })
+    const boxes = graph.nodes
+      .filter((n) => n.type === 'plan')
+      .map((n) => ({ left: n.position.x, right: n.position.x + n.width }))
+    const routed = graph.edges.filter((e) => e.data?.gutterX !== undefined)
+    expect(routed.length).toBeGreaterThan(0)
+    for (const edge of routed) {
+      const x = edge.data!.gutterX!
+      // Nothing may sit on the channel's x, or the detour crosses a box anyway.
+      for (const box of boxes) {
+        expect(x < box.left || x > box.right, `gutter ${x} sits inside a box`).toBe(true)
+      }
+    }
+  })
+
+  it('leaves a straight drop alone when the columns allow one', () => {
+    const graph = buildGraph(tangled, tangledRelations, { maxWidth: 640 })
+    const straight = graph.edges.filter((e) => e.data?.gutterX === undefined)
+    // Some of these seven relations are vertically aligned; routing all of them
+    // would make a simple figure look like a wiring diagram.
+    expect(straight.length).toBeGreaterThan(0)
+  })
+
+  it('does not stack two labels on the same point', () => {
+    const graph = buildGraph(tangled, tangledRelations, { maxWidth: 640 })
+    const placed = graph.edges
+      .filter((e) => e.label !== '' && e.data?.labelX !== undefined)
+      .map((e) => `${Math.round(e.data!.labelX!)}x${Math.round(e.data!.labelY!)}`)
+    expect(new Set(placed).size).toBe(placed.length)
   })
 })

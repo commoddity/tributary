@@ -33,9 +33,27 @@ provide(citationContextKey, context)
 
 <template>
   <div class="min-w-0">
-    <p v-if="works.length > 0" data-testid="works-read" class="text-muted-foreground mb-3 text-sm">
-      Read {{ works.join(' · ') }}
-    </p>
+    <!-- The works the answer drew on, shown before the answer itself.
+         It was one run-on line of names joined by dots, which read as the start of
+         the response and was unreadable at seventeen works. It is context, not the
+         answer, so it gets its own quiet panel: a distinct background and border
+         set it apart from the prose that follows. A disclosure keeps it out of the
+         way once the reader has seen it. -->
+    <details
+      v-if="works.length > 0"
+      data-testid="works-read"
+      class="border-border bg-muted/40 mb-4 rounded-lg border px-3 py-2"
+    >
+      <summary class="text-muted-foreground cursor-pointer text-xs font-medium select-none">
+        Drew on {{ works.length }} {{ works.length === 1 ? 'work' : 'works' }}
+      </summary>
+      <ul class="text-muted-foreground mt-2 flex flex-col gap-1 text-xs">
+        <li v-for="work in works" :key="work" class="flex gap-1.5">
+          <span aria-hidden="true">·</span>
+          <span class="min-w-0">{{ work }}</span>
+        </li>
+      </ul>
+    </details>
     <MessageResponse :content="linked" />
     <div v-if="split.notes.length > 0" data-testid="research-notes" class="mt-4 space-y-2">
       <MessageResponse

@@ -25,35 +25,66 @@ type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
-// resolveScope finds the work a plan is about, when the question names one.
+// planIsScoped reports whether the harvest will be confined to the plan's named
+// works.
 //
-// Only a concept the planner typed as a work is considered, and only an exact
-// title the corpus holds. A question that names no work is not scoped at all:
-// searching the whole corpus is the right default, and guessing a scope from a
-// subject word would quietly hide the evidence.
+// One predicate, used twice: the harvest calls it through resolveScope to decide
+// what to search, and the plan card calls it to decide what to promise. Two
+// separate checks would eventually disagree, and the disagreement would be the
+// card promising a closed set while the search ranged over the whole corpus —
+// which is exactly the report a reader would not trust.
+func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
+	resolver, ok := s.Harvest.Store.(titleResolver)
+	if !ok {
+		return false
+	}
+	return s.resolveScope(ctx, resolver, plan) != nil
+}
+
+// resolveScope decides whether a sub-question's searches are confined to the
+// works the plan named.
+//
+// It returns a scope only when the corpus holds EVERY work the plan named. The
+// scope is a filter: it excludes everything else, articles included. So a plan
+// naming four books of which the corpus holds one used to confine six
+// sub-questions to that single book — a reader asking for a synthesis across
+// several works got a report on one of them, with no articles at all, and the
+// only signal was "works it will read" listing three absences.
+//
+// When any named work is missing, the plan is a survey: the reader asked about a
+// topic and the model proposed some books it knows, not a request to read those
+// exact volumes. Corpus-wide search is then the honest reading, and the missing
+// titles still show on the card so the reader can see what the library lacks.
+//
+// A plan naming nothing (or nothing the corpus holds) stays unscoped for the same
+// reason: the whole corpus is the subject.
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
-	titles := make([]string, 0, len(plan.Concepts))
+	named := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {
 		if !isWorkKind(c.Kind) {
 			continue
 		}
-		titles = append(titles, c.Term)
+		if term := strings.TrimSpace(c.Term); term != "" {
+			named = append(named, term)
+		}
 	}
-	if len(titles) == 0 {
+	if len(named) == 0 {
 		return nil
 	}
-	found, err := resolver.ResolveDocumentTitles(ctx, titles)
+	found, err := resolver.ResolveDocumentTitles(ctx, named)
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	// Every work the plan named, in the order the planner listed them, so a
-	// re-run scopes the same way.
-	//
-	// Taking only the first was the bug: a reader who added a second book to the
-	// plan had it displayed "Sources it will read" and then never searched, so the
-	// report cited one work while claiming to weigh two.
+	// Partial coverage means the plan is describing a literature, not naming the
+	// documents to read. Scoping to the subset would answer a narrower question
+	// than the one asked.
+	if len(found) != len(named) {
+		return nil
+	}
+	// Deterministic when a question names several works: the planner's order, so
+	// a re-run scopes the same way.
 	scope := &SubQuestionScope{}
-	for _, title := range titles {
+	for _, title := range named {
 		doc, ok := found[title]
 		if !ok {
 			continue
@@ -445,9 +476,8 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		s.nextGaps = nil
 	}
 	deps.Method = s.methodLookup()
-	// Resolve any work the plan names, so its sub-questions read that work
-	// rather than the commentary about it. A title the corpus does not hold is
-	// simply not scoped.
+	// Resolve any work the plan names, so its sub-questions read that work rather
+	// than the commentary about it.
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
 		if scope := s.resolveScope(ctx, resolver, plan); scope != nil {
 			deps.Scope = scope

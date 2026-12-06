@@ -49,7 +49,7 @@ export type PlanNodeData = {
 
 export type PlanNode = {
   id: string
-  type: 'plan' | 'waypoint'
+  type: 'plan'
   position: { x: number; y: number }
   data: PlanNodeData
   /** Fixed size, so the layout maths and the rendered box agree. */
@@ -90,7 +90,19 @@ export type PlanEdge = {
    * Not `labelX`/`labelY` at the top level: Vue Flow strips unknown edge fields, so
    * they never reached the custom edge and the labels did not render at all.
    */
-  data?: { labelX?: number; labelY?: number }
+  data?: {
+    labelX?: number
+    labelY?: number
+    /**
+     * Set when the edge leaves into a side gutter instead of dropping straight.
+     *
+     * The renderer needs the channel's x and which way the edge exits, because a
+     * gutter route is three segments — out, down, back in — and computing that in
+     * the renderer keeps the layout free of SVG path strings.
+     */
+    gutterX?: number
+    direction?: 'left' | 'right'
+  }
 }
 
 export type PlanGraph = {
@@ -415,36 +427,19 @@ export function buildGraph(
     rank.forEach((id) => members[row]!.push(id))
   })
 
-  // An edge whose endpoints are more than one row apart is routed through a
-  // waypoint in each row it crosses. Those waypoints are laid out in the gaps
-  // between nodes, so the line never has to pass behind a box.
+  // Every edge is drawn as ONE hop by the renderer, and an edge that would pass
+  // through a box is instead routed out to a side gutter: a vertical channel in
+  // the figure's margin that holds no nodes.
   //
-  // This is the bug a six-concept plan hit: `class formation → post-independence
-  // dependence` spans two ranks, and the straight curve between them cut
-  // underneath an unrelated node sitting in the rank between.
-  const waypoints = new Map<string, number[]>()
+  // This replaces a chain of invisible waypoints in the gaps between ranks. That
+  // scheme kept failing for the same reason every time: a waypoint is a node, its
+  // lane has to be predicted before the boxes are placed, and a rank that wrapped
+  // moved a box into the predicted lane. Predicting where a box will be and then
+  // drawing around the prediction is the bug; a gutter is outside every column, so
+  // it cannot be occupied whatever the ranks do.
+  const gutters = new Map<string, number>()
   for (const link of usable) {
-    const from = rankOfNode.get(link.from) ?? 0
-    const to = rankOfNode.get(link.to) ?? 0
-    if (Math.abs(to - from) <= 1) {
-      waypoints.set(`${link.from}\u0000${link.to}`, [])
-      continue
-    }
-    const step = to > from ? 1 : -1
-    const rows: number[] = []
-    for (let row = from + step; row !== to; row += step) {
-      rows.push(row)
-    }
-    waypoints.set(`${link.from}\u0000${link.to}`, rows)
-  }
-
-  // The busiest rank sets how many waypoint lanes a gap needs, so two long edges
-  // crossing the same gap do not share a lane.
-  const laneDemand = new Map<number, number>()
-  for (const rows of waypoints.values()) {
-    for (const row of rows) {
-      laneDemand.set(row, (laneDemand.get(row) ?? 0) + 1)
-    }
+    gutters.set(`${link.from}\u0000${link.to}`, 0)
   }
 
   const nodes: PlanNode[] = []
@@ -458,12 +453,6 @@ export function buildGraph(
     const rowMembers = members[row]!
     if (rowMembers.length === 0) {
       continue
-    }
-    // Reserve the gaps this row's crossings need before its boxes, so the line
-    // has a lane to travel in that is not inside a node.
-    const gapsAbove = row === 0 ? 0 : Math.min(laneDemand.get(row) ?? 0, 3)
-    if (gapsAbove > 0) {
-      y += gapsAbove * WAYPOINT_LANE
     }
     const heights = new Map<string, number>()
     for (const id of rowMembers) {
@@ -507,117 +496,132 @@ export function buildGraph(
     y += RANK_GAP - ROW_GAP
   }
 
-  /**
-   * waypointPoint routes an edge around whatever sits between its ends.
-   *
-   * It starts from the target's x and the gap immediately above the target, which
-   * makes the final hop short and near-vertical. If any node's box intersects the
-   * vertical run from the source down to that point, the waypoint steps sideways
-   * to a column no box occupies — found by trying successive offsets out from the
-   * blocked column rather than guessing one.
-   *
-   * This reads the placed boxes instead of predicting the layout. Two earlier
-   * attempts predicted it (a midpoint, then a row-gap table) and both re-broke the
-   * same edge, because a prediction that is wrong once is wrong silently.
-   */
-  const waypointPoint = (fromID: string, toID: string, lane: number) => {
-    const target = boxOf.get(toID)
-    const source = boxOf.get(fromID)
-    if (!target) {
-      return { x: maxWidth / 2, y: PADDING }
-    }
-    const y = target.top - GAP_X / 2 - lane * WAYPOINT_LANE
-    const startX = (source ? (source.left + source.right) / 2 : target.left)
-    const startY = source ? source.bottom : 0
-    // Every box the two hops could pass through, ignoring the two endpoints.
-    const obstacles = [...boxOf.entries()].filter(([id]) => id !== fromID && id !== toID).map(([, b]) => b)
-
-    // Both hops are tested as line segments, not as a vertical band. The hop from
-    // the source is diagonal, so a band test passed while the line still crossed a
-    // node — which is why this took three attempts to get right.
-    const hits = (candidateX: number) => {
-      const targetMid = { x: (target.left + target.right) / 2, y: target.top }
-      return obstacles.some((b) => {
-        const inset = 6
-        const box = { left: b.left + inset, right: b.right - inset, top: b.top + inset, bottom: b.bottom - inset }
-        return segmentHitsBox(startX, startY, candidateX, y, box) || segmentHitsBox(candidateX, y, targetMid.x, targetMid.y, box)
-      })
-    }
-
-    let x = (target.left + target.right) / 2
-    if (hits(x)) {
-      const step = NODE_WIDTH / 2 + GAP_X / 2
-      let placed = false
-      for (let attempt = 1; attempt <= 6 && !placed; attempt++) {
-        for (const direction of [startX < x ? -1 : 1, startX < x ? 1 : -1]) {
-          const candidate = x + direction * step * attempt
-          if (candidate < PADDING || candidate > maxWidth - PADDING) continue
-          if (!hits(candidate)) {
-            x = candidate
-            placed = true
-            break
-          }
-        }
-      }
-    }
-    return { x: Math.min(Math.max(x, PADDING), maxWidth - PADDING), y }
-  }
-  const laneCursor = new Map<number, number>()
-
   const contentBottom = bottom
   const contentRight = Math.max(PADDING, ...nodes.map((n) => n.position.x + n.width))
 
-  // Each long edge becomes a chain of short, invisible hops. Vue Flow needs real
-  // nodes to route through, so the waypoints are nodes with a tiny box; the label
-  // rides on the first hop, which is where a reader looks for it.
-  //
-  // The waypoint sits in the gap *directly above the target*, not part-way down
-  // the run. A waypoint higher up leaves the final hop as a long diagonal from
-  // there to the target, and that diagonal crosses whatever sits between — which
-  // is exactly the bug, reintroduced inside the fix. Placing it one gap above the
-  // target makes the last hop short and nearly vertical.
+  /**
+   * crossesABox reports whether a straight drop would pass through a box.
+   *
+   * Checked against the placed boxes, not a prediction: that is the mistake the
+   * waypoint scheme kept making. Only the two endpoints are excused — leaving a
+   * box's own bottom and entering its own top is the edge doing its job.
+   */
+  const crossesABox = (fromID: string, toID: string, left: number, right: number) => {
+    for (const [id, box] of boxOf) {
+      if (id === fromID || id === toID) continue
+      // The band the vertical run occupies.
+      if (right < box.left || left > box.right) continue
+      const from = boxOf.get(fromID)
+      const to = boxOf.get(toID)
+      const top = from ? from.bottom : box.top
+      const bottomY = to ? to.top : box.bottom
+      if (bottomY <= box.top || top >= box.bottom) continue
+      return true
+    }
+    return false
+  }
+
+  /**
+   * channels is every vertical strip that holds no box, widest first.
+   *
+   * Derived from the placed boxes rather than predicted: the columns are wherever
+   * the ranks put them, and a rank that wrapped leaves a different set of gaps.
+   * A strip narrower than a lane is not usable, so it is dropped rather than
+   * producing a route that grazes two boxes.
+   */
+  const channels: Array<{ x: number; width: number }> = (() => {
+    const spans = [...boxOf.values()]
+      .map((b) => ({ left: b.left, right: b.right }))
+      .sort((a, b) => a.left - b.left)
+    const out: Array<{ x: number; width: number }> = []
+    let cursor = PADDING
+    for (const span of spans) {
+      if (span.left - cursor >= GUTTER_MIN_WIDTH) {
+        out.push({ x: (cursor + span.left) / 2, width: span.left - cursor })
+      }
+      cursor = Math.max(cursor, span.right)
+    }
+    if (maxWidth - cursor >= GUTTER_MIN_WIDTH) {
+      out.push({ x: (cursor + maxWidth) / 2, width: maxWidth - cursor })
+    }
+    return out
+  })()
+
+  /**
+   * nearestChannel picks the empty strip closest to the two boxes' own columns.
+   *
+   * Closest, not widest: the point of routing is to keep the line beside the
+   * claims it joins. A wide strip on the far side of the figure would be a
+   * cleaner line and a worse diagram.
+   */
+  const nearestChannel = (
+    left: number,
+    right: number,
+    from: { left: number; right: number },
+    to: { left: number; right: number },
+  ): number => {
+    if (channels.length === 0) {
+      // No usable strip: fall back to the margin, which is outside every column.
+      return PADDING / 2
+    }
+    const want = (left + right) / 2
+    let best = channels[0]!.x
+    let bestDistance = Infinity
+    for (const channel of channels) {
+      // Inside the two boxes' own span is the ideal, because the detour is then
+      // bounded by the claims it joins.
+      const within = channel.x > Math.min(from.left, to.left) && channel.x < Math.max(from.right, to.right)
+      const distance = Math.abs(channel.x - want) - (within ? 40 : 0)
+      if (distance < bestDistance) {
+        bestDistance = distance
+        best = channel.x
+      }
+    }
+    return best
+  }
+
   const edges: PlanEdge[] = []
   usable.forEach((link, index) => {
-    const rows = waypoints.get(`${link.from}\u0000${link.to}`) ?? []
-    if (rows.length === 0) {
-      // A direct edge still needs a label position, or the custom renderer has
-      // nothing to draw with. Its midpoint is computed here so every labelled edge
-      // goes through the same component rather than splitting the label logic
-      // across two renderers — which is how four labels disappeared while one
-      // rendered.
-      const from = boxOf.get(link.from)
-      const to = boxOf.get(link.to)
-      const at =
-        from && to ? { x: (from.left + from.right + to.left + to.right) / 4, y: (from.bottom + to.top) / 2 } : undefined
-      edges.push(makeEdge(`e${index}-${link.from}-${link.to}`, link.from, link.to, link.label, at))
+    const from = boxOf.get(link.from)
+    const to = boxOf.get(link.to)
+    if (!from || !to) {
       return
     }
-    const gap = rows[rows.length - 1]!
-    const lane = laneCursor.get(gap) ?? 0
-    laneCursor.set(gap, lane + 1)
-    const stop = waypointPoint(link.from, link.to, lane)
-    const hopID = `w${index}-${link.from}-${link.to}`
-    nodes.push({
-      id: hopID,
-      type: 'waypoint',
-      position: { x: stop.x - WAYPOINT_SIZE / 2, y: stop.y },
-      data: { term: '', gloss: '', isolated: true },
-      // A real, if tiny, box. Vue Flow attaches a handle to a node's measured
-      // dimensions, so a zero-size waypoint silently renders no edge at all —
-      // which is what happened first: the two rank-skipping relations vanished.
-      width: WAYPOINT_SIZE,
-      height: WAYPOINT_SIZE,
-      draggable: false,
-      connectable: false,
-    })
-    // The label goes on the waypoint, in the lane reserved for this edge, rather
-    // than at the midpoint of the hop. A hop from a node to a waypoint still
-    // spans the skipped rank, so Vue Flow's midpoint would put the label on the
-    // node the waypoint exists to avoid.
-    edges.push(
-      makeEdge(`e${index}-${link.from}-${link.to}`, link.from, hopID, link.label, stop),
-    )
-    edges.push(makeEdge(`e${index}b-${hopID}-${link.to}`, hopID, link.to, ''))
+    const startX = (from.left + from.right) / 2
+    const endX = (to.left + to.right) / 2
+    const left = Math.min(startX, endX)
+    const right = Math.max(startX, endX)
+
+    // A straight drop is the common case and the easiest to read.
+    if (!crossesABox(link.from, link.to, left, right)) {
+      edges.push(makeEdge(
+        `e${index}-${link.from}-${link.to}`,
+        link.from,
+        link.to,
+        link.label,
+        { x: (startX + endX) / 2, y: (from.bottom + to.top) / 2 + corridorOffset(index) },
+      ))
+      return
+    }
+
+    // Otherwise the edge travels down a channel between two columns. A channel is
+    // the strip of canvas between the right edge of one column and the left edge
+    // of the next, which holds no box at any rank — so a vertical run down it can
+    // never cross a node, whatever the ranks did with their wrapping.
+    //
+    // The first attempt at this used the figure's margins, and the detours
+    // circled the whole diagram: a reader saw a line loop down the outside and
+    // come back, which is harder to follow than the crossing it replaced. A
+    // channel next to the two boxes is short and local.
+    const channelX = nearestChannel(left, right, from, to)
+    edges.push(makeEdge(
+      `e${index}-${link.from}-${link.to}`,
+      link.from,
+      link.to,
+      link.label,
+      { x: channelX, y: (from.bottom + to.top) / 2 },
+      { gutterX: channelX, direction: channelX < startX ? 'left' : 'right' },
+    ))
   })
 
   // Safety net: a label may not sit inside a node.
@@ -692,10 +696,31 @@ export function buildGraph(
   }
 }
 
-/** PATH_LABEL_SPACE is the label's own height, reserved on the edge that carries it. */
-const WAYPOINT_LANE = 18
-/** WAYPOINT_SIZE is the invisible box an edge routes through, in pixels. */
-const WAYPOINT_SIZE = 2
+/**
+ * GUTTER_LANE is the width of one reserved channel in the margin.
+ *
+ * A routed edge travels down a gutter, so two routed edges need two channels or
+ * their verticals overlap and read as one line. The lanes stack inward from the
+ * margin, and the figure's padding is what keeps them off the boxes.
+ */
+const GUTTER_LANE = 6
+/** GUTTER_MIN_WIDTH is the narrowest strip a routed edge may travel down. */
+const GUTTER_MIN_WIDTH = 14
+
+/** CORRIDOR_LABEL_STEP is how far each successive label in a corridor shifts. */
+const CORRIDOR_LABEL_STEP = 15
+
+/**
+ * corridorOffset staggers the labels that share one gap.
+ *
+ * It alternates above and below the run rather than stacking downwards: the gap
+ * is bounded, and a one-directional offset would walk the fourth label into the
+ * rank below. Alternating keeps every label within one step of its own edge.
+ */
+function corridorOffset(index: number): number {
+  const slot = Math.ceil(index / 2)
+  return index % 2 === 0 ? slot * CORRIDOR_LABEL_STEP : -slot * CORRIDOR_LABEL_STEP
+}
 
 function makeEdge(
   id: string,
@@ -703,6 +728,7 @@ function makeEdge(
   to: string,
   label: string,
   at?: { x: number; y: number },
+  route?: { gutterX: number; direction: 'left' | 'right' },
 ): PlanEdge {
   return {
     id,
@@ -714,15 +740,19 @@ function makeEdge(
     sourceHandle: 'out',
     targetHandle: 'in',
     label,
-    // A bezier, not stepped corners: on a top-down figure the orthogonal
-    // segments run alongside each other and read as one thick line.
-    type: label === '' ? 'default' : 'labelled',
+    // Every edge is drawn by our own renderer. The default Vue Flow edge is a
+    // bezier, which is what made the figure unreadable: two boxes in adjacent
+    // ranks are rarely aligned, so the curve bows sideways through the boxes
+    // sharing the corridor, and three of them in one gap read as a tangle.
+    type: 'labelled',
     animated: false,
     // The coordinates ride in `data`. Vue Flow keeps a fixed set of edge fields and
     // drops anything else on ingest, so `labelX`/`labelY` set at the top level never
     // reached the renderer — the labels vanished rather than moving. `data` is
     // passed through untouched.
-    data: at ? { labelX: at.x, labelY: at.y } : {},
+    data: at
+      ? { labelX: at.x, labelY: at.y, ...(route ? { gutterX: route.gutterX, direction: route.direction } : {}) }
+      : {},
     // A literal colour, not a CSS variable: Vue Flow builds the marker's id from
     // this string, and `var(--plan-edge, #64748b)` contains commas and
     // parentheses, which make an invalid SVG id — the marker was never

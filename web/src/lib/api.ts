@@ -98,6 +98,13 @@ export type ResearchTurnPayload = {
    * offering Start on a job that was already over.
    */
   failed?: boolean;
+  /**
+   * True when the harvest is confined to the plan's named works.
+   *
+   * False means the search stays corpus-wide and the report may cite works the
+   * plan card never listed, so the card must not promise a closed set.
+   */
+  scoped?: boolean;
 };
 
 export type ConversationDetail = {

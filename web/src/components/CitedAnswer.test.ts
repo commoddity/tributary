@@ -61,3 +61,37 @@ describe('CitedAnswer', () => {
     expect(wrapper.findComponent(MessageResponse).exists()).toBe(true)
   })
 })
+
+describe('CitedAnswer works read', () => {
+  // The reader's report: seventeen works arrived as one run-on line joined by
+  // dots. It read as the beginning of the answer rather than as context, and it
+  // was impossible to scan. It is now a quiet panel with one work per row.
+  const many = Array.from({ length: 17 }, (_, i) => ({
+    n: i + 1,
+    quote: `quote ${i}`,
+    title: `Work Number ${i + 1}`,
+    source_name: 'Shelf',
+  }))
+
+  it('lists one work per row instead of one joined line', () => {
+    const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: many } })
+    const rows = wrapper.findAll('[data-testid="works-read"] li')
+    expect(rows).toHaveLength(17)
+    expect(rows[0]?.text()).toContain('Work Number 1')
+  })
+
+  it('counts the works and is collapsed by default', () => {
+    const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: many } })
+    const block = wrapper.get('[data-testid="works-read"]')
+    // A disclosure, because this is context: it should not push the answer down
+    // the page once the reader has seen it.
+    expect(block.element.tagName.toLowerCase()).toBe('details')
+    expect((block.element as HTMLDetailsElement).open).toBe(false)
+    expect(block.text()).toContain('Drew on 17 works')
+  })
+
+  it('says "work" in the singular for one source', () => {
+    const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: [many[0]!] } })
+    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('Drew on 1 work')
+  })
+})

@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -118,6 +119,28 @@ func TestHarvestSearchesEveryNamedWork(t *testing.T) {
 	got := retriever.calls[0].DocumentIDs
 	if len(got) != 2 || got[0] != 42 || got[1] != 43 {
 		t.Fatalf("search scope = %v, want both works", got)
+	}
+}
+
+// TestResolveScopeGivesUpWhenAnyNamedWorkIsMissing is the reader's report: a plan
+// naming four books, of which the corpus held one, confined six sub-questions to
+// that one book. They asked for a synthesis across several works and got a report
+// on a single author with no articles at all.
+//
+// A scope is a filter, so partial coverage is worse than none: it silently narrows
+// the question instead of merely missing a source.
+func TestResolveScopeGivesUpWhenAnyNamedWorkIsMissing(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{
+		"The Wretched of the Earth": 783,
+	}}
+	plan := Plan{Concepts: []Concept{
+		{ID: "c1", Term: "The Wretched of the Earth", Kind: "work"},
+		{ID: "c2", Term: "Class Struggles in Tanzania", Kind: "work"},
+		{ID: "c3", Term: "Imperialism: Pioneer of Capitalism", Kind: "work"},
+		{ID: "c4", Term: "national bourgeoisie", Kind: "concept"},
+	}}
+	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
+		t.Fatalf("scoped to %v with three works missing; the search should stay corpus-wide", scope.DocumentIDs)
 	}
 }
 
@@ -295,5 +318,39 @@ func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
 	// than assuming the results ended.
 	if !strings.Contains(prompt, "further results were not shown") {
 		t.Fatal("the shortlist did not say it was truncated")
+	}
+}
+
+// TestScopeDecisionIsTheSameOneTheCardReports keeps the promise and the search in
+// step. The card's note depends on whether the harvest is confined to the named
+// works; if those two decisions were computed separately they would eventually
+// disagree, and the reader would see a closed list while the search ranged over
+// the whole corpus.
+func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
+	known := map[string]int64{
+		"How Europe Underdeveloped Africa": 781,
+		"Decolonial Marxism":               1438,
+	}
+	svc := &Service{}
+	cases := []struct {
+		name   string
+		terms  []string
+		scoped bool
+	}{
+		{name: "every work held", terms: []string{"How Europe Underdeveloped Africa", "Decolonial Marxism"}, scoped: true},
+		{name: "one work missing", terms: []string{"How Europe Underdeveloped Africa", "A Book We Lack"}, scoped: false},
+		{name: "none held", terms: []string{"A Book We Lack"}, scoped: false},
+		{name: "no works named", terms: nil, scoped: false},
+	}
+	for _, c := range cases {
+		plan := Plan{}
+		for i, term := range c.terms {
+			plan.Concepts = append(plan.Concepts, Concept{ID: fmt.Sprintf("w%d", i), Term: term, Kind: "work"})
+		}
+		resolver := &fakeTitles{known: known}
+		scope := svc.resolveScope(context.Background(), resolver, plan)
+		if got := scope != nil; got != c.scoped {
+			t.Errorf("%s: resolveScope scoped = %v, want %v", c.name, got, c.scoped)
+		}
 	}
 }

@@ -65,6 +65,16 @@ const props = defineProps<{
   relations: PlanRelation[]
   /** The works and authors the plan is grounded in, resolved by the server. */
   works?: PlanWork[]
+  /**
+   * True when the harvest will read only these works.
+   *
+   * False means the search stays corpus-wide and will cite sources this card never
+   * named. The section's note used to promise that every claim cites one of the
+   * works listed, which was true for a scoped plan and false for a survey: a reader
+   * asked a synthesis question, saw one book listed, and got a report citing
+   * seventeen works. The list was never wrong, the promise was.
+   */
+  scoped?: boolean
   /** True once the plan has been approved, so the card says so. */
   spent?: boolean
   /**
@@ -269,7 +279,14 @@ function conceptDetail(concept: PlanConcept): string {
     </div>
 
     <div v-if="hasSourcesSection" class="mt-6">
-      <SectionHeading title="Sources it will read" note="Works in this library. Each claim in the report cites one." />
+      <SectionHeading
+        title="Sources it will read"
+        :note="
+          scoped
+            ? 'Works in this library. Each claim in the report cites one.'
+            : 'Starting points. The search is not limited to these, so the report may cite other works in this library.'
+        "
+      />
       <!-- Read-only, like every other section here. Every control lives in the
            Modify plan panel docked above the composer, so "what the plan says"
            and "what I can change" are never mixed on the page. Pending changes
@@ -303,7 +320,7 @@ function conceptDetail(concept: PlanConcept): string {
         class="text-muted-foreground mt-2 text-xs italic"
         data-testid="research-plan-missing-works"
       >
-        Not in this library, so they cannot be read:
+        {{ scoped ? 'Not in this library, so they cannot be read:' : 'Not in this library, so they are not read directly:' }}
         <span v-for="(work, index) in backgroundWorks" :key="work.title">
           {{ work.title }}<span v-if="index < backgroundWorks.length - 1">, </span>
         </span>.

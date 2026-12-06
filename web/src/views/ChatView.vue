@@ -1322,6 +1322,7 @@ function answerError(message: string): string {
                 :sub-questions="message.payload.sub_questions ?? []"
                 :concepts="message.payload.concepts ?? []"
                 :works="message.payload.works ?? []"
+                :scoped="message.payload.scoped ?? false"
                 :relations="message.payload.relations ?? []"
                 :spent="planSpent(message.payload)"
                 :failed="planStopped(message.payload)"

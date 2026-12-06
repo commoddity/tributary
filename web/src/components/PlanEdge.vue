@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, h } from 'vue'
-import { BaseEdge, getBezierPath, type EdgeProps } from '@xyflow/vue'
+import { computed } from 'vue'
+import { BaseEdge, type EdgeProps } from '@xyflow/vue'
 
 /**
  * An edge that draws its connector word where the layout put it.
@@ -26,6 +26,16 @@ const props = defineProps<EdgeProps>()
  * labels disappeared entirely rather than moving. `data` is passed through
  * untouched, so it is the one place an extra value survives.
  */
+const route = computed(() => {
+  const data = props.data as
+    | { gutterX?: number; direction?: 'left' | 'right' }
+    | undefined
+  if (!data || typeof data.gutterX !== 'number') {
+    return null
+  }
+  return { x: data.gutterX, direction: data.direction ?? 'right' }
+})
+
 const labelAt = computed(() => {
   const data = props.data as { labelX?: number; labelY?: number } | undefined
   if (!data || typeof data.labelX !== 'number' || typeof data.labelY !== 'number') {
@@ -34,16 +44,62 @@ const labelAt = computed(() => {
   return { x: data.labelX, y: data.labelY }
 })
 
+/**
+ * path is an orthogonal route: down, across, down.
+ *
+ * A bezier was the original choice and it is what made the figure unreadable. Two
+ * boxes in adjacent ranks are rarely vertically aligned, so the curve bows
+ * sideways on its way down and sweeps across the boxes that share the corridor —
+ * a reader cannot tell which box an arrow left, and three curves in one gap read
+ * as a tangle of lines rather than three claims.
+ *
+ * The orthogonal shape cannot do that: both verticals are inside the two boxes'
+ * own columns, and the single horizontal run sits in the gap between the ranks,
+ * which contains no boxes by construction. The corner radius keeps it from looking
+ * like a circuit diagram.
+ *
+ * The horizontal run is placed in the upper half of the corridor so a label sits
+ * just under the source box, near the claim it belongs to.
+ */
 const path = computed(() => {
-  const [d] = getBezierPath({
-    sourceX: props.sourceX,
-    sourceY: props.sourceY,
-    sourcePosition: props.sourcePosition,
-    targetX: props.targetX,
-    targetY: props.targetY,
-    targetPosition: props.targetPosition,
-  })
-  return d
+  const { sourceX, sourceY, targetX, targetY } = props
+  // A routed edge: out to the gutter, down it, and back in at the target. The
+  // channel is in the figure's margin, so its vertical cannot pass through a box
+  // whatever the ranks did with their wrapping — which is what defeated the
+  // earlier attempt to route through the gaps between ranks.
+  const gutter = route.value
+  if (gutter) {
+    const r = 8
+    const dir = gutter.direction === 'left' ? -1 : 1
+    const outX = sourceX + dir * r
+    return [
+      `M ${sourceX},${sourceY}`,
+      `L ${sourceX},${sourceY + r}`,
+      `Q ${sourceX},${sourceY + r * 2} ${outX},${sourceY + r * 2}`,
+      `L ${gutter.x - dir * r},${sourceY + r * 2}`,
+      `Q ${gutter.x},${sourceY + r * 2} ${gutter.x},${sourceY + r * 3}`,
+      `L ${gutter.x},${targetY - r * 2}`,
+      `Q ${gutter.x},${targetY - r} ${gutter.x + dir * r},${targetY - r}`,
+      `L ${targetX - dir * r},${targetY - r}`,
+      `Q ${targetX},${targetY - r} ${targetX},${targetY}`,
+    ].join(' ')
+  }
+  if (Math.abs(targetX - sourceX) < 1) {
+    // Aligned boxes: a straight drop, with no pointless jog.
+    return `M ${sourceX},${sourceY} L ${targetX},${targetY}`
+  }
+  const midY = sourceY + (targetY - sourceY) * 0.5
+  const r = Math.min(8, Math.abs(targetX - sourceX) / 2, Math.abs(targetY - sourceY) / 2)
+  const dirX = targetX > sourceX ? 1 : -1
+  // Down to the corridor, a rounded corner, across, another corner, then down.
+  return [
+    `M ${sourceX},${sourceY}`,
+    `L ${sourceX},${midY - r}`,
+    `Q ${sourceX},${midY} ${sourceX + dirX * r},${midY}`,
+    `L ${targetX - dirX * r},${midY}`,
+    `Q ${targetX},${midY} ${targetX},${midY + r}`,
+    `L ${targetX},${targetY}`,
+  ].join(' ')
 })
 
 /**
