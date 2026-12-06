@@ -15,6 +15,16 @@ import (
 	"github.com/commoddity/tributary/internal/store/db"
 )
 
+// reservationMaxAgeSeconds is how long a usage reservation is believed.
+//
+// A reservation holds cap headroom while a request is in flight and is deleted
+// when the request settles. One that outlives the longest possible request is a
+// leak: nothing will ever delete it, and counting it against the monthly cap
+// makes later requests fail for spending that never happened. Thirty minutes is
+// twice the research job's fifteen-minute wall-time ceiling, so a live request is
+// never discounted.
+const reservationMaxAgeSeconds = 30 * 60
+
 // ErrResearchJobNotFound is a missing research job.
 var ErrResearchJobNotFound = errors.New("store: research job not found")
 
@@ -98,7 +108,14 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		if err != nil {
 			return err
 		}
-		outstanding, err := q.SumOutstandingReservations(ctx, timestamptz(month))
+		// Only reservations young enough to belong to a request still running.
+		// A reservation outlives its job when nothing settles it — a crash, or a
+		// job row deleted by hand — and counting those forever is how a $20 cap
+		// came to be exhausted by $41.75 of reservations nobody had spent.
+		outstanding, err := q.SumOutstandingReservations(ctx, db.SumOutstandingReservationsParams{
+			Since:         timestamptz(month),
+			MaxAgeSeconds: reservationMaxAgeSeconds,
+		})
 		if err != nil {
 			return err
 		}
@@ -221,18 +238,31 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 		}); err != nil {
 			return err
 		}
-		if fin.SpendDelta <= 0 {
-			return nil
-		}
 		job, err := q.GetResearchJob(ctx, pgUUID(id))
 		if err != nil {
 			return err
 		}
-		return q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
+		if fin.SpendDelta <= 0 {
+			// Nothing was spent, so the reservation is the only thing holding
+			// headroom. Release it even though there is no cost to record.
+			return q.DeleteResearchReservation(ctx, job.RequestID)
+		}
+		if err := q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
 			Subject: job.OwnerSubject, Kind: "research", RequestID: job.RequestID,
 			JobID:   pgtype.Text{String: uuidFromPg(job.ID).String(), Valid: true},
 			CostUsd: numericFromFloat(fin.SpendDelta),
-		})
+		}); err != nil {
+			return err
+		}
+		// Release the reservation once the real cost is recorded.
+		//
+		// A reservation holds headroom while a request runs; once the spend is in
+		// usage_events the reservation is a double count. It was only ever deleted
+		// on cancel, so every finished job kept holding its own budget forever:
+		// twenty-five awaiting-review jobs and eleven done ones held $23 against a
+		// $20 cap, and no later request could be created. A reservation that
+		// outlives its job protects nothing and blocks everything.
+		return q.DeleteResearchReservation(ctx, job.RequestID)
 	})
 }
 

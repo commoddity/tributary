@@ -588,8 +588,14 @@ func asLimitErr(err error, dst **store.ErrLimitReached) bool {
 }
 
 // narrowDailyLimit sets the daily research limit to one so a test can prove the
-// second job of the day is refused. It restores the previous values with
-// t.Cleanup, so a failed or panicking test puts them back too.
+// second job of the day is refused, and raises the monthly cap so the *daily*
+// check is the one that fires.
+//
+// The cap matters: this test creates two jobs, and a cap left low by another
+// test — or consumed by real jobs against the same database — made the first
+// job fail with "limit reached: cap". The test then failed for a reason that had
+// nothing to do with what it asserts. It restores both with t.Cleanup, so a
+// failed or panicking test puts them back too.
 func narrowDailyLimit(t *testing.T, st *store.Store) {
 	t.Helper()
 	prev, err := st.Settings(t.Context())
@@ -597,9 +603,17 @@ func narrowDailyLimit(t *testing.T, st *store.Store) {
 		t.Fatal(err)
 	}
 	if err := st.SaveSettings(t.Context(), store.UsageSettings{
-		DailyQuick: prev.DailyQuick, DailyResearch: 1, MonthlyCapUSD: prev.MonthlyCapUSD,
+		DailyQuick:    prev.DailyQuick,
+		DailyResearch: 1,
+		// Headroom, not the previous value: this test is about the daily count.
+		MonthlyCapUSD: capHeadroomUSD,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.SaveSettings(context.Background(), prev) })
 }
+
+// capHeadroomUSD is a monthly cap large enough that no test trips it by
+// accident, and small enough that a leak would not matter. It is restored, so it
+// is only ever visible during a run.
+const capHeadroomUSD = 50

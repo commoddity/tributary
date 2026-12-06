@@ -118,7 +118,7 @@ type Querier interface {
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
 	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
-	SumOutstandingReservations(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
+	SumOutstandingReservations(ctx context.Context, arg SumOutstandingReservationsParams) (pgtype.Numeric, error)
 	TouchConversation(ctx context.Context, arg TouchConversationParams) error
 	// A research step writes into a conversation it reached through the job, so it
 	// has the conversation id but not the owner.
