@@ -9,6 +9,14 @@ type PromptInputTextareaProps = InstanceType<typeof InputGroupTextarea>['$props'
 
 interface Props extends /* @vue-ignore */ PromptInputTextareaProps {
   class?: HTMLAttributes['class']
+  /**
+   * The hint shown when the composer is empty.
+   *
+   * A prop rather than a constant because the right hint depends on the thread: a
+   * reader with a finished report is continuing a conversation, and "What would you
+   * like to know?" reads as a blank page with nothing behind it.
+   */
+  placeholder?: string
 }
 
 const props = defineProps<Props>()
@@ -72,10 +80,10 @@ const modelValue = computed({
 <template>
   <InputGroupTextarea
     v-model="modelValue"
-    placeholder="What would you like to know?"
     name="message"
     :class="cn('field-sizing-content max-h-48 min-h-16', props.class)"
     v-bind="props"
+    :placeholder="props.placeholder ?? 'What would you like to know?'"
     @keydown="handleKeyDown"
     @paste="handlePaste"
     @compositionstart="isComposing = true"

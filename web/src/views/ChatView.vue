@@ -592,6 +592,82 @@ function restoreComposer(text: string) {
 }
 
 /**
+ * reportCount is how many reports this thread holds.
+ *
+ * A thread can carry several once research further exists, so the hint says "a
+ * follow-up" rather than "the follow-up".
+ */
+const reportCount = computed(
+  () => messages.value.filter((message) => message.kind === 'research_report').length,
+)
+
+/** hasStoppedPlan is whether any plan in this thread belongs to a job that gave up. */
+const hasStoppedPlan = computed(() =>
+  messages.value.some(
+    (message) => message.kind === 'research_plan' && message.payload !== undefined && planStopped(message.payload),
+  ),
+)
+
+/**
+ * openJobState is the live state of the thread's newest plan job, or empty.
+ *
+ * `researchState` only knows a job this page started following. A reloaded thread
+ * has an empty one, so a job that is actually still reading looked like nothing at
+ * all: the composer was enabled and the hint offered a blank page while the engine
+ * was working. The server's answer for the plan's job fills that gap, which is the
+ * same lookup that stops a stopped job offering Start.
+ */
+const openJobState = computed(() => {
+  if (researchState.value !== '') {
+    return researchState.value
+  }
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (message?.kind !== 'research_plan' || !message.payload) continue
+    return planKnown(message.payload.job_id)
+  }
+  return ''
+})
+
+/**
+ * composerHint is what an empty composer says about where the thread stands.
+ *
+ * "What would you like to know?" was the only hint, including after a full report
+ * had been written, so a finished investigation and a blank page looked identical
+ * at the point where the reader acts. The hint now names the state: still working,
+ * a report to follow up on, a job that stopped, or nothing yet.
+ *
+ * The wording stays honest about what a follow-up is. There is no Clarification
+ * action yet (F10), so a question after a report starts another research turn in
+ * this thread; the hint says "ask a follow-up" without implying a cheap answer.
+ *
+ * The awaiting-review case is absent on purpose: the plan panel replaces the
+ * composer then, so this hint is never rendered for it.
+ */
+const composerHint = computed(() => {
+  switch (openJobState.value) {
+    case 'planning':
+      return 'Drafting a plan for your question…'
+    case 'harvesting':
+    case 'writing':
+    case 'reviewing':
+      return 'Reading the corpus. Your next question can wait until this finishes.'
+    case 'switching':
+    case 'editing':
+      return 'Applying your change to the plan…'
+    default:
+      break
+  }
+  if (reportCount.value > 0) {
+    return 'Ask a follow-up in this thread — it will plan a new research turn.'
+  }
+  if (hasStoppedPlan.value) {
+    return 'Ask the question again to start a fresh research plan.'
+  }
+  return 'What would you like to know?'
+})
+
+/**
  * raise shows a failure as a toast rather than a paragraph.
  *
  * Every research failure used to land in an inline paragraph, which scrolled away
@@ -706,12 +782,40 @@ async function settlePlans() {
         ...jobFacts.value,
         [jobId]: { state: job.state, error: job.error_message ?? '' },
       }
+      // A job that is still running has to be followed, not just recorded.
+      //
+      // followResearch was only ever started by the page that approved the job. A
+      // reload therefore dropped the connection for good: the plan card showed the
+      // live state, and the report the engine later wrote never appeared, because
+      // nothing was waiting for it. This is the reattach.
+      if (runningResearchState(job.state) && !streaming.value) {
+        researchJobId.value = jobId
+        streaming.value = true
+        void followResearch(jobId).finally(() => {
+          streaming.value = false
+        })
+      }
     } catch {
       // A job that cannot be read is not a reason to change what the card offers;
       // the click will still be refused with a sentence if it is over.
     }
     return
   }
+}
+
+/**
+ * runningResearchState is a state where the engine still owns the job.
+ *
+ * Separate from terminalResearchState, which also counts `awaiting_review`: that is
+ * a pause for the reader, not work in progress, so it must not start a follower.
+ */
+function runningResearchState(state: string): boolean {
+  return (
+    state === 'planning' ||
+    state === 'harvesting' ||
+    state === 'writing' ||
+    state === 'reviewing'
+  )
 }
 
 /** terminalResearchState is a state the follower can stop on. */
@@ -990,7 +1094,10 @@ const composerLocked = computed(() => {
   if (streaming.value) {
     return true
   }
-  switch (researchState.value) {
+  // openJobState rather than researchState: after a reload the live state is empty,
+  // and a job that is still reading left the composer enabled for a question that
+  // would be refused.
+  switch (openJobState.value) {
     case 'planning':
     case 'awaiting_review':
     case 'harvesting':
@@ -1294,7 +1401,7 @@ function answerError(message: string): string {
           @search-sources="searchPlanSources"
         />
         <PromptInput v-else :draft="composerDraft" @submit="onSubmit">
-          <PromptInputTextarea :disabled="composerLocked" />
+          <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
           <PromptInputFooter>
             <div class="flex min-w-0 flex-1 flex-col gap-2">
               <p v-if="filtersError" role="alert" class="text-destructive text-sm">

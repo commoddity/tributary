@@ -558,6 +558,121 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    // The reported bug: a reloaded thread whose job was still running never
+    // reattached to the event stream, so the report the engine wrote minutes later
+    // never appeared. The card showed the live state and the transcript stayed
+    // frozen on the plan.
+    it('rejoins a job that is still running when the thread is reopened', async () => {
+      stubStorage()
+      let threadReads = 0
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1',
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          // The job finishes while the page is watching.
+          return sse([
+            { event: 'status', data: JSON.stringify({ job_id: 'job-1', state: 'writing' }) },
+            { event: 'done', data: JSON.stringify({ job_id: 'job-1', state: 'done' }) },
+          ])
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          threadReads += 1
+          const withReport = threadReads > 1
+          const messages: unknown[] = [
+            { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+            {
+              id: 'm1', role: 'assistant', content: '', kind: 'research_plan',
+              payload: planPayload, created_at: '2026-01-01T00:00:01Z',
+            },
+          ]
+          if (withReport) {
+            messages.push({
+              id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+              payload: { job_id: 'job-1', question: planPayload.question, exports: {} },
+              created_at: '2026-01-01T00:05:00Z',
+            })
+          }
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', messages,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+
+      // The reattach: the page opens the stream without the reader doing anything.
+      await vi.waitFor(() => {
+        expect(
+          (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.some(
+            (call) => String(call[0]).includes('/v1/research/job-1/events'),
+          ),
+        ).toBe(true)
+      })
+      // And the report the engine wrote is picked up.
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      wrapper.unmount()
+    })
+
+    // The reported complaint: after a full plan and report, the composer still said
+    // "What would you like to know?", so a finished investigation and a blank page
+    // looked the same at the only place the reader acts.
+    it('says the thread is continuing once a report is in it', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', content: '', kind: 'research_plan',
+                payload: planPayload, created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: planPayload.question, exports: {} },
+                created_at: '2026-01-01T00:00:02Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('textarea[placeholder*="follow-up"]').exists()).toBe(true)
+      })
+      // And not the blank-page hint, which is the whole point.
+      expect(wrapper.find('textarea[placeholder="What would you like to know?"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
     // The reported job predates the failure record, so its thread holds a plan and
     // nothing else. The page has to ask the server rather than trust the payload,
     // which says awaiting_review forever.

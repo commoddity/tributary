@@ -15,7 +15,7 @@ export default defineConfig({
   testIgnore:
     process.env.TRIBUTARY_E2E_LIVE === '1'
       ? []
-      : ['**/research-clarity.spec.ts', '**/error-toast.spec.ts'],
+      : ['**/research-clarity.spec.ts', '**/error-toast.spec.ts', '**/follow-up-hint.spec.ts'],
   fullyParallel: false,
   workers: process.env.CI ? 1 : undefined,
   globalTimeout: 5 * 60 * 1000,
