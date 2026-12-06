@@ -38,6 +38,7 @@ import {
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
@@ -154,10 +155,45 @@ const researchCurrent = ref('')
 const researchQuestion = ref('')
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
-/** Matches for the Modify plan section's Sources control. */
+/** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
 const sourceSearching = ref(false)
 const sourceError = ref('')
+
+/**
+ * stagedAdded and stagedRemoved mirror what the panel has staged, so the plan
+ * card can show a pending change in the section it affects.
+ *
+ * The panel owns the staging; the view holds a copy only to pass down. Copying
+ * rather than lifting the state keeps the panel self-contained while letting a
+ * reader who has scrolled back see what is about to change.
+ */
+const stagedAdded = ref<string[]>([])
+const stagedRemoved = ref<string[]>([])
+
+/**
+ * activePlan is the plan turn the dock should render, when there is one.
+ *
+ * The checkpoint is a decision the reader is being asked to make, so it takes the
+ * composer's place: at that moment the composer is disabled, and a control that
+ * accepts text and does nothing is worse than no control. A thread can hold more
+ * than one plan — research further will add them — so this is the newest one that
+ * is still awaiting review.
+ */
+const activePlan = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (!message || message.kind !== 'research_plan' || !message.payload) continue
+    if (planSpent(message.payload)) continue
+    if (planEditable(message.payload)) return message
+  }
+  return null
+})
+
+/** isActivePlan reports whether a plan turn is the one the dock is editing. */
+function isActivePlan(payload: ResearchTurnPayload): boolean {
+  return activePlan.value?.payload?.job_id === payload.job_id
+}
 
 /**
  * PlanModificationEvent is what ResearchPlanCard emits.
@@ -400,6 +436,10 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   researchError.value = ''
   researchStatusError.value = ''
   streaming.value = true
+  // Mirror the staged sources so the plan card shows the pending change; cleared
+  // once the write lands and the card re-renders from the stored plan.
+  stagedAdded.value = [...change.addedSources]
+  stagedRemoved.value = [...change.removedSources]
   researchStatus.value = change.method !== '' ? 'switching' : 'editing'
   try {
     const current = await getResearch(jobId)
@@ -1061,21 +1101,13 @@ function answerError(message: string) {
                    read like the rest of the conversation. -->
               <ResearchPlanCard
                 v-if="message.kind === 'research_plan' && message.payload"
-                :method="message.payload.method ?? ''"
-                :methods="researchMethods"
                 :sub-questions="message.payload.sub_questions ?? []"
                 :concepts="message.payload.concepts ?? []"
                 :works="message.payload.works ?? []"
                 :relations="message.payload.relations ?? []"
-                :editable="planEditable(message.payload)"
                 :spent="planSpent(message.payload)"
-                :busy="streaming"
-                :source-results="sourceResults"
-                :source-searching="sourceSearching"
-                :source-error="sourceError"
-                @start="startResearch(message.payload.job_id, (message.payload.sub_questions ?? []).length)"
-                @modify="(change) => applyPlanChange(message.payload!.job_id, change)"
-                @search-sources="searchPlanSources"
+                :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
+                :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
               />
               <ResearchReportMessage
                 v-else-if="message.kind === 'research_report' && message.payload"
@@ -1149,7 +1181,27 @@ function answerError(message: string) {
           :error="researchStatusError"
           class="mb-2"
         />
-        <PromptInput :draft="composerDraft" @submit="onSubmit">
+        <!-- The plan checkpoint replaces the composer while a plan awaits review.
+             The prompt input is disabled then, so it was a control that accepted
+             text and did nothing; this puts the actual next action where the
+             reader already looks, and it stays on screen while a long plan or
+             report above it is scrolled. -->
+        <ResearchModifyPlan
+          v-if="activePlan"
+          :method="activePlan.payload?.method ?? ''"
+          :methods="researchMethods"
+          :concepts="activePlan.payload?.concepts ?? []"
+          :sub-questions="activePlan.payload?.sub_questions ?? []"
+          :works="activePlan.payload?.works ?? []"
+          :busy="streaming"
+          :source-results="sourceResults"
+          :source-searching="sourceSearching"
+          :source-error="sourceError"
+          @start="startResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
+          @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
+          @search-sources="searchPlanSources"
+        />
+        <PromptInput v-else :draft="composerDraft" @submit="onSubmit">
           <PromptInputTextarea :disabled="composerLocked" />
           <PromptInputFooter>
             <div class="flex min-w-0 flex-1 flex-col gap-2">

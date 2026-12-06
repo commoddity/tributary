@@ -306,3 +306,56 @@ describe('segmentHitsBox', () => {
     expect(segmentHitsBox(300, 200, 560, 200, box)).toBe(false)
   })
 })
+
+describe('edge labels', () => {
+  // The label on `colonial extraction → underdevelopment` was drawn at the
+  // midpoint of its path, which for a rank-skipping edge is inside the rank it
+  // skips. The path had been routed around the obstruction; the label had not.
+  const ranked = {
+    concepts: [
+      { id: 'decolonization', term: 'decolonization', gloss: 'formal power transfer' },
+      { id: 'surplus_drain', term: 'surplus drain', gloss: 'value leaving Africa' },
+      { id: 'colonial_extraction', term: 'colonial extraction', gloss: 'drain under colonial rule' },
+      { id: 'neocolonialism', term: 'neocolonialism', gloss: 'sovereignty without control' },
+      { id: 'post_dependence', term: 'post-independence dependence', gloss: 'control after sovereignty' },
+      { id: 'underdevelopment', term: 'underdevelopment', gloss: 'produced weakness' },
+    ],
+    relations: [
+      { from: 'decolonization', to: 'neocolonialism', relation: 'transforms_into' },
+      { from: 'surplus_drain', to: 'colonial_extraction', relation: 'expresses' },
+      { from: 'neocolonialism', to: 'post_dependence', relation: 'expresses' },
+      { from: 'colonial_extraction', to: 'underdevelopment', relation: 'determines' },
+      { from: 'post_dependence', to: 'underdevelopment', relation: 'reproduces' },
+    ],
+  }
+
+  it('never places a label inside a node', () => {
+    const graph = buildGraph(ranked.concepts, ranked.relations)
+    const boxes = graph.nodes
+      .filter((n) => n.type === 'plan')
+      .map((n) => ({
+        left: n.position.x,
+        right: n.position.x + n.width,
+        top: n.position.y,
+        bottom: n.position.y + n.height,
+      }))
+    for (const edge of graph.edges) {
+      if (edge.label === '' || edge.labelX === undefined || edge.labelY === undefined) continue
+      const x = edge.labelX
+      const y = edge.labelY
+      const inside = boxes.some(
+        (b) => x > b.left + 2 && x < b.right - 2 && y > b.top + 2 && y < b.bottom - 2,
+      )
+      expect(inside, `label "${edge.label}" at ${Math.round(x)},${Math.round(y)} is inside a node`).toBe(false)
+    }
+  })
+
+  it('gives a rank-skipping edge an explicit label position', () => {
+    const graph = buildGraph(ranked.concepts, ranked.relations)
+    const skipping = graph.edges.find((e) => e.label === 'determines')
+    // Its own midpoint would land in the skipped rank, so the layout has to say
+    // where the label goes.
+    expect(skipping?.labelX).toBeTypeOf('number')
+    expect(skipping?.labelY).toBeTypeOf('number')
+  })
+})

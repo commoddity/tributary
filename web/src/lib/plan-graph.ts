@@ -74,6 +74,18 @@ export type PlanEdge = {
   labelBgStyle: Record<string, string | number>
   labelBgPadding: [number, number]
   labelBgBorderRadius: number
+  /**
+   * Where to draw the label, in flow coordinates.
+   *
+   * Vue Flow puts an edge's label at the midpoint of its path. For an edge whose
+   * endpoints are more than one rank apart that midpoint falls inside the rank it
+   * skips, so the label lands on top of a node — the path had been routed around
+   * the obstruction, and the label had not. The layout knows where the clear lane
+   * is, so it places the label there instead of letting the renderer guess.
+   */
+  labelX?: number
+  labelY?: number
+  labelShowBg?: boolean
 }
 
 export type PlanGraph = {
@@ -584,9 +596,53 @@ export function buildGraph(
       draggable: false,
       connectable: false,
     })
-    edges.push(makeEdge(`e${index}-${link.from}-${link.to}`, link.from, hopID, link.label))
+    // The label goes on the waypoint, in the lane reserved for this edge, rather
+    // than at the midpoint of the hop. A hop from a node to a waypoint still
+    // spans the skipped rank, so Vue Flow's midpoint would put the label on the
+    // node the waypoint exists to avoid.
+    edges.push(
+      makeEdge(`e${index}-${link.from}-${link.to}`, link.from, hopID, link.label, stop),
+    )
     edges.push(makeEdge(`e${index}b-${hopID}-${link.to}`, hopID, link.to, ''))
   })
+
+  // Safety net: a label may not sit inside a node.
+  //
+  // The lane placement above is correct for a waypointed edge, but "correct for
+  // the case I reasoned about" is how the label ended up hidden the first time.
+  // This checks the drawn position against every box and nudges a label sideways
+  // until it clears, so a layout that is wrong for a shape nobody anticipated
+  // fails visibly rather than silently.
+  const boxes = nodes
+    .filter((node) => node.type === 'plan')
+    .map((node) => ({
+      left: node.position.x,
+      right: node.position.x + node.width,
+      top: node.position.y,
+      bottom: node.position.y + node.height,
+    }))
+  const LABEL_HALF_W = 34
+  const LABEL_HALF_H = 6
+  for (const edge of edges) {
+    if (edge.label === '' || edge.labelX === undefined || edge.labelY === undefined) continue
+    const overlaps = (x: number, y: number) =>
+      boxes.some(
+        (b) =>
+          x + LABEL_HALF_W > b.left &&
+          x - LABEL_HALF_W < b.right &&
+          y + LABEL_HALF_H > b.top &&
+          y - LABEL_HALF_H < b.bottom,
+      )
+    if (!overlaps(edge.labelX, edge.labelY)) continue
+    // Try progressively further left and right along the lane.
+    for (const dx of [40, -40, 80, -80, 120, -120]) {
+      const x = Math.min(Math.max(edge.labelX + dx, PADDING), maxWidth - PADDING)
+      if (!overlaps(x, edge.labelY)) {
+        edge.labelX = x
+        break
+      }
+    }
+  }
 
   return {
     nodes,
@@ -603,7 +659,13 @@ const WAYPOINT_LANE = 18
 /** WAYPOINT_SIZE is the invisible box an edge routes through, in pixels. */
 const WAYPOINT_SIZE = 2
 
-function makeEdge(id: string, from: string, to: string, label: string): PlanEdge {
+function makeEdge(
+  id: string,
+  from: string,
+  to: string,
+  label: string,
+  at?: { x: number; y: number },
+): PlanEdge {
   return {
     id,
     source: from,
@@ -618,6 +680,9 @@ function makeEdge(id: string, from: string, to: string, label: string): PlanEdge
     // segments run alongside each other and read as one thick line.
     type: 'default',
     animated: false,
+    // Placed by the layout when it knows the clear lane; omitted when Vue Flow's
+    // own midpoint is already safe (an edge between adjacent ranks).
+    ...(at ? { labelX: at.x, labelY: at.y, labelShowBg: true } : {}),
     // A literal colour, not a CSS variable: Vue Flow builds the marker's id from
     // this string, and `var(--plan-edge, #64748b)` contains commas and
     // parentheses, which make an invalid SVG id — the marker was never
