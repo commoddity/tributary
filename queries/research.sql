@@ -1,0 +1,192 @@
+-- name: CountOwnedResearchJobsSince :one
+SELECT count(*)::bigint AS n
+FROM research_jobs
+WHERE owner_subject = sqlc.arg(owner_subject)
+  AND created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: InsertResearchJob :one
+INSERT INTO research_jobs (
+  id, owner_subject, question, state, method, budget_usd, request_id
+) VALUES (
+  $1, $2, $3, 'planning', $4, $5, $6
+)
+RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at;
+
+-- name: InsertResearchReservation :exec
+INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
+VALUES ($1, 'research', $2, $3);
+
+-- name: DeleteResearchReservation :exec
+DELETE FROM usage_reservations WHERE request_id = $1;
+
+-- name: GetResearchJob :one
+SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at, plan
+FROM research_jobs
+WHERE id = $1;
+
+-- name: SetResearchPlan :exec
+UPDATE research_jobs
+SET plan = sqlc.arg(plan)::jsonb
+WHERE id = sqlc.arg(id);
+
+-- name: ListResearchJobs :many
+SELECT id, owner_subject, question, state, method, plan, updated_at, conversation_id
+FROM research_jobs
+WHERE owner_subject = sqlc.arg(owner_subject)
+ORDER BY created_at DESC, id
+LIMIT sqlc.arg(row_limit)::int;
+
+-- name: UpdateResearchPlanAwaitingReview :execrows
+-- The version guard is in SQL, so two editors cannot both win.
+UPDATE research_jobs
+SET plan = sqlc.arg(plan)::jsonb,
+    updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND state = 'awaiting_review'
+  AND plan->>'version' = sqlc.arg(expected_version)::text;
+
+-- name: ClaimResearchJob :one
+UPDATE research_jobs AS j
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
+    leased_by = sqlc.arg(worker),
+    updated_at = now()
+WHERE j.id = (
+  SELECT id FROM research_jobs
+  WHERE state IN ('planning', 'harvesting', 'writing', 'reviewing')
+    AND (lease_until IS NULL OR lease_until < now())
+  ORDER BY created_at, id
+  FOR UPDATE SKIP LOCKED
+  LIMIT 1
+)
+RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at, plan;
+
+-- name: ClaimResearchJobByID :one
+UPDATE research_jobs AS j
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int),
+    leased_by = sqlc.arg(worker),
+    updated_at = now()
+WHERE j.id = sqlc.arg(id)
+  AND j.state IN ('planning', 'harvesting', 'writing', 'reviewing')
+  AND (j.lease_until IS NULL OR j.lease_until < now())
+RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
+  review_rounds, evidence_count, error, request_id, lease_until, leased_by,
+  created_at, updated_at, plan;
+
+-- name: ReleaseResearchLease :exec
+UPDATE research_jobs
+SET lease_until = NULL, leased_by = '', updated_at = now()
+WHERE id = $1 AND leased_by = $2;
+
+-- name: RenewResearchLease :execrows
+-- A step that outlives the lease would be reclaimed and restarted while it is
+-- still working. The worker extends its own lease while the step runs.
+UPDATE research_jobs
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::int)
+WHERE id = sqlc.arg(id)
+  AND leased_by = sqlc.arg(worker)
+  AND state = sqlc.arg(state);
+
+-- name: FinishResearchJob :execrows
+UPDATE research_jobs
+SET state = sqlc.arg(next_state),
+    spend_usd = sqlc.arg(spend_usd),
+    evidence_count = sqlc.arg(evidence_count),
+    review_rounds = sqlc.arg(review_rounds),
+    error = sqlc.arg(error),
+    lease_until = NULL,
+    leased_by = '',
+    updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND state = sqlc.arg(from_state)
+  AND leased_by = sqlc.arg(worker);
+
+-- name: NextResearchEventSequence :one
+SELECT (COALESCE(max(sequence), 0) + 1)::int AS sequence
+FROM research_events
+WHERE job_id = $1;
+
+-- name: InsertResearchEvent :exec
+INSERT INTO research_events (job_id, sequence, from_state, to_state, actor, details)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertResearchEffect :exec
+INSERT INTO research_effects (job_id, state, sequence) VALUES ($1, $2, $3);
+
+-- name: CountResearchEffects :one
+SELECT count(*)::bigint AS n FROM research_effects WHERE job_id = $1;
+
+-- name: CountResearchEvents :one
+SELECT count(*)::bigint AS n FROM research_events WHERE job_id = $1;
+
+-- name: ApproveResearchJob :execrows
+UPDATE research_jobs
+SET state = 'harvesting', updated_at = now()
+WHERE id = $1 AND state = 'awaiting_review';
+
+-- name: CancelResearchJob :execrows
+UPDATE research_jobs
+SET state = 'cancelled', lease_until = NULL, leased_by = '', updated_at = now()
+WHERE id = $1 AND state NOT IN ('done', 'failed', 'cancelled');
+
+-- name: ResolveDocumentByTitle :one
+-- Turns a titled work the question names into the one document the corpus
+-- holds, so a sub-question about a book can be scoped to that book instead of
+-- competing with every article written about it. Deliberately an exact
+-- case-insensitive match: a fuzzy match would silently scope a question to the
+-- wrong work, which is worse than not scoping at all.
+--
+-- Authors and the publication year come back too: the plan's "works" section
+-- names the sources a job is grounded in, and the corpus record is the only
+-- place that knows when a work was published. The model's own guess at a year
+-- is not a citation.
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+FROM documents d
+WHERE lower(d.title) = lower(sqlc.arg(title))
+ORDER BY d.id
+LIMIT 1;
+
+-- name: RecordResearchStepFailure :one
+-- Counts one failed step and moves the job to failed when the budget is spent.
+--
+-- Both in one statement, so the count can never be recorded without the
+-- matching decision. The previous behaviour - release the lease and commit
+-- nothing - retried a deterministic failure forever.
+--
+-- The count resets when the failing state differs from the one already counted,
+-- which is what makes it "consecutive failures in this state". The review loop
+-- re-enters writing, and that second pass gets its own budget.
+UPDATE research_jobs
+SET attempts = CASE WHEN attempt_state = sqlc.arg(state)::text THEN attempts + 1 ELSE 1 END,
+    attempt_state = sqlc.arg(state)::text,
+    state = CASE
+      WHEN (CASE WHEN attempt_state = sqlc.arg(state)::text THEN attempts + 1 ELSE 1 END)
+           >= sqlc.arg(max_attempts)::int
+        THEN 'failed'
+      ELSE state
+    END,
+    error = CASE
+      WHEN (CASE WHEN attempt_state = sqlc.arg(state)::text THEN attempts + 1 ELSE 1 END)
+           >= sqlc.arg(max_attempts)::int
+        THEN sqlc.arg(reason)::text
+      ELSE error
+    END,
+    lease_until = NULL,
+    leased_by = '',
+    updated_at = now()
+WHERE id = sqlc.arg(id)
+  AND state = sqlc.arg(state)::text
+  AND leased_by = sqlc.arg(worker)::text
+RETURNING state, attempts, error;
+
+-- name: ClearResearchStepAttempts :exec
+-- A step that committed a transition starts a fresh budget, so a later state
+-- that fails is not judged by an earlier state's mistakes.
+UPDATE research_jobs
+SET attempts = 0, attempt_state = ''
+WHERE id = sqlc.arg(id);

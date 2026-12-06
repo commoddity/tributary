@@ -1,0 +1,192 @@
+//go:build integration
+
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/internal/prompts"
+	"github.com/commoddity/tributary/internal/search"
+	"github.com/commoddity/tributary/internal/skills"
+	"github.com/commoddity/tributary/internal/store"
+)
+
+// TestUpdatePlanStaleVersion is the SQL guard behind the checkpoint: a caller
+// that read one version cannot overwrite a plan written since.
+func TestUpdatePlanStaleVersion(t *testing.T) {
+	ctx := t.Context()
+	st := openResearchDB(t)
+	widenLimits(t, st)
+
+	owner := "research-stale-" + time.Now().Format(time.RFC3339Nano)
+	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
+
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", 0.1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := proofPlan()
+	first.Version = "v1"
+	raw, err := marshalPlan(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPlanForTest(ctx, job.ID, raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApproveResearchJob(ctx, job.ID, owner); err != nil {
+		t.Fatal(err)
+	}
+	// Approving moved it past awaiting_review, so an edit is the wrong state.
+	if err := st.UpdateResearchPlan(ctx, job.ID, "v1", raw); err != store.ErrWrongState {
+		t.Fatalf("edit after approve = %v, want ErrWrongState", err)
+	}
+
+	// Back in awaiting_review, an old version is stale and a matching one wins.
+	second, err := st.CreateResearchJob(ctx, owner+"-b", "q", "literature-review", 0.1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner+"-b") })
+	if err := st.SetPlanForTest(ctx, second.ID, raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.ClaimResearchJobByID(ctx, second.ID, "seed", 30*time.Second); err != nil || !ok {
+		t.Fatalf("seed claim ok=%v err=%v", ok, err)
+	}
+	if err := st.FinishResearchJob(ctx, "seed", second.ID, string(Planning), store.ResearchFinish{
+		Next: string(AwaitingReview), Actor: "seed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.UpdateResearchPlan(ctx, second.ID, "v0", raw); err != store.ErrStalePlan {
+		t.Fatalf("stale edit = %v, want ErrStalePlan", err)
+	}
+	if err := st.UpdateResearchPlan(ctx, second.ID, "v1", raw); err != nil {
+		t.Fatalf("matching edit: %v", err)
+	}
+}
+
+// TestHarvestWithoutEvidenceFails proves a job that kept nothing ends failed
+// with a reason, rather than writing a report from an empty set.
+func TestHarvestWithoutEvidenceFails(t *testing.T) {
+	ctx := t.Context()
+	st := openResearchDB(t)
+	widenLimits(t, st)
+
+	cat, err := skills.Load(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := "research-empty-" + time.Now().Format(time.RFC3339Nano)
+	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
+
+	mem := newEvidenceMem()
+	svc := &Service{
+		Engine: &Engine{
+			Backend: StoreBackend{Store: st}, BudgetUSD: 1, Lease: 30 * time.Second,
+		},
+		Loader: prompts.Loader{}, Methods: &cat, MethodNames: []string{"literature-review"},
+		// A retriever with no hits and a model that keeps nothing.
+		Harvest: HarvestDeps{
+			Retriever: &fakeRetriever{}, Model: &scriptModel{repeat: "[]"},
+			Store: mem, Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+		},
+	}
+	svc.Steps()
+	job, err := svc.Engine.Create(ctx, owner, "q", "literature-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := proofPlan()
+	raw, err := marshalPlan(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPlanForTest(ctx, job.ID, raw); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.ClaimResearchJobByID(ctx, job.ID, "seed", 30*time.Second); err != nil || !ok {
+		t.Fatalf("seed claim ok=%v err=%v", ok, err)
+	}
+	if err := st.FinishResearchJob(ctx, "seed", job.ID, string(Planning), store.ResearchFinish{
+		Next: string(AwaitingReview), Actor: "seed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.ApproveResearchJob(ctx, job.ID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Engine.RunJob(ctx, "proof", job.ID); err != nil {
+		t.Fatalf("harvest step: %v", err)
+	}
+	got, err := st.GetResearchJob(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != string(Failed) || got.Error != "no_evidence" {
+		t.Fatalf("state %s error %q, want failed with no_evidence", got.State, got.Error)
+	}
+}
+
+// TestMethodReachesHarvestPrompt proves the method body and glossary reach the
+// sub-agent, so a passage is read in its declared sense.
+func TestMethodReachesHarvestPrompt(t *testing.T) {
+	cat, err := skills.Load(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	method, err := cat.Get("literature-review")
+	if err != nil {
+		t.Fatal(err)
+	}
+	model := &scriptModel{repeat: "[]"}
+	// The retriever returns one hit, so the harvest runs both stages. The prompt
+	// record keeps every prompt the model saw, because the method must reach
+	// stage two: that is the turn where the passage is actually read.
+	model.keepAllPrompts = true
+	_, err = Harvest(context.Background(), store.ResearchJob{ID: uuid4(t), Question: "q"}, proofPlan(), HarvestDeps{
+		Retriever: &fakeRetriever{hits: []search.Hit{{ChunkIDs: []int64{7}, Passage: "The river rises in spring.", Title: "River Notes"}}},
+		Model:     model, Loader: prompts.Loader{}, Store: newEvidenceMem(),
+		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+		Method: func(string) (string, map[string]string) { return method.Body, method.Glossary },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(model.allPrompts) < 2 {
+		t.Fatalf("only %d model calls, want a shortlist and a read", len(model.allPrompts))
+	}
+	for i, prompt := range model.allPrompts {
+		if !containsText(prompt, method.Body) {
+			t.Fatalf("call %d is missing the method body", i+1)
+		}
+		if !containsText(prompt, "source") {
+			t.Fatalf("call %d is missing the glossary", i+1)
+		}
+	}
+}
+
+var _ = search.Facets{}
+
+// discardResearchOwner removes a proof's jobs and their evidence.
+func discardResearchOwner(ctx context.Context, st *store.Store, owner string) {
+	_, _ = st.ExecForTest(ctx, "DELETE FROM research_jobs WHERE owner_subject = $1", owner)
+}
+
+func marshalPlan(plan Plan) ([]byte, error) { return json.Marshal(plan) }
+
+func containsText(haystack, needle string) bool {
+	return needle != "" && len(haystack) >= len(needle) && strings.Contains(haystack, needle)
+}
+
+func uuid4(t *testing.T) uuid.UUID {
+	t.Helper()
+	return uuid.MustParse("55555555-5555-5555-5555-555555555555")
+}

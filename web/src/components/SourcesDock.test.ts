@@ -30,7 +30,7 @@ describe('SourcesDock', () => {
     wrapper.unmount()
   })
 
-  it('counts every source and stays collapsed until asked', async () => {
+  it('counts works, not passages, and stays collapsed until asked', async () => {
     const wrapper = mount(SourcesDock, { props: { citations } })
     const trigger = wrapper.get('button')
     expect(trigger.text()).toContain('View all Sources (2)')
@@ -41,12 +41,42 @@ describe('SourcesDock', () => {
     expect(trigger.attributes('aria-expanded')).toBe('true')
     expect(wrapper.text()).toContain('River Notes')
     expect(wrapper.text()).toContain('A. Writer')
-    expect(wrapper.text()).toContain('Public Domain Shelf')
     wrapper.unmount()
   })
 
-  // The panel is anchored to the bottom of the dock and grows upward, so the
-  // composer below it never moves.
+  // A book cited from three passages is one work with three numbers. Listing it
+  // three times grew the panel without telling the reader anything new.
+  it('lists a work once and shows every number that cites it', async () => {
+    const wrapper = mount(SourcesDock, {
+      props: {
+        citations: [
+          { n: 1, quote: 'first', title: 'Capital', authors: ['Karl Marx'], document_id: 9 },
+          { n: 2, quote: 'second', title: 'Capital', authors: ['Karl Marx'], document_id: 9 },
+          { n: 3, quote: 'third', title: 'Capital', authors: ['Karl Marx'], document_id: 9 },
+        ],
+      },
+    })
+    const trigger = wrapper.get('button')
+    expect(trigger.text()).toContain('View all Sources (1)')
+    await trigger.trigger('click')
+
+    const works = wrapper.findAll('[data-testid="source-work"]')
+    expect(works).toHaveLength(1)
+    const numbers = wrapper.findAll('[data-testid="source-work-numbers"] button')
+    expect(numbers.map((button) => button.text())).toEqual(['[1]', '[2]', '[3]'])
+    wrapper.unmount()
+  })
+
+  it('opens the passage a number refers to', async () => {
+    const wrapper = mount(SourcesDock, { props: { citations } })
+    await wrapper.get('button').trigger('click')
+    const number = wrapper.findAll('button').find((item) => item.text() === '[2]')
+    expect(number).toBeTruthy()
+    await number?.trigger('click')
+    expect(wrapper.emitted('open')?.[0]?.[0]).toMatchObject({ n: 2, title: 'Second Book' })
+    wrapper.unmount()
+  })
+
   it('opens upward over the transcript', async () => {
     const wrapper = mount(SourcesDock, { props: { citations } })
     await wrapper.get('button').trigger('click')
@@ -63,33 +93,6 @@ describe('SourcesDock', () => {
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await wrapper.vm.$nextTick()
     expect(wrapper.find('#sources-panel').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('asks the viewer to open a citation when a row is clicked', async () => {
-    const wrapper = mount(SourcesDock, { props: { citations } })
-    await wrapper.get('button').trigger('click')
-    const row = wrapper.findAll('button').find((item) => item.text().includes('River Notes'))
-    await row!.trigger('click')
-    expect(wrapper.emitted('open')?.[0]?.[0]).toMatchObject({ title: 'River Notes' })
-    wrapper.unmount()
-  })
-
-  // Marker numbers are per answer, so a conversation-wide 1..n sequence would
-  // claim a correspondence the prose does not have: `[4]` in an answer that
-  // cited four passages is the fourth of those, but entry 4 of a list gathered
-  // across several answers is a different work. The list names works; it must
-  // not print numbers that look like the markers.
-  it('never prints numbers that would be read as marker numbers', async () => {
-    const wrapper = mount(SourcesDock, {
-      props: { citations: [{ ...citations[0]!, n: 12 }, { ...citations[1]!, n: 4 }] },
-    })
-    await wrapper.get('button').trigger('click')
-    const rows = wrapper.findAll('#sources-panel li')
-    expect(rows).toHaveLength(2)
-    expect(rows[0]!.text()).toContain('River Notes')
-    expect(rows[0]!.text()).not.toMatch(/^\s*1\./)
-    expect(rows[1]!.text()).not.toMatch(/^\s*2\./)
     wrapper.unmount()
   })
 })

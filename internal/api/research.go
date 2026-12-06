@@ -1,0 +1,619 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/internal/auth"
+	"github.com/commoddity/tributary/internal/logx"
+	"github.com/commoddity/tributary/internal/report"
+	"github.com/commoddity/tributary/internal/research"
+	"github.com/commoddity/tributary/internal/server"
+	"github.com/commoddity/tributary/internal/store"
+)
+
+const maxResearchBody = 16_384
+
+// ResearchRunner creates a plan, reads it back, and runs the checkpoint.
+type ResearchRunner interface {
+	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
+	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
+	MethodSummaries() []map[string]string
+	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, version string, plan research.Plan) (research.View, error)
+	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction string) (research.View, string, error)
+	Subscribe(jobID string) (<-chan research.Event, func())
+	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
+	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
+}
+
+// ReportView is the stored report as the API returns it.
+type ReportView struct {
+	Summary        string
+	Sections       []map[string]any
+	Synthesis      []map[string]any
+	Contradictions []map[string]any
+	OpenQuestions  []string
+	Sources        []map[string]any
+	Partial        bool
+}
+
+// RegisterResearch mounts create and read for a research job.
+func RegisterResearch(srv *server.Server, runner ResearchRunner, log *slog.Logger) {
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+	h := &researchHandler{runner: runner, log: logx.WithComponent(log.Handler(), "api")}
+	srv.Handle("POST /v1/research", auth.ResearchRun, http.HandlerFunc(h.post))
+	srv.Handle("GET /v1/research", auth.ResearchRun, http.HandlerFunc(h.list))
+	srv.Handle("GET /v1/research/methods", auth.ResearchRun, http.HandlerFunc(h.methods))
+	srv.Handle("GET /v1/research/{id}", auth.ResearchRun, http.HandlerFunc(h.get))
+	srv.Handle("PATCH /v1/research/{id}/plan", auth.ResearchRun, http.HandlerFunc(h.patchPlan))
+	srv.Handle("POST /v1/research/{id}/edit", auth.ResearchRun, http.HandlerFunc(h.edit))
+	srv.Handle("POST /v1/research/{id}/approve", auth.ResearchRun, http.HandlerFunc(h.approve))
+	srv.Handle("POST /v1/research/{id}/cancel", auth.ResearchRun, http.HandlerFunc(h.cancel))
+	srv.Handle("GET /v1/research/{id}/events", auth.ResearchRun, http.HandlerFunc(h.events))
+	srv.Handle("GET /v1/research/{id}/report", auth.ResearchRun, http.HandlerFunc(h.report))
+	srv.Handle("GET /v1/research/{id}/export.md", auth.ResearchRun, http.HandlerFunc(h.exportMarkdown))
+	srv.Handle("GET /v1/research/{id}/export.html", auth.ResearchRun, http.HandlerFunc(h.exportHTML))
+	srv.Handle("GET /v1/research/{id}/export.epub", auth.ResearchRun, http.HandlerFunc(h.exportEPUB))
+}
+
+// export loads the report and writes it in one format.
+func (h *researchHandler) export(w http.ResponseWriter, r *http.Request, format string) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	rep, err := h.runner.Export(r.Context(), id.Subject, jobID)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrReportNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "this job has no report yet")
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	name := "report-" + jobID.String()
+	switch format {
+	case "md":
+		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.md"`, name))
+		_, _ = io.WriteString(w, rep.Markdown())
+	case "html":
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		_, _ = io.WriteString(w, rep.PrintHTML())
+	case "epub":
+		raw, berr := rep.EPUB()
+		if berr != nil {
+			h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+			return
+		}
+		w.Header().Set("Content-Type", "application/epub+zip")
+		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s.epub"`, name))
+		_, _ = w.Write(raw)
+	}
+	h.log.Info("research_export", "outcome", "written", "job_id", jobID.String(), "format", format)
+}
+
+func (h *researchHandler) exportMarkdown(w http.ResponseWriter, r *http.Request) {
+	h.export(w, r, "md")
+}
+
+func (h *researchHandler) exportHTML(w http.ResponseWriter, r *http.Request) {
+	h.export(w, r, "html")
+}
+
+func (h *researchHandler) exportEPUB(w http.ResponseWriter, r *http.Request) {
+	h.export(w, r, "epub")
+}
+
+func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	view, err := h.runner.Report(r.Context(), id.Subject, jobID)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrReportNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "this job has no report yet")
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{
+			"summary": view.Summary, "sections": view.Sections, "synthesis": view.Synthesis,
+			"contradictions": view.Contradictions, "open_questions": view.OpenQuestions,
+			"sources": view.Sources, "partial": view.Partial,
+		})
+	}
+}
+
+type researchHandler struct {
+	runner ResearchRunner
+	log    *slog.Logger
+}
+
+func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	var body struct {
+		Question       string `json:"question"`
+		Method         string `json:"method"`
+		ConversationID string `json:"conversation_id"`
+		// Mode is "research" when the question came from the chat composer,
+		// which asks the server to open a thread for the job.
+		Mode    string `json:"mode"`
+		Filters *struct {
+			Topics  []string `json:"topics"`
+			Sources []string `json:"sources"`
+		} `json:"filters"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxResearchBody+1))
+	if err != nil || len(raw) > maxResearchBody {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
+		return
+	}
+	if err := json.Unmarshal(raw, &body); err != nil {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
+		return
+	}
+	if strings.TrimSpace(body.Question) == "" || utf8.RuneCountInString(body.Question) > 4000 {
+		h.fail(w, http.StatusBadRequest, "invalid_question", "question is empty or too long")
+		return
+	}
+	if body.Filters != nil && !validNameList(body.Filters.Topics, 32, 64) || body.Filters != nil && !validNameList(body.Filters.Sources, 32, 128) {
+		h.fail(w, http.StatusBadRequest, "invalid_filter", "filters are invalid")
+		return
+	}
+	var convID *uuid.UUID
+	if raw := strings.TrimSpace(body.ConversationID); raw != "" {
+		parsed, perr := uuid.Parse(raw)
+		if perr != nil {
+			h.fail(w, http.StatusBadRequest, "invalid_conversation", "conversation_id is not a UUID")
+			return
+		}
+		convID = &parsed
+	}
+	// A question from the chat composer asks for a thread, so its plan and
+	// report have somewhere to appear. A bare API call stays headless.
+	attach := body.Mode == "research" || convID != nil
+	view, err := h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
+	if err != nil {
+		h.writeStartErr(w, err, view)
+		return
+	}
+	h.log.Info("research", "outcome", "created", "job_id", view.ID.String(), "state", view.State)
+	writeJSON(w, http.StatusOK, researchJSON(view))
+}
+
+func (h *researchHandler) get(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	view, err := h.runner.Get(r.Context(), id.Subject, jobID)
+	if errors.Is(err, research.ErrNotFound) {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	if err != nil {
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	writeJSON(w, http.StatusOK, researchJSON(view))
+}
+
+func (h *researchHandler) list(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	limit := 20
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 100 {
+			h.fail(w, http.StatusBadRequest, "invalid_limit", "limit is out of range")
+			return
+		}
+		limit = n
+	}
+	jobs, err := h.runner.List(r.Context(), id.Subject, limit)
+	if err != nil {
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	out := make([]map[string]any, len(jobs))
+	for i, job := range jobs {
+		out[i] = map[string]any{
+			"id": job.ID, "question": job.Question, "state": job.State,
+			"method": job.Method, "updated_at": job.UpdatedAt.UTC().Format(time.RFC3339),
+		}
+		if job.ConversationID != uuid.Nil {
+			out[i]["conversation_id"] = job.ConversationID.String()
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
+}
+
+func (h *researchHandler) methods(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	if _, ok := auth.IdentityFromContext(r.Context()); !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"methods": h.runner.MethodSummaries()})
+}
+
+func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxResearchBody+1))
+	if err != nil || len(raw) > maxResearchBody {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
+		return
+	}
+	var body struct {
+		Version string        `json:"version"`
+		Plan    research.Plan `json:"plan"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil || body.Version == "" {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "a version and a plan are required")
+		return
+	}
+	view, err := h.runner.UpdatePlan(r.Context(), id.Subject, jobID, body.Version, body.Plan)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, research.ErrPlanInvalid):
+		h.log.Info("research", "outcome", "plan_invalid", "job_id", jobID.String())
+		writeAPIError(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
+	case errors.Is(err, store.ErrStalePlan):
+		h.fail(w, http.StatusConflict, "stale_plan", "the plan changed since it was read")
+	case errors.Is(err, store.ErrWrongState):
+		h.fail(w, http.StatusConflict, "wrong_state", "the plan can only be edited while it awaits review")
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+	default:
+		h.log.Info("research", "outcome", "plan_updated", "job_id", jobID.String())
+		writeJSON(w, http.StatusOK, researchJSON(view))
+	}
+}
+
+// edit applies a change a person described in words to a plan awaiting review.
+func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	var body struct {
+		Instruction string `json:"instruction"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxResearchBody)).Decode(&body); err != nil {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
+		return
+	}
+	if strings.TrimSpace(body.Instruction) == "" {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "say what you want changed")
+		return
+	}
+	view, change, err := h.runner.EditPlan(r.Context(), id.Subject, jobID, body.Instruction)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrWrongState):
+		h.fail(w, http.StatusConflict, "wrong_state", "only a plan awaiting review can be changed")
+	case errors.Is(err, research.ErrPlanInvalid):
+		h.fail(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+	default:
+		h.log.Info("research", "outcome", "plan_revised", "job_id", jobID.String())
+		body := researchJSON(view)
+		body["change"] = change
+		writeJSON(w, http.StatusOK, body)
+	}
+}
+
+func (h *researchHandler) approve(w http.ResponseWriter, r *http.Request) {
+	h.move(w, r, "approved", h.approveOne)
+}
+
+func (h *researchHandler) cancel(w http.ResponseWriter, r *http.Request) {
+	h.move(w, r, "cancelled", h.cancelOne)
+}
+
+func (h *researchHandler) approveOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
+	return h.runner.Approve(ctx, owner, id)
+}
+
+func (h *researchHandler) cancelOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
+	return h.runner.Cancel(ctx, owner, id)
+}
+
+func (h *researchHandler) move(w http.ResponseWriter, r *http.Request, outcome string, run func(context.Context, string, uuid.UUID) (research.View, error)) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	view, err := run(r.Context(), id.Subject, jobID)
+	switch {
+	case errors.Is(err, research.ErrNotFound):
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, store.ErrWrongState):
+		h.fail(w, http.StatusConflict, "wrong_state", "the job is not in a state that allows this")
+	case err != nil:
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+	default:
+		h.log.Info("research", "outcome", outcome, "job_id", jobID.String(), "state", view.State)
+		writeJSON(w, http.StatusOK, researchJSON(view))
+	}
+}
+
+func planMessage(err error) string {
+	var msg string
+	if _, rest, ok := strings.Cut(err.Error(), ": "); ok {
+		msg = rest
+	}
+	if msg == "" {
+		return "the plan is invalid"
+	}
+	return msg
+}
+
+func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	view, err := h.runner.Get(r.Context(), id.Subject, jobID)
+	if errors.Is(err, research.ErrNotFound) {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	if err != nil {
+		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		return
+	}
+	events, cancel := h.runner.Subscribe(jobID.String())
+	defer cancel()
+	if err := startSSE(w, r); err != nil {
+		return
+	}
+	sw, err := newSSEWriter(w, defaultHeartbeat)
+	if err != nil {
+		return
+	}
+	defer sw.close()
+	// The current state is sent first, so a client that connects after the
+	// step started is not blind until the next progress line.
+	_ = sw.WriteEvent("status", map[string]any{"job_id": view.ID.String(), "state": view.State})
+	if terminalState(view.State) {
+		_ = sw.WriteEvent("done", map[string]any{"job_id": view.ID.String(), "state": view.State})
+		return
+	}
+	timeout := time.NewTimer(30 * time.Minute)
+	defer timeout.Stop()
+	// The hub carries step-level progress, but a state transition is published
+	// by the engine to the log, not to the hub. Without this tick a client would
+	// hear "harvesting" once and then silence through writing and reviewing, so
+	// a long job looked stalled. Reading the job is cheap and is the same source
+	// the transition committed to.
+	tick := time.NewTicker(statePollInterval)
+	defer tick.Stop()
+	state := view.State
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-timeout.C:
+			_ = sw.WriteEvent("warning", map[string]any{"job_id": view.ID.String(), "message": "progress stream timed out"})
+			return
+		case <-tick.C:
+			got, gerr := h.runner.Get(r.Context(), id.Subject, jobID)
+			if gerr != nil || got.State == state {
+				continue
+			}
+			state = got.State
+			detail := map[string]any{"job_id": got.ID.String(), "state": state}
+			if got.Error != "" {
+				detail["error"] = got.Error
+			}
+			if err := sw.WriteEvent("status", detail); err != nil {
+				return
+			}
+			if terminalState(state) {
+				_ = sw.WriteEvent("done", detail)
+				return
+			}
+		case ev, open := <-events:
+			if !open {
+				return
+			}
+			if err := sw.WriteEvent(ev.Name, ev.Detail); err != nil {
+				return
+			}
+		}
+	}
+}
+
+func terminalState(state string) bool {
+	return state == "done" || state == "failed" || state == "cancelled"
+}
+
+func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view research.View) {
+	var limited *store.ErrLimitReached
+	switch {
+	case errors.As(err, &limited):
+		h.log.Info("research", "outcome", "limit_reached", "limit", limited.Limit)
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{
+			"code":      "limit_reached",
+			"message":   researchLimitMessage(limited.Limit),
+			"resets_at": limited.ResetAt.UTC().Format(time.RFC3339),
+		})
+	case errors.Is(err, research.ErrPlanInvalid):
+		h.log.Info("research", "outcome", "plan_invalid", "job_id", view.ID.String(), "reason", planMessage(err))
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"error": "plan_invalid", "message": "the plan was not valid", "job": researchJSON(view),
+		})
+	case strings.Contains(err.Error(), "unknown method"):
+		h.fail(w, http.StatusBadRequest, "unknown_method", "method is not loaded")
+	case strings.Contains(err.Error(), "question length"):
+		h.fail(w, http.StatusBadRequest, "invalid_question", "question is empty or too long")
+	default:
+		// Never swallow the reason. A bare `internal` here hid a failing start
+		// for two debugging rounds: the client saw a 500, the log said only
+		// "internal", and the job row looked healthy.
+		h.log.Error("research", "outcome", "failure", "operation", "start",
+			"error_class", "internal", "error", err.Error())
+		writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")
+	}
+}
+
+func validNameList(values []string, maxN, maxLen int) bool {
+	if len(values) > maxN {
+		return false
+	}
+	for _, value := range values {
+		n := utf8.RuneCountInString(strings.TrimSpace(value))
+		if n == 0 || n > maxLen {
+			return false
+		}
+	}
+	return true
+}
+
+func researchLimitMessage(limit string) string {
+	if limit == "daily" {
+		return "daily research limit reached"
+	}
+	return "monthly cap reached"
+}
+
+func researchJSON(view research.View) map[string]any {
+	plan := view.Plan
+	if len(plan) == 0 {
+		plan = json.RawMessage(`{}`)
+	}
+	return map[string]any{
+		"id": view.ID, "question": view.Question, "state": view.State,
+		"method": view.Method, "plan": plan, "error": view.Error,
+		"conversation_id": conversationID(view),
+	}
+}
+
+// conversationID is the thread a job belongs to, empty when it has none.
+func conversationID(view research.View) string {
+	if view.ConversationID == uuid.Nil {
+		return ""
+	}
+	return view.ConversationID.String()
+}
+
+func (h *researchHandler) fail(w http.ResponseWriter, status int, code, message string) {
+	h.log.Info("research", "outcome", "failure", "error_class", code)
+	writeAPIError(w, status, code, message)
+}

@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/commoddity/tributary/internal/chunk"
 	"github.com/commoddity/tributary/internal/contract"
 )
 
@@ -242,5 +244,61 @@ func TestExportTombstoneDeletesWhileFailedFetchDoesNot(t *testing.T) {
 	defer rec.mu.Unlock()
 	if len(rec.deleted) != 1 || rec.deleted[0] != "retired" {
 		t.Fatalf("deleted = %v, want exactly [retired]", rec.deleted)
+	}
+}
+
+// One synthetic manifest item walks the path the importer owns: load, extract,
+// resume state, a contract-valid document, and chunks of that document. The
+// live corpus stays out of the repo. The server that receives the document is
+// a fake, so the test also chunks the payload the importer would have sent.
+func TestSyntheticFixtureProvesWholePath(t *testing.T) {
+	fake := &fakeServer{}
+	srv := httptest.NewServer(fake.handler(t))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "state.json")
+	cacheDir := filepath.Join(dir, "cache")
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"River Notes","external_id":"one","authors":["A. Writer"],"published_at":"2020-01-02","canonical_url":"https://example.org/articles/one","source":{"name":"Example Gazette","url":"https://example.org"}}`,
+	)
+	fx := &fakeExtractor{}
+	res, err := Run(context.Background(), RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    statePath,
+		CacheDir:     cacheDir,
+		Extract:      fx.extract,
+	})
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if res.Created != 1 || fx.count() != 1 {
+		t.Fatalf("created=%d extracted=%d, want 1 and 1", res.Created, fx.count())
+	}
+	if res.CacheDir != cacheDir {
+		t.Fatalf("cache dir = %q, want %q", res.CacheDir, cacheDir)
+	}
+	if len(loadState(statePath)) != 1 {
+		t.Fatal("resume state is empty")
+	}
+	if len(fake.batches) != 1 || len(fake.batches[0]) != 1 {
+		t.Fatalf("batches = %d", len(fake.batches))
+	}
+	doc, verr := contract.Validate(fake.batches[0][0], 1<<20)
+	if verr != nil {
+		t.Fatalf("validate: %v", verr)
+	}
+	if doc.CanonicalURL == nil || *doc.CanonicalURL != "https://example.org/articles/one" {
+		t.Fatalf("canonical = %v", doc.CanonicalURL)
+	}
+	chunks, err := chunk.Split(contract.Normalize(doc), chunk.Config{MaxTokens: 400, Window: 90 * time.Second})
+	if err != nil {
+		t.Fatalf("split: %v", err)
+	}
+	if len(chunks) != 1 || !strings.Contains(chunks[0].Text, "Extracted body for one") {
+		t.Fatalf("chunks = %#v", chunks)
 	}
 }

@@ -21,7 +21,10 @@ import (
 	"github.com/commoddity/tributary/internal/policy"
 	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/reading"
+	"github.com/commoddity/tributary/internal/research"
+	"github.com/commoddity/tributary/internal/search"
 	"github.com/commoddity/tributary/internal/server"
+	"github.com/commoddity/tributary/internal/skills"
 	"github.com/commoddity/tributary/internal/store"
 	usagepkg "github.com/commoddity/tributary/internal/usage"
 )
@@ -212,7 +215,17 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			Limiter: api.UsageAdapter{Limiter: limiter},
 			Log:     slog.New(handler),
 		})
-
+		svc := researchService(cfg, st, retriever, chain, handler)
+		api.RegisterResearch(srv, svc, slog.New(handler))
+		srv.SetBackground(func(ctx context.Context) {
+			svc.Steps()
+			if svc.Harvest.Retriever == nil || svc.Harvest.Model == nil {
+				// No retrieval or model configured: a job stays in harvesting
+				// rather than failing at the first tool call.
+				return
+			}
+			(&research.Worker{Engine: svc.Engine, Hub: svc.Hub, Log: logx.WithComponent(handler, "research")}).Run(ctx)
+		})
 		// The admin screen needs the Management API. Without it the routes are
 		// simply absent, so an instance with no auth server still starts.
 		if mgmtClient, err := identity.NewHTTPClient(cfg.IdentityCAFile); err == nil {
@@ -236,4 +249,48 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		}
 	}
 	return srv, nil
+}
+
+func researchService(cfg config.Config, st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) *research.Service {
+	methods := []string{"build-a-timeline", "compare-sources", "literature-review"}
+	catalog, _ := skills.Load(cfg.ResearchMethodDirs)
+	if names := catalog.List(); len(names) > 0 {
+		methods = methods[:0]
+		for _, item := range names {
+			methods = append(methods, item.Name)
+		}
+	}
+	budget := cfg.ResearchJobBudgetUSD
+	if budget <= 0 {
+		budget = 0.25
+	}
+	lease := cfg.ResearchLeaseTTL
+	if lease <= 0 {
+		lease = 30 * time.Second
+	}
+	var mdl model.Model
+	if chain != nil {
+		mdl = chain
+	}
+	var ground research.FacetLister
+	if retriever != nil {
+		ground = retriever
+	}
+	hub := research.NewHub()
+	log := slog.New(handler)
+	deps := research.HarvestDeps{
+		Retriever: retriever, Model: mdl, Store: st, Methods: methods,
+		Config: research.DefaultHarvest(), Log: logx.WithComponent(handler, "research"),
+		SkipRerank: !cfg.ResearchRerank,
+	}
+	writer := research.WriteDeps{Model: mdl, Loader: prompts.Loader{}, Store: st}
+	return &research.Service{
+		Engine: &research.Engine{
+			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
+			Log: log,
+		},
+		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
+		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
+		Conversations: st, Log: log,
+	}
 }

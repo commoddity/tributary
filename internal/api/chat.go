@@ -5,9 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -61,6 +64,9 @@ type chatPersistence interface {
 	GetConversation(ctx context.Context, owner string, id uuid.UUID) (store.ConversationDetail, error)
 	SetConversationArchived(ctx context.Context, owner string, id uuid.UUID, archived bool) error
 	DeleteConversation(ctx context.Context, owner string, id uuid.UUID) error
+	// HighestCitationNumber is where this conversation's numbering has reached,
+	// so a new answer continues from it rather than restarting at 1.
+	HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error)
 }
 
 type chatHandler struct {
@@ -133,6 +139,12 @@ func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
 	}
 
 	state := &streamState{prompts: h.deps.Prompts}
+	// Start this answer's numbering where the conversation left off. A failure
+	// here must not block the answer: 1..n is what the model produced, and a
+	// restart at 1 is a cosmetic regression, not a wrong citation.
+	if highest, herr := h.deps.Store.HighestCitationNumber(r.Context(), turn.ConversationID); herr == nil {
+		state.citationOffset = highest
+	}
 	engineCtx, cancel := context.WithCancel(r.Context())
 	// Every model call the answer makes records here; settle writes them all.
 	callRecorder := &usage.Recorder{}
@@ -157,6 +169,16 @@ func (h *chatHandler) postChat(w http.ResponseWriter, r *http.Request) {
 			h.log.Info("chat", "outcome", "failure", "operation", "chat", "error_class", "answer_failed")
 		}
 	}
+
+	// A marker held back mid-stream is written now: the answer is over, so
+	// nothing more can complete it. Dropping it would silently lose the last
+	// citation of the answer.
+	state.mu.Lock()
+	if state.held != "" {
+		state.content.WriteString(state.held)
+		state.held = ""
+	}
+	state.mu.Unlock()
 
 	promptVer, _ := h.deps.Prompts.Version("chat_answer.prompt")
 	save := store.AssistantSave{
@@ -242,7 +264,13 @@ type streamState struct {
 	usage       model.Usage
 	gotDone     bool
 	storedCites []store.StoredCitation
-	mu          sync.Mutex
+	// citationOffset is the highest number already shown in this conversation.
+	// The model's prose cites slots 1..n for this answer, so both the markers
+	// and the citation rows are shifted by it.
+	citationOffset int
+	// held is the tail of a citation marker that is still incomplete, e.g. "[1".
+	held string
+	mu   sync.Mutex
 }
 
 func (h *chatHandler) emitChatEvent(sw *sseWriter, state *streamState, ev chat.Event) error {
@@ -250,19 +278,37 @@ func (h *chatHandler) emitChatEvent(sw *sseWriter, state *streamState, ev chat.E
 	case chat.EventStatus:
 		return sw.WriteEvent("status", map[string]string{"phase": string(ev.Phase)})
 	case chat.EventToken:
+		// The marker is renumbered as it streams, so the live text and the
+		// citation events agree. A marker that arrives split across two tokens is
+		// held until it is complete, otherwise "[1" would stream and then have to
+		// be corrected.
 		state.mu.Lock()
-		state.content.WriteString(ev.Text)
+		text := state.held + ev.Text
+		state.held = ""
+		show, hold := offsetStreamingToken(text, state.citationOffset)
+		state.held = hold
+		state.content.WriteString(show)
 		state.mu.Unlock()
-		return sw.WriteEvent("token", map[string]string{"text": ev.Text})
+		if show == "" {
+			return nil
+		}
+		return sw.WriteEvent("token", map[string]string{"text": show})
 	case chat.EventCitation:
 		quote := ev.Quote
 		trimmed, err := policy.Present(h.deps.Policy, policy.Passage{Text: ev.Quote, DeepLink: ev.DeepLink})
 		if err == nil {
 			quote = trimmed.Body()
 		}
+		// Citation numbers are per conversation, not per answer. The model is
+		// given passages numbered 1..n for this answer, and its prose cites those
+		// slots; the reader, however, has been reading this thread and expects
+		// [4] to keep meaning the same passage. The offset makes both true: the
+		// prose is renumbered by the same amount as the rows, so a marker and its
+		// chip always agree.
+		n := ev.N + state.citationOffset
 		state.mu.Lock()
 		state.storedCites = append(state.storedCites, store.StoredCitation{
-			N: ev.N, ChunkID: ev.ChunkID, DocumentID: ev.DocumentID, Title: ev.Title,
+			N: n, ChunkID: ev.ChunkID, DocumentID: ev.DocumentID, Title: ev.Title,
 			Kind: ev.Kind, Source: ev.Source, PublishedAt: ev.PublishedAt, Quote: ev.Quote,
 			Locator: ev.Locator, DeepLink: ev.DeepLink,
 			SourceName: ev.SourceName, SourceURL: ev.SourceURL, Authors: ev.Authors,
@@ -270,7 +316,7 @@ func (h *chatHandler) emitChatEvent(sw *sseWriter, state *streamState, ev chat.E
 		})
 		state.mu.Unlock()
 		payload := map[string]any{
-			"n": ev.N, "chunk_id": ev.ChunkID, "document_id": ev.DocumentID,
+			"n": n, "chunk_id": ev.ChunkID, "document_id": ev.DocumentID,
 			"title": ev.Title, "kind": ev.Kind, "source": ev.Source, "quote": quote,
 			"locator": ev.Locator, "deep_link": ev.DeepLink,
 		}
@@ -412,4 +458,47 @@ func persistErrorClass(err error) string {
 	default:
 		return "store"
 	}
+}
+
+// markerPattern matches a bracketed citation marker in answer prose.
+var markerPattern = regexp.MustCompile(`\[(\d{1,9})\]`)
+
+// markerTail matches a marker that could still be completed by the next token,
+// e.g. "[12" or "[". It is held back rather than shown, so a straddling marker
+// cannot be emitted with the wrong number and then corrected.
+var markerTail = regexp.MustCompile(`\[\d{0,9}$`)
+
+// offsetMarkers renumbers the citation markers in a token by offset.
+//
+// The model writes markers for the passage slots it was given (1..n for this
+// answer). The reader has been reading the conversation and expects [4] to mean
+// the same passage for as long as it lasts, so every marker moves up by the
+// highest number already shown. A marker that arrived split across two tokens is
+// held back by offsetStreamingToken until the rest of it arrives.
+func offsetMarkers(text string, offset int) string {
+	if offset <= 0 {
+		return text
+	}
+	return markerPattern.ReplaceAllStringFunc(text, func(match string) string {
+		inner := match[1 : len(match)-1]
+		n, err := strconv.Atoi(inner)
+		if err != nil {
+			return match
+		}
+		return fmt.Sprintf("[%d]", n+offset)
+	})
+}
+
+// offsetStreamingToken is offsetMarkers for one token of a stream. It returns
+// the text that is safe to show and the tail that must wait for more tokens.
+func offsetStreamingToken(text string, offset int) (show, hold string) {
+	if offset <= 0 {
+		return text, ""
+	}
+	combined := text
+	if loc := markerTail.FindStringIndex(combined); loc != nil {
+		hold = combined[loc[0]:]
+		combined = combined[:loc[0]]
+	}
+	return offsetMarkers(combined, offset), hold
 }

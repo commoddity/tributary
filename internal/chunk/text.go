@@ -56,6 +56,13 @@ func splitSections(doc contract.Document, maxTokens int) ([]Chunk, error) {
 		if sec.Text == "" {
 			continue
 		}
+		// A book's index, contents and bibliography are navigational apparatus:
+		// they name every term a query could contain and can never answer one.
+		// Embedding them made the index outrank the argument for exactly the
+		// term-heavy questions a reader asks. See nonprose.go.
+		if IsNonProse(sec.Path) {
+			continue
+		}
 		runes := []rune(sec.Text)
 		spans, err := sectionSpans(sec.Text, runes, maxTokens)
 		if err != nil {

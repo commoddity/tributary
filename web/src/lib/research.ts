@@ -1,0 +1,319 @@
+import { APIError, authHeaders } from './api'
+import { feedSSE } from './sse'
+
+export type ResearchConcept = {
+  id: string
+  term: string
+  kind: string
+  period?: string
+  sense?: string
+}
+
+export type ResearchRelation = {
+  from: string
+  to: string
+  relation: string
+}
+
+export type ResearchSubQuestion = {
+  id: string
+  text: string
+  /** Why this line of inquiry is worth a researcher's time, for the reader. */
+  rationale?: string
+}
+export type ResearchPlan = {
+  version: string
+  method: string
+  sub_questions: ResearchSubQuestion[]
+  concepts: ResearchConcept[]
+  relations: ResearchRelation[]
+}
+
+export type ResearchJob = {
+  id: string
+  question: string
+  state: string
+  method: string
+  plan: ResearchPlan
+  error?: string
+  /** The thread the job belongs to, when it was started from one. */
+  conversation_id?: string
+}
+
+export type ResearchJobSummary = {
+  id: string
+  question: string
+  state: string
+  method: string
+  updated_at: string
+  /** The thread the job belongs to, when it was started from one. */
+  conversation_id?: string
+}
+
+export const RELATIONS = [
+  'contradicts',
+  'mediates',
+  'reproduces',
+  'determines',
+  'transforms_into',
+  'presupposes',
+  'expresses',
+] as const
+
+async function readError(res: Response): Promise<APIError> {
+  let code = 'unknown'
+  let message = res.statusText || 'request failed'
+  try {
+    const body = (await res.json()) as { error?: string; message?: string }
+    if (body.error) {
+      code = body.error
+    }
+    if (body.message) {
+      message = body.message
+    }
+  } catch {
+    // keep defaults
+  }
+  return new APIError(res.status, code, message)
+}
+
+// ResearchRequest marks a research question, so the server attaches it to a
+// thread even when the caller has no conversation yet.
+const researchRequest = 'research'
+
+export async function createResearch(
+  question: string,
+  method = '',
+  conversationId = '',
+): Promise<ResearchJob> {
+  const body: Record<string, unknown> = { question, mode: researchRequest }
+  if (method) {
+    body.method = method
+  }
+  if (conversationId) {
+    body.conversation_id = conversationId
+  }
+  const res = await fetch('/v1/research', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchJob
+}
+
+/** editResearch applies a spoken change to a plan awaiting review. */
+export async function editResearch(id: string, instruction: string): Promise<{ job: ResearchJob; change: string }> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/edit`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ instruction }),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  const body = (await res.json()) as ResearchJob & { change?: string }
+  return { job: body, change: body.change ?? '' }
+}
+
+/** savePlanById is savePlan under the name the chat view reads. */
+export const savePlanById = savePlan
+
+export async function getResearch(id: string): Promise<ResearchJob> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}`, { headers: authHeaders() })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchJob
+}
+
+/** One line of live progress from the job's event stream. */
+export type ResearchEvent = {
+  event: string
+  data: {
+    state?: string
+    error?: string
+    text?: string
+    kept?: number
+    dropped?: number
+  }
+}
+
+/**
+ * followResearchEvents reads the job's SSE stream to completion.
+ *
+ * The old follower polled GET every two seconds and showed nothing in between,
+ * so a job that was working and a job that had died looked identical. The
+ * stream sends a state change when the job moves and a line each time a
+ * sub-question finishes, which is what the status line renders.
+ *
+ * It resolves on the terminal event or when the signal aborts; a network
+ * failure resolves rather than throwing, because losing the progress stream
+ * must not fail a job that is still running on the server.
+ */
+export async function followResearchEvents(
+  id: string,
+  onEvent: (ev: ResearchEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  let res: Response
+  try {
+    res = await fetch(`/v1/research/${encodeURIComponent(id)}/events`, {
+      headers: authHeaders(),
+      signal,
+    })
+  } catch {
+    return
+  }
+  if (!res.ok || res.body === null) {
+    return
+  }
+  const reader = res.body.getReader()
+  try {
+    for await (const message of feedSSE(reader)) {
+      if (signal.aborted) {
+        return
+      }
+      onEvent(message as ResearchEvent)
+    }
+  } catch {
+    // An aborted read is the normal way this ends when the reader leaves.
+    return
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+export async function listResearch(limit = 20): Promise<ResearchJobSummary[]> {
+  const res = await fetch(`/v1/research?limit=${limit}`, { headers: authHeaders() })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  const body = (await res.json()) as { jobs?: ResearchJobSummary[] }
+  return body.jobs ?? []
+}
+
+export async function listMethods(): Promise<string[]> {
+  const res = await fetch('/v1/research/methods', { headers: authHeaders() })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  const body = (await res.json()) as { methods?: { name: string }[] }
+  return (body.methods ?? []).map((m) => m.name)
+}
+
+export async function savePlan(id: string, version: string, plan: ResearchPlan): Promise<ResearchJob> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/plan`, {
+    method: 'PATCH',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ version, plan }),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchJob
+}
+
+export type ResearchReport = {
+  summary: string
+  partial: boolean
+  sections: { id: string; title: string; blocks: ReportBlock[] }[]
+  synthesis: ReportBlock[]
+  contradictions: {
+    claim_a: string
+    evidence_a: number
+    claim_b: string
+    evidence_b: number
+    note: string
+  }[]
+  open_questions: string[]
+  sources: ReportSource[]
+}
+
+export type ReportBlock = { text: string; footnotes: number[] }
+
+export type ReportSource = {
+  n: number
+  title: string
+  kind: string
+  authors: string[]
+  source_name: string
+  published_at?: string
+  section_path: string[]
+  deep_link: string
+  source_link: string
+  quote: string
+  truncated: boolean
+}
+
+export async function getReport(id: string): Promise<ResearchReport> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/report`, { headers: authHeaders() })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchReport
+}
+
+/** footnoteOf returns the source for a marker, or undefined. */
+export function footnoteOf(report: ResearchReport, n: number): ReportSource | undefined {
+  return report.sources.find((src) => src.n === n)
+}
+
+export function exportURL(id: string, format: 'md' | 'html' | 'epub'): string {
+  return `/v1/research/${encodeURIComponent(id)}/export.${format}`
+}
+
+/** sourceLine is the footnote definition for the report view. */
+export function sourceLine(source: ReportSource): string {
+  const parts: string[] = []
+  if (source.authors.length > 0) {
+    parts.push(source.authors.join(', '))
+  }
+  if (source.title) {
+    parts.push(source.title)
+  }
+  if (source.published_at) {
+    parts.push(source.published_at.slice(0, 10))
+  }
+  if (source.section_path.length > 0) {
+    parts.push(source.section_path.join(' › '))
+  }
+  if (source.source_name) {
+    parts.push(source.source_name)
+  }
+  return parts.join(', ')
+}
+
+export async function approveResearch(id: string): Promise<ResearchJob> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/approve`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchJob
+}
+
+export async function cancelResearch(id: string): Promise<ResearchJob> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchJob
+}
+/** moveSubQuestion reorders a list and returns a new one. */
+export function moveSubQuestion<T>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) {
+    return list.slice()
+  }
+  const copy = list.slice()
+  const [item] = copy.splice(from, 1)
+  copy.splice(to, 0, item)
+  return copy
+}

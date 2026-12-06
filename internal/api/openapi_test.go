@@ -61,6 +61,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 		api.Register(srv, api.Deps{Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12})
 		api.RegisterRuntime(srv, api.RuntimeDeps{})
 		api.RegisterChat(srv, api.ChatDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}})
+		api.RegisterResearch(srv, nil, nil)
 		// Register every remaining route family, or the spec check silently
 		// skips it: an undocumented route then ships without a failing test.
 		mcp.Register(srv, mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"})

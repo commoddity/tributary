@@ -15,6 +15,7 @@ import (
 	"github.com/commoddity/tributary/internal/buildinfo"
 	"github.com/commoddity/tributary/internal/config"
 	"github.com/commoddity/tributary/internal/logx"
+	"github.com/commoddity/tributary/internal/skills"
 	"github.com/commoddity/tributary/internal/store"
 	"github.com/commoddity/tributary/migrations"
 )
@@ -73,8 +74,16 @@ func serve(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-
 	handler := logx.NewHandler(stderr, cfg.LogLevel)
+	// Methods are checked before the database so a bad directory fails startup
+	// without opening a connection.
+	methods, err := skills.Load(cfg.ResearchMethodDirs)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	skills.LogLoaded(logx.WithComponent(handler, "skills"), methods)
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	var st *store.Store

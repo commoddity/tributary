@@ -29,6 +29,14 @@ Each event uses the form `event: <name>` followed by `data: <json>` and a blank 
 
 Citation `quote` values on the wire follow the [display policy](/tributary/reference/configuration/); full quotes are stored in the database.
 
+## Research progress
+
+`GET /v1/research/{id}/events` streams progress for one research job. It requires an access token with `research:run`, and another caller gets 404.
+
+The first event is `status` with the job's current state. Later `progress` events report a finished sub-question (`sub_question`, `kept`, `dropped`) or a written report (`sections`). A `warning` closes a stream that outlived its 30-minute bound, and a finished job ends with `done`.
+
+The stream carries only what happens while it is open. A client that reconnects reads `GET /v1/research/{id}` for the state it missed.
+
 ## Heartbeat
 
 The server emits an SSE comment line `: heartbeat` every 15 seconds on long streams. There is no resume; open a new request after a disconnect.

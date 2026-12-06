@@ -185,10 +185,16 @@ const sumOutstandingReservations = `-- name: SumOutstandingReservations :one
 SELECT COALESCE(sum(estimate_usd), 0)::numeric AS outstanding_usd
 FROM usage_reservations
 WHERE created_at >= $1::timestamptz
+  AND created_at >= now() - make_interval(secs => $2::int)
 `
 
-func (q *Queries) SumOutstandingReservations(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error) {
-	row := q.db.QueryRow(ctx, sumOutstandingReservations, since)
+type SumOutstandingReservationsParams struct {
+	Since         pgtype.Timestamptz
+	MaxAgeSeconds int32
+}
+
+func (q *Queries) SumOutstandingReservations(ctx context.Context, arg SumOutstandingReservationsParams) (pgtype.Numeric, error) {
+	row := q.db.QueryRow(ctx, sumOutstandingReservations, arg.Since, arg.MaxAgeSeconds)
 	var outstanding_usd pgtype.Numeric
 	err := row.Scan(&outstanding_usd)
 	return outstanding_usd, err

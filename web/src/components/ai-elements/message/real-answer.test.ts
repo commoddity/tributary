@@ -63,20 +63,14 @@ async function mountReal(content: string) {
 }
 
 describe('real answer citation rendering', () => {
-  it('renders every in-range marker as a chip', async () => {
+  it('renders every in-range marker as a numbered chip', async () => {
     const { wrapper } = await mountReal(realAnswer)
     const buttons = wrapper.findAll('button')
     const labels = buttons.map((b) => b.text())
-    expect(labels).toEqual([
-      'A Seventh Work',
-      'Unequal Exchange',
-      'A Tenth Work',
-      'An Eighth Work',
-      'A Seventh Work',
-      'Encountering Education',
-      'A Fifth Work',
-      'A Sixth Work',
-    ])
+    // Numbers, in the order the answer cites them, and never a work's title: a
+    // report citing one book repeatedly would otherwise repeat the title after
+    // every passage.
+    expect(labels).toEqual(['[7]', '[2]', '[10]', '[8]', '[7]', '[1]', '[5]', '[6]'])
     wrapper.unmount()
   })
 

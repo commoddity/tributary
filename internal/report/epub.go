@@ -1,0 +1,179 @@
+package report
+
+import (
+	"archive/zip"
+	"bytes"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"strings"
+	"time"
+)
+
+// EPUB returns a valid EPUB 3 package as bytes. The mimetype entry is first and
+// stored uncompressed, endnotes link both ways, and nothing is fetched remotely.
+func (r Report) EPUB() ([]byte, error) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	// mimetype must be the first entry and uncompressed.
+	mt, err := zw.CreateHeader(&zip.FileHeader{Name: "mimetype", Method: zip.Store})
+	if err != nil {
+		return nil, err
+	}
+	if _, err := mt.Write([]byte("application/epub+zip")); err != nil {
+		return nil, err
+	}
+	files := []struct{ name, body string }{
+		{"META-INF/container.xml", containerXML},
+		{"OEBPS/content.opf", r.opf()},
+		{"OEBPS/nav.xhtml", r.navXHTML()},
+		{"OEBPS/report.xhtml", r.reportXHTML()},
+		{"OEBPS/style.css", epubCSS},
+	}
+	for _, file := range files {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: file.name, Method: zip.Deflate})
+		if err != nil {
+			return nil, err
+		}
+		if _, err := w.Write([]byte(file.body)); err != nil {
+			return nil, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+const containerXML = `<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>
+`
+
+const epubCSS = `body{font-family:Georgia,serif;line-height:1.5;margin:1rem}
+h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.5em}
+.mark{vertical-align:super;font-size:.7em;text-decoration:none}
+.partial{color:#b00}
+`
+
+// Identifier is a stable urn:uuid for the report. It uses the finish time and
+// the question so two runs of the same job differ only when the report does.
+func (r Report) Identifier() string {
+	sum := sha256Sum(r.Question + r.GeneratedAt.UTC().Format(time.RFC3339) + r.Markdown())
+	return fmt.Sprintf("urn:uuid:%s-%s-%s-%s-%s",
+		sum[0:8], sum[8:12], sum[12:16], sum[16:20], sum[20:32])
+}
+
+func (r Report) modified() string {
+	return r.GeneratedAt.UTC().Format("2006-01-02T15:04:05Z")
+}
+
+func (r Report) opf() string {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid">` + "\n")
+	b.WriteString(`  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">` + "\n")
+	fmt.Fprintf(&b, "    <dc:identifier id=\"bookid\">%s</dc:identifier>\n", r.Identifier())
+	fmt.Fprintf(&b, "    <dc:title>%s</dc:title>\n", html.EscapeString(r.Question))
+	b.WriteString("    <dc:language>en</dc:language>\n")
+	fmt.Fprintf(&b, "    <meta property=\"dcterms:modified\">%s</meta>\n", r.modified())
+	b.WriteString("  </metadata>\n  <manifest>\n")
+	b.WriteString("    <item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>\n")
+	b.WriteString("    <item id=\"report\" href=\"report.xhtml\" media-type=\"application/xhtml+xml\"/>\n")
+	b.WriteString("    <item id=\"css\" href=\"style.css\" media-type=\"text/css\"/>\n")
+	b.WriteString("  </manifest>\n  <spine>\n")
+	b.WriteString("    <itemref idref=\"report\"/>\n")
+	b.WriteString("  </spine>\n</package>\n")
+	return b.String()
+}
+
+func (r Report) navXHTML() string {
+	return `<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
+<head><title>Contents</title><link rel="stylesheet" href="style.css" type="text/css"/></head>
+<body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>
+<li><a href="report.xhtml">Report</a></li>
+<li><a href="report.xhtml#endnotes">Sources</a></li>
+</ol></nav></body></html>
+`
+}
+
+func (r Report) reportXHTML() string {
+	var b strings.Builder
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + "\n")
+	b.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">` + "\n<head><title>")
+	b.WriteString(html.EscapeString(r.Question))
+	b.WriteString(`</title><link rel="stylesheet" href="style.css" type="text/css"/></head>` + "\n<body>\n")
+	fmt.Fprintf(&b, "<h1>%s</h1>\n", html.EscapeString(r.Question))
+	if r.Partial {
+		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")
+	}
+	if len(r.Unanswered) > 0 {
+		fmt.Fprintf(&b, "<p class=\"partial\">The corpus did not yield a usable passage for: %s.</p>\n",
+			html.EscapeString(strings.Join(r.Unanswered, "; ")))
+	}
+	if r.Summary != "" {
+		fmt.Fprintf(&b, "<p>%s</p>\n", html.EscapeString(r.Summary))
+	}
+	for _, section := range r.Sections {
+		fmt.Fprintf(&b, "<h2>%s</h2>\n", html.EscapeString(section.Title))
+		for _, block := range section.Blocks {
+			b.WriteString("<p>")
+			b.WriteString(html.EscapeString(block.Text))
+			for _, n := range block.Footnotes {
+				b.WriteString(endnoteRef(n))
+			}
+			b.WriteString("</p>\n")
+		}
+	}
+	if len(r.Synthesis) > 0 {
+		b.WriteString("<h2>Synthesis</h2>\n")
+		for _, block := range r.Synthesis {
+			b.WriteString("<p>")
+			b.WriteString(html.EscapeString(block.Text))
+			for _, n := range block.Footnotes {
+				b.WriteString(endnoteRef(n))
+			}
+			b.WriteString("</p>\n")
+		}
+	}
+	if len(r.OpenQuestions) > 0 {
+		b.WriteString("<h2>Open questions</h2>\n<ul>\n")
+		for _, q := range r.OpenQuestions {
+			fmt.Fprintf(&b, "<li>%s</li>\n", html.EscapeString(q))
+		}
+		b.WriteString("</ul>\n")
+	}
+	if len(r.Sources) > 0 {
+		b.WriteString(`<section epub:type="endnotes" role="doc-endnotes" id="endnotes">` + "\n<h2>Sources</h2>\n<ol>\n")
+		for i, src := range r.Sources {
+			fmt.Fprintf(&b, `<li id="note-%d">%s <a epub:type="backlink" role="doc-backlink" href="#ref-%d">Back</a></li>`+"\n",
+				i+1, html.EscapeString(src.Definition()), i+1)
+		}
+		b.WriteString("</ol>\n</section>\n")
+	}
+	b.WriteString("</body>\n</html>\n")
+	return b.String()
+}
+
+func endnoteRef(n int) string {
+	return fmt.Sprintf(`<a epub:type="noteref" role="doc-noteref" id="ref-%d" href="#note-%d" class="mark">[%d]</a>`, n, n, n)
+}
+
+// wellFormed reports whether a document parses as XML.
+func wellFormed(doc string) error {
+	dec := xml.NewDecoder(strings.NewReader(doc))
+	for {
+		if _, err := dec.Token(); err != nil {
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			return err
+		}
+	}
+}

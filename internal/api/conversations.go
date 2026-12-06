@@ -153,6 +153,12 @@ func (h *chatHandler) getConversation(w http.ResponseWriter, r *http.Request) {
 			"id": m.ID.String(), "role": m.Role, "content": m.Content,
 			"created_at": m.CreatedAt.Format(time.RFC3339),
 		}
+		if m.Kind != "" && m.Kind != store.MessageKindChat {
+			msg["kind"] = m.Kind
+		}
+		if len(m.Payload) > 0 {
+			msg["payload"] = m.Payload
+		}
 		if m.Model != "" {
 			msg["model"] = m.Model
 		}

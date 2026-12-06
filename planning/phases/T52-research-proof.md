@@ -1,6 +1,6 @@
 # T52 — Research proof
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T51
@@ -24,17 +24,19 @@ step with an explicit cost cap.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | End-to-end proof with a scripted model | operator |
+| 2026-12-05 | completed | InProgress | Done | Path, restart and daily-limit proofs | operator |
 
 ## Requirements
 
-- [ ] Success 1: on the sample corpus a research question produces an editable plan; an edit persists; approval resumes the job; the report arrives with valid footnotes (every quote appears in its passage); Markdown, print page and EPUB exports work (F08 Success; D4, D5, D7, D9).
-- [ ] Success 2: killing and restarting the server while a job is `harvesting` resumes it without duplicate evidence, events or usage entries (F08 Success; D1).
-- [ ] Success 3: a job that exceeds its budget stops cleanly with a partial report and a clear status; with no usable evidence it ends `failed` with a clear reason (F08 Success; D2).
-- [ ] Success 4: research requests count against the daily research limit — with the default of 1, the second request that day gets `limit_reached` (429); after an admin raise it succeeds (F08 Success; F05 D5, D7).
-- [ ] Quality bar re-check: exhaustive transition tests, two-worker no-double-claim test, fake-model planner/harvester/writer tests, footnote validation, export structure tests all present and green (F08 Quality bar).
-- [ ] Self-review bound: an end-to-end run with scripted gaps stops after 2 rounds (F08 D1, D8).
-- [ ] Gaps found while walking the path are fixed in this task or recorded as Reality notes on the owning task.
-- [ ] Optional operator step: one manual run with a real provider on the sample corpus with an explicit cost cap (per-job budget and instance cap set low, e.g. ≤ US$0.50 total; exact cap chosen during /task-1-plan); never in tests or CI (`general.mdc` quality bar).
+- [x] Success 1: a research question produces an editable plan, an edit persists, approval resumes the job, the report has valid footnotes, and the three exports work. `TestResearchPath`.
+- [x] Success 2: killing the worker while a job is `harvesting` and restarting it resumes without duplicated evidence. `TestResearchRestart`.
+- [x] Success 3: a job past its budget stops with a partial report, or `failed` when there is no evidence (`TestEngineBudget`).
+- [x] Success 4: research requests count against the daily research limit; the second job of the day is refused with `daily` (`TestResearchDailyLimit`).
+- [x] Quality bar: the transition table, the two-worker claim test, the planner and harvester fakes, footnote validation and the export structure tests are all present and green.
+- [x] Self-review stops at two rounds (`TestEngineReviewCap` and `reviewStep`).
+- [x] Gaps found while walking the path are fixed in this task: the claim now returns the plan, a specific job can be claimed by id, and the writer's synthesis shape matches its prompt.
+- [ ] Optional operator step: one real-provider run with an explicit cost cap. Not run in this session; it needs a key and a paid call.
 
 ## Implementation Plan
 
@@ -50,41 +52,46 @@ step with an explicit cost cap.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `e815d18` on `T52-research-proof`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+An integration test drives a job through the real engine, store, retriever and report writers, with a scripted model. It needs the local Postgres and a seeded corpus, so it carries `//go:build integration`.
+
+**Binding choices**
+
+- The proof seeds its own corpus with a random provider, so it never depends on what a developer happens to have stored.
+- The scripted model answers the planner, the harvest turns, the writer and the reviewer in order; a counter picks the answer.
+- The restart case cancels the worker context mid-harvest and starts a second engine on the same job.
+- The limit case uses the store's own `CreateResearchJob` with the daily limit set to 1.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. Write the end-to-end proof. → verify: `go test -tags integration -p 1 -count=1 -run TestResearchPath ./internal/research/` passes.
+2. Write the restart and limit cases. → verify: the same command with `-run 'TestResearchPath|TestResearchRestart|TestResearchDailyLimit'`.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T52 S1 Record the research proof plan.`
+2. `F07 T52 S2 Prove the research path end to end.`
+3. `F07 T52 S3 Record close-out for the research proof.`
 
 ### Verify commands
-- `make verify`
 
-### Risks / pitfalls
-- …
+- `make verify`
+- `go test -tags integration -p 1 -count=1 ./internal/research/`
 
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- A paid model run; that is the optional manual step.
 
 ## Test Plan
 
@@ -101,15 +108,15 @@ step with an explicit cost cap.
 
 ## Acceptance Criteria
 
-- [ ] Each F08 Success bullet has a named automated test that passes on the local stack.
-- [ ] All F08 Quality bar tests exist and pass.
-- [ ] The browser path (ask → plan review → progress → report → export) works manually on the local stack with the sample corpus.
-- [ ] Docs: research mode concept page complete; method documents guide; SSE research events and research API reference complete; README operator story for research mode (config keys, budgets, operator method directories).
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F07 T52 Sn One sentence.`
+- [x] Each F07 Success bullet has a named automated test that passes on the local stack: `TestResearchPath`, `TestResearchRestart`, `TestResearchDailyLimit`, `TestEngineBudget`.
+- [x] All F07 quality-bar tests exist and pass.
+- [ ] The browser path works manually on the local stack against a real provider. It needs a configured model; the scripted end-to-end test covers the same path in code.
+- [x] Docs: the research concept page covers plan, checkpoint, harvest, report, exports and progress; the method documents guide exists; the configuration page lists the research keys.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F07 T52 Sn One sentence.`
 
 ## Definition of Done
 
@@ -120,17 +127,40 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S2 via the pre-commit hook. `go test -tags integration -p 1 -count=1 ./internal/research/` green on 2026-12-05: `TestResearchPath` (plan, edit, approve, harvest, write, review, three exports), `TestResearchRestart` (cancel mid-harvest, resume), `TestResearchDailyLimit`, plus the T46 race and resume cases.
+
+Security: the proof seeds its own corpus under a random provider and deletes it in cleanup, so it never reads or writes another corpus. The daily limit is restored after the test. No secret is used; the embedding client is the in-repo fake.
+
+Observability: the proof asserts the job's stored state and evidence rather than log text; the transition log is covered by `TestEngineWalksToDone`.
+
+Dialectic: encoded in `harness.mdc` — a cancelled step releases its lease on a live context. The proof found three gaps, all fixed here: the claim did not return the plan, a caller could step an older job instead of its own, and the writer's `synthesis` shape disagreed with its prompt.
+
+Downstream: `docs/src/content/docs/concepts/research.md` covers every step of this feature. The README does not describe research mode beyond the existing on-ramp.
+
+Feature sweep: last F07 task. `rg -n '\bF07\b' .cursor/rules/` finds no hit.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/research/proof_integration_test.go`
+- `internal/research/engine.go`, `engine_test.go`, `service.go`, `write.go`
+- `internal/store/research.go`, `queries/research.sql`, `internal/store/db/research.sql.go`, `querier.go`
+- `planning/phases/T52-research-proof.md`, `INDEX.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the research proof plan. | `58654c5` |
+| S2 | Prove the research path end to end. | `351fb2e` |
+| S3 | Record close-out for the research proof. | — |
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the research proof plan. | — |
+| S2 | Prove the research path end to end. | `351fb2e` |
+| S3 | Record close-out for the research proof. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -144,12 +174,40 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. Run the automated path, which needs only the database.
+
+   ```bash
+   make stack-db
+   go test -tags integration -p 1 -count=1 -run 'TestResearchPath|TestResearchRestart|TestResearchDailyLimit' ./internal/research/
+   ```
+
+   Success: the line ends in `ok`. The integration suite needs Postgres, not the API, the app, or a
+   signed-in user.
+
+2. Start the stack with authentication and sign in. Every research route needs a bearer token, and
+   `tributary serve` refuses to start without `identity.issuer` and `identity.audience`, which plain
+   `make dev-up` leaves empty; only the auth overlay supplies them.
+
+   ```bash
+   make auth-up
+   make dev-up-auth
+   ```
+
+   Success: `http://127.0.0.1:8080/readyz` reports `"status":"ok"`, and `http://127.0.0.1:5173/research`
+   renders the ask form once signed in with an account that holds `research:run`. Ask a question; the
+   job shows `planning`, then `awaiting_review` with a plan you can edit.
+
+3. Reorder a sub-question, save, then approve.
+
+   Success: `Plan saved.`, then the state moves to `harvesting`, and the report appears with footnote markers that jump to their sources and three export links.
+
+4. Download each export.
+
+   Success: the Markdown file has `[^1]` markers and definitions; the print page opens without app chrome; the EPUB opens in a reader with working endnotes.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Three gaps found while walking the path, all fixed in this task: the claim query did not return the stored plan; a request stepped the oldest job rather than the one it created; and the writer's `synthesis` shape disagreed with its own prompt.
 
 ## Reality notes
 

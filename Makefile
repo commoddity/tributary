@@ -184,6 +184,25 @@ db-reset-force:
 		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
 	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
 
+# db-limits prints the spend guard, and db-limits-reset puts it back to the
+# migration's seeded defaults.
+#
+# The integration tests widen these so they can create jobs. They restore them
+# with t.Cleanup, but a killed run cannot run a cleanup, so a leak is always
+# possible. This target is the one-command answer, and it exists so nobody has to
+# remember what the defaults were: daily_quick 20, daily_research 1, cap $20.
+.PHONY: db-limits
+db-limits:
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -c \
+		"SELECT daily_quick, daily_research, monthly_cap_usd, updated_at FROM usage_settings"
+
+.PHONY: db-limits-reset
+db-limits-reset:
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -c \
+		"UPDATE usage_settings SET daily_quick = 20, daily_research = 1, \
+		 monthly_cap_usd = 20.00, updated_at = now() WHERE id"
+	@$(MAKE) --no-print-directory db-limits
+
 # db-count prints what is currently stored, which is the quickest answer to
 # "did that import actually land".
 .PHONY: db-count

@@ -52,6 +52,37 @@ export type ConversationMessage = {
   content: string;
   created_at: string;
   citations?: CitationPayload[];
+  /** chat, research_plan, research_progress or research_report. */
+  kind?: string;
+  /** A research plan or report, rendered instead of plain prose. */
+  payload?: ResearchTurnPayload;
+};
+
+/** The structured part a research turn carries. */
+export type ResearchTurnPayload = {
+  job_id: string;
+  question?: string;
+  partial?: boolean;
+  unanswered?: string[];
+  summary?: string;
+  sub_questions?: { id: string; text: string; rationale?: string }[];
+  concepts?: { id?: string; term: string; kind: string; period?: string; sense?: string }[];
+  works?: { title: string; author?: string; year?: number; in_corpus: boolean }[];
+  relations?: { from: string; to: string; relation: string; sentence: string }[];
+  method?: string;
+  version?: string;
+  state?: string;
+  sections?: { title: string; blocks: { text: string; footnotes: number[] }[] }[];
+  synthesis?: { text: string; footnotes: number[] }[];
+  contradictions?: {
+    claim_a: string;
+    evidence_a: number;
+    claim_b: string;
+    evidence_b: number;
+    note: string;
+  }[];
+  open_questions?: string[];
+  exports?: Record<string, string>;
 };
 
 export type ConversationDetail = {

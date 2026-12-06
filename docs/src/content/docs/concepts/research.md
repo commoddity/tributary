@@ -3,6 +3,88 @@ title: Research mode
 description: How a question becomes a reviewed, cited report.
 ---
 
-Status: planned. Task T46 fills this page.
+A research job is a row in Postgres. It outlives the process that started it. The steps in this page are the machine. Later steps fill in the plan, the evidence, and the report.
 
-This page will document the job state machine, budgets, and restart behaviour. T49 adds harvest, limits, and resume behaviour.
+## States
+
+```text
+planning → awaiting_review → harvesting → writing → reviewing → done
+```
+
+`failed` and `cancelled` can be reached from any state that is not already finished. `done`, `failed`, and `cancelled` do not move again.
+
+A worker claims `planning`, `harvesting`, `writing`, and `reviewing`. It does not claim `awaiting_review`. That state waits for a person to approve the plan or cancel the job. Approving moves the job to `harvesting`.
+
+`reviewing` may return to `harvesting` twice. A third return is refused. The other way out of `reviewing` is `done`.
+
+## One step at a time
+
+A worker claims a job by setting a lease (`research.lease_ttl`, default 30 seconds). The claim is one short update. The step then runs. Its output, the transition, and a usage row are committed together. If the worker is stopped during the step, the lease is released and nothing is written. Another worker can run the same step. A crash that does not release the lease waits until the lease expires, then the job can be claimed again.
+
+The worker renews its own lease every third of the lease while the step runs. Without that renewal a step longer than the lease was reclaimed and restarted by the same worker before it could store anything, so a slow harvest looped forever and looked like a job that did nothing.
+
+Two workers cannot commit the same step. The finish update matches the state and the worker that holds the lease. A job cancelled during a step loses its lease, and the worker stops rather than writing a result nobody owns.
+
+## Budget
+
+Creating a job reserves `research.job_budget_usd` (default 0.25) against the instance monthly cap and counts as one research request for that person today. The daily count is not returned if the job is cancelled. The reservation is.
+
+Spend is recorded on the job and as a usage event tagged with the job id. When spend passes the job budget, the job goes to `writing` if it already has evidence, and to `failed` if it does not. The transition records `budget_exhausted`.
+
+The question text is stored on the job. It is not written to the info log. A transition log carries the job id, the two states, the actor, and the outcome.
+
+## Planning
+
+`POST /v1/research` with `{"question","method"}` creates a job and drafts a plan. `method` may be omitted; the default is `literature-review`. The draft uses the utility model and the names of topics and sources already in the corpus. It does not retrieve passages. A valid plan moves the job to `awaiting_review`. An invalid draft is retried once and, if it is still invalid, the job stays in `planning` and the request answers 422.
+
+The plan has three to seven sub-questions, at most eight concepts, and at most six relations drawn only from `contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, and `expresses`. The same term may appear twice when the senses differ. Those caps exist because the plan is a checkpoint a person reads: a real run produced fifteen concepts and twelve relations, and a plan that long is a form rather than a decision.
+
+`GET /v1/research/{id}` returns that job to its owner. Another caller gets 404. Both routes require `research:run`. Creating a job counts against the daily research limit and reserves `research.job_budget_usd` on the monthly cap.
+
+## Checkpoint
+
+`GET /v1/research` lists the caller's jobs, newest first. `GET /v1/research/methods` lists the loaded method names.
+
+A job in `awaiting_review` can be edited with `PATCH /v1/research/{id}/plan`, sending `{"version", "plan"}`. The version is the one on the stored plan; a different value is 409 `stale_plan`, so two editors cannot both win. The edited plan goes through the same validator the planner used, so an edit that breaks a rule is a 400 with the reason. An edit in any other state is 409 `wrong_state`.
+
+`POST /v1/research/{id}/edit` with `{"instruction"}` applies a change a person described in words: the model rewrites the plan, the same validator checks it, and the response carries a sentence saying what changed. That is how a plan is edited in the chat, by replying to it.
+
+`POST /v1/research/{id}/approve` moves `awaiting_review` to `harvesting`, and it is the only way a job starts reading. `POST /v1/research/{id}/cancel` moves any active job to `cancelled`. Both write an event with the caller as actor and both refuse a job that has already left the state they expect.
+
+Research is a mode of the chat, not a separate screen. The composer has a **Chat** / **Research** switch; a research question sent from it creates the job against that conversation (`"conversation_id"` on the create request), and the plan and the report arrive as turns in the same thread. `/research` lists past jobs and opens the thread each belongs to.
+
+## Harvest
+
+After approval the worker runs a bounded research pass per sub-question. Each turn searches, then shows the model a shortlist — title, section and the opening of each passage — and asks which are worth reading. The chosen passages are then sent **in full**, and the model answers with what it keeps as `{"chunk_id", "quote", "note"}`. The two stages exist because a one-stage prompt clipped every passage to 400 characters while the median chunk is over 1,800, so the model could never quote anything and returned an empty list.
+
+A chunk id the loop did not see is dropped, and so is a quote that is not a substring of the passage after whitespace, case and line-break hyphen normalization. A formulation that is contested is kept on both sides rather than resolved.
+
+Each sub-question that finishes is recorded, so a restarted harvest runs only what did not finish. Research searches use fused order rather than the reranker (`research.rerank`, default `false`): ranking a hundred candidates through a remote model cost about ten seconds a query. The whole step is capped at four minutes. A harvest that keeps evidence for some sub-questions but not others writes a partial report naming the ones the corpus did not answer; a harvest that keeps nothing at all fails the job with `no_evidence`.
+
+## Report
+
+`GET /v1/research/{id}/report` returns the stored report: a summary, one section per sub-question, a synthesis, contradictions with a citation on each side, open questions, and the sources.
+
+The model cites evidence ids. Footnote numbers are assigned in code by first use, and each definition is rendered from the stored evidence row — author, title, date, section path, deep link and the quoted span. A paragraph whose citations do not resolve to this job's evidence is dropped, and so is a contradiction that lacks a valid citation on one side. A footnote whose section was supplied in part says so.
+
+After writing, a reviewer lists unsupported claims and gaps. Gaps send the job back to `harvesting` with that list, which runs a targeted search for them; a job makes at most two such rounds, and stops early when the budget is gone. A report written after the budget ran out is marked partial.
+
+## Exports
+
+A report leaves in three formats, all rendered from the stored report so the footnote numbers agree:
+
+- `GET /v1/research/{id}/export.md` is Markdown with `[^n]` markers and one definition per footnote.
+- `GET /v1/research/{id}/export.html` is a standalone print page. Use the browser's print dialog to save it as PDF.
+- `GET /v1/research/{id}/export.epub` is an EPUB 3 package with two-way endnotes.
+
+All three require `research:run` and return 404 when the job has no report. The print page escapes every model-produced string and ships no scripts. The EPUB is written with `archive/zip`: `mimetype` is the first entry and uncompressed, and every content document is well-formed XHTML.
+
+## In the chat
+
+A finished report is a turn in the conversation, rendered as a chat answer with the same citation chips and the same source list. Below it are three downloads: Markdown, a print page (browser print or save as PDF), and EPUB. A report that could not answer every sub-question says so at the top, naming them; a report cut short by the budget is marked partial.
+
+While a job runs, the thread shows one line that updates: writing a plan, reading two of six sub-questions, writing the report, checking its own work. On failure the line carries the real reason rather than a generic error.
+
+## Progress
+
+`GET /v1/research/{id}/events` streams progress. The first event carries the current state; later events report each finished sub-question with its kept and dropped counts, and each written report with its section count. The stream is live only, so a client that reconnects reads the job row for what it missed. A heartbeat keeps the connection open.

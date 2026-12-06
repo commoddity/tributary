@@ -17,6 +17,13 @@ const (
 	maxSourceLen   = 128
 	maxProviderLen = 64
 	maxDocumentIDs = 100
+	// maxAPIResults is the ceiling for a public search: what a person asked for
+	// and a UI can show.
+	maxAPIResults = 20
+	// maxHarvestResults is the ceiling when a request has taken over the
+	// per-document cap, which only the research harvest does. It has to be large
+	// enough to read a meaningful slice of one book.
+	maxHarvestResults = 60
 )
 
 // Code is a validation failure a caller can branch on.
@@ -61,7 +68,31 @@ type SearchRequest struct {
 	Provider        string
 	DocumentIDs     []int64
 	Limit           int
+	// SkipRerank bypasses the reranker for this request. Research harvest
+	// searches set it: ranking a hundred candidates through a remote model
+	// cost ten seconds per query, and fusion order is enough to choose what to
+	// read in full.
+	SkipRerank bool
+	// ProseOnly excludes index, contents, bibliography and similar apparatus.
+	//
+	// A book's index names every term a question could contain and can never
+	// answer one, and it outranks the argument for exactly the term-heavy
+	// questions a reader asks. Research sets this because it wants passages a
+	// person could cite.
+	ProseOnly bool
+	// MaxPerDocument overrides the configured per-document cap for this request.
+	//
+	// Zero means "use the service setting". A question about one named work sets
+	// it to a value large enough to read that work, because diversity across
+	// documents and coverage within one are opposite goals: the cap exists so a
+	// broad query is not filled by one article's near-duplicates, and applying it
+	// to a 2,000-chunk book limits the reader to 0.15% of it. Negative means no
+	// cap at all.
+	MaxPerDocument int
 }
+
+// MaxPerDocumentUnlimited removes the per-document cap for one request.
+const MaxPerDocumentUnlimited = -1
 
 var (
 	topicSlug       = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
@@ -88,7 +119,15 @@ func Validate(req SearchRequest, maxQueryBytes int) (SearchRequest, error) {
 	if len(req.Query) > maxQueryBytes {
 		return req, &Error{Code: CodeQueryTooLong}
 	}
-	if req.Limit < 0 || req.Limit > 20 {
+	// The public limit stays small: it is how many results an API caller asked
+	// for, and a UI shows a handful. A research harvest asks for a wider window
+	// through maxPerDocument, and the check below allows that one case rather
+	// than raising the ceiling for everyone.
+	maxLimit := maxAPIResults
+	if req.MaxPerDocument != 0 {
+		maxLimit = maxHarvestResults
+	}
+	if req.Limit < 0 || req.Limit > maxLimit {
 		return req, &Error{Code: CodeInvalidLimit}
 	}
 	seenKind := make(map[string]struct{}, len(req.Kinds))

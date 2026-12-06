@@ -45,7 +45,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 		if hop.Limit != nil {
 			hop.Limit.Release()
 		}
-		fail, why := c.shouldFailover(ctx, resp, err)
+		fail, why := c.shouldFailover(ctx, req, resp, err)
 		if fail {
 			if err != nil {
 				lastErr = err
@@ -92,7 +92,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 			peek = stream.Complete()
 			err = nil
 		}
-		fail, why := c.shouldFailover(ctx, peek, err)
+		fail, why := c.shouldFailover(ctx, req, peek, err)
 		if fail {
 			if hop.Limit != nil {
 				hop.Limit.Release()
@@ -133,14 +133,17 @@ func (c *Chain) minLen() int {
 	return minAnswerRunes
 }
 
-func (c *Chain) shouldFailover(ctx context.Context, resp GenerateResponse, err error) (bool, error) {
+func (c *Chain) shouldFailover(ctx context.Context, req GenerateRequest, resp GenerateResponse, err error) (bool, error) {
 	if err != nil {
 		return true, err
 	}
 	if len(resp.ToolCalls) > 0 {
 		return false, nil
 	}
-	if len([]rune(strings.TrimSpace(resp.Text))) < c.minLen() {
+	// A structured caller may legitimately answer with a few characters, so the
+	// length floor is only a chat-answer guard. Its own parser decides whether
+	// the shape is usable.
+	if !req.AllowShort && len([]rune(strings.TrimSpace(resp.Text))) < c.minLen() {
 		return true, fmt.Errorf("near-empty answer")
 	}
 	if c.Refusal != nil {

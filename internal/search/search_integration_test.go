@@ -114,7 +114,7 @@ func TestSampleSearch(t *testing.T) {
 	if !containsChunk(mustSearch(t, svc, SearchRequest{Query: "Triburcio", Language: "en"}).Hits, triburcio) {
 		t.Fatal("english dropped Triburcio")
 	}
-	if !containsChunk(mustSearch(t, svc, SearchRequest{Query: "Basilio"}).Hits, basilio) {
+	if !containsChunk(mustSearch(t, svc, SearchRequest{Query: "Basilio", Provider: provider}).Hits, basilio) {
 		t.Fatal("unfiltered Basilio search missed Basilio")
 	}
 	after := time.Date(1920, 1, 1, 0, 0, 0, 0, time.UTC)

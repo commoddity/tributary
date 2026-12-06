@@ -70,15 +70,15 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T41 | F06 | [Import command](./T41-import-command.md) | ✅ | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |
 | T42 | F06 | [Citation source links](./T42-citation-source-links.md) | ✅ | T41 | T43 | L7 | Path: cited answer → full source. Required URL, `sourceLink`, "Open original" |
 | T43 | F06 | [Sync and bulk ingest](./T43-sync-ingest.md) | ✅ | T42 | T44 | L6 | Path: export → periodic updates. Cron or interval, watermark, tombstones, run lock |
-| T44 | F06 | [Corpus import proof](./T44-corpus-import-proof.md) | Blocked — needs approved input | T43 | T45 | L8 | Holistic proof on approved JSONL; both modes; defines the export contract |
-| T45 | F07 | [Method documents](./T45-method-documents.md) | Pending | T44 | T46 | L3 | Path: question → report. Loader + neutral examples |
-| T46 | F07 | [Research job engine](./T46-research-engine.md) | Pending | T45 | T47 | L4 | Path: question → report. Postgres state machine, workers, budgets |
-| T47 | F07 | [Research planner](./T47-research-planner.md) | Pending | T46 | T48 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
-| T48 | F07 | [Plan checkpoint UI](./T48-plan-checkpoint-ui.md) | Pending | T47 | T49 | L7 | Path: question → report. Review, edit, approve |
-| T49 | F07 | [Evidence harvest](./T49-evidence-harvest.md) | Pending | T48 | T50 | L5 | Path: question → report. Parallel sub-agents, limiters |
-| T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | Pending | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
-| T51 | F07 | [Report export](./T51-report-export.md) | Pending | T50 | T52 | L7 | Path: question → report. Markdown, print page, EPUB |
-| T52 | F07 | [Research proof](./T52-research-proof.md) | Pending | T51 | T53 | L8 | Holistic proof of F07 |
+| T44 | F06 | [Corpus import proof](./T44-corpus-import-proof.md) | ✅ | T43 | T45 | L8 | Holistic proof on the export endpoint; both modes; defines the export contract |
+| T45 | F07 | [Method documents](./T45-method-documents.md) | ✅ | T44 | T46 | L3 | Path: question → report. Loader + neutral examples |
+| T46 | F07 | [Research job engine](./T46-research-engine.md) | ✅ | T45 | T47 | L4 | Path: question → report. Postgres state machine, workers, budgets |
+| T47 | F07 | [Research planner](./T47-research-planner.md) | ✅ | T46 | T48 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
+| T48 | F07 | [Plan checkpoint UI](./T48-plan-checkpoint-ui.md) | ✅ | T47 | T49 | L7 | Path: question → report. Review, edit, approve |
+| T49 | F07 | [Evidence harvest](./T49-evidence-harvest.md) | ✅ | T48 | T50 | L5 | Path: question → report. Parallel sub-agents, limiters |
+| T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | ✅ | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
+| T51 | F07 | [Report export](./T51-report-export.md) | ✅ | T50 | T52 | L7 | Path: question → report. Markdown, print page, EPUB |
+| T52 | F07 | [Research proof](./T52-research-proof.md) | ✅ | T51 | T53 | L8 | Holistic proof of F07 |
 | T53 | F08 | [Eval runner](./T53-eval-runner.md) | Pending | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
 | T54 | F08 | [Answer judging](./T54-answer-judging.md) | Pending | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
 | T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | Pending | T54 | T56 | L7 | Plain LLM, external search adapter, sweeps, reports |

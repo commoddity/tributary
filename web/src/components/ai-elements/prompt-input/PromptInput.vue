@@ -3,7 +3,7 @@ import type { HTMLAttributes } from 'vue'
 import type { PromptInputMessage } from './types'
 import { InputGroup } from '@/components/ui/input-group'
 import { cn } from '@/lib/utils'
-import { getCurrentInstance, inject, onMounted, onUnmounted, ref } from 'vue'
+import { getCurrentInstance, inject, onMounted, onUnmounted, ref, watch } from 'vue'
 import { usePromptInputProvider } from './context'
 import { PROMPT_INPUT_KEY } from './types'
 
@@ -15,6 +15,16 @@ const props = defineProps<{
   maxFiles?: number
   maxFileSize?: number
   initialInput?: string
+  /**
+   * draft puts text back in the composer when the parent owns it.
+   *
+   * A research request that the server refuses stores nothing, so the composer
+   * had already cleared itself and the reader's question was gone. The parent
+   * sends the text it wants restored; the composer adopts it. It is an object
+   * with a sequence number rather than a plain string, so restoring the same
+   * text twice still triggers the watcher.
+   */
+  draft?: { text: string; seq: number }
 }>()
 
 const emit = defineEmits<{
@@ -74,7 +84,18 @@ if (!context) {
   throw new Error('PromptInput context is missing.')
 }
 
-const { fileInputRef, addFiles, submitForm } = context
+const { fileInputRef, addFiles, submitForm, setTextInput } = context
+
+// A failed research request puts its question back. Watched rather than read
+// once, because the failure arrives after the composer has already cleared.
+watch(
+  () => props.draft,
+  (draft) => {
+    if (draft && draft.text !== '') {
+      setTextInput(draft.text)
+    }
+  },
+)
 
 function handleDragOver(e: DragEvent) {
   if (e.dataTransfer?.types?.includes('Files')) {

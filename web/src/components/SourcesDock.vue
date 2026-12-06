@@ -16,7 +16,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import type { CitationPayload } from '@/lib/api'
-import { citationReference } from '@/lib/citation-display'
+import { citedWorks } from '@/lib/citation-display'
 
 const props = defineProps<{
   citations: CitationPayload[]
@@ -27,16 +27,21 @@ const emit = defineEmits<{
 }>()
 
 /**
- * One line per cited work, Wikipedia-style: who wrote it, what it is called,
- * where it was published, when, and at what address. The provider slug is never
- * part of it.
+ * One entry per work, with every passage number that cites it.
+ *
+ * The panel used to list one line per citation, so a book quoted from nine
+ * passages appeared nine times and the list grew without telling the reader
+ * anything new. Grouping by work is what "the sources" means: the works, and the
+ * places in them. Each number stays clickable because the passage, not the book,
+ * is what opens.
  */
-const references = computed(() =>
-  props.citations.map((citation) => ({
-    citation,
-    ...citationReference(citation),
-  })),
-)
+const works = computed(() => citedWorks(props.citations))
+
+/** worksLabel is the count of distinct works, which is what the reader asked. */
+const worksLabel = computed(() => {
+  const n = works.value.length
+  return n === 1 ? 'View all Sources (1)' : `View all Sources (${n})`
+})
 
 const open = ref(false)
 
@@ -52,7 +57,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <div v-if="citations.length > 0" class="relative">
+  <div v-if="works.length > 0" class="relative">
     <div class="flex items-center gap-2 pb-2">
       <button
         type="button"
@@ -61,7 +66,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         aria-controls="sources-panel"
         @click="open = !open"
       >
-        View all Sources ({{ citations.length }})
+        {{ worksLabel }}
         <ChevronDownIcon
           aria-hidden="true"
           class="size-3.5 transition-transform"
@@ -77,21 +82,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       id="sources-panel"
       class="bg-popover absolute bottom-full left-0 z-30 mb-1 max-h-[60vh] w-full overflow-y-auto rounded-md border p-2 shadow-lg"
     >
-      <ol class="flex flex-col gap-1.5">
-        <li v-for="(ref, index) in references" :key="`${ref.citation.chunk_id}-${index}`" class="flex gap-2 text-sm">
-          <span class="text-muted-foreground shrink-0" aria-hidden="true">—</span>
-          <button
-            type="button"
-            class="hover:bg-muted min-w-0 flex-1 rounded-md px-1 py-0.5 text-left"
-            :title="ref.citation.quote"
-            @click="emit('open', ref.citation)"
-          >
-            <span v-if="ref.byline" class="text-muted-foreground">{{ ref.byline }}.</span>
-            <span v-if="ref.title" class="italic"> “{{ ref.title }}”</span>
-            <span v-if="ref.publication" class="text-muted-foreground">, {{ ref.publication }}</span>
-            <span v-if="ref.date" class="text-muted-foreground">, {{ ref.date }}</span>
-            <span v-if="ref.url" class="text-muted-foreground break-all">. {{ ref.url }}</span>
-          </button>
+      <ol class="flex flex-col gap-2">
+        <li v-for="work in works" :key="work.title + work.byline" class="text-sm" data-testid="source-work">
+          <p class="leading-snug">
+            <span v-if="work.byline" class="text-muted-foreground">{{ work.byline }}. </span>
+            <span class="italic">{{ work.title }}</span>
+          </p>
+          <div class="mt-0.5 flex flex-wrap gap-x-2 gap-y-1" data-testid="source-work-numbers">
+            <button
+              v-for="citation in work.citations"
+              :key="citation.n"
+              type="button"
+              class="hover:bg-muted rounded px-1 text-xs text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
+              :aria-label="`Open passage ${citation.n}`"
+              :title="citation.quote"
+              @click="emit('open', citation)"
+            >
+              [{{ citation.n }}]
+            </button>
+          </div>
         </li>
       </ol>
     </div>

@@ -9,20 +9,15 @@ alwaysApply: false
 
 Docs: https://www.w3.org/TR/epub-33/ · https://www.w3.org/TR/epub-ssv-11/ · https://github.com/w3c/epubcheck
 
-- Library candidates (choose and record here during /task-1-plan; no EPUB dependency in `go.mod` until then; must be pure Go):
-  - `github.com/wikilayer/epub` v0.2.0 (2026-10), MIT, new: `epub.Write(io.Writer, epub.Book)`, stdlib only, validates (no script, local resources), `Identifier`/`Modified` required, `epubtest` wraps EPUBCheck. Probe: accepted the endnote markup below, byte-identical output.
-  - `github.com/go-shiori/go-epub` v1.2.1 (2023), MIT, slow: `dcterms:modified` always `time.Now()`, random UUID unless set, package-global temp FS.
-  - `github.com/ywltby/go-epub` v1.5.0 (2026-10), fork of go-shiori with error-propagation fixes, same API.
-  - `github.com/raitucarp/epub` v0.5.1 (2026-09), MIT, pre-1.0, EPUB 3.3; ZIP entry times `time.Now()`; pulls goldmark, html-to-markdown, x/image.
-  - `github.com/bmaupin/go-epub`: archived, don't use.
-- Recommendation: `wikilayer/epub` (deterministic, stdlib-only, validates) — young, so confirm with EPUBCheck before committing to it.
+- **No EPUB library is used.** The export is built with `archive/zip` in `internal/report/epub.go`: `mimetype` first and stored, `META-INF/container.xml`, one OPF, one nav document, one content document and one stylesheet. The candidates below were not adopted because writing the package is smaller than the dependency and gives a deterministic identifier without a library stamping `time.Now()`.
+- Library candidates, kept for a future change: `github.com/wikilayer/epub` v0.2.0 (MIT, stdlib only); `github.com/go-shiori/go-epub` v1.2.1 (slow, stamps `time.Now()`); `github.com/ywltby/go-epub` v1.5.0 (fork with error-propagation fixes); `github.com/raitucarp/epub` v0.5.1 (pulls goldmark and x/image). `github.com/bmaupin/go-epub` is archived.
 - `mimetype` (`application/epub+zip`) must be the first ZIP entry, `zip.Store`, no extra field. Never re-zip library output.
 - Endnotes, two-way: noteref `<a epub:type="noteref" role="doc-noteref" id="ref-n" href="#note-n">`; notes in `<section epub:type="endnotes" role="doc-endnotes">` `<ol>` of `<li id="note-n">`; each ends with `<a epub:type="backlink" role="doc-backlink" href="#ref-n">`. Don't use the deprecated `endnote` term. Declare `xmlns:epub="http://www.idpf.org/2007/ops"`.
 - Notes in another file need `file.xhtml#note-n`, not a bare fragment.
 - No remote resources (no `http(s)` `src`/`href` for images, fonts, CSS, scripts), no `<base>`, no scripts; one small embedded stylesheet. Citation links stay plain hyperlinks.
 - Corpus text with `<`, `&` or stray tags breaks XHTML → escape through the HTML renderer; never insert passage text as raw markup.
 - Determinism: identifier `urn:uuid:` from the report id, `dcterms:modified` from report finish time (UTC, seconds). If the library stamps `time.Now()`, tests assert structure, not bytes.
-- Tests open output with `archive/zip`: mimetype first + stored, container rootfile resolves, every content file in the package, every noteref and backlink target exists.
+- Tests open output with `archive/zip`: `mimetype` first and stored, the container rootfile resolves, every content file is in the package and is well-formed XML, and every noteref has a matching backlink. `internal/report/export_test.go`.
 - EPUBCheck v5.4.0 (Java) is an optional local check only; never in `make verify` or CI.
 
 <!-- last-verified: 2026-12 -->

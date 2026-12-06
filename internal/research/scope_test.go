@@ -1,0 +1,232 @@
+package research
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/commoddity/tributary/internal/reading"
+	"github.com/commoddity/tributary/internal/search"
+	"github.com/commoddity/tributary/internal/store"
+)
+
+// fakeTitles resolves a fixed set of titles.
+type fakeTitles struct {
+	known map[string]int64
+	calls []string
+}
+
+func (f *fakeTitles) ResolveDocumentTitles(_ context.Context, titles []string) (map[string]store.DocumentTitle, error) {
+	f.calls = append(f.calls, titles...)
+	out := map[string]store.DocumentTitle{}
+	for _, title := range titles {
+		if id, ok := f.known[title]; ok {
+			out[title] = store.DocumentTitle{ID: id, Title: title}
+		}
+	}
+	return out, nil
+}
+
+// TestResolveScopeConfinesAQuestionToTheNamedWork is the bug that made a good
+// question produce a report full of "the evidence does not contain...". The
+// question named a book, the search matched articles about that book, and the
+// model correctly found nothing quotable in commentary.
+func TestResolveScopeConfinesAQuestionToTheNamedWork(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{"How Europe Underdeveloped Africa": 781}}
+	plan := Plan{Concepts: []Concept{
+		{ID: "c1", Term: "Walter Rodney", Kind: "actor"},
+		{ID: "c2", Term: "How Europe Underdeveloped Africa", Kind: "work"},
+		{ID: "c3", Term: "colonial extraction", Kind: "concept"},
+	}}
+	svc := &Service{}
+	scope := svc.resolveScope(context.Background(), resolver, plan)
+	if scope == nil {
+		t.Fatal("a named work was not scoped")
+	}
+	if scope.DocumentID != 781 || scope.Title != "How Europe Underdeveloped Africa" {
+		t.Fatalf("scope = %+v", scope)
+	}
+	// Only the work is looked up. Sending every concept as a candidate title
+	// would risk scoping a question to a book that merely shares a word.
+	if len(resolver.calls) != 1 {
+		t.Fatalf("resolved %v", resolver.calls)
+	}
+}
+
+// TestResolveScopeSkipsAWorkTheCorpusLacks keeps the default honest: no match
+// means corpus-wide search, never an empty scope that would find nothing.
+func TestResolveScopeSkipsAWorkTheCorpusLacks(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{}}
+	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "A Book We Do Not Have", Kind: "work"}}}
+	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
+		t.Fatalf("scope = %+v, want none", scope)
+	}
+}
+
+// TestResolveScopeIgnoresIdeas stops a subject word from becoming a scope: only
+// a work is a document, and a concept is not.
+func TestResolveScopeIgnoresIdeas(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{"colonial extraction": 12}}
+	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "colonial extraction", Kind: "concept"}}}
+	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
+		t.Fatalf("an idea was scoped to document %d", scope.DocumentID)
+	}
+}
+
+// recordingRetriever records each request and answers with nothing, which is
+// what triggers the fallback path.
+type recordingRetriever struct {
+	calls []search.SearchRequest
+}
+
+func (r *recordingRetriever) Search(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+	r.calls = append(r.calls, req)
+	return search.SearchResponse{}, nil
+}
+
+func (r *recordingRetriever) Fetch(context.Context, search.FetchRequest) (search.FetchResult, error) {
+	return search.FetchResult{}, errors.New("not used")
+}
+
+func (r *recordingRetriever) Expand(context.Context, int64) (reading.Unit, error) {
+	return reading.Unit{}, errors.New("not used")
+}
+
+func (r *recordingRetriever) ExpandWhole(context.Context, int64) (reading.Unit, int, error) {
+	return reading.Unit{}, 0, errors.New("not used")
+}
+
+func (r *recordingRetriever) ListFacets(context.Context) (search.Facets, error) {
+	return search.Facets{}, nil
+}
+
+// TestHarvestScopesTheSearchAndFallsBack covers the harvest behaviour a scoped
+// sub-question needs: the search runs against the document id, the per-document
+// cap is lifted so a book is not limited to three of its passages, only prose is
+// searched, and an empty scoped result still falls back to the corpus once.
+func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
+	retriever := &recordingRetriever{}
+	plan := Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: []SubQuestion{{
+			ID: "q1", Text: "What does the book argue?", Queries: []string{"the argument"},
+			Rationale: "Locates the argument.",
+		}},
+		Concepts:  []Concept{{ID: "c1", Term: "The Book", Kind: "work"}},
+		Relations: []Relation{},
+	}
+	deps := HarvestDeps{
+		Retriever: retriever,
+		Model:     &scriptModel{repeat: `[]`},
+		Store:     newEvidenceMem(),
+		Scope:     &SubQuestionScope{Title: "The Book", DocumentID: 42},
+		Config:    HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+	}
+	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {
+		t.Fatal(err)
+	}
+	if len(retriever.calls) < 2 {
+		t.Fatalf("searches = %d, want the scoped one and the fallback", len(retriever.calls))
+	}
+	first := retriever.calls[0]
+	if got := first.DocumentIDs; len(got) != 1 || got[0] != 42 {
+		t.Fatalf("first search scope = %v", got)
+	}
+	// A question about one work must be able to read more than three passages of
+	// it: the configured cap is what limits a broad query, and applying it here
+	// was the bug.
+	if first.MaxPerDocument != search.MaxPerDocumentUnlimited {
+		t.Fatalf("per-document cap = %d, want unlimited for a scoped search", first.MaxPerDocument)
+	}
+	// The index names every term a query contains and can never answer one.
+	if !first.ProseOnly {
+		t.Fatal("a research search did not exclude non-prose sections")
+	}
+	// The scoped window is wider than the corpus-wide one, which is the point.
+	if first.Limit <= harvestCandidates {
+		t.Fatalf("scoped candidate window = %d, want more than the unscoped %d", first.Limit, harvestCandidates)
+	}
+	// The fallback searches the corpus, and stays prose-only.
+	found := false
+	for _, call := range retriever.calls[1:] {
+		if len(call.DocumentIDs) == 0 {
+			found = true
+			if !call.ProseOnly {
+				t.Fatal("the corpus fallback searched non-prose sections")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no corpus fallback was made")
+	}
+}
+
+// TestHarvestWithoutScopeSearchesTheCorpus pins the default: no named work
+// means no document filter, not a broken filter.
+func TestHarvestWithoutScopeSearchesTheCorpus(t *testing.T) {
+	retriever := &recordingRetriever{}
+	plan := Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: []SubQuestion{{
+			ID: "q1", Text: "What is argued?", Queries: []string{"the argument"},
+			Rationale: "Locates the argument.",
+		}},
+		Concepts: []Concept{{ID: "c1", Term: "an idea", Kind: "concept"}},
+	}
+	deps := HarvestDeps{
+		Retriever: retriever,
+		Model:     &scriptModel{repeat: `[]`},
+		Store:     newEvidenceMem(),
+		Config:    HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+	}
+	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {
+		t.Fatal(err)
+	}
+	if len(retriever.calls) != 1 {
+		t.Fatalf("searches = %d, want one", len(retriever.calls))
+	}
+	if len(retriever.calls[0].DocumentIDs) != 0 {
+		t.Fatalf("an unscoped question was filtered: %v", retriever.calls[0].DocumentIDs)
+	}
+}
+
+func testResearchJob(t *testing.T) store.ResearchJob {
+	t.Helper()
+	return store.ResearchJob{ID: uuidMust(t), State: string(Harvesting), Question: "What does the book argue?"}
+}
+
+// TestShortlistPromptStaysWithinItsBudget is the failure that made a whole job
+// return no evidence: 24 candidates of the median length produced a prompt of
+// about 44,000 characters, the model spent its whole output budget thinking and
+// returned nothing, and every sub-question looked like a corpus with nothing to
+// say. The bound is characters, not candidates, because chunk length varies by
+// an order of magnitude.
+func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
+	hits := make([]search.Hit, 0, 40)
+	passage := strings.Repeat("a passage of about two thousand characters. ", 50)
+	for i := range 40 {
+		hits = append(hits, search.Hit{
+			ChunkIDs: []int64{int64(i + 1)}, Title: "A Book", Passage: passage,
+			SectionPath: []string{"5"},
+		})
+	}
+	sub := SubQuestion{ID: "q1", Text: "What does it argue?", Rationale: "Because."}
+	prompt := shortlistPrompt("base prompt", store.ResearchJob{Question: "q"}, sub, "literature-review", nil, "a query", hits)
+
+	// The passage portion must respect the budget. The prompt also carries the
+	// method body and the instruction text, so the check is that the passages
+	// alone did not exceed it plus one clip's worth of slack.
+	if len(prompt) > shortlistBudget+shortlistClip+4000 {
+		t.Fatalf("shortlist prompt is %d characters, budget is %d", len(prompt), shortlistBudget)
+	}
+	// And it must actually bound the work: 40 long candidates cannot all appear.
+	if strings.Count(prompt, "- chunk ") > 20 {
+		t.Fatalf("shortlist showed %d candidates", strings.Count(prompt, "- chunk "))
+	}
+	// The model is told the list was cut, so it judges from what it has rather
+	// than assuming the results ended.
+	if !strings.Contains(prompt, "further results were not shown") {
+		t.Fatal("the shortlist did not say it was truncated")
+	}
+}

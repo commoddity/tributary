@@ -75,9 +75,14 @@ type ConversationDetail struct {
 
 // ConversationMessage is one message in a conversation detail response.
 type ConversationMessage struct {
-	ID            uuid.UUID
-	Role          string
-	Content       string
+	ID      uuid.UUID
+	Role    string
+	Content string
+	// Kind is chat, research_plan, research_progress or research_report.
+	Kind string
+	// Payload is the structured part a research turn carries: the plan or the
+	// report. Nil for chat.
+	Payload       json.RawMessage
 	Model         string
 	Provider      string
 	PromptVersion string
@@ -117,6 +122,7 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 		uid := uuid.New()
 		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
 			ID: pgUUID(uid), ConversationID: cid, Role: "user", Content: userText,
+			Kind: MessageKindChat,
 		}); err != nil {
 			return fmt.Errorf("store: insert user message: %w", err)
 		}
@@ -124,6 +130,7 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 		aid := uuid.New()
 		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
 			ID: pgUUID(aid), ConversationID: cid, Role: "assistant", Content: "",
+			Kind: MessageKindChat,
 		}); err != nil {
 			return fmt.Errorf("store: insert assistant message: %w", err)
 		}
@@ -137,6 +144,78 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 		return ChatTurn{}, err
 	}
 	return turn, nil
+}
+
+// StartResearchThread opens a conversation for a research question and records
+// the question as its user turn.
+//
+// It does not reserve an empty assistant message. BeginChatTurn does, because a
+// chat answer streams into that row; a research turn is written by the step, so
+// the reserved row would stay empty and render as a blank bubble between the
+// question and the plan.
+func (s *Store) StartResearchThread(ctx context.Context, owner, question string) (uuid.UUID, error) {
+	id := uuid.New()
+	err := s.WithinTx(ctx, func(q db.Querier) error {
+		row, err := q.InsertConversation(ctx, db.InsertConversationParams{
+			ID: pgUUID(id), OwnerSubject: owner,
+		})
+		if err != nil {
+			return fmt.Errorf("store: insert conversation: %w", err)
+		}
+		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
+			ID: pgUUID(uuid.New()), ConversationID: row.ID, Role: "user", Content: question,
+			Kind: MessageKindChat,
+		}); err != nil {
+			return fmt.Errorf("store: insert user message: %w", err)
+		}
+		return q.TouchConversation(ctx, db.TouchConversationParams{
+			ID: row.ID, OwnerSubject: owner,
+		})
+	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+// HighestCitationNumber is the largest citation number already used in a
+// conversation, or zero.
+//
+// Numbers are per conversation: a reader following [4] expects it to mean one
+// passage for as long as the chat lasts, so a second answer continues from the
+// highest number already shown rather than restarting at 1.
+func (s *Store) HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error) {
+	n, err := db.New(s.pool).HighestCitationNumber(ctx, pgUUID(conversationID))
+	if err != nil {
+		return 0, fmt.Errorf("store: highest citation number: %w", err)
+	}
+	return int(n), nil
+}
+
+// AppendUserTurn writes one user message into a thread the owner already has.
+// It returns ErrConversationNotFound when the thread is missing or belongs to
+// someone else, so a caller cannot write into a thread it does not own.
+func (s *Store) AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error {
+	return s.WithinTx(ctx, func(q db.Querier) error {
+		row, err := q.GetConversationByID(ctx, db.GetConversationByIDParams{
+			ID: pgUUID(conversationID), OwnerSubject: owner,
+		})
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrConversationNotFound
+			}
+			return fmt.Errorf("store: get conversation: %w", err)
+		}
+		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
+			ID: pgUUID(uuid.New()), ConversationID: row.ID, Role: "user", Content: text,
+			Kind: MessageKindChat,
+		}); err != nil {
+			return fmt.Errorf("store: insert user message: %w", err)
+		}
+		return q.TouchConversation(ctx, db.TouchConversationParams{
+			ID: row.ID, OwnerSubject: owner,
+		})
+	})
 }
 
 // SaveAssistantMessage updates the assistant row and citation children.
@@ -266,6 +345,7 @@ func (s *Store) GetConversation(ctx context.Context, owner string, id uuid.UUID)
 	for i, m := range msgs {
 		cm := ConversationMessage{
 			ID: uuidFromPg(m.ID), Role: m.Role, Content: m.Content,
+			Kind: m.Kind, Payload: m.Payload,
 			CreatedAt: m.CreatedAt.Time.UTC(),
 			Usage: model.Usage{
 				InputTokens: int(m.InputTokens), OutputTokens: int(m.OutputTokens),
