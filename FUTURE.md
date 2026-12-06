@@ -293,21 +293,34 @@ Two sources, and they are different problems:
 The server has a documented **no-fetch property**: only `cmd/tributary-import` talks to the open web
 (see `ingest.mdc` and `corpus-import.mdc`), and `FUTURE.md` records that building the importer into the
 server was rejected on purpose because an empty SSRF surface is worth more than a simpler deployment.
-A web-search mode therefore has exactly two honest shapes, and one has to be chosen deliberately:
 
-- **Snippet adapter (preferred).** A provider-agnostic search API — a configured base URL and key, off
-  by default, mirroring `rerank.provider: none` — returning title, URL, snippet and date only. The model
-  reasons over snippets and cites the URL. SSRF surface stays at zero, and every claim is traceable to a
-  page the reader can open. The cost is grounding: a snippet is not a passage, and the report must not
-  present one as if it were.
-- **Adapter plus guarded fetch.** The same adapter, with result pages fetched through the importer's
-  existing `Fetcher` guards in a separate process, so the model reads full text. Much better grounding,
-  but it needs a fetch queue, a recorded decision reversing the no-fetch rule, and the guard set ported
-  rather than reimplemented.
+The shape is settled: **provider-side web search**. The model provider performs the fetch and returns
+results; the server never opens a socket to a search engine or to a result page. That keeps the
+no-fetch invariant intact without reversing it, and it needs no new vendor or key — the configured chat
+provider already has the key.
 
-Either way, non-negotiable: web evidence is a distinct provenance kind, is never blended into one
-unsourced voice, and carries its URL. A web claim with no URL is not a citation and must not render as
-one.
+Two consequences to design around:
+
+- **`Tools` is declared but unread.** `model.GenerateRequest.Tools` exists, and the chat engine's tool
+  loop is client-side: it declares its own `search`/`expand`, then interprets `resp.ToolCalls` and runs
+  `RunTool` itself. No backend reads `Tools` at all. A provider-side web search is therefore a new
+  backend capability plus a way to say "use your own web tool", not a flag that already works. The
+  provider's returned sources have to be parsed into citations.
+- **Best-effort, and it says so.** The chain can answer from a hop that has no web tool. Web search is
+  not a reason to fail a job, but silently returning corpus-only results when the reader asked for web
+  sources is worse than saying so: the report omits the web section and states that the web leg was
+  unavailable.
+
+A web citation carries **the URL and the quoted span the provider returned, plus the retrieval date**.
+No local copy is kept, so nothing may be asserted about text not in that quote. The chip opens the URL
+in a new tab. Web evidence is a distinct provenance kind, is never blended into one unsourced voice,
+and carries its URL.
+
+#### The schema fact that shapes it
+
+`research_evidence` has `chunk_id` and `document_id` **NOT NULL**, and a web result has neither. A web
+evidence row therefore needs one of: nullable columns plus a provenance kind, or a separate table. This
+is the first thing to settle when the work starts, because every citation path reads that table.
 
 #### The filter set
 
