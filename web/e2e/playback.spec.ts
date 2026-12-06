@@ -288,7 +288,10 @@ async function signIn(page: Page) {
     await button.click()
     await page.waitForURL('**/?*', { timeout: 15000 }).catch(() => {})
   }
-  await expect(page.getByPlaceholder('What would you like to know?')).toBeVisible({ timeout: 15000 })
+  // The composer's hint now names the thread's state, so it is not always the
+  // empty-thread wording. Wait for the textarea itself: this helper is about
+  // finishing sign-in, not about which hint the composer happens to show.
+  await expect(page.locator('textarea[name="message"]')).toBeVisible({ timeout: 15000 })
 }
 
 async function openSource(page: Page, citation: CitationBody, document: DocumentBody, text: string) {
