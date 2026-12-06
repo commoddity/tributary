@@ -263,6 +263,15 @@ func Validate(plan Plan, methods []string) error {
 	if sources > maxSources {
 		return fmt.Errorf("research: plan has %d sources, the most a checkpoint shows is %d", sources, maxSources)
 	}
+	// Note: no "must name a source" rule here.
+	//
+	// The planner legitimately produces plans with no named work — an open
+	// question searches the whole corpus rather than one book — so a plan with
+	// zero sources is valid and is what most questions get. The rule that matters
+	// is that an *edit* cannot remove the last source from a plan that had one,
+	// which the checkpoint enforces when it offers the control. A validator cannot
+	// distinguish "planned with no work" from "had every work removed", so it is
+	// the wrong layer for it.
 	for _, c := range plan.Concepts {
 		if _, ok := ids[c.ID]; ok {
 			return fmt.Errorf("research: duplicate concept id %q", c.ID)

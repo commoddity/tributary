@@ -16,7 +16,7 @@ import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import type { SourceOption } from '@/lib/research'
-import { METHOD_EXPLAINER, METHOD_HINT, METHOD_REWORK, methodLabel } from '@/lib/method-label'
+import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
 import { relationWords } from '@/lib/plan-graph'
 
 /**
@@ -197,19 +197,6 @@ function conceptDetail(concept: PlanConcept): string {
   return parts.join(' · ')
 }
 
-/** methodLine names what the chosen method does, so the picker is not opaque. */
-const chosenMethod = computed(() =>
-  methodChoices.value.find((item) => item.name === props.method),
-)
-
-/**
- * methodDescription is the one sentence saying what the method does.
- *
- * It is always on the page, not only in a tooltip: a reader confirming what the
- * current method is should not have to hover to find out.
- */
-const methodDescription = computed(() => (chosenMethod.value?.description ?? '').trim())
-
 /**
  * methodDescriptionOf is what a method does, for the tooltip's list.
  *
@@ -275,15 +262,60 @@ const stagedMethodChange = computed(() =>
 /** currentSources is the works the plan reads, as the reader sees them. */
 const currentSources = computed(() => heldWorks.value.map((work) => work.title))
 
+/**
+ * remainingSources is how many works the plan would read if the staged changes
+ * were applied.
+ *
+ * The remove affordance keys on this rather than on the current count: removing
+ * the second-to-last work leaves one, and that one must become non-removable in
+ * the same click that removed its neighbour. Using the current list would leave
+ * "remove" showing on the final source until the write came back.
+ */
+const remainingSources = computed(
+  () => Math.max(0, heldWorks.value.length - removedSources.value.length + addedSources.value.length),
+)
+
+/**
+ * canRemoveSources is whether a further removal is allowed.
+ *
+ * The last source is not removable. For a question about one book that book *is*
+ * the research, and a plan that reads nothing can only fail: the harvest finds no
+ * evidence and the job dies where the reader could have been told to add
+ * something instead.
+ *
+ * It counts what the plan would read after the staged changes, not what it reads
+ * now, so removing the second-to-last work makes the final one non-removable in
+ * the same click rather than after a reload. A plan that legitimately names no
+ * work — an open question searches the whole corpus — has no remove controls to
+ * disable, so this rule does not apply to it.
+ */
+const canRemoveSources = computed(() => remainingSources.value > 1)
+
+/** LAST_SOURCE_HINT says why a work is not removable. */
+const LAST_SOURCE_HINT = 'The research needs at least one work to read.'
+
 /** selectableResults are search hits the plan does not already read. */
 const selectableResults = computed(() => {
   const already = new Set([...currentSources.value, ...addedSources.value].map((t) => t.toLowerCase()))
   return (props.sourceResults ?? []).filter((item) => !already.has(item.title.trim().toLowerCase()))
 })
 
-/** searchSources asks the parent for matches, as the reader types. */
-function onSourceInput() {
-  emit('searchSources', sourceQuery.value.trim())
+/** searchSources asks the parent for matches, when the reader asks for them. */
+const pickerOpen = ref(false)
+const pickerQuery = ref('')
+
+/**
+ * openSourcePicker runs the search and opens the results dialog.
+ *
+ * Not on input: a request per keystroke both moved the page under the reader and
+ * asked the server a question nobody had finished asking.
+ */
+function openSourcePicker() {
+  const query = sourceQuery.value.trim()
+  if (query === '') return
+  pickerQuery.value = query
+  pickerOpen.value = true
+  emit('searchSources', query)
 }
 
 function addSource(option: SourceOption) {
@@ -293,21 +325,24 @@ function addSource(option: SourceOption) {
   const at = removedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
   if (at >= 0) {
     removedSources.value.splice(at, 1)
-    return
-  }
-  if (!addedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
+  } else if (!addedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
     addedSources.value.push(title)
   }
-  sourceQuery.value = ''
-  emit('searchSources', '')
+  // The dialog stays open so a reader can add several works in one search; the
+  // added one disappears from the list because selectableResults filters it out.
 }
 
 function removeSource(title: string) {
   const at = addedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
   if (at >= 0) {
+    // Undoing an addition is not a removal of a source the plan started with, so
+    // it is always allowed: the plan already reads the rest.
     addedSources.value.splice(at, 1)
     return
   }
+  // Refused rather than merely hidden. A plan with no sources cannot harvest
+  // anything, and a UI that offers the action is a UI that promises a broken job.
+  if (!canRemoveSources.value) return
   if (!removedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
     removedSources.value.push(title)
   }
@@ -360,6 +395,24 @@ function confirmStartAndStart() {
     instruction: instruction.value.trim(),
     thenApprove: true,
   })
+}
+
+/**
+ * confirmStartDiscarding starts the job as the plan already stands.
+ *
+ * The staged change is dropped rather than written, which is what the button
+ * says. It needs its own exit: the alternative was cancel, watch the staged state
+ * clear, then press Start — three actions for one decision.
+ */
+function confirmStartDiscarding() {
+  confirmStart.value = false
+  // Clear the staged state so the card does not keep showing a change that was
+  // deliberately not applied.
+  stagedMethod.value = props.method
+  addedSources.value = []
+  removedSources.value = []
+  instruction.value = ''
+  emit('start')
 }
 </script>
 
@@ -434,51 +487,25 @@ function confirmStartAndStart() {
 
     <div v-if="heldWorks.length > 0 || addedSources.length > 0 || removedSources.length > 0" class="mt-6">
       <SectionHeading title="Sources it will read" note="Works in this library. Each claim in the report cites one." />
+      <!-- Read-only, like every other section above the Modify plan panel. Every
+           control lives in that panel, so "what the plan says" and "what I can
+           change" are never mixed on the page. -->
       <ul class="mt-2 flex flex-col gap-1.5 text-sm" data-testid="research-plan-works">
         <!-- Removed-but-not-yet-applied works stay visible, struck through: hiding
-             them immediately would make "undo" impossible and make the section
-             disagree with the plan it is describing. -->
+             them immediately would make the pending change invisible and make the
+             section disagree with the panel that staged it. -->
         <li v-for="title in removedSources" :key="'rm-' + title" class="flex items-baseline gap-2">
           <span class="font-medium italic line-through opacity-50">{{ title }}</span>
-          <button
-            type="button"
-            class="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline"
-            data-testid="research-plan-undo-remove"
-            @click="undoRemove(title)"
-          >
-            undo
-          </button>
+          <span class="text-muted-foreground/70 text-xs italic">will be removed</span>
         </li>
-        <li v-for="work in heldWorks.filter((w) => !removedSources.includes(w.title))" :key="work.title" class="flex items-baseline justify-between gap-2">
-          <span>
-            <span class="font-medium italic">{{ work.title }}</span>
-            <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
-            <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
-          </span>
-          <button
-            v-if="editable"
-            type="button"
-            class="text-muted-foreground hover:text-destructive shrink-0 text-xs underline-offset-2 hover:underline"
-            :aria-label="`Remove ${work.title}`"
-            data-testid="research-plan-remove-source"
-            @click="removeSource(work.title)"
-          >
-            remove
-          </button>
+        <li v-for="work in heldWorks.filter((w) => !removedSources.includes(w.title))" :key="work.title">
+          <span class="font-medium italic">{{ work.title }}</span>
+          <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+          <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
         </li>
-        <li v-for="title in addedSources" :key="'add-' + title" class="flex items-baseline justify-between gap-2">
-          <span>
-            <span class="font-medium italic">{{ title }}</span>
-            <span class="text-muted-foreground/70 ml-1 text-xs">(added)</span>
-          </span>
-          <button
-            type="button"
-            class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline"
-            data-testid="research-plan-undo-add"
-            @click="removeSource(title)"
-          >
-            undo
-          </button>
+        <li v-for="title in addedSources" :key="'add-' + title">
+          <span class="font-medium italic">{{ title }}</span>
+          <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
         </li>
       </ul>
     </div>
@@ -497,8 +524,16 @@ function confirmStartAndStart() {
     </div>
 
     <!-- Modify plan. Always open, because the checkpoint exists to be changed and
-         a collapsed editor is a screen that looks finished when it is not. -->
-    <div v-if="editable" class="mt-6 flex flex-col gap-4 border-t pt-4" data-testid="research-plan-modify">
+         a collapsed editor is a screen that looks finished when it is not.
+
+         Tinted and bordered on purpose: everything above it is the plan as it
+         stands, and this is the one area that accepts input. Without the tint the
+         boundary between "read this" and "change this" was invisible. -->
+    <div
+      v-if="editable"
+      class="bg-muted/40 border-border mt-6 flex flex-col gap-4 rounded-lg border p-4"
+      data-testid="research-plan-modify"
+    >
       <div>
         <span class="font-display text-xs tracking-[0.14em] uppercase">Modify plan</span>
         <p class="text-muted-foreground mt-1 text-xs italic">
@@ -512,29 +547,20 @@ function confirmStartAndStart() {
         <p class="text-muted-foreground text-xs" data-testid="research-plan-method-explainer">
           {{ METHOD_EXPLAINER }}
         </p>
-        <p class="text-muted-foreground/80 text-xs italic" data-testid="research-plan-method-rework">
-          {{ METHOD_REWORK }}
-        </p>
-        <div class="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
-          <select
-            id="research-method"
-            v-model="stagedMethod"
-            class="border-input focus-visible:border-ring w-full max-w-xs shrink-0 rounded-md border bg-transparent px-2 py-1.5 text-sm"
-            :disabled="busy"
-          >
-            <option value="">{{ methodLabel(method) }} (current)</option>
-            <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">
-              {{ methodLabel(choice.name) }}
-            </option>
-          </select>
-          <span
-            v-if="methodDescription"
-            class="text-muted-foreground text-xs leading-snug sm:pt-1.5"
-            data-testid="research-plan-method-what"
-          >
-            {{ methodDescription }}
-          </span>
-        </div>
+        <!-- Full width, and each option carries its own description, so the
+             choice explains itself without a second line of text beneath. The
+             list comes from the server's own method list, so there is no
+             separate "(current)" entry to collide with the real one. -->
+        <select
+          id="research-method"
+          v-model="stagedMethod"
+          class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
+          :disabled="busy"
+        >
+          <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">
+            {{ methodLabel(choice.name) }} — {{ methodDescriptionOf(choice) }}
+          </option>
+        </select>
         <TooltipProvider :ignore-non-keyboard-focus="true">
           <Tooltip>
             <TooltipTrigger as-child>
@@ -564,8 +590,58 @@ function confirmStartAndStart() {
       <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-sources">
         <span class="text-xs font-medium">Sources</span>
         <p class="text-muted-foreground text-xs">
-          Search this library for a work to add, or remove one the plan reads.
+          Add a work from this library, or remove one the plan reads. The last source cannot be
+          removed: the research needs something to read.
         </p>
+
+        <!-- The works the plan reads, each with its own control. This is the only
+             place a source is removed, so the plan above stays a description and
+             this stays the one place that changes it. -->
+        <ul v-if="heldWorks.length > 0" class="flex flex-col gap-0.5" data-testid="research-plan-source-list">
+          <li
+            v-for="work in heldWorks"
+            :key="'src-' + work.title"
+            class="flex items-baseline justify-between gap-2 text-sm"
+          >
+            <span class="text-muted-foreground">
+              <span class="italic">{{ work.title }}</span>
+              <span v-if="work.year" class="text-xs">, {{ work.year }}</span>
+            </span>
+            <button
+              v-if="removedSources.includes(work.title)"
+              type="button"
+              class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline"
+              data-testid="research-plan-undo-remove"
+              @click="undoRemove(work.title)"
+            >
+              undo
+            </button>
+            <span
+              v-else-if="!canRemoveSources"
+              class="text-muted-foreground/60 shrink-0 text-xs italic"
+              data-testid="research-plan-last-source"
+              :title="LAST_SOURCE_HINT"
+            >
+              required
+            </span>
+            <button
+              v-else
+              type="button"
+              class="text-muted-foreground hover:text-destructive shrink-0 text-xs underline-offset-2 hover:underline"
+              :aria-label="`Remove ${work.title}`"
+              data-testid="research-plan-remove-source"
+              @click="removeSource(work.title)"
+            >
+              remove
+            </button>
+          </li>
+        </ul>
+
+        <!-- A search button rather than search-as-you-type. Typing into a live
+             search made the results list grow and shrink under the cursor on
+             every keystroke, which moved the page while the reader was still
+             typing; and it issued a request per character to answer a question
+             nobody had finished asking. -->
         <div class="flex items-center gap-1.5">
           <input
             v-model="sourceQuery"
@@ -575,45 +651,75 @@ function confirmStartAndStart() {
             :disabled="busy"
             aria-label="Search works by title"
             data-testid="research-plan-source-search"
-            @input="onSourceInput"
+            @keydown.enter.prevent="openSourcePicker"
           />
-          <span v-if="sourceSearching" class="text-muted-foreground text-xs">searching…</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            :disabled="busy || sourceQuery.trim() === ''"
+            data-testid="research-plan-source-search-button"
+            @click="openSourcePicker"
+          >
+            Search
+          </Button>
         </div>
+
         <p v-if="sourceError" class="text-destructive text-xs" role="alert" data-testid="research-plan-source-error">
           {{ sourceError }}
         </p>
-        <ul v-if="selectableResults.length > 0" class="flex flex-col gap-1" data-testid="research-plan-source-results">
-          <li v-for="option in selectableResults" :key="option.id">
-            <button
-              type="button"
-              class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-1 py-0.5 text-left text-sm"
-              :disabled="busy"
-              data-testid="research-plan-source-result"
-              @click="addSource(option)"
-            >
-              <PlusIcon class="size-3 shrink-0" aria-hidden="true" />
-              <span class="font-medium italic">{{ option.title }}</span>
-              <span v-if="option.authors?.length" class="text-muted-foreground text-xs">
-                — {{ option.authors.join(', ') }}
-              </span>
-              <span v-if="option.year" class="text-muted-foreground text-xs">, {{ option.year }}</span>
-            </button>
-          </li>
-        </ul>
-        <p
-          v-else-if="sourceQuery.trim() !== '' && !sourceSearching"
-          class="text-muted-foreground text-xs"
-          data-testid="research-plan-source-empty"
-        >
-          No work in this library matches that.
-        </p>
+
+        <!-- The results live in a dialog, so the list has a stable home and the
+             card below it never reflows while the reader is choosing. -->
+        <Dialog v-model:open="pickerOpen">
+          <DialogContent class="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle>Add a work</DialogTitle>
+              <DialogDescription>
+                Works in this library whose title matches “{{ pickerQuery }}”. The plan reads only what
+                you add here, so nothing outside the corpus can be selected.
+              </DialogDescription>
+            </DialogHeader>
+            <div class="max-h-80 overflow-y-auto">
+              <p v-if="sourceSearching" class="text-muted-foreground py-2 text-sm">Searching…</p>
+              <ul v-else-if="selectableResults.length > 0" class="flex flex-col gap-0.5" data-testid="research-plan-source-results">
+                <li v-for="option in selectableResults" :key="option.id">
+                  <button
+                    type="button"
+                    class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-2 py-1.5 text-left text-sm"
+                    :disabled="busy"
+                    data-testid="research-plan-source-result"
+                    @click="addSource(option)"
+                  >
+                    <PlusIcon class="size-3.5 shrink-0" aria-hidden="true" />
+                    <span class="font-medium italic">{{ option.title }}</span>
+                    <span v-if="option.authors?.length" class="text-muted-foreground text-xs">
+                      — {{ option.authors.join(', ') }}
+                    </span>
+                    <span v-if="option.year" class="text-muted-foreground text-xs">, {{ option.year }}</span>
+                  </button>
+                </li>
+              </ul>
+              <p v-else class="text-muted-foreground py-2 text-sm" data-testid="research-plan-source-empty">
+                No work in this library matches that.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" @click="pickerOpen = false">Done</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <!-- Instruction -->
       <div class="flex w-full flex-col gap-1.5">
-        <label class="text-xs font-medium" for="research-change">What should change?</label>
+        <label class="text-xs font-medium" for="research-change">
+          What should change? <span class="text-muted-foreground/80 font-normal italic">(optional)</span>
+        </label>
         <p class="text-muted-foreground text-xs">
-          Describe a change to the questions in your own words, and the plan is rewritten.
+          Use this to change the questions themselves — drop one, add one, or ask about a different
+          angle. It is sent to the model, which rewrites the sub-questions above; the method and
+          sources you picked are kept. Without it, only the method and sources change.
         </p>
         <textarea
           id="research-change"
@@ -656,11 +762,25 @@ function confirmStartAndStart() {
                 corpus. Nothing has been written yet.
               </DialogDescription>
             </DialogHeader>
-            <DialogFooter>
-              <Button type="button" variant="outline" @click="confirmStart = false">Cancel</Button>
-              <Button type="button" data-testid="research-plan-start-confirm" @click="confirmStartAndStart">
-                Apply and start
-              </Button>
+            <DialogFooter class="flex-wrap sm:justify-between">
+              <Button type="button" variant="ghost" @click="confirmStart = false">Cancel</Button>
+              <div class="flex flex-wrap justify-end gap-2">
+                <!-- A reader who staged something and then decided it should not
+                     block the run needs a way through. Making them cancel,
+                     discard the change and press Start again is two decisions
+                     dressed as one. -->
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="research-plan-start-discard"
+                  @click="confirmStartDiscarding"
+                >
+                  Start without applying
+                </Button>
+                <Button type="button" data-testid="research-plan-start-confirm" @click="confirmStartAndStart">
+                  Apply and start
+                </Button>
+              </div>
             </DialogFooter>
           </DialogContent>
         </Dialog>

@@ -249,8 +249,7 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.emitted('modify')).toBeUndefined()
     expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
   })
-
-  it('names the methods as phrases, never as slugs', () => {
+  it('names each method as a phrase with its description in the option', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         ...plan,
@@ -261,38 +260,46 @@ describe('ResearchPlanCard', () => {
       },
     })
     const options = wrapper.findAll('[data-testid="research-plan-method"] option').map((o) => o.text())
-    // A reader chooses between things to do, not between identifiers. The first
-    // option names the current method, since the list may not include it.
-    expect(options).toEqual(['Literature Review (current)', 'Literature Review', 'Compare Sources'])
-    expect(options.join(' ')).not.toContain('-')
-    // The value still has to be the slug, because that is what the API accepts.
-    expect(wrapper.findAll('[data-testid="research-plan-method"] option')[1].element.value).toBe(
+    // The description sits in the option itself, so choosing needs no second
+    // line of text to explain the choice.
+    expect(options).toEqual([
+      'Literature Review — Survey the corpus.',
+      'Compare Sources — Set two sources beside each other.',
+    ])
+    // The value stays the slug, because that is what the API accepts.
+    expect(wrapper.get('[data-testid="research-plan-method"] option').element.value).toBe(
       'literature-review',
     )
   })
 
-  it('says that switching reworks the plan', () => {
-    const wrapper = mount(ResearchPlanCard, { props: plan })
-    // A reader who does not know the questions are rewritten either will not try
-    // the control or will be surprised when their plan changes under them.
-    expect(wrapper.get('[data-testid="research-plan-method-rework"]').text()).toContain(
-      'reworks the plan',
-    )
-  })
-
-  it('puts the chosen method description beside the dropdown', () => {
+  it('offers each method exactly once, with no duplicate current entry', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         ...plan,
-        methods: [{ name: 'literature-review', description: 'Survey the corpus on one question.' }],
+        methods: [
+          { name: 'literature-review', description: 'Survey the corpus.' },
+          { name: 'compare-sources', description: 'Set two sources beside each other.' },
+        ],
       },
     })
-    const description = wrapper.get('[data-testid="research-plan-method-what"]')
-    const select = wrapper.get('[data-testid="research-plan-method"] select')
-    // Beside, not below: it labels the current selection, and underneath it read
-    // as an unrelated note.
-    expect(description.element.parentElement).toBe(select.element.parentElement)
-    expect(description.text()).toContain('Survey the corpus on one question.')
+    // A separate "(current)" option duplicated the method already in the list and
+    // could be selected as a second spelling of the same value.
+    const options = wrapper.findAll('[data-testid="research-plan-method"] option')
+    expect(options).toHaveLength(2)
+    expect(options.map((o) => o.element.value)).toEqual(['literature-review', 'compare-sources'])
+    expect(wrapper.text()).not.toContain('(current)')
+  })
+
+  it('takes the full width of its column', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    expect(wrapper.get('[data-testid="research-plan-method"] select').classes()).toContain('w-full')
+  })
+
+  it('does not explain method switching in a paragraph', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    // The consequence of switching belongs in the choice, not in prose beside it.
+    expect(wrapper.text()).not.toContain('reworks the plan')
+    expect(wrapper.find('[data-testid="research-plan-method-rework"]').exists()).toBe(false)
   })
 
   it('explains what a method changes in hardcoded text above the dropdown', () => {
@@ -304,15 +311,12 @@ describe('ResearchPlanCard', () => {
     })
     const method = wrapper.get('[data-testid="research-plan-method"]')
     const explainer = wrapper.get('[data-testid="research-plan-method-explainer"]')
-    // Not behind a hover: a reader deciding whether to change the method needs
-    // to know what a method is before they go looking for the dropdown.
     expect(explainer.text()).toContain('which passages the research looks for')
-    // And it sits above the control, not below it.
     const html = method.html()
     expect(html.indexOf('research-plan-method-explainer')).toBeLessThan(html.indexOf('<select'))
   })
 
-  it('opens a real tooltip from the hint, listing what each method does', async () => {
+  it('opens a real tooltip from the hint, listing what each method does', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         ...plan,
@@ -323,11 +327,8 @@ describe('ResearchPlanCard', () => {
       },
     })
     const trigger = wrapper.get('[data-testid="research-plan-method-hint"]')
-    // A native `title` on a span does not open on hover, which is why the old
-    // (?) looked dead. This is a real button that a tooltip is attached to.
     expect(trigger.element.tagName).toBe('BUTTON')
     expect(trigger.attributes('title')).toBeUndefined()
-    // A short link, and it spans the column it sits in.
     expect(trigger.text()).toBe('What each method does')
     expect(trigger.classes()).toContain('w-full')
   })
@@ -338,15 +339,20 @@ describe('ResearchPlanCard', () => {
     expect(heading.text()).toBe('Research Plan')
     expect(heading.classes()).toContain('font-display')
     expect(heading.classes()).toContain('uppercase')
-    // The Modify plan section is labelled the same way, so the card reads as one
-    // typographic system rather than a form with a styled title.
     const modify = wrapper.get('[data-testid="research-plan-modify"]')
     expect(modify.find('.font-display').text()).toBe('Modify plan')
   })
 
   it('stages nothing until a button is pressed', async () => {
-    const wrapper = mount(ResearchPlanCard, { props: plan })
-    // The whole point of the section: edit freely, write on one decision.
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        methods: [
+          { name: 'literature-review', description: 'Survey the corpus.' },
+          { name: 'compare-sources', description: 'Set two sources beside each other.' },
+        ],
+      },
+    })
     await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
     expect(wrapper.emitted('modify')).toBeUndefined()
     expect(wrapper.get('[data-testid="research-plan-dirty"]').text()).toContain('Unsaved changes')
@@ -384,33 +390,53 @@ describe('ResearchPlanCard', () => {
     expect(emitted[0][0].instruction).toBe('Ask about the chapter, not the year.')
   })
 
-  it('asks for source matches as the reader types', async () => {
+  it('searches only when the reader asks to', async () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
+    // Typing must not issue a request: it moved the page under the cursor on
+    // every keystroke and asked a question nobody had finished.
     await wrapper.get('[data-testid="research-plan-source-search"]').setValue('rodney')
+    expect(wrapper.emitted('searchSources')).toBeUndefined()
+    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
     expect(wrapper.emitted('searchSources')).toEqual([['rodney']])
   })
 
-  it('adds a picked work to the staged sources', async () => {
-    const wrapper = mount(ResearchPlanCard, {
+  it('will not search an empty query', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    expect(wrapper.get('[data-testid="research-plan-source-search-button"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('adds a picked work from the results dialog', async () => {
+    const wrapper = mount(ResearchPlanCard, { attachTo: document.body,
       props: {
         ...plan,
         sourceResults: [{ id: 7, title: 'Decolonial Marxism', authors: ['Walter Rodney'], year: 2022 }],
       },
     })
-    await wrapper.get('[data-testid="research-plan-source-result"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
+    // The results live in a dialog, which portals to the body outside the
+    // wrapper's tree, so it is queried from the document.
+    const result = document.querySelector('[data-testid="research-plan-source-result"]')
+    expect(result).not.toBeNull()
+    ;(result as HTMLElement).click()
+    await wrapper.vm.$nextTick()
     // Staged, and visible as an addition before anything is written.
     expect(wrapper.text()).toContain('Decolonial Marxism')
     expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
     await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
     const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
     expect(emitted[0][0].addedSources).toEqual(['Decolonial Marxism'])
+    wrapper.unmount()
   })
 
   it('stages a removal without hiding the work', async () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         ...plan,
-        works: [{ title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true }],
+        works: [
+          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
+          { title: 'Decolonial Marxism', in_corpus: true },
+        ],
       },
     })
     await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
@@ -427,12 +453,46 @@ describe('ResearchPlanCard', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         ...plan,
-        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+        works: [
+          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
+          { title: 'Decolonial Marxism', in_corpus: true },
+        ],
       },
     })
     await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
     await wrapper.get('[data-testid="research-plan-undo-remove"]').trigger('click')
     expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
+  })
+
+  it('will not let the last source be removed', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [{ title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true }],
+      },
+    })
+    // For a question about one book the book is the research: a plan that reads
+    // nothing can only fail with no evidence.
+    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan-last-source"]').text()).toBe('required')
+  })
+
+  it('stops offering removal once one source would be left', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [
+          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
+          { title: 'Decolonial Marxism', in_corpus: true },
+        ],
+      },
+    })
+    // Two are removable; after staging one removal the survivor becomes required,
+    // in the same click rather than after the write comes back.
+    expect(wrapper.findAll('[data-testid="research-plan-remove-source"]')).toHaveLength(2)
+    await wrapper.findAll('[data-testid="research-plan-remove-source"]')[0].trigger('click')
+    expect(wrapper.findAll('[data-testid="research-plan-remove-source"]')).toHaveLength(0)
+    expect(wrapper.find('[data-testid="research-plan-last-source"]').exists()).toBe(true)
   })
 
   it('confirms before starting when changes are staged', async () => {
@@ -473,4 +533,43 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.text()).not.toContain('I replaced')
     expect(wrapper.text()).not.toContain('question(s)')
   })
+  it('keeps every modification control inside the panel', async () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [
+          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
+          { title: 'Decolonial Marxism', in_corpus: true },
+        ],
+      },
+    })
+    // The plan above the panel is a description; only the panel changes it. A
+    // remove button sitting under "Sources it will read" mixed the two.
+    const panel = wrapper.get('[data-testid="research-plan-modify"]')
+    expect(panel.find('[data-testid="research-plan-remove-source"]').exists()).toBe(true)
+    const listed = wrapper.get('[data-testid="research-plan-works"]')
+    expect(listed.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+    expect(listed.find('[data-testid="research-plan-undo-remove"]').exists()).toBe(false)
+  })
+
+  it('marks the panel as an input surface', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    // A tint and a border, so the one editable area is visibly different from the
+    // read-only plan above it.
+    const classes = wrapper.get('[data-testid="research-plan-modify"]').classes()
+    expect(classes.some((c) => c.startsWith('bg-muted'))).toBe(true)
+    expect(classes).toContain('border')
+    expect(classes).toContain('rounded-lg')
+  })
+
+  it('marks the instruction as optional and says what it does', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const text = wrapper.text()
+    // Optional, and the hint must say it rewrites the questions — the earlier
+    // wording left a reader unsure whether it changed the method too.
+    expect(text).toContain('(optional)')
+    expect(text).toContain('rewrites the sub-questions')
+    expect(text).toContain('kept')
+  })
+
 })
