@@ -276,7 +276,7 @@ func (q *Queries) FinishResearchJob(ctx context.Context, arg FinishResearchJobPa
 const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan
+  created_at, updated_at, plan, plan_revision
 FROM research_jobs
 WHERE id = $1
 `
@@ -298,6 +298,7 @@ type GetResearchJobRow struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 	Plan          []byte
+	PlanRevision  int32
 }
 
 func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error) {
@@ -320,6 +321,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Plan,
+		&i.PlanRevision,
 	)
 	return i, err
 }
@@ -659,6 +661,76 @@ func (q *Queries) ResolveDocumentByTitle(ctx context.Context, title string) (Res
 	return i, err
 }
 
+const searchDocumentsByTitle = `-- name: SearchDocumentsByTitle :many
+SELECT d.id,
+  d.title,
+  d.authors,
+  EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(s.name, '')::text AS source_name
+FROM documents d
+LEFT JOIN sources s ON s.id = d.source_id
+WHERE d.title ILIKE '%' || $1::text || '%'
+ORDER BY d.title, d.id
+LIMIT $2::int
+`
+
+type SearchDocumentsByTitleParams struct {
+	Q        string
+	RowLimit int32
+}
+
+type SearchDocumentsByTitleRow struct {
+	ID            int64
+	Title         string
+	Authors       []string
+	PublishedYear int32
+	Kind          string
+	SourceName    string
+}
+
+// Finds works by title for the plan checkpoint's Sources control.
+//
+// Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
+// exact case-insensitive match used to scope a sub-question to a work the
+// question named; a fuzzy match there would silently scope a question to the
+// wrong book. Here the reader is choosing from a list, so a substring match is
+// what they expect, and a wrong hit is visible and rejected.
+//
+// `documents` has no index, so this is a sequential scan. On a local corpus of a
+// few thousand rows that is well under a millisecond; it is the right trade
+// against an index that would need maintaining for every title write. Revisit if
+// a deployment carries six figures of works.
+//
+// The kind and year are returned so a picker can disambiguate two works sharing a
+// title, which a bare title list cannot.
+func (q *Queries) SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error) {
+	rows, err := q.db.Query(ctx, searchDocumentsByTitle, arg.Q, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchDocumentsByTitleRow
+	for rows.Next() {
+		var i SearchDocumentsByTitleRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Authors,
+			&i.PublishedYear,
+			&i.Kind,
+			&i.SourceName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setResearchPlan = `-- name: SetResearchPlan :exec
 UPDATE research_jobs
 SET plan = $1::jsonb
@@ -675,39 +747,49 @@ func (q *Queries) SetResearchPlan(ctx context.Context, arg SetResearchPlanParams
 	return err
 }
 
-const updateResearchPlanAwaitingReview = `-- name: UpdateResearchPlanAwaitingReview :execrows
+const updateResearchPlanAwaitingReview = `-- name: UpdateResearchPlanAwaitingReview :one
 UPDATE research_jobs
 SET plan = $1::jsonb,
     method = COALESCE(NULLIF($2::text, ''), method),
+    plan_revision = plan_revision + 1,
     updated_at = now()
 WHERE id = $3
   AND state = 'awaiting_review'
-  AND plan->>'version' = $4::text
+  AND plan_revision = $4::int
+RETURNING plan_revision
 `
 
 type UpdateResearchPlanAwaitingReviewParams struct {
-	Plan            []byte
-	Method          string
-	ID              pgtype.UUID
-	ExpectedVersion string
+	Plan             []byte
+	Method           string
+	ID               pgtype.UUID
+	ExpectedRevision int32
 }
 
-// The version guard is in SQL, so two editors cannot both win.
+// The concurrency guard is the monotonic revision, and it is in SQL so two
+// editors cannot both win.
+//
+// It used to compare `plan->>'version'`, which is the plan *prompt's* metadata
+// string and is preserved across every revision — so two callers both passed and
+// the last write won. `plan_revision` is an integer that only ever increases, so
+// the second caller holding the old number is refused.
 //
 // `method` is written too, and that is not redundant with the plan's own JSON.
 // The job column is what the API returns as the job's method, so a plan revised
 // to a different method left the column saying the old one: the response, and
 // the next reload, both reported the method the reader had just changed away
 // from, and the picker snapped back.
-func (q *Queries) UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateResearchPlanAwaitingReview,
+//
+// RETURNING the new revision means the caller can hand the next edit the number
+// it should hold, without a second read that could race.
+func (q *Queries) UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int32, error) {
+	row := q.db.QueryRow(ctx, updateResearchPlanAwaitingReview,
 		arg.Plan,
 		arg.Method,
 		arg.ID,
-		arg.ExpectedVersion,
+		arg.ExpectedRevision,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var plan_revision int32
+	err := row.Scan(&plan_revision)
+	return plan_revision, err
 }

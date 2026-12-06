@@ -24,7 +24,7 @@ DELETE FROM usage_reservations WHERE request_id = $1;
 -- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan
+  created_at, updated_at, plan, plan_revision
 FROM research_jobs
 WHERE id = $1;
 
@@ -40,21 +40,32 @@ WHERE owner_subject = sqlc.arg(owner_subject)
 ORDER BY created_at DESC, id
 LIMIT sqlc.arg(row_limit)::int;
 
--- name: UpdateResearchPlanAwaitingReview :execrows
--- The version guard is in SQL, so two editors cannot both win.
+-- name: UpdateResearchPlanAwaitingReview :one
+-- The concurrency guard is the monotonic revision, and it is in SQL so two
+-- editors cannot both win.
+--
+-- It used to compare `plan->>'version'`, which is the plan *prompt's* metadata
+-- string and is preserved across every revision — so two callers both passed and
+-- the last write won. `plan_revision` is an integer that only ever increases, so
+-- the second caller holding the old number is refused.
 --
 -- `method` is written too, and that is not redundant with the plan's own JSON.
 -- The job column is what the API returns as the job's method, so a plan revised
 -- to a different method left the column saying the old one: the response, and
 -- the next reload, both reported the method the reader had just changed away
 -- from, and the picker snapped back.
+--
+-- RETURNING the new revision means the caller can hand the next edit the number
+-- it should hold, without a second read that could race.
 UPDATE research_jobs
 SET plan = sqlc.arg(plan)::jsonb,
     method = COALESCE(NULLIF(sqlc.arg(method)::text, ''), method),
+    plan_revision = plan_revision + 1,
     updated_at = now()
 WHERE id = sqlc.arg(id)
   AND state = 'awaiting_review'
-  AND plan->>'version' = sqlc.arg(expected_version)::text;
+  AND plan_revision = sqlc.arg(expected_revision)::int
+RETURNING plan_revision;
 
 -- name: ClaimResearchJob :one
 UPDATE research_jobs AS j
@@ -197,3 +208,31 @@ RETURNING state, attempts, error;
 UPDATE research_jobs
 SET attempts = 0, attempt_state = ''
 WHERE id = sqlc.arg(id);
+
+-- name: SearchDocumentsByTitle :many
+-- Finds works by title for the plan checkpoint's Sources control.
+--
+-- Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
+-- exact case-insensitive match used to scope a sub-question to a work the
+-- question named; a fuzzy match there would silently scope a question to the
+-- wrong book. Here the reader is choosing from a list, so a substring match is
+-- what they expect, and a wrong hit is visible and rejected.
+--
+-- `documents` has no index, so this is a sequential scan. On a local corpus of a
+-- few thousand rows that is well under a millisecond; it is the right trade
+-- against an index that would need maintaining for every title write. Revisit if
+-- a deployment carries six figures of works.
+--
+-- The kind and year are returned so a picker can disambiguate two works sharing a
+-- title, which a bare title list cannot.
+SELECT d.id,
+  d.title,
+  d.authors,
+  EXTRACT(YEAR FROM d.published_at)::int AS published_year,
+  d.kind,
+  COALESCE(s.name, '')::text AS source_name
+FROM documents d
+LEFT JOIN sources s ON s.id = d.source_id
+WHERE d.title ILIKE '%' || sqlc.arg(q)::text || '%'
+ORDER BY d.title, d.id
+LIMIT sqlc.arg(row_limit)::int;

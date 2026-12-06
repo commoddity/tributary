@@ -138,6 +138,22 @@ type Querier interface {
 	ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
+	// Finds works by title for the plan checkpoint's Sources control.
+	//
+	// Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
+	// exact case-insensitive match used to scope a sub-question to a work the
+	// question named; a fuzzy match there would silently scope a question to the
+	// wrong book. Here the reader is choosing from a list, so a substring match is
+	// what they expect, and a wrong hit is visible and rejected.
+	//
+	// `documents` has no index, so this is a sequential scan. On a local corpus of a
+	// few thousand rows that is well under a millisecond; it is the right trade
+	// against an index that would need maintaining for every title write. Revisit if
+	// a deployment carries six figures of works.
+	//
+	// The kind and year are returned so a picker can disambiguate two works sharing a
+	// title, which a bare title list cannot.
+	SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
@@ -162,14 +178,23 @@ type Querier interface {
 	UpdateChunkFilters(ctx context.Context, id int64) error
 	UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error
 	UpdateEmbeddingFilters(ctx context.Context, documentID int64) error
-	// The version guard is in SQL, so two editors cannot both win.
+	// The concurrency guard is the monotonic revision, and it is in SQL so two
+	// editors cannot both win.
+	//
+	// It used to compare `plan->>'version'`, which is the plan *prompt's* metadata
+	// string and is preserved across every revision — so two callers both passed and
+	// the last write won. `plan_revision` is an integer that only ever increases, so
+	// the second caller holding the old number is refused.
 	//
 	// `method` is written too, and that is not redundant with the plan's own JSON.
 	// The job column is what the API returns as the job's method, so a plan revised
 	// to a different method left the column saying the old one: the response, and
 	// the next reload, both reported the method the reader had just changed away
 	// from, and the picker snapped back.
-	UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int64, error)
+	//
+	// RETURNING the new revision means the caller can hand the next edit the number
+	// it should hold, without a second read that could race.
+	UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int32, error)
 	// Rewrites the plan turn a job already wrote, so an edit is visible in the card
 	// and survives a reload.
 	//

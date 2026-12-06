@@ -82,6 +82,9 @@ type View struct {
 	Plan           json.RawMessage
 	Error          string
 	ConversationID uuid.UUID
+	// PlanRevision is what an edit must send back. It is monotonic, so a second
+	// editor holding an old number is refused rather than overwriting.
+	PlanRevision int
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -113,7 +116,7 @@ type FacetLister interface {
 // CheckpointStore is the persistence the checkpoint needs beyond the engine.
 type CheckpointStore interface {
 	ListResearchJobs(ctx context.Context, owner string, limit int) ([]store.ResearchSummary, error)
-	UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte, method string) error
+	UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedRevision int, plan []byte, method string) (store.ResearchJob, error)
 }
 
 // Service creates a job and runs the planning step.
@@ -496,7 +499,7 @@ func viewOf(job store.ResearchJob) View {
 	}
 	return View{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
-		Plan: plan, Error: job.Error,
+		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision,
 	}
 }
 
@@ -544,7 +547,13 @@ func (s *Service) MethodSummaries() []map[string]string {
 
 // UpdatePlan replaces a plan that is awaiting review. The caller sends the
 // version it read, and the same validator the planner uses checks the edit.
-func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, version string, plan Plan) (View, error) {
+// UpdatePlan replaces a plan that is awaiting review. The caller sends the
+// revision it read, and the same validator the planner uses checks the edit.
+//
+// The plan turn is refreshed afterwards, or the card keeps rendering the plan
+// from before the edit — the exact bug the edit path had, still live on this
+// route until now.
+func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan Plan) (View, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
 		return View{}, ErrNotFound
@@ -562,12 +571,14 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, ve
 	if err != nil {
 		return View{}, err
 	}
-	if version == "" {
-		version = plan.Version
-	}
-	if err := s.updater().UpdateResearchPlan(ctx, id, version, raw, plan.Method); err != nil {
+	updated, err := s.updater().UpdateResearchPlan(ctx, id, revision, raw, plan.Method)
+	if err != nil {
 		return View{}, err
 	}
+	// The card renders the stored turn, not the job's plan column. Refreshing it
+	// here is what makes a staged edit visible; without it the write succeeds and
+	// the page looks untouched.
+	s.refreshPlanTurn(ctx, updated, plan)
 	return s.Get(ctx, owner, id)
 }
 
@@ -650,13 +661,14 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err != nil {
 		return View{}, "", err
 	}
-	if err := s.updater().UpdateResearchPlan(ctx, id, current.Version, raw, revised.Method); err != nil {
+	updated, err := s.updater().UpdateResearchPlan(ctx, id, job.PlanRevision, raw, revised.Method)
+	if err != nil {
 		return View{}, "", err
 	}
 	// The card renders the stored turn, not the job. Refreshing it here is what
 	// makes an edit visible: without it the reader is told what changed while
 	// looking at a card that did not.
-	s.refreshPlanTurn(ctx, job, revised)
+	s.refreshPlanTurn(ctx, updated, revised)
 	view, err := s.Get(ctx, owner, id)
 	if err != nil {
 		return View{}, "", err
@@ -908,6 +920,50 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 			entry["published_at"] = src.PublishedAt.UTC().Format(time.RFC3339)
 		}
 		out.Sources = append(out.Sources, entry)
+	}
+	return out, nil
+}
+
+// SourceOption is one corpus work the checkpoint can add to a plan.
+//
+// The id is used at pick time to confirm the reader chose a work the corpus
+// holds; the plan itself carries only the title, because that is the shape
+// resolveScope and planWorks already understand. Kind and SourceName are here so
+// two works sharing a title can be told apart in the list.
+type SourceOption struct {
+	ID         int64    `json:"id"`
+	Title      string   `json:"title"`
+	Authors    []string `json:"authors,omitempty"`
+	Year       int      `json:"year,omitempty"`
+	Kind       string   `json:"kind,omitempty"`
+	SourceName string   `json:"source_name,omitempty"`
+}
+
+// SearchSources finds corpus works by title for the Modify plan section.
+//
+// A title search cannot be satisfied from the plan's own payload: the payload
+// carries titles, not the corpus, and the reader is choosing something the plan
+// does not yet name. This is the only endpoint that reads `documents` by text.
+func (s *Service) SearchSources(ctx context.Context, query string) ([]SourceOption, error) {
+	searcher, ok := s.Harvest.Store.(interface {
+		SearchDocuments(ctx context.Context, query string, limit int) ([]store.DocumentTitle, error)
+	})
+	if !ok {
+		// A service without a corpus-backed store cannot offer sources. An empty
+		// list is honest here: the control renders "no matches" rather than
+		// failing a checkpoint the reader can otherwise use.
+		return nil, nil
+	}
+	found, err := searcher.SearchDocuments(ctx, query, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SourceOption, 0, len(found))
+	for _, doc := range found {
+		out = append(out, SourceOption{
+			ID: doc.ID, Title: doc.Title, Authors: doc.Author,
+			Year: doc.Year, Kind: doc.Kind, SourceName: doc.SourceName,
+		})
 	}
 	return out, nil
 }

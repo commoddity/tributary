@@ -82,7 +82,7 @@ func TestResearchPath(t *testing.T) {
 	if err := json.Unmarshal(current.Plan, &stored); err != nil {
 		t.Fatalf("stored plan: %v", err)
 	}
-	edited, err := svc.UpdatePlan(ctx, owner, view.ID, stored.Version, plan)
+	edited, err := svc.UpdatePlan(ctx, owner, view.ID, current.PlanRevision, plan)
 	if err != nil {
 		t.Fatalf("edit: %v", err)
 	}

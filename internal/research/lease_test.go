@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -226,6 +227,17 @@ func newPlanRepo(t *testing.T, plan Plan) *planRepo {
 	return &planRepo{memStore: mem, jobID: job.ID, plan: plan}
 }
 
+// jobRevision reads the current revision the way the service does, so a test
+// starts from the number a reader would have been given.
+func jobRevision(t *testing.T, r *planRepo) int {
+	t.Helper()
+	job, err := r.Get(context.Background(), r.jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return job.PlanRevision
+}
+
 func (r *planRepo) service(m *scriptModel) *Service {
 	svc := &Service{
 		Engine:      engine(r.memStore, nil),
@@ -241,16 +253,50 @@ func (r *planRepo) ListResearchJobs(context.Context, string, int) ([]store.Resea
 	return nil, nil
 }
 
-func (r *planRepo) UpdateResearchPlan(_ context.Context, id uuid.UUID, _ string, plan []byte, method string) error {
+func (r *planRepo) UpdateResearchPlan(
+	_ context.Context, id uuid.UUID, expectedRevision int, plan []byte, method string,
+) (store.ResearchJob, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	job, ok := r.jobs[id]
 	if !ok {
-		return store.ErrResearchJobNotFound
+		return store.ResearchJob{}, store.ErrResearchJobNotFound
+	}
+	if job.State != "awaiting_review" {
+		return store.ResearchJob{}, store.ErrWrongState
+	}
+	if job.PlanRevision != expectedRevision {
+		return store.ResearchJob{}, store.ErrStalePlan
 	}
 	job.Plan = plan
+	job.PlanRevision++
 	if method != "" {
 		job.Method = method
 	}
-	return nil
+	return *job, nil
+}
+
+// TestAStaleRevisionCannotOverwriteANewerPlan is the guard working, which it was
+// not before.
+//
+// The old check compared `plan->>'version'`, the plan *prompt's* metadata string.
+// RevisePlan preserves it, so every editor of a job held the same value and the
+// last write won — two readers editing the same checkpoint silently clobbered
+// each other, and the SQL comment claiming otherwise was wrong.
+func TestAStaleRevisionCannotOverwriteANewerPlan(t *testing.T) {
+	repo := newPlanRepo(t, samplePlan())
+	svc := repo.service(&scriptModel{repeat: mustJSON(t, samplePlan())})
+
+	first := jobRevision(t, repo)
+	// The first editor succeeds and moves the revision on.
+	if _, err := svc.UpdatePlan(context.Background(), "owner", repo.jobID, first, samplePlan()); err != nil {
+		t.Fatalf("first edit: %v", err)
+	}
+	if got := jobRevision(t, repo); got != first+1 {
+		t.Fatalf("revision = %d, want %d", got, first+1)
+	}
+	// The second editor still holds the old number, and must be refused.
+	if _, err := svc.UpdatePlan(context.Background(), "owner", repo.jobID, first, samplePlan()); !errors.Is(err, store.ErrStalePlan) {
+		t.Fatalf("stale edit = %v, want ErrStalePlan", err)
+	}
 }

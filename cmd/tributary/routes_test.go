@@ -41,6 +41,7 @@ var wantRoutes = map[string]string{
 	"POST /v1/research":                       string(auth.ResearchRun),
 	"GET /v1/research":                        string(auth.ResearchRun),
 	"GET /v1/research/methods":                string(auth.ResearchRun),
+	"GET /v1/research/sources":                string(auth.ResearchRun),
 	"GET /v1/research/{id}":                   string(auth.ResearchRun),
 	"GET /v1/research/{id}/events":            string(auth.ResearchRun),
 	"GET /v1/research/{id}/report":            string(auth.ResearchRun),

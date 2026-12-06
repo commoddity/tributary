@@ -31,10 +31,14 @@ type ResearchRunner interface {
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
 	MethodSummaries() []map[string]string
-	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, version string, plan research.Plan) (research.View, error)
+	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan research.Plan) (research.View, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
+	// SearchSources finds corpus works by title, for the checkpoint's Sources
+	// control. The reader adds a work by picking it, so this returns enough to
+	// disambiguate two works with the same title.
+	SearchSources(ctx context.Context, query string) ([]research.SourceOption, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -60,6 +64,7 @@ func RegisterResearch(srv *server.Server, runner ResearchRunner, log *slog.Logge
 	srv.Handle("POST /v1/research", auth.ResearchRun, http.HandlerFunc(h.post))
 	srv.Handle("GET /v1/research", auth.ResearchRun, http.HandlerFunc(h.list))
 	srv.Handle("GET /v1/research/methods", auth.ResearchRun, http.HandlerFunc(h.methods))
+	srv.Handle("GET /v1/research/sources", auth.ResearchRun, http.HandlerFunc(h.sources))
 	srv.Handle("GET /v1/research/{id}", auth.ResearchRun, http.HandlerFunc(h.get))
 	srv.Handle("PATCH /v1/research/{id}/plan", auth.ResearchRun, http.HandlerFunc(h.patchPlan))
 	srv.Handle("POST /v1/research/{id}/edit", auth.ResearchRun, http.HandlerFunc(h.edit))
@@ -306,6 +311,40 @@ func (h *researchHandler) methods(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"methods": h.runner.MethodSummaries()})
 }
 
+// sources answers the checkpoint's Sources control: which corpus works match a
+// title search, so the reader can add one to the plan.
+//
+// It is a separate route from /v1/search because it searches works, not
+// passages: a search that returned chunks would make the reader pick a passage
+// to add a book.
+func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	if _, ok := auth.IdentityFromContext(r.Context()); !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	// An empty query is a valid state — the control shows nothing until the
+	// reader types — so it answers an empty list rather than an error. A search
+	// box that errors on focus is a worse experience than one that waits.
+	if query == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"sources": []research.SourceOption{}})
+		return
+	}
+	found, err := h.runner.SearchSources(r.Context(), query)
+	if err != nil {
+		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "source_search_failed")
+		return
+	}
+	if found == nil {
+		found = []research.SourceOption{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sources": found})
+}
+
 func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 	if h.runner == nil {
 		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
@@ -327,14 +366,21 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Version string        `json:"version"`
-		Plan    research.Plan `json:"plan"`
+		// Revision is the integer the reader was given. It replaces a guard on
+		// the plan's prompt-version string, which never changed and so could not
+		// detect a concurrent edit.
+		Revision int           `json:"revision"`
+		Plan     research.Plan `json:"plan"`
 	}
-	if err := json.Unmarshal(raw, &body); err != nil || body.Version == "" {
-		h.fail(w, http.StatusBadRequest, "invalid_body", "a version and a plan are required")
+	if err := json.Unmarshal(raw, &body); err != nil {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "a revision and a plan are required")
 		return
 	}
-	view, err := h.runner.UpdatePlan(r.Context(), id.Subject, jobID, body.Version, body.Plan)
+	if body.Revision <= 0 {
+		h.fail(w, http.StatusBadRequest, "invalid_body", "a revision and a plan are required")
+		return
+	}
+	view, err := h.runner.UpdatePlan(r.Context(), id.Subject, jobID, body.Revision, body.Plan)
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
@@ -612,6 +658,7 @@ func researchJSON(view research.View) map[string]any {
 	return map[string]any{
 		"id": view.ID, "question": view.Question, "state": view.State,
 		"method": view.Method, "plan": plan, "error": view.Error,
+		"plan_revision":   view.PlanRevision,
 		"conversation_id": conversationID(view),
 	}
 }

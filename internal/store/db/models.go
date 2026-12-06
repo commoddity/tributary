@@ -216,6 +216,7 @@ type ResearchJob struct {
 	Attempts int32
 	// The state `attempts` counts. Empty when the last step succeeded.
 	AttemptState string
+	PlanRevision int32
 }
 
 type ResearchReport struct {

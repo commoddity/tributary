@@ -16,13 +16,16 @@ components:
         message: {type: string}
     ResearchJob:
       type: object
-      required: [id, state, method, plan]
+      required: [id, state, method, plan, plan_revision]
       properties:
         id: {type: string, format: uuid}
         state: {type: string}
         method: {type: string}
         question: {type: string}
         plan: {type: object}
+        plan_revision:
+          type: integer
+          description: Monotonic. Send this back on the next plan edit.
         error: {type: string}
     ResearchJobs:
       type: object
@@ -46,6 +49,25 @@ components:
             type: object
             properties:
               name: {type: string}
+    ResearchSources:
+      type: object
+      properties:
+        sources:
+          type: array
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id:
+                type: integer
+                description: The document id. Used to confirm the picked work is in the corpus; the plan carries only the title.
+              title: {type: string}
+              authors:
+                type: array
+                items: {type: string}
+              year: {type: integer}
+              kind: {type: string}
+              source_name: {type: string}
     ResearchReport:
       type: object
       required: [summary, sections, sources]
@@ -1034,6 +1056,36 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/sources:
+    get:
+      summary: Find corpus works by title, for the plan checkpoint's Sources control.
+      description: |
+        Searches works, not passages: a reader adding a source needs to pick a
+        book, and a passage-level search would make them choose a chunk. An empty
+        `q` returns an empty list rather than an error, because the control shows
+        nothing until the reader types.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: {type: string}
+          description: A substring of the work's title.
+      responses:
+        "200":
+          description: Matching works.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchSources"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/research/methods:
     get:
       summary: List the method names a plan may choose.
@@ -1201,11 +1253,31 @@ paths:
   /v1/research/{id}/plan:
     patch:
       summary: Replace the plan of a job awaiting review.
+      description: |
+        `revision` is the integer `plan_revision` from the job the caller read. It
+        is monotonic, so a second editor holding the old number is refused with
+        409 `stale_plan` rather than overwriting a newer plan. It replaces an
+        earlier guard on the plan's prompt-version string, which never changed
+        within a job and so could not detect a concurrent edit.
       parameters:
         - name: id
           in: path
           required: true
           schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, plan]
+              properties:
+                revision:
+                  type: integer
+                  description: The `plan_revision` the caller read.
+                plan:
+                  type: object
+                  description: The whole plan, validated by the same rules the planner uses.
       responses:
         "200":
           description: The stored plan.
@@ -1213,7 +1285,7 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchJob"}
         "400":
-          description: The version or the plan is invalid.
+          description: The revision or the plan is invalid.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

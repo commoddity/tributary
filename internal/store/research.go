@@ -63,6 +63,10 @@ type ResearchJob struct {
 	Error        string
 	RequestID    uuid.UUID
 	Plan         []byte
+	// PlanRevision is the optimistic-concurrency token the checkpoint hands
+	// back and expects next time. Monotonic, so an editor holding an old number
+	// is refused rather than silently overwriting a newer plan.
+	PlanRevision int
 }
 
 // ResearchFinish is the transition a worker commits with its step output.
@@ -323,24 +327,40 @@ func (s *Store) ListResearchJobs(ctx context.Context, owner string, limit int) (
 // different method used to leave the column saying the old one. Parsing the JSON
 // would work, but it would make the store responsible for a contract it does not
 // otherwise read; the caller already knows the method it just wrote.
-func (s *Store) UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte, method string) error {
+// UpdateResearchPlan replaces the plan of a job awaiting review, guarded by the
+// revision the caller read. A different stored revision is ErrStalePlan.
+//
+// expectedRevision is the integer the reader was given. It replaces an earlier
+// guard on `plan->>'version'`, which compared the plan *prompt's* metadata
+// string — constant for the life of a job, so it never caught a concurrent edit.
+func (s *Store) UpdateResearchPlan(
+	ctx context.Context, id uuid.UUID, expectedRevision int, plan []byte, method string,
+) (ResearchJob, error) {
 	job, err := s.GetResearchJob(ctx, id)
 	if err != nil {
-		return err
+		return ResearchJob{}, err
 	}
 	if job.State != "awaiting_review" {
-		return ErrWrongState
+		return ResearchJob{}, ErrWrongState
 	}
-	n, err := db.New(s.pool).UpdateResearchPlanAwaitingReview(ctx, db.UpdateResearchPlanAwaitingReviewParams{
-		Plan: plan, Method: method, ID: pgUUID(id), ExpectedVersion: expectedVersion,
+	next, err := db.New(s.pool).UpdateResearchPlanAwaitingReview(ctx, db.UpdateResearchPlanAwaitingReviewParams{
+		Plan: plan, Method: method, ID: pgUUID(id), ExpectedRevision: int32(expectedRevision),
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// The WHERE clause matched nothing: either the revision moved under us or
+		// the state left awaiting_review between the read and the write. Both are
+		// "your copy is stale", which is what the caller needs to know.
+		return ResearchJob{}, ErrStalePlan
+	}
 	if err != nil {
-		return err
+		return ResearchJob{}, err
 	}
-	if n != 1 {
-		return ErrStalePlan
+	job.Plan = plan
+	if method != "" {
+		job.Method = method
 	}
-	return nil
+	job.PlanRevision = int(next)
+	return job, nil
 }
 
 // SetPlanForTest stores a plan on a job without the checkpoint's version
@@ -446,6 +466,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	}
 	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, nil)
 	job.Plan = row.Plan
+	job.PlanRevision = int(row.PlanRevision)
 	return job, nil
 }
 
@@ -498,6 +519,41 @@ func researchJob(id pgtype.UUID, owner, question, state, method string, budget, 
 	}
 }
 
+// SearchDocuments finds works whose title contains q, for the plan
+// checkpoint's Sources control.
+//
+// It is a substring match, unlike ResolveDocumentTitles: that one scopes a
+// sub-question to a work the question named, where a fuzzy hit would silently
+// scope to the wrong book. Here the reader picks from a list and a wrong hit is
+// visible.
+func (s *Store) SearchDocuments(ctx context.Context, query string, limit int) ([]DocumentTitle, error) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		return nil, nil
+	}
+	if limit <= 0 || limit > maxSourceSearch {
+		limit = maxSourceSearch
+	}
+	rows, err := db.New(s.pool).SearchDocumentsByTitle(ctx, db.SearchDocumentsByTitleParams{
+		Q: query, RowLimit: int32(limit),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: search documents: %w", err)
+	}
+	out := make([]DocumentTitle, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, DocumentTitle{
+			ID: row.ID, Title: row.Title, Author: row.Authors,
+			Year: int(row.PublishedYear), Kind: row.Kind, SourceName: row.SourceName,
+		})
+	}
+	return out, nil
+}
+
+// maxSourceSearch bounds a title search. The picker shows a short list; more
+// than this is a query the reader should narrow rather than scroll.
+const maxSourceSearch = 20
+
 // DocumentTitle is one titled work the corpus holds.
 type DocumentTitle struct {
 	ID     int64
@@ -505,6 +561,10 @@ type DocumentTitle struct {
 	Author []string
 	// Year is the publication year the corpus records, or 0 when unknown.
 	Year int
+	// Kind and SourceName disambiguate two works sharing a title, which a bare
+	// title list cannot.
+	Kind       string
+	SourceName string
 }
 
 // ResolveDocumentTitles maps each title the corpus holds to its document.

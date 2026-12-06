@@ -133,7 +133,7 @@ func TestResearchCheckpoint(t *testing.T) {
 		t.Fatalf("methods %d %s", rec.Code, rec.Body.String())
 	}
 
-	edit := `{"version":"v1","plan":{"version":"v1","method":"literature-review","sub_questions":[],"concepts":[],"relations":[]}}`
+	edit := `{"revision":1,"plan":{"version":"v1","method":"literature-review","sub_questions":[],"concepts":[],"relations":[]}}`
 	req = httptest.NewRequest(http.MethodPatch, "/v1/research/"+jobID.String()+"/plan", strings.NewReader(edit))
 	req.Header.Set("Authorization", "Bearer research")
 	rec = httptest.NewRecorder()
@@ -147,11 +147,11 @@ func TestResearchCheckpoint(t *testing.T) {
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("missing version %d", rec.Code)
+		t.Fatalf("missing revision %d", rec.Code)
 	}
 
 	req = httptest.NewRequest(http.MethodPatch, "/v1/research/"+jobID.String()+"/plan",
-		strings.NewReader(`{"version":"v0","plan":{"version":"v1","method":"literature-review"}}`))
+		strings.NewReader(`{"revision":99,"plan":{"version":"v1","method":"literature-review"}}`))
 	req.Header.Set("Authorization", "Bearer research")
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, req)
@@ -234,11 +234,11 @@ func (f *researchFake) MethodSummaries() []map[string]string {
 	return []map[string]string{{"name": "literature-review"}}
 }
 
-func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID, version string, _ research.Plan) (research.View, error) {
+func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID, revision int, _ research.Plan) (research.View, error) {
 	if owner != "owner" || id != f.view.ID {
 		return research.View{}, research.ErrNotFound
 	}
-	if version != "v1" {
+	if revision != 1 {
 		return research.View{}, store.ErrStalePlan
 	}
 	return f.view, f.err
@@ -246,6 +246,16 @@ func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID,
 
 func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string, string) (research.View, string, error) {
 	return f.view, "I did not change the questions", f.err
+}
+
+func (f *researchFake) SearchSources(_ context.Context, query string) ([]research.SourceOption, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if query == "" {
+		return nil, nil
+	}
+	return []research.SourceOption{{ID: 7, Title: "How Europe Underdeveloped Africa", Year: 1972}}, nil
 }
 
 func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
