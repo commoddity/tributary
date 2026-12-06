@@ -25,22 +25,9 @@ export function methodLabel(name: string): string {
     .join(' ')
 }
 
-/**
- * methodHint is the tooltip's second line: why this method rather than another.
- *
- * It falls back to the description when the operator's file gives no
- * `when_to_use`, because one useful sentence beats an empty tooltip. Returns an
- * empty string only when the method carries neither, and the caller then shows
- * no tooltip at all rather than an empty one.
- */
-export function methodHint(method: { description?: string; when_to_use?: string }): string {
-  const when = (method.when_to_use ?? '').trim()
-  if (when !== '') {
-    return when
-  }
-  return (method.description ?? '').trim()
-}
+/** METHOD_EXPLAINER is the hardcoded line above the dropdown, always visible. */
+export const METHOD_EXPLAINER =
+  'The method decides which passages the research looks for and what shape the report takes.'
 
-/** METHOD_CHANGER explains the control itself, shown once above the list. */
-export const METHOD_CHANGER =
-  'The method decides how the research is argued: which passages it goes looking for and what shape the report takes. Change it if the current plan asks the wrong kind of question — for example a survey where you wanted two sources set against each other.'
+/** METHOD_HINT labels the tooltip trigger. It is a link, so it stays short. */
+export const METHOD_HINT = 'What each method does'

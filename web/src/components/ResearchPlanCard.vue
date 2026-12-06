@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
+import { CircleHelpIcon } from '@lucide/vue'
 
 import { Button } from '@/components/ui/button'
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
-import { METHOD_CHANGER, methodHint, methodLabel } from '@/lib/method-label'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
 import { relationWords } from '@/lib/plan-graph'
 
 /**
@@ -170,13 +172,23 @@ const chosenMethod = computed(() =>
 /**
  * methodDescription is the one sentence saying what the method does.
  *
- * It is always on the page, not only in a tooltip: a reader deciding whether to
- * change the method should not have to hover to learn what the current one is.
+ * It is always on the page, not only in a tooltip: a reader confirming what the
+ * current method is should not have to hover to find out.
  */
 const methodDescription = computed(() => (chosenMethod.value?.description ?? '').trim())
 
-/** methodNote is why you would pick this method over the others. */
-const methodNote = computed(() => methodHint(chosenMethod.value ?? {}))
+/**
+ * methodDescriptionOf is what a method does, for the tooltip's list.
+ *
+ * It reads `description`, not `when_to_use`: the tooltip's job is to say what
+ * each method *is*, while "when to use it" is a judgement the reader is making
+ * for themselves. Falling back to `when_to_use` keeps an operator's file useful
+ * when it supplies only one of the two.
+ */
+function methodDescriptionOf(choice: PlanMethod): string {
+  const description = (choice.description ?? '').trim()
+  return description !== '' ? description : (choice.when_to_use ?? '').trim()
+}
 
 async function beginEdit() {
   editing.value = true
@@ -203,7 +215,7 @@ function submitEdit() {
 <template>
   <section class="border-border rounded-lg border p-4" data-testid="research-plan">
     <div>
-      <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research</h2>
+      <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research Plan</h2>
       <p class="text-muted-foreground mt-1 text-xs italic">
         Read the plan below before anything is retrieved, and tell me if it points the wrong way.
       </p>
@@ -293,25 +305,20 @@ function submitEdit() {
       </ul>
     </div>
 
-    <div class="mt-6 flex flex-wrap items-start justify-between gap-3 border-t pt-4">
-      <div class="flex max-w-sm flex-col gap-1" data-testid="research-plan-method">
-        <div class="flex items-center gap-1.5">
-          <label class="text-muted-foreground text-xs" for="research-method">Method</label>
-          <!-- The control explains itself once, rather than each option
-               repeating the same sentence about what a method is. -->
-          <span
-            class="text-muted-foreground/70 cursor-help text-xs"
-            :title="METHOD_CHANGER"
-            :aria-label="METHOD_CHANGER"
-            role="note"
-            data-testid="research-plan-method-hint"
-          >
-            (?)
-          </span>
-        </div>
+    <div class="mt-6 flex flex-col gap-3 border-t pt-4">
+      <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-method">
+        <span class="font-display text-xs tracking-[0.14em] uppercase">Method</span>
+
+        <!-- What a method is for, always on the page above the control rather
+             than behind a hover. A reader deciding whether to change it should
+             not have to discover a tooltip first. -->
+        <p class="text-muted-foreground text-xs" data-testid="research-plan-method-explainer">
+          {{ METHOD_EXPLAINER }}
+        </p>
+
         <select
           id="research-method"
-          class="border-input focus-visible:border-ring rounded-md border bg-transparent px-2 py-1.5 text-sm"
+          class="border-input focus-visible:border-ring w-full max-w-xs rounded-md border bg-transparent px-2 py-1.5 text-sm"
           :value="method"
           :disabled="!editable || busy"
           @change="emit('method', ($event.target as HTMLSelectElement).value)"
@@ -326,22 +333,54 @@ function submitEdit() {
             {{ methodLabel(method) }}
           </option>
         </select>
-        <!-- A native tooltip on the control says why to change the method; this
-             line says what the chosen one does, because the choice has to be
-             readable without hovering. -->
+
+        <!-- A real tooltip trigger: a native `title` on a span does not open on
+             hover in practice, which is why the previous one looked dead. It
+             lists what each method does, which is a comparison and so belongs on
+             demand, while the chosen one's description stays below. -->
+        <TooltipProvider :ignore-non-keyboard-focus="true">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <button
+                type="button"
+                class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex w-full items-center gap-1 text-left text-xs underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
+                aria-label="What each method does"
+                data-testid="research-plan-method-hint"
+              >
+                <CircleHelpIcon class="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{{ METHOD_HINT }}</span>
+              </button>
+            </TooltipTrigger>
+            <TooltipContent class="max-w-80" data-testid="research-plan-method-tooltip">
+              <ul class="flex flex-col gap-1.5">
+                <li v-for="choice in methodChoices" :key="choice.name" class="text-xs leading-snug">
+                  <span class="font-medium">{{ methodLabel(choice.name) }}</span>
+                  <span class="text-background/70"> — {{ methodDescriptionOf(choice) }}</span>
+                </li>
+              </ul>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+
+        <!-- What the chosen one does has to be readable without hovering, so the
+             tooltip is for comparing and this line is for confirming. -->
         <span v-if="methodDescription" class="text-muted-foreground text-xs" data-testid="research-plan-method-what">
           {{ methodDescription }}
         </span>
-        <span v-if="methodNote" class="text-muted-foreground/80 text-xs italic" data-testid="research-plan-method-when">
-          {{ methodNote }}
-        </span>
       </div>
 
-      <div v-if="editable && !editing" class="flex flex-wrap gap-2">
+      <!-- The decisions sit at the bottom right of the card, under the method
+           control they act on. They used to be top-aligned beside it, which put
+           the card's two most important buttons in its least expected place. -->
+      <div v-if="editable && !editing" class="flex flex-wrap justify-end gap-2">
         <Button type="button" :disabled="busy" @click="emit('start')">Start research</Button>
         <Button type="button" variant="outline" :disabled="busy" @click="beginEdit">Change something</Button>
       </div>
-      <p v-else-if="spent" class="text-muted-foreground text-xs italic" data-testid="research-plan-spent">
+      <p
+        v-else-if="spent"
+        class="text-muted-foreground text-right text-xs italic"
+        data-testid="research-plan-spent"
+      >
         This plan has been approved, so these controls no longer apply.
       </p>
     </div>

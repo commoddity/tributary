@@ -209,7 +209,7 @@ describe('ResearchPlanCard', () => {
     // question made the plan look like a second question rather than an answer.
     expect(wrapper.find('[data-testid="research-plan-question"]').exists()).toBe(false)
     // The header the card leads with, in the display face.
-    expect(wrapper.get('h2').text()).toBe('Research')
+    expect(wrapper.get('h2').text()).toBe('Research Plan')
   })
 
   it('marks each section with a rule and a heading', () => {
@@ -246,10 +246,12 @@ describe('ResearchPlanCard', () => {
     // The method used to be a bare word with no way to change it.
     await select.setValue('compare-sources')
     expect(wrapper.emitted('method')).toEqual([['compare-sources']])
-    // The note follows the selected method once the parent applies it.
+    // The visible line follows the selected method once the parent applies it.
+    // The `when_to_use` sentence now lives in the tooltip, alongside every other
+    // method, because comparing them is what the tooltip is for.
     await wrapper.setProps({ method: 'compare-sources' })
     expect(wrapper.get('[data-testid="research-plan-method"]').text()).toContain(
-      'The question asks whether sources agree.',
+      'Set two or more sources beside each other on one question.',
     )
   })
 
@@ -273,30 +275,63 @@ describe('ResearchPlanCard', () => {
     )
   })
 
-  it('says what the chosen method does without needing a hover', () => {
+  it('explains what a method changes in hardcoded text above the dropdown', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        methods: [{ name: 'literature-review', description: 'Survey the corpus.' }],
+      },
+    })
+    const method = wrapper.get('[data-testid="research-plan-method"]')
+    const explainer = wrapper.get('[data-testid="research-plan-method-explainer"]')
+    // Not behind a hover: a reader deciding whether to change the method needs
+    // to know what a method is before they go looking for the dropdown.
+    expect(explainer.text()).toContain('which passages the research looks for')
+    // And it sits above the control, not below it.
+    const html = method.html()
+    expect(html.indexOf('research-plan-method-explainer')).toBeLessThan(html.indexOf('<select'))
+  })
+
+  it('opens a real tooltip from the hint, listing what each method does', async () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         ...plan,
         methods: [
-          {
-            name: 'literature-review',
-            description: 'Survey how the corpus treats one question.',
-            when_to_use: 'When you need the range of positions.',
-          },
+          { name: 'literature-review', description: 'Survey the corpus on one question.' },
+          { name: 'compare-sources', description: 'Set two sources beside each other.' },
         ],
       },
     })
-    // A tooltip explains why you would change it; the page has to say what it
-    // currently is, or the choice is unreadable until someone hovers.
-    expect(wrapper.get('[data-testid="research-plan-method-what"]').text()).toContain(
-      'Survey how the corpus treats one question.',
-    )
-    expect(wrapper.get('[data-testid="research-plan-method-when"]').text()).toContain(
-      'When you need the range of positions.',
-    )
-    // And the control itself explains why a method is worth changing.
-    const hint = wrapper.get('[data-testid="research-plan-method-hint"]')
-    expect(hint.attributes('title')).toContain('how the research is argued')
+    const trigger = wrapper.get('[data-testid="research-plan-method-hint"]')
+    // A native `title` on a span does not open on hover, which is why the old
+    // (?) looked dead. This is a real button that a tooltip is attached to.
+    expect(trigger.element.tagName).toBe('BUTTON')
+    expect(trigger.attributes('title')).toBeUndefined()
+    // A short link, and it spans the column it sits in.
+    expect(trigger.text()).toBe('What each method does')
+    expect(trigger.classes()).toContain('w-full')
+  })
+
+  it('puts the decisions at the bottom, right aligned', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const start = wrapper.findAll('button').find((b) => b.text() === 'Start research')
+    const row = start?.element.parentElement
+    // The two most important controls in the card sat top-right beside the
+    // method picker; they belong under it, in reading order.
+    expect(row?.className).toContain('justify-end')
+    const methodBlock = wrapper.get('[data-testid="research-plan-method"]').element
+    expect(methodBlock.compareDocumentPosition(row!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('heads the card as a research plan, in the display face', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    const heading = wrapper.get('h2')
+    expect(heading.text()).toBe('Research Plan')
+    expect(heading.classes()).toContain('font-display')
+    expect(heading.classes()).toContain('uppercase')
+    // The section label for the method is set the same way, so the card reads as
+    // one typographic system rather than a form with a styled title.
+    expect(wrapper.get('[data-testid="research-plan-method"] .font-display').text()).toBe('Method')
   })
 
   it('offers exactly two decisions at the checkpoint', () => {
