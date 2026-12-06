@@ -310,6 +310,7 @@ func TestResearchDailyLimit(t *testing.T) {
 	ctx := context.Background()
 	st := openResearchDB(t)
 	owner := fmt.Sprintf("research-limit-%d", time.Now().UnixNano())
+	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
 	if _, err := st.CreateResearchJob(ctx, owner, "first", "literature-review", 0.1, time.Now()); err != nil {
 		t.Fatalf("first job: %v", err)
 	}

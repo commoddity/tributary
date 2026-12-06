@@ -175,8 +175,19 @@ func TestMethodReachesHarvestPrompt(t *testing.T) {
 
 var _ = search.Facets{}
 
-// discardResearchOwner removes a proof's jobs and their evidence.
+// discardResearchOwner removes a test's jobs and, just as importantly, the usage
+// reservations they created.
+//
+// A reservation is released when a job settles, so a test that deletes the job
+// row directly leaves its reservation behind forever. The reservation is counted
+// against the monthly cap for as long as it exists, so a few integration runs
+// filled a $20 cap with subjects nobody had spent anything against, and every
+// later run that widened the cap then failed with "limit reached: cap" in a test
+// that had nothing to do with usage. Deleting both is what makes a test run
+// idempotent.
 func discardResearchOwner(ctx context.Context, st *store.Store, owner string) {
+	_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = $1", owner)
+	_, _ = st.ExecForTest(ctx, "DELETE FROM usage_events WHERE subject = $1", owner)
 	_, _ = st.ExecForTest(ctx, "DELETE FROM research_jobs WHERE owner_subject = $1", owner)
 }
 
