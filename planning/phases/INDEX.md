@@ -24,6 +24,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F09 | Import CLI | horizontal layers | [`planning/intents/F09.md`](../intents/F09.md) | T57–T59 |
 | F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
 | F11 | Research methods as distinct flows | vertical user paths (one question, three methods, three shapes) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T67 |
+| F12 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F12.md`](../intents/F12.md) | T68–T70 |
 
 ## Tasks
 
@@ -95,7 +96,10 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T64 | F11 | [Method requirements](./T64-method-requirements.md) | Pending | T63 | T65 | L3 | Declared in front matter; the hard-coded compare-sources rule moves there |
 | T65 | F11 | [Per-stage instructions](./T65-per-stage-instructions.md) | Pending | T64 | T66 | L5 | plan/harvest/write sections; the harvest stops reading writing advice |
 | T66 | F11 | [Method-shaped reports](./T66-method-shaped-reports.md) | Pending | T65 | T67 | L5 | Per-work comparison, period-ordered timeline |
-| T67 | F11 | [F11 proof](./T67-f11-proof.md) | Pending | T66 | — | L8 | One question, three methods, three shapes |
+| T67 | F11 | [F11 proof](./T67-f11-proof.md) | Pending | T66 | T68 | L8 | One question, three methods, three shapes |
+| T68 | F12 | [Source upload](./T68-source-upload.md) | Pending | T67 | T69 | L4 | Upload endpoint, extraction reuse, the no-fetch decision |
+| T69 | F12 | [Ingest from the checkpoint](./T69-ingest-from-checkpoint.md) | Pending | T68 | T70 | L7 | Add a missing work where it was discovered |
+| T70 | F12 | [F12 proof](./T70-f12-proof.md) | Pending | T69 | — | L8 | Missing work → add it → cite it, no shell |
 
 ## Slice shape
 
@@ -125,4 +129,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F11.md` (F11 proposed).
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F12.md` (F11 and F12 proposed).
