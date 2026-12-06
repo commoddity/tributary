@@ -5,23 +5,44 @@
  * corpus was a chain — colonial extraction → colonial economy → post-independence
  * dependence → independence — and as four sentences that shape was invisible.
  *
+ * The drawing is top-down, not left-to-right. A relation is a claim that one
+ * thing produces another, and reading top-down follows that: the causes sit
+ * above what they produce. It also gives each rank a full row of the card's
+ * width to spread across, which is what keeps the long connector labels off the
+ * node borders that a narrow column forced them onto.
+ *
  * Vue Flow is given explicit positions rather than a layout engine. It has no
  * opinion about where nodes go, so `fitView` would otherwise zoom to whatever
  * size the content happened to be; computing the positions here is what makes
  * "visible without scrolling" a property of the data rather than a hope.
  *
- * Everything is laid out on a grid bounded by LAYOUT_WIDTH / LAYOUT_HEIGHT, and
- * the container is given exactly those dimensions, so the drawing cannot need a
- * scrollbar in either direction.
+ * Everything is laid out inside LAYOUT bounds, and the container is given
+ * exactly those dimensions, so the drawing cannot need a scrollbar in either
+ * direction.
  */
 
-export type PlanConcept = { id?: string; term: string; kind?: string; period?: string; sense?: string }
-export type PlanRelation = { from: string; to: string; relation: string; sentence?: string }
+export type PlanConcept = {
+  id?: string
+  term: string
+  kind?: string
+  period?: string
+  sense?: string
+  /** A few words for the node, when the plan gave one apart from `sense`. */
+  gloss?: string
+}
+export type PlanRelation = {
+  from: string
+  to: string
+  relation: string
+  sentence?: string
+  /** One sentence on what the relation means, shown under its bullet. */
+  why?: string
+}
 
 export type PlanNodeData = {
   term: string
-  /** The definition, when the plan gave one. */
-  sense: string
+  /** The short line under the term, sized to fit the box. */
+  gloss: string
   /** True for a concept nothing relates to: named, then never used. */
   isolated: boolean
 }
@@ -45,7 +66,7 @@ export type PlanEdge = {
   label: string
   sourceHandle: string
   targetHandle: string
-  type: 'smoothstep'
+  type: 'default'
   animated: false
   markerEnd: { type: 'arrowclosed'; width: number; height: number; color: string }
   style: Record<string, string | number>
@@ -62,39 +83,41 @@ export type PlanGraph = {
   height: number
 }
 
-// NODE_WIDTH is sized so four columns fit the default 640px figure:
-// 4*148 + 3*48 + 2*8 = 752, so it is three by default and four on a wide
-// container. The number matters because a column that does not fit wraps into a
-// second band, which breaks the left-to-right reading of a chain.
+// NODE_WIDTH is sized so three fit the default 640px figure with room for the
+// gaps: 3*152 + 2*44 + 2*8 = 560. A fourth fits on a wide container; when a rank
+// is wider than that it wraps into an extra row rather than shrinking the text.
 export const NODE_WIDTH = 152
 /**
- * NODE_HEIGHT is the minimum. A node grows to fit its text: a term plus a
- * one-sentence definition does not fit in a fixed 54px box, so every node
- * truncated its definition and the diagram read as a set of broken labels. The
- * height is computed per node in nodeHeightFor and the layout stacks by the real
- * height.
+ * NODE_HEIGHT is the minimum. A node grows to fit its text: a term plus a short
+ * definition does not fit in a fixed 54px box, so every node truncated its
+ * definition and the diagram read as a set of broken labels. The height is
+ * computed per node in nodeHeightFor and the rank stacks by the real height.
  */
-export const NODE_HEIGHT = 46
-const LINE_HEIGHT = 13
+export const NODE_HEIGHT = 44
+const LINE_HEIGHT = 12
 const TERM_LINE_HEIGHT = 14
-const NODE_PADDING_Y = 10
-// A narrow gap: the relation label is drawn on the edge, and the columns have to
-// share the width with three of them.
-const GAP_X = 52
-const GAP_Y = 26
+const NODE_PADDING_Y = 9
+/** Horizontal space between two nodes in one rank. */
+const GAP_X = 44
+/**
+ * Vertical space between ranks. Wider than GAP_X because the relation label is
+ * drawn on the edge between them: a pill on a 20px gap sits on the node borders
+ * and reads as part of the box above it.
+ */
+const RANK_GAP = 46
+/** Space between the rows of a rank that wrapped. */
+const ROW_GAP = 12
 const PADDING = 8
-/** Room under the deepest row so an edge label never clips. */
-const LABEL_ROOM = 26
 
 /** Approximate characters per line at NODE_WIDTH, for each font size. */
-const TERM_CHARS = 22
-const SENSE_CHARS = 30
+const TERM_CHARS = 21
+const GLOSS_CHARS = 29
 
 /**
  * wrapText breaks text into lines of at most max characters on word boundaries.
  *
- * The node is drawn as SVG-free HTML with a fixed width, so wrapping here keeps
- * the computed height and the rendered height in agreement: the layout stacks by
+ * The node is drawn as HTML with a fixed width, so wrapping here keeps the
+ * computed height and the rendered height in agreement: the layout stacks by
  * this height, and a mismatch would overlap nodes. No ellipsis — the whole text
  * is shown and the node is made tall enough.
  */
@@ -116,22 +139,23 @@ export function wrapText(text: string, max: number): string[] {
   return lines
 }
 
+/** MAX_NODE_HEIGHT bounds one node so a stray definition cannot dominate. */
+const MAX_NODE_HEIGHT = 88
+
 /**
  * nodeHeightFor sizes a node to its content.
  *
- * A long term or a two-line definition needs the room; truncating it was the
- * bug. Capped so one pathological definition cannot make a node taller than the
- * diagram, but the cap is generous enough that real content fits.
+ * A long term or a three-line gloss needs the room; truncating it was the bug.
+ * Capped so one pathological gloss cannot make a node taller than the diagram,
+ * but the cap is generous enough that real content fits — the gloss is a few
+ * words by contract, not a paragraph.
  */
-export function nodeHeightFor(term: string, sense: string): number {
+export function nodeHeightFor(term: string, gloss: string): number {
   const termLines = wrapText(term, TERM_CHARS).length
-  const senseLines = sense === '' ? 0 : wrapText(sense, SENSE_CHARS).length
-  const raw = NODE_PADDING_Y + termLines * TERM_LINE_HEIGHT + senseLines * LINE_HEIGHT
+  const glossLines = gloss === '' ? 0 : wrapText(gloss, GLOSS_CHARS).length
+  const raw = NODE_PADDING_Y + termLines * TERM_LINE_HEIGHT + glossLines * LINE_HEIGHT
   return Math.max(NODE_HEIGHT, Math.min(MAX_NODE_HEIGHT, raw))
 }
-
-/** MAX_NODE_HEIGHT bounds one node so a stray definition cannot dominate. */
-const MAX_NODE_HEIGHT = 140
 
 /**
  * hasResolvableEdges reports whether a graph can honestly be drawn.
@@ -147,25 +171,25 @@ export function hasResolvableEdges(concepts: PlanConcept[], relations: PlanRelat
   return relations.some((r) => ids.has(r.from) && ids.has(r.to))
 }
 
+type Link = { from: string; to: string }
+
 /**
- * depthOf assigns each concept a column by its distance from a root.
+ * depthOf assigns each concept a rank by its distance from a root.
  *
  * A root is a node nothing points at, so walking out from the roots makes a
- * chain read left to right. A node with no relations is not part of the argument
- * at all and goes in a final row of its own, dashed, so the reader sees it was
- * named and dropped.
+ * chain read downwards. A node with no relations is not part of the argument at
+ * all and is not drawn.
  */
-function depthOf(ids: string[], relations: PlanRelation[]): Map<string, number> {
+function depthOf(ids: string[], links: Link[]): Map<string, number> {
   const out = new Map<string, string[]>()
   const incoming = new Map<string, number>()
   for (const id of ids) {
     out.set(id, [])
     incoming.set(id, 0)
   }
-  for (const relation of relations) {
-    if (!out.has(relation.from) || !out.has(relation.to)) continue
-    out.get(relation.from)?.push(relation.to)
-    incoming.set(relation.to, (incoming.get(relation.to) ?? 0) + 1)
+  for (const link of links) {
+    out.get(link.from)?.push(link.to)
+    incoming.set(link.to, (incoming.get(link.to) ?? 0) + 1)
   }
   const depth = new Map<string, number>()
   const queue: Array<{ id: string; d: number }> = ids
@@ -180,10 +204,9 @@ function depthOf(ids: string[], relations: PlanRelation[]): Map<string, number> 
       queue.push({ id: next, d: d + 1 })
     }
   }
-  // A cycle leaves nodes unvisited; place them after the deepest column rather
+  // A cycle leaves nodes unvisited; place them after the deepest rank rather
   // than dropping them.
-  const deepest = Math.max(-1, ...depth.values())
-  let fallback = deepest + 1
+  let fallback = Math.max(-1, ...depth.values()) + 1
   for (const id of ids) {
     if (!depth.has(id)) {
       depth.set(id, fallback)
@@ -194,12 +217,111 @@ function depthOf(ids: string[], relations: PlanRelation[]): Map<string, number> 
 }
 
 /**
- * buildGraph lays a plan out bounded by maxWidth.
+ * orderRanks sorts each rank by where its neighbours sit in the adjacent one.
  *
- * Columns get one node width plus a gap. When the chain is too long to fit, the
- * node width stays fixed and the columns wrap into a second row of columns rather
- * than shrinking the text to nothing — a diagram you have to squint at is not
- * more readable than one you scroll.
+ * This is the barycentre heuristic: a node is drawn as close as possible to the
+ * things it is connected to, which is what stops a long relation from having to
+ * cross the rest of the figure. Three sweeps — down, up, down — because each
+ * pass can only see one neighbour rank, and a plan's edges run both ways
+ * (a node may be pulled by its source and its target at once).
+ *
+ * A node with no neighbours keeps its current index rather than sorting to the
+ * front, so unconnected ideas stay where the plan put them.
+ */
+function orderRanks(ranks: string[][], links: Link[]): string[][] {
+  const preds = new Map<string, string[]>()
+  const succs = new Map<string, string[]>()
+  for (const link of links) {
+    preds.set(link.to, [...(preds.get(link.to) ?? []), link.from])
+    succs.set(link.from, [...(succs.get(link.from) ?? []), link.to])
+  }
+
+  const barycentre = (
+    id: string,
+    index: Map<string, number>,
+    neighbours: Map<string, string[]>,
+    self: number,
+  ): number => {
+    const near = neighbours.get(id) ?? []
+    if (near.length === 0) return self
+    let total = 0
+    let counted = 0
+    for (const other of near) {
+      const at = index.get(other)
+      if (at === undefined) continue
+      total += at
+      counted += 1
+    }
+    return counted === 0 ? self : total / counted
+  }
+
+  const sweep = (rank: string[], index: Map<string, number>, neighbours: Map<string, string[]>): string[] => {
+    const scored = rank.map((id, at) => ({ id, at, key: barycentre(id, index, neighbours, at) }))
+    // Ties keep plan order, which is the only order the plan itself expressed,
+    // so a re-sort of an already-good rank does not shuffle it.
+    scored.sort((a, b) => (a.key === b.key ? a.at - b.at : a.key - b.key))
+    return scored.map((item) => item.id)
+  }
+
+  const indexOf = (rank: string[]): Map<string, number> => {
+    const index = new Map<string, number>()
+    rank.forEach((id, at) => index.set(id, at))
+    return index
+  }
+
+  let ordered = ranks.map((rank) => rank.slice())
+  for (let pass = 0; pass < 3; pass++) {
+    // Down: each rank is placed relative to the one above it.
+    for (let r = 1; r < ordered.length; r++) {
+      ordered[r] = sweep(ordered[r]!, indexOf(ordered[r - 1]!), preds)
+    }
+    // Up: and then relative to the one below, which is what a converging
+    // argument needs.
+    for (let r = ordered.length - 2; r >= 0; r--) {
+      ordered[r] = sweep(ordered[r]!, indexOf(ordered[r + 1]!), succs)
+    }
+  }
+  return ordered
+}
+
+/**
+ * collapseEdges turns relations into drawable links.
+ *
+ * Two relations with the same two ends are one arrow. A real plan produced
+ * `colonial extraction reproduces underdevelopment` twice because two concepts
+ * shared a term, and the figure drew the same line twice with two labels on top
+ * of each other — which read as one relation rendered badly, not as two claims.
+ * The distinct predicates are joined, so the words are still on the page.
+ */
+function collapseEdges(links: PlanRelation[]): Array<Link & { label: string }> {
+  const order: string[] = []
+  const byPair = new Map<string, { from: string; to: string; words: string[] }>()
+  for (const link of links) {
+    const key = `${link.from}\u0000${link.to}`
+    let entry = byPair.get(key)
+    if (!entry) {
+      entry = { from: link.from, to: link.to, words: [] }
+      byPair.set(key, entry)
+      order.push(key)
+    }
+    const word = relationWords(link.relation)
+    if (word !== '' && !entry.words.includes(word)) {
+      entry.words.push(word)
+    }
+  }
+  return order.map((key) => {
+    const entry = byPair.get(key)!
+    return { from: entry.from, to: entry.to, label: entry.words.join(' / ') }
+  })
+}
+
+/**
+ * buildGraph lays a plan out top-down inside maxWidth.
+ *
+ * Ranks get a row each. When one rank holds more nodes than fit across the
+ * width, it wraps into further rows inside the same rank rather than shrinking
+ * the text — a diagram you have to squint at is not more readable than one that
+ * is a little taller.
  */
 export function buildGraph(
   concepts: PlanConcept[],
@@ -211,7 +333,11 @@ export function buildGraph(
     id: concept.id && concept.id !== '' ? concept.id : `auto-${index + 1}`,
     term: (concept.term ?? '').trim(),
     kind: (concept.kind ?? '').trim(),
-    sense: (concept.sense ?? '').trim(),
+    // The gloss is what goes in the box. It is a few words by contract, so it
+    // fits where the full sense did not, and it is deliberately not the same
+    // sentence the bullets show — a reader who has read the list learns
+    // something from the diagram rather than re-reading it.
+    gloss: (concept.gloss ?? '').trim() || (concept.sense ?? '').trim(),
   }))
   if (list.length === 0) {
     return { nodes: [], edges: [], width: 0, height: 0 }
@@ -219,15 +345,14 @@ export function buildGraph(
 
   const ids = list.map((n) => n.id)
   const byId = new Map(list.map((n) => [n.id, n]))
-  const usable = relations.filter((r) => byId.has(r.from) && byId.has(r.to))
+  const usable = collapseEdges(relations.filter((r) => byId.has(r.from) && byId.has(r.to)))
   const connected = new Set<string>()
-  for (const relation of usable) {
-    connected.add(relation.from)
-    connected.add(relation.to)
+  for (const link of usable) {
+    connected.add(link.from)
+    connected.add(link.to)
   }
 
   const depth = depthOf(ids, usable)
-  const maxDepth = Math.max(...depth.values())
   // Only connected concepts are drawn. A work, an author, and a concept the plan
   // named but never related are not part of the argument; they have their own
   // sections, and drawing them as dashed orphans filled the picture with boxes
@@ -237,90 +362,91 @@ export function buildGraph(
     return { nodes: [], edges: [], width: 0, height: 0 }
   }
 
-  // Columns are depths. Each column stacks its members vertically, with the real
-  // height of each node, so nothing overlaps and nothing is clipped.
-  const columnsOf = new Map<number, typeof argued>()
+  const byRank = new Map<number, string[]>()
   for (const node of argued) {
-    const d = depth.get(node.id) ?? 0
-    const bucket = columnsOf.get(d) ?? []
-    bucket.push(node)
-    columnsOf.set(d, bucket)
+    const rank = depth.get(node.id) ?? 0
+    const bucket = byRank.get(rank) ?? []
+    bucket.push(node.id)
+    byRank.set(rank, bucket)
   }
-  const columnKeys = Array.from(columnsOf.keys()).sort((a, b) => a - b)
+  const rankKeys = Array.from(byRank.keys()).sort((a, b) => a - b)
+  const ranks = orderRanks(
+    rankKeys.map((key) => byRank.get(key)!),
+    usable,
+  )
 
-  // A column that does not fit the width wraps into a second band of columns
-  // rather than shrinking the text: a diagram you have to squint at is not more
-  // readable than one that is slightly taller.
-  const columnsThatFit = Math.max(
+  const fitsPerRow = Math.max(
     1,
     Math.floor((maxWidth - PADDING * 2 + GAP_X) / (NODE_WIDTH + GAP_X)),
   )
-  const nodeWidth = NODE_WIDTH
-  const columnPitch = nodeWidth + GAP_X
 
   const nodes: PlanNode[] = []
-  const placed = new Set<string>()
-  const bandTop = new Map<number, number>()
-  let band = 0
-  let bandY = PADDING
-  let bandHeight = 0
-  let inBand = 0
-
-  for (const d of columnKeys) {
-    if (inBand === columnsThatFit) {
-      bandY += bandHeight + GAP_Y + LABEL_ROOM
-      band += 1
-      bandHeight = 0
-      inBand = 0
+  let y = PADDING
+  let bottom = PADDING
+  for (const rank of ranks) {
+    const heights = new Map<string, number>()
+    for (const id of rank) {
+      const node = byId.get(id)!
+      heights.set(id, nodeHeightFor(node.term, node.gloss))
     }
-    const columnInBand = inBand
-    let y = bandY
-    for (const node of columnsOf.get(d) ?? []) {
-      const height = nodeHeightFor(node.term, node.sense)
-      if (!placed.has(node.id)) {
+    // Rows of this rank, each at most fitsPerRow nodes wide.
+    for (let start = 0; start < rank.length; start += fitsPerRow) {
+      const row = rank.slice(start, start + fitsPerRow)
+      const rowHeight = Math.max(...row.map((id) => heights.get(id)!))
+      const rowWidth = row.length * NODE_WIDTH + (row.length - 1) * GAP_X
+      // Centred in the figure, so a rank of one sits under the middle of the
+      // one above rather than pinned to the left gutter.
+      const left = Math.max(PADDING, (maxWidth - rowWidth) / 2)
+      row.forEach((id, at) => {
+        const node = byId.get(id)!
+        const height = heights.get(id)!
+        const x = left + at * (NODE_WIDTH + GAP_X)
+        // A shorter node in a row of taller ones is centred against them, so the
+        // row reads as a line rather than as ragged tops.
+        const top = y + (rowHeight - height) / 2
         nodes.push({
-          id: node.id,
+          id,
           type: 'plan',
-          position: { x: PADDING + columnInBand * columnPitch, y },
-          data: { term: node.term, sense: node.sense, isolated: false },
-          width: nodeWidth,
+          position: { x, y: top },
+          data: { term: node.term, gloss: node.gloss, isolated: false },
+          width: NODE_WIDTH,
           height,
           draggable: false,
           connectable: false,
         })
-        placed.add(node.id)
-      }
-      y += height + GAP_Y
+      })
+      bottom = Math.max(bottom, y + rowHeight)
+      y += rowHeight + ROW_GAP
     }
-    bandHeight = Math.max(bandHeight, y - bandY)
-    bandTop.set(band, bandY)
-    inBand += 1
-    void maxDepth
+    // The rank gap replaces the last row gap, so ranks are further apart than
+    // the rows inside one rank. The extra ROW_GAP is already in y, so only the
+    // difference is added.
+    y += RANK_GAP - ROW_GAP
   }
 
-  const contentBottom = bandY + bandHeight
-  const contentRight = Math.max(
-    PADDING,
-    ...nodes.map((n) => n.position.x + n.width),
-  )
+  const contentBottom = bottom
+  const contentRight = Math.max(PADDING, ...nodes.map((n) => n.position.x + n.width))
 
-  const edges: PlanEdge[] = usable.map((relation, index) => ({
-    id: `e${index}-${relation.from}-${relation.to}`,
-    source: relation.from,
-    target: relation.to,
-    // The handles are named, so an edge attaches to the sides rather than to the
-    // box centre. Without these Vue Flow has nothing to route to and draws only
-    // the label.
+  const edges: PlanEdge[] = usable.map((link, index) => ({
+    id: `e${index}-${link.from}-${link.to}`,
+    source: link.from,
+    target: link.to,
+    // The handles are named, so an edge attaches to the bottom of one box and
+    // the top of the next. Without these Vue Flow has nothing to route to and
+    // draws only the label.
     sourceHandle: 'out',
     targetHandle: 'in',
-    label: relationWords(relation.relation),
-    type: 'smoothstep',
+    label: link.label,
+    // A bezier, not stepped corners: on a top-down figure the orthogonal
+    // segments run alongside each other and read as one thick line, which is
+    // what made the previous drawing hard to follow.
+    type: 'default',
     animated: false,
     // A literal colour, not a CSS variable: Vue Flow builds the marker's id from
     // this string, and `var(--plan-edge, #64748b)` contains commas and
     // parentheses, which make an invalid SVG id — the marker was never
     // registered, so every edge drew its line and no arrowhead.
-    markerEnd: { type: 'arrowclosed', width: 18, height: 18, color: '#64748b' },
+    markerEnd: { type: 'arrowclosed', width: 16, height: 16, color: '#64748b' },
     style: { stroke: 'var(--plan-edge, #64748b)', strokeWidth: '1.4' },
     // The connector word is deliberately a different colour from the node text,
     // so "determines" reads as a relation and "imperialism" reads as a thing.
@@ -329,8 +455,8 @@ export function buildGraph(
       fontSize: '10px',
       fontStyle: 'italic',
     },
-    labelBgStyle: { fill: 'var(--background, #fff)', fillOpacity: 1 },
-    labelBgPadding: [3, 1],
+    labelBgStyle: { fill: 'var(--plan-canvas, #fff)', fillOpacity: 1 },
+    labelBgPadding: [4, 2],
     labelBgBorderRadius: 3,
   }))
 

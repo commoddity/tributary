@@ -12,10 +12,12 @@ import { buildGraph, hasResolvableEdges, type PlanConcept, type PlanRelation, ty
  * dependence → independence — and as four sentences that shape was invisible; as
  * a diagram it reads in one look.
  *
- * The layout is computed rather than left to fitView. Vue Flow sizes its canvas
- * to its content, so fitView would zoom however large the graph happened to be;
- * buildGraph puts every node in a bounded grid and the container is given those
- * bounds, which is what makes "no scrolling, ever" true rather than likely.
+ * The figure is top-down: the things a claim starts from sit above what they
+ * produce, which is how the relations read as sentences. The layout is computed
+ * rather than left to fitView — Vue Flow sizes its canvas to its content, so
+ * fitView would zoom however large the graph happened to be; buildGraph puts
+ * every node in a bounded grid and the container is given those bounds, which is
+ * what makes "no scrolling, ever" true rather than likely.
  *
  * Panning and zooming are disabled. In a chat thread the diagram is a figure,
  * not a canvas: a reader who can drag it will drag it behind the reply and lose
@@ -29,28 +31,23 @@ const props = defineProps<{
 /**
  * A concept box.
  *
- * The term is the thing; the sense is what the plan meant by it, which is often
- * the only thing distinguishing two similar terms. A term with no relations is
- * dashed, because the plan named it and then never used it — that is worth
- * seeing rather than hiding.
+ * The term is the thing; the gloss is what the plan meant by it, short enough to
+ * sit in a box. A term with no relations is not drawn at all — it is named and
+ * then never used, which is worth fixing in the plan rather than drawing.
  *
  * A render function rather than a template or JSX: Vue Flow calls this with the
  * node's props, and an SFC template for a node has to be registered by name.
  */
 const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
-  const data = props.data as unknown as { term: string; sense: string; isolated: boolean }
+  const data = props.data as unknown as { term: string; gloss: string; isolated: boolean }
   // No line clamp and no fixed height: the node is sized by nodeHeightFor to fit
   // this text, and clamping it here was what cut every definition off mid-word.
   const children = [
     h('span', { class: 'text-[11px] leading-[14px] font-medium' }, data.term),
   ]
-  if (data.sense) {
+  if (data.gloss) {
     children.push(
-      h(
-        'span',
-        { class: 'text-muted-foreground mt-1 text-[9px] leading-[13px]' },
-        data.sense,
-      ),
+      h('span', { class: 'text-muted-foreground mt-0.5 text-[9px] leading-[12px]' }, data.gloss),
     )
   }
   return h(
@@ -60,23 +57,24 @@ const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
         'relative flex h-full w-full flex-col items-center justify-center overflow-hidden rounded-md border px-2 py-1.5 text-center',
         'border-slate-400 bg-background dark:border-slate-600',
       ],
-      title: data.sense ? `${data.term} — ${data.sense}` : data.term,
+      title: data.gloss ? `${data.term} — ${data.gloss}` : data.term,
     },
     [
       // An edge attaches to a handle. Without these the nodes render and every
       // edge silently resolves to nothing, which looks exactly like a broken
-      // graph rather than a missing part.
+      // graph rather than a missing part. Top and bottom, because the figure
+      // reads downwards.
       h(Handle, {
         id: 'in',
         type: 'target',
-        position: Position.Left,
+        position: Position.Top,
         class: '!h-1.5 !w-1.5 !border-0 !bg-transparent',
       }),
       ...children,
       h(Handle, {
         id: 'out',
         type: 'source',
-        position: Position.Right,
+        position: Position.Bottom,
         class: '!h-1.5 !w-1.5 !border-0 !bg-transparent',
       }),
     ],
@@ -110,7 +108,7 @@ const drawable = computed(
       The height is the layout's own height, which is now the content's height:
       nodes are sized to their text, so nothing is clipped and the figure grows
       rather than cropping. Vue Flow is told not to pan or zoom, so the whole
-      graph is on screen at every width; a narrow viewport wraps columns instead
+      graph is on screen at every width; a narrow viewport wraps a rank instead
       of introducing a scrollbar.
     -->
     <div
@@ -153,7 +151,10 @@ const drawable = computed(
 .plan-flow {
   --plan-edge: var(--color-border, #64748b);
   --plan-edge-label: var(--color-muted-foreground, #7c8ea6);
-  background: var(--color-background, #0d1117);
+  /* The edge labels are drawn over this, not over the page, so a curve behind a
+     label is masked instead of running through the word. */
+  --plan-canvas: var(--color-background, #fff);
+  background: var(--plan-canvas);
 }
 
 :deep(.vue-flow__edge-text) {
@@ -161,6 +162,6 @@ const drawable = computed(
 }
 
 :deep(.vue-flow__edge-path) {
-  stroke-opacity: 0.85;
+  stroke-opacity: 0.7;
 }
 </style>

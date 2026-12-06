@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestPlanCapsKeepTheCheckpointReadable(t *testing.T) {
@@ -20,7 +21,7 @@ func TestPlanCapsKeepTheCheckpointReadable(t *testing.T) {
 	}
 	plan = samplePlan()
 	for range 6 {
-		plan.Relations = append(plan.Relations, Relation{From: "c1", To: "c2", Relation: "presupposes"})
+		plan.Relations = append(plan.Relations, Relation{From: "c1", To: "c2", Relation: "presupposes", Why: "The same claim again."})
 	}
 	if err := Validate(plan, methods); err == nil {
 		t.Fatal("a seven-relation plan was accepted")
@@ -83,19 +84,68 @@ func TestValidatePlan(t *testing.T) {
 		t.Fatal("unknown method was accepted")
 	}
 	badRel := ok
-	badRel.Relations = []Relation{{From: "c1", To: "c2", Relation: "is-related-to"}}
+	badRel.Relations = []Relation{{From: "c1", To: "c2", Relation: "is-related-to", Why: "Some claim."}}
 	if err := Validate(badRel, methods); err == nil {
 		t.Fatal("free-text relation was accepted")
 	}
 	split := ok
-	split.Concepts = append(split.Concepts, Concept{ID: "c3", Term: "value", Sense: "early"})
+	split.Concepts = append(split.Concepts, Concept{ID: "c3", Term: "value", Sense: "early", Gloss: "an earlier sense"})
 	if err := Validate(split, methods); err != nil {
 		t.Fatalf("split sense rejected: %v", err)
 	}
 	dup := split
-	dup.Concepts = append(dup.Concepts, Concept{ID: "c4", Term: "value", Sense: "early"})
+	dup.Concepts = append(dup.Concepts, Concept{ID: "c4", Term: "value", Sense: "early", Gloss: "the same"})
 	if err := Validate(dup, methods); err == nil {
 		t.Fatal("duplicate sense was accepted")
+	}
+}
+
+// TestValidateRequiresAGloss guards the diagram's own text.
+//
+// The gloss exists so the drawing does not restate the bullet above it: the sense
+// is a full clause written for a reader deciding whether the plan is pointed
+// right, and at 150px that wrapped to five lines and was clipped. A plan without
+// one renders as a box showing only a term, which is the bullet again.
+func TestValidateRequiresAGloss(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.Concepts[0].Gloss = ""
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("an idea with no gloss was accepted")
+	}
+	// A work or an actor is not drawn, so it needs no gloss.
+	sources := samplePlan()
+	sources.Concepts = []Concept{{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"}}
+	sources.Relations = nil
+	if err := Validate(sources, methods); err != nil {
+		t.Fatalf("a work with no gloss was rejected: %v", err)
+	}
+}
+
+// TestValidateRequiresARelationExplanation guards the part of a relation a
+// reader can disagree with. The predicate alone names the kind of link, not the
+// claim.
+func TestValidateRequiresARelationExplanation(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.Relations[0].Why = ""
+	if err := Validate(plan, methods); err == nil {
+		t.Fatal("a relation with no explanation was accepted")
+	}
+}
+
+// TestAGlossIsClippedNotRejected keeps a cosmetic fault from costing a retry. The
+// field's whole purpose is to fit a small box, so an over-long one is trimmed
+// rather than failing a plan that is otherwise sound.
+func TestAGlossIsClippedNotRejected(t *testing.T) {
+	methods := []string{"literature-review"}
+	plan := samplePlan()
+	plan.Concepts[0].Gloss = "a gloss that runs on well past the six words a diagram node can show without clipping"
+	if err := Validate(plan, methods); err != nil {
+		t.Fatalf("a long gloss was rejected: %v", err)
+	}
+	if got := utf8.RuneCountInString(plan.Concepts[0].Gloss); got > maxGlossRunes {
+		t.Fatalf("gloss is %d runes, want at most %d", got, maxGlossRunes)
 	}
 }
 
@@ -109,10 +159,10 @@ func samplePlan() Plan {
 			{ID: "q3", Text: "Where do the two disagree?", Queries: []string{"disagreement"}, Rationale: "Tests whether the two passages argue or merely differ."},
 		},
 		Concepts: []Concept{
-			{ID: "c1", Term: "value", Kind: "concept", Sense: "mature"},
-			{ID: "c2", Term: "labour", Kind: "concept"},
+			{ID: "c1", Term: "value", Kind: "concept", Sense: "mature", Gloss: "what labour creates"},
+			{ID: "c2", Term: "labour", Kind: "concept", Gloss: "the source of value"},
 		},
-		Relations: []Relation{{From: "c1", To: "c2", Relation: "presupposes"}},
+		Relations: []Relation{{From: "c1", To: "c2", Relation: "presupposes", Why: "Value only exists as the product of labour, so the second is prior."}},
 	}
 }
 

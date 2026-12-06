@@ -519,11 +519,25 @@ func (s *Service) List(ctx context.Context, owner string, limit int) ([]Summary,
 	return out, nil
 }
 
-// MethodSummaries is the method menu the picker shows.
+// MethodSummaries is the method menu the picker shows. The description and the
+// `when_to_use` line travel with the name because neither is guessable: a reader
+// choosing between literature-review and compare-sources is choosing what the
+// research will do, and the name alone does not say.
 func (s *Service) MethodSummaries() []map[string]string {
 	out := make([]map[string]string, 0, len(s.MethodNames))
 	for _, name := range s.MethodNames {
-		out = append(out, map[string]string{"name": name})
+		entry := map[string]string{"name": name}
+		if s.Methods != nil {
+			if method, err := s.Methods.Get(name); err == nil {
+				if method.Description != "" {
+					entry["description"] = method.Description
+				}
+				if method.WhenToUse != "" {
+					entry["when_to_use"] = method.WhenToUse
+				}
+			}
+		}
+		out = append(out, entry)
 	}
 	return out
 }
@@ -561,7 +575,14 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, ve
 // review, and reports what changed. The model rewrites the plan; the same
 // validator the planner uses checks the result, so a reply cannot smuggle in an
 // invalid plan, and the diff is shown rather than the plan silently mutating.
-func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction string) (View, string, error) {
+//
+// method, when non-empty, sets the plan's method before the rewrite. It is a
+// separate parameter rather than an instruction because "use the compare-sources
+// method" routed through the model was the same trap the old "Change something"
+// button fell into: the request looked successful and the plan came back
+// unchanged. A chosen method is a fact, not a suggestion, so the server applies
+// it and the model only re-drafts the questions under it.
+func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (View, string, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
 		return View{}, "", ErrNotFound
@@ -575,6 +596,13 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if job.State != string(AwaitingReview) {
 		return View{}, "", store.ErrWrongState
 	}
+	method = strings.TrimSpace(method)
+	if method != "" && !contains(s.MethodNames, method) {
+		return View{}, "", fmt.Errorf("research: unknown method %q", method)
+	}
+	if strings.TrimSpace(instruction) == "" && method == "" {
+		return View{}, "", fmt.Errorf("research: nothing to change")
+	}
 	if s.Model == nil {
 		return View{}, "", fmt.Errorf("research: model not configured")
 	}
@@ -582,9 +610,31 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err := json.Unmarshal(job.Plan, &current); err != nil {
 		return View{}, "", err
 	}
-	revised, err := RevisePlan(ctx, s.Model, s.Loader, current, instruction, s.MethodNames)
-	if err != nil {
-		return View{}, "", err
+	// The method is applied to the plan the model reads, so a re-draft happens
+	// under the method the reader picked rather than the old one.
+	switched := method != "" && method != current.Method
+	if switched {
+		current.Method = method
+	}
+	var revised Plan
+	if strings.TrimSpace(instruction) != "" {
+		revised, err = RevisePlan(ctx, s.Model, s.Loader, current, instruction, s.MethodNames)
+		if err != nil {
+			return View{}, "", err
+		}
+	} else {
+		// A method change on its own re-drafts the plan from the question it was
+		// made for. The old sub-questions were written for the old method, so
+		// keeping them would leave a plan that says compare-sources and reads
+		// like a literature review.
+		revised, err = s.draftFor(ctx, job.Question, current.Version, method)
+		if err != nil {
+			return View{}, "", err
+		}
+	}
+	// The rewrite must not quietly revert the method the reader chose.
+	if switched {
+		revised.Method = method
 	}
 	raw, err := json.Marshal(revised)
 	if err != nil {
@@ -597,11 +647,31 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err != nil {
 		return View{}, "", err
 	}
-	return view, describePlanChange(current, revised, instruction), nil
+	return view, describePlanChange(current, revised, instruction, switched), nil
+}
+
+// draftFor re-drafts a plan from its question under a different method.
+//
+// The facets are read the same way planStep reads them, so a re-draft is pointed
+// at the corpus the job will actually search. The stored version is kept, so the
+// checkpoint's stale-write guard still compares against what the reader saw.
+func (s *Service) draftFor(ctx context.Context, question, version, method string) (Plan, error) {
+	facets := s.Facets
+	if s.Ground != nil {
+		if got, err := s.Ground.ListFacets(ctx); err == nil {
+			facets = got
+		}
+	}
+	fresh, err := DraftPlan(ctx, s.Model, s.Loader, facets, question, method, s.MethodNames)
+	if err != nil {
+		return Plan{}, err
+	}
+	fresh.Version = version
+	return fresh, nil
 }
 
 // describePlanChange says what the revision did, in the terms a reader used.
-func describePlanChange(before, after Plan, instruction string) string {
+func describePlanChange(before, after Plan, instruction string, switched bool) string {
 	var parts []string
 	beforeText := make(map[string]bool, len(before.SubQuestions))
 	for _, sub := range before.SubQuestions {
@@ -632,8 +702,11 @@ func describePlanChange(before, after Plan, instruction string) string {
 	default:
 		parts = append(parts, fmt.Sprintf("I added %d question(s)", added))
 	}
-	if after.Method != before.Method {
+	if after.Method != before.Method || switched {
 		parts = append(parts, fmt.Sprintf("and switched the method to %s", after.Method))
+	}
+	if strings.TrimSpace(instruction) == "" {
+		return fmt.Sprintf("%s, and re-read the question under the new method.", strings.Join(parts, " "))
 	}
 	return fmt.Sprintf("%s, as you asked: %s", strings.Join(parts, " "), instruction)
 }

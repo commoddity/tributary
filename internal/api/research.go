@@ -34,7 +34,7 @@ type ResearchRunner interface {
 	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, version string, plan research.Plan) (research.View, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
-	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction string) (research.View, string, error)
+	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -371,16 +371,21 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Instruction string `json:"instruction"`
+		// Method switches the plan to a different method chosen from the list the
+		// server offers. It is applied directly rather than described in the
+		// instruction, because a reader picking compare-sources means it, and a
+		// model told to "use compare-sources" sometimes answers unchanged.
+		Method string `json:"method"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, maxResearchBody)).Decode(&body); err != nil {
 		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
 		return
 	}
-	if strings.TrimSpace(body.Instruction) == "" {
+	if strings.TrimSpace(body.Instruction) == "" && strings.TrimSpace(body.Method) == "" {
 		h.fail(w, http.StatusBadRequest, "invalid_body", "say what you want changed")
 		return
 	}
-	view, change, err := h.runner.EditPlan(r.Context(), id.Subject, jobID, body.Instruction)
+	view, change, err := h.runner.EditPlan(r.Context(), id.Subject, jobID, body.Instruction, body.Method)
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
@@ -388,6 +393,8 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusConflict, "wrong_state", "only a plan awaiting review can be changed")
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.fail(w, http.StatusBadRequest, "invalid_plan", planMessage(err))
+	case err != nil && strings.Contains(err.Error(), "unknown method"):
+		h.fail(w, http.StatusBadRequest, "unknown_method", "method is not loaded")
 	case err != nil:
 		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
 	default:

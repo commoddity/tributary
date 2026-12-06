@@ -2,9 +2,12 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/internal/prompts"
 	"github.com/commoddity/tributary/internal/store"
@@ -107,11 +110,108 @@ func TestDescribePlanChangeNamesWhatMoved(t *testing.T) {
 		{ID: "q2", Text: "What later formulation revises it?", Queries: []string{"later formulation"}},
 		{ID: "q9", Text: "What did the debt crisis change?", Queries: []string{"debt crisis"}},
 	}
-	note := describePlanChange(before, after, "replace the disagreement question")
+	note := describePlanChange(before, after, "replace the disagreement question", false)
 	if !strings.Contains(note, "replaced 1 question") {
 		t.Fatalf("note = %q", note)
 	}
 	if !strings.Contains(note, "replace the disagreement question") {
 		t.Fatalf("the reader's words are missing: %q", note)
 	}
+}
+
+// TestEditPlanSwitchesTheMethodWithoutAskingTheModel is the trap the old
+// "Change something" button fell into: an edit that reported success and left
+// the page unchanged.
+//
+// A chosen method is a fact, not a suggestion, so the switch is applied by the
+// server and the model is only asked to re-draft the questions under it. The
+// scripted model here returns the old method on purpose, and the plan must still
+// come back as compare-sources.
+func TestEditPlanSwitchesTheMethodWithoutAskingTheModel(t *testing.T) {
+	repo := newPlanRepo(t, samplePlan())
+	stale := samplePlan()
+	// The re-draft ignores the method it was told, which is exactly what a
+	// natural-language instruction produced.
+	stale.Method = "literature-review"
+	svc := repo.service(&scriptModel{repeat: mustJSON(t, stale)})
+	view, change, err := svc.EditPlan(context.Background(), "owner", repo.jobID, "", "compare-sources")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.Method != "compare-sources" {
+		t.Fatalf("method = %q, want the one the reader chose", view.Method)
+	}
+	var stored Plan
+	if err := json.Unmarshal(view.Plan, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Method != "compare-sources" {
+		t.Fatalf("stored plan method = %q", stored.Method)
+	}
+	if !strings.Contains(change, "compare-sources") {
+		t.Fatalf("the change note does not say what happened: %q", change)
+	}
+}
+
+// TestEditPlanRejectsAnUnknownMethod keeps a hand-crafted request from storing a
+// plan the planner itself would have been refused.
+func TestEditPlanRejectsAnUnknownMethod(t *testing.T) {
+	repo := newPlanRepo(t, samplePlan())
+	svc := repo.service(&scriptModel{repeat: mustJSON(t, samplePlan())})
+	if _, _, err := svc.EditPlan(context.Background(), "owner", repo.jobID, "", "astrology"); err == nil {
+		t.Fatal("an unknown method was accepted")
+	}
+}
+
+// planRepo is the in-memory job store, holding one plan awaiting review, plus the
+// checkpoint write the service needs. It exists because the service reads the
+// job, rewrites the plan and reads it back, and memStore has no plan column.
+type planRepo struct {
+	*memStore
+	jobID uuid.UUID
+	plan  Plan
+}
+
+func newPlanRepo(t *testing.T, plan Plan) *planRepo {
+	t.Helper()
+	mem := newMem()
+	job := mustCreate(t, engine(mem, nil), "How did the term change?")
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mem.jobs[job.ID].State = string(AwaitingReview)
+	mem.jobs[job.ID].Plan = raw
+	mem.jobs[job.ID].Method = plan.Method
+	return &planRepo{memStore: mem, jobID: job.ID, plan: plan}
+}
+
+func (r *planRepo) service(m *scriptModel) *Service {
+	svc := &Service{
+		Engine:      engine(r.memStore, nil),
+		Model:       m,
+		Loader:      prompts.Loader{},
+		MethodNames: []string{"literature-review", "compare-sources"},
+	}
+	svc.Store = r
+	return svc
+}
+
+func (r *planRepo) ListResearchJobs(context.Context, string, int) ([]store.ResearchSummary, error) {
+	return nil, nil
+}
+
+func (r *planRepo) UpdateResearchPlan(_ context.Context, id uuid.UUID, _ string, plan []byte) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	job, ok := r.jobs[id]
+	if !ok {
+		return store.ErrResearchJobNotFound
+	}
+	job.Plan = plan
+	var stored Plan
+	if err := json.Unmarshal(plan, &stored); err == nil {
+		job.Method = stored.Method
+	}
+	return nil
 }

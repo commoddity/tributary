@@ -28,6 +28,13 @@ const citations = [
     source_name: 'Example Gazette',
     authors: ['A. Writer'],
   },
+  {
+    n: 2,
+    quote: 'It fell.',
+    title: 'Other Notes',
+    source_name: 'Example Gazette',
+    authors: ['B. Writer'],
+  },
 ]
 
 function mountReport(props: Record<string, unknown>) {
@@ -35,11 +42,38 @@ function mountReport(props: Record<string, unknown>) {
 }
 
 describe('ResearchReportMessage', () => {
-  it('renders the answer and three download links', () => {
+  it('offers the three exports as buttons, never as unauthenticated links', () => {
     const wrapper = mountReport({ payload, citations, content: 'The term narrowed [1].' })
-    const links = wrapper.get('[data-testid="research-report-exports"]').findAll('a')
-    expect(links.map((a) => a.text())).toEqual(['Markdown', 'Print / PDF', 'EPUB'])
-    expect(links[0].attributes('href')).toBe('/v1/research/job-1/export.md')
+    const controls = wrapper.get('[data-testid="research-report-exports"]')
+    // An anchor cannot carry the bearer token, so a link here downloads a 401
+    // JSON body instead of the report. The buttons go through an authenticated
+    // fetch in the view.
+    expect(controls.findAll('a')).toHaveLength(0)
+    const buttons = controls.findAll('button')
+    expect(buttons.map((b) => b.text())).toEqual(['Markdown', 'Print / PDF', 'EPUB'])
+    expect(buttons[0].attributes('type')).toBe('button')
+  })
+
+  it('emits the format when an export is asked for', async () => {
+    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+    const epub = wrapper
+      .get('[data-testid="research-report-exports"]')
+      .findAll('button')
+      .find((b) => b.text() === 'EPUB')
+    await epub?.trigger('click')
+    expect(wrapper.emitted('export')).toEqual([['epub']])
+  })
+
+  it('says why an export failed instead of failing silently', () => {
+    const wrapper = mountReport({
+      payload,
+      citations,
+      content: 'x [1].',
+      exportError: 'The export could not be downloaded.',
+    })
+    expect(wrapper.get('[data-testid="research-report-exports"]').text()).toContain(
+      'The export could not be downloaded.',
+    )
   })
 
   it('names the sub-questions the corpus could not answer', () => {
@@ -58,10 +92,16 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.text()).toContain('cut short')
   })
 
-  it('shows contradictions with a citation on each side', () => {
+  it('shows contradictions as chips on each side', () => {
     const wrapper = mountReport({ payload, citations, content: 'x [1].' })
     const text = wrapper.get('[data-testid="research-report-contradictions"]').text()
-    expect(text).toContain('[1]')
-    expect(text).toContain('[2]')
+    expect(text).toContain('It rose.')
+    expect(text).toContain('It fell.')
+    // Both markers render as the same chip the prose uses. Printed as plain text
+    // they were the only citations in the report that opened nothing.
+    const chips = wrapper
+      .findAll('[data-testid="research-report-contradictions"] button')
+      .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
+    expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[2]'])
   })
 })

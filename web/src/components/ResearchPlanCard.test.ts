@@ -21,7 +21,6 @@ afterEach(() => {
 })
 
 const plan = {
-  question: 'How does Rodney explain colonial extraction?',
   method: 'literature-review',
   subQuestions: [
     {
@@ -94,14 +93,22 @@ describe('ResearchPlanCard', () => {
     expect(works[0]!.text()).toContain('How Europe Underdeveloped Africa')
     expect(works[0]!.text()).toContain('Walter Rodney')
     expect(works[0]!.text()).toContain('1972')
-    expect(works[0]!.text()).not.toContain('not in the corpus')
+    // A work the corpus holds is a promise, so it never appears in Background.
+    expect(wrapper.find('[data-testid="research-plan-background"]').exists()).toBe(false)
   })
 
-  it('says when a named work is not in the corpus', () => {
+  it('separates a work it cannot read into its own section', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: { ...plan, works: [{ title: 'A Book We Do Not Hold', in_corpus: false }] },
     })
-    expect(wrapper.get('[data-testid="research-plan-works"]').text()).toContain('not in the corpus')
+    // "Sources it will read" is false for this work, so listing it there and
+    // tagging it "(not in the corpus)" read as a broken source. Background says
+    // what it is and what it will not do.
+    expect(wrapper.find('[data-testid="research-plan-works"]').exists()).toBe(false)
+    const background = wrapper.get('[data-testid="research-plan-background"]')
+    expect(background.text()).toContain('A Book We Do Not Hold')
+    // The promise lives in the section's note, above the list.
+    expect(background.element.parentElement?.textContent).toContain('not in this library')
   })
 
   it('says when an idea has no definition rather than leaving it blank', () => {
@@ -148,6 +155,32 @@ describe('ResearchPlanCard', () => {
     expect(text.indexOf('expresses')).toBeLessThan(text.indexOf('underdevelopment'))
   })
 
+  it('gives each relation a one-sentence explanation when the plan has one', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        relations: [
+          {
+            from: 'c2',
+            to: 'c3',
+            relation: 'reproduces',
+            sentence: 'underdevelopment reproduces extraction.',
+            why: 'The drained surplus is what keeps the structure in place.',
+          },
+        ],
+        concepts: [
+          { id: 'c2', term: 'underdevelopment', kind: 'concept' },
+          { id: 'c3', term: 'extraction', kind: 'concept' },
+        ],
+      },
+    })
+    // The arrow alone says that a relation exists; the explanation says what it
+    // claims, which is the part a reader can disagree with.
+    expect(wrapper.get('[data-testid="research-plan-relations"] li').text()).toContain(
+      'The drained surplus is what keeps the structure in place.',
+    )
+  })
+
   it('does not print the model schema, only the terms', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
     expect(wrapper.text()).toContain('underdevelopment')
@@ -170,10 +203,45 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.text()).not.toContain('search_queries')
   })
 
-  it('repeats the question, so the plan stands on its own', () => {
+  it('does not repeat the question the reader just asked', () => {
     const wrapper = mount(ResearchPlanCard, { props: plan })
-    expect(wrapper.get('[data-testid="research-plan-question"]').text()).toContain(
-      'How does Rodney explain colonial extraction?',
+    // The card sits directly under the reader's own message. Restating the
+    // question made the plan look like a second question rather than an answer.
+    expect(wrapper.find('[data-testid="research-plan-question"]').exists()).toBe(false)
+    // The header the card leads with, in the display face.
+    expect(wrapper.get('h2').text()).toBe('Research')
+  })
+
+  it('marks each section with a rule and a heading', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    // Every section divider is a top border on the heading block, which is the
+    // one convention already in the app (CitationPopover, ReaderPanel).
+    const headings = wrapper.findAll('h3')
+    expect(headings.map((h) => h.text())).toEqual([
+      'What I will investigate',
+      'The ideas in play',
+      'How the ideas connect',
+    ])
+    for (const heading of headings) {
+      expect(heading.element.parentElement?.className).toContain('border-t')
+    }
+  })
+
+  it('offers a method the reader can change', async () => {
+    const methods = [
+      { name: 'literature-review', when_to_use: 'Survey the range of positions.' },
+      { name: 'compare-sources', when_to_use: 'Set two accounts against each other.' },
+    ]
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, methods } })
+    const select = wrapper.get('[data-testid="research-plan-method"] select')
+    expect(select.element.value).toBe('literature-review')
+    // The method used to be a bare word with no way to change it.
+    await select.setValue('compare-sources')
+    expect(wrapper.emitted('method')).toEqual([['compare-sources']])
+    // The note follows the selected method once the parent applies it.
+    await wrapper.setProps({ method: 'compare-sources' })
+    expect(wrapper.get('[data-testid="research-plan-method"]').text()).toContain(
+      'Set two accounts against each other.',
     )
   })
 
@@ -225,6 +293,13 @@ describe('ResearchPlanCard', () => {
     const decisions = wrapper.findAll('button').map((b) => b.text())
     expect(decisions).not.toContain('Start research')
     expect(decisions).not.toContain('Change something')
+  })
+
+  it('says the plan is spent rather than leaving dead controls', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, editable: false, spent: true } })
+    // After approval the buttons used to stay live and produced a 409 banner.
+    expect(wrapper.get('[data-testid="research-plan-spent"]').text()).toContain('been approved')
+    expect(wrapper.find('[data-testid="research-plan-method"] select').attributes('disabled')).toBeDefined()
   })
 
   it('shows what changed after an edit', () => {

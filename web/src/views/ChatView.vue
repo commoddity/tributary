@@ -51,8 +51,18 @@ import {
   type CitationPayload,
   type ConversationSummary,
   type FacetsResponse,
+  type ResearchTurnPayload,
 } from '@/lib/api'
-import { approveResearch, createResearch, editResearch, followResearchEvents, getResearch } from '@/lib/research'
+import {
+  approveResearch,
+  createResearch,
+  editResearch,
+  followResearchEvents,
+  getResearch,
+  listMethods,
+  type ResearchMethod,
+} from '@/lib/research'
+import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -118,6 +128,8 @@ const filtersOpen = ref(false)
 const mode = ref<'chat' | 'research'>('chat')
 const researchJobId = ref('')
 const researchError = ref('')
+/** A note from a successful plan edit, kept apart from the error line. */
+const researchChangeNote = ref('')
 /**
  * The live state of the job this thread is following. `ResearchStatus` renders
  * it, so a running job is visibly running rather than looking stuck behind a
@@ -129,13 +141,29 @@ const researchFinished = ref(0)
 const researchStatusError = ref('')
 /** The sub-question the job is on now, when the stream named one. */
 const researchCurrent = ref('')
-/** The question last asked in this thread, kept so the plan can repeat it. */
+/** The question last asked in this thread. */
 const researchQuestion = ref('')
+/** The methods the server will accept, for the plan card's picker. */
+const researchMethods = ref<ResearchMethod[]>([])
 
 onMounted(() => {
   void refreshConversations()
   void loadFacets()
+  void loadMethods()
 })
+
+/**
+ * loadMethods fills the plan card's picker. A failure is silent: the card falls
+ * back to showing the plan's own method, which is worse than a menu but not a
+ * reason to break the page.
+ */
+async function loadMethods() {
+  try {
+    researchMethods.value = await listMethods()
+  } catch {
+    researchMethods.value = []
+  }
+}
 
 async function loadFacets() {
   try {
@@ -169,7 +197,40 @@ function sourceChipLabel(id: string) {
 function openSource(citation: CitationPayload) {
   const href = sourceHref(citation)
   if (href !== null) {
+    // A collapsed source pane would swallow the navigation: the reader clicked
+    // "Show in context" and the panel never appeared, which reads as a dead
+    // control rather than as a panel they had closed earlier.
+    rightCollapsed.value = false
     open(href)
+  }
+}
+
+/**
+ * exportError is why the last export attempt failed, shown inside the report
+ * card. A failed download used to be a browser-level failure with no message
+ * anywhere on the page.
+ */
+const exportError = ref('')
+const exporting = ref(false)
+
+/**
+ * runExport fetches the report in one format and hands the bytes to the browser.
+ *
+ * The href in the payload cannot be used directly: see `lib/export.ts` for why
+ * an anchor cannot send the bearer token the API requires.
+ */
+async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
+  const key = kind === 'markdown' ? 'markdown' : kind
+  const url = payload.exports?.[key] ?? exportURL(payload.job_id, kind)
+  exportError.value = ''
+  exporting.value = true
+  try {
+    await downloadExport(url, kind)
+  } catch (err) {
+    exportError.value =
+      err instanceof APIError ? err.message : 'The report could not be downloaded.'
+  } finally {
+    exporting.value = false
   }
 }
 
@@ -296,22 +357,43 @@ async function startResearch(jobId: string, total = 0) {
  * changePlan applies a typed instruction to the plan awaiting review and shows
  * what changed. The card owns the input; this owns the request and the reload,
  * so clicking through the edit never leaves the reader on an unchanged page.
+ *
+ * The change note goes to its own ref, not to researchError: a successful edit
+ * used to render inside the red error banner above the composer as well as in
+ * the card, so a completed change read as a failure.
  */
 async function changePlan(jobId: string, instruction: string) {
+  return submitPlanEdit(jobId, instruction, '')
+}
+
+/**
+ * switchMethod re-drafts the plan under a different method.
+ *
+ * It is its own call rather than a sentence typed into the change box: a chosen
+ * method is applied by the server, because "use compare-sources" routed through
+ * the model came back unchanged often enough to be indistinguishable from a
+ * broken control.
+ */
+async function switchMethod(jobId: string, method: string) {
+  return submitPlanEdit(jobId, '', method)
+}
+
+async function submitPlanEdit(jobId: string, instruction: string, method: string) {
   if (!jobId || streaming.value) {
     return
   }
   researchError.value = ''
+  researchChangeNote.value = ''
   researchStatusError.value = ''
   streaming.value = true
   try {
-    const { job, change } = await editResearch(jobId, instruction)
+    const { job, change } = await editResearch(jobId, instruction, method)
     researchState.value = job.state
     researchQuestion.value = job.question || researchQuestion.value
     if (conversationId.value) {
       await loadConversation(conversationId.value, { force: true })
     }
-    researchError.value = change
+    researchChangeNote.value = change
   } catch (err) {
     researchError.value =
       err instanceof APIError ? researchErrorText(err) : 'The plan could not be changed.'
@@ -347,6 +429,43 @@ function researchErrorText(err: APIError): string {
     return 'This account does not include research. Ask an administrator for the researcher role.'
   }
   return err.message
+}
+
+/**
+ * planSpent reports whether a plan's checkpoint has already been passed.
+ *
+ * A report in the same thread for the same job is proof: the plan was approved
+ * and the job ran. This survives a reload without a new endpoint, and it is the
+ * only client-side signal that does — the stored turn's payload says
+ * "awaiting_review" forever, because nothing rewrites a message payload.
+ */
+function planSpent(payload: ResearchTurnPayload): boolean {
+  const jobId = payload.job_id
+  if (!jobId) {
+    return false
+  }
+  return messages.value.some(
+    (message) => message.kind === 'research_report' && message.payload?.job_id === jobId,
+  )
+}
+
+/**
+ * planEditable is whether the checkpoint's controls still act.
+ *
+ * The stored payload always says awaiting_review, so binding to it left Start
+ * and Change live after approval — clicking them returned a 409 that surfaced as
+ * an error banner, which reads as a broken button. The live job state is
+ * authoritative while this page is open; the report-in-thread check above
+ * covers a reload.
+ */
+function planEditable(payload: ResearchTurnPayload): boolean {
+  if (planSpent(payload)) {
+    return false
+  }
+  if (researchState.value === '') {
+    return true
+  }
+  return researchState.value === 'awaiting_review' || researchState.value === 'planning'
 }
 
 /** terminalResearchState is a state the follower can stop on. */
@@ -405,6 +524,13 @@ async function followResearch(jobId: string) {
     settled = true
     controller.abort()
     await reload()
+    // A finished report is an answer, not the end of the thread. Dropping back
+    // to Chat leaves the composer usable for a follow-up; staying in Research
+    // meant the next question silently started a second job with its own plan
+    // instead of continuing the conversation the reader is in.
+    if (researchState.value === 'done') {
+      mode.value = 'chat'
+    }
   }
 
   const stream = followResearchEvents(
@@ -625,18 +751,19 @@ function copyAnswer(content: string, citations: CitationPayload[]) {
  * the conversation holds more than one answer. The dock is a list of works, not
  * an index of markers, so it shows no numbers at all.
  */
+/**
+ * conversationSources is every citation the thread has made, for the dock.
+ *
+ * It used to keep only the first citation per document, which undid the dock's
+ * whole purpose: `citedWorks` groups by work and lists each passage's number, but
+ * it was handed one citation per work, so a book cited from nine passages showed
+ * a single [n]. Grouping belongs in `citedWorks`; this only flattens the
+ * messages.
+ */
 const conversationSources = computed(() => {
-  const seen = new Set<number>()
   const out: CitationPayload[] = []
   for (const message of messages.value) {
-    for (const citation of message.citations) {
-      const key = citation.document_id ?? citation.chunk_id ?? citation.n
-      if (seen.has(key)) {
-        continue
-      }
-      seen.add(key)
-      out.push(citation)
-    }
+    out.push(...message.citations)
   }
   return out
 })
@@ -789,25 +916,29 @@ function answerError(message: string) {
                    read like the rest of the conversation. -->
               <ResearchPlanCard
                 v-if="message.kind === 'research_plan' && message.payload"
-                :question="message.payload.question ?? researchQuestion"
                 :method="message.payload.method ?? ''"
+                :methods="researchMethods"
                 :sub-questions="message.payload.sub_questions ?? []"
                 :concepts="message.payload.concepts ?? []"
                 :works="message.payload.works ?? []"
                 :relations="message.payload.relations ?? []"
-                :editable="message.payload.state === 'awaiting_review'"
+                :editable="planEditable(message.payload)"
+                :spent="planSpent(message.payload)"
                 :busy="streaming"
-                :change-note="researchError"
+                :change-note="researchChangeNote"
                 @start="startResearch(message.payload.job_id, (message.payload.sub_questions ?? []).length)"
                 @edit="(instruction: string) => changePlan(message.payload!.job_id, instruction)"
+                @method="(name: string) => switchMethod(message.payload!.job_id, name)"
               />
               <ResearchReportMessage
                 v-else-if="message.kind === 'research_report' && message.payload"
                 :payload="message.payload"
                 :citations="message.citations"
                 :content="message.content"
+                :export-error="exportError"
                 @open="openSource"
                 @copy="copyAnswer(message.content, message.citations)"
+                @export="(kind) => runExport(message.payload!, kind)"
               />
               <template v-else>
                 <AnswerWaiting

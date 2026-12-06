@@ -102,11 +102,14 @@ describe('ResearchPlanGraph', () => {
 })
 
 describe('buildGraph', () => {
-  it('gives each depth its own column, so a chain reads left to right', () => {
+  it('gives each depth its own rank, so a chain reads downwards', () => {
     const graph = buildGraph(concepts, relations)
     const [a, b, c] = graph.nodes
-    expect(a!.position.x).toBeLessThan(b!.position.x)
-    expect(b!.position.x).toBeLessThan(c!.position.x)
+    // Top-down, not left-to-right: the causes sit above what they produce, and
+    // each rank gets the card's full width for its labels.
+    expect(a!.position.y).toBeLessThan(b!.position.y)
+    expect(b!.position.y).toBeLessThan(c!.position.y)
+    expect(a!.position.x).toBe(b!.position.x)
   })
 
   it('keeps the whole graph inside the width it was given', () => {
@@ -115,6 +118,31 @@ describe('buildGraph', () => {
       expect(node.position.x + node.width).toBeLessThanOrEqual(420)
     }
     expect(graph.width).toBeLessThanOrEqual(420)
+  })
+
+  it('wraps a rank wider than the figure rather than shrinking the text', () => {
+    const wide = [
+      { id: 'root', term: 'capitalism' },
+      { id: 'a', term: 'extraction' },
+      { id: 'b', term: 'dependence' },
+      { id: 'c', term: 'underdevelopment' },
+      { id: 'd', term: 'neocolonialism' },
+    ]
+    const fan = [
+      { from: 'root', to: 'a', relation: 'determines' },
+      { from: 'root', to: 'b', relation: 'determines' },
+      { from: 'root', to: 'c', relation: 'determines' },
+      { from: 'root', to: 'd', relation: 'determines' },
+    ]
+    const graph = buildGraph(wide, fan, { maxWidth: 420 })
+    // Three fit at 420px, so the fourth goes below the other three instead of
+    // being squeezed to an unreadable width.
+    const xs = graph.nodes.filter((n) => n.id !== 'root').map((n) => n.position.x)
+    expect(new Set(xs).size).toBeLessThanOrEqual(3)
+    for (const node of graph.nodes) {
+      expect(node.width).toBe(152)
+      expect(node.position.x + node.width).toBeLessThanOrEqual(420)
+    }
   })
 
   // A fixed 54px box truncated every definition. The height is computed from
@@ -137,10 +165,54 @@ describe('buildGraph', () => {
     expect(longA!.height).toBeGreaterThan(shortA!.height)
   })
 
+  it('prefers the gloss to the sense for the node text', () => {
+    const graph = buildGraph(
+      [
+        { id: 'a', term: 'colonial extraction', sense: 'a long definition that would not fit a box', gloss: 'draining surplus' },
+        { id: 'b', term: 'underdevelopment', sense: 'x' },
+      ],
+      [{ from: 'a', to: 'b', relation: 'reproduces' }],
+    )
+    // The diagram must not simply restate the bullet it sits under.
+    expect(graph.nodes.find((n) => n.id === 'a')!.data.gloss).toBe('draining surplus')
+  })
+
   it('does not draw a concept no relation touches', () => {
     const graph = buildGraph([...concepts, { id: 'c4', term: 'Walter Rodney' }], relations)
     expect(graph.nodes.find((n) => n.id === 'c4')).toBeUndefined()
     // And the drawn nodes are exactly the connected ones.
     expect(graph.nodes.map((n) => n.id).sort()).toEqual(['c1', 'c2', 'c3'])
+  })
+
+  it('collapses two relations with the same ends into one arrow', () => {
+    const doubled = [
+      ...relations,
+      { from: 'c1', to: 'c2', relation: 'presupposes' },
+    ]
+    const graph = buildGraph(concepts, doubled)
+    // The same line drawn twice with two labels on top read as one relation
+    // rendered badly, not as two claims.
+    expect(graph.edges).toHaveLength(2)
+    expect(graph.edges.find((e) => e.source === 'c1')!.label).toBe('transforms into / presupposes')
+  })
+
+  it('places a shared target between the nodes that point at it', () => {
+    // Two roots feeding one idea: the barycentre pass should not leave the
+    // target over one side, which is what makes the crossing in a fan.
+    const shared = [
+      { id: 'left', term: 'colonial extraction' },
+      { id: 'right', term: 'comprador bourgeoisie' },
+      { id: 'end', term: 'post-independence dependence' },
+    ]
+    const fan = [
+      { from: 'left', to: 'end', relation: 'mediates' },
+      { from: 'right', to: 'end', relation: 'mediates' },
+    ]
+    const graph = buildGraph(shared, fan)
+    const end = graph.nodes.find((n) => n.id === 'end')!
+    const left = graph.nodes.find((n) => n.id === 'left')!
+    const right = graph.nodes.find((n) => n.id === 'right')!
+    const midpoint = (left.position.x + right.position.x) / 2
+    expect(Math.abs(end.position.x - midpoint)).toBeLessThan(left.width)
   })
 })

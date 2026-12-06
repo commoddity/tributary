@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from 'vue'
 
 import { Button } from '@/components/ui/button'
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
+import SectionHeading from '@/components/SectionHeading.vue'
 import { relationWords } from '@/lib/plan-graph'
 
 /**
@@ -12,8 +13,12 @@ import { relationWords } from '@/lib/plan-graph'
  * The earlier screen showed fifteen concepts as editable inputs with raw ids
  * (`c_two_mechanisms`) and a seven-option select per relation, which read as
  * gibberish: copying the page concatenated every option. Here every id is gone
- * from the page, each relation is a sentence, and the only controls are the two
+ * from the page, each relation is a sentence, and the only controls are the
  * decisions a person actually makes at a checkpoint.
+ *
+ * The question is not repeated. The plan arrives directly under the reader's own
+ * message, so restating it made the card look like a new question rather than an
+ * answer to the one on screen.
  *
  * The search queries are not on the page. They are instructions to the
  * retrieval layer, and showing them made the checkpoint look like a technical
@@ -25,9 +30,25 @@ type PlanSubQuestion = { id: string; text: string; rationale?: string }
 // whether a concept is a named work worth scoping to. The card uses it to keep
 // works and authors out of the ideas list: an author is not an idea to
 // investigate, it is the source the ideas are read in.
-type PlanConcept = { id?: string; term: string; kind?: string; period?: string; sense?: string }
-type PlanRelation = { from: string; to: string; relation: string; sentence: string }
+type PlanConcept = {
+  id?: string
+  term: string
+  kind?: string
+  period?: string
+  sense?: string
+  /** A few words for the diagram node, deliberately unlike `sense`. */
+  gloss?: string
+}
+type PlanRelation = {
+  from: string
+  to: string
+  relation: string
+  sentence: string
+  /** One sentence on what the relation means, shown under the bullet. */
+  why?: string
+}
 type PlanWork = { title: string; author?: string; year?: number; in_corpus: boolean }
+type PlanMethod = { name: string; description?: string; when_to_use?: string }
 
 /** isSource reports whether a concept names a work or a person, not an idea. */
 function isSource(concept: PlanConcept): boolean {
@@ -36,7 +57,6 @@ function isSource(concept: PlanConcept): boolean {
 }
 
 const props = defineProps<{
-  question: string
   method: string
   subQuestions: PlanSubQuestion[]
   concepts: PlanConcept[]
@@ -45,21 +65,35 @@ const props = defineProps<{
   works?: PlanWork[]
   /** Whether the job still waits for approval. */
   editable: boolean
+  /** True once the plan has been approved and the buttons no longer act. */
+  spent?: boolean
   busy?: boolean
   /** Why the plan changed last time, when an edit was applied. */
   changeNote?: string
+  /** The methods the server will accept, for the picker. */
+  methods?: PlanMethod[]
 }>()
 
 const emit = defineEmits<{
   start: []
   /** A change the reader typed, in their own words. */
   edit: [instruction: string]
+  /** A different method, chosen from the list the server offers. */
+  method: [name: string]
 }>()
 
 const concepts = computed(() => props.concepts ?? [])
 /** ideas are what the research is about; sources are what it reads. */
 const ideas = computed(() => concepts.value.filter((concept) => !isSource(concept)))
-const sources = computed(() => props.works ?? [])
+const works = computed(() => props.works ?? [])
+/**
+ * Two lists, because they are two different promises. A work the corpus holds
+ * will be read; a work it does not hold is named because the question turns on
+ * it, and saying so plainly is the only honest way to list it. The old
+ * "(not in the corpus)" read as a broken source.
+ */
+const heldWorks = computed(() => works.value.filter((work) => work.in_corpus))
+const backgroundWorks = computed(() => works.value.filter((work) => !work.in_corpus))
 
 /**
  * graphConcepts is what the diagram draws: the ideas a relation touches.
@@ -79,6 +113,7 @@ const graphConcepts = computed(() => {
 })
 const relations = computed(() => props.relations ?? [])
 const subQuestions = computed(() => props.subQuestions ?? [])
+const methodChoices = computed(() => props.methods ?? [])
 
 /**
  * The edit box is where "Change something" leads. The button used to emit an
@@ -105,12 +140,13 @@ const terms = computed(() => {
   return byID
 })
 
-/** readableRelations is what the "How they connect" list renders. */
+/** readableRelations is what the "How the ideas connect" list renders. */
 const readableRelations = computed(() =>
   relations.value.map((relation) => ({
     termFrom: terms.value.get(relation.from) ?? '',
     termTo: terms.value.get(relation.to) ?? '',
     relation: relation.relation,
+    why: (relation.why ?? '').trim(),
     // A relation whose ends did not resolve keeps the server's sentence, which
     // was written from the stored plan and therefore has the words.
     fallback: relation.sentence,
@@ -125,6 +161,12 @@ function conceptDetail(concept: PlanConcept): string {
   if (concept.period && concept.period.trim() !== '') parts.push(concept.period.trim())
   return parts.join(' · ')
 }
+
+/** methodLine names what the chosen method does, so the picker is not opaque. */
+const methodNote = computed(() => {
+  const choice = methodChoices.value.find((item) => item.name === props.method)
+  return choice?.when_to_use ?? choice?.description ?? ''
+})
 
 async function beginEdit() {
   editing.value = true
@@ -150,119 +192,126 @@ function submitEdit() {
 
 <template>
   <section class="border-border rounded-lg border p-4" data-testid="research-plan">
-    <p class="text-sm leading-relaxed">
-      Here is how I would answer that. Read it before anything is retrieved, and tell me if the plan
-      points the wrong way.
-    </p>
+    <div>
+      <h2 class="font-display text-sm tracking-[0.18em] uppercase">Research</h2>
+      <p class="text-muted-foreground mt-1 text-xs italic">
+        Read the plan below before anything is retrieved, and tell me if it points the wrong way.
+      </p>
+    </div>
 
-    <!-- The question is repeated here on purpose. The plan arrives as its own
-         turn, and a reader scrolling back needs to see what was asked without
-         hunting for the message above. -->
-    <p v-if="question" class="text-muted-foreground mt-2 text-sm italic" data-testid="research-plan-question">
-      “{{ question }}”
-    </p>
+    <div class="mt-4">
+      <SectionHeading title="What I will investigate" />
+      <ol class="mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm" data-testid="research-plan-questions">
+        <li v-for="(sub, index) in subQuestions" :key="sub.id">
+          <span>{{ sub.text }}</span>
+          <span
+            v-if="sub.rationale"
+            class="text-muted-foreground mt-0.5 block text-xs"
+            data-testid="research-plan-rationale"
+          >
+            {{ sub.rationale }}
+          </span>
+          <span class="sr-only">Question {{ index + 1 }}</span>
+        </li>
+      </ol>
+    </div>
 
-    <h3 class="mt-4 text-sm font-semibold">What I will investigate</h3>
-    <ol class="mt-2 flex list-decimal flex-col gap-3 pl-5 text-sm" data-testid="research-plan-questions">
-      <li v-for="(sub, index) in subQuestions" :key="sub.id">
-        <span>{{ sub.text }}</span>
-        <span
-          v-if="sub.rationale"
-          class="text-muted-foreground mt-0.5 block text-xs"
-          data-testid="research-plan-rationale"
-        >
-          {{ sub.rationale }}
-        </span>
-        <span class="sr-only">Question {{ index + 1 }}</span>
-      </li>
-    </ol>
+    <div v-if="ideas.length > 0" class="mt-6">
+      <SectionHeading title="The ideas in play" note="Each term is what the plan means by it here." />
+      <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-concepts">
+        <li v-for="concept in ideas" :key="concept.term + (concept.sense ?? '')">
+          <span class="font-medium">{{ concept.term }}</span>
+          <span v-if="conceptDetail(concept)" class="text-muted-foreground"> — {{ conceptDetail(concept) }}</span>
+          <!-- Shown rather than left blank: a missing definition is the plan
+               being thin, and silently omitting it hides that. -->
+          <span v-else class="text-muted-foreground/70 italic"> — no definition given</span>
+        </li>
+      </ul>
+    </div>
 
-    <template v-if="concepts.length > 0 || relations.length > 0">
-      <h3 class="mt-4 text-sm font-semibold">How the ideas connect</h3>
-      <!-- Shown always, not behind a chevron: it is the fastest way to see
-           whether the plan points the right way, and hiding the most useful part
-           of the page behind a disclosure was the wrong default.
-
-           Only the ideas that are actually connected: a work, an author and an
-           unrelated place are sources and background, not part of the argument
-           the diagram is showing. They have their own sections below, and
-           drawing them as dashed orphans made the picture mostly empty space. -->
+    <div v-if="graphConcepts.length > 0 || relations.length > 0" class="mt-6">
+      <SectionHeading
+        title="How the ideas connect"
+        note="The diagram is the shape of the argument; the list below says what each arrow claims."
+      />
       <ResearchPlanGraph
         v-if="graphConcepts.length > 0"
         :concepts="graphConcepts"
         :relations="relations"
-        class="mt-2"
+        class="mt-3"
       />
-
-      <template v-if="ideas.length > 0">
-        <h3 class="mt-4 text-sm font-semibold">The ideas in play</h3>
-        <!-- A bulleted list, because each idea is its own thing to check. Every
-             idea carries what it means here: a bare label is not something a
-             reader can agree or disagree with, and the planner is told to supply
-             the sense for exactly that reason. -->
-        <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-concepts">
-          <li v-for="concept in ideas" :key="concept.term + (concept.sense ?? '')">
-            <span class="font-medium">{{ concept.term }}</span>
-            <span v-if="conceptDetail(concept)" class="text-muted-foreground"> — {{ conceptDetail(concept) }}</span>
-            <!-- Shown rather than left blank: a missing definition is the plan
-                 being thin, and silently omitting it hides that. -->
-            <span v-else class="text-muted-foreground/70 italic"> — no definition given</span>
-          </li>
-        </ul>
-      </template>
-
-      <template v-if="sources.length > 0">
-        <h3 class="mt-4 text-sm font-semibold">Sources it will read</h3>
-        <!-- Works and authors, apart from the ideas: a source is not a thing to
-             investigate, it is where the investigation reads. The year is the
-             corpus record, so a wide question with several works says which
-             edition of each. -->
-        <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-works">
-          <li v-for="work in sources" :key="work.title">
-            <span class="font-medium italic">{{ work.title }}</span>
-            <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
-            <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
-            <!-- A work the corpus does not hold is worth flagging: the plan is
-                 asking about something outside the library. -->
-            <span v-if="!work.in_corpus" class="text-muted-foreground/70"> (not in the corpus)</span>
-          </li>
-        </ul>
-      </template>
-
-      <template v-if="relations.length > 0">
-        <h3 class="mt-4 text-sm font-semibold">How they connect</h3>
-        <!-- The ideas in plain text and the connector in muted italics, joined by
-             an arrow. Nothing here is a link, so nothing is blue: colouring the
-             terms like links was the previous bug. -->
-        <ul class="mt-2 flex flex-col gap-1 text-sm" data-testid="research-plan-relations">
-          <li v-for="relation in readableRelations" :key="relation.fallback" class="flex flex-wrap items-baseline gap-1.5">
-            <template v-if="relation.termFrom && relation.termTo">
+      <ul v-if="relations.length > 0" class="mt-3 flex flex-col gap-2 text-sm" data-testid="research-plan-relations">
+        <li v-for="relation in readableRelations" :key="relation.fallback">
+          <template v-if="relation.termFrom && relation.termTo">
+            <span class="flex flex-wrap items-baseline gap-1.5">
               <span class="font-medium">{{ relation.termFrom }}</span>
-              <span class="flex items-baseline gap-1 text-muted-foreground">
+              <span class="text-muted-foreground flex items-baseline gap-1">
                 <span aria-hidden="true">→</span>
                 <span class="italic">{{ relationWords(relation.relation) }}</span>
+                <span aria-hidden="true">→</span>
               </span>
               <span class="font-medium">{{ relation.termTo }}</span>
-            </template>
-            <span v-else class="text-muted-foreground">{{ relation.fallback }}</span>
-          </li>
-        </ul>
-      </template>
-    </template>
-
-    <p class="text-muted-foreground mt-4 text-xs">
-      Method: {{ method }}.
-      <span v-if="changeNote">{{ changeNote }}</span>
-    </p>
-
-    <div v-if="editable && !editing" class="mt-4 flex flex-wrap gap-2">
-      <Button type="button" :disabled="busy" @click="emit('start')">Start research</Button>
-      <Button type="button" variant="outline" :disabled="busy" @click="beginEdit">
-        Change something
-      </Button>
+            </span>
+            <span v-if="relation.why" class="text-muted-foreground mt-0.5 block text-xs">{{ relation.why }}</span>
+          </template>
+          <span v-else class="text-muted-foreground">{{ relation.fallback }}</span>
+        </li>
+      </ul>
     </div>
 
-    <form v-if="editable && editing" class="mt-4 flex flex-col gap-2" @submit.prevent="submitEdit">
+    <div v-if="heldWorks.length > 0" class="mt-6">
+      <SectionHeading title="Sources it will read" note="Works in this library. Each claim in the report cites one." />
+      <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-works">
+        <li v-for="work in heldWorks" :key="work.title">
+          <span class="font-medium italic">{{ work.title }}</span>
+          <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+          <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+        </li>
+      </ul>
+    </div>
+
+    <div v-if="backgroundWorks.length > 0" class="mt-6">
+      <SectionHeading
+        title="Background"
+        note="Named because the question turns on it, but not in this library — it will not be searched."
+      />
+      <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-background">
+        <li v-for="work in backgroundWorks" :key="work.title">
+          <span class="font-medium italic">{{ work.title }}</span>
+          <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+        </li>
+      </ul>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-end justify-between gap-3 border-t pt-4">
+      <div class="flex flex-col gap-1" data-testid="research-plan-method">
+        <label class="text-muted-foreground text-xs" for="research-method">Method</label>
+        <select
+          id="research-method"
+          class="border-input focus-visible:border-ring rounded-md border bg-transparent px-2 py-1.5 text-sm"
+          :value="method"
+          :disabled="!editable || busy"
+          @change="emit('method', ($event.target as HTMLSelectElement).value)"
+        >
+          <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">{{ choice.name }}</option>
+          <!-- Before the list loads, the plan's own method is still the true
+               value, and a select with no matching option would show the first
+               entry instead. -->
+          <option v-if="!methodChoices.some((choice) => choice.name === method)" :value="method">{{ method }}</option>
+        </select>
+        <span v-if="methodNote" class="text-muted-foreground max-w-xs text-xs italic">{{ methodNote }}</span>
+      </div>
+
+      <div v-if="editable && !editing" class="flex flex-wrap gap-2">
+        <Button type="button" :disabled="busy" @click="emit('start')">Start research</Button>
+        <Button type="button" variant="outline" :disabled="busy" @click="beginEdit">Change something</Button>
+      </div>
+      <p v-else-if="spent" class="text-muted-foreground text-xs italic" data-testid="research-plan-spent">
+        This plan has been approved, so these controls no longer apply.
+      </p>
+    </div>
+
+    <form v-if="editable && editing" class="mt-3 flex flex-col gap-2" @submit.prevent="submitEdit">
       <label class="text-sm font-medium" for="research-change">What should change?</label>
       <textarea
         id="research-change"
@@ -278,5 +327,9 @@ function submitEdit() {
         <Button type="button" variant="ghost" :disabled="busy" @click="cancelEdit">Cancel</Button>
       </div>
     </form>
+
+    <p v-if="changeNote" class="text-muted-foreground mt-3 text-xs italic" data-testid="research-plan-change">
+      {{ changeNote }}
+    </p>
   </section>
 </template>

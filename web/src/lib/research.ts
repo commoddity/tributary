@@ -104,18 +104,32 @@ export async function createResearch(
   return (await res.json()) as ResearchJob
 }
 
-/** editResearch applies a spoken change to a plan awaiting review. */
-export async function editResearch(id: string, instruction: string): Promise<{ job: ResearchJob; change: string }> {
+/**
+ * editResearch applies a change to a plan awaiting review.
+ *
+ * `instruction` is what the reader typed; `method` is a pick from the server's
+ * own list. They are separate fields because a chosen method is applied
+ * directly: routing "use compare-sources" through the model produced an edit
+ * that reported success and changed nothing.
+ */
+export async function editResearch(
+  id: string,
+  instruction: string,
+  method = '',
+): Promise<{ job: ResearchJob; change: string }> {
+  const body: { instruction?: string; method?: string } = {}
+  if (instruction.trim() !== '') body.instruction = instruction
+  if (method !== '') body.method = method
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}/edit`, {
     method: 'POST',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ instruction }),
+    body: JSON.stringify(body),
   })
   if (!res.ok) {
     throw await readError(res)
   }
-  const body = (await res.json()) as ResearchJob & { change?: string }
-  return { job: body, change: body.change ?? '' }
+  const payload = (await res.json()) as ResearchJob & { change?: string }
+  return { job: payload, change: payload.change ?? '' }
 }
 
 /** savePlanById is savePlan under the name the chat view reads. */
@@ -195,13 +209,23 @@ export async function listResearch(limit = 20): Promise<ResearchJobSummary[]> {
   return body.jobs ?? []
 }
 
-export async function listMethods(): Promise<string[]> {
+/**
+ * listMethods is the method picker's menu.
+ *
+ * `when_to_use` is carried because the name alone is opaque: "literature-review"
+ * reads as jargon until something says what choosing it does. It is optional
+ * because the shipped endpoint returns names only, and a picker with names is
+ * still better than a plan with a method nobody can change.
+ */
+export type ResearchMethod = { name: string; description?: string; when_to_use?: string }
+
+export async function listMethods(): Promise<ResearchMethod[]> {
   const res = await fetch('/v1/research/methods', { headers: authHeaders() })
   if (!res.ok) {
     throw await readError(res)
   }
-  const body = (await res.json()) as { methods?: { name: string }[] }
-  return (body.methods ?? []).map((m) => m.name)
+  const body = (await res.json()) as { methods?: ResearchMethod[] }
+  return (body.methods ?? []).filter((item) => typeof item.name === 'string' && item.name !== '')
 }
 
 export async function savePlan(id: string, version: string, plan: ResearchPlan): Promise<ResearchJob> {

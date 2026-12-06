@@ -33,6 +33,14 @@ const (
 	// person can check.
 	maxConcepts  = 8
 	maxRelations = 6
+	// maxGlossRunes bounds the diagram node text. Six words at roughly six
+	// characters each is what fits two lines of a 152px box; the field is one
+	// phrase, not a second definition.
+	maxGlossRunes = 64
+	// maxWhyRunes bounds a relation's explanation to a sentence. Long enough for
+	// the claim ("the surplus drained here is what keeps the structure in
+	// place"), short enough that six of them do not become a second report.
+	maxWhyRunes = 220
 )
 
 // Plan is the object a person reviews before any passage is retrieved.
@@ -95,9 +103,15 @@ func (s *SubQuestion) UnmarshalJSON(raw []byte) error {
 // Concept is one node. The same term may appear twice when the senses differ.
 // `type` is accepted as a synonym for `kind`, for the same reason as above.
 type Concept struct {
-	ID     string `json:"id"`
-	Term   string `json:"term"`
-	Kind   string `json:"kind"`
+	ID   string `json:"id"`
+	Term string `json:"term"`
+	Kind string `json:"kind"`
+	// Gloss is the few words a diagram node shows. It exists so the drawing does
+	// not simply restate the bullet above it: `sense` is a full clause written
+	// for a reader deciding whether the plan is pointed right, and at 150px wide
+	// that clause wrapped to five lines and was clipped. A gloss is the same idea
+	// compressed to what fits a box.
+	Gloss  string `json:"gloss,omitempty"`
 	Period string `json:"period,omitempty"`
 	Sense  string `json:"sense,omitempty"`
 }
@@ -119,6 +133,8 @@ func (c *Concept) UnmarshalJSON(raw []byte) error {
 		Title  string `json:"title"`
 		Kind   string `json:"kind"`
 		Type   string `json:"type"`
+		Gloss  string `json:"gloss"`
+		Short  string `json:"short"`
 		Period string `json:"period"`
 		Sense  string `json:"sense"`
 	}
@@ -128,6 +144,7 @@ func (c *Concept) UnmarshalJSON(raw []byte) error {
 	c.ID = alias.ID
 	c.Term = firstNonEmpty(alias.Term, alias.Name, alias.Label, alias.Title)
 	c.Kind = firstNonEmpty(alias.Kind, alias.Type)
+	c.Gloss = firstNonEmpty(alias.Gloss, alias.Short)
 	c.Period = alias.Period
 	c.Sense = alias.Sense
 	return nil
@@ -147,6 +164,11 @@ type Relation struct {
 	From     string `json:"from"`
 	To       string `json:"to"`
 	Relation string `json:"relation"`
+	// Why is one sentence on what this relation claims, shown under the arrow.
+	// The predicate alone ("mediates") names the kind of link but not the
+	// argument: a reader can see that two things are connected and still not know
+	// what is being said about them.
+	Why string `json:"why,omitempty"`
 }
 
 // Validate checks a plan against the method names the loader knows.
@@ -228,6 +250,22 @@ func Validate(plan Plan, methods []string) error {
 		senses[key] = true
 		ids[c.ID] = c
 	}
+	// A gloss is required for every idea, because the diagram draws it and a box
+	// with only a term restates the bullet above it. A work or an actor is not
+	// drawn at all, so it needs none.
+	//
+	// Over-length is clipped rather than rejected: the field exists either way,
+	// and turning "the model wrote three sentences" into a fifty-second retry
+	// would trade a cosmetic fault for a real one.
+	for i := range plan.Concepts {
+		if isSourceKind(plan.Concepts[i].Kind) {
+			continue
+		}
+		plan.Concepts[i].Gloss = clipRunes(strings.TrimSpace(plan.Concepts[i].Gloss), maxGlossRunes)
+		if plan.Concepts[i].Gloss == "" {
+			return fmt.Errorf("research: concept %q has no gloss", plan.Concepts[i].Term)
+		}
+	}
 	// Drop a relation whose endpoint is not a concept in this plan.
 	//
 	// The model invents endpoints — `c3`, `colonial_extraction`,
@@ -250,12 +288,45 @@ func Validate(plan Plan, methods []string) error {
 	if len(plan.Relations) > maxRelations {
 		return fmt.Errorf("research: plan has %d relations, the most a checkpoint shows is %d", len(plan.Relations), maxRelations)
 	}
-	for _, rel := range plan.Relations {
+	for i, rel := range plan.Relations {
 		if !slices.Contains(Relations, rel.Relation) {
 			return fmt.Errorf("research: unknown relation %q", rel.Relation)
 		}
+		// Why a relation holds is the part a reader can disagree with: the
+		// predicate only says what kind of link it is. Clipped rather than
+		// rejected for the same reason as the gloss.
+		plan.Relations[i].Why = clipRunes(strings.TrimSpace(rel.Why), maxWhyRunes)
+		if plan.Relations[i].Why == "" {
+			return fmt.Errorf("research: relation %q -> %q has no explanation", rel.From, rel.To)
+		}
 	}
 	return nil
+}
+
+// isSourceKind reports whether a concept names a work or a person rather than an
+// idea. Kept beside the validator because the payload builder filters on the
+// same distinction and the two must not drift.
+func isSourceKind(kind string) bool {
+	switch strings.ToLower(strings.TrimSpace(kind)) {
+	case "work", "actor":
+		return true
+	}
+	return false
+}
+
+// clipRunes shortens text to at most n runes, on a word boundary, and adds no
+// ellipsis: the diagram's own height is what limits the reader's eye, not a
+// truncated fragment presented as a whole sentence.
+func clipRunes(text string, n int) string {
+	if n <= 0 || utf8.RuneCountInString(text) <= n {
+		return text
+	}
+	runes := []rune(text)
+	cut := string(runes[:n])
+	if at := strings.LastIndex(cut, " "); at > 0 {
+		cut = cut[:at]
+	}
+	return strings.TrimSpace(cut)
 }
 
 // ParsePlan decodes model output and validates it. A model may wrap the object

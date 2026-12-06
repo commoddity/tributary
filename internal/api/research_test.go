@@ -244,7 +244,7 @@ func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID,
 	return f.view, f.err
 }
 
-func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string) (research.View, string, error) {
+func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string, string) (research.View, string, error) {
 	return f.view, "I did not change the questions", f.err
 }
 

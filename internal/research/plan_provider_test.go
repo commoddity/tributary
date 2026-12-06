@@ -20,10 +20,10 @@ const providerPlanJSON = `{
   ],
   "concepts": [
     {"id": "c1", "term": "Walter Rodney", "type": "actor", "period": "20th century", "sense": "author"},
-    {"id": "c13", "term": "underdevelopment", "type": "concept"}
+    {"id": "c13", "term": "underdevelopment", "type": "concept", "sense": "dependency produced by extraction", "gloss": "what extraction produces"}
   ],
   "relations": [
-    {"from": "c1", "to": "c13", "relation": "expresses"}
+    {"from": "c1", "to": "c13", "relation": "expresses", "why": "Rodney is the one who states the relation between extraction and dependency."}
   ]
 }`
 

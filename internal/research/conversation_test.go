@@ -3,11 +3,13 @@ package research
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	"github.com/commoddity/tributary/internal/report"
 	"github.com/commoddity/tributary/internal/store"
 )
 
@@ -160,9 +162,12 @@ func TestPlanTurnHidesTheQueries(t *testing.T) {
 	}
 }
 
-// TestPlanTurnCarriesTheQuestion pins the question in the payload. The card
-// repeats it, so a reader scrolling back to the plan does not have to hunt for
-// the message above it.
+// TestPlanTurnCarriesTheQuestion pins the question in the payload.
+//
+// The card no longer repeats it — the plan sits directly under the reader's own
+// message, so restating it made the plan look like a second question. The payload
+// still carries it because a consumer that renders the turn without the thread
+// (an export, a CLI) has nothing else to name what the plan is for.
 func TestPlanTurnCarriesTheQuestion(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
@@ -271,5 +276,101 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 		if work.Title == "underdevelopment" {
 			t.Fatal("a concept was listed as a source")
 		}
+	}
+}
+
+// TestShiftReportFootnotesRenumbersTheProse is the bug that would have shipped
+// the moment markers moved into the text.
+//
+// shiftReportFootnotes claimed in a comment that it shifted the prose and only
+// shifted the manifest arrays. That was invisible while the renderers appended
+// the numbers at render time; once the report carries its markers inline, a
+// shifted list with unshifted prose points every chip at the wrong passage.
+func TestShiftReportFootnotesRenumbersTheProse(t *testing.T) {
+	payload := reportPayload{
+		Summary: "It narrowed [1].",
+		Sections: []reportSectionPayload{{
+			Title: "Early",
+			Blocks: []reportBlockPayload{
+				{Text: "The first claim [1]. The second claim [2].", Footnotes: []int{1, 2}},
+			},
+		}},
+		Synthesis:      []reportBlockPayload{{Text: "Both hold [2].", Footnotes: []int{2}}},
+		Contradictions: []reportContradiction{{ClaimA: "Up.", EvidenceA: 1, ClaimB: "Down.", EvidenceB: 2}},
+	}
+	shifted := shiftReportFootnotes(payload, 5)
+	block := shifted.Sections[0].Blocks[0]
+	if block.Text != "The first claim [6]. The second claim [7]." {
+		t.Fatalf("prose was not shifted: %q", block.Text)
+	}
+	if block.Footnotes[0] != 6 || block.Footnotes[1] != 7 {
+		t.Fatalf("manifest = %+v", block.Footnotes)
+	}
+	if shifted.Summary != "It narrowed [6]." {
+		t.Fatalf("summary = %q", shifted.Summary)
+	}
+	if shifted.Synthesis[0].Text != "Both hold [7]." {
+		t.Fatalf("synthesis = %q", shifted.Synthesis[0].Text)
+	}
+	if shifted.Contradictions[0].EvidenceA != 6 || shifted.Contradictions[0].EvidenceB != 7 {
+		t.Fatalf("contradictions = %+v", shifted.Contradictions[0])
+	}
+	// The stored report must not be renumbered as a side effect, or the export
+	// would inherit the thread's offsets.
+	if payload.Sections[0].Blocks[0].Text != "The first claim [1]. The second claim [2]." {
+		t.Fatalf("the stored payload was mutated: %q", payload.Sections[0].Blocks[0].Text)
+	}
+}
+
+// TestReportContentKeepsMarkersWhereTheyWere covers the chat body: it is the only
+// thing the report card actually renders, so a clustered body is what a reader
+// sees no matter what the payload holds.
+func TestReportContentKeepsMarkersWhereTheyWere(t *testing.T) {
+	payload := reportPayload{
+		Summary: "It narrowed [1].",
+		Sections: []reportSectionPayload{{
+			Title:  "Early",
+			Blocks: []reportBlockPayload{{Text: "The first claim [1]. The second claim [2].", Footnotes: []int{1, 2}}},
+		}},
+		Synthesis: []reportBlockPayload{{Text: "Both hold [1] [2].", Footnotes: []int{1, 2}}},
+	}
+	body := reportContent(payload)
+	if !strings.Contains(body, "The first claim [1]. The second claim [2].") {
+		t.Fatalf("the markers moved:\n%s", body)
+	}
+	if strings.Contains(body, "claim [2]. [1]") {
+		t.Fatalf("a cluster was appended after the paragraph:\n%s", body)
+	}
+	// The synthesis was dropped from the body entirely, so the visible answer
+	// ended at the last section.
+	if !strings.Contains(body, "## Synthesis") || !strings.Contains(body, "Both hold [1] [2].") {
+		t.Fatalf("the synthesis is missing from the body:\n%s", body)
+	}
+}
+
+// TestReportCitationCarriesTheDocumentID is why "Show in context" did nothing on
+// a report citation.
+//
+// The reader panel is opened from `/read/<document_id>`, and a citation without
+// one resolves to no href at all, so the button emitted an event and the click
+// was swallowed. Chat citations carried the id; report citations never did,
+// because report.Source had no field for it.
+func TestReportCitationCarriesTheDocumentID(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Conversations: writer}
+	rep := report.Report{
+		Summary: "It narrowed [1].",
+		Sources: []report.Source{{
+			ChunkID: 11, DocumentID: 42, Title: "River Notes", Kind: "book", Quote: "It named a relation.",
+		}},
+	}
+	if err := svc.reportTurn(context.Background(), store.ResearchJob{ID: uuid.New()}, rep); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.turns) != 1 || len(writer.turns[0].Citations) != 1 {
+		t.Fatalf("turns = %+v", writer.turns)
+	}
+	if got := writer.turns[0].Citations[0].DocumentID; got != 42 {
+		t.Fatalf("document_id = %d, want 42: a citation without it cannot open the reader", got)
 	}
 }

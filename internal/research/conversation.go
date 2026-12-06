@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
@@ -49,9 +51,12 @@ type planConceptOption struct {
 	// ID is required by the plan view's graph: a relation names two concept
 	// ids, so a payload without them cannot be drawn — every node arrived with
 	// no identity and every edge pointed at nothing.
-	ID     string `json:"id"`
-	Term   string `json:"term"`
-	Kind   string `json:"kind"`
+	ID   string `json:"id"`
+	Term string `json:"term"`
+	Kind string `json:"kind"`
+	// Gloss is what the diagram node shows, distinct from Sense so the drawing
+	// does not restate the bullet above it.
+	Gloss  string `json:"gloss,omitempty"`
 	Period string `json:"period,omitempty"`
 	Sense  string `json:"sense,omitempty"`
 }
@@ -62,6 +67,8 @@ type planRelation struct {
 	Relation string `json:"relation"`
 	// Sentence is the readable form, so the view never renders ids.
 	Sentence string `json:"sentence"`
+	// Why is what the relation claims, shown under the arrow.
+	Why string `json:"why,omitempty"`
 }
 
 // planWork is one source the plan is grounded in.
@@ -87,8 +94,7 @@ func (s *Service) planWorks(ctx context.Context, plan Plan) []planWork {
 	seen := make(map[string]bool, len(plan.Concepts))
 	out := make([]planWork, 0, 2)
 	for _, concept := range plan.Concepts {
-		kind := strings.ToLower(strings.TrimSpace(concept.Kind))
-		if kind != "work" && kind != "actor" {
+		if !isSourceKind(concept.Kind) {
 			continue
 		}
 		term := strings.TrimSpace(concept.Term)
@@ -168,6 +174,7 @@ func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan
 		payload.Relations = append(payload.Relations, planRelation{
 			From: rel.From, To: rel.To, Relation: rel.Relation,
 			Sentence: relationSentence(terms, rel),
+			Why:      rel.Why,
 		})
 	}
 	_, err := s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
@@ -291,7 +298,8 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 	citations := make([]store.StoredCitation, 0, len(rep.Sources))
 	for i, src := range rep.Sources {
 		citations = append(citations, store.StoredCitation{
-			N: i + 1 + offset, ChunkID: src.ChunkID, Title: src.Title, Kind: src.Kind,
+			N: i + 1 + offset, ChunkID: src.ChunkID, DocumentID: src.DocumentID,
+			Title: src.Title, Kind: src.Kind,
 			SourceName: src.SourceName, Authors: src.Authors, PublishedAt: src.PublishedAt,
 			Quote: src.Quote, DeepLink: src.DeepLink, SourceLink: src.SourceLink,
 			Locator: src.Locator,
@@ -314,6 +322,11 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 // shiftReportFootnotes moves every footnote number in a report payload by
 // offset, so a report rendered in a thread continues the conversation's
 // numbering instead of restarting at 1.
+//
+// The prose is shifted too, not only the manifest arrays. The comment used to
+// claim it did while shifting only the arrays, which was invisible while the
+// markers were appended at render time — and would have been a bug the moment
+// they moved into the text, which is exactly what happened.
 func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 	if offset <= 0 {
 		return payload
@@ -322,31 +335,75 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 		if len(ns) == 0 {
 			return ns
 		}
-		// Copied, not shifted in place: the slice belongs to the stored report,
-		// and mutating it here would renumber the export as a side effect.
 		out := make([]int, len(ns))
 		for i, n := range ns {
 			out[i] = n + offset
 		}
 		return out
 	}
-	for si := range payload.Sections {
-		for bi := range payload.Sections[si].Blocks {
-			block := &payload.Sections[si].Blocks[bi]
-			block.Footnotes = shift(block.Footnotes)
+	shiftBlock := func(block reportBlockPayload) reportBlockPayload {
+		return reportBlockPayload{
+			Text:      shiftMarkers(block.Text, offset),
+			Footnotes: shift(block.Footnotes),
 		}
 	}
-	for bi := range payload.Synthesis {
-		payload.Synthesis[bi].Footnotes = shift(payload.Synthesis[bi].Footnotes)
+	// Every slice is rebuilt rather than written through. The payload's slices
+	// belong to the stored report, and a copy of the struct shares them: writing
+	// block.Text in place renumbered the export as a side effect of rendering the
+	// thread.
+	out := reportPayload{
+		JobID: payload.JobID, Partial: payload.Partial, Unanswered: payload.Unanswered,
+		// The summary cites like any other paragraph, so it shifts like one.
+		// Missing it left the report's opening sentence pointing at the previous
+		// turn's passages.
+		Summary:        shiftMarkers(payload.Summary, offset),
+		OpenQuestions:  payload.OpenQuestions,
+		Exports:        payload.Exports,
+		Sections:       make([]reportSectionPayload, 0, len(payload.Sections)),
+		Synthesis:      make([]reportBlockPayload, 0, len(payload.Synthesis)),
+		Contradictions: make([]reportContradiction, 0, len(payload.Contradictions)),
 	}
-	for ci := range payload.Contradictions {
-		payload.Contradictions[ci].EvidenceA += offset
-		payload.Contradictions[ci].EvidenceB += offset
+	for _, section := range payload.Sections {
+		blocks := make([]reportBlockPayload, 0, len(section.Blocks))
+		for _, block := range section.Blocks {
+			blocks = append(blocks, shiftBlock(block))
+		}
+		out.Sections = append(out.Sections, reportSectionPayload{Title: section.Title, Blocks: blocks})
 	}
-	return payload
+	for _, block := range payload.Synthesis {
+		out.Synthesis = append(out.Synthesis, shiftBlock(block))
+	}
+	for _, contradiction := range payload.Contradictions {
+		contradiction.EvidenceA += offset
+		contradiction.EvidenceB += offset
+		out.Contradictions = append(out.Contradictions, contradiction)
+	}
+	return out
+}
+
+// reportMarker matches a rendered citation marker in report prose.
+var reportMarker = regexp.MustCompile(`\[(\d{1,9})\]`)
+
+// shiftMarkers renumbers the [n] markers in report prose by offset.
+func shiftMarkers(text string, offset int) string {
+	if offset <= 0 || text == "" {
+		return text
+	}
+	return reportMarker.ReplaceAllStringFunc(text, func(match string) string {
+		n, err := strconv.Atoi(match[1 : len(match)-1])
+		if err != nil {
+			return match
+		}
+		return fmt.Sprintf("[%d]", n+offset)
+	})
 }
 
 // reportContent is the prose a consumer that does not render the payload sees.
+//
+// The markers are already in each block's text, so nothing is appended here. It
+// also carries the synthesis: the report's own judgement used to be dropped from
+// the message body entirely, so the visible answer ended at the last section and
+// the payload held paragraphs nothing rendered.
 func reportContent(payload reportPayload) string {
 	var b strings.Builder
 	if payload.Partial {
@@ -367,9 +424,13 @@ func reportContent(payload reportPayload) string {
 		b.WriteString("\n\n")
 		for _, block := range section.Blocks {
 			b.WriteString(block.Text)
-			for _, n := range block.Footnotes {
-				fmt.Fprintf(&b, " [%d]", n)
-			}
+			b.WriteString("\n\n")
+		}
+	}
+	if len(payload.Synthesis) > 0 {
+		b.WriteString("## Synthesis\n\n")
+		for _, block := range payload.Synthesis {
+			b.WriteString(block.Text)
 			b.WriteString("\n\n")
 		}
 	}

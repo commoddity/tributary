@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, provide } from 'vue'
 
 import CitedAnswer from '@/components/CitedAnswer.vue'
+import CitationMark from '@/components/CitationMark.vue'
+import SectionHeading from '@/components/SectionHeading.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
+import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
 
 /**
  * A finished research report, read as a chat answer.
@@ -18,29 +21,44 @@ const props = defineProps<{
   citations: CitationPayload[]
   /** Markdown prose with [n] markers, already rendered as the turn content. */
   content: string
+  /** Set when an export request was refused; shown instead of a silent failure. */
+  exportError?: string
 }>()
 
 const emit = defineEmits<{
   open: [citation: CitationPayload]
   copy: []
+  export: [format: 'markdown' | 'html' | 'epub']
 }>()
+
+// The contradiction lines cite too, and a citation is a chip everywhere else in
+// the answer. Providing the same context here is what lets CitationMark resolve
+// those numbers instead of printing dead brackets.
+const context: CitationContext = {
+  citations: props.citations,
+  open: (citation) => emit('open', citation),
+}
+provide(citationContextKey, context)
 
 const sections = computed(() => props.payload.sections ?? [])
 const contradictions = computed(() => props.payload.contradictions ?? [])
 const questions = computed(() => props.payload.open_questions ?? [])
 
-const exportLinks = computed(() => {
+/**
+ * The export URLs the server wrote into the payload. They are not used as href:
+ * the API authenticates with a bearer token that only `fetch` can attach, so an
+ * anchor navigates without it and the browser saves a 401 JSON body as
+ * "export.json". Each button fetches the bytes and hands them to the browser
+ * instead.
+ */
+const exportFormats = computed(() => {
   const links = props.payload.exports ?? {}
   return [
-    { label: 'Markdown', href: links.markdown, download: true },
-    { label: 'Print / PDF', href: links.html, download: false },
-    { label: 'EPUB', href: links.epub, download: true },
-  ].filter((link) => Boolean(link.href))
+    { format: 'markdown' as const, label: 'Markdown', href: links.markdown },
+    { format: 'html' as const, label: 'Print / PDF', href: links.html },
+    { format: 'epub' as const, label: 'EPUB', href: links.epub },
+  ].filter((item) => Boolean(item.href))
 })
-
-function marker(n: number): string {
-  return `[${n}]`
-}
 </script>
 
 <template>
@@ -71,35 +89,49 @@ function marker(n: number): string {
       @copy="emit('copy')"
     />
 
-    <section v-if="contradictions.length > 0" data-testid="research-report-contradictions">
-      <h3 class="text-sm font-semibold">Where the sources disagree</h3>
-      <ul class="mt-2 flex flex-col gap-2 text-sm">
+    <SectionHeading
+      v-if="contradictions.length > 0"
+      title="Where the sources disagree"
+      note="Left open on purpose: the passages conflict and neither settles the other."
+    >
+      <!-- The numbers are chips, like every other citation in the answer. Printed
+           as plain text they were the only citations on the page that opened
+           nothing, which made a disagreement look unciteable. -->
+      <ul class="mt-2 flex flex-col gap-2 text-sm" data-testid="research-report-contradictions">
         <li v-for="(item, index) in contradictions" :key="index">
-          {{ item.claim_a }} {{ marker(item.evidence_a) }} — against: {{ item.claim_b }}
-          {{ marker(item.evidence_b) }}<span v-if="item.note"> ({{ item.note }})</span>
+          <span>{{ item.claim_a }}</span>
+          <CitationMark :href="citeHref(item.evidence_a)" />
+          <span> — against: {{ item.claim_b }}</span>
+          <CitationMark :href="citeHref(item.evidence_b)" />
+          <span v-if="item.note" class="text-muted-foreground block text-xs italic">{{ item.note }}</span>
         </li>
       </ul>
-    </section>
+    </SectionHeading>
 
-    <section v-if="questions.length > 0">
-      <h3 class="text-sm font-semibold">Still open</h3>
+    <SectionHeading
+      v-if="questions.length > 0"
+      title="Still open"
+      note="Questions this pass could not answer with the sources it read."
+    >
       <ul class="mt-2 list-disc pl-5 text-sm">
         <li v-for="question in questions" :key="question">{{ question }}</li>
       </ul>
-    </section>
+    </SectionHeading>
 
-    <div v-if="exportLinks.length > 0" class="flex flex-wrap gap-2" data-testid="research-report-exports">
-      <a
-        v-for="link in exportLinks"
-        :key="link.label"
-        :href="link.href"
-        :download="link.download ? '' : undefined"
-        :target="link.download ? undefined : '_blank'"
-        :rel="link.download ? undefined : 'noopener'"
-        class="border-input hover:bg-muted rounded-md border px-3 py-1 text-xs"
-      >
-        {{ link.label }}
-      </a>
+    <div v-if="exportFormats.length > 0" class="border-t pt-4" data-testid="research-report-exports">
+      <p class="text-muted-foreground mb-2 text-xs italic">Take the report with you.</p>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="item in exportFormats"
+          :key="item.format"
+          type="button"
+          class="border-input hover:bg-muted rounded-md border px-3 py-1 text-xs"
+          @click="emit('export', item.format)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+      <p v-if="exportError" class="text-destructive mt-2 text-xs" role="alert">{{ exportError }}</p>
     </div>
     <p v-if="sections.length === 0" class="text-muted-foreground text-sm">
       The report has no sections yet.
