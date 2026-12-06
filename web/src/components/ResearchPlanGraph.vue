@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, h, type FunctionalComponent } from 'vue'
-import { VueFlow, Handle, Position, type NodeProps } from '@xyflow/vue'
+import { VueFlow, Handle, Position, type NodeProps, type EdgeTypesObject } from '@xyflow/vue'
 
-import { buildGraph, hasResolvableEdges, type PlanConcept, type PlanRelation, type PlanNode as PlanNodeShape } from '@/lib/plan-graph'
+import PlanEdge from '@/components/PlanEdge.vue'
+
+import { buildGraph, hasResolvableEdges, type PlanConcept, type PlanRelation, type PlanNode as PlanNodeShape, type PlanEdge as PlanEdgeShape } from '@/lib/plan-graph'
 
 /**
  * The plan's ideas and their relations, drawn with Vue Flow.
@@ -106,6 +108,18 @@ const Waypoint: FunctionalComponent<NodeProps<PlanNodeShape>> = () =>
  */
 const nodeTypes = { plan: PlanNode, waypoint: Waypoint }
 
+/**
+ * edgeTypes maps the 'labelled' edge to the component that draws its word.
+ *
+ * The default edge ignored the label coordinates the layout computed, so an
+ * overlapping label could not be fixed from the layout side — see PlanEdge.
+ *
+ * The cast is for Vue Flow's generic edge-prop constraint: its `EdgeComponent`
+ * requires a `type` narrowed to the registered names, which an SFC cannot declare,
+ * while the component receives the same props either way.
+ */
+const edgeTypes = { labelled: PlanEdge } as unknown as EdgeTypesObject<PlanEdgeShape>
+
 const graph = computed(() => buildGraph(props.concepts, props.relations))
 
 /**
@@ -135,6 +149,7 @@ const drawable = computed(
         :nodes="graph.nodes"
         :edges="graph.edges"
         :node-types="nodeTypes"
+        :edge-types="edgeTypes"
         :nodes-draggable="false"
         :nodes-connectable="false"
         :elements-selectable="false"

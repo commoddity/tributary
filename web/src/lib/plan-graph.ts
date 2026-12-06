@@ -66,7 +66,17 @@ export type PlanEdge = {
   label: string
   sourceHandle: string
   targetHandle: string
-  type: 'default'
+  /**
+   * `labelled` is our own edge renderer, used for every edge that carries a
+   * connector word.
+   *
+   * Vue Flow draws a default edge's label at the midpoint of its path and ignores
+   * explicit coordinates in practice — a label placed at (418, 294) rendered at
+   * (407, 230), inside a node. Rather than keep guessing at sizes and nudging
+   * numbers the renderer discards, the label is drawn by a component that reads
+   * these coordinates directly.
+   */
+  type: 'default' | 'labelled'
   animated: false
   markerEnd: { type: 'arrowclosed'; width: number; height: number; color: string }
   style: Record<string, string | number>
@@ -75,17 +85,12 @@ export type PlanEdge = {
   labelBgPadding: [number, number]
   labelBgBorderRadius: number
   /**
-   * Where to draw the label, in flow coordinates.
+   * Where the connector word is drawn, carried in `data`.
    *
-   * Vue Flow puts an edge's label at the midpoint of its path. For an edge whose
-   * endpoints are more than one rank apart that midpoint falls inside the rank it
-   * skips, so the label lands on top of a node — the path had been routed around
-   * the obstruction, and the label had not. The layout knows where the clear lane
-   * is, so it places the label there instead of letting the renderer guess.
+   * Not `labelX`/`labelY` at the top level: Vue Flow strips unknown edge fields, so
+   * they never reached the custom edge and the labels did not render at all.
    */
-  labelX?: number
-  labelY?: number
-  labelShowBg?: boolean
+  data?: { labelX?: number; labelY?: number }
 }
 
 export type PlanGraph = {
@@ -575,7 +580,16 @@ export function buildGraph(
   usable.forEach((link, index) => {
     const rows = waypoints.get(`${link.from}\u0000${link.to}`) ?? []
     if (rows.length === 0) {
-      edges.push(makeEdge(`e${index}-${link.from}-${link.to}`, link.from, link.to, link.label))
+      // A direct edge still needs a label position, or the custom renderer has
+      // nothing to draw with. Its midpoint is computed here so every labelled edge
+      // goes through the same component rather than splitting the label logic
+      // across two renderers — which is how four labels disappeared while one
+      // rendered.
+      const from = boxOf.get(link.from)
+      const to = boxOf.get(link.to)
+      const at =
+        from && to ? { x: (from.left + from.right + to.left + to.right) / 4, y: (from.bottom + to.top) / 2 } : undefined
+      edges.push(makeEdge(`e${index}-${link.from}-${link.to}`, link.from, link.to, link.label, at))
       return
     }
     const gap = rows[rows.length - 1]!
@@ -621,24 +635,48 @@ export function buildGraph(
       top: node.position.y,
       bottom: node.position.y + node.height,
     }))
-  const LABEL_HALF_W = 34
-  const LABEL_HALF_H = 6
+  // Measured against the render, not guessed. The label box is 12px tall at
+  // 10px font plus 2px vertical padding, and about 90px wide for a long
+  // connector word. An earlier 34×6 estimate under-reported the overlap, so the
+  // guard passed a label the browser drew on top of a node.
+  const LABEL_HALF_W = 48
+  const LABEL_HALF_H = 8
+  /** A margin, because the estimate is not the render and a 6px overlap is still visible. */
+  const CLEARANCE = 4
   for (const edge of edges) {
-    if (edge.label === '' || edge.labelX === undefined || edge.labelY === undefined) continue
+    if (edge.label === '' || !edge.data) continue
+    const startX = edge.data.labelX
+    const startY = edge.data.labelY
+    if (startX === undefined || startY === undefined) continue
     const overlaps = (x: number, y: number) =>
       boxes.some(
         (b) =>
-          x + LABEL_HALF_W > b.left &&
-          x - LABEL_HALF_W < b.right &&
-          y + LABEL_HALF_H > b.top &&
-          y - LABEL_HALF_H < b.bottom,
+          x + LABEL_HALF_W + CLEARANCE > b.left &&
+          x - LABEL_HALF_W - CLEARANCE < b.right &&
+          y + LABEL_HALF_H + CLEARANCE > b.top &&
+          y - LABEL_HALF_H - CLEARANCE < b.bottom,
       )
-    if (!overlaps(edge.labelX, edge.labelY)) continue
-    // Try progressively further left and right along the lane.
-    for (const dx of [40, -40, 80, -80, 120, -120]) {
-      const x = Math.min(Math.max(edge.labelX + dx, PADDING), maxWidth - PADDING)
-      if (!overlaps(x, edge.labelY)) {
-        edge.labelX = x
+    if (!overlaps(startX, startY)) continue
+    // Sideways first, since a lane is horizontal and moving along it keeps the
+    // label near the edge it belongs to. Then up and down, because a node whose
+    // rendered height exceeds the estimated one reaches into the lane itself —
+    // and a horizontal move cannot escape a vertical collision.
+    const shift: Array<{ dx: number; dy: number }> = [
+      { dx: 44, dy: 0 },
+      { dx: -44, dy: 0 },
+      { dx: 88, dy: 0 },
+      { dx: -88, dy: 0 },
+      { dx: 0, dy: -18 },
+      { dx: 0, dy: -36 },
+      { dx: 44, dy: -18 },
+      { dx: -44, dy: -18 },
+    ]
+    for (const { dx, dy } of shift) {
+      const x = Math.min(Math.max(startX + dx, PADDING), maxWidth - PADDING)
+      const y = startY + dy
+      if (!overlaps(x, y)) {
+        edge.data.labelX = x
+        edge.data.labelY = y
         break
       }
     }
@@ -678,11 +716,13 @@ function makeEdge(
     label,
     // A bezier, not stepped corners: on a top-down figure the orthogonal
     // segments run alongside each other and read as one thick line.
-    type: 'default',
+    type: label === '' ? 'default' : 'labelled',
     animated: false,
-    // Placed by the layout when it knows the clear lane; omitted when Vue Flow's
-    // own midpoint is already safe (an edge between adjacent ranks).
-    ...(at ? { labelX: at.x, labelY: at.y, labelShowBg: true } : {}),
+    // The coordinates ride in `data`. Vue Flow keeps a fixed set of edge fields and
+    // drops anything else on ingest, so `labelX`/`labelY` set at the top level never
+    // reached the renderer — the labels vanished rather than moving. `data` is
+    // passed through untouched.
+    data: at ? { labelX: at.x, labelY: at.y } : {},
     // A literal colour, not a CSS variable: Vue Flow builds the marker's id from
     // this string, and `var(--plan-edge, #64748b)` contains commas and
     // parentheses, which make an invalid SVG id — the marker was never

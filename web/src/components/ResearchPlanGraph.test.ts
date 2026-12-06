@@ -331,6 +331,12 @@ describe('edge labels', () => {
 
   it('never places a label inside a node', () => {
     const graph = buildGraph(ranked.concepts, ranked.relations)
+    // The label box is measured, not assumed: 12px tall at 10px font with 2px
+    // vertical padding, and wide for a long connector. An earlier test used a
+    // smaller box than the browser drew, so it passed while the render overlapped
+    // a node by 6px.
+    const HALF_W = 48
+    const HALF_H = 8
     const boxes = graph.nodes
       .filter((n) => n.type === 'plan')
       .map((n) => ({
@@ -344,18 +350,24 @@ describe('edge labels', () => {
       const x = edge.labelX
       const y = edge.labelY
       const inside = boxes.some(
-        (b) => x > b.left + 2 && x < b.right - 2 && y > b.top + 2 && y < b.bottom - 2,
+        (b) => x + HALF_W > b.left && x - HALF_W < b.right && y + HALF_H > b.top && y - HALF_H < b.bottom,
       )
       expect(inside, `label "${edge.label}" at ${Math.round(x)},${Math.round(y)} is inside a node`).toBe(false)
     }
   })
 
-  it('gives a rank-skipping edge an explicit label position', () => {
+  it('gives every labelled edge a position to draw its word at', () => {
     const graph = buildGraph(ranked.concepts, ranked.relations)
-    const skipping = graph.edges.find((e) => e.label === 'determines')
-    // Its own midpoint would land in the skipped rank, so the layout has to say
-    // where the label goes.
-    expect(skipping?.labelX).toBeTypeOf('number')
-    expect(skipping?.labelY).toBeTypeOf('number')
+    const labelled = graph.edges.filter((e) => e.label !== '')
+    expect(labelled.length).toBeGreaterThan(0)
+    // Every labelled edge carries coordinates in `data`. Vue Flow strips unknown
+    // top-level fields, so `data` is the only place they survive — an edge without
+    // one would render its line and no word, which is what happened when only the
+    // waypointed edge had them.
+    for (const edge of labelled) {
+      expect(edge.data?.labelX, `edge "${edge.label}" has no label position`).toBeTypeOf('number')
+      expect(edge.data?.labelY, `edge "${edge.label}" has no label position`).toBeTypeOf('number')
+      expect(edge.type).toBe('labelled')
+    }
   })
 })
