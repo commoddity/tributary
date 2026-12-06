@@ -558,6 +558,75 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    // The reported bug: sending a follow-up on a COMPLETED report answered
+    // "only a plan awaiting review can be changed". The plan turn's payload says
+    // `awaiting_review` forever, and the reply path matched on it, so a finished
+    // plan was offered for editing.
+    it('treats a finished plan as finished when the reader asks a follow-up', async () => {
+      stubStorage()
+      let editCalls = 0
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/edit')) {
+          editCalls += 1
+          return new Response(JSON.stringify({ error: 'wrong_state' }), { status: 409 })
+        }
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'follow up', state: 'planning',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-2/events')) {
+          return sse([])
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          // A plan plus the report that finished it: the payload still claims
+          // awaiting_review, which is exactly the trap.
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', content: '', kind: 'research_plan',
+                payload: planPayload, created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: planPayload.question, exports: {} },
+                created_at: '2026-01-01T00:05:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+
+      const area = wrapper.get('textarea[placeholder*="follow-up"]')
+      await area.setValue('What about the chapter on Kenya?')
+      await wrapper.get('form').trigger('submit')
+
+      // It must become a NEW research question, not an edit of the finished plan.
+      await vi.waitFor(() => {
+        expect(editCalls).toBe(0)
+      })
+      wrapper.unmount()
+    })
+
     // The reported bug: a reloaded thread whose job was still running never
     // reattached to the event stream, so the report the engine wrote minutes later
     // never appeared. The card showed the live state and the transcript stayed

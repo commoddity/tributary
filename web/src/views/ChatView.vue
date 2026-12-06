@@ -352,9 +352,14 @@ async function askResearch(text: string) {
   try {
     // A reply while a plan is waiting to be read is an instruction to change it,
     // not a second question: the thread never grows two plans for one decision.
-    const pending = messages.value.find(
-      (message) => message.kind === 'research_plan' && message.payload?.state === 'awaiting_review',
-    )
+    //
+    // `activePlan` is the authority here, not the stored payload. A plan turn's
+    // payload says `awaiting_review` forever — nothing rewrites it after approval —
+    // so matching on it treated a FINISHED plan as pending and sent the reply to the
+    // edit endpoint, which answered "only a plan awaiting review can be changed".
+    // That is the error a reader got for asking a follow-up question on a
+    // completed report.
+    const pending = activePlan.value
     if (pending?.payload) {
       // The refreshed plan turn is the record of the change, so the summary the
       // endpoint returns is not rendered separately.
