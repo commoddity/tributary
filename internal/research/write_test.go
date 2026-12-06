@@ -327,3 +327,28 @@ func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 		t.Fatalf("sources are not in citation order: %+v", rep.Sources)
 	}
 }
+
+// TestTheWriterBudgetGrowsWithItsPrompt is the third fault in one path.
+//
+// A flat 8,000 output budget was enough for a single-work harvest. When a job
+// read from two works the prompt grew to 63 evidence rows, the model's reasoning
+// grew with it, the JSON was cut off at the same ceiling, and all three attempts
+// failed with a truncated report — which the parser reports as "unexpected end of
+// JSON input" and the UI shows as "the model's reply was cut short".
+func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
+	small := writeTokens(2_000)
+	large := writeTokens(40_000)
+
+	if large <= small {
+		t.Fatalf("a longer prompt got no more room: %d then %d", small, large)
+	}
+	// Still bounded: a pathological prompt must not ask for an unbounded
+	// completion, which is the whole reason the cap exists.
+	if got := writeTokens(10_000_000); got != 16_000 {
+		t.Fatalf("uncapped: %d", got)
+	}
+	// The floor is what a small report needs, so a short prompt is not starved.
+	if small < 8_000 {
+		t.Fatalf("a short prompt was starved: %d", small)
+	}
+}

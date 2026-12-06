@@ -169,6 +169,25 @@ WHERE lower(d.title) = lower(sqlc.arg(title))
 ORDER BY d.id
 LIMIT 1;
 
+-- name: MatchDocumentByTitleSubstring :many
+-- Candidate documents for a title the plan named loosely.
+--
+-- The plan is written by a model that has never seen this corpus, so it shortens
+-- a title to the part a person says out loud: "Decolonial Marxism" for
+-- "Decolonial Marxism: Essays from the Pan-African Revolution". Exact resolution
+-- missed it, the work was neither scoped nor shown, and the report cited one
+-- source while the plan promised two.
+--
+-- This returns every candidate rather than one row, because the caller must
+-- decide. A substring can match several works, and picking one here would be the
+-- silent wrong scope that ResolveDocumentByTitle deliberately avoids; the store
+-- accepts the match only when exactly one document matches.
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+FROM documents d
+WHERE d.title ILIKE '%' || sqlc.arg(title)::text || '%'
+ORDER BY d.id
+LIMIT sqlc.arg(row_limit)::int;
+
 -- name: RecordResearchStepFailure :one
 -- Counts one failed step and moves the job to failed when the budget is spent.
 --

@@ -504,6 +504,63 @@ func (q *Queries) ListResearchJobs(ctx context.Context, arg ListResearchJobsPara
 	return items, nil
 }
 
+const matchDocumentByTitleSubstring = `-- name: MatchDocumentByTitleSubstring :many
+SELECT d.id, d.title, d.authors, EXTRACT(YEAR FROM d.published_at)::int AS published_year
+FROM documents d
+WHERE d.title ILIKE '%' || $1::text || '%'
+ORDER BY d.id
+LIMIT $2::int
+`
+
+type MatchDocumentByTitleSubstringParams struct {
+	Title    string
+	RowLimit int32
+}
+
+type MatchDocumentByTitleSubstringRow struct {
+	ID            int64
+	Title         string
+	Authors       []string
+	PublishedYear int32
+}
+
+// Candidate documents for a title the plan named loosely.
+//
+// The plan is written by a model that has never seen this corpus, so it shortens
+// a title to the part a person says out loud: "Decolonial Marxism" for
+// "Decolonial Marxism: Essays from the Pan-African Revolution". Exact resolution
+// missed it, the work was neither scoped nor shown, and the report cited one
+// source while the plan promised two.
+//
+// This returns every candidate rather than one row, because the caller must
+// decide. A substring can match several works, and picking one here would be the
+// silent wrong scope that ResolveDocumentByTitle deliberately avoids; the store
+// accepts the match only when exactly one document matches.
+func (q *Queries) MatchDocumentByTitleSubstring(ctx context.Context, arg MatchDocumentByTitleSubstringParams) ([]MatchDocumentByTitleSubstringRow, error) {
+	rows, err := q.db.Query(ctx, matchDocumentByTitleSubstring, arg.Title, arg.RowLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MatchDocumentByTitleSubstringRow
+	for rows.Next() {
+		var i MatchDocumentByTitleSubstringRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Authors,
+			&i.PublishedYear,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextResearchEventSequence = `-- name: NextResearchEventSequence :one
 SELECT (COALESCE(max(sequence), 0) + 1)::int AS sequence
 FROM research_events

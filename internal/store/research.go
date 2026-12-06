@@ -567,16 +567,27 @@ type DocumentTitle struct {
 	SourceName string
 }
 
-// ResolveDocumentTitles maps each title the corpus holds to its document.
+// ResolveDocumentTitles maps each title the plan named to the document that is
+// that work.
 //
-// A question that names a book should be answered from that book, not from the
-// articles written about it. Resolution is an exact case-insensitive title
-// match: a near-miss would silently point a sub-question at the wrong work, so
-// an unmatched title is simply absent from the result and the search stays
-// corpus-wide.
+// A question that names a book should be answered from the book, not from the
+// articles written about it. An exact case-insensitive match is tried first,
+// because it is unambiguous.
 //
-// The author and year come from the document row rather than from the plan:
-// the model names the work, and the corpus knows when it was published.
+// It then falls back to a substring match, accepted only when exactly one
+// document matches. The plan is written by a model that has never seen this
+// corpus and shortens a title to the part a person says aloud — "Decolonial
+// Marxism" for "Decolonial Marxism: Essays from the Pan-African Revolution". An
+// exact-only rule dropped that work: it was never scoped, so the harvest never
+// read it, and the report cited one source while the card had promised two.
+//
+// Uniqueness is what keeps this safe. A substring that matches two works is not a
+// resolution, it is a question, and this returns no match rather than guessing.
+// The search scope is the one place a wrong pick is invisible: the job would read
+// a book nobody asked for and cite it.
+//
+// The author and year come from the document row rather than from the plan: the
+// model names the work, and the corpus knows when it was published.
 func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]DocumentTitle, error) {
 	out := make(map[string]DocumentTitle, len(titles))
 	q := db.New(s.pool)
@@ -586,14 +597,31 @@ func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map
 			continue
 		}
 		row, err := q.ResolveDocumentByTitle(ctx, title)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				continue
+		switch {
+		case err == nil:
+			out[title] = DocumentTitle{
+				ID: row.ID, Title: row.Title, Author: row.Authors, Year: int(row.PublishedYear),
 			}
+			continue
+		case !errors.Is(err, pgx.ErrNoRows):
 			return nil, fmt.Errorf("store: resolve title %q: %w", title, err)
 		}
+		// No exact match. Try the shortened form the plan used.
+		candidates, err := q.MatchDocumentByTitleSubstring(ctx, db.MatchDocumentByTitleSubstringParams{
+			Title: title, RowLimit: 2,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("store: match title %q: %w", title, err)
+		}
+		if len(candidates) != 1 {
+			// None means the corpus does not hold it; more than one means the
+			// short title is ambiguous. Both leave it unresolved, which keeps the
+			// search corpus-wide rather than pointed at a guess.
+			continue
+		}
 		out[title] = DocumentTitle{
-			ID: row.ID, Title: row.Title, Author: row.Authors, Year: int(row.PublishedYear),
+			ID: candidates[0].ID, Title: candidates[0].Title,
+			Author: candidates[0].Authors, Year: int(candidates[0].PublishedYear),
 		}
 	}
 	return out, nil

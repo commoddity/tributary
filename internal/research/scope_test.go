@@ -44,13 +44,80 @@ func TestResolveScopeConfinesAQuestionToTheNamedWork(t *testing.T) {
 	if scope == nil {
 		t.Fatal("a named work was not scoped")
 	}
-	if scope.DocumentID != 781 || scope.Title != "How Europe Underdeveloped Africa" {
-		t.Fatalf("scope = %+v", scope)
+	if len(scope.DocumentIDs) != 1 || scope.DocumentIDs[0] != 781 {
+		t.Fatalf("scope ids = %v", scope.DocumentIDs)
+	}
+	if got := scope.Title(); got != "How Europe Underdeveloped Africa" {
+		t.Fatalf("scope title = %q", got)
 	}
 	// Only the work is looked up. Sending every concept as a candidate title
 	// would risk scoping a question to a book that merely shares a word.
 	if len(resolver.calls) != 1 {
 		t.Fatalf("resolved %v", resolver.calls)
+	}
+}
+
+// TestResolveScopeKeepsEveryNamedWork is the bug a reader reported: they added a
+// second book to the plan, the card showed both under "Sources it will read", and
+// the report cited only the first. The scope kept the first match and dropped the
+// rest, so the second work was never searched.
+func TestResolveScopeKeepsEveryNamedWork(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{
+		"How Europe Underdeveloped Africa":                           781,
+		"Decolonial Marxism: Essays from the Pan-African Revolution": 1438,
+	}}
+	plan := Plan{Concepts: []Concept{
+		{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"},
+		{ID: "c2", Term: "Decolonial Marxism: Essays from the Pan-African Revolution", Kind: "work"},
+	}}
+	scope := (&Service{}).resolveScope(context.Background(), resolver, plan)
+	if scope == nil {
+		t.Fatal("a plan naming two works was not scoped")
+	}
+	if len(scope.DocumentIDs) != 2 {
+		t.Fatalf("scoped to %v, want both works", scope.DocumentIDs)
+	}
+	if scope.DocumentIDs[0] != 781 || scope.DocumentIDs[1] != 1438 {
+		t.Fatalf("scope ids = %v, want the planner's order", scope.DocumentIDs)
+	}
+	// The prompt names both, because the model has to know which texts it reads.
+	if got := scope.Title(); !strings.Contains(got, "Decolonial Marxism") {
+		t.Fatalf("prompt title = %q, missing the second work", got)
+	}
+}
+
+// TestHarvestSearchesEveryNamedWork checks the scope actually reaches the search.
+// Resolving both works and then searching one is the same bug one layer down.
+func TestHarvestSearchesEveryNamedWork(t *testing.T) {
+	retriever := &recordingRetriever{}
+	plan := Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: []SubQuestion{{
+			ID: "q1", Text: "What do the books argue?", Queries: []string{"the argument"},
+			Rationale: "Locates the argument.",
+		}},
+		Concepts:  []Concept{},
+		Relations: []Relation{},
+	}
+	deps := HarvestDeps{
+		Retriever: retriever,
+		Model:     &scriptModel{repeat: `[]`},
+		Store:     newEvidenceMem(),
+		Scope: &SubQuestionScope{
+			Titles:      []string{"First Book", "Second Book"},
+			DocumentIDs: []int64{42, 43},
+		},
+		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+	}
+	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {
+		t.Fatal(err)
+	}
+	if len(retriever.calls) == 0 {
+		t.Fatal("no search ran")
+	}
+	got := retriever.calls[0].DocumentIDs
+	if len(got) != 2 || got[0] != 42 || got[1] != 43 {
+		t.Fatalf("search scope = %v, want both works", got)
 	}
 }
 
@@ -70,7 +137,7 @@ func TestResolveScopeIgnoresIdeas(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{"colonial extraction": 12}}
 	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "colonial extraction", Kind: "concept"}}}
 	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
-		t.Fatalf("an idea was scoped to document %d", scope.DocumentID)
+		t.Fatalf("an idea was scoped to documents %v", scope.DocumentIDs)
 	}
 }
 
@@ -120,7 +187,7 @@ func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
 		Retriever: retriever,
 		Model:     &scriptModel{repeat: `[]`},
 		Store:     newEvidenceMem(),
-		Scope:     &SubQuestionScope{Title: "The Book", DocumentID: 42},
+		Scope:     &SubQuestionScope{Titles: []string{"The Book"}, DocumentIDs: []int64{42}},
 		Config:    HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
 	}
 	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {

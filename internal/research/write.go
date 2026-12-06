@@ -109,16 +109,23 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		fmt.Fprintf(&b, "\n[%d] %s · %s\n%s\n", row.ChunkID, row.SourceName, row.Title, clip(row.Quote, 600))
 	}
 
+	promptText := b.String()
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages:  []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens: 8_000,
-		Role:      model.RoleChat,
+		Messages: []model.Message{{Role: "user", Content: promptText}},
 		// The answer is one JSON object, and a model that reasons before writing
 		// spends most of a small budget on reasoning: the earlier 3000 was
 		// entirely consumed, the text came back empty, and the chain reported
 		// "near-empty answer" — which retried writing until the job looked
 		// wedged. The parser below decides whether the object is usable, so the
 		// length floor is not this caller's guard.
+		//
+		// Scaling with the prompt, not a flat 8,000. A flat budget worked until a
+		// job harvested from two works: 63 rows of evidence made the reasoning
+		// longer, the JSON was cut off at the same ceiling, and every one of the
+		// three attempts failed with a truncated report. The harvest already sizes
+		// its budgets this way for the same reason.
+		MaxTokens:  writeTokens(len(promptText)),
+		Role:       model.RoleChat,
 		AllowShort: true,
 	})
 	if err != nil {
@@ -137,7 +144,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		retry := b.String() + "\n\nThe previous draft was rejected: " + err.Error() +
 			"\nPut the evidence id in the paragraph text, immediately after the claim it supports."
 		if again, rerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: 8_000,
+			Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
 			Role: model.RoleChat, AllowShort: true,
 		}); rerr == nil {
 			if redraft, perr := parseDraft(again.Text); perr == nil {
@@ -221,6 +228,24 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 // sub-question and chunk id — an order with no relation to the order a reader
 // meets the citations. Numbering from it produced [1] [3] [4] [6] with the gaps
 // in the middle of a paragraph, and a report whose numbers could not be followed.
+// writeTokens sizes the writer's output budget from its prompt.
+//
+// The report is the largest thing any call produces — sections, a synthesis,
+// contradictions, each with an evidence list — and it grows with the evidence it
+// is given. A flat budget truncated the JSON on a two-work harvest, which the
+// parser reports as "unexpected end of JSON input" and the job retries into the
+// same wall.
+//
+// The cap matches the harvest's, so one pathological prompt cannot ask for an
+// unbounded completion. 16,000 is generous for a report and still a bound.
+func writeTokens(promptChars int) int {
+	n := 8_000 + promptChars
+	if n > 16_000 {
+		return 16_000
+	}
+	return n
+}
+
 func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 	out := make(map[int64]report.Source, len(rows))
 	for _, row := range rows {

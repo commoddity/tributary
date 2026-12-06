@@ -30,12 +30,29 @@ type EvidenceStore interface {
 	ListEvidence(ctx context.Context, jobID uuid.UUID) ([]store.EvidenceRow, error)
 }
 
-// SubQuestionScope confines a sub-question's searches to one document.
+// SubQuestionScope confines a sub-question's searches to the works the question
+// named.
+//
+// It holds every work, not the first one. A plan naming two books used to scope to
+// the first alone, so the second was never searched and the report could not cite
+// it — the reader had approved two sources and the job silently read one. The
+// search request already accepts a list of document ids; this type was the only
+// thing limiting it to one.
 type SubQuestionScope struct {
-	// Title is the work as the question named it, shown to the model so it
-	// knows which text it is reading.
-	Title      string
-	DocumentID int64
+	// Titles are the works as the question named them, shown to the model so it
+	// knows which texts it is reading.
+	Titles      []string
+	DocumentIDs []int64
+}
+
+// Title is the scope described for a prompt: one title, or a list when the
+// question named several. Never empty, because a scope with no titles is no
+// scope at all.
+func (s *SubQuestionScope) Title() string {
+	if s == nil || len(s.Titles) == 0 {
+		return ""
+	}
+	return strings.Join(s.Titles, " and ")
 }
 
 // harvestPromptFile is the system prompt for one sub-agent.
@@ -54,8 +71,18 @@ type HarvestConfig struct {
 }
 
 // DefaultHarvest bounds a run that was not configured.
+//
+// WallTime is 8 minutes, raised from 4 after a four-sub-question plan against two
+// books needed about seven: the old cap expired with every sub-question but the
+// last finished, and because the expiry lands mid-call it was reported as a model
+// failure rather than as a soft close. The job then spent a retry to reach the
+// same place. A cap below the normal cost of a real plan is not a bound, it is a
+// fault.
+//
+// This is the number the evaluation stage should settle, not a judgement call:
+// see the F08 note in planning/phases/INDEX.md.
 func DefaultHarvest() HarvestConfig {
-	return HarvestConfig{MaxToolCalls: 3, MaxCalls: 40, Concurrency: 3, WallTime: 4 * time.Minute}
+	return HarvestConfig{MaxToolCalls: 3, MaxCalls: 40, Concurrency: 3, WallTime: 8 * time.Minute}
 }
 
 // HarvestResult is what one run achieved. A sub-question that kept nothing is
@@ -140,7 +167,7 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		scoped := make([]SubQuestion, len(subs))
 		copy(scoped, subs)
 		for i := range scoped {
-			scoped[i].Scope = d.Scope.Title
+			scoped[i].Scope = d.Scope.Title()
 		}
 		subs = scoped
 	}
@@ -268,8 +295,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	// The sub-question is confined to the work the question named, when the
 	// corpus holds it. See HarvestDeps.Scope.
 	var scopeIDs []int64
-	if d.Scope != nil && d.Scope.DocumentID > 0 {
-		scopeIDs = []int64{d.Scope.DocumentID}
+	if d.Scope != nil && len(d.Scope.DocumentIDs) > 0 {
+		// Every work the plan named. Copy, so a caller's slice is never mutated.
+		scopeIDs = append(scopeIDs, d.Scope.DocumentIDs...)
 	}
 
 	// Candidates per call, and calls per sub-question.

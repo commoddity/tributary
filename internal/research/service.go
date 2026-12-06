@@ -46,14 +46,25 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	// Deterministic when a question names several works: the first one the
-	// planner listed wins, so a re-run scopes the same way.
+	// Every work the plan named, in the order the planner listed them, so a
+	// re-run scopes the same way.
+	//
+	// Taking only the first was the bug: a reader who added a second book to the
+	// plan had it displayed "Sources it will read" and then never searched, so the
+	// report cited one work while claiming to weigh two.
+	scope := &SubQuestionScope{}
 	for _, title := range titles {
-		if doc, ok := found[title]; ok {
-			return &SubQuestionScope{Title: title, DocumentID: doc.ID}
+		doc, ok := found[title]
+		if !ok {
+			continue
 		}
+		scope.Titles = append(scope.Titles, title)
+		scope.DocumentIDs = append(scope.DocumentIDs, doc.ID)
 	}
-	return nil
+	if len(scope.Titles) == 0 {
+		return nil
+	}
+	return scope
 }
 
 // isWorkKind reports whether a concept kind names a work rather than an idea.

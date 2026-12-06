@@ -4,10 +4,10 @@ const origin = 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: './e2e',
-  // These two drive the real Compose stack: a real sign-in, a real research job
-  // against the API. The CI suite runs on an isolated origin with no API behind
-  // it, so they only fail there, and for the wrong reason. The list is explicit
-  // rather than a glob, because the isolated suite still runs playback.spec.ts.
+  // These drive the real Compose stack: a real sign-in, and in one case a real
+  // research job. The CI suite runs on an isolated origin with no API behind it,
+  // so they only fail there, and for the wrong reason. The list is explicit rather
+  // than a glob, because the isolated suite still runs playback.spec.ts.
   //
   // The exclusion is conditional because Playwright applies testIgnore to an
   // explicitly-named file too, which would make `yarn test:e2e-live` find no
@@ -15,7 +15,13 @@ export default defineConfig({
   testIgnore:
     process.env.TRIBUTARY_E2E_LIVE === '1'
       ? []
-      : ['**/research-clarity.spec.ts', '**/error-toast.spec.ts', '**/follow-up-hint.spec.ts'],
+      : [
+          '**/research-clarity.spec.ts',
+          '**/error-toast.spec.ts',
+          '**/follow-up-hint.spec.ts',
+          // Costs real model calls and several minutes: a two-work research run.
+          '**/two-sources.spec.ts',
+        ],
   fullyParallel: false,
   workers: process.env.CI ? 1 : undefined,
   globalTimeout: 5 * 60 * 1000,
