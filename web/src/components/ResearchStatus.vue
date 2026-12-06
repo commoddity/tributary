@@ -42,6 +42,12 @@ const label = computed(() => {
       return 'Writing the report from what it read…'
     case 'reviewing':
       return 'Checking its own report for gaps…'
+    // An edit is its own wait: the model is called, and the page has no job state
+    // to show while it runs. Without these the buttons simply greyed out.
+    case 'switching':
+      return 'Reworking the plan for the new method…'
+    case 'editing':
+      return 'Applying your change to the plan…'
     case 'done':
       return 'Done.'
     case 'failed':
@@ -59,7 +65,9 @@ const running = computed(
     props.state === 'planning' ||
     props.state === 'harvesting' ||
     props.state === 'writing' ||
-    props.state === 'reviewing',
+    props.state === 'reviewing' ||
+    props.state === 'switching' ||
+    props.state === 'editing',
 )
 </script>
 

@@ -49,7 +49,7 @@ export type PlanNodeData = {
 
 export type PlanNode = {
   id: string
-  type: 'plan'
+  type: 'plan' | 'waypoint'
   position: { x: number; y: number }
   data: PlanNodeData
   /** Fixed size, so the layout maths and the rendered box agree. */
@@ -380,24 +380,88 @@ export function buildGraph(
     Math.floor((maxWidth - PADDING * 2 + GAP_X) / (NODE_WIDTH + GAP_X)),
   )
 
+  // Layout runs over rows, not ranks, so a rank that wrapped and an edge that
+  // skips a rank are both handled by the same mechanism.
+  const rowOfRank = new Map<number, number>()
+  let rowCount = 0
+  for (const key of rankKeys) {
+    rowOfRank.set(key, rowCount)
+    rowCount += Math.max(1, Math.ceil((byRank.get(key) ?? []).length / fitsPerRow))
+  }
+  const rankOfNode = new Map<string, number>()
+  argued.forEach((node) => rankOfNode.set(node.id, rowOfRank.get(depth.get(node.id) ?? 0) ?? 0))
+
+  // Each row's members, in the order the barycentre pass decided.
+  const members: string[][] = Array.from({ length: rowCount }, () => [])
+  ranks.forEach((rank, at) => {
+    const row = rowOfRank.get(rankKeys[at]!)!
+    rank.forEach((id) => members[row]!.push(id))
+  })
+
+  // An edge whose endpoints are more than one row apart is routed through a
+  // waypoint in each row it crosses. Those waypoints are laid out in the gaps
+  // between nodes, so the line never has to pass behind a box.
+  //
+  // This is the bug a six-concept plan hit: `class formation → post-independence
+  // dependence` spans two ranks, and the straight curve between them cut
+  // underneath an unrelated node sitting in the rank between.
+  const waypoints = new Map<string, number[]>()
+  for (const link of usable) {
+    const from = rankOfNode.get(link.from) ?? 0
+    const to = rankOfNode.get(link.to) ?? 0
+    if (Math.abs(to - from) <= 1) {
+      waypoints.set(`${link.from}\u0000${link.to}`, [])
+      continue
+    }
+    const step = to > from ? 1 : -1
+    const rows: number[] = []
+    for (let row = from + step; row !== to; row += step) {
+      rows.push(row)
+    }
+    waypoints.set(`${link.from}\u0000${link.to}`, rows)
+  }
+
+  // The busiest rank sets how many waypoint lanes a gap needs, so two long edges
+  // crossing the same gap do not share a lane.
+  const laneDemand = new Map<number, number>()
+  for (const rows of waypoints.values()) {
+    for (const row of rows) {
+      laneDemand.set(row, (laneDemand.get(row) ?? 0) + 1)
+    }
+  }
+
   const nodes: PlanNode[] = []
+  const pointOf = new Map<string, { x: number; y: number }>()
+  /** boxOf records each concept's placed box, so an edge can be routed around one. */
+  const boxOf = new Map<string, { left: number; right: number; top: number; bottom: number }>()
+
   let y = PADDING
   let bottom = PADDING
-  for (const rank of ranks) {
+  for (let row = 0; row < rowCount; row++) {
+    const rowMembers = members[row]!
+    if (rowMembers.length === 0) {
+      continue
+    }
+    // Reserve the gaps this row's crossings need before its boxes, so the line
+    // has a lane to travel in that is not inside a node.
+    const gapsAbove = row === 0 ? 0 : Math.min(laneDemand.get(row) ?? 0, 3)
+    if (gapsAbove > 0) {
+      y += gapsAbove * WAYPOINT_LANE
+    }
     const heights = new Map<string, number>()
-    for (const id of rank) {
+    for (const id of rowMembers) {
       const node = byId.get(id)!
       heights.set(id, nodeHeightFor(node.term, node.gloss))
     }
     // Rows of this rank, each at most fitsPerRow nodes wide.
-    for (let start = 0; start < rank.length; start += fitsPerRow) {
-      const row = rank.slice(start, start + fitsPerRow)
-      const rowHeight = Math.max(...row.map((id) => heights.get(id)!))
-      const rowWidth = row.length * NODE_WIDTH + (row.length - 1) * GAP_X
+    for (let start = 0; start < rowMembers.length; start += fitsPerRow) {
+      const rowIDs = rowMembers.slice(start, start + fitsPerRow)
+      const rowHeight = Math.max(...rowIDs.map((id) => heights.get(id)!))
+      const rowWidth = rowIDs.length * NODE_WIDTH + (rowIDs.length - 1) * GAP_X
       // Centred in the figure, so a rank of one sits under the middle of the
       // one above rather than pinned to the left gutter.
       const left = Math.max(PADDING, (maxWidth - rowWidth) / 2)
-      row.forEach((id, at) => {
+      rowIDs.forEach((id, at) => {
         const node = byId.get(id)!
         const height = heights.get(id)!
         const x = left + at * (NODE_WIDTH + GAP_X)
@@ -414,6 +478,8 @@ export function buildGraph(
           draggable: false,
           connectable: false,
         })
+        pointOf.set(id, { x: x + NODE_WIDTH / 2, y: top + height })
+        boxOf.set(id, { left: x, right: x + NODE_WIDTH, top, bottom: top + height })
       })
       bottom = Math.max(bottom, y + rowHeight)
       y += rowHeight + ROW_GAP
@@ -424,22 +490,132 @@ export function buildGraph(
     y += RANK_GAP - ROW_GAP
   }
 
+  /**
+   * waypointPoint routes an edge around whatever sits between its ends.
+   *
+   * It starts from the target's x and the gap immediately above the target, which
+   * makes the final hop short and near-vertical. If any node's box intersects the
+   * vertical run from the source down to that point, the waypoint steps sideways
+   * to a column no box occupies — found by trying successive offsets out from the
+   * blocked column rather than guessing one.
+   *
+   * This reads the placed boxes instead of predicting the layout. Two earlier
+   * attempts predicted it (a midpoint, then a row-gap table) and both re-broke the
+   * same edge, because a prediction that is wrong once is wrong silently.
+   */
+  const waypointPoint = (fromID: string, toID: string, lane: number) => {
+    const target = boxOf.get(toID)
+    const source = boxOf.get(fromID)
+    if (!target) {
+      return { x: maxWidth / 2, y: PADDING }
+    }
+    const y = target.top - GAP_X / 2 - lane * WAYPOINT_LANE
+    const startX = (source ? (source.left + source.right) / 2 : target.left)
+    const startY = source ? source.bottom : 0
+    // Every box the two hops could pass through, ignoring the two endpoints.
+    const obstacles = [...boxOf.entries()].filter(([id]) => id !== fromID && id !== toID).map(([, b]) => b)
+
+    // Both hops are tested as line segments, not as a vertical band. The hop from
+    // the source is diagonal, so a band test passed while the line still crossed a
+    // node — which is why this took three attempts to get right.
+    const hits = (candidateX: number) => {
+      const targetMid = { x: (target.left + target.right) / 2, y: target.top }
+      return obstacles.some((b) => {
+        const inset = 6
+        const box = { left: b.left + inset, right: b.right - inset, top: b.top + inset, bottom: b.bottom - inset }
+        return segmentHitsBox(startX, startY, candidateX, y, box) || segmentHitsBox(candidateX, y, targetMid.x, targetMid.y, box)
+      })
+    }
+
+    let x = (target.left + target.right) / 2
+    if (hits(x)) {
+      const step = NODE_WIDTH / 2 + GAP_X / 2
+      let placed = false
+      for (let attempt = 1; attempt <= 6 && !placed; attempt++) {
+        for (const direction of [startX < x ? -1 : 1, startX < x ? 1 : -1]) {
+          const candidate = x + direction * step * attempt
+          if (candidate < PADDING || candidate > maxWidth - PADDING) continue
+          if (!hits(candidate)) {
+            x = candidate
+            placed = true
+            break
+          }
+        }
+      }
+    }
+    return { x: Math.min(Math.max(x, PADDING), maxWidth - PADDING), y }
+  }
+  const laneCursor = new Map<number, number>()
+
   const contentBottom = bottom
   const contentRight = Math.max(PADDING, ...nodes.map((n) => n.position.x + n.width))
 
-  const edges: PlanEdge[] = usable.map((link, index) => ({
-    id: `e${index}-${link.from}-${link.to}`,
-    source: link.from,
-    target: link.to,
+  // Each long edge becomes a chain of short, invisible hops. Vue Flow needs real
+  // nodes to route through, so the waypoints are nodes with a tiny box; the label
+  // rides on the first hop, which is where a reader looks for it.
+  //
+  // The waypoint sits in the gap *directly above the target*, not part-way down
+  // the run. A waypoint higher up leaves the final hop as a long diagonal from
+  // there to the target, and that diagonal crosses whatever sits between — which
+  // is exactly the bug, reintroduced inside the fix. Placing it one gap above the
+  // target makes the last hop short and nearly vertical.
+  const edges: PlanEdge[] = []
+  usable.forEach((link, index) => {
+    const rows = waypoints.get(`${link.from}\u0000${link.to}`) ?? []
+    if (rows.length === 0) {
+      edges.push(makeEdge(`e${index}-${link.from}-${link.to}`, link.from, link.to, link.label))
+      return
+    }
+    const gap = rows[rows.length - 1]!
+    const lane = laneCursor.get(gap) ?? 0
+    laneCursor.set(gap, lane + 1)
+    const stop = waypointPoint(link.from, link.to, lane)
+    const hopID = `w${index}-${link.from}-${link.to}`
+    nodes.push({
+      id: hopID,
+      type: 'waypoint',
+      position: { x: stop.x - WAYPOINT_SIZE / 2, y: stop.y },
+      data: { term: '', gloss: '', isolated: true },
+      // A real, if tiny, box. Vue Flow attaches a handle to a node's measured
+      // dimensions, so a zero-size waypoint silently renders no edge at all —
+      // which is what happened first: the two rank-skipping relations vanished.
+      width: WAYPOINT_SIZE,
+      height: WAYPOINT_SIZE,
+      draggable: false,
+      connectable: false,
+    })
+    edges.push(makeEdge(`e${index}-${link.from}-${link.to}`, link.from, hopID, link.label))
+    edges.push(makeEdge(`e${index}b-${hopID}-${link.to}`, hopID, link.to, ''))
+  })
+
+  return {
+    nodes,
+    edges,
+    width: Math.min(maxWidth, contentRight + PADDING),
+    // The height is the content, never clipped: a cut-off node is worse than a
+    // taller figure.
+    height: contentBottom + PADDING,
+  }
+}
+
+/** PATH_LABEL_SPACE is the label's own height, reserved on the edge that carries it. */
+const WAYPOINT_LANE = 18
+/** WAYPOINT_SIZE is the invisible box an edge routes through, in pixels. */
+const WAYPOINT_SIZE = 2
+
+function makeEdge(id: string, from: string, to: string, label: string): PlanEdge {
+  return {
+    id,
+    source: from,
+    target: to,
     // The handles are named, so an edge attaches to the bottom of one box and
     // the top of the next. Without these Vue Flow has nothing to route to and
     // draws only the label.
     sourceHandle: 'out',
     targetHandle: 'in',
-    label: link.label,
+    label,
     // A bezier, not stepped corners: on a top-down figure the orthogonal
-    // segments run alongside each other and read as one thick line, which is
-    // what made the previous drawing hard to follow.
+    // segments run alongside each other and read as one thick line.
     type: 'default',
     animated: false,
     // A literal colour, not a CSS variable: Vue Flow builds the marker's id from
@@ -458,19 +634,45 @@ export function buildGraph(
     labelBgStyle: { fill: 'var(--plan-canvas, #fff)', fillOpacity: 1 },
     labelBgPadding: [4, 2],
     labelBgBorderRadius: 3,
-  }))
-
-  return {
-    nodes,
-    edges,
-    width: Math.min(maxWidth, contentRight + PADDING),
-    // The height is the content, never clipped: a cut-off node is worse than a
-    // taller figure.
-    height: contentBottom + PADDING,
   }
 }
 
 /** relationWords turns a predicate into the phrase a reader expects. */
 export function relationWords(relation: string): string {
   return relation.replace(/_/g, ' ')
+}
+
+/**
+ * segmentHitsBox reports whether a line segment passes through a rectangle.
+ *
+ * A slab test: the segment's x range must overlap the box's, and for the overlap
+ * the segment's y must fall inside the box at some point. Written plainly rather
+ * than as a clipped Liang–Barsky because the clipped version silently rejected a
+ * crossing it should have found, and a geometry helper that is wrong is worse than
+ * no helper at all.
+ */
+export function segmentHitsBox(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  box: { left: number; right: number; top: number; bottom: number },
+): boolean {
+  // Clip the segment to the box's x slab, then check y inside that window.
+  const [lo, hi] = x1 <= x2 ? [x1, x2] : [x2, x1]
+  const left = Math.max(lo, box.left)
+  const right = Math.min(hi, box.right)
+  if (left > right) {
+    return false
+  }
+  if (x1 === x2) {
+    // Vertical: the whole line is at x1, so check the y range overlaps.
+    const [top, bottom] = y1 <= y2 ? [y1, y2] : [y2, y1]
+    return top <= box.bottom && bottom >= box.top
+  }
+  const at = (x: number) => y1 + ((y2 - y1) * (x - x1)) / (x2 - x1)
+  const yLeft = at(left)
+  const yRight = at(right)
+  const [top, bottom] = yLeft <= yRight ? [yLeft, yRight] : [yRight, yLeft]
+  return top <= box.bottom && bottom >= box.top
 }

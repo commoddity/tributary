@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
+import { METHOD_EXPLAINER, METHOD_HINT, METHOD_REWORK, methodLabel } from '@/lib/method-label'
 import { relationWords } from '@/lib/plan-graph'
 
 /**
@@ -70,8 +70,6 @@ const props = defineProps<{
   /** True once the plan has been approved and the buttons no longer act. */
   spent?: boolean
   busy?: boolean
-  /** Why the plan changed last time, when an edit was applied. */
-  changeNote?: string
   /** The methods the server will accept, for the picker. */
   methods?: PlanMethod[]
 }>()
@@ -315,29 +313,48 @@ function submitEdit() {
         <p class="text-muted-foreground text-xs" data-testid="research-plan-method-explainer">
           {{ METHOD_EXPLAINER }}
         </p>
+        <!-- What pressing it costs. Without this a reader does not know the
+             questions are rewritten, which is surprising the first time. -->
+        <p class="text-muted-foreground/80 text-xs italic" data-testid="research-plan-method-rework">
+          {{ METHOD_REWORK }}
+        </p>
 
-        <select
-          id="research-method"
-          class="border-input focus-visible:border-ring w-full max-w-xs rounded-md border bg-transparent px-2 py-1.5 text-sm"
-          :value="method"
-          :disabled="!editable || busy"
-          @change="emit('method', ($event.target as HTMLSelectElement).value)"
-        >
-          <!-- The value is the slug the server accepts; the label is the phrase
-               a reader can choose between. Showing "literature-review" asked
-               someone to pick an identifier. -->
-          <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">
-            {{ methodLabel(choice.name) }}
-          </option>
-          <option v-if="!methodChoices.some((choice) => choice.name === method)" :value="method">
-            {{ methodLabel(method) }}
-          </option>
-        </select>
+        <!-- The select and the chosen method's description sit side by side: the
+             description labels the selection, so putting it underneath made it
+             read as a second, unrelated note. -->
+        <div class="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
+          <select
+            id="research-method"
+            class="border-input focus-visible:border-ring w-full max-w-xs shrink-0 rounded-md border bg-transparent px-2 py-1.5 text-sm"
+            :value="method"
+            :disabled="!editable || busy"
+            @change="emit('method', ($event.target as HTMLSelectElement).value)"
+          >
+            <!-- The value is the slug the server accepts; the label is the phrase
+                 a reader can choose between. Showing "literature-review" asked
+                 someone to pick an identifier. -->
+            <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">
+              {{ methodLabel(choice.name) }}
+            </option>
+            <option v-if="!methodChoices.some((choice) => choice.name === method)" :value="method">
+              {{ methodLabel(method) }}
+            </option>
+          </select>
+          <!-- What the chosen method does, beside the control rather than below
+               it, so it reads as the label for the current selection. -->
+          <span
+            v-if="methodDescription"
+            class="text-muted-foreground text-xs leading-snug sm:pt-1.5"
+            data-testid="research-plan-method-what"
+          >
+            {{ methodDescription }}
+          </span>
+        </div>
 
         <!-- A real tooltip trigger: a native `title` on a span does not open on
              hover in practice, which is why the previous one looked dead. It
              lists what each method does, which is a comparison and so belongs on
-             demand, while the chosen one's description stays below. -->
+             demand. -->
         <TooltipProvider :ignore-non-keyboard-focus="true">
           <Tooltip>
             <TooltipTrigger as-child>
@@ -361,12 +378,6 @@ function submitEdit() {
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
-
-        <!-- What the chosen one does has to be readable without hovering, so the
-             tooltip is for comparing and this line is for confirming. -->
-        <span v-if="methodDescription" class="text-muted-foreground text-xs" data-testid="research-plan-method-what">
-          {{ methodDescription }}
-        </span>
       </div>
 
       <!-- The decisions sit at the bottom right of the card, under the method
@@ -402,8 +413,8 @@ function submitEdit() {
       </div>
     </form>
 
-    <p v-if="changeNote" class="text-muted-foreground mt-3 text-xs italic" data-testid="research-plan-change">
-      {{ changeNote }}
-    </p>
+    <!-- No change note. The card shows the plan, so a sentence saying "I replaced
+         7 questions and removed 2 ideas and switched the method" described a diff
+         of something the reader can see, in counts they cannot act on. -->
   </section>
 </template>

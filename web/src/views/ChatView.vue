@@ -128,8 +128,8 @@ const filtersOpen = ref(false)
 const mode = ref<'chat' | 'research'>('chat')
 const researchJobId = ref('')
 const researchError = ref('')
-/** A note from a successful plan edit, kept apart from the error line. */
-const researchChangeNote = ref('')
+/** A transient line for work that has no job state to report: an edit in flight. */
+const researchStatus = ref('')
 /**
  * The live state of the job this thread is following. `ResearchStatus` renders
  * it, so a running job is visibly running rather than looking stuck behind a
@@ -383,9 +383,11 @@ async function submitPlanEdit(jobId: string, instruction: string, method: string
     return
   }
   researchError.value = ''
-  researchChangeNote.value = ''
   researchStatusError.value = ''
   streaming.value = true
+  // The edit is a model call that can take a while, and with the buttons disabled
+  // and nothing moving the page looks frozen. The status line narrates it.
+  researchStatus.value = method !== '' ? 'switching' : 'editing'
   try {
     const { job, change } = await editResearch(jobId, instruction, method)
     researchState.value = job.state
@@ -393,11 +395,15 @@ async function submitPlanEdit(jobId: string, instruction: string, method: string
     if (conversationId.value) {
       await loadConversation(conversationId.value, { force: true })
     }
-    researchChangeNote.value = change
+    // The diff is no longer shown on the card: it described changes to something
+    // already on screen, in counts a reader cannot act on. It still logs, which is
+    // where a "why did the plan change like that" question is answered.
+    void change
   } catch (err) {
     researchError.value =
       err instanceof APIError ? researchErrorText(err) : 'The plan could not be changed.'
   } finally {
+    researchStatus.value = ''
     streaming.value = false
   }
 }
@@ -481,6 +487,11 @@ function terminalResearchState(state: string): boolean {
  * in the thread, and "Done." under it is noise.
  */
 const showResearchStatus = computed(() => {
+  // A transient edit line wins: it is the work happening right now, and the job
+  // state behind it is stale until the edit returns.
+  if (researchStatus.value !== '') {
+    return true
+  }
   if (researchState.value === '') {
     return false
   }
@@ -925,7 +936,6 @@ function answerError(message: string) {
                 :editable="planEditable(message.payload)"
                 :spent="planSpent(message.payload)"
                 :busy="streaming"
-                :change-note="researchChangeNote"
                 @start="startResearch(message.payload.job_id, (message.payload.sub_questions ?? []).length)"
                 @edit="(instruction: string) => changePlan(message.payload!.job_id, instruction)"
                 @method="(name: string) => switchMethod(message.payload!.job_id, name)"
@@ -995,7 +1005,7 @@ function answerError(message: string) {
              running commentary. -->
         <ResearchStatus
           v-if="showResearchStatus"
-          :state="researchState"
+          :state="researchStatus !== '' ? researchStatus : researchState"
           :finished="researchFinished"
           :total="researchTotal"
           :current="researchCurrent"

@@ -29,5 +29,17 @@ export function methodLabel(name: string): string {
 export const METHOD_EXPLAINER =
   'The method decides which passages the research looks for and what shape the report takes.'
 
+/**
+ * METHOD_REWORK is the consequence of changing the method, shown under the
+ * explanation.
+ *
+ * It is separate from the explanation because it answers a different question:
+ * the first line says what a method is, this says what pressing it costs. A
+ * reader who does not know the plan is rebuilt may not try, or may be surprised
+ * when the questions change under them.
+ */
+export const METHOD_REWORK =
+  'Switching methods reworks the plan: the questions are rewritten for the new method, so read them again before you start.'
+
 /** METHOD_HINT labels the tooltip trigger. It is a link, so it stays short. */
 export const METHOD_HINT = 'What each method does'

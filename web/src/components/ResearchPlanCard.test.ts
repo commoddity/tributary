@@ -275,6 +275,30 @@ describe('ResearchPlanCard', () => {
     )
   })
 
+  it('says that switching reworks the plan', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    // A reader who does not know the questions are rewritten either will not try
+    // the control or will be surprised when their plan changes under them.
+    expect(wrapper.get('[data-testid="research-plan-method-rework"]').text()).toContain(
+      'reworks the plan',
+    )
+  })
+
+  it('puts the chosen method description beside the dropdown', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        methods: [{ name: 'literature-review', description: 'Survey the corpus on one question.' }],
+      },
+    })
+    const description = wrapper.get('[data-testid="research-plan-method-what"]')
+    const select = wrapper.get('[data-testid="research-plan-method"] select')
+    // Beside, not below: it labels the current selection, and underneath it read
+    // as an unrelated note.
+    expect(description.element.parentElement).toBe(select.element.parentElement)
+    expect(description.text()).toContain('Survey the corpus on one question.')
+  })
+
   it('explains what a method changes in hardcoded text above the dropdown', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
@@ -391,10 +415,13 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.find('[data-testid="research-plan-method"] select').attributes('disabled')).toBeDefined()
   })
 
-  it('shows what changed after an edit', () => {
-    const wrapper = mount(ResearchPlanCard, {
-      props: { ...plan, changeNote: 'Dropped question 3 and added one about debt after 1970.' },
-    })
-    expect(wrapper.text()).toContain('Dropped question 3')
+  it('never reports a diff of a plan the reader can already see', () => {
+    const wrapper = mount(ResearchPlanCard, { props: plan })
+    // "I replaced 7 question(s) and removed 2 idea(s) and switched the method to
+    // compare-sources" described changes to content on screen, in counts nobody
+    // can act on. The card shows the plan; it does not narrate the edit.
+    expect(wrapper.text()).not.toContain('I replaced')
+    expect(wrapper.text()).not.toContain('question(s)')
+    expect(wrapper.find('[data-testid="research-plan-change"]').exists()).toBe(false)
   })
 })

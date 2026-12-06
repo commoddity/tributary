@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchPlanGraph from './ResearchPlanGraph.vue'
-import { buildGraph, NODE_HEIGHT } from '@/lib/plan-graph'
+import { buildGraph, NODE_HEIGHT, segmentHitsBox } from '@/lib/plan-graph'
 
 // Vue Flow measures its container and its nodes with a ResizeObserver, which
 // jsdom does not implement.
@@ -214,5 +214,95 @@ describe('buildGraph', () => {
     const right = graph.nodes.find((n) => n.id === 'right')!
     const midpoint = (left.position.x + right.position.x) / 2
     expect(Math.abs(end.position.x - midpoint)).toBeLessThan(left.width)
+  })
+})
+
+describe('rank-skipping edges', () => {
+  // The plan that broke the diagram. `class formation` sits in the root rank and
+  // `post-independence dependence` two ranks below it, so the straight curve
+  // between them passed underneath the node in the rank it skipped. The same
+  // happened to `colonial extraction → underdevelopment`.
+  const six = [
+    { id: 'surplus_drain', term: 'surplus drain', gloss: 'value leaving Africa' },
+    { id: 'decolonization', term: 'decolonization', gloss: 'formal power transfer' },
+    { id: 'class_formation', term: 'class formation', gloss: 'elite brokerage' },
+    { id: 'colonial_extraction', term: 'colonial extraction', gloss: 'drain under colonial rule' },
+    { id: 'neocolonialism', term: 'neocolonialism', gloss: 'sovereignty without economic control' },
+    { id: 'post_independence_dependence', term: 'post-independence dependence', gloss: 'external control after sovereignty' },
+    { id: 'underdevelopment', term: 'underdevelopment', gloss: 'produced structural weakness' },
+  ]
+  const sixRelations = [
+    { from: 'surplus_drain', to: 'colonial_extraction', relation: 'expresses' },
+    { from: 'decolonization', to: 'neocolonialism', relation: 'transforms_into' },
+    { from: 'class_formation', to: 'post_independence_dependence', relation: 'mediates' },
+    { from: 'neocolonialism', to: 'post_independence_dependence', relation: 'expresses' },
+    { from: 'colonial_extraction', to: 'underdevelopment', relation: 'determines' },
+    { from: 'post_independence_dependence', to: 'underdevelopment', relation: 'reproduces' },
+  ]
+
+  it('never draws an edge that spans more than one row', () => {
+    const graph = buildGraph(six, sixRelations)
+    const rowOf = new Map<string, number>()
+    for (const node of graph.nodes) {
+      rowOf.set(node.id, Math.round(node.position.y))
+    }
+    for (const edge of graph.edges) {
+      const from = graph.nodes.find((n) => n.id === edge.source)
+      const to = graph.nodes.find((n) => n.id === edge.target)
+      expect(from).toBeDefined()
+      expect(to).toBeDefined()
+      // A segment that crosses more than one row is the bug: it has to pass the
+      // row between, and that is where it went behind a node.
+      const span = Math.abs((to!.position.y ?? 0) - (from!.position.y ?? 0))
+      const gap = Math.max(from!.height, to!.height) + 60
+      expect(span).toBeLessThan(gap * 2)
+    }
+  })
+
+  it('routes a skipping relation through an invisible waypoint', () => {
+    const graph = buildGraph(six, sixRelations)
+    const waypoints = graph.nodes.filter((n) => n.type === 'waypoint')
+    // Two relations skip a rank here, so at least two waypoints exist.
+    expect(waypoints.length).toBeGreaterThanOrEqual(2)
+    // They draw nothing visible but must have a real box: Vue Flow attaches a
+    // handle to a node's measured size, and a zero-size waypoint rendered no edge
+    // at all — which is how the two skipping relations vanished the first time.
+    for (const waypoint of waypoints) {
+      expect(waypoint.width).toBeGreaterThan(0)
+      expect(waypoint.height).toBeGreaterThan(0)
+      expect(waypoint.data.term).toBe('')
+    }
+  })
+
+  it('keeps the relation label on the hop a reader meets first', () => {
+    const graph = buildGraph(six, sixRelations)
+    const labelled = graph.edges.filter((e) => e.label !== '')
+    // Every relation still shows its words exactly once, even though it is drawn
+    // as two hops.
+    expect(labelled.map((e) => e.label).sort()).toEqual(
+      ['determines', 'expresses', 'expresses', 'mediates', 'reproduces', 'transforms into'].sort(),
+    )
+  })
+})
+
+describe('segmentHitsBox', () => {
+  const box = { left: 342, right: 494, top: 116, bottom: 163 }
+
+  it('finds a diagonal crossing', () => {
+    // The hop from `class formation` down to a waypoint left of it, straight
+    // through `neocolonialism`. This is the exact geometry that survived three
+    // rounds of fixes because the intersection helper was wrong.
+    expect(segmentHitsBox(516, 52, 319, 205, box)).toBe(true)
+  })
+
+  it('clears a line that misses the box', () => {
+    expect(segmentHitsBox(600, 52, 600, 205, box)).toBe(false)
+    expect(segmentHitsBox(316, 52, 322, 205, box)).toBe(false)
+  })
+
+  it('handles vertical and horizontal segments', () => {
+    expect(segmentHitsBox(400, 10, 400, 300, box)).toBe(true)
+    expect(segmentHitsBox(300, 140, 560, 140, box)).toBe(true)
+    expect(segmentHitsBox(300, 200, 560, 200, box)).toBe(false)
   })
 })
