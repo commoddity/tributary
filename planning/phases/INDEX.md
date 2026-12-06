@@ -91,7 +91,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | T60 | L8 | Holistic proof of F09 |
 | T60 | F10 | [Evidence provenance](./T60-evidence-provenance.md) | Pending | T59 | T61 | L3 | Path: report → web sources. Web rows, provenance, citation fields |
 | T61 | F10 | [Web search](./T61-web-search.md) | Pending | T60 | T62 | L5 | Path: report → web sources. Search API client, labelled section, call billing |
-| T62 | F10 | [Two follow-up actions](./T62-followup-actions.md) | Pending | T61 | T63 | L7 | Path: report → clarification → answer. Reuses internal/chat |
+| T62 | F10 | [Two follow-up actions](./T62-followup-actions.md) | Pending | T61 | T63 | L7 | Path: report → follow-up panel. Action choice, tickable still-open questions, focus-work picker. Reuses internal/chat |
 | T63 | F10 | [F10 proof](./T63-f10-proof.md) | Pending | T62 | T64 | L8 | Holistic proof of F10 and of the research product |
 | T64 | F11 | [Method requirements](./T64-method-requirements.md) | Pending | T63 | T65 | L3 | Declared in front matter; the hard-coded compare-sources rule moves there |
 | T65 | F11 | [Per-stage instructions](./T65-per-stage-instructions.md) | Pending | T64 | T66 | L5 | plan/harvest/write sections; the harvest stops reading writing advice |
