@@ -57,6 +57,11 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 }
 
 // isWorkKind reports whether a concept kind names a work rather than an idea.
+//
+// It deliberately excludes `actor`. A person is the author of a work, not a text
+// the corpus can hold: resolving an author's name by title found no document and
+// printed them under "not in this library", which read as though the author of a
+// book were incidental to a question about that book.
 func isWorkKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "work", "book", "text", "title", "source":

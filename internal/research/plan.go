@@ -38,6 +38,10 @@ const (
 	// question can turn on more works than it turns on ideas, and adding the book
 	// it is about must not be refused for want of concept room.
 	maxSources = 12
+	// methodCompareSources is the one method with an enforced input requirement.
+	// Spelled here rather than imported because the planner already hard-codes the
+	// default method name in the same package.
+	methodCompareSources = "compare-sources"
 	// maxGlossRunes bounds the diagram node text. Six words at roughly six
 	// characters each is what fits two lines of a 152px box; the field is one
 	// phrase, not a second definition.
@@ -262,6 +266,18 @@ func Validate(plan Plan, methods []string) error {
 	}
 	if sources > maxSources {
 		return fmt.Errorf("research: plan has %d sources, the most a checkpoint shows is %d", sources, maxSources)
+	}
+	// compare-sources is the one method whose name makes a promise the plan can
+	// visibly break: it says the report sets sources beside each other, and a plan
+	// with one work cannot. Every other method describes a shape of writing rather
+	// than a minimum input, so this is the only such rule; F11 explores making
+	// methods fully divergent flows instead of adding requirements one at a time.
+	//
+	// Sources here counts named works, not "the corpus". A plan with no named work
+	// searches everything, which is a legitimate comparison between whatever the
+	// corpus holds — so the rule is one named work or none, never exactly one.
+	if plan.Method == methodCompareSources && sources == 1 {
+		return fmt.Errorf("research: compare-sources needs at least two works to compare, or none to compare against the whole corpus")
 	}
 	// Note: no "must name a source" rule here.
 	//

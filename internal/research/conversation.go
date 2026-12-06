@@ -90,11 +90,22 @@ type planWork struct {
 // A concept kind of `work` is a titled text; `actor` is a person. Both are
 // sources rather than ideas, so they are collected here and kept out of the
 // concepts list the reader is asked to judge.
+// planWorks resolves the titled works a plan reads, in plan order.
+//
+// Only `work` concepts become sources. An `actor` is a person — the author of a
+// work — not a searchable thing: resolving "Walter Rodney" by title found no
+// document and printed the author under "Background, not in this library", which
+// read as though the author of the book were incidental to a question about it.
+// An actor whose name matches a resolved work's author is dropped; one that
+// matches nothing is dropped too, because there is nothing to search for it.
+//
+// A work the corpus does not hold is still returned, with InCorpus false, so the
+// card can say the question turns on a text the library lacks.
 func (s *Service) planWorks(ctx context.Context, plan Plan) []planWork {
 	seen := make(map[string]bool, len(plan.Concepts))
 	out := make([]planWork, 0, 2)
 	for _, concept := range plan.Concepts {
-		if !isSourceKind(concept.Kind) {
+		if !isWorkKind(concept.Kind) {
 			continue
 		}
 		term := strings.TrimSpace(concept.Term)

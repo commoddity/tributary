@@ -236,6 +236,10 @@ func (w *worksStore) ResolveDocumentTitles(_ context.Context, titles []string) (
 // TestPlanWorksComeFromTheCorpusNotTheModel is the difference between a citation
 // and a guess: the plan names a work, and the year and author are read from the
 // document row. A year the model invented is not evidence of anything.
+//
+// An `actor` is not a work and must not appear as one. Listing the author beside
+// the book put "Walter Rodney" under "not in this library", which read as though
+// the author of the book were incidental to a question about that book.
 func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{
@@ -256,8 +260,14 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := writer.turns[0].Payload.(planPayload)
-	if len(payload.Works) != 3 {
+	// Two works, not three: the actor is a person, not a text the corpus holds.
+	if len(payload.Works) != 2 {
 		t.Fatalf("works = %+v", payload.Works)
+	}
+	for _, work := range payload.Works {
+		if work.Title == "Walter Rodney" {
+			t.Fatalf("an author is listed as a work: %+v", payload.Works)
+		}
 	}
 	first := payload.Works[0]
 	if first.Title != "How Europe Underdeveloped Africa" || !first.InCorpus {
@@ -267,7 +277,7 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 	if first.Year != 1972 || first.Author != "Walter Rodney" {
 		t.Fatalf("first work metadata = %+v", first)
 	}
-	last := payload.Works[2]
+	last := payload.Works[1]
 	if last.Title != "A Book We Do Not Hold" || last.InCorpus {
 		t.Fatalf("unresolved work = %+v", last)
 	}
