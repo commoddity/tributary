@@ -515,3 +515,47 @@ what produced the failure that started this: a question about the book's recepti
 - **Why:** The runner has to exist before those sweeps are worth running.
 - **Depends on:** The eval runner, the chunker default, and the fusion default.
 - **How to start:** Run them as sweeps on the public set. Change a default only when the public report says so.
+
+## F10 — Research is the only path
+
+Confirmed as [`planning/intents/F10.md`](planning/intents/F10.md) with tasks T60–T63. What
+follows is what that intent deliberately leaves open or defers, so it is not lost.
+
+### Web search: the shape that was settled, and the shape that was not
+
+- **Settled:** DeepSeek's **Search API** (`POST /v1/tools/search`), not the `deepseek_web_search`
+  server tool. The provider's docs direct agents to the API, and the server tools exist for
+  conversations where the model chooses to browse. `need_content: true` returns the page as
+  Markdown, so a citation rests on text we hold rather than a snippet taken on trust.
+  `rerank_score` (0–3) and `authority` (0–4) are grounding levers the corpus path does not have.
+- **Settled:** the server makes one POST to a configured endpoint and never dials a search
+  engine or a result page — the same egress shape as `internal/embed` and `internal/rerank`.
+  This needed a recorded decision and got one in T61.
+- **Not settled:** a second provider, or a fallback when DeepSeek is unreachable. The config
+  follows the `rerank` pattern, which already has `none`/`voyage`/`deepinfra`, so a second
+  implementation is cheap once one works.
+- **Not settled:** how a web source participates in a contradiction. A corpus claim against a
+  web claim is plausible and would make the contradictions section more useful, but it needs
+  the provenance distinction from T60 first.
+
+### Clarification: what it deliberately does not do
+
+- It searches **only the documents the report cites** when it needs more context. It never
+  searches the wider corpus; that is research further's job, and conflating them would make
+  the cheap action silently expensive.
+- It has no memory of its own beyond the report's evidence. A reader who wants a conversation
+  about the report, rather than an answer from it, is asking for a different feature.
+- It does not re-plan. A clarification that turns out to need a different method is a signal
+  to start a fresh research question.
+
+### Research further: deferred questions
+
+- Whether it can be cancelled mid-flight from the thread. The job engine already supports
+  cancellation; the UI question is whether a follow-up should look like a job or like an
+  answer while it runs.
+- Whether several research-further turns in one thread should see each other's reports. The
+  first version does not: each inherits the method and sources of the previous turn, not its
+  findings.
+- Whether the plan checkpoint should be optional on a *first* question, for a reader who
+  trusts the default method. Deliberately not offered yet: the checkpoint is the one place a
+  reader can catch a wrong direction before it costs a job.

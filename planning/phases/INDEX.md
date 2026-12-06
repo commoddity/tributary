@@ -22,6 +22,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F07 | Research mode | vertical user paths (question → plan review → cited report → export) | [`planning/intents/F07.md`](../intents/F07.md) | T45–T52 |
 | F08 | Evaluation | horizontal layers | [`planning/intents/F08.md`](../intents/F08.md) | T53–T56 |
 | F09 | Import CLI | horizontal layers | [`planning/intents/F09.md`](../intents/F09.md) | T57–T59 |
+| F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
 
 ## Tasks
 
@@ -85,7 +86,11 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | Pending | T55 | T57 | L8 | Holistic proof of F08 and of the product |
 | T57 | F09 | [Import subcommands](./T57-import-subcommands.md) | Pending | T56 | T58 | L6 | Cobra `manifest`, `export`, `sync`. May start after T43 with human approval |
 | T58 | F09 | [Import run logs](./T58-import-run-logs.md) | Pending | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
-| T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | — | L8 | Holistic proof of F09 |
+| T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | T60 | L8 | Holistic proof of F09 |
+| T60 | F10 | [Evidence provenance](./T60-evidence-provenance.md) | Pending | T59 | T61 | L3 | Path: report → web sources. Web rows, provenance, citation fields |
+| T61 | F10 | [Web search](./T61-web-search.md) | Pending | T60 | T62 | L5 | Path: report → web sources. Search API client, labelled section, call billing |
+| T62 | F10 | [Two follow-up actions](./T62-followup-actions.md) | Pending | T61 | T63 | L7 | Path: report → clarification → answer. Reuses internal/chat |
+| T63 | F10 | [F10 proof](./T63-f10-proof.md) | Pending | T62 | — | L8 | Holistic proof of F10 and of the research product |
 
 ## Slice shape
 
@@ -115,4 +120,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F09.md`.
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F10.md`.
