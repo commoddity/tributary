@@ -419,4 +419,33 @@ describe('ResearchModifyPlan', () => {
     expect(wrapper.find('[data-testid="research-plan-compare-warning"]').exists()).toBe(false)
   })
 
+  it('says a missing work can be searched for from here', () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [
+          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
+          { title: 'A Book We Do Not Hold', in_corpus: false },
+        ],
+      },
+    })
+    // The hint belongs beside the control that can act on it, not in the
+    // read-only plan above where there is nothing to press.
+    expect(wrapper.get('[data-testid="research-plan-missing-hint"]').text()).toContain('A Book We Do Not Hold')
+  })
+
+  it('says nothing about missing works when there are none', () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+      },
+    })
+    expect(wrapper.find('[data-testid="research-plan-missing-hint"]').exists()).toBe(false)
+  })
+
 })

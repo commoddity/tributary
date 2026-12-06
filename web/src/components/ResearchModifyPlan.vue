@@ -76,6 +76,10 @@ function isSource(concept: PlanConcept): boolean {
 }
 
 const heldWorks = computed(() => (props.works ?? []).filter((work) => work.in_corpus))
+/** missingWorks are the works the plan names that the library does not hold. */
+const missingWorks = computed(() =>
+  (props.works ?? []).filter((work) => !work.in_corpus).map((work) => work.title),
+)
 const methodChoices = computed(() => props.methods ?? [])
 
 /**
@@ -349,6 +353,17 @@ const summary = computed(() => {
             <p class="text-muted-foreground text-xs">
               Add a work from this library, or remove one the plan reads. The last source cannot be
               removed: the research needs something to read.
+            </p>
+            <!-- The one place a reader can act on a work the plan named and the
+                 library lacks. Saying it here, beside the control that searches,
+                 is more use than a note in the read-only plan above. -->
+            <p
+              v-if="missingWorks.length > 0"
+              class="text-muted-foreground text-xs italic"
+              data-testid="research-plan-missing-hint"
+            >
+              This plan names {{ missingWorks.join(', ') }}, which the library does not hold. Search
+              above to add a work it does have, or import the missing one first.
             </p>
 
             <!-- Added works appear here, next to the control that added them. They

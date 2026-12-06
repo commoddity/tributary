@@ -77,7 +77,7 @@ describe('ResearchPlanCard', () => {
     expect(text).toContain('underdevelopment')
   })
 
-  it('separates a work it cannot read into its own section', () => {
+  it('says a work the library lacks in one line, not its own section', () => {
     const wrapper = mount(ResearchPlanCard, {
       props: {
         subQuestions: plan.subQuestions,
@@ -86,12 +86,13 @@ describe('ResearchPlanCard', () => {
         works: [{ title: 'A Book We Do Not Hold', in_corpus: false }],
       },
     })
-    // The section says what the reader can do about it — import the work — rather
-    // than only that it will not be searched, which was confusing and useless.
-    expect(wrapper.find('[data-testid="research-plan-works"]').exists()).toBe(false)
-    const missing = wrapper.get('[data-testid="research-plan-background"]')
-    expect(missing.text()).toContain('A Book We Do Not Hold')
-    expect(missing.element.parentElement?.textContent).toContain('Not in this library')
+    // A work we hold and a work we do not are not two categories of source: one
+    // is a source and one is a gap. A heading implied they belonged together,
+    // and it appeared whenever the planner named something the corpus lacked,
+    // which was usually a defect rather than a fact about the question.
+    expect(wrapper.find('[data-testid="research-plan-background"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Not in this library')
+    expect(wrapper.text()).toContain('A Book We Do Not Hold')
   })
 
   it('says when an idea has no definition rather than leaving it blank', () => {

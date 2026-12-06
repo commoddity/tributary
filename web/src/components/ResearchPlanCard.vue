@@ -94,6 +94,22 @@ const removedWorks = computed(() =>
 const backgroundWorks = computed(() => works.value.filter((work) => !work.in_corpus))
 
 /**
+ * hasSourcesSection is whether anything belongs under "Sources it will read".
+ *
+ * It includes works the library lacks, so a plan naming only a missing work still
+ * shows the note explaining why nothing can be read. A multi-line `v-if` here was
+ * silently false for that case and the whole section vanished, which is the worst
+ * outcome: the reader saw neither the sources nor the reason there were none.
+ */
+const hasSourcesSection = computed(
+  () =>
+    heldWorks.value.length > 0 ||
+    removedWorks.value.length > 0 ||
+    pendingAdded.value.length > 0 ||
+    backgroundWorks.value.length > 0,
+)
+
+/**
  * graphConcepts is what the diagram draws: the ideas a relation touches.
  *
  * A work, an author, and a concept the plan named but never used are not part of
@@ -220,10 +236,7 @@ function conceptDetail(concept: PlanConcept): string {
       </ul>
     </div>
 
-    <div
-      v-if="heldWorks.length > 0 || removedWorks.length > 0 || pendingAdded.length > 0"
-      class="mt-6"
-    >
+    <div v-if="hasSourcesSection" class="mt-6">
       <SectionHeading title="Sources it will read" note="Works in this library. Each claim in the report cites one." />
       <!-- Read-only, like every other section here. Every control lives in the
            Modify plan panel docked above the composer, so "what the plan says"
@@ -245,20 +258,26 @@ function conceptDetail(concept: PlanConcept): string {
           <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
         </li>
       </ul>
+      <!-- Works the library lacks are a note, not a section.
+           They were a heading of their own, which made "a book we hold" and "a
+           book we do not" look like two categories of source. They are not: one
+           is a source and one is a gap, and a gap in the middle of the sources
+           is better said in one line than given a title that implies it belongs
+           among them. It also stopped appearing whenever the planner named
+           something the corpus merely lacked a row for, which was usually a
+           defect rather than a fact about the question. -->
+      <p
+        v-if="backgroundWorks.length > 0"
+        class="text-muted-foreground mt-2 text-xs italic"
+        data-testid="research-plan-missing-works"
+      >
+        Not in this library, so they cannot be read:
+        <span v-for="(work, index) in backgroundWorks" :key="work.title">
+          {{ work.title }}<span v-if="index < backgroundWorks.length - 1">, </span>
+        </span>.
+      </p>
     </div>
 
-    <div v-if="backgroundWorks.length > 0" class="mt-6">
-      <SectionHeading
-        title="Not in this library"
-        note="The question turns on these works, but the corpus does not hold them, so the research cannot read them. Import one to have it searched."
-      />
-      <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-background">
-        <li v-for="work in backgroundWorks" :key="work.title">
-          <span class="font-medium italic">{{ work.title }}</span>
-          <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
-        </li>
-      </ul>
-    </div>
     <p
       v-if="spent"
       class="text-muted-foreground mt-6 border-t pt-4 text-xs italic"
