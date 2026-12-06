@@ -38,6 +38,14 @@ what it was kept for.
 - [ ] The composer is replaced after a report by a Follow-up panel with a chat input and
       two actions: Clarification and Research further. The selection is visible before
       typing, and a plain Enter sends to the selected one.
+- [ ] Clarification is the default action. The common follow-up is a question about the
+      report — a definition, a re-reading, "which work said that" — and the failure this
+      feature exists to fix was that the only path was a full research plan.
+- [ ] **The acceptance case, taken from the measured failure:** after a report that uses
+      the word *rupture*, sending "Can you define the term rupture in this context?" must
+      produce a clarification answer and create no research job, no plan and no checkpoint.
+      It must not draft sub-questions about the term's Marxist, decolonial, ecological and
+      aesthetic usages. A seven-question plan for a one-word definition is the regression.
 - [ ] The panel shows the report's `open_questions` as tickable rows, with a cap and a
       reason: ticking every one is a new research question, not a follow-up.
 - [ ] The panel shows what the follow-up inherits — method and focus works — and both can
@@ -71,6 +79,9 @@ what it was kept for.
 
 - `make verify` green, plus the live browser spec.
 - A test asserts a clarification creates no research job and that research further does.
+- A test asserts the definitional question above creates no job and answers from the report's
+  evidence. This is the case the feature is for; a passing suite that drafts a plan for it has
+  missed the point.
 - A test asserts a follow-up sent on a finished report reaches the follow-up path, not the
   plan edit endpoint — the regression that produced "only a plan awaiting review can be
   changed".
@@ -90,3 +101,7 @@ what it was kept for.
 - `open_questions` is already on the report payload, so the tickable rows need no new
   endpoint. The cap matters: a follow-up answers one gap, and six gaps is a new question
   wearing a follow-up's clothes.
+- The measured failure to keep in view: "Can you define the term rupture in this context?"
+  after a report on that term produced a seven-sub-question, eight-concept plan. Every
+  design choice here should make that question answer in seconds without a checkpoint.
+  If a change makes defining a word more expensive, it is the wrong change.
