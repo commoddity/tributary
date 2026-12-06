@@ -279,6 +279,36 @@ item. Kept as history; see the CLI reference for the built behaviour.)*
   report's audit trail — the thing that makes this worth more than a plain chat — stops working. Each
   claim carries which kind it rests on, and the report says so.
 
+#### Where the secondary sources come from
+
+Two sources, and they are different problems:
+
+1. **Other works in the corpus** — articles and books that are not the primary text but are about it or
+   about the same argument. They can support, contradict or supplement it. Everything above applies.
+2. **The open web** — articles and other media that build on the argument, searched when the reader
+   enables it.
+
+#### Web search: the constraint that decides the design
+
+The server has a documented **no-fetch property**: only `cmd/tributary-import` talks to the open web
+(see `ingest.mdc` and `corpus-import.mdc`), and `FUTURE.md` records that building the importer into the
+server was rejected on purpose because an empty SSRF surface is worth more than a simpler deployment.
+A web-search mode therefore has exactly two honest shapes, and one has to be chosen deliberately:
+
+- **Snippet adapter (preferred).** A provider-agnostic search API — a configured base URL and key, off
+  by default, mirroring `rerank.provider: none` — returning title, URL, snippet and date only. The model
+  reasons over snippets and cites the URL. SSRF surface stays at zero, and every claim is traceable to a
+  page the reader can open. The cost is grounding: a snippet is not a passage, and the report must not
+  present one as if it were.
+- **Adapter plus guarded fetch.** The same adapter, with result pages fetched through the importer's
+  existing `Fetcher` guards in a separate process, so the model reads full text. Much better grounding,
+  but it needs a fetch queue, a recorded decision reversing the no-fetch rule, and the guard set ported
+  rather than reimplemented.
+
+Either way, non-negotiable: web evidence is a distinct provenance kind, is never blended into one
+unsourced voice, and carries its URL. A web claim with no URL is not a citation and must not render as
+one.
+
 #### The filter set
 
 The search layer already supports `kinds`, `topics`, `sources`, `published_after`,
@@ -353,6 +383,49 @@ what produced the failure that started this: a question about the book's recepti
 - **Why:** v1 stores a concept skeleton on each job. It is not a curated graph.
 - **Depends on:** Research jobs and a way for a person to curate relations.
 - **How to start:** Extend the stored skeleton after a curation workflow exists. Report writing does not wait for it.
+
+### Layered graph layout and user-edited diagrams
+
+- **What:** Two related things, both deferred together because the second is only worth building once
+  the first renders a plan cleanly.
+  1. **A real layered layout engine.** The plan diagram is drawn by hand-written rank assignment plus a
+     barycentre pass (`web/src/lib/plan-graph.ts`). That is enough for the six relations a plan may
+     hold. It is not enough for a curated graph with twenty nodes, multiple edges between the same
+     pair, or clusters. A layered layout library does rank assignment, crossing minimisation and edge
+     routing properly. Dagre's algorithm is the reference description worth reading before choosing
+     one: <https://github.com/dagrejs/dagre/wiki> (not opened while writing this note — verify it before
+     adopting anything from it).
+  2. **Diagrams the reader can edit to shape the research.** Add a relation, remove one, redirect an
+     edge from one concept to another, and have the plan — and therefore the harvest — follow the
+     edited graph. This turns the figure from a picture of the plan into one of the inputs to it.
+- **Why:** The figure is currently the clearest thing on the plan card, and it is also the least
+  flexible. A reader who can see that a relation is wrong has no way to say so except by describing it
+  in words, which the planner may or may not honour.
+- **Rejected on purpose:** Mermaid (130 MB unpacked, parses free text as syntax, so an apostrophe in a
+  concept term is a parse error) and a hand-rolled SVG (built, tried, and replaced by Vue Flow). Both
+  decisions are recorded in `planning/learnings/F07.md`; do not revisit them without reading that first.
+- **Depends on:** The plan checkpoint contract (`concept.gloss` and `relation.why` now carry the
+  diagram's text) and a way to store an edited plan, which `PATCH /v1/research/{id}/plan` already
+  provides. The layout library choice must be MIT or Apache-2.0 and ship its own types.
+- **How to start:** Swap `buildGraph`'s layout step for the library, keeping its return shape
+  (`nodes`, `edges`, `width`, `height`) so the "no scrolling" contract and its tests survive. Measure a
+  twenty-node graph before and after. Only then add edge editing, and make an edited relation a stored
+  plan field rather than a client-side override — the harvest reads the plan, so a client-only edit
+  would change the picture and not the research.
+
+### Multi-source research diagrams
+
+- **What:** Visualise relations across primary, secondary and web sources once secondary-source
+  expansion exists: which work argues what, which commentary supports or contradicts it, and where the
+  web material disagrees with the corpus.
+- **Why:** A single-work diagram answers "how does this argument hang together". A research question
+  with reception usually has a second shape — who says what about whom — and that shape is invisible in
+  a prose report.
+- **Depends on:** Secondary-source expansion (below), the provenance kind it introduces, and the
+  layered layout above. Building it first would draw one column of nodes and call it a diagram.
+- **How to start:** Do not start until the secondary path reports provenance per claim. Then extend
+  `buildGraph` with a node kind (`primary`, `secondary`, `web`) and render the kinds distinctly; the
+  relation vocabulary does not need to change.
 
 ### Answer grounding modes: strict and assisted
 

@@ -37,17 +37,17 @@ The question text is stored on the job. It is not written to the info log. A tra
 
 `POST /v1/research` with `{"question","method"}` creates a job and drafts a plan. `method` may be omitted; the default is `literature-review`. The draft uses the utility model and the names of topics and sources already in the corpus. It does not retrieve passages. A valid plan moves the job to `awaiting_review`. An invalid draft is retried once and, if it is still invalid, the job stays in `planning` and the request answers 422.
 
-The plan has three to seven sub-questions, at most eight concepts, and at most six relations drawn only from `contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, and `expresses`. The same term may appear twice when the senses differ. Those caps exist because the plan is a checkpoint a person reads: a real run produced fifteen concepts and twelve relations, and a plan that long is a form rather than a decision.
+The plan has as many sub-questions as the question needs (at minimum two; twenty is a safety ceiling, not a shape), at most eight concepts, and at most six relations drawn only from `contradicts`, `mediates`, `reproduces`, `determines`, `transforms_into`, `presupposes`, and `expresses`. The same term may appear twice when the senses differ. Every idea carries a `sense` — a clause saying what it means here — and a `gloss`, a few words for the diagram, deliberately not a paraphrase of the sense so the drawing adds something the bullet did not. Every relation carries a `why`: one sentence saying what the relation claims, because the predicate alone names a category and not an argument. A work or an actor needs no gloss, since it is not drawn. Those caps exist because the plan is a checkpoint a person reads: a real run produced fifteen concepts and twelve relations, and a plan that long is a form rather than a decision.
 
 `GET /v1/research/{id}` returns that job to its owner. Another caller gets 404. Both routes require `research:run`. Creating a job counts against the daily research limit and reserves `research.job_budget_usd` on the monthly cap.
 
 ## Checkpoint
 
-`GET /v1/research` lists the caller's jobs, newest first. `GET /v1/research/methods` lists the loaded method names.
+`GET /v1/research` lists the caller's jobs, newest first. `GET /v1/research/methods` lists the loaded method names with each one's description and when to use it, which is what the plan card's picker shows.
 
-A job in `awaiting_review` can be edited with `PATCH /v1/research/{id}/plan`, sending `{"version", "plan"}`. The version is the one on the stored plan; a different value is 409 `stale_plan`, so two editors cannot both win. The edited plan goes through the same validator the planner used, so an edit that breaks a rule is a 400 with the reason. An edit in any other state is 409 `wrong_state`.
+A job in `awaiting_review` can be replaced wholesale with `PATCH /v1/research/{id}/plan`, sending `{"version", "plan"}`. The version is the one on the stored plan; a different value is 409 `stale_plan`, so two editors cannot both win. The edited plan goes through the same validator the planner used, so an edit that breaks a rule is a 400 with the reason. An edit in any other state is 409 `wrong_state`.
 
-`POST /v1/research/{id}/edit` with `{"instruction"}` applies a change a person described in words: the model rewrites the plan, the same validator checks it, and the response carries a sentence saying what changed. That is how a plan is edited in the chat, by replying to it.
+`POST /v1/research/{id}/edit` applies a change to a plan awaiting review. `instruction` is a change a person described in words: the model rewrites the plan, the same validator checks it, and the response carries a sentence saying what changed. That is how a plan is edited in the chat, by replying to it. `method` is applied by the server rather than described to the model, because a chosen method is a fact: routing *"use compare-sources"* through the planner produced edits that reported success and changed nothing. A method-only edit re-drafts the questions from the job's question, since the old ones were written for the old method. At least one of the two fields is required. An unknown method is 400 `unknown_method`; a job that is not awaiting review is 409 `wrong_state`.
 
 `POST /v1/research/{id}/approve` moves `awaiting_review` to `harvesting`, and it is the only way a job starts reading. `POST /v1/research/{id}/cancel` moves any active job to `cancelled`. Both write an event with the caller as actor and both refuse a job that has already left the state they expect.
 
@@ -65,7 +65,9 @@ Each sub-question that finishes is recorded, so a restarted harvest runs only wh
 
 `GET /v1/research/{id}/report` returns the stored report: a summary, one section per sub-question, a synthesis, contradictions with a citation on each side, open questions, and the sources.
 
-The model cites evidence ids. Footnote numbers are assigned in code by first use, and each definition is rendered from the stored evidence row — author, title, date, section path, deep link and the quoted span. A paragraph whose citations do not resolve to this job's evidence is dropped, and so is a contradiction that lacks a valid citation on one side. A footnote whose section was supplied in part says so.
+The model writes each evidence id into the paragraph, immediately after the claim it supports, and code rewrites those ids to dense footnote numbers in reading order: `[1]` is the first passage the report cites and nothing is skipped, so a reader following the markers meets them in sequence. A marker stays where the writer put it — the renderers no longer append a cluster at the end of the paragraph, which is what made a three-claim paragraph read `…in the contemporary sense. [1] [3] [4] [6]`.
+
+Each definition is rendered from the stored evidence row — author, title, date, section path, deep link and the quoted span. Evidence the report never cites holds no number and does not reach the sources list. A paragraph that carried no marker falls back to the paragraph's own evidence array, appended after its last sentence; a report written mostly that way is rejected and the writer is asked once more, because guessed attribution is worse than a retry. A paragraph whose citations do not resolve to this job's evidence is dropped, and so is a contradiction that lacks a valid citation on one side. A footnote whose section was supplied in part says so.
 
 After writing, a reviewer lists unsupported claims and gaps. Gaps send the job back to `harvesting` with that list, which runs a targeted search for them; a job makes at most two such rounds, and stops early when the budget is gone. A report written after the budget ran out is marked partial.
 
@@ -73,15 +75,21 @@ After writing, a reviewer lists unsupported claims and gaps. Gaps send the job b
 
 A report leaves in three formats, all rendered from the stored report so the footnote numbers agree:
 
-- `GET /v1/research/{id}/export.md` is Markdown with `[^n]` markers and one definition per footnote.
+- `GET /v1/research/{id}/export.md` is Markdown with `[n]` markers after each claim and a numbered sources list.
 - `GET /v1/research/{id}/export.html` is a standalone print page. Use the browser's print dialog to save it as PDF.
 - `GET /v1/research/{id}/export.epub` is an EPUB 3 package with two-way endnotes.
 
 All three require `research:run` and return 404 when the job has no report. The print page escapes every model-produced string and ships no scripts. The EPUB is written with `archive/zip`: `mimetype` is the first entry and uncompressed, and every content document is well-formed XHTML.
 
+The three routes authenticate with a bearer token, so a plain link cannot fetch them: a browser navigation sends no `Authorization` header, the API answers 401, and the browser saves that JSON error body under the URL's last segment — which is what "export.json failed to download" was. The report card's export buttons therefore fetch the bytes with the token, save Markdown and EPUB through a blob URL named from the server's `Content-Disposition`, and open Print/PDF in a tab from the same blob. A failure shows the API's own message inside the card.
+
 ## In the chat
 
-A finished report is a turn in the conversation, rendered as a chat answer with the same citation chips and the same source list. Below it are three downloads: Markdown, a print page (browser print or save as PDF), and EPUB. A report that could not answer every sub-question says so at the top, naming them; a report cut short by the budget is marked partial.
+A finished report is a turn in the conversation, rendered as a chat answer with the same citation chips and the same source list. Below it are three export buttons: Markdown, a print page (browser print or save as PDF), and EPUB. A report that could not answer every sub-question says so at the top, naming them; a report cut short by the budget is marked partial.
+
+When the report lands, the composer returns to **Chat**. A report is an answer, not the end of the thread: staying in Research meant the next question silently started a second job with its own plan instead of continuing the conversation.
+
+The plan card is a reading surface, not a form. It leads with a **Research** heading, separates each part with a rule, and gives each relation as `term → verb → term` with a sentence saying what the relation claims. Ideas are bullets with their definition; the diagram below them shows the same ideas in a few words each, so the picture adds a shape rather than repeating the list. Sources the corpus holds are listed as what will be read; works the question names but the library lacks are listed separately under **Background**, because they cannot be searched.
 
 While a job runs, the thread shows one line that updates: writing a plan, reading two of six sub-questions, writing the report, checking its own work. On failure the line carries the real reason rather than a generic error.
 

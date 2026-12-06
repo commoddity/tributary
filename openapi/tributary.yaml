@@ -64,9 +64,12 @@ components:
                 items:
                   type: object
                   properties:
-                    text: {type: string}
+                    text:
+                      type: string
+                      description: Prose with each citation marker [n] placed after the claim it supports.
                     footnotes:
                       type: array
+                      description: The distinct numbers this paragraph cites, in order. A manifest, not a placement instruction.
                       items: {type: integer}
         synthesis:
           type: array
@@ -1060,7 +1063,7 @@ paths:
           schema: {type: string, format: uuid}
       responses:
         "200":
-          description: The report with [^n] footnotes and one definition each.
+          description: The report with [n] markers after each claim and a numbered sources list.
           content:
             text/markdown:
               schema: {type: string}
@@ -1176,7 +1179,7 @@ paths:
           schema: {type: string, format: uuid}
       responses:
         "200":
-          description: The report, with footnotes numbered by first use.
+          description: The report, with footnotes numbered in reading order from 1.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchReport"}
@@ -1237,11 +1240,29 @@ paths:
   /v1/research/{id}/edit:
     post:
       summary: Apply a change a person described in words to a plan awaiting review.
+      description: |
+        `instruction` is applied by the model. `method` is applied directly by the
+        server: a chosen method is a fact rather than a suggestion, and routing it
+        through the model produced edits that reported success and changed nothing.
+        At least one of the two is required.
       parameters:
         - name: id
           in: path
           required: true
           schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instruction:
+                  type: string
+                  description: The change in the caller's own words.
+                method:
+                  type: string
+                  description: A method name from `GET /v1/research/methods`.
       responses:
         "200":
           description: The revised plan, with a sentence saying what changed.
