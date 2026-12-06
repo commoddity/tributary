@@ -19,8 +19,12 @@ export default defineConfig({
           '**/research-clarity.spec.ts',
           '**/error-toast.spec.ts',
           '**/follow-up-hint.spec.ts',
-          // Costs real model calls and several minutes: a two-work research run.
+          // Costs real model calls and several minutes: a two-work research run,
+          // the synthesis suite, and the plan preview, which all create real jobs.
           '**/two-sources.spec.ts',
+          '**/synthesis-runs.spec.ts',
+          '**/plan-preview.spec.ts',
+          '**/plan-diagram.spec.ts',
         ],
   fullyParallel: false,
   workers: process.env.CI ? 1 : undefined,
