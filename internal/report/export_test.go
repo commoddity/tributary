@@ -82,8 +82,31 @@ func TestEPUBStructure(t *testing.T) {
 	if !strings.Contains(page, `id="ref-1" href="#note-1"`) || !strings.Contains(page, `id="note-1"`) {
 		t.Fatal("endnote markers do not link")
 	}
+	// The marker sits inside the paragraph, after its claim, not in a run at the
+	// end. The escaped prose carries `[1]`, which becomes the noteref.
+	if strings.Contains(page, ".[1]") {
+		t.Fatalf("the marker was appended rather than placed:\n%s", page)
+	}
+	if !strings.Contains(page, "It named a relation <") {
+		t.Fatalf("the marker is not in the sentence it supports:\n%s", page)
+	}
 	if !strings.Contains(page, `epub:type="backlink"`) {
 		t.Fatal("no backlink")
+	}
+}
+
+// TestPrintHTMLKeepsTheMarkerAfterItsClaim is the same guarantee for the print
+// page: [n] in the prose becomes the page's endnote anchor where the writer put
+// it, and nothing is appended.
+func TestPrintHTMLKeepsTheMarkerAfterItsClaim(t *testing.T) {
+	r := sample()
+	r.Sections[0].Blocks = []Block{{Text: "The first claim [1]. The second claim [2].", Footnotes: []int{1, 2}}}
+	page := r.PrintHTML()
+	if !strings.Contains(page, `The first claim <a class="mark" href="#footnote-1">[1]</a>.`) {
+		t.Fatalf("the first marker did not stay in its sentence:\n%s", page)
+	}
+	if !strings.Contains(page, `The second claim <a class="mark" href="#footnote-2">[2]</a>.`) {
+		t.Fatalf("the second marker did not stay in its sentence:\n%s", page)
 	}
 }
 

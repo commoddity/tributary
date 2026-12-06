@@ -182,3 +182,66 @@ func TestVerify_notInCodeFence(t *testing.T) {
 		t.Fatalf("ok=%d", len(ok))
 	}
 }
+
+// TestDenseCitationsSkipNoNumber is the reported shape: an answer citing
+// passages 1, 3, 4 and 6 rendered "[1] [3] [4] [6]", and a reader had no way to
+// learn where 2 and 5 went.
+//
+// The passage slots are the model's private vocabulary. The answer's numbers are
+// reassigned in reading order, so the sequence is dense and the citation list
+// matches it.
+func TestDenseCitationsSkipNoNumber(t *testing.T) {
+	passages := []Passage{
+		{Number: 1, Text: "Alpha."},
+		{Number: 2, Text: "Bravo."},
+		{Number: 3, Text: "Charlie."},
+		{Number: 4, Text: "Delta."},
+		{Number: 5, Text: "Echo."},
+		{Number: 6, Text: "Foxtrot."},
+	}
+	draft := "First claim [1]. Second claim [3]. Third claim [4]. Fourth claim [6]."
+	ok, _ := Verify(draft, passages)
+	out, dense := denseCitations(draft, passages, ok)
+	if out != "First claim [1]. Second claim [2]. Third claim [3]. Fourth claim [4]." {
+		t.Fatalf("answer = %q", out)
+	}
+	// The event layer needs the slot, so the citation carries the passage it came
+	// from rather than only its new number.
+	if dense[1] != 1 || dense[3] != 2 || dense[4] != 3 || dense[6] != 4 {
+		t.Fatalf("map = %+v", dense)
+	}
+}
+
+// TestDenseCitationsLeaveAnUnverifiedMarkerAlone proves a marker with no source
+// behind it is not handed a number the citation list will never contain.
+func TestDenseCitationsLeaveAnUnverifiedMarkerAlone(t *testing.T) {
+	passages := []Passage{
+		{Number: 1, Text: "Alpha."},
+		{Number: 2, Text: "Bravo."},
+	}
+	// The quote is not in passage 2, so verification drops it.
+	draft := `Real claim [1]. Invented claim [2] "words that are not there."`
+	ok, bad := Verify(draft, passages)
+	if len(bad) != 1 {
+		t.Fatalf("bad = %+v", bad)
+	}
+	out, dense := denseCitations(draft, passages, ok)
+	if !strings.Contains(out, "Invented claim [2]") {
+		t.Fatalf("an unverified marker was renumbered: %q", out)
+	}
+	if dense[2] != 0 {
+		t.Fatalf("a dropped marker got a number: %+v", dense)
+	}
+}
+
+// TestDenseCitationsRepeatTheSameNumber keeps a passage cited twice on the same
+// number: the second mention is the same source, not a new one.
+func TestDenseCitationsRepeatTheSameNumber(t *testing.T) {
+	passages := []Passage{{Number: 4, Text: "Delta."}}
+	draft := "One point [4]. The same point again [4]."
+	ok, _ := Verify(draft, passages)
+	out, _ := denseCitations(draft, passages, ok)
+	if out != "One point [1]. The same point again [1]." {
+		t.Fatalf("answer = %q", out)
+	}
+}

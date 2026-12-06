@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -123,23 +124,13 @@ func (r Report) reportXHTML() string {
 	for _, section := range r.Sections {
 		fmt.Fprintf(&b, "<h2>%s</h2>\n", html.EscapeString(section.Title))
 		for _, block := range section.Blocks {
-			b.WriteString("<p>")
-			b.WriteString(html.EscapeString(block.Text))
-			for _, n := range block.Footnotes {
-				b.WriteString(endnoteRef(n))
-			}
-			b.WriteString("</p>\n")
+			fmt.Fprintf(&b, "<p>%s</p>\n", endnoteAnchors(html.EscapeString(block.Text)))
 		}
 	}
 	if len(r.Synthesis) > 0 {
 		b.WriteString("<h2>Synthesis</h2>\n")
 		for _, block := range r.Synthesis {
-			b.WriteString("<p>")
-			b.WriteString(html.EscapeString(block.Text))
-			for _, n := range block.Footnotes {
-				b.WriteString(endnoteRef(n))
-			}
-			b.WriteString("</p>\n")
+			fmt.Fprintf(&b, "<p>%s</p>\n", endnoteAnchors(html.EscapeString(block.Text)))
 		}
 	}
 	if len(r.OpenQuestions) > 0 {
@@ -163,6 +154,19 @@ func (r Report) reportXHTML() string {
 
 func endnoteRef(n int) string {
 	return fmt.Sprintf(`<a epub:type="noteref" role="doc-noteref" id="ref-%d" href="#note-%d" class="mark">[%d]</a>`, n, n, n)
+}
+
+// endnoteAnchors turns the inline [n] markers in escaped prose into the EPUB's
+// own noteref links, in place. The marker stays where the writer put it, after
+// the claim.
+func endnoteAnchors(text string) string {
+	return inlineMarker.ReplaceAllStringFunc(text, func(match string) string {
+		n, err := strconv.Atoi(match[1 : len(match)-1])
+		if err != nil || n <= 0 {
+			return match
+		}
+		return endnoteRef(n)
+	})
 }
 
 // wellFormed reports whether a document parses as XML.

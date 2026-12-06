@@ -100,6 +100,22 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 		e.Log.Info("citation_mechanics_repaired", slog.Int("fixes", fixes))
 		draft = repaired
 	}
+	// Verify before streaming, then renumber, then stream.
+	//
+	// Verification used to run after the tokens had already gone out, which was
+	// fine while the numbers were the passage slots the model was given. A dense
+	// renumbering has to happen before the first token leaves, or the reader sees
+	// one number and the citation list ends up with another.
+	ok, bad := Verify(draft, passages)
+	for _, d := range bad {
+		e.Log.Warn("citation_dropped", slog.String("reason", d.Reason), slog.Int("n", d.Ref.N))
+	}
+	// Numbers are per answer and in reading order: [1] is the first passage the
+	// answer cites, and nothing is skipped, so a reader following the markers
+	// meets them in sequence. The passage slots the model was given are its
+	// private vocabulary and frequently skip.
+	draft, dense := denseCitations(draft, passages, ok)
+
 	if warnFallback {
 		_ = emit(Event{Type: EventWarning, Message: "provider_fallback"})
 	}
@@ -111,10 +127,6 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 		}
 	}
 
-	ok, bad := Verify(draft, passages)
-	for _, d := range bad {
-		e.Log.Warn("citation_dropped", slog.String("reason", d.Reason), slog.Int("n", d.Ref.N))
-	}
 	// The naming rule is prompt-only where it is a judgment about prose, but a
 	// marker that opens a sentence is mechanical and worth counting: one answer
 	// passed verification with every marker valid while opening sentences with
@@ -133,14 +145,17 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	}
 	seen := map[int]bool{}
 	for _, v := range ok {
-		if seen[v.PassageN] {
+		// The citation event carries the dense number, and the passage it came
+		// from, so the chip and the marker agree after the rewrite.
+		n := dense[v.PassageN]
+		if n == 0 || seen[n] {
 			continue
 		}
-		seen[v.PassageN] = true
+		seen[n] = true
 		p := byN[v.PassageN]
 		when := p.PublishedAt
 		_ = emit(Event{
-			Type: EventCitation, N: v.PassageN, ChunkID: p.Unit.ChunkID, DocumentID: p.DocumentID,
+			Type: EventCitation, N: n, ChunkID: p.Unit.ChunkID, DocumentID: p.DocumentID,
 			Title: p.Title, Kind: string(p.Kind), Source: p.Source, SourceName: p.SourceName,
 			SourceURL: p.SourceURL, Summary: p.Summary, Authors: append([]string(nil), p.Authors...),
 			PublishedAt: &when,

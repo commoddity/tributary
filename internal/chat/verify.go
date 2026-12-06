@@ -3,6 +3,7 @@ package chat
 import (
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -269,3 +270,43 @@ func atoi(s string) int {
 	}
 	return n
 }
+
+// denseCitations renumbers an answer's markers in reading order, returning the
+// rewritten answer and the passage-slot to answer-number map.
+//
+// The model is given passages 1..n and cites whichever ones it needs, so a real
+// answer reads "[1] [3] [4] [6]" with 2 and 5 belonging to passages it never
+// used. A reader has no way to follow that: the numbers are an internal
+// vocabulary, not a sequence. Here the first passage the answer actually cites
+// becomes [1], the next becomes [2], and so on.
+//
+// Only references that passed verification are renumbered. A marker whose quote
+// could not be found in the passage it named has no source behind it, so it keeps
+// its slot and is dropped by Verify's own reporting rather than being handed a
+// number the citation list will not contain.
+func denseCitations(draft string, passages []Passage, ok []VerifiedCitation) (string, map[int]int) {
+	if len(ok) == 0 {
+		return draft, map[int]int{}
+	}
+	verified := make(map[int]bool, len(ok))
+	for _, v := range ok {
+		verified[v.PassageN] = true
+	}
+	dense := make(map[int]int, len(ok))
+	out := bareMarkerPattern.ReplaceAllStringFunc(draft, func(match string) string {
+		slot := atoi(match[1 : len(match)-1])
+		if !verified[slot] {
+			return match
+		}
+		n, seen := dense[slot]
+		if !seen {
+			n = len(dense) + 1
+			dense[slot] = n
+		}
+		return "[" + strconv.Itoa(n) + "]"
+	})
+	return out, dense
+}
+
+// bareMarkerPattern matches a bracketed number in answer prose.
+var bareMarkerPattern = regexp.MustCompile(`\[(\d{1,9})\]`)

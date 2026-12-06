@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -18,16 +19,17 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 		{ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."},
 		{ChunkID: 12, Title: "Other Notes", SourceName: "Example Gazette", Quote: "It fell."},
 	}
-	sources, byChunk := sourcesOf(rows)
+	sources := sourcesOf(rows)
 	plan := samplePlan()
-	draft := writeDraft{Summary: "It narrowed."}
+	draft := writeDraft{Summary: "It narrowed [11]."}
 	draft.Sections = append(draft.Sections, struct {
 		SubQuestionID string    `json:"sub_question_id"`
 		Title         string    `json:"title"`
 		Paragraphs    []string  `json:"paragraphs"`
 		Evidence      [][]int64 `json:"evidence"`
 	}{SubQuestionID: "q1", Title: "Early use", Paragraphs: []string{
-		"Supported claim.", "Uncited claim.", "Claim citing a stranger.", "Second supported claim.",
+		// The id sits after the claim it supports.
+		"Supported claim [11].", "Uncited claim.", "Claim citing a stranger [999].", "Second supported claim [12].",
 	}, Evidence: [][]int64{{11}, {}, {999}, {12}}})
 	draft.Contradictions = append(draft.Contradictions, struct {
 		ClaimA    string  `json:"claim_a"`
@@ -44,11 +46,17 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 		Note      string  `json:"note"`
 	}{ClaimA: "It rose.", EvidenceA: []int64{11}, ClaimB: "It fell.", EvidenceB: []int64{12}})
 
-	rep := assemble(store.ResearchJob{Question: "q", Method: "literature-review"}, plan, draft, sources, byChunk)
+	rep, err := assemble(store.ResearchJob{Question: "q", Method: "literature-review"}, plan, draft, sources)
+	if err != nil {
+		t.Fatalf("a draft whose paragraphs carry markers was rejected: %v", err)
+	}
+	// The summary cites 11 first, so it holds number 1; the paragraph citing 12
+	// takes 2, and the paragraph citing a stranger is dropped rather than
+	// presented as sourced.
 	if len(rep.Sections) != 1 || len(rep.Sections[0].Blocks) != 2 {
 		t.Fatalf("blocks %+v", rep.Sections)
 	}
-	if rep.Sections[0].Blocks[0].Text != "Supported claim." || rep.Sections[0].Blocks[1].Text != "Second supported claim." {
+	if rep.Sections[0].Blocks[0].Text != "Supported claim [1]." || rep.Sections[0].Blocks[1].Text != "Second supported claim [2]." {
 		t.Fatalf("kept the wrong blocks: %+v", rep.Sections[0].Blocks)
 	}
 	if rep.Sections[0].Blocks[0].Footnotes[0] != 1 || rep.Sections[0].Blocks[1].Footnotes[0] != 2 {
@@ -60,12 +68,108 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 	if rep.Contradictions[0].EvidenceA != 1 || rep.Contradictions[0].EvidenceB != 2 {
 		t.Fatalf("contradiction refs %+v", rep.Contradictions[0])
 	}
+	// Two sources, numbered from the summary onward, with no gaps and nothing
+	// read-but-unused.
+	if len(rep.Sources) != 2 || rep.Sources[0].ChunkID != 11 || rep.Sources[1].ChunkID != 12 {
+		t.Fatalf("sources %+v", rep.Sources)
+	}
+}
+
+// TestNumberingFollowsTheReaderNotTheEvidenceTable is the reported bug: a
+// paragraph rendered "…in the contemporary sense. [1] [3] [4] [6]", so numbers
+// 2 and 5 were missing and could not be followed.
+//
+// Numbers are assigned in the order the report cites them, so the sequence is
+// dense and ordered even when the evidence rows arrive in a different order.
+func TestNumberingFollowsTheReaderNotTheEvidenceTable(t *testing.T) {
+	rows := []store.EvidenceRow{
+		{ChunkID: 400, Title: "Front matter"},
+		{ChunkID: 401, Title: "Chapter one"},
+		{ChunkID: 402, Title: "Chapter two"},
+	}
+	sources := sourcesOf(rows)
+	draft := writeDraft{}
+	draft.Sections = append(draft.Sections, struct {
+		SubQuestionID string    `json:"sub_question_id"`
+		Title         string    `json:"title"`
+		Paragraphs    []string  `json:"paragraphs"`
+		Evidence      [][]int64 `json:"evidence"`
+	}{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
+		// Deliberately not chunk order, and deliberately not starting at 400.
+		"One claim [402]. Another [400]. A third [401].",
+	}})
+
+	rep, err := assemble(store.ResearchJob{Question: "q"}, samplePlan(), draft, sources)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := rep.Sections[0].Blocks[0].Text
+	if text != "One claim [1]. Another [2]. A third [3]." {
+		t.Fatalf("markers are not dense reading order: %q", text)
+	}
+	if rep.Sources[0].ChunkID != 402 || rep.Sources[1].ChunkID != 400 || rep.Sources[2].ChunkID != 401 {
+		t.Fatalf("sources are not in citation order: %+v", rep.Sources)
+	}
+}
+
+// TestAParagraphWithNoMarkerIsCitedAtItsEnd keeps a paragraph that arrived with
+// no marker sourced rather than dropped — but a report that mostly leaned on that
+// fallback is rejected, because the attribution is then a guess.
+func TestAParagraphWithNoMarkerIsCitedAtItsEnd(t *testing.T) {
+	sources := sourcesOf([]store.EvidenceRow{{ChunkID: 11, Title: "River Notes"}})
+	c := newCiter(sources)
+	got, fellBack, ok := placeMarkers("A claim with none.", []int64{11}, c)
+	if !ok || !fellBack {
+		t.Fatalf("ok=%v fellBack=%v", ok, fellBack)
+	}
+	if got != "A claim with none [1]." {
+		t.Fatalf("got %q", got)
+	}
+}
+
+// TestAReportMostlyWithoutMarkersIsRejected is the one-retry trigger: if most
+// paragraphs needed the fallback, the writer did not follow the contract and the
+// caller asks again rather than shipping guessed attribution.
+func TestAReportMostlyWithoutMarkersIsRejected(t *testing.T) {
+	sources := sourcesOf([]store.EvidenceRow{{ChunkID: 11, Title: "River Notes"}})
+	draft := writeDraft{}
+	draft.Sections = append(draft.Sections, struct {
+		SubQuestionID string    `json:"sub_question_id"`
+		Title         string    `json:"title"`
+		Paragraphs    []string  `json:"paragraphs"`
+		Evidence      [][]int64 `json:"evidence"`
+	}{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
+		"A claim with none.", "Another claim with none.", "And one that does cite [11].",
+	}, Evidence: [][]int64{{11}, {11}, {11}}})
+
+	_, err := assemble(store.ResearchJob{Question: "q"}, samplePlan(), draft, sources)
+	if !errors.Is(err, ErrNoInlineCitations) {
+		t.Fatalf("err = %v, want ErrNoInlineCitations", err)
+	}
+}
+
+// TestPlaceMarkersPutsTheFallbackInsideTheQuotation covers the shape a real
+// paragraph takes: the claim ends inside a closing quote, and a marker outside it
+// reads as the quotation being the source rather than the sentence. The fallback
+// is used here because the paragraph carried no id of its own.
+func TestPlaceMarkersPutsTheFallbackInsideTheQuotation(t *testing.T) {
+	c := newCiter(sourcesOf([]store.EvidenceRow{{ChunkID: 11}}))
+	got, fellBack, ok := placeMarkers(`He calls it "a structural condition."`, []int64{11}, c)
+	if !ok {
+		t.Fatal("a paragraph with a resolvable fallback was dropped")
+	}
+	if !fellBack {
+		t.Fatal("the fallback was used but not reported, so the caller cannot count it")
+	}
+	if got != `He calls it "a structural condition [1]."` {
+		t.Fatalf("got %q", got)
+	}
 }
 
 func TestWriteStoresOneReport(t *testing.T) {
 	rows := []store.EvidenceRow{{ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."}}
 	mem := &reportMem{rows: rows}
-	fake := &scriptModel{repeat: `{"summary":"It narrowed.","sections":[{"sub_question_id":"q1","title":"Early","paragraphs":["A relation."],"evidence":[[11]]}],"synthesis":null,"contradictions":[],"open_questions":[]}`}
+	fake := &scriptModel{repeat: `{"summary":"It narrowed [11].","sections":[{"sub_question_id":"q1","title":"Early","paragraphs":["A relation [11]."],"evidence":[[11]]}],"synthesis":null,"contradictions":[],"open_questions":[]}`}
 	plan := samplePlan()
 	rep, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "How did it change?", Method: "literature-review"}, plan, 1, WriteDeps{
 		Model: fake, Loader: prompts.Loader{}, Store: mem,
@@ -82,7 +186,7 @@ func TestWriteStoresOneReport(t *testing.T) {
 	if !strings.Contains(fake.last, "Read the section.") || !strings.Contains(fake.last, "value: a relation") {
 		t.Fatal("the method body or glossary is missing from the prompt")
 	}
-	if !strings.Contains(rep.Markdown(), "^1") {
+	if !strings.Contains(rep.Markdown(), "A relation [1].") {
 		t.Fatalf("markdown:\n%s", rep.Markdown())
 	}
 }
@@ -172,32 +276,31 @@ func TestReviewerIsAStructuredCaller(t *testing.T) {
 	}
 }
 
-// TestParagraphMarkersBecomeFootnoteNumbers is the bug behind a page full of
-// dead [3887] links. The model is given evidence ids and writes them into the
-// prose; the report numbers its footnotes 1..n. The marker pointed at nothing,
-// so the page showed it as grey text and had to name the work in words instead.
+// TestParagraphMarkersBecomeFootnoteNumbers covers the plain rewrite: the model
+// is given evidence ids and is told to write one after the claim it supports, so
+// a paragraph arrives as "…the surplus [3887]" and must leave as "… [1]".
 func TestParagraphMarkersBecomeFootnoteNumbers(t *testing.T) {
-	byChunk := map[int64]int{3887: 1, 3942: 2, 4094: 3}
 	cases := []struct{ in, want string }{
 		{"The surplus leaves Africa [3887].", "The surplus leaves Africa [1]."},
-		{"Two passages agree [3887][4094].", "Two passages agree [1][3]."},
-		// A number already in the report's own range is left alone.
-		{"Already a footnote [2].", "Already a footnote [2]."},
+		{"Two passages agree [3887] and [4094].", "Two passages agree [1] and [2]."},
 		// A number that resolves to nothing is removed, not left as a dead link.
 		{"A stray marker [9999] here.", "A stray marker  here."},
 		{"No markers at all.", "No markers at all."},
 	}
 	for _, c := range cases {
-		if got := rewriteMarkers(c.in, byChunk); got != c.want {
-			t.Errorf("rewriteMarkers(%q) = %q, want %q", c.in, got, c.want)
+		// A fresh citer per case, because numbering is per report and dense.
+		c2 := newCiter(sourcesOf([]store.EvidenceRow{{ChunkID: 3887}, {ChunkID: 3942}, {ChunkID: 4094}}))
+		if got := rewriteIDs(c.in, c2); got != c.want {
+			t.Errorf("rewriteIDs(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }
 
-// TestWriteRenumbersTheProseEndToEnd proves the rewrite reaches the stored
-// report, not only the helper: a model that writes chunk ids into a paragraph
-// must produce prose whose markers match the footnotes the report renders.
-func TestWriteRenumbersTheProseEndToEnd(t *testing.T) {
+// TestWriteKeepsTheMarkerAfterItsClaim proves the rewrite reaches the stored
+// report: a model that writes an evidence id in the middle of a sentence must
+// produce prose whose marker sits exactly there, with the sources numbered in
+// reading order rather than evidence-row order.
+func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	rows := []store.EvidenceRow{
 		{ChunkID: 9001, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."},
 		{ChunkID: 9002, Title: "Other Notes", SourceName: "Example Gazette", Quote: "It fell."},
@@ -216,7 +319,11 @@ func TestWriteRenumbersTheProseEndToEnd(t *testing.T) {
 	if strings.Contains(got, "9001") || strings.Contains(got, "9002") {
 		t.Fatalf("a chunk id survived into the prose: %q", got)
 	}
-	if !strings.Contains(got, "[1]") || !strings.Contains(got, "[2]") {
-		t.Fatalf("the markers were not renumbered: %q", got)
+	// 9002 is cited first, so it is [1], and the marker stays after "rose".
+	if got != "The river rose [1] and fell [2]." {
+		t.Fatalf("the markers are not in claim order: %q", got)
+	}
+	if len(rep.Sources) != 2 || rep.Sources[0].ChunkID != 9002 || rep.Sources[1].ChunkID != 9001 {
+		t.Fatalf("sources are not in citation order: %+v", rep.Sources)
 	}
 }

@@ -3,6 +3,7 @@ package research
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -79,7 +80,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	if err != nil {
 		return report.Report{}, err
 	}
-	sources, byChunk := sourcesOf(rows)
+	sources := sourcesOf(rows)
 	var b strings.Builder
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
@@ -127,7 +128,28 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	if err != nil {
 		return report.Report{}, err
 	}
-	rep := assemble(job, plan, draft, sources, byChunk)
+	rep, err := assemble(job, plan, draft, sources)
+	// The model wrote an argument but not the attribution: the citation contract
+	// is the whole point of the report, so ask once more with the failure named.
+	// The same one-retry pattern DraftPlan uses, for the same reason — a
+	// deterministic rejection otherwise loops until the job fails.
+	if errors.Is(err, ErrNoInlineCitations) {
+		retry := b.String() + "\n\nThe previous draft was rejected: " + err.Error() +
+			"\nPut the evidence id in the paragraph text, immediately after the claim it supports."
+		if again, rerr := d.Model.Generate(ctx, model.GenerateRequest{
+			Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: 8_000,
+			Role: model.RoleChat, AllowShort: true,
+		}); rerr == nil {
+			if redraft, perr := parseDraft(again.Text); perr == nil {
+				if fixed, aerr := assemble(job, plan, redraft, sources); aerr == nil {
+					rep, err = fixed, nil
+				}
+			}
+		}
+	}
+	if err != nil {
+		return report.Report{}, err
+	}
 	rep.Partial = d.Partial
 	rep.Unanswered = d.Unanswered
 	rep.GeneratedAt = time.Now().UTC()
@@ -192,38 +214,99 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	return draft, nil
 }
 
-// sourcesOf builds the footnote sources in evidence order and a lookup from
-// chunk id to footnote number.
-func sourcesOf(rows []store.EvidenceRow) ([]report.Source, map[int64]int) {
-	sources := make([]report.Source, 0, len(rows))
-	byChunk := make(map[int64]int, len(rows))
+// sourcesOf indexes the stored evidence by chunk id, in no particular order.
+//
+// Numbering is deliberately not done here. Footnote numbers are assigned in
+// reading order by the citer, because the evidence rows arrive sorted by
+// sub-question and chunk id — an order with no relation to the order a reader
+// meets the citations. Numbering from it produced [1] [3] [4] [6] with the gaps
+// in the middle of a paragraph, and a report whose numbers could not be followed.
+func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
+	out := make(map[int64]report.Source, len(rows))
 	for _, row := range rows {
-		if _, seen := byChunk[row.ChunkID]; seen {
+		if _, seen := out[row.ChunkID]; seen {
 			continue
 		}
-		byChunk[row.ChunkID] = len(sources) + 1
-		sources = append(sources, report.Source{
-			ChunkID: row.ChunkID, Title: row.Title, Kind: row.Kind, Authors: row.Authors,
+		out[row.ChunkID] = report.Source{
+			ChunkID: row.ChunkID, DocumentID: row.DocumentID,
+			Title: row.Title, Kind: row.Kind, Authors: row.Authors,
 			SourceName: row.SourceName, PublishedAt: row.PublishedAt,
 			SectionPath: row.SectionPath, DeepLink: row.DeepLink,
 			SourceLink: row.SourceLink, Quote: row.Quote, Truncated: row.Truncated,
 			Locator: row.Locator,
-		})
+		}
 	}
-	return sources, byChunk
+	return out
+}
+
+// citer assigns dense footnote numbers in the order the reader meets them.
+//
+// One citer spans the whole report — summary, then each section, then the
+// synthesis, then the contradictions — so [1] is the first passage the report
+// cites and [N] is the last, with nothing skipped. Evidence that is never cited
+// holds no number and never reaches the sources list: a reader following the
+// markers must be able to read them as a sequence.
+type citer struct {
+	rows    map[int64]report.Source
+	order   []int64
+	numbers map[int64]int
+}
+
+func newCiter(rows map[int64]report.Source) *citer {
+	return &citer{rows: rows, numbers: make(map[int64]int, len(rows))}
+}
+
+// number returns the footnote number for a chunk, allocating the next one on
+// first use. False means the id is not in this job's evidence.
+func (c *citer) number(id int64) (int, bool) {
+	if _, ok := c.rows[id]; !ok {
+		return 0, false
+	}
+	if n, ok := c.numbers[id]; ok {
+		return n, true
+	}
+	c.order = append(c.order, id)
+	n := len(c.order)
+	c.numbers[id] = n
+	return n, true
+}
+
+// sources is the sources list, in citation order, with number N at index N-1.
+func (c *citer) sources() []report.Source {
+	out := make([]report.Source, 0, len(c.order))
+	for _, id := range c.order {
+		out = append(out, c.rows[id])
+	}
+	return out
 }
 
 // assemble validates the draft against stored evidence and builds the model.
-// A claim whose citations do not resolve is dropped, and so is a contradiction
-// without a valid citation on each side.
-func assemble(job store.ResearchJob, plan Plan, draft writeDraft, sources []report.Source, byChunk map[int64]int) report.Report {
-	rep := report.Report{Question: job.Question, Method: job.Method, Summary: rewriteMarkers(draft.Summary, byChunk), Sources: sources}
+//
+// The prose carries its own markers. The model writes the evidence id in place,
+// straight after the claim, and `placeMarkers` turns each into its dense number;
+// where a paragraph arrived with none, the paragraph's own evidence array is
+// appended at the end of its last sentence so a claim is still sourced. A
+// paragraph whose citations resolve to nothing is dropped rather than presented
+// as sourced, and a contradiction without a citation on each side goes with it.
+//
+// Sources are numbered from the citations the report actually makes, so the
+// list holds exactly the passages a reader can follow — nothing read-but-unused,
+// and no gaps in the sequence.
+func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64]report.Source) (report.Report, error) {
+	c := newCiter(rows)
+	rep := report.Report{Question: job.Question, Method: job.Method}
+
+	summary, _, _ := placeMarkers(draft.Summary, nil, c)
+	rep.Summary = summary
+
 	titles := make(map[string]string, len(plan.SubQuestions))
 	for _, sub := range plan.SubQuestions {
 		titles[sub.ID] = sub.Text
 	}
+	fallbacks := 0
 	for _, section := range draft.Sections {
-		blocks := buildBlocks(section.Paragraphs, section.Evidence, byChunk)
+		blocks, used := buildBlocks(section.Paragraphs, section.Evidence, c)
+		fallbacks += used
 		if len(blocks) == 0 {
 			continue
 		}
@@ -234,94 +317,191 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, sources []repo
 		rep.Sections = append(rep.Sections, report.Section{ID: section.SubQuestionID, Title: title, Blocks: blocks})
 	}
 	if len(draft.Synthesis.Paragraphs) > 0 {
-		rep.Synthesis = append(rep.Synthesis, buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, byChunk)...)
+		blocks, used := buildBlocks(draft.Synthesis.Paragraphs, draft.Synthesis.Evidence, c)
+		fallbacks += used
+		rep.Synthesis = append(rep.Synthesis, blocks...)
 	}
-	for _, c := range draft.Contradictions {
-		a, okA := firstFootnote(c.EvidenceA, byChunk)
-		b, okB := firstFootnote(c.EvidenceB, byChunk)
-		if !okA || !okB || strings.TrimSpace(c.ClaimA) == "" || strings.TrimSpace(c.ClaimB) == "" {
+	for _, contradiction := range draft.Contradictions {
+		a, okA := firstFootnote(contradiction.EvidenceA, c)
+		b, okB := firstFootnote(contradiction.EvidenceB, c)
+		if !okA || !okB || strings.TrimSpace(contradiction.ClaimA) == "" || strings.TrimSpace(contradiction.ClaimB) == "" {
 			continue
 		}
 		rep.Contradictions = append(rep.Contradictions, report.Contradiction{
-			ClaimA: c.ClaimA, EvidenceA: a, ClaimB: c.ClaimB, EvidenceB: b, Note: c.Note,
+			ClaimA: contradiction.ClaimA, EvidenceA: a, ClaimB: contradiction.ClaimB, EvidenceB: b, Note: contradiction.Note,
 		})
 	}
 	rep.OpenQuestions = draft.OpenQuestions
-	return rep
+	rep.Sources = c.sources()
+	// A report that leaned on the paragraph arrays for most of its citations is
+	// not following the contract, and the marker placement is a guess rather than
+	// the model's own attribution. Say so, so the caller retries with this error.
+	if total := countBlocks(rep); fallbacks > 0 && total > 0 && fallbacks*2 > total {
+		return rep, fmt.Errorf("%w: %d of %d paragraphs cited nothing after the claim", ErrNoInlineCitations, fallbacks, total)
+	}
+	return rep, nil
 }
 
-func buildBlocks(paragraphs []string, evidence [][]int64, byChunk map[int64]int) []report.Block {
-	blocks := make([]report.Block, 0, len(paragraphs))
+// ErrNoInlineCitations means the model wrote an argument without saying which
+// passage each claim rests on.
+var ErrNoInlineCitations = errors.New("research: citations were not placed in the prose")
+
+func countBlocks(rep report.Report) int {
+	n := len(rep.Synthesis)
+	for _, section := range rep.Sections {
+		n += len(section.Blocks)
+	}
+	return n
+}
+
+// buildBlocks turns paragraphs into blocks, placing each marker after the claim
+// it supports. `used` counts paragraphs that fell back to their evidence array
+// because the prose carried no marker of its own.
+func buildBlocks(paragraphs []string, evidence [][]int64, c *citer) (blocks []report.Block, used int) {
+	blocks = make([]report.Block, 0, len(paragraphs))
 	for i, text := range paragraphs {
-		text = rewriteMarkers(text, byChunk)
 		if strings.TrimSpace(text) == "" {
 			continue
 		}
-		var cited []int64
+		var fallback []int64
 		if i < len(evidence) {
-			cited = evidence[i]
+			fallback = evidence[i]
 		}
-		marks := footnotesFor(cited, byChunk)
-		if len(marks) == 0 {
-			// A substantive claim with no resolvable source is dropped rather
-			// than presented as sourced.
+		placed, fell, ok := placeMarkers(text, fallback, c)
+		if !ok || strings.TrimSpace(placed) == "" {
 			continue
 		}
-		blocks = append(blocks, report.Block{Text: text, Footnotes: marks})
+		if fell {
+			used++
+		}
+		blocks = append(blocks, report.Block{
+			Text:      placed,
+			Footnotes: footnoteOrder(placed),
+		})
 	}
-	return blocks
+	return blocks, used
+}
+
+// placeMarkers rewrites the evidence ids in a paragraph to dense footnote
+// numbers, in place, right after the claim that carries them.
+//
+// When the paragraph names none, fallback is appended to the end of its last
+// sentence — the paragraph's own claim is then the only thing the citations can
+// be attached to, and one trailing run is better than a dropped paragraph. The
+// bool reports that the fallback was used, which `assemble` counts.
+func placeMarkers(text string, fallback []int64, c *citer) (string, bool, bool) {
+	out := rewriteIDs(text, c)
+	numbers := footnoteOrder(out)
+	if len(numbers) > 0 {
+		return out, false, true
+	}
+	applied := make([]int, 0, len(fallback))
+	for _, id := range fallback {
+		if n, ok := c.number(id); ok {
+			applied = append(applied, n)
+		}
+	}
+	if len(applied) == 0 {
+		return "", false, false
+	}
+	var marks strings.Builder
+	for _, n := range applied {
+		fmt.Fprintf(&marks, " [%d]", n)
+	}
+	return appendAfterLastSentence(out, marks.String()), true, true
+}
+
+// appendAfterLastSentence puts markers after the final sentence of a paragraph,
+// inside any closing quotation mark and before the sentence's own full stop.
+//
+// "…is a structural condition." becomes "…is a structural condition [1].": a
+// marker outside the quote reads as the quotation being the source rather than
+// the claim, and one after the full stop reads as a footnote to the paragraph.
+func appendAfterLastSentence(text, marks string) string {
+	trimmed := strings.TrimRight(text, " \t\n")
+	if trimmed == "" {
+		return marks
+	}
+	// Walk back over trailing closing quotes and the full stop that ends the
+	// last sentence, so the marker can be inserted between them.
+	end := len(trimmed)
+	for end > 0 && strings.ContainsRune("\"'”’)]", rune(trimmed[end-1])) {
+		end--
+	}
+	if end > 0 && strings.ContainsRune(".!?", rune(trimmed[end-1])) {
+		end--
+	}
+	if end == 0 {
+		// No sentence terminator at all: the markers close the paragraph.
+		return trimmed + marks
+	}
+	return trimmed[:end] + marks + trimmed[end:]
 }
 
 // markerPattern matches a bracketed number in report prose.
 var markerPattern = regexp.MustCompile(`\[(\d{1,9})\]`)
 
-// rewriteMarkers makes the numbers in a paragraph agree with the footnotes the
-// report will render.
+// markerIDs lists the bracketed numbers in a paragraph, in order of appearance.
+func markerIDs(text string) []int64 {
+	matches := markerPattern.FindAllStringSubmatch(text, -1)
+	out := make([]int64, 0, len(matches))
+	for _, match := range matches {
+		id, err := strconv.ParseInt(match[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+// rewriteIDs replaces each evidence id in a paragraph with its dense footnote
+// number.
 //
-// The model is given evidence ids and naturally writes them into the prose, so a
-// paragraph arrives as "…the surplus [3887]" while the report's footnotes are
-// numbered 1..n. The prose marker pointed at nothing: the page showed a dead
-// grey [3887] and had to name the work in words instead. A chunk id is rewritten
-// to its footnote number; a number that resolves to nothing is removed rather
-// than left as a link that goes nowhere.
-func rewriteMarkers(text string, byChunk map[int64]int) string {
-	valid := make(map[int64]bool, len(byChunk))
-	for _, n := range byChunk {
-		valid[int64(n)] = true
+// The model is given evidence ids and writes them after the claim it is making,
+// so a paragraph arrives as "…the surplus [3887]". A chunk id is rewritten to its
+// number on first use; a number that resolves to nothing is removed rather than
+// left as a link that goes nowhere.
+func rewriteIDs(text string, c *citer) string {
+	if strings.TrimSpace(text) == "" {
+		return text
 	}
 	return markerPattern.ReplaceAllStringFunc(text, func(match string) string {
 		id, err := strconv.ParseInt(match[1:len(match)-1], 10, 64)
 		if err != nil {
 			return ""
 		}
-		if n, ok := byChunk[id]; ok {
-			return fmt.Sprintf("[%d]", n)
+		n, ok := c.number(id)
+		if !ok {
+			// A number that resolves to nothing is a link to nowhere. Removing it
+			// is honest; the claim keeps whatever citations do resolve.
+			return ""
 		}
-		if valid[id] {
-			// Already a footnote number this report has.
-			return match
-		}
-		// A number that resolves to nothing is a link to nowhere. Removing it is
-		// honest; the paragraph still carries its assigned footnotes.
-		return ""
+		return fmt.Sprintf("[%d]", n)
 	})
 }
 
-func footnotesFor(chunks []int64, byChunk map[int64]int) []int {
-	seen := map[int]bool{}
-	out := make([]int, 0, len(chunks))
-	for _, id := range chunks {
-		if n, ok := byChunk[id]; ok && !seen[n] {
-			seen[n] = true
-			out = append(out, n)
+// footnoteOrder lists the numbers a rendered paragraph cites, in order, one
+// entry each. It is the block's manifest: the markers are already in the prose,
+// so the renderers no longer append anything.
+func footnoteOrder(text string) []int {
+	ids := markerIDs(text)
+	seen := make(map[int]bool, len(ids))
+	out := make([]int, 0, len(ids))
+	for _, id := range ids {
+		n := int(id)
+		if seen[n] {
+			continue
 		}
+		seen[n] = true
+		out = append(out, n)
 	}
 	return out
 }
 
-func firstFootnote(chunks []int64, byChunk map[int64]int) (int, bool) {
+func firstFootnote(chunks []int64, c *citer) (int, bool) {
 	for _, id := range chunks {
-		if n, ok := byChunk[id]; ok {
+		if n, ok := c.number(id); ok {
 			return n, true
 		}
 	}

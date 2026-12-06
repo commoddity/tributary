@@ -183,8 +183,18 @@ func TestResearchPath(t *testing.T) {
 	}
 
 	markdown := rep.Markdown()
-	if !strings.Contains(markdown, "[^1]") {
-		t.Fatal("markdown has no footnote marker")
+	// The marker is in the prose, after its claim, and the sources list is
+	// numbered to match.
+	if !strings.Contains(markdown, "[1]") {
+		t.Fatalf("markdown has no citation marker:\n%s", markdown)
+	}
+	if !strings.Contains(markdown, "\n1. ") {
+		t.Fatalf("markdown has no numbered source:\n%s", markdown)
+	}
+	// Every source in the report is one the prose actually cites: no gaps, and
+	// nothing read-but-unused holding a number.
+	if reportCitations != len(rep.Sources) {
+		t.Fatalf("report turn has %d citations, report has %d sources", reportCitations, len(rep.Sources))
 	}
 	page := rep.PrintHTML()
 	if !strings.Contains(page, "footnote-1") {
@@ -400,13 +410,13 @@ func writeAnswer(prompt string) string {
 		return `{"summary":"","sections":[],"synthesis":{},"contradictions":[],"open_questions":[]}`
 	}
 	raw, _ := json.Marshal(map[string]any{
-		"summary": "The sample text describes a river.",
+		"summary": fmt.Sprintf("The sample text describes a river [%d].", id),
 		"sections": []map[string]any{{
 			"sub_question_id": "q1", "title": "What it says",
-			"paragraphs": []string{"It describes a river."},
+			"paragraphs": []string{fmt.Sprintf("It describes a river [%d].", id)},
 			"evidence":   [][]int64{{id}},
 		}},
-		"synthesis":      map[string]any{"paragraphs": []string{"The description is seasonal."}, "evidence": [][]int64{{id}}},
+		"synthesis":      map[string]any{"paragraphs": []string{fmt.Sprintf("The description is seasonal [%d].", id)}, "evidence": [][]int64{{id}}},
 		"contradictions": []any{},
 		"open_questions": []string{"Which season is meant?"},
 	})
@@ -487,7 +497,7 @@ func proofPlan() Plan {
 			{ID: "q2", Text: "How does it say it?", Queries: []string{"water"}, Rationale: "Finds the passage on how the argument is made."},
 			{ID: "q3", Text: "What is left open?", Queries: []string{"season"}, Rationale: "Finds what the book does not settle."},
 		},
-		Concepts:  []Concept{{ID: "c1", Term: "river", Kind: "concept"}},
+		Concepts: []Concept{{ID: "c1", Term: "river", Kind: "concept", Sense: "the subject of the sample text", Gloss: "what is described"}},
 		Relations: []Relation{},
 	}
 }
@@ -500,13 +510,16 @@ func sampleProofPlan() Plan {
 
 func proofDraft() map[string]any {
 	return map[string]any{
-		"summary": "The sample text describes a river.",
+		// The markers sit after the claim: the report renders them where the
+		// writer put them, so a draft without them would fall back and be
+		// rejected for guessing its own attribution.
+		"summary": "The sample text describes a river [1].",
 		"sections": []map[string]any{{
 			"sub_question_id": "q1", "title": "What it says",
-			"paragraphs": []string{"It describes a river."},
+			"paragraphs": []string{"It describes a river [1]."},
 			"evidence":   [][]int64{{1}},
 		}},
-		"synthesis":      map[string]any{"paragraphs": []string{"The description is seasonal."}, "evidence": [][]int64{{1}}},
+		"synthesis":      map[string]any{"paragraphs": []string{"The description is seasonal [1]."}, "evidence": [][]int64{{1}}},
 		"contradictions": []any{},
 		"open_questions": []string{"Which season is meant?"},
 	}

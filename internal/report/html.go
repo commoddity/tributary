@@ -3,6 +3,8 @@ package report
 import (
 	"fmt"
 	"html"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -92,17 +94,41 @@ a { color: inherit; }
 }
 `
 
+// writeHTMLBlocks renders paragraphs whose markers are already in the prose.
+//
+// The markers are [n] in the block text, so they are converted to the page's own
+// endnote anchors in place. Nothing is appended: the citations sit after the
+// claim they support, which is where the writer put them.
 func writeHTMLBlocks(b *strings.Builder, blocks []Block) {
 	for _, block := range blocks {
 		b.WriteString("<p>")
-		b.WriteString(html.EscapeString(block.Text))
-		for _, n := range block.Footnotes {
-			b.WriteString(marker(n))
-		}
+		b.WriteString(markersToAnchors(html.EscapeString(block.Text)))
 		b.WriteString("</p>\n")
 	}
 }
 
+// inlineMarker matches a rendered citation marker in prose.
+var inlineMarker = regexp.MustCompile(`\[(\d{1,9})\]`)
+
+// markersToAnchors turns each [n] in already-escaped prose into its endnote
+// anchor. It runs on escaped text, so the only brackets it can see are the
+// citation markers the writer produced.
+//
+// The space before the marker is part of the replacement, not of `marker`, so a
+// marker written flush against a word ("relation[1]") does not gain a stray gap
+// and an anchor inside a list item does not double it.
+func markersToAnchors(text string) string {
+	return inlineMarker.ReplaceAllStringFunc(text, func(match string) string {
+		n, err := strconv.Atoi(match[1 : len(match)-1])
+		if err != nil || n <= 0 {
+			return match
+		}
+		return marker(n)
+	})
+}
+
+// marker renders one endnote anchor. It carries no surrounding space: the
+// paragraph's own text supplies whatever gap the writer wrote.
 func marker(n int) string {
-	return fmt.Sprintf(` <a class="mark" href="#footnote-%d">[%d]</a>`, n, n)
+	return fmt.Sprintf(`<a class="mark" href="#footnote-%d">[%d]</a>`, n, n)
 }

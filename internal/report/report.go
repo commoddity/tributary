@@ -15,7 +15,11 @@ import (
 // Source is one footnote's work. It is rendered from the stored evidence row,
 // never composed by the model.
 type Source struct {
-	ChunkID     int64
+	ChunkID int64
+	// DocumentID identifies the work, so a report citation opens the same reader
+	// panel a chat citation does. Without it the payload had no document and
+	// "Show in context" silently did nothing on every report.
+	DocumentID  int64
 	Title       string
 	Kind        string
 	Authors     []string
@@ -31,7 +35,12 @@ type Source struct {
 	Locator reading.Locator
 }
 
-// Block is one paragraph of prose plus the chunks it cites.
+// Block is one paragraph of prose plus the numbers it cites.
+//
+// The markers are already inside Text, placed after the claim they support.
+// Footnotes is the paragraph's manifest — the distinct numbers in order — and
+// exists so a renderer or an export can answer "which sources does this claim
+// rest on" without re-parsing the prose.
 type Block struct {
 	Text      string
 	Footnotes []int
@@ -111,7 +120,7 @@ func (r Report) Markdown() string {
 	if len(r.Contradictions) > 0 {
 		b.WriteString("## Contradictions\n\n")
 		for _, c := range r.Contradictions {
-			fmt.Fprintf(&b, "- %s [^%d] Against: %s [^%d]", c.ClaimA, c.EvidenceA, c.ClaimB, c.EvidenceB)
+			fmt.Fprintf(&b, "- %s [%d] Against: %s [%d]", c.ClaimA, c.EvidenceA, c.ClaimB, c.EvidenceB)
 			if c.Note != "" {
 				fmt.Fprintf(&b, " — %s", c.Note)
 			}
@@ -129,20 +138,26 @@ func (r Report) Markdown() string {
 		b.WriteString("\n")
 	}
 	if len(r.Sources) > 0 {
+		// A numbered list, not footnote definitions: the markers in the prose are
+		// plain [n] after the claim, and a [^n] definition with no [^n] reference
+		// is a footnote a Markdown renderer silently drops.
 		b.WriteString("## Sources\n\n")
 		for i, src := range r.Sources {
-			fmt.Fprintf(&b, "[^%d]: %s\n", i+1, src.Definition())
+			fmt.Fprintf(&b, "%d. %s\n", i+1, src.Definition())
 		}
 	}
 	return b.String()
 }
 
+// writeBlocks renders paragraphs whose markers are already in the prose.
+//
+// It used to append every number in Block.Footnotes after the paragraph, which
+// is what put "…in the contemporary sense. [1] [3] [4] [6]" at the end of a
+// paragraph making three separate claims: the citations were a pile at the foot
+// of the paragraph rather than a pointer from the sentence they support.
 func writeBlocks(b *strings.Builder, blocks []Block) {
 	for _, block := range blocks {
 		b.WriteString(block.Text)
-		for _, n := range block.Footnotes {
-			fmt.Fprintf(b, " [^%d]", n)
-		}
 		b.WriteString("\n\n")
 	}
 }
