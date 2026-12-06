@@ -86,8 +86,45 @@ test-e2e:
 # integration test or a stale e2e selector is found here rather than in CI.
 verify-all: verify test-integration test-e2e
 
+# Pinned to the version named in the generated header. A different version
+# rewrites that header and reflows unrelated files, burying the real change.
+SQLC_VERSION ?= v1.31.1
+SQLC_BIN_DIR ?= /tmp/sqlc-bin
+
 sqlc:
-	$(GO) tool sqlc generate
+	@# `go tool sqlc` needs its own module's go.sum entries, which a sandbox that
+	@# cannot fetch them will refuse. Falling back to a pinned binary keeps the
+	@# generated output correct and, more importantly, removes the temptation to
+	@# hand-edit internal/store/db/*.sql.go when the tool will not run.
+	@if $(GO) tool sqlc generate 2>/dev/null; then :; else \
+		echo "go tool sqlc failed; installing pinned sqlc $(SQLC_VERSION)"; \
+		GOBIN=$(SQLC_BIN_DIR) $(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) && \
+		$(SQLC_BIN_DIR)/sqlc generate; \
+	fi
+
+# sqlc-check fails when internal/store/db does not match queries/ and migrations/.
+# Generated output that has drifted from its source means someone edited it by
+# hand, and the next regeneration will silently throw that work away.
+#
+# It regenerates into a scratch copy rather than in place: running the generator
+# against the working tree would either clobber uncommitted work or, if it
+# refused to run on a dirty tree, fail on the ordinary case of "I edited the
+# queries and am about to commit both". A copy of the tree minus the worktree
+# changes is what makes the comparison mean "does the committed output match the
+# committed source".
+.PHONY: sqlc-check
+sqlc-check:
+	@tmp=$$(mktemp -d); \
+	trap 'rm -rf "$$tmp"' EXIT; \
+	git archive HEAD | tar -x -C "$$tmp" 2>/dev/null || { echo "sqlc-check: cannot read HEAD"; exit 1; }; \
+	cd "$$tmp" && $(MAKE) --no-print-directory -f "$(CURDIR)/Makefile" sqlc >/dev/null 2>&1 \
+	  || { echo "sqlc-check: regeneration failed"; exit 1; }; \
+	if ! /usr/bin/diff -r -q internal/store/db "$(CURDIR)/internal/store/db" >/dev/null; then \
+	  echo "internal/store/db is out of date with queries/ and migrations/:"; \
+	  /usr/bin/diff -r -q internal/store/db "$(CURDIR)/internal/store/db" | sed 's|^|  |' | head -10; \
+	  echo "run 'make sqlc' and commit the result"; exit 1; \
+	fi; \
+	echo "sqlc output matches its source"
 
 # Builds the web app in web/. Output stays in web/dist.
 # Skipped until web/package.json exists.
@@ -118,7 +155,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint test web-test web-build build
+verify: lint sqlc-check test web-test web-build build
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
