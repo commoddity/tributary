@@ -36,6 +36,15 @@ type planPayload struct {
 	// the corpus records. Kept out of Concepts: an author is not an idea to
 	// investigate.
 	Works []planWork `json:"works,omitempty"`
+	// Expect are the works the corpus actually offers for this plan, discovered by
+	// searching the plan's own ideas.
+	//
+	// Without it the card listed only the works the PLAN NAMED, and for a survey
+	// question that is one book or none — while the report went on to cite
+	// thirty-eight. The list was honest about what it was, but it answered the
+	// wrong question: a reader deciding whether to approve wants to know what will
+	// be read, not which titles the model happened to mention.
+	Expect []planWork `json:"expect,omitempty"`
 	// Scoped is whether the harvest will read only these works.
 	//
 	// False means the search stays corpus-wide and will find sources this card
@@ -229,6 +238,9 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	// report will cite sources this list never showed, so the card has to say so
 	// rather than promise a closed set it cannot deliver.
 	payload.Scoped = s.planIsScoped(ctx, plan)
+	// What the corpus actually holds on this plan, so the card previews the
+	// sources rather than only the titles the model named.
+	payload.Expect = s.expectedSources(ctx, plan)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
 		for _, sub := range plan.SubQuestions {

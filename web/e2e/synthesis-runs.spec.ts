@@ -47,9 +47,14 @@ for (const [index, question] of QUESTIONS.entries()) {
     // The plan arrives. Record which works it named and how many are held: a plan
     // whose named works are mostly absent is the case the scope fix had to stop
     // from narrowing the whole run to one book.
+    // A survey question legitimately produces a plan naming NO works — the whole
+    // corpus is the subject. Waiting on the sources section timed out on exactly
+    // that, which is a fault in this check, not in the app. Wait for the plan
+    // itself, and note what it named when there is anything to note.
+    const card = page.getByTestId('research-plan')
+    await expect(card).toBeVisible({ timeout: 180_000 })
     const works = page.getByTestId('research-plan-works')
-    await expect(works).toBeVisible({ timeout: 180_000 })
-    const planText = (await works.textContent()) ?? ''
+    const planText = (await works.count()) > 0 ? ((await works.textContent()) ?? '') : '(no works named)'
     console.log(`RUN ${index + 1} PLAN WORKS: ${planText}`)
 
     await page.getByRole('button', { name: /start research/i }).click()

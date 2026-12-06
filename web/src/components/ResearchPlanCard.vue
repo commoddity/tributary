@@ -75,6 +75,14 @@ const props = defineProps<{
    * seventeen works. The list was never wrong, the promise was.
    */
   scoped?: boolean
+  /**
+   * Works the corpus actually offers for this plan, found by searching its ideas.
+   *
+   * The list above only holds the works the PLAN named, which for a survey
+   * question is one book or none — while the report cited thirty-eight. This is
+   * what the reader was really asking for: the shape of what will be read.
+   */
+  expected?: PlanWork[]
   /** True once the plan has been approved, so the card says so. */
   spent?: boolean
   /**
@@ -135,6 +143,12 @@ const addedWorks = computed(() => {
 })
 const backgroundWorks = computed(() => works.value.filter((work) => !work.in_corpus))
 
+/** expectedWorks excludes anything already listed above, which is the reader's focus. */
+const expectedWorks = computed(() => {
+  const named = new Set(works.value.map((work) => work.title.toLowerCase()))
+  return (props.expected ?? []).filter((work) => !named.has(work.title.toLowerCase()))
+})
+
 /**
  * hasSourcesSection is whether anything belongs under "Sources it will read".
  *
@@ -148,7 +162,11 @@ const hasSourcesSection = computed(
     heldWorks.value.length > 0 ||
     removedWorks.value.length > 0 ||
     addedWorks.value.length > 0 ||
-    backgroundWorks.value.length > 0,
+    backgroundWorks.value.length > 0 ||
+    // The preview alone is reason enough to show the section. A survey plan names
+    // no works at all, so without this the card hid the only list that told the
+    // reader what would be read.
+    expectedWorks.value.length > 0,
 )
 
 /**
@@ -315,6 +333,27 @@ function conceptDetail(concept: PlanConcept): string {
            among them. It also stopped appearing whenever the planner named
            something the corpus merely lacked a row for, which was usually a
            defect rather than a fact about the question. -->
+      <!-- The corpus's own answer, under the plan's stated sources.
+           The list above is what the plan named; this is what a search on the
+           plan's ideas actually returns. For a survey question the first is nearly
+           empty and this is the useful one, so it is labelled as the expectation
+           rather than presented as another promise. -->
+      <div v-if="expectedWorks.length > 0" class="border-border mt-3 border-t pt-3" data-testid="research-plan-expected">
+        <p class="text-muted-foreground text-xs">
+          The corpus on these ideas — the first works a search finds, which is the shape of what
+          will be cited:
+        </p>
+        <ul class="text-muted-foreground mt-1.5 flex flex-col gap-1 text-xs">
+          <li v-for="work in expectedWorks" :key="work.title" class="flex gap-1.5">
+            <span aria-hidden="true">·</span>
+            <span class="min-w-0">
+              <span class="italic">{{ work.title }}</span>
+              <span v-if="work.author"> — {{ work.author }}</span>
+              <span v-if="work.year">, {{ work.year }}</span>
+            </span>
+          </li>
+        </ul>
+      </div>
       <p
         v-if="backgroundWorks.length > 0"
         class="text-muted-foreground mt-2 text-xs italic"

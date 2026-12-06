@@ -354,3 +354,85 @@ func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
 		}
 	}
 }
+
+// TestThePreviewSearchesThePlanAndListsDistinctWorks is the reader's report: the
+// plan card showed one book under "Starting points", then the report cited
+// thirty-eight works. The card was honest and useless — a reader approving a plan
+// wants the shape of what will be read, not the titles the model happened to name.
+func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
+	retriever := &capturingRetriever{hits: []search.Hit{
+		{DocumentID: 1, Title: "First Work", Authors: []string{"A. Author"}},
+		{DocumentID: 1, Title: "First Work", Authors: []string{"A. Author"}},
+		{DocumentID: 2, Title: "Second Work"},
+		{DocumentID: 0, Title: ""},
+	}}
+	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
+	plan := Plan{Concepts: []Concept{
+		{ID: "c1", Term: "national bourgeoisie", Kind: "concept"},
+		{ID: "c2", Term: "comprador", Kind: "concept"},
+		{ID: "w1", Term: "A Named Book", Kind: "work"},
+		{ID: "a1", Term: "Walter Rodney", Kind: "actor"},
+	}}
+
+	got := svc.expectedSources(context.Background(), plan)
+
+	if retriever.queries == 0 {
+		t.Fatal("the preview did not search; the card has nothing to preview with")
+	}
+	// One work once, so the list is a set of sources rather than of hits.
+	if len(got) != 2 {
+		t.Fatalf("listed %d works, want 2 distinct: %+v", len(got), got)
+	}
+	// The query is the plan's ideas, not the titles it named: a title in the query
+	// makes the book's own title page the best match, which is the thing scoped
+	// search exists to avoid.
+	if strings.Contains(retriever.lastQuery, "A Named Book") {
+		t.Fatalf("the preview query included a named work: %q", retriever.lastQuery)
+	}
+	if !strings.Contains(retriever.lastQuery, "national bourgeoisie") {
+		t.Fatalf("the preview query missed the plan's idea: %q", retriever.lastQuery)
+	}
+}
+
+// TestAPreviewFailureIsNotAnError keeps the checkpoint safe. The preview is a
+// convenience; a retrieval fault must not stop a reader approving a good plan.
+func TestAPreviewFailureIsNotAnError(t *testing.T) {
+	svc := &Service{Harvest: HarvestDeps{Retriever: &capturingRetriever{err: errors.New("index down")}}}
+	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "an idea", Kind: "concept"}}}
+	if got := svc.expectedSources(context.Background(), plan); got != nil {
+		t.Fatalf("got %+v, want nothing", got)
+	}
+}
+
+// capturingRetriever records the preview query and answers with fixed hits.
+type capturingRetriever struct {
+	hits      []search.Hit
+	err       error
+	queries   int
+	lastQuery string
+}
+
+func (c *capturingRetriever) Search(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
+	c.queries++
+	c.lastQuery = req.Query
+	if c.err != nil {
+		return search.SearchResponse{}, c.err
+	}
+	return search.SearchResponse{Hits: c.hits}, nil
+}
+
+func (c *capturingRetriever) Fetch(context.Context, search.FetchRequest) (search.FetchResult, error) {
+	return search.FetchResult{}, nil
+}
+
+func (c *capturingRetriever) Expand(context.Context, int64) (reading.Unit, error) {
+	return reading.Unit{}, nil
+}
+
+func (c *capturingRetriever) ExpandWhole(context.Context, int64) (reading.Unit, int, error) {
+	return reading.Unit{}, 0, nil
+}
+
+func (c *capturingRetriever) ListFacets(context.Context) (search.Facets, error) {
+	return search.Facets{}, nil
+}

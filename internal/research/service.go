@@ -25,6 +25,82 @@ type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
+// expectedSources previews the works a plan will draw on.
+//
+// The plan can only name works the model happened to think of, and for a survey
+// question it names none: the whole corpus is the subject. The card then showed
+// one book (or nothing) beside a note saying the search was not limited to it,
+// and the report went on to cite thirty-eight works. Honest, and useless for the
+// decision the checkpoint exists to support.
+//
+// So this runs the plan's own ideas through the index. One query, no rerank, a
+// handful of results: it is the same retrieval the harvest will do, which is what
+// makes the preview a prediction rather than a second opinion. Skipping the
+// reranker keeps it to local work — a remote ranking call per concept would put a
+// second of model latency in front of a checkpoint that is supposed to appear at
+// once.
+func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
+	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
+		return nil
+	}
+	// The concepts carry the plan's own vocabulary, so they are the honest query.
+	// Named works and actors are skipped: a title in the query is what scoped
+	// search exists to avoid, because it makes the book's title page the best
+	// match.
+	terms := make([]string, 0, len(plan.Concepts))
+	for _, c := range plan.Concepts {
+		if isWorkKind(c.Kind) || strings.EqualFold(strings.TrimSpace(c.Kind), "actor") {
+			continue
+		}
+		if term := strings.TrimSpace(c.Term); term != "" {
+			terms = append(terms, term)
+		}
+	}
+	if len(terms) == 0 {
+		return nil
+	}
+	// Bounded, so a plan with eight ideas does not become eight searches: the
+	// reader is waiting on this.
+	if len(terms) > maxPreviewTerms {
+		terms = terms[:maxPreviewTerms]
+	}
+	resp, err := s.Harvest.Retriever.Search(ctx, search.SearchRequest{
+		Query:      strings.Join(terms, " "),
+		Limit:      previewCandidates,
+		SkipRerank: true,
+		ProseOnly:  true,
+	})
+	if err != nil || len(resp.Hits) == 0 {
+		// A preview that cannot be computed is not an error: the card falls back to
+		// the named works and its existing note.
+		return nil
+	}
+	seen := make(map[int64]bool, len(resp.Hits))
+	out := make([]planWork, 0, previewCandidates)
+	for _, hit := range resp.Hits {
+		if hit.DocumentID == 0 || seen[hit.DocumentID] {
+			continue
+		}
+		seen[hit.DocumentID] = true
+		work := planWork{Title: hit.Title, InCorpus: true}
+		if len(hit.Authors) > 0 {
+			work.Author = strings.Join(hit.Authors, ", ")
+		}
+		if !hit.PublishedAt.IsZero() {
+			work.Year = hit.PublishedAt.Year()
+		}
+		out = append(out, work)
+	}
+	return out
+}
+
+// maxPreviewTerms bounds how many of a plan's ideas go into the preview query.
+const maxPreviewTerms = 6
+
+// previewCandidates is how many works the preview lists. Enough to show the range
+// of what will be read, few enough to stay a summary.
+const previewCandidates = 8
+
 // planIsScoped reports whether the harvest will be confined to the plan's named
 // works.
 //

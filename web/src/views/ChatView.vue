@@ -1323,6 +1323,7 @@ function answerError(message: string): string {
                 :concepts="message.payload.concepts ?? []"
                 :works="message.payload.works ?? []"
                 :scoped="message.payload.scoped ?? false"
+                :expected="message.payload.expect ?? []"
                 :relations="message.payload.relations ?? []"
                 :spent="planSpent(message.payload)"
                 :failed="planStopped(message.payload)"

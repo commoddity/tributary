@@ -369,3 +369,40 @@ describe('ResearchPlanCard sources note', () => {
     expect(wrapper.text()).not.toContain('Each claim in the report cites one.')
   })
 })
+
+// The reader's report: the card listed one book, then the report cited
+// thirty-eight works. The fix previews what the corpus actually offers.
+describe('ResearchPlanCard expected sources', () => {
+  const named = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
+  const expected = [
+    { title: 'The Wretched of the Earth', in_corpus: true },
+    { title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true },
+    { title: 'A Hood Communist article', in_corpus: true },
+  ]
+
+  it('lists what the corpus offers beyond the named works', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: named, scoped: false, expected } })
+    const block = wrapper.get('[data-testid="research-plan-expected"]')
+    const text = block.text()
+    expect(text).toContain('The Darker Nations')
+    expect(text).toContain('A Hood Communist article')
+    // The named work is already in the list above; repeating it here would read
+    // as though the corpus offered it twice.
+    expect(block.findAll('li')).toHaveLength(2)
+  })
+
+  it('shows the section for a survey plan that names no works', () => {
+    // The reader's multipolarity plan named one book and the card showed only
+    // that; a plan naming none showed nothing at all, which is the worst case
+    // because the preview is the only source list there is.
+    const wrapper = mount(ResearchPlanCard, {
+      props: { ...plan, works: [], scoped: false, expected },
+    })
+    expect(wrapper.find('[data-testid="research-plan-expected"]').exists()).toBe(true)
+  })
+
+  it('shows nothing when the preview found nothing', () => {
+    const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: named, scoped: false, expected: [] } })
+    expect(wrapper.find('[data-testid="research-plan-expected"]').exists()).toBe(false)
+  })
+})

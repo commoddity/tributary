@@ -105,6 +105,18 @@ export type ResearchTurnPayload = {
    * plan card never listed, so the card must not promise a closed set.
    */
   scoped?: boolean;
+  /**
+   * Works the corpus offers for this plan, found by searching its own ideas.
+   *
+   * The plan can only name works the model thought of; this is what the retrieval
+   * layer will actually reach.
+   */
+  expect?: {
+    title: string;
+    author?: string;
+    year?: number;
+    in_corpus: boolean;
+  }[];
 };
 
 export type ConversationDetail = {
