@@ -68,6 +68,14 @@ const props = defineProps<{
   /** True once the plan has been approved, so the card says so. */
   spent?: boolean
   /**
+   * True when the job this plan belongs to stopped before writing a report.
+   *
+   * The plan itself is still worth reading — it is what the reader approved — but
+   * the checkpoint is over, so the card says so rather than leaving the dock to
+   * offer a Start that the server will refuse.
+   */
+  failed?: boolean
+  /**
    * Works the reader has staged for addition, and titles staged for removal.
    *
    * The panel owns the staging; the card shows it, so a reader who has scrolled
@@ -303,7 +311,15 @@ function conceptDetail(concept: PlanConcept): string {
     </div>
 
     <p
-      v-if="spent"
+      v-if="failed"
+      class="text-muted-foreground mt-6 border-t pt-4 text-xs italic"
+      data-testid="research-plan-failed"
+    >
+      This research stopped before it could finish, so this plan can no longer be
+      started. Asking the question again is the way forward.
+    </p>
+    <p
+      v-else-if="spent"
       class="text-muted-foreground mt-6 border-t pt-4 text-xs italic"
       data-testid="research-plan-spent"
     >

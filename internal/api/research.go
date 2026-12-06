@@ -577,7 +577,10 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 			state = got.State
 			detail := map[string]any{"job_id": got.ID.String(), "state": state}
 			if got.Error != "" {
-				detail["error"] = got.Error
+				// The same split as researchJSON: a sentence for the reader and
+				// redacted detail for whoever is diagnosing.
+				detail["error"] = research.RedactTechnical(got.Error)
+				detail["error_message"] = research.FailureSentence(got.Method, got.Error)
 			}
 			if err := sw.WriteEvent("status", detail); err != nil {
 				return
@@ -650,6 +653,22 @@ func researchLimitMessage(limit string) string {
 	return "monthly cap reached"
 }
 
+// failureSentence is the reader-facing reason a job stopped, empty when it ran.
+func failureSentence(view research.View) string {
+	if view.Error == "" {
+		return ""
+	}
+	return research.FailureSentence(view.Method, view.Error)
+}
+
+// failureDetail is the redacted cause, for the disclosure under that sentence.
+func failureDetail(view research.View) string {
+	if view.Error == "" {
+		return ""
+	}
+	return research.RedactTechnical(view.Error)
+}
+
 func researchJSON(view research.View) map[string]any {
 	plan := view.Plan
 	if len(plan) == 0 {
@@ -657,7 +676,14 @@ func researchJSON(view research.View) map[string]any {
 	}
 	return map[string]any{
 		"id": view.ID, "question": view.Question, "state": view.State,
-		"method": view.Method, "plan": plan, "error": view.Error,
+		"method": view.Method, "plan": plan,
+		// `error` is the operator's detail and `error_message` is the reader's
+		// sentence. Both are derived here rather than in the client so the engine's
+		// wording is never the thing a reader is shown: "research: report json:
+		// unexpected end of JSON input" is not a sentence, and an error string is
+		// the one place a credential turns up by accident.
+		"error":           failureDetail(view),
+		"error_message":   failureSentence(view),
 		"plan_revision":   view.PlanRevision,
 		"conversation_id": conversationID(view),
 	}

@@ -90,6 +90,14 @@ export type ResearchTurnPayload = {
   }[];
   open_questions?: string[];
   exports?: Record<string, string>;
+  /**
+   * True on the progress turn that records a job giving up.
+   *
+   * A progress turn used to be prose with no payload, so a reloaded thread could
+   * not tell a job still reading from one that had died — and the plan card kept
+   * offering Start on a job that was already over.
+   */
+  failed?: boolean;
 };
 
 export type ConversationDetail = {
@@ -157,9 +165,14 @@ async function readAPIError(res: Response): Promise<APIError> {
   let code = 'unknown';
   let message = res.statusText || 'request failed';
   try {
-    const body = (await res.json()) as { error?: string; message?: string };
+    // The API writes `error` for most refusals and `code` for the usage limit.
+    // Reading only `error` lost the limit, so a 429 arrived at the UI with no
+    // code and could not be given its own sentence.
+    const body = (await res.json()) as { error?: string; code?: string; message?: string };
     if (body.error) {
       code = body.error;
+    } else if (body.code) {
+      code = body.code;
     }
     if (body.message) {
       message = body.message;

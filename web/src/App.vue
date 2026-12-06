@@ -4,9 +4,11 @@ import { useRoute } from 'vue-router'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
+import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import { authGate } from '@/lib/auth-gate'
 import { getRuntime, type ChatRuntime } from '@/lib/api'
+import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
 import type { Auth } from '@/lib/auth'
 
@@ -62,8 +64,8 @@ async function loadRuntime() {
     const body = await getRuntime()
     chatRuntime.value = body.chat ?? null
     runtimeError.value = ''
-  } catch {
-    runtimeError.value = 'Could not load API chat mode.'
+  } catch (err) {
+    runtimeError.value = noticeFor(err, 'The API could not be reached, so chat is unavailable.').message
     mapAPIError()
   }
 }
@@ -144,5 +146,9 @@ async function signOut() {
       <ChatRuntimeBanner :runtime="chatRuntime" :load-error="runtimeError" />
       <router-view class="min-h-0 flex-1" />
     </template>
+    <!-- Mounted at the root rather than per view: a failure while signing in or
+         loading the runtime has nowhere of its own to appear, and one mount point
+         keeps the toast from stacking when a view remounts. -->
+    <Toast />
   </div>
 </template>

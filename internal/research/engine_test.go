@@ -575,3 +575,43 @@ func TestAShutdownIsNotAFailure(t *testing.T) {
 		t.Fatalf("attempts = %d, want 0 after a shutdown", mem.attempts[job.ID])
 	}
 }
+
+// TestEveryWayAJobGivesUpIsRecorded keeps the two give-up paths in step. A step
+// that keeps failing goes through recordFailure, and a step that decides to stop —
+// budget exhaustion is the common one — commits through Finish instead. Only the
+// first called OnFailed, so a job that ran out of budget left its thread on the
+// last progress line and the plan card offered Start on a job that was already over.
+func TestEveryWayAJobGivesUpIsRecorded(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	var reasons []string
+	eng.OnFailed = func(_ context.Context, _ store.ResearchJob, reason string) {
+		reasons = append(reasons, reason)
+	}
+	eng.BudgetUSD = 0.10
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: AwaitingReview}, nil
+		},
+		// Spends past the budget, so the engine routes to failed rather than writing.
+		Harvesting: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: Writing, SpendDelta: 0.20}, nil
+		},
+	}
+	job := mustCreate(t, eng, "q")
+	mustRun(t, eng, "w")
+	if err := eng.Approve(context.Background(), job.ID, "person"); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, eng, "w")
+
+	if got := mustGet(t, mem, job.ID); got.State != string(Failed) {
+		t.Fatalf("state = %q, want failed", got.State)
+	}
+	if len(reasons) != 1 {
+		t.Fatalf("recorded %d failures, want 1: %v", len(reasons), reasons)
+	}
+	if reasons[0] != "budget_exhausted" {
+		t.Fatalf("reason = %q, want budget_exhausted", reasons[0])
+	}
+}

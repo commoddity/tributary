@@ -51,7 +51,12 @@ const label = computed(() => {
     case 'done':
       return 'Done.'
     case 'failed':
-      return props.error ? `Stopped: ${props.error}` : 'Stopped with an error.'
+      // The server sends a whole sentence now, so prefixing it would read
+      // "Stopped: The model stopped responding…". The sentence already says the
+      // job stopped, which is why it is shown on its own.
+      return props.error !== '' && props.error !== undefined
+        ? props.error
+        : 'The research stopped before it finished. Trying again is the first thing to do.'
     case 'cancelled':
       return 'Cancelled.'
     default:

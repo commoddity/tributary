@@ -12,6 +12,7 @@ import {
   type ConversationSummary,
   type ResearchTurnPayload,
 } from '@/lib/api'
+import { noticeFor } from '@/lib/errors'
 import type { SSEMessage } from '@/lib/sse'
 
 export type ChatMessage = {
@@ -120,7 +121,9 @@ export function useChat() {
       conversations.value = await listConversations()
       listError.value = ''
     } catch (err) {
-      listError.value = err instanceof APIError ? err.message : 'Could not list conversations'
+      // A sentence, not the engine's text. The view raises this as a toast; keeping
+      // the raw message here is what made a listing failure read like log output.
+      listError.value = noticeFor(err, 'The conversation list could not be loaded.').message
     } finally {
       listLoading.value = false
     }
@@ -182,7 +185,7 @@ export function useChat() {
       if (gen !== generation || streaming.value) {
         return
       }
-      loadError.value = err instanceof APIError ? err.message : 'Could not load conversation'
+      loadError.value = noticeFor(err, 'That conversation could not be loaded.').message
     }
   }
 

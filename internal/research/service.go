@@ -342,6 +342,14 @@ func (s *Service) ensureStep() {
 		s.Engine.Steps[Harvesting] = s.harvestStep
 		s.Engine.Steps[Writing] = s.writeStep
 		s.Engine.Steps[Reviewing] = s.reviewStep
+		// A job that gives up records it in its thread, so a reload does not show a
+		// plan whose Start button returns 409. The service owns the thread; the
+		// engine does not, which is why this is wired here rather than inside it.
+		if s.Conversations != nil {
+			s.Engine.OnFailed = func(ctx context.Context, job store.ResearchJob, reason string) {
+				s.noteFailure(ctx, job, reason)
+			}
+		}
 	})
 }
 

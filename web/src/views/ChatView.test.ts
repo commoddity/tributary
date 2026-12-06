@@ -262,7 +262,11 @@ describe('ChatView', () => {
       })
     }))
     const wrapper = await mountChat()
-    expect(wrapper.get('[role="alert"]').text()).toContain('list down')
+    // A sentence, not the server's fragment. "list down" is what the API wrote and
+    // is exactly the kind of text a reader should not be shown.
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('The server could not finish that request.')
+    expect(alert).not.toContain('list down')
     wrapper.unmount()
   })
 
@@ -293,7 +297,10 @@ describe('ChatView', () => {
     await item?.trigger('click')
     await flushPromises()
     expect(urls.some((url) => url.includes('/v1/conversations/abc'))).toBe(true)
-    expect(wrapper.get('[role="alert"]').text()).toContain('missing thread')
+    // Same reason: the 404 carries a code the client can turn into advice.
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('Reload the thread')
+    expect(alert).not.toContain('missing thread')
     expect(router.currentRoute.value.query.conversation_id).toBe('abc')
     wrapper.unmount()
   })
@@ -357,6 +364,38 @@ describe('ChatView', () => {
       ],
       concepts: [{ term: 'colonial extraction', kind: 'concept' }],
       relations: [],
+    }
+
+    /**
+     * A thread where the job's plan was approved and the engine then gave up. The
+     * progress turn carrying `failed` is the only durable record of that: without
+     * it a reloaded page offered Start on a job that was already over.
+     */
+    function failedThread() {
+      return new Response(JSON.stringify({
+        id: 'c1',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+        messages: [
+          { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+          {
+            id: 'm1',
+            role: 'assistant',
+            content: '',
+            kind: 'research_plan',
+            payload: planPayload,
+            created_at: '2026-01-01T00:00:01Z',
+          },
+          {
+            id: 'm2',
+            role: 'assistant',
+            content: 'The report could not be written: the model reply was cut short.',
+            kind: 'research_progress',
+            payload: { job_id: 'job-1', failed: true },
+            created_at: '2026-01-01T00:00:02Z',
+          },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }
 
     function researchThread(payload: unknown, state = 'awaiting_review') {
@@ -486,6 +525,77 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    // The bug a reader hit: the newest job showed only its plan, and pressing
+    // Start said "the job is not in a state that allows this". The job had failed
+    // after approval, and nothing in the thread said so.
+    it('does not offer Start on a job that has already stopped', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return failedThread()
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+
+      // The card says the job stopped, rather than leaving the dock to offer an
+      // action the server will refuse.
+      expect(wrapper.find('[data-testid="research-plan-failed"]').exists()).toBe(true)
+      const start = wrapper.findAll('button').find((b) => b.text() === 'Start research')
+      expect(start).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    // The reported job predates the failure record, so its thread holds a plan and
+    // nothing else. The page has to ask the server rather than trust the payload,
+    // which says awaiting_review forever.
+    it('asks the server about a plan whose thread records no outcome', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'failed',
+            method: 'literature-review', conversation_id: 'c1',
+            error: 'report json: unexpected end of JSON input',
+            error_message: 'The report could not be written: the model reply was cut short.',
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          // Only the question and the plan: no report, no failure turn.
+          return researchThread(planPayload)
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-failed"]').exists()).toBe(true)
+      })
+      const start = wrapper.findAll('button').find((b) => b.text() === 'Start research')
+      expect(start).toBeUndefined()
+      wrapper.unmount()
+    })
+
     // The bug a reader hit: the question vanished and nothing happened. A
     // refusal wrote no turn, so the error had nowhere to render and the composer
     // had already cleared itself.
@@ -516,14 +626,26 @@ describe('ChatView', () => {
       await area.setValue(question)
       await wrapper.get('form').trigger('submit')
 
-      // The reason is on screen, not swallowed.
+      // The reason is on screen, as a toast and as a sentence. The old banner
+      // printed the server's lowercase fragment, which is what this replaces.
       await vi.waitFor(() => {
-        expect(wrapper.get('[data-testid="research-error"]').text()).toContain('daily research limit')
+        const toast = document.body.querySelector('[data-testid="toast-message"]')
+        expect(toast?.textContent ?? '').toContain('usage limit')
+        expect(toast?.textContent ?? '').not.toContain('daily research limit')
       })
+      // The engine's wording is available, but only behind the disclosure.
+      expect(document.body.querySelector('[data-testid="toast-detail"]')).toBeNull()
       // The reader's words are back in the composer, so retrying is one keypress.
       await vi.waitFor(() => {
         expect((wrapper.get('textarea[placeholder="What would you like to know?"]').element as HTMLTextAreaElement).value).toBe(question)
       })
+      // And the page is not stuck narrating a job that was never created. The
+      // optimistic `planning` state used to persist, so the status line spun
+      // forever and the composer stayed locked.
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
+      })
+      expect(wrapper.get('textarea[placeholder="What would you like to know?"]').attributes('disabled')).toBeUndefined()
       wrapper.unmount()
     })
   })

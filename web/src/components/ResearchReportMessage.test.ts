@@ -64,18 +64,6 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.emitted('export')).toEqual([['epub']])
   })
 
-  it('says why an export failed instead of failing silently', () => {
-    const wrapper = mountReport({
-      payload,
-      citations,
-      content: 'x [1].',
-      exportError: 'The export could not be downloaded.',
-    })
-    expect(wrapper.get('[data-testid="research-report-exports"]').text()).toContain(
-      'The export could not be downloaded.',
-    )
-  })
-
   it('names the sub-questions the corpus could not answer', () => {
     const wrapper = mountReport({
       payload: { ...payload, unanswered: ['What did independence change?'] },

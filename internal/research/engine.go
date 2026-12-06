@@ -108,6 +108,15 @@ type Engine struct {
 	Steps           map[State]Step
 	Log             *slog.Logger
 	Now             func() time.Time
+	// OnFailed is called once when a job gives up, so the thread it belongs to can
+	// record that it stopped and why.
+	//
+	// The engine has no conversation writer and should not grow one: it runs jobs,
+	// and a job that is API-only has no thread. The service owns the thread, so it
+	// supplies this. Without it a failed job left a thread holding a plan and
+	// nothing else, and the plan card offered Start again after a reload because
+	// the page had no way to know the job was over.
+	OnFailed func(ctx context.Context, job store.ResearchJob, reason string)
 }
 
 // Create starts a job in planning.
@@ -232,6 +241,13 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		return false, err
 	}
 	e.transition(job.ID, State(job.State), next, worker)
+	// A step that decides to stop the job — budget exhaustion is the common one —
+	// commits through Finish rather than failing, so it never reaches
+	// recordFailure. Without this the thread of a job that ran out of budget ended
+	// on its last progress line, and the plan card offered Start on a dead job.
+	if next == Failed && e.OnFailed != nil {
+		e.OnFailed(clean, job, reason)
+	}
 	// The step committed, so its failure budget is spent correctly: the next
 	// state starts from zero.
 	if err := e.Backend.ClearAttempts(clean, job.ID); err != nil {
@@ -266,6 +282,12 @@ func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attem
 	if err := e.Backend.NoteFailure(ctx, job.ID, job.State, reason, attempts); err != nil {
 		e.log().Warn("research_job", "outcome", "failure_event_not_written",
 			"job_id", job.ID.String(), "attempts", attempts, "error", err.Error())
+	}
+	if e.OnFailed != nil {
+		// The thread records that the job stopped. Without it a reload showed a plan
+		// whose Start button returned 409, because nothing on the page said the job
+		// was over.
+		e.OnFailed(ctx, job, reason)
 	}
 	e.transition(job.ID, State(job.State), Failed, "worker")
 }

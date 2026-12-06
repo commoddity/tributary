@@ -43,7 +43,16 @@ export type ResearchJob = {
   state: string
   method: string
   plan: ResearchPlan
+  /**
+   * The redacted technical cause, when the job stopped.
+   *
+   * Paired with `error_message`: the sentence is what a reader is shown and this
+   * is the disclosure under it. The engine's raw text is never displayed, because
+   * it names internals and can carry a provider's credential.
+   */
   error?: string
+  /** The reason a job stopped, as a sentence a reader can act on. */
+  error_message?: string
   /** The thread the job belongs to, when it was started from one. */
   conversation_id?: string
   /**
@@ -88,9 +97,15 @@ async function readError(res: Response): Promise<APIError> {
   let code = 'unknown'
   let message = res.statusText || 'request failed'
   try {
-    const body = (await res.json()) as { error?: string; message?: string }
+    // The API is not consistent here: most refusals write `error`, and the
+    // usage-limit one writes `code`. Reading only `error` silently lost the
+    // limit, so a 429 reached the UI with no code and fell through to the
+    // generic "request was refused" sentence.
+    const body = (await res.json()) as { error?: string; code?: string; message?: string }
     if (body.error) {
       code = body.error
+    } else if (body.code) {
+      code = body.code
     }
     if (body.message) {
       message = body.message
@@ -169,7 +184,10 @@ export type ResearchEvent = {
   event: string
   data: {
     state?: string
+    /** The redacted technical cause on a status event for a stopped job. */
     error?: string
+    /** The reader-facing sentence for the same event, when there is one. */
+    error_message?: string
     text?: string
     kept?: number
     dropped?: number

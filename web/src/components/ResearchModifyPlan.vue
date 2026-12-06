@@ -56,7 +56,6 @@ const props = defineProps<{
   /** Results of a source search, supplied by the parent. */
   sourceResults?: SourceOption[]
   sourceSearching?: boolean
-  sourceError?: string
 }>()
 
 const emit = defineEmits<{
@@ -496,10 +495,6 @@ const summary = computed(() => {
                 Search
               </Button>
             </div>
-
-            <p v-if="sourceError" class="text-destructive text-xs" role="alert" data-testid="research-plan-source-error">
-              {{ sourceError }}
-            </p>
             <!-- The compare-sources rule, said before the button rather than
                  after it. A rejection on apply is a rule the reader only meets by
                  breaking it. -->

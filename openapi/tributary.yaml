@@ -26,7 +26,16 @@ components:
         plan_revision:
           type: integer
           description: Monotonic. Send this back on the next plan edit.
-        error: {type: string}
+        error:
+          type: string
+          description: >-
+            The redacted technical cause, when the job stopped. Credentials are
+            removed. For the reason to show a reader, use `error_message`.
+        error_message:
+          type: string
+          description: >-
+            The reason the job stopped, as a sentence a reader can act on. Empty
+            while the job is running or if it finished.
     ResearchJobs:
       type: object
       properties:

@@ -501,6 +501,21 @@ func (s *Service) NoteProgress(ctx context.Context, job store.ResearchJob, line 
 }
 
 // progressTurn writes the line and swallows a write failure.
+// progressPayload is what a progress turn carries so the thread knows which job
+// it describes and, on a failure, that the job is over.
+//
+// A progress line used to be plain content with no payload. That was enough to
+// display and not enough to reason about: after a reload the plan card could see
+// "Finished reading the corpus" and nothing else, so it offered Start again and got
+// a 409. With the job id and a terminal flag, the card can tell a running job from
+// one that stopped.
+type progressPayload struct {
+	JobID string `json:"job_id"`
+	// Failed marks the line that records a job giving up. It is the only terminal
+	// progress line: done is implied by the report turn that follows it.
+	Failed bool `json:"failed,omitempty"`
+}
+
 func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line string) {
 	if s.Conversations == nil {
 		return
@@ -511,5 +526,27 @@ func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line 
 	}
 	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
 		ConversationID: conv, Kind: store.MessageKindResearchProgress, Content: line,
+		Payload: progressPayload{JobID: job.ID.String()},
+	})
+}
+
+// noteFailure records in the thread that a job stopped, and why.
+//
+// The reason is the engine's own error text. It is sanitised before it reaches the
+// sentence — see failureSentence — because an operator reading a toast does not
+// need a provider's URL in it, and the raw text stays in the job row for whoever is
+// debugging.
+func (s *Service) noteFailure(ctx context.Context, job store.ResearchJob, reason string) {
+	if s.Conversations == nil {
+		return
+	}
+	conv, ok := s.Conversations.ResearchJobConversation(ctx, job.ID)
+	if !ok {
+		return
+	}
+	_, _ = s.Conversations.AppendResearchTurn(ctx, store.ResearchTurn{
+		ConversationID: conv, Kind: store.MessageKindResearchProgress,
+		Content: FailureSentence(job.Method, reason),
+		Payload: progressPayload{JobID: job.ID.String(), Failed: true},
 	})
 }

@@ -421,3 +421,64 @@ func TestPlanWorksCarryTheirOrigin(t *testing.T) {
 		t.Fatalf("a reader-added work lost its origin: %+v", works[1])
 	}
 }
+
+// TestAFailedJobRecordsThatItStoppedAndWhy is the fix for the reported bug: the
+// newest job showed only its plan, and Start said "the job is not in a state that
+// allows this". The job had failed after approval and the thread carried no record
+// of it, so a reload could not tell a dead job from a running one.
+func TestAFailedJobRecordsThatItStoppedAndWhy(t *testing.T) {
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{Engine: &Engine{}, Conversations: writer}
+	job := store.ResearchJob{ID: uuid.New(), Method: "literature-review"}
+
+	svc.noteFailure(context.Background(), job,
+		"research: report json: unexpected end of JSON input")
+
+	if len(writer.turns) != 1 {
+		t.Fatalf("wrote %d turns, want 1", len(writer.turns))
+	}
+	turn := writer.turns[0]
+	if turn.Kind != store.MessageKindResearchProgress {
+		t.Fatalf("kind = %q, want a progress turn", turn.Kind)
+	}
+	// The sentence is prose, not the engine's text.
+	if strings.Contains(turn.Content, "research:") {
+		t.Fatalf("the engine's wording reached the thread: %q", turn.Content)
+	}
+	if !strings.HasSuffix(turn.Content, ".") {
+		t.Fatalf("not a sentence: %q", turn.Content)
+	}
+
+	// The payload is what lets a reloaded page tell this job is over; without the
+	// flag the plan card offers Start and the click is refused.
+	raw, err := json.Marshal(turn.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		JobID  string `json:"job_id"`
+		Failed bool   `json:"failed"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.JobID != job.ID.String() {
+		t.Fatalf("job id = %q, want %q", payload.JobID, job.ID.String())
+	}
+	if !payload.Failed {
+		t.Fatal("the turn does not mark the job as failed, so the card cannot know")
+	}
+}
+
+// TestAJobWithNoThreadRecordsNothing covers the API-only job: it has no thread to
+// write to, and a writer that invented one would leave an empty conversation.
+func TestAJobWithNoThreadRecordsNothing(t *testing.T) {
+	writer := &fakeTurns{attached: false}
+	svc := &Service{Engine: &Engine{}, Conversations: writer}
+
+	svc.noteFailure(context.Background(), store.ResearchJob{ID: uuid.New()}, "boom")
+
+	if len(writer.turns) != 0 {
+		t.Fatalf("wrote %d turns for a job with no thread", len(writer.turns))
+	}
+}

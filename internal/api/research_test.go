@@ -308,3 +308,50 @@ func (f *researchFake) Get(_ context.Context, owner string, id uuid.UUID) (resea
 	}
 	return f.view, nil
 }
+
+// TestAStoppedJobGivesTheReaderASentenceAndTheOperatorRedactedDetail pins the
+// split the UI relies on. A job's failure used to reach the page as the engine's
+// own text — "research: report json: unexpected end of JSON input" — which is
+// lowercase, has no full stop, and is written for whoever is debugging. The
+// sentence is what a reader sees; the cause stays available, with credentials
+// removed, for the disclosure under it.
+func TestAStoppedJobGivesTheReaderASentenceAndTheOperatorRedactedDetail(t *testing.T) {
+	jobID := uuid.MustParse("11111111-1111-1111-1111-111111111111")
+	fake := &researchFake{view: research.View{
+		ID: jobID, State: "failed", Method: "literature-review",
+		Plan:  json.RawMessage(`{"version":"v1","method":"literature-review"}`),
+		Error: "research: report json: unexpected end of JSON input Authorization: Bearer sk-live-1",
+	}}
+	srv := researchServer(fake)
+
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/"+jobID.String(), nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get %d %s", rec.Code, rec.Body.String())
+	}
+
+	var body struct {
+		ErrorMessage string `json:"error_message"`
+		Error        string `json:"error"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if body.ErrorMessage == "" {
+		t.Fatal("no sentence for the reader")
+	}
+	if !strings.HasPrefix(body.ErrorMessage, "The ") || !strings.HasSuffix(body.ErrorMessage, ".") {
+		t.Fatalf("not a sentence: %q", body.ErrorMessage)
+	}
+	if strings.Contains(body.ErrorMessage, "research:") {
+		t.Fatalf("the engine's prefix reached the reader: %q", body.ErrorMessage)
+	}
+	if strings.Contains(body.Error, "sk-live-1") {
+		t.Fatalf("a credential survived into the detail: %q", body.Error)
+	}
+	if !strings.Contains(body.Error, "unexpected end of JSON") {
+		t.Fatalf("the detail lost the cause: %q", body.Error)
+	}
+}

@@ -21,8 +21,6 @@ const props = defineProps<{
   citations: CitationPayload[]
   /** Markdown prose with [n] markers, already rendered as the turn content. */
   content: string
-  /** Set when an export request was refused; shown instead of a silent failure. */
-  exportError?: string
 }>()
 
 const emit = defineEmits<{
@@ -131,7 +129,6 @@ const exportFormats = computed(() => {
           {{ item.label }}
         </button>
       </div>
-      <p v-if="exportError" class="text-destructive mt-2 text-xs" role="alert">{{ exportError }}</p>
     </div>
     <p v-if="sections.length === 0" class="text-muted-foreground text-sm">
       The report has no sections yet.

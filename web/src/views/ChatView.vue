@@ -45,10 +45,11 @@ import ResearchStatus from '@/components/ResearchStatus.vue'
 import { useChat } from '@/composables/useChat'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
+import { useToast } from '@/composables/useToast'
+import { noticeFor } from '@/lib/errors'
 
 import {
   listFacets,
-  APIError,
   type CitationPayload,
   type ConversationSummary,
   type FacetsResponse,
@@ -137,7 +138,6 @@ const filtersOpen = ref(false)
  * to it.
  */
 const researchJobId = ref('')
-const researchError = ref('')
 /** A transient line for work that has no job state to report: an edit in flight. */
 const researchStatus = ref('')
 /**
@@ -158,7 +158,6 @@ const researchMethods = ref<ResearchMethod[]>([])
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
 const sourceSearching = ref(false)
-const sourceError = ref('')
 
 /**
  * stagedAdded and stagedRemoved mirror the change currently being written, so the
@@ -170,6 +169,18 @@ const sourceError = ref('')
  * the plan the server held and once as a pending addition that had already been
  * applied.
  */
+const { show: showToast } = useToast()
+
+/**
+ * jobFacts is what the server says about a plan's job, keyed by job id.
+ *
+ * Needed because a thread written before the failure record existed carries no
+ * progress turn to say the job is over: the plan turn says `awaiting_review`
+ * forever and a stored payload is never rewritten. Without asking the server, a
+ * reloaded page offered Start on a job that had failed days earlier.
+ */
+const jobFacts = ref<Record<string, { state: string; error: string }>>({})
+
 const stagedAdded = ref<string[]>([])
 const stagedRemoved = ref<string[]>([])
 
@@ -239,7 +250,10 @@ async function loadFacets() {
     facetSources.value = facets.sources
     filtersError.value = ''
   } catch {
-    filtersError.value = 'Could not load filters'
+    // Inline rather than a toast: this one belongs beside the filters it disables,
+    // and it is a degraded state rather than a failed action, so a sentence here
+    // is more useful than a notification floating over the transcript.
+    filtersError.value = 'The filters could not be loaded.'
   }
 }
 
@@ -272,12 +286,6 @@ function openSource(citation: CitationPayload) {
   }
 }
 
-/**
- * exportError is why the last export attempt failed, shown inside the report
- * card. A failed download used to be a browser-level failure with no message
- * anywhere on the page.
- */
-const exportError = ref('')
 const exporting = ref(false)
 
 /**
@@ -289,13 +297,11 @@ const exporting = ref(false)
 async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
   const key = kind === 'markdown' ? 'markdown' : kind
   const url = payload.exports?.[key] ?? exportURL(payload.job_id, kind)
-  exportError.value = ''
   exporting.value = true
   try {
     await downloadExport(url, kind)
   } catch (err) {
-    exportError.value =
-      err instanceof APIError ? err.message : 'The report could not be downloaded.'
+    raise(err, 'The report could not be downloaded.')
   } finally {
     exporting.value = false
   }
@@ -320,7 +326,6 @@ async function askResearch(text: string) {
   if (question === '' || streaming.value) {
     return
   }
-  researchError.value = ''
   researchStatusError.value = ''
   streaming.value = true
   researchQuestion.value = question
@@ -351,13 +356,14 @@ async function askResearch(text: string) {
       (message) => message.kind === 'research_plan' && message.payload?.state === 'awaiting_review',
     )
     if (pending?.payload) {
-      const { job, change } = await editResearch(pending.payload.job_id, question)
+      // The refreshed plan turn is the record of the change, so the summary the
+      // endpoint returns is not rendered separately.
+      const { job } = await editResearch(pending.payload.job_id, question)
       researchState.value = job.state
       researchQuestion.value = job.question || question
       if (conversationId.value) {
         await loadConversation(conversationId.value, { force: true })
       }
-      researchError.value = change
       return
     }
     // Always sent, even when empty: the server then opens a thread for the job,
@@ -376,12 +382,16 @@ async function askResearch(text: string) {
     await refreshConversations()
     await followResearch(job.id)
   } catch (err) {
-    researchError.value =
-      err instanceof APIError ? researchErrorText(err) : 'The research job could not be started.'
+    raise(err, 'The research job could not be started.')
     // The composer cleared itself on submit and the server never stored the
     // question, so without this the reader's words are gone and the page looks
     // untouched.
     restoreComposer(question)
+    // `planning` was set optimistically before the request. Leaving it there is
+    // what made a refused question show "Working out how to answer this…" forever,
+    // with the composer locked to a job that was never created.
+    researchState.value = ''
+    researchJobId.value = ''
   } finally {
     streaming.value = false
   }
@@ -396,7 +406,6 @@ async function startResearch(jobId: string, total = 0) {
   if (!jobId || streaming.value) {
     return
   }
-  researchError.value = ''
   researchStatusError.value = ''
   streaming.value = true
   researchState.value = 'harvesting'
@@ -410,8 +419,7 @@ async function startResearch(jobId: string, total = 0) {
     }
     await followResearch(jobId)
   } catch (err) {
-    researchError.value =
-      err instanceof APIError ? researchErrorText(err) : 'The plan could not be approved.'
+    raise(err, 'The plan could not be approved.')
     // The plan is still on screen, so there is nothing to restore into the
     // composer; the error line above it is the whole recovery.
     researchState.value = 'awaiting_review'
@@ -436,7 +444,6 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   if (!jobId || streaming.value) {
     return
   }
-  researchError.value = ''
   researchStatusError.value = ''
   streaming.value = true
   researchStatus.value = change.method !== '' ? 'switching' : 'editing'
@@ -478,8 +485,7 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
       await followResearch(jobId)
     }
   } catch (err) {
-    researchError.value =
-      err instanceof APIError ? researchErrorText(err) : 'The plan could not be changed.'
+    raise(err, 'The plan could not be changed.')
   } finally {
     researchStatus.value = ''
     streaming.value = false
@@ -557,16 +563,14 @@ function sourceConceptID(term: string, existing: { id: string }[]): string {
 async function searchPlanSources(query: string) {
   if (query.trim() === '') {
     sourceResults.value = []
-    sourceError.value = ''
     return
   }
   sourceSearching.value = true
-  sourceError.value = ''
   try {
     sourceResults.value = await searchSources(query)
   } catch (err) {
     sourceResults.value = []
-    sourceError.value = err instanceof APIError ? err.message : 'Could not search the library.'
+    raise(err, 'The library could not be searched.')
   } finally {
     sourceSearching.value = false
   }
@@ -587,18 +591,17 @@ function restoreComposer(text: string) {
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
 }
 
-/** researchErrorText names what to do, not just that something failed. */
-function researchErrorText(err: APIError): string {
-  if (err.code === 'plan_invalid') {
-    return 'The model produced a plan that did not validate. Try asking again, or narrow the question.'
-  }
-  if (err.code === 'limit_reached') {
-    return 'The daily research limit has been reached. It resets at midnight UTC.'
-  }
-  if (err.status === 403) {
-    return 'This account does not include research. Ask an administrator for the researcher role.'
-  }
-  return err.message
+/**
+ * raise shows a failure as a toast rather than a paragraph.
+ *
+ * Every research failure used to land in an inline paragraph, which scrolled away
+ * with the thread and was easy to miss after a long report. The sentence comes from
+ * noticeFor, so it is always prose with a full stop, and the raw cause is behind the
+ * toast's disclosure.
+ */
+function raise(err: unknown, fallback: string) {
+  const notice = noticeFor(err, fallback)
+  showToast({ message: notice.message, detail: notice.detail })
 }
 
 /**
@@ -629,13 +632,86 @@ function planSpent(payload: ResearchTurnPayload): boolean {
  * covers a reload.
  */
 function planEditable(payload: ResearchTurnPayload): boolean {
-  if (planSpent(payload)) {
+  if (planSpent(payload) || planStopped(payload)) {
     return false
+  }
+  // A plan from a thread written before the failure record existed has nothing
+  // in it to say the job is over, so the server is asked once and its answer wins.
+  const known = planKnown(payload.job_id)
+  if (known !== '') {
+    return known === 'awaiting_review' || known === 'planning'
   }
   if (researchState.value === '') {
     return true
   }
   return researchState.value === 'awaiting_review' || researchState.value === 'planning'
+}
+
+/**
+ * planStopped reports whether this plan's job gave up before producing a report.
+ *
+ * The engine writes a progress turn carrying the reason when it gives up, and that
+ * turn is the only durable record: a job row is not re-fetched for old threads, so
+ * without this a reloaded thread offered Start on a job that had already died and
+ * the click came back as "the job is not in a state that allows this". That read as
+ * a broken button, because the page had no way to know the job was over.
+ */
+function planStopped(payload: ResearchTurnPayload): boolean {
+  const jobId = payload.job_id
+  if (!jobId) {
+    return false
+  }
+  const known = planKnown(jobId)
+  if (known === 'failed' || known === 'cancelled') {
+    return true
+  }
+  return messages.value.some(
+    (message) =>
+      message.kind === 'research_progress' &&
+      message.payload?.job_id === jobId &&
+      message.payload?.failed === true,
+  )
+}
+
+/**
+ * planKnown reports the server's view of a plan's job, when the page has asked.
+ *
+ * Empty string means "not asked yet", which is different from "not stopped": the
+ * card stays optimistic only until the answer arrives.
+ */
+function planKnown(jobId: string): string {
+  return jobFacts.value[jobId]?.state ?? ''
+}
+
+/**
+ * settlePlans asks the server about every plan whose outcome the thread does not
+ * already record.
+ *
+ * One request per unrecorded job, and only for the newest plan: older plans in a
+ * long thread are settled by the report or failure turn that followed them. The
+ * call is fire-and-forget so a slow lookup never holds up the transcript.
+ */
+async function settlePlans() {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (!message || message.kind !== 'research_plan' || !message.payload) continue
+    const jobId = message.payload.job_id
+    if (!jobId) continue
+    if (planSpent(message.payload) || planStopped(message.payload) || planKnown(jobId) !== '') {
+      return
+    }
+    try {
+      const job = await getResearch(jobId)
+      jobFacts.value = {
+        ...jobFacts.value,
+        [jobId]: { state: job.state, error: job.error_message ?? '' },
+      }
+    } catch {
+      // A job that cannot be read is not a reason to change what the card offers;
+      // the click will still be refused with a sentence if it is over.
+    }
+    return
+  }
 }
 
 /** terminalResearchState is a state the follower can stop on. */
@@ -711,8 +787,12 @@ async function followResearch(jobId: string) {
           researchState.value = ev.data.state
           void reload()
         }
-        if (typeof ev.data.error === 'string' && ev.data.error !== '') {
-          researchStatusError.value = ev.data.error
+        // `error_message` is the sentence; `error` is the redacted detail. The
+        // status line is read, so it takes the sentence and never the engine text.
+        const sentence =
+          typeof ev.data.error_message === 'string' ? ev.data.error_message : ev.data.error
+        if (typeof sentence === 'string' && sentence !== '') {
+          researchStatusError.value = sentence
         }
         return
       }
@@ -744,8 +824,8 @@ async function followResearch(jobId: string) {
         continue
       }
       researchState.value = job.state
-      if (job.error) {
-        researchStatusError.value = job.error
+      if (job.error_message || job.error) {
+        researchStatusError.value = job.error_message ?? job.error ?? ''
       }
       if (terminalResearchState(job.state)) {
         await finish()
@@ -761,6 +841,14 @@ async function followResearch(jobId: string) {
     await stream
   }
 }
+
+watch(
+  () => [conversationId.value, messages.value.length] as const,
+  () => {
+    void settlePlans()
+  },
+  { immediate: true },
+)
 
 watch(
   () => route.query.conversation_id,
@@ -869,7 +957,7 @@ async function toggleArchive(id: string, archived: boolean) {
     }
     await refreshConversations()
   } catch (err) {
-    listError.value = err instanceof APIError ? err.message : 'Could not update the conversation'
+    raise(err, 'The conversation could not be updated.')
   }
 }
 
@@ -881,7 +969,7 @@ async function removeChat(id: string) {
     }
     await refreshConversations()
   } catch (err) {
-    listError.value = err instanceof APIError ? err.message : 'Could not delete the conversation'
+    raise(err, 'The conversation could not be deleted.')
   }
 }
 
@@ -966,11 +1054,21 @@ const conversationSources = computed(() => {
   return out
 })
 
-function answerError(message: string) {
+/**
+ * answerError turns a stream's error field into a sentence.
+ *
+ * The stream sends a code, not prose, so the common case has a sentence of its
+ * own rather than the word "failed". Anything else is passed through, because it
+ * came from `noticeFor` on the way in.
+ */
+function answerError(message: string): string {
   if (message === 'answer failed' || message === 'answer_failed') {
-    return 'The answer failed.'
+    return 'The answer failed before it finished. Trying again is the first thing to do.'
   }
-  return message
+  if (message === '') {
+    return ''
+  }
+  return /^[A-Z].*[.]$/.test(message) ? message : `${message.replace(/[.]*$/, '')}.`
 }
 </script>
 
@@ -1119,6 +1217,7 @@ function answerError(message: string) {
                 :works="message.payload.works ?? []"
                 :relations="message.payload.relations ?? []"
                 :spent="planSpent(message.payload)"
+                :failed="planStopped(message.payload)"
                 :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
                 :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
               />
@@ -1127,7 +1226,6 @@ function answerError(message: string) {
                 :payload="message.payload"
                 :citations="message.citations"
                 :content="message.content"
-                :export-error="exportError"
                 @open="openSource"
                 @copy="copyAnswer(message.content, message.citations)"
                 @export="(kind) => runExport(message.payload!, kind)"
@@ -1162,24 +1260,6 @@ function answerError(message: string) {
              over the transcript, so the control is reachable at any scroll
              position and the composer never moves. -->
         <SourcesDock :citations="conversationSources" @open="openSource" />
-        <!-- A research request that failed left no turn to show the reason, so
-             the error had nowhere to appear and the page looked untouched. It
-             sits above the composer, where the reader is already looking. -->
-        <p
-          v-if="researchError !== ''"
-          role="alert"
-          data-testid="research-error"
-          class="border-destructive/40 text-destructive mb-2 rounded-md border px-3 py-2 text-sm"
-        >
-          <span>{{ researchError }}</span>
-          <button
-            type="button"
-            class="text-muted-foreground hover:text-foreground ml-2 underline"
-            @click="researchError = ''"
-          >
-            Dismiss
-          </button>
-        </p>
         <!-- The state of the job this thread is following. Without it a job
              that is reading looked identical to one that had died: the plan
              card is static and nothing else on the page moves. It disappears
@@ -1209,7 +1289,6 @@ function answerError(message: string) {
           :busy="streaming"
           :source-results="sourceResults"
           :source-searching="sourceSearching"
-          :source-error="sourceError"
           @start="startResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
