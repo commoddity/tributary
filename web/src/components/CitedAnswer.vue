@@ -45,7 +45,7 @@ provide(citationContextKey, context)
       class="border-border bg-muted/40 mb-4 rounded-lg border px-3 py-2"
     >
       <summary class="text-muted-foreground cursor-pointer text-xs font-medium select-none">
-        Drew on {{ works.length }} {{ works.length === 1 ? 'work' : 'works' }}
+        Cited {{ works.length }} {{ works.length === 1 ? 'work' : 'works' }}
       </summary>
       <ul class="text-muted-foreground mt-2 flex flex-col gap-1 text-xs">
         <li v-for="work in works" :key="work" class="flex gap-1.5">

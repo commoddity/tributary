@@ -150,7 +150,7 @@ const expectedWorks = computed(() => {
 })
 
 /**
- * hasSourcesSection is whether anything belongs under "Sources it will read".
+ * hasSourcesSection is whether the plan's sources block holds anything useful.
  *
  * It includes works the library lacks, so a plan naming only a missing work still
  * shows the note explaining why nothing can be read. A multi-line `v-if` here was
@@ -172,6 +172,24 @@ const hasNamedWorks = computed(
     addedWorks.value.length > 0 ||
     backgroundWorks.value.length > 0,
 )
+
+/**
+ * namedWorksNote explains what the named works mean for the search.
+ *
+ * The distinction is real and invisible unless said: when the corpus holds every
+ * named work, the harvest reads only those; otherwise the search is corpus-wide and
+ * the named ones get no special treatment. A reader deciding whether to approve
+ * needs to know which of those they are getting.
+ */
+const namedWorksNote = computed(() =>
+  props.scoped
+    ? 'The research reads only these works, and every claim cites one of them.'
+    : 'The works this question is about. The library does not hold them all, so the search is not limited to them — it ranges over the whole corpus.',
+)
+
+/** namedWorksEmptyNote is the case a survey question produces. */
+const namedWorksEmptyNote =
+  'This plan is about a topic rather than particular texts, so the search ranges over the whole library and cites whatever it finds.'
 
 const hasSourcesSection = computed(
   () =>
@@ -313,20 +331,21 @@ function conceptDetail(concept: PlanConcept): string {
     </div>
 
     <div v-if="hasSourcesSection" class="mt-6">
-      <!-- The heading must not promise a list that is empty.
-           A survey plan names no works: the whole corpus is the subject. The card
-           used to print "Sources it will read" over an empty list and then, further
-           down, the works a search had actually found — which read as though the
-           plan had no source at all. -->
+      <!-- Three different things were all called "sources", which confused even
+           the person who built this. They are now named for what they are:
+
+             Named works      the works the plan chose, by title
+             Search results   what the corpus returns for this plan's ideas
+             Cited            what the report actually quoted
+
+           "Source" is reserved for the third. The heading says what the list IS
+           rather than what it will do, because a plan naming several works the
+           library lacks does not confine the search to them — it stops confining
+           it at all — so "sources it will read" was a promise the harvest could
+           not keep. -->
       <SectionHeading
-        :title="hasNamedWorks ? 'Sources it will read' : 'No works named — the whole library is the subject'"
-        :note="
-          hasNamedWorks
-            ? scoped
-              ? 'Works in this library. Each claim in the report cites one.'
-              : 'Starting points. The search is not limited to these, so the report may cite other works in this library.'
-            : 'This plan names no particular work, so the research searches the corpus and cites whatever it finds.'
-        "
+        :title="hasNamedWorks ? 'Focus works' : 'No focus works'"
+        :note="hasNamedWorks ? namedWorksNote : namedWorksEmptyNote"
       />
       <!-- Read-only, like every other section here. Every control lives in the
            Modify plan panel docked above the composer, so "what the plan says"
@@ -367,8 +386,9 @@ function conceptDetail(concept: PlanConcept): string {
            rather than presented as another promise. -->
       <div v-if="expectedWorks.length > 0" class="border-border mt-3 border-t pt-3" data-testid="research-plan-expected">
         <p class="text-muted-foreground text-xs">
-          The corpus on these ideas — the first works a search finds, which is the shape of what
-          will be cited:
+          Search results — what this library returns for the plan's ideas right now. The report
+          cites from the evidence these lead to, so this is the shape of what will be cited rather
+          than a complete list:
         </p>
         <ul class="text-muted-foreground mt-1.5 flex flex-col gap-1 text-xs">
           <li v-for="work in expectedWorks" :key="work.title" class="flex gap-1.5">

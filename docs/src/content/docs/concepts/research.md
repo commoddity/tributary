@@ -47,9 +47,21 @@ The plan has as many sub-questions as the question needs (at minimum two; twenty
 
 A job in `awaiting_review` can be replaced wholesale with `PATCH /v1/research/{id}/plan`, sending `{"revision", "plan"}`. `revision` is the job's `plan_revision`, an integer that only increases: an editor holding an old number gets 409 `stale_plan` rather than overwriting a newer plan. It replaces an earlier guard on the plan's prompt-version string, which is constant for the life of a job and so could never detect a concurrent edit. The edited plan goes through the same validator the planner used, so an edit that breaks a rule is a 400 with the reason. An edit in any other state is 409 `wrong_state`. The stored plan turn is rewritten in the same request, so the card shows the plan the job now holds.
 
-`GET /v1/research/sources?q=` finds corpus works by title, for the checkpoint's Sources control. It is a substring match on the title returning id, title, authors, year, kind and publication, and it searches *works* rather than passages — a reader adding a source needs a book, not a chunk. An empty `q` answers an empty list rather than an error.
+`GET /v1/research/sources?q=` finds corpus works by title, for the checkpoint's **Focus works** control. It is a substring match on the title returning id, title, authors, year, kind and publication, and it searches *works* rather than passages — a reader adding a focus work needs a book, not a chunk. An empty `q` answers an empty list rather than an error.
 
-The plan card has one always-open **Modify plan** section holding the method, a source search, and a free-text instruction. Nothing is written until the reader presses **Modify plan**, or **Start research**, which applies any staged changes first behind a confirmation dialog. A method or source change is written directly through `PATCH /plan`; an instruction is prose, so it goes to `POST /v1/research/{id}/edit` and only the model can act on it.
+### What the checkpoint calls things
+
+Three different things used to share the word "source", which made the card hard to read even for the person who built it. They are now distinct:
+
+| Term | Means | Where it comes from |
+| --- | --- | --- |
+| **Focus works** | The works the plan is about, by title | The planner's `work` concepts, resolved against the corpus |
+| **Search results** | What this library returns for the plan's ideas right now | One retrieval pass over the plan's concept terms, shown as a preview |
+| **Cited** | The works the report actually quoted | The evidence the writer cited, numbered in the report |
+
+**Focus works are not a promise.** When the corpus holds every focus work, the harvest is confined to them and every claim cites one. When it holds only some, the search is corpus-wide and the focus works get no special treatment — the card says so, because a plan naming six books the library lacks would otherwise read as a reading list that the report then ignored. A plan naming no works at all is valid and common: the question is about a topic, so the corpus is the subject and the search chooses. That card says **No focus works** and shows only the search results.
+
+The plan card has one always-open **Modify plan** section holding the method, a focus-work search, and a free-text instruction. Nothing is written until the reader presses **Modify plan**, or **Start research**, which applies any staged changes first behind a confirmation dialog. A method or focus-work change is written directly through `PATCH /plan`; an instruction is prose, so it goes to `POST /v1/research/{id}/edit` and only the model can act on it.
 
 `POST /v1/research/{id}/edit` applies a change to a plan awaiting review. `instruction` is a change a person described in words: the model rewrites the plan, the same validator checks it, and the response carries a sentence saying what changed. That is how a plan is edited in the chat, by replying to it. `method` is applied by the server rather than described to the model, because a chosen method is a fact: routing *"use compare-sources"* through the planner produced edits that reported success and changed nothing. A method-only edit re-drafts the questions from the job's question, since the old ones were written for the old method. At least one of the two fields is required. An unknown method is 400 `unknown_method`; a job that is not awaiting review is 409 `wrong_state`.
 

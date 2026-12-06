@@ -87,11 +87,11 @@ describe('CitedAnswer works read', () => {
     // the page once the reader has seen it.
     expect(block.element.tagName.toLowerCase()).toBe('details')
     expect((block.element as HTMLDetailsElement).open).toBe(false)
-    expect(block.text()).toContain('Drew on 17 works')
+    expect(block.text()).toContain('Cited 17 works')
   })
 
   it('says "work" in the singular for one source', () => {
     const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: [many[0]!] } })
-    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('Drew on 1 work')
+    expect(wrapper.get('[data-testid="works-read"]').text()).toContain('Cited 1 work')
   })
 })

@@ -417,10 +417,10 @@ const summary = computed(() => {
 
           <!-- Sources -->
           <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-sources">
-            <span class="text-xs font-medium">Sources</span>
+            <span class="text-xs font-medium">Focus works</span>
             <p class="text-muted-foreground text-xs">
-              Add a work from this library, or remove one the plan reads. The last source cannot be
-              removed: the research needs something to read.
+              The works this question is about. Add one from this library, or remove one the plan
+              names. The last focus work cannot be removed: the research needs something to read.
             </p>
             <!-- The one place a reader can act on a work the plan named and the
                  library lacks. Saying it here, beside the control that searches,
@@ -440,7 +440,7 @@ const summary = computed(() => {
                  actionable instead of decorative. -->
             <div v-if="suggestedWorks.length > 0" data-testid="research-plan-suggestions">
               <p class="text-muted-foreground text-xs">
-                Also in this library on these ideas:
+                Add a focus work — these were found in this library for this plan:
               </p>
               <ul class="mt-1 flex flex-wrap gap-1">
                 <li v-for="work in suggestedWorks" :key="'sug-' + work.title">

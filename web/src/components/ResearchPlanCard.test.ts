@@ -356,8 +356,9 @@ describe('ResearchPlanCard sources note', () => {
 
   it('promises a closed set only when the harvest is confined to it', () => {
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, works, scoped: true } })
-    expect(wrapper.text()).toContain('Each claim in the report cites one.')
-    expect(wrapper.text()).not.toContain('may cite other works')
+    expect(wrapper.text()).toContain('reads only these works')
+    expect(wrapper.text()).toContain('every claim cites one of them')
+    expect(wrapper.text()).not.toContain('ranges over the whole corpus')
   })
 
   it('says the search ranges wider when the plan is not scoped', () => {
@@ -365,8 +366,8 @@ describe('ResearchPlanCard sources note', () => {
     // harvest searches everything. The card must not claim the report will cite
     // only what is listed.
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, works, scoped: false } })
-    expect(wrapper.text()).toContain('may cite other works')
-    expect(wrapper.text()).not.toContain('Each claim in the report cites one.')
+    expect(wrapper.text()).toContain('ranges over the whole corpus')
+    expect(wrapper.text()).not.toContain('reads only these works')
   })
 })
 
@@ -420,8 +421,8 @@ describe('ResearchPlanCard with no named works', () => {
   it('says the whole library is the subject instead of promising a list', () => {
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, works: [], scoped: false, expected: preview } })
     const text = wrapper.text()
-    expect(text).toContain('No works named')
-    expect(text).toContain('searches the corpus and cites whatever it finds')
+    expect(text).toContain('No focus works')
+    expect(text).toContain('about a topic rather than particular texts')
     // The old wording, which read as a plan with no sources.
     expect(text).not.toContain('Starting points.')
   })
