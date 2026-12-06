@@ -434,3 +434,25 @@ describe('ResearchPlanCard with no named works', () => {
     expect(wrapper.get('[data-testid="research-plan-expected"]').text()).toContain('The Darker Nations')
   })
 })
+
+// Every section on this card is separated by an Aboreto heading. The search
+// results block was a plain paragraph, so the one section that explains where
+// citations come from was the only part a reader could not scan to.
+describe('ResearchPlanCard search results heading', () => {
+  it('uses the same heading component as the other sections', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        works: [{ title: 'A Held Work', in_corpus: true }],
+        scoped: false,
+        expected: [{ title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true }],
+      },
+    })
+    const block = wrapper.get('[data-testid="research-plan-expected"]')
+    const heading = block.get('h3')
+    expect(heading.text()).toBe('Search results')
+    // The display face, which is what makes a section heading legible as one.
+    expect(heading.classes()).toContain('font-display')
+    expect(heading.classes()).toContain('uppercase')
+  })
+})

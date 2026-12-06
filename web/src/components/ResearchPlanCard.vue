@@ -384,12 +384,16 @@ function conceptDetail(concept: PlanConcept): string {
            plan's ideas actually returns. For a survey question the first is nearly
            empty and this is the useful one, so it is labelled as the expectation
            rather than presented as another promise. -->
-      <div v-if="expectedWorks.length > 0" class="border-border mt-3 border-t pt-3" data-testid="research-plan-expected">
-        <p class="text-muted-foreground text-xs">
-          Search results — what this library returns for the plan's ideas right now. The report
-          cites from the evidence these lead to, so this is the shape of what will be cited rather
-          than a complete list:
-        </p>
+      <!-- Same heading component as every other section. It was a plain paragraph
+           here, so the one block that explains where citations come from was the
+           only part of the card without a heading a reader could scan to. -->
+      <SectionHeading
+        v-if="expectedWorks.length > 0"
+        class="border-border mt-3"
+        title="Search results"
+        note="What this library returns for the plan's ideas right now. The report cites from the evidence these lead to, so this is the shape of what will be cited rather than a complete list."
+        data-testid="research-plan-expected"
+      >
         <ul class="text-muted-foreground mt-1.5 flex flex-col gap-1 text-xs">
           <li v-for="work in expectedWorks" :key="work.title" class="flex gap-1.5">
             <span aria-hidden="true">·</span>
@@ -400,7 +404,7 @@ function conceptDetail(concept: PlanConcept): string {
             </span>
           </li>
         </ul>
-      </div>
+      </SectionHeading>
       <p
         v-if="backgroundWorks.length > 0"
         class="text-muted-foreground mt-2 text-xs italic"
