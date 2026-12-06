@@ -44,7 +44,7 @@ func TestUpdatePlanStaleVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Approving moved it past awaiting_review, so an edit is the wrong state.
-	if err := st.UpdateResearchPlan(ctx, job.ID, "v1", raw); err != store.ErrWrongState {
+	if err := st.UpdateResearchPlan(ctx, job.ID, "v1", raw, ""); err != store.ErrWrongState {
 		t.Fatalf("edit after approve = %v, want ErrWrongState", err)
 	}
 
@@ -65,11 +65,21 @@ func TestUpdatePlanStaleVersion(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.UpdateResearchPlan(ctx, second.ID, "v0", raw); err != store.ErrStalePlan {
+	if err := st.UpdateResearchPlan(ctx, second.ID, "v0", raw, ""); err != store.ErrStalePlan {
 		t.Fatalf("stale edit = %v, want ErrStalePlan", err)
 	}
-	if err := st.UpdateResearchPlan(ctx, second.ID, "v1", raw); err != nil {
+	if err := st.UpdateResearchPlan(ctx, second.ID, "v1", raw, "compare-sources"); err != nil {
 		t.Fatalf("matching edit: %v", err)
+	}
+	// The method column moved with the plan. The API reports this column, so a
+	// plan switched to a different method that left it alone made the picker
+	// snap back: the edit succeeded and the page showed the old method.
+	revised, err := st.GetResearchJob(ctx, second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if revised.Method != "compare-sources" {
+		t.Fatalf("job method = %q, want compare-sources", revised.Method)
 	}
 }
 

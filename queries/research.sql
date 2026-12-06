@@ -42,8 +42,15 @@ LIMIT sqlc.arg(row_limit)::int;
 
 -- name: UpdateResearchPlanAwaitingReview :execrows
 -- The version guard is in SQL, so two editors cannot both win.
+--
+-- `method` is written too, and that is not redundant with the plan's own JSON.
+-- The job column is what the API returns as the job's method, so a plan revised
+-- to a different method left the column saying the old one: the response, and
+-- the next reload, both reported the method the reader had just changed away
+-- from, and the picker snapped back.
 UPDATE research_jobs
 SET plan = sqlc.arg(plan)::jsonb,
+    method = COALESCE(NULLIF(sqlc.arg(method)::text, ''), method),
     updated_at = now()
 WHERE id = sqlc.arg(id)
   AND state = 'awaiting_review'

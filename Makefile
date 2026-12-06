@@ -109,18 +109,23 @@ sqlc:
 # It regenerates into a scratch copy rather than in place: running the generator
 # against the working tree would either clobber uncommitted work or, if it
 # refused to run on a dirty tree, fail on the ordinary case of "I edited the
-# queries and am about to commit both". A copy of the tree minus the worktree
-# changes is what makes the comparison mean "does the committed output match the
-# committed source".
+# queries and am about to commit both".
+#
+# The comparison is generated-vs-source, not working-tree-vs-HEAD. Comparing
+# against HEAD fails the pre-commit hook by construction: the SQL change being
+# committed is not in HEAD yet, so the committed generated code can never match
+# it. What actually matters is that regenerating the SQL in the tree produces
+# exactly the generated code in the tree.
 .PHONY: sqlc-check
 sqlc-check:
 	@tmp=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp"' EXIT; \
-	git archive HEAD | tar -x -C "$$tmp" 2>/dev/null || { echo "sqlc-check: cannot read HEAD"; exit 1; }; \
+	cp -a queries migrations sqlc.yaml "$$tmp"/ 2>/dev/null || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
+	mkdir -p "$$tmp/internal/store"; \
 	cd "$$tmp" && $(MAKE) --no-print-directory -f "$(CURDIR)/Makefile" sqlc >/dev/null 2>&1 \
 	  || { echo "sqlc-check: regeneration failed"; exit 1; }; \
 	if ! /usr/bin/diff -r -q internal/store/db "$(CURDIR)/internal/store/db" >/dev/null; then \
-	  echo "internal/store/db is out of date with queries/ and migrations/:"; \
+	  echo "internal/store/db does not match queries/ and migrations/:"; \
 	  /usr/bin/diff -r -q internal/store/db "$(CURDIR)/internal/store/db" | sed 's|^|  |' | head -10; \
 	  echo "run 'make sqlc' and commit the result"; exit 1; \
 	fi; \

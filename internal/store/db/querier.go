@@ -163,6 +163,12 @@ type Querier interface {
 	UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error
 	UpdateEmbeddingFilters(ctx context.Context, documentID int64) error
 	// The version guard is in SQL, so two editors cannot both win.
+	//
+	// `method` is written too, and that is not redundant with the plan's own JSON.
+	// The job column is what the API returns as the job's method, so a plan revised
+	// to a different method left the column saying the old one: the response, and
+	// the next reload, both reported the method the reader had just changed away
+	// from, and the picker snapped back.
 	UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int64, error)
 	// Rewrites the plan turn a job already wrote, so an edit is visible in the card
 	// and survives a reload.

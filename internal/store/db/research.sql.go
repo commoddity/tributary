@@ -678,21 +678,34 @@ func (q *Queries) SetResearchPlan(ctx context.Context, arg SetResearchPlanParams
 const updateResearchPlanAwaitingReview = `-- name: UpdateResearchPlanAwaitingReview :execrows
 UPDATE research_jobs
 SET plan = $1::jsonb,
+    method = COALESCE(NULLIF($2::text, ''), method),
     updated_at = now()
-WHERE id = $2
+WHERE id = $3
   AND state = 'awaiting_review'
-  AND plan->>'version' = $3::text
+  AND plan->>'version' = $4::text
 `
 
 type UpdateResearchPlanAwaitingReviewParams struct {
 	Plan            []byte
+	Method          string
 	ID              pgtype.UUID
 	ExpectedVersion string
 }
 
 // The version guard is in SQL, so two editors cannot both win.
+//
+// `method` is written too, and that is not redundant with the plan's own JSON.
+// The job column is what the API returns as the job's method, so a plan revised
+// to a different method left the column saying the old one: the response, and
+// the next reload, both reported the method the reader had just changed away
+// from, and the picker snapped back.
 func (q *Queries) UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int64, error) {
-	result, err := q.db.Exec(ctx, updateResearchPlanAwaitingReview, arg.Plan, arg.ID, arg.ExpectedVersion)
+	result, err := q.db.Exec(ctx, updateResearchPlanAwaitingReview,
+		arg.Plan,
+		arg.Method,
+		arg.ID,
+		arg.ExpectedVersion,
+	)
 	if err != nil {
 		return 0, err
 	}

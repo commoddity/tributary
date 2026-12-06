@@ -314,7 +314,16 @@ func (s *Store) ListResearchJobs(ctx context.Context, owner string, limit int) (
 
 // UpdateResearchPlan replaces the plan of a job awaiting review. The caller
 // sends the version it read; a different stored version is ErrStalePlan.
-func (s *Store) UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte) error {
+// UpdateResearchPlan replaces a plan awaiting review, guarded by the version the
+// caller read.
+//
+// method is the method the plan now uses. It is passed explicitly rather than
+// parsed out of the JSON here because the column and the JSON are two separate
+// truths to the API — `viewOf` returns the column — and a plan revised to a
+// different method used to leave the column saying the old one. Parsing the JSON
+// would work, but it would make the store responsible for a contract it does not
+// otherwise read; the caller already knows the method it just wrote.
+func (s *Store) UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte, method string) error {
 	job, err := s.GetResearchJob(ctx, id)
 	if err != nil {
 		return err
@@ -323,7 +332,7 @@ func (s *Store) UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVe
 		return ErrWrongState
 	}
 	n, err := db.New(s.pool).UpdateResearchPlanAwaitingReview(ctx, db.UpdateResearchPlanAwaitingReviewParams{
-		Plan: plan, ID: pgUUID(id), ExpectedVersion: expectedVersion,
+		Plan: plan, Method: method, ID: pgUUID(id), ExpectedVersion: expectedVersion,
 	})
 	if err != nil {
 		return err

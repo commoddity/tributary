@@ -113,7 +113,7 @@ type FacetLister interface {
 // CheckpointStore is the persistence the checkpoint needs beyond the engine.
 type CheckpointStore interface {
 	ListResearchJobs(ctx context.Context, owner string, limit int) ([]store.ResearchSummary, error)
-	UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte) error
+	UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedVersion string, plan []byte, method string) error
 }
 
 // Service creates a job and runs the planning step.
@@ -565,7 +565,7 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, ve
 	if version == "" {
 		version = plan.Version
 	}
-	if err := s.updater().UpdateResearchPlan(ctx, id, version, raw); err != nil {
+	if err := s.updater().UpdateResearchPlan(ctx, id, version, raw, plan.Method); err != nil {
 		return View{}, err
 	}
 	return s.Get(ctx, owner, id)
@@ -617,30 +617,40 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 		current.Method = method
 	}
 	var revised Plan
-	if strings.TrimSpace(instruction) != "" {
+	switch {
+	case strings.TrimSpace(instruction) != "":
 		revised, err = RevisePlan(ctx, s.Model, s.Loader, current, instruction, s.MethodNames)
 		if err != nil {
-			return View{}, "", err
+			return View{}, "", fmt.Errorf("research: revise plan: %w", err)
 		}
-	} else {
-		// A method change on its own re-drafts the plan from the question it was
-		// made for. The old sub-questions were written for the old method, so
-		// keeping them would leave a plan that says compare-sources and reads
-		// like a literature review.
-		revised, err = s.draftFor(ctx, job.Question, current.Version, method)
+	default:
+		// A method change on its own rewrites the questions under the new method.
+		//
+		// It goes through RevisePlan rather than a fresh DraftPlan: the plan
+		// already holds the concepts and relations, and only the questions depend
+		// on the method. A re-draft threw them away and asked the model to
+		// rebuild from the question text, which is a second full planning call —
+		// measured at 45 seconds, and one of them failed outright with a plan that
+		// did not validate, surfacing as a 500 with no reason.
+		revised, err = RevisePlan(ctx, s.Model, s.Loader, current, methodSwitchInstruction(method), s.MethodNames)
 		if err != nil {
-			return View{}, "", err
+			return View{}, "", fmt.Errorf("research: switch method: %w", err)
 		}
 	}
 	// The rewrite must not quietly revert the method the reader chose.
 	if switched {
 		revised.Method = method
 	}
+	// A model that ignored the instruction would otherwise store a plan labelled
+	// with a method it does not follow.
+	if !contains(s.MethodNames, revised.Method) {
+		return View{}, "", fmt.Errorf("research: unknown method %q", revised.Method)
+	}
 	raw, err := json.Marshal(revised)
 	if err != nil {
 		return View{}, "", err
 	}
-	if err := s.updater().UpdateResearchPlan(ctx, id, current.Version, raw); err != nil {
+	if err := s.updater().UpdateResearchPlan(ctx, id, current.Version, raw, revised.Method); err != nil {
 		return View{}, "", err
 	}
 	// The card renders the stored turn, not the job. Refreshing it here is what
@@ -654,24 +664,19 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	return view, describePlanChange(current, revised, instruction, switched), nil
 }
 
-// draftFor re-drafts a plan from its question under a different method.
+// methodSwitchInstruction is the change typed into RevisePlan when the reader
+// picks a different method from the picker.
 //
-// The facets are read the same way planStep reads them, so a re-draft is pointed
-// at the corpus the job will actually search. The stored version is kept, so the
-// checkpoint's stale-write guard still compares against what the reader saw.
-func (s *Service) draftFor(ctx context.Context, question, version, method string) (Plan, error) {
-	facets := s.Facets
-	if s.Ground != nil {
-		if got, err := s.Ground.ListFacets(ctx); err == nil {
-			facets = got
-		}
-	}
-	fresh, err := DraftPlan(ctx, s.Model, s.Loader, facets, question, method, s.MethodNames)
-	if err != nil {
-		return Plan{}, err
-	}
-	fresh.Version = version
-	return fresh, nil
+// It is phrased as a question rewrite rather than a re-draft: the concepts and
+// relations were written for the question, not for the method, so throwing them
+// away would discard work the reader already approved. What changes is which
+// passages the questions go after.
+func methodSwitchInstruction(method string) string {
+	return fmt.Sprintf(
+		"Use the %s method. Rewrite the sub-questions so they ask what that method asks. "+
+			"Leave the concepts and relations as they are unless the method makes one of them wrong.",
+		method,
+	)
 }
 
 // describePlanChange says what the revision did, in the terms a reader used.

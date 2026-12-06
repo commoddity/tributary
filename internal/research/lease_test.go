@@ -124,14 +124,12 @@ func TestDescribePlanChangeNamesWhatMoved(t *testing.T) {
 // the page unchanged.
 //
 // A chosen method is a fact, not a suggestion, so the switch is applied by the
-// server and the model is only asked to re-draft the questions under it. The
-// scripted model here returns the old method on purpose, and the plan must still
-// come back as compare-sources.
+// server rather than described to the model.
 func TestEditPlanSwitchesTheMethodWithoutAskingTheModel(t *testing.T) {
 	repo := newPlanRepo(t, samplePlan())
-	stale := samplePlan()
-	// The re-draft ignores the method it was told, which is exactly what a
+	// The model ignores the method it was told, which is exactly what a
 	// natural-language instruction produced.
+	stale := samplePlan()
 	stale.Method = "literature-review"
 	svc := repo.service(&scriptModel{repeat: mustJSON(t, stale)})
 	view, change, err := svc.EditPlan(context.Background(), "owner", repo.jobID, "", "compare-sources")
@@ -150,6 +148,48 @@ func TestEditPlanSwitchesTheMethodWithoutAskingTheModel(t *testing.T) {
 	}
 	if !strings.Contains(change, "compare-sources") {
 		t.Fatalf("the change note does not say what happened: %q", change)
+	}
+}
+
+// TestAMethodSwitchWritesTheJobColumn is the reported bug: the picker snapped
+// back to the old method after a successful edit.
+//
+// The plan JSON said `build-a-timeline` while `research_jobs.method` still said
+// `literature-review`, and the API reports the column. A switch therefore
+// looked like it did nothing — the response carried the old method, and so did
+// the next reload.
+func TestAMethodSwitchWritesTheJobColumn(t *testing.T) {
+	repo := newPlanRepo(t, samplePlan())
+	svc := repo.service(&scriptModel{repeat: mustJSON(t, samplePlan())})
+	if _, _, err := svc.EditPlan(context.Background(), "owner", repo.jobID, "", "compare-sources"); err != nil {
+		t.Fatal(err)
+	}
+	job, err := repo.Get(context.Background(), repo.jobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Method != "compare-sources" {
+		t.Fatalf("job method column = %q, want compare-sources", job.Method)
+	}
+}
+
+// TestAMethodSwitchRewritesTheQuestionsInsteadOfRedrafting keeps the switch to
+// one model call. A full re-draft was measured at 45 seconds and one failed
+// outright with a plan that did not validate, which surfaced as a 500.
+func TestAMethodSwitchRewritesTheQuestionsInsteadOfRedrafting(t *testing.T) {
+	repo := newPlanRepo(t, samplePlan())
+	m := &scriptModel{repeat: mustJSON(t, samplePlan())}
+	svc := repo.service(m)
+	if _, _, err := svc.EditPlan(context.Background(), "owner", repo.jobID, "", "compare-sources"); err != nil {
+		t.Fatal(err)
+	}
+	// The revise prompt is what ran, so the instruction names the method and the
+	// plan's concepts are offered for reuse rather than rebuilt from the question.
+	if !strings.Contains(m.last, "compare-sources") {
+		t.Fatalf("the method did not reach the model: %q", m.last)
+	}
+	if !strings.Contains(m.last, "Current plan") {
+		t.Fatalf("the switch re-drafted from scratch instead of revising: %q", m.last)
 	}
 }
 
@@ -201,7 +241,7 @@ func (r *planRepo) ListResearchJobs(context.Context, string, int) ([]store.Resea
 	return nil, nil
 }
 
-func (r *planRepo) UpdateResearchPlan(_ context.Context, id uuid.UUID, _ string, plan []byte) error {
+func (r *planRepo) UpdateResearchPlan(_ context.Context, id uuid.UUID, _ string, plan []byte, method string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	job, ok := r.jobs[id]
@@ -209,9 +249,8 @@ func (r *planRepo) UpdateResearchPlan(_ context.Context, id uuid.UUID, _ string,
 		return store.ErrResearchJobNotFound
 	}
 	job.Plan = plan
-	var stored Plan
-	if err := json.Unmarshal(plan, &stored); err == nil {
-		job.Method = stored.Method
+	if method != "" {
+		job.Method = method
 	}
 	return nil
 }

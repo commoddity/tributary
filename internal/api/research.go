@@ -396,7 +396,11 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 	case err != nil && strings.Contains(err.Error(), "unknown method"):
 		h.fail(w, http.StatusBadRequest, "unknown_method", "method is not loaded")
 	case err != nil:
-		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
+		// The reason, not just the class. A plan edit failed with a 500 that
+		// logged `error_class: internal` and nothing else, which left the reader
+		// with a silent no-op and no way to tell a model fault from a database
+		// one. The message names the stage ("revise plan", "switch method").
+		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "plan_edit_failed")
 	default:
 		h.log.Info("research", "outcome", "plan_revised", "job_id", jobID.String())
 		body := researchJSON(view)
@@ -622,5 +626,16 @@ func conversationID(view research.View) string {
 
 func (h *researchHandler) fail(w http.ResponseWriter, status int, code, message string) {
 	h.log.Info("research", "outcome", "failure", "error_class", code)
+	writeAPIError(w, status, code, message)
+}
+
+// failWithLog is `fail` for a fault the reader cannot act on, so the operator
+// can. The class alone is not diagnosable: `error_class: internal` says a 500
+// happened and nothing about why.
+func (h *researchHandler) failWithLog(
+	w http.ResponseWriter, status int, code, message string, err error, operation string,
+) {
+	h.log.Error("research", "outcome", "failure", "error_class", code,
+		"operation", operation, "error", err.Error())
 	writeAPIError(w, status, code, message)
 }
