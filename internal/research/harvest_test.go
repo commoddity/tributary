@@ -164,3 +164,59 @@ func uuidMust(t *testing.T) uuid.UUID {
 }
 
 var _ = model.RoleUtility
+
+// TestQueryForTurnVariesASingleQueryPlan is the waste that made coverage low: a
+// plan with one query per sub-question had every turn search that same query, so
+// five of six turns re-read one result set and the budget bought nothing.
+func TestQueryForTurnVariesASingleQueryPlan(t *testing.T) {
+	sub := SubQuestion{
+		ID: "q1", Text: "What does Rodney mean by underdevelopment?",
+		Queries: []string{"Rodney underdevelopment definition"},
+	}
+	seen := map[string]bool{}
+	for call := range 4 {
+		q := queryForTurn(sub, call)
+		if strings.TrimSpace(q) == "" {
+			t.Fatalf("turn %d produced an empty query", call)
+		}
+		if seen[q] {
+			t.Fatalf("turn %d repeated the query %q", call, q)
+		}
+		seen[q] = true
+	}
+	// The planner's own query is searched first: it is the one the model wrote
+	// deliberately.
+	if got := queryForTurn(sub, 0); got != "Rodney underdevelopment definition" {
+		t.Fatalf("first turn = %q, want the planner's query", got)
+	}
+}
+
+// TestQueryForTurnUsesThePlanQueriesWhenPresent keeps the planner in charge when
+// it did its job: an explicit second query is better than a derived one.
+func TestQueryForTurnUsesThePlanQueriesWhenPresent(t *testing.T) {
+	sub := SubQuestion{
+		ID: "q1", Text: "How does it argue?",
+		Queries: []string{"first query", "second query"},
+	}
+	if got := queryForTurn(sub, 1); got != "second query" {
+		t.Fatalf("second turn = %q", got)
+	}
+}
+
+// TestKeywordsDropsQuestionScaffolding covers the derived query: a passage says
+// "underdevelopment is", not "what does Rodney mean by".
+func TestKeywordsDropsQuestionScaffolding(t *testing.T) {
+	got := keywords("What does Rodney mean by underdevelopment, and how is it produced?")
+	for _, unwanted := range []string{"what", "does", "the", "how"} {
+		if strings.Contains(" "+got+" ", " "+unwanted+" ") {
+			t.Fatalf("keywords kept %q: %q", unwanted, got)
+		}
+	}
+	if !strings.Contains(got, "underdevelopment") || !strings.Contains(got, "rodney") {
+		t.Fatalf("keywords dropped a content word: %q", got)
+	}
+	// Never empty, even for a question made only of stop words.
+	if strings.TrimSpace(keywords("what is it")) == "" {
+		t.Fatal("keywords returned empty")
+	}
+}

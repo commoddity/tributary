@@ -50,7 +50,7 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
 	resp, err := m.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens: 12000,
+		MaxTokens: 12_000,
 		Role:      model.RoleUtility,
 		// A structured caller: the answer is one JSON object, and ParsePlan
 		// decides whether the shape is usable. Without this the chat length
@@ -97,7 +97,7 @@ func RevisePlan(ctx context.Context, m model.Model, loader prompts.Loader, curre
 	prompt := text + "\n\nCurrent plan:\n" + string(raw) + "\n\nWhat they want changed:\n" + instruction
 	resp, err := m.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens: 8000,
+		MaxTokens: 8_000,
 		Role:      model.RoleUtility,
 		// Structured, like the draft: the same length floor rejected valid
 		// revisions for being terse.

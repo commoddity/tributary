@@ -165,6 +165,10 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 
 	var mu sync.Mutex
 	var out HarvestResult
+	// failed names the sub-questions whose own step errored. They are recorded as
+	// unanswered and the harvest carries on, so one expensive sub-question cannot
+	// cost the whole report.
+	var failed []string
 	g, gctx := errgroup.WithContext(runCtx)
 	if cfg.Concurrency > 0 {
 		g.SetLimit(cfg.Concurrency)
@@ -179,7 +183,26 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 		g.Go(func() error {
 			kept, dropped, herr := harvestOne(gctx, job, plan, sub, methodBody, glossary, d, cfg)
 			if herr != nil {
-				return herr
+				// A context error means the whole step is being torn down — a
+				// cancel, or the wall-time cap — and that must still stop
+				// everything. Anything else is one sub-question's problem: record
+				// it as unanswered and let the rest of the harvest finish, so a
+				// report is written from what the other sub-questions found.
+				if gctx.Err() != nil {
+					return herr
+				}
+				d.logInfo("research_harvest", "outcome", "sub_question_failed", "job_id", job.ID.String(),
+					"sub_question", sub.ID, "error", herr.Error())
+				mu.Lock()
+				out.Unanswered = append(out.Unanswered, sub.ID)
+				failed = append(failed, sub.ID)
+				mu.Unlock()
+				if d.Emit != nil {
+					d.Emit("progress", map[string]any{
+						"job_id": job.ID.String(), "sub_question": sub.ID, "failed": true, "text": sub.Text,
+					})
+				}
+				return nil
 			}
 			if err := d.Store.FinishHarvest(gctx, job.ID, sub.ID, kept, dropped); err != nil {
 				return err
@@ -213,6 +236,10 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	out.Evidence = total
 	slices.Sort(out.Answered)
 	slices.Sort(out.Unanswered)
+	if len(failed) > 0 {
+		d.logInfo("research_harvest", "outcome", "completed_with_failures", "job_id", job.ID.String(),
+			"failed", len(failed), "answered", len(out.Answered), "evidence", total)
+	}
 	return out, nil
 }
 
@@ -237,6 +264,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	}
 	var kept, dropped int
 	visible := map[int64]search.Hit{}
+	searched := map[string]bool{}
 	// The sub-question is confined to the work the question named, when the
 	// corpus holds it. See HarvestDeps.Scope.
 	var scopeIDs []int64
@@ -258,16 +286,24 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			calls = scopedMaxToolCalls
 		}
 	}
+	// A sub-question that fails must not fail the job. See Harvest, which owns
+	// that decision for the whole run; this function just reports what it got.
 
 	for call := 0; call < calls; call++ {
 		if ctx.Err() != nil {
 			// The wall-time cap closed the step. Keep what was found.
 			return kept, dropped, nil
 		}
-		query := sub.Queries[0]
-		if call > 0 && len(sub.Queries) > call {
-			query = sub.Queries[call]
+		query := queryForTurn(sub, call)
+		// A turn whose query this sub-question has already searched would fetch
+		// the same candidates and see the same passages again. That happened
+		// whenever the planner gave one query — the common case — and it wasted
+		// every turn after the first. Skipping leaves the budget for a query that
+		// might find something new.
+		if call > 0 && searched[query] {
+			continue
 		}
+		searched[query] = true
 		req := search.SearchRequest{
 			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: scopeIDs,
@@ -317,9 +353,11 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			// them thinking and returned nothing, with finish reason "length" —
 			// so every sub-question kept zero passages and the whole job failed
 			// with no_evidence. The same trap hit the planner and the writer.
-			// The input is now bounded by shortlistBudget, so 4,000 covers a
-			// judgement over about 3,000 tokens of passage plus thinking.
-			MaxTokens: 4000,
+			//
+			// A flat 4,000 still truncated on some sub-questions, so the budget
+			// scales with the input: a longer shortlist is a harder judgement and
+			// this model's thinking grows with what it is asked to weigh.
+			MaxTokens: shortlistTokens(len(shortlist)),
 			Role:      model.RoleUtility,
 			// The whole answer is a list of ids, or `[]` for nothing.
 			AllowShort: true,
@@ -327,68 +365,224 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if gerr != nil {
 			return kept, dropped, gerr
 		}
-		// A truncated answer is a budget failure, not "nothing is relevant".
-		// Saying so turns a silent empty harvest into an error that names its
-		// cause; returning [] here made five sub-questions look like a corpus
-		// that had nothing to say about the book.
+		// A truncated shortlist is not "nothing is relevant". Read the
+		// highest-ranked candidates instead of answering []: the search already
+		// ordered them, the top few are the best available guess, and an empty
+		// answer here becomes a missing section in the report. A sub-question that
+		// dies on a budget error is worse than one that reads the best of what was
+		// found.
 		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
-			return kept, dropped, fmt.Errorf("research: the shortlist answer was cut off at the output budget; raise it")
+			fallback := topHits(resp.Hits)
+			d.logInfo("research_harvest", "outcome", "shortlist_truncated", "job_id", job.ID.String(),
+				"sub_question", sub.ID, "prompt_chars", len(shortlist),
+				"max_tokens", shortlistTokens(len(shortlist)),
+				"reasoning_tokens", choice.Usage.ReasoningTokens, "fallback", len(fallback))
+			if len(fallback) > 0 {
+				readKept, readDropped, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback)
+				kept += readKept
+				dropped += readDropped
+				if readErr != nil {
+					return kept, dropped, readErr
+				}
+			}
+			continue
 		}
 		wanted := parseChunkIDs(choice.Text, visible)
 		if len(wanted) == 0 {
 			// Nothing looked worth reading. Ask with the next query rather than
 			// re-reading the same result set.
 			//
-			// Log the shape of the answer, never the prompt: a shortlist that
-			// returns `[]` for every sub-question looks identical to a model that
-			// returned malformed JSON, and that ambiguity cost a debugging round
-			// where five sub-questions kept nothing with no error anywhere.
+			// Log the shape of the answer and what the provider charged for it,
+			// never the prompt: a shortlist that returns `[]` for every
+			// sub-question looks identical to a model that ran out of output
+			// budget while thinking, and that ambiguity cost several debugging
+			// rounds where sub-questions kept nothing with no error anywhere.
 			d.logInfo("research_harvest", "outcome", "shortlist_empty", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "candidates", len(resp.Hits),
-				"answer_runes", len([]rune(choice.Text)), "finish", choice.FinishReason,
-				"answer", clip(choice.Text, 200))
+				"prompt_chars", len(shortlist), "answer_runes", len([]rune(choice.Text)),
+				"finish", choice.FinishReason, "max_tokens", 4000,
+				"completion_tokens", choice.Usage.OutputTokens,
+				"reasoning_tokens", choice.Usage.ReasoningTokens,
+				"answer", clip(choice.Text, 120))
 			continue
 		}
 
 		// Stage two: read those passages and quote them.
-		readPrompt := readPrompt(prompt, job, sub, method, glossary, wanted)
-		answer, gerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages: []model.Message{{Role: "user", Content: readPrompt}},
-			// Four whole passages of about 1,800 characters is roughly 2,000
-			// tokens of input, and the answer is a JSON array of quotes that must
-			// be copied exactly — so the budget is for four quotes plus reasoning.
-			// 6,000 covers it; a truncated answer now reports itself as a budget
-			// failure rather than looking like an empty evidence set.
-			MaxTokens: 6000,
-			Role:      model.RoleUtility,
-			// `[]` is a valid answer meaning the passages do not bear on the
-			// sub-question, and the parser checks the shape.
-			AllowShort: true,
-		})
-		if gerr != nil {
-			return kept, dropped, gerr
-		}
-		if answer.FinishReason == "length" && strings.TrimSpace(answer.Text) == "" {
-			return kept, dropped, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
-		}
-		items, perr := parseEvidence(answer.Text)
-		if perr != nil {
-			dropped++
-			continue
-		}
-		for _, item := range items {
-			hit, ok := visible[item.ChunkID]
-			if !ok || !quoteIn(item.Quote, hit.Passage) {
-				dropped++
-				continue
-			}
-			if err := d.Store.SaveEvidence(ctx, job.ID, evidenceOf(sub.ID, hit, item)); err != nil {
-				return kept, dropped, err
-			}
-			kept++
+		readKept, droppedNow, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, wanted)
+		kept += readKept
+		dropped += droppedNow
+		if readErr != nil {
+			return kept, dropped, readErr
 		}
 	}
 	return kept, dropped, nil
+}
+
+// readAndStore is stage two: send the chosen passages whole and keep the quotes
+// that check out.
+//
+// It is a function because two paths reach it — the model's shortlist, and the
+// ranked fallback when the shortlist ran out of budget. The quote check must be
+// identical on both or the fallback would store passages the normal path
+// rejects.
+func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, chosen []search.Hit) (int, int, error) {
+	if len(chosen) == 0 {
+		return 0, 0, nil
+	}
+	prompt := readPrompt(base, job, sub, method, glossary, chosen)
+	answer, err := d.Model.Generate(ctx, model.GenerateRequest{
+		Messages: []model.Message{{Role: "user", Content: prompt}},
+		// Whole passages, and the answer is a JSON array of quotes that must be
+		// copied exactly — so the budget is for the quotes plus reasoning.
+		MaxTokens: readTokens(len(prompt)),
+		Role:      model.RoleUtility,
+		// `[]` is a valid answer meaning the passages do not bear on the
+		// sub-question, and the parser checks the shape.
+		AllowShort: true,
+	})
+	if err != nil {
+		return 0, 0, err
+	}
+	if answer.FinishReason == "length" && strings.TrimSpace(answer.Text) == "" {
+		// Retry once with a larger budget, because the alternative is losing
+		// every passage this turn read. This is the last place a budget error is
+		// allowed to be silent: the caller records the sub-question as unanswered
+		// rather than failing the job.
+		d.logInfo("research_harvest", "outcome", "read_truncated", "job_id", job.ID.String(),
+			"sub_question", sub.ID, "prompt_chars", len(prompt),
+			"max_tokens", readTokens(len(prompt)),
+			"reasoning_tokens", answer.Usage.ReasoningTokens)
+		answer, err = d.Model.Generate(ctx, model.GenerateRequest{
+			Messages:   []model.Message{{Role: "user", Content: prompt}},
+			MaxTokens:  readTokens(len(prompt)) * 2,
+			Role:       model.RoleUtility,
+			AllowShort: true,
+		})
+		if err != nil {
+			return 0, 0, err
+		}
+		if strings.TrimSpace(answer.Text) == "" {
+			return 0, 0, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
+		}
+	}
+	items, perr := parseEvidence(answer.Text)
+	if perr != nil {
+		return 0, 1, nil
+	}
+	kept, dropped := 0, 0
+	byID := make(map[int64]search.Hit, len(chosen))
+	for _, hit := range chosen {
+		if len(hit.ChunkIDs) > 0 {
+			byID[hit.ChunkIDs[0]] = hit
+		}
+	}
+	for _, item := range items {
+		hit, ok := byID[item.ChunkID]
+		if !ok || !quoteIn(item.Quote, hit.Passage) {
+			dropped++
+			continue
+		}
+		if err := d.Store.SaveEvidence(ctx, job.ID, evidenceOf(sub.ID, hit, item)); err != nil {
+			return kept, dropped, err
+		}
+		kept++
+	}
+	return kept, dropped, nil
+}
+
+// topHits is the fallback shortlist: the highest-ranked candidates, up to what
+// one read can take.
+func topHits(hits []search.Hit) []search.Hit {
+	out := make([]search.Hit, 0, maxReadPerTurn)
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) == 0 {
+			continue
+		}
+		out = append(out, hit)
+		if len(out) == maxReadPerTurn {
+			break
+		}
+	}
+	return out
+}
+
+// shortlistTokens sizes the output budget for a shortlist call from its input.
+//
+// The floor covers the instructions; the ceiling stops one call being
+// unbounded. The ratio exists because this model thinks in proportion to what it
+// is asked to weigh, and a flat number that worked for six candidates truncated
+// for seventeen.
+func shortlistTokens(promptChars int) int {
+	const perChar = 1 // about one output token of thinking per input character
+	n := 4_000 + promptChars*perChar/3
+	if n > 16_000 {
+		return 16_000
+	}
+	return n
+}
+
+// readTokens sizes the output budget for a stage-two call from its input.
+func readTokens(promptChars int) int {
+	n := 4_000 + promptChars/2
+	if n > 16_000 {
+		return 16_000
+	}
+	return n
+}
+
+// queryForTurn picks the search query for one turn of a sub-question.
+//
+// A plan usually gives one query, so the old code searched that same query on
+// every turn and spent the whole budget re-reading one result set. Later turns
+// now vary the approach: the planner's own queries first, then the sub-question
+// in its own words, then a version with the stop words and question scaffolding
+// removed. They are different strings over the same intent, which is what makes
+// a second turn worth the call.
+func queryForTurn(sub SubQuestion, call int) string {
+	if call < len(sub.Queries) {
+		if q := strings.TrimSpace(sub.Queries[call]); q != "" {
+			return q
+		}
+	}
+	// Past the planner's queries: widen the words rather than repeat them.
+	switch call % 3 {
+	case 0:
+		return strings.TrimSpace(sub.Text)
+	case 1:
+		return keywords(sub.Text)
+	default:
+		// The planner's first query without its scaffolding words, which pulls a
+		// different candidate set out of BM25 for the same intent.
+		return keywords(sub.Queries[0])
+	}
+}
+
+// keywords drops question scaffolding so a query is closer to how a passage
+// would phrase the same idea. It never returns empty: if nothing survives, the
+// original text is the query.
+func keywords(text string) string {
+	stop := map[string]bool{
+		"what": true, "how": true, "why": true, "does": true, "do": true, "did": true,
+		"is": true, "are": true, "was": true, "were": true, "the": true, "a": true,
+		"an": true, "of": true, "in": true, "on": true, "to": true, "and": true,
+		"or": true, "for": true, "with": true, "by": true, "as": true, "that": true,
+		"this": true, "it": true, "its": true, "his": true, "her": true, "their": true,
+		"which": true, "when": true, "where": true, "who": true, "be": true,
+		"has": true, "have": true, "had": true, "from": true, "at": true, "into": true,
+	}
+	words := strings.Fields(strings.ToLower(text))
+	kept := make([]string, 0, len(words))
+	for _, word := range words {
+		clean := strings.Trim(word, "?,.;:!\"'()")
+		if clean == "" || stop[clean] {
+			continue
+		}
+		kept = append(kept, clean)
+	}
+	if len(kept) == 0 {
+		return strings.TrimSpace(text)
+	}
+	return strings.Join(kept, " ")
 }
 
 // harvestCandidates is how many ranked passages one search shows the model.
@@ -433,7 +627,21 @@ const shortlistClip = 700
 //
 // 12,000 characters is about 3,000 tokens of passage: enough for six to eight
 // median chunks with their opening paragraphs, which is what a judgement needs.
-const shortlistBudget = 12000
+const shortlistBudget = 12_000
+
+// readBudget bounds the passage text in one stage-two prompt, in characters.
+//
+// Stage two sends passages whole, because the quote check compares the model's
+// quote against the stored text and a clipped passage cannot be quoted. Four
+// median chunks is about 7,200 characters, but four long ones measured 20,601 —
+// and that was enough for a reasoning model to spend its entire 6,000-token
+// budget thinking and return nothing. The budget bounds the input so there is
+// room left to answer.
+//
+// A passage that does not fit is skipped rather than clipped: a clipped passage
+// would fail the quote check and be counted as a drop, which is a worse outcome
+// than not reading it.
+const readBudget = 14_000
 
 // shortlistPrompt lists the candidates by title and section so the model
 // chooses what to read, instead of quoting from a clip it cannot see.
@@ -489,10 +697,20 @@ func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method stri
 	b.WriteString("\n\nStage 2 of 2: keep what you can quote.\n")
 	writeContext(&b, job, sub, method, glossary)
 	b.WriteString("\nPassages:\n")
+	spent, shown := 0, 0
 	for _, hit := range hits {
 		if len(hit.ChunkIDs) == 0 {
 			continue
 		}
+		// Whole passages only, and only as many as fit readBudget. A clip would
+		// fail the quote check, and an unbounded prompt left a reasoning model
+		// with no budget left to answer in — it spent 6,000 tokens thinking and
+		// returned nothing.
+		if spent+len(hit.Passage) > readBudget && shown > 0 {
+			continue
+		}
+		spent += len(hit.Passage)
+		shown++
 		section := strings.Join(hit.SectionPath, " › ")
 		fmt.Fprintf(&b, "\n[chunk %d] %s", hit.ChunkIDs[0], hit.Title)
 		if section != "" {

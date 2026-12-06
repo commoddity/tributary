@@ -110,7 +110,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens: 8000,
+		MaxTokens: 8_000,
 		Role:      model.RoleChat,
 		// The answer is one JSON object, and a model that reasons before writing
 		// spends most of a small budget on reasoning: the earlier 3000 was
@@ -171,7 +171,7 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	b.WriteString(rep.Markdown())
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:  []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens: 2500,
+		MaxTokens: 2_500,
 		Role:      model.RoleUtility,
 		// A structured answer, like the writer: `{}` means the review found no
 		// gaps and is a valid response, so the chat length floor does not apply.
