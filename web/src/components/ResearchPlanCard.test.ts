@@ -229,8 +229,16 @@ describe('ResearchPlanCard', () => {
 
   it('offers a method the reader can change', async () => {
     const methods = [
-      { name: 'literature-review', when_to_use: 'Survey the range of positions.' },
-      { name: 'compare-sources', when_to_use: 'Set two accounts against each other.' },
+      {
+        name: 'literature-review',
+        description: 'Survey how the corpus treats one question before drawing a conclusion.',
+        when_to_use: 'The question needs the range of positions, not a single passage.',
+      },
+      {
+        name: 'compare-sources',
+        description: 'Set two or more sources beside each other on one question.',
+        when_to_use: 'The question asks whether sources agree.',
+      },
     ]
     const wrapper = mount(ResearchPlanCard, { props: { ...plan, methods } })
     const select = wrapper.get('[data-testid="research-plan-method"] select')
@@ -241,8 +249,54 @@ describe('ResearchPlanCard', () => {
     // The note follows the selected method once the parent applies it.
     await wrapper.setProps({ method: 'compare-sources' })
     expect(wrapper.get('[data-testid="research-plan-method"]').text()).toContain(
-      'Set two accounts against each other.',
+      'The question asks whether sources agree.',
     )
+  })
+
+  it('names the methods as phrases, never as slugs', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        methods: [
+          { name: 'literature-review', description: 'Survey the corpus.' },
+          { name: 'compare-sources', description: 'Set two sources beside each other.' },
+        ],
+      },
+    })
+    const options = wrapper.findAll('[data-testid="research-plan-method"] option').map((o) => o.text())
+    // A reader chooses between things to do, not between identifiers.
+    expect(options).toEqual(['Literature Review', 'Compare Sources'])
+    expect(options.join(' ')).not.toContain('-')
+    // The value still has to be the slug, because that is what the API accepts.
+    expect(wrapper.get('[data-testid="research-plan-method"] option').element.value).toBe(
+      'literature-review',
+    )
+  })
+
+  it('says what the chosen method does without needing a hover', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        ...plan,
+        methods: [
+          {
+            name: 'literature-review',
+            description: 'Survey how the corpus treats one question.',
+            when_to_use: 'When you need the range of positions.',
+          },
+        ],
+      },
+    })
+    // A tooltip explains why you would change it; the page has to say what it
+    // currently is, or the choice is unreadable until someone hovers.
+    expect(wrapper.get('[data-testid="research-plan-method-what"]').text()).toContain(
+      'Survey how the corpus treats one question.',
+    )
+    expect(wrapper.get('[data-testid="research-plan-method-when"]').text()).toContain(
+      'When you need the range of positions.',
+    )
+    // And the control itself explains why a method is worth changing.
+    const hint = wrapper.get('[data-testid="research-plan-method-hint"]')
+    expect(hint.attributes('title')).toContain('how the research is argued')
   })
 
   it('offers exactly two decisions at the checkpoint', () => {

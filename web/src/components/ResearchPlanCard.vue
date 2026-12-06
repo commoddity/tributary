@@ -4,6 +4,7 @@ import { computed, nextTick, ref } from 'vue'
 import { Button } from '@/components/ui/button'
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
+import { METHOD_CHANGER, methodHint, methodLabel } from '@/lib/method-label'
 import { relationWords } from '@/lib/plan-graph'
 
 /**
@@ -49,7 +50,6 @@ type PlanRelation = {
 }
 type PlanWork = { title: string; author?: string; year?: number; in_corpus: boolean }
 type PlanMethod = { name: string; description?: string; when_to_use?: string }
-
 /** isSource reports whether a concept names a work or a person, not an idea. */
 function isSource(concept: PlanConcept): boolean {
   const kind = (concept.kind ?? '').toLowerCase().trim()
@@ -163,10 +163,20 @@ function conceptDetail(concept: PlanConcept): string {
 }
 
 /** methodLine names what the chosen method does, so the picker is not opaque. */
-const methodNote = computed(() => {
-  const choice = methodChoices.value.find((item) => item.name === props.method)
-  return choice?.when_to_use ?? choice?.description ?? ''
-})
+const chosenMethod = computed(() =>
+  methodChoices.value.find((item) => item.name === props.method),
+)
+
+/**
+ * methodDescription is the one sentence saying what the method does.
+ *
+ * It is always on the page, not only in a tooltip: a reader deciding whether to
+ * change the method should not have to hover to learn what the current one is.
+ */
+const methodDescription = computed(() => (chosenMethod.value?.description ?? '').trim())
+
+/** methodNote is why you would pick this method over the others. */
+const methodNote = computed(() => methodHint(chosenMethod.value ?? {}))
 
 async function beginEdit() {
   editing.value = true
@@ -283,9 +293,22 @@ function submitEdit() {
       </ul>
     </div>
 
-    <div class="mt-6 flex flex-wrap items-end justify-between gap-3 border-t pt-4">
-      <div class="flex flex-col gap-1" data-testid="research-plan-method">
-        <label class="text-muted-foreground text-xs" for="research-method">Method</label>
+    <div class="mt-6 flex flex-wrap items-start justify-between gap-3 border-t pt-4">
+      <div class="flex max-w-sm flex-col gap-1" data-testid="research-plan-method">
+        <div class="flex items-center gap-1.5">
+          <label class="text-muted-foreground text-xs" for="research-method">Method</label>
+          <!-- The control explains itself once, rather than each option
+               repeating the same sentence about what a method is. -->
+          <span
+            class="text-muted-foreground/70 cursor-help text-xs"
+            :title="METHOD_CHANGER"
+            :aria-label="METHOD_CHANGER"
+            role="note"
+            data-testid="research-plan-method-hint"
+          >
+            (?)
+          </span>
+        </div>
         <select
           id="research-method"
           class="border-input focus-visible:border-ring rounded-md border bg-transparent px-2 py-1.5 text-sm"
@@ -293,13 +316,25 @@ function submitEdit() {
           :disabled="!editable || busy"
           @change="emit('method', ($event.target as HTMLSelectElement).value)"
         >
-          <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">{{ choice.name }}</option>
-          <!-- Before the list loads, the plan's own method is still the true
-               value, and a select with no matching option would show the first
-               entry instead. -->
-          <option v-if="!methodChoices.some((choice) => choice.name === method)" :value="method">{{ method }}</option>
+          <!-- The value is the slug the server accepts; the label is the phrase
+               a reader can choose between. Showing "literature-review" asked
+               someone to pick an identifier. -->
+          <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">
+            {{ methodLabel(choice.name) }}
+          </option>
+          <option v-if="!methodChoices.some((choice) => choice.name === method)" :value="method">
+            {{ methodLabel(method) }}
+          </option>
         </select>
-        <span v-if="methodNote" class="text-muted-foreground max-w-xs text-xs italic">{{ methodNote }}</span>
+        <!-- A native tooltip on the control says why to change the method; this
+             line says what the chosen one does, because the choice has to be
+             readable without hovering. -->
+        <span v-if="methodDescription" class="text-muted-foreground text-xs" data-testid="research-plan-method-what">
+          {{ methodDescription }}
+        </span>
+        <span v-if="methodNote" class="text-muted-foreground/80 text-xs italic" data-testid="research-plan-method-when">
+          {{ methodNote }}
+        </span>
       </div>
 
       <div v-if="editable && !editing" class="flex flex-wrap gap-2">
