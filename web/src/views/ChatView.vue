@@ -161,12 +161,14 @@ const sourceSearching = ref(false)
 const sourceError = ref('')
 
 /**
- * stagedAdded and stagedRemoved mirror what the panel has staged, so the plan
- * card can show a pending change in the section it affects.
+ * stagedAdded and stagedRemoved mirror the change currently being written, so the
+ * plan card can show it in the section it affects while the request is in flight.
  *
- * The panel owns the staging; the view holds a copy only to pass down. Copying
- * rather than lifting the state keeps the panel self-contained while letting a
- * reader who has scrolled back see what is about to change.
+ * They are set when the write starts and cleared when it lands. They are
+ * deliberately not a copy of the panel's staging: the panel owns that, and a
+ * second source of truth is how the same work came to be listed twice — once from
+ * the plan the server held and once as a pending addition that had already been
+ * applied.
  */
 const stagedAdded = ref<string[]>([])
 const stagedRemoved = ref<string[]>([])
@@ -205,7 +207,8 @@ function isActivePlan(payload: ResearchTurnPayload): boolean {
 type PlanModificationEvent = {
   method: string
   addedSources: string[]
-  removedSources: string[]
+  /** Removals a surface may stage. The docked panel no longer produces one. */
+  removedSources?: string[]
   instruction: string
   thenApprove?: boolean
 }
@@ -436,11 +439,11 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   researchError.value = ''
   researchStatusError.value = ''
   streaming.value = true
-  // Mirror the staged sources so the plan card shows the pending change; cleared
-  // once the write lands and the card re-renders from the stored plan.
-  stagedAdded.value = [...change.addedSources]
-  stagedRemoved.value = [...change.removedSources]
   researchStatus.value = change.method !== '' ? 'switching' : 'editing'
+  // Shown in the card while the write is in flight, then cleared. A snapshot of
+  // "what is being applied" is accurate for exactly that window.
+  stagedAdded.value = [...change.addedSources]
+  stagedRemoved.value = [...(change.removedSources ?? [])]
   try {
     const current = await getResearch(jobId)
     const staged = applyDiff(current, change)
@@ -461,6 +464,11 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
         await loadConversation(conversationId.value, { force: true })
       }
     }
+    // Cleared once the write lands. Leaving the mirror set made the card render
+    // the same work twice — once from the plan the server now holds, and once as
+    // a pending addition that had already been applied.
+    stagedAdded.value = []
+    stagedRemoved.value = []
     if (change.thenApprove) {
       await approveResearch(jobId)
       researchState.value = 'harvesting'
@@ -498,7 +506,7 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
     concepts: [...(job.plan.concepts ?? [])],
     relations: [...(job.plan.relations ?? [])],
   }
-  const removed = new Set(change.removedSources.map((title) => title.trim().toLowerCase()))
+  const removed = new Set((change.removedSources ?? []).map((title) => title.trim().toLowerCase()))
   const gone = new Set(
     plan.concepts
       .filter((concept) => removed.has((concept.term ?? '').trim().toLowerCase()))

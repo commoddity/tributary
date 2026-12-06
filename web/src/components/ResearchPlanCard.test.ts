@@ -292,3 +292,34 @@ describe('ResearchPlanCard', () => {
   })
 
 })
+  it('never lists the same work as both held and pending', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        subQuestions: plan.subQuestions,
+        concepts: plan.concepts,
+        relations: plan.relations,
+        works: [{ title: 'Decolonial Marxism', in_corpus: true }],
+        // The mirror of a write that has already landed. Rendering it again made
+        // the same book appear twice: once with its metadata, once as "(will be
+        // added)".
+        pendingAdded: ['Decolonial Marxism'],
+      },
+    })
+    const items = wrapper.findAll('[data-testid="research-plan-works"] li')
+    expect(items).toHaveLength(1)
+    expect(wrapper.text()).not.toContain('will be added')
+  })
+
+  it('does not repeat a pending addition listed twice', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        subQuestions: plan.subQuestions,
+        concepts: plan.concepts,
+        relations: plan.relations,
+        works: [],
+        pendingAdded: ['The Wretched of the Earth', 'the wretched of the earth'],
+      },
+    })
+    expect(wrapper.findAll('[data-testid="research-plan-works"] li')).toHaveLength(1)
+  })
+

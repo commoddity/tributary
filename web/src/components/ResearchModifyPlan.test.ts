@@ -147,95 +147,12 @@ describe('ResearchModifyPlan', () => {
     expect(trigger.classes()).toContain('w-full')
   })
 
-  it('applies the staged method when Modify plan is pressed', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
-    expect(wrapper.emitted('modify')).toEqual([
-      [{ method: 'compare-sources', addedSources: [], removedSources: [], instruction: '' }],
-    ])
-  })
-
   it('sends the instruction the reader typed', async () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     await wrapper.get('[data-testid="research-plan-instruction"]').setValue('Ask about the chapter, not the year.')
     await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
     const emitted = wrapper.emitted('modify') as [[{ instruction: string }]]
     expect(emitted[0][0].instruction).toBe('Ask about the chapter, not the year.')
-  })
-
-  it('stages a removal without hiding the work', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        works: [
-          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
-          { title: 'Decolonial Marxism', in_corpus: true },
-        ],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
-    // Struck through rather than gone: hiding it would make undo impossible and
-    // make the section disagree with the plan it is describing.
-    expect(wrapper.text()).toContain('How Europe Underdeveloped Africa')
-    expect(wrapper.find('[data-testid="research-plan-undo-remove"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
-    const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
-    expect(emitted[0][0].removedSources).toEqual(['How Europe Underdeveloped Africa'])
-  })
-
-  it('undoes a staged removal', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        works: [
-          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
-          { title: 'Decolonial Marxism', in_corpus: true },
-        ],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
-    await wrapper.get('[data-testid="research-plan-undo-remove"]').trigger('click')
-    expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
-  })
-
-  it('will not let the last source be removed', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        works: [{ title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true }],
-      },
-    })
-    // For a question about one book the book is the research: a plan that reads
-    // nothing can only fail with no evidence.
-    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="research-plan-last-source"]').text()).toBe('required')
-  })
-
-  it('stops offering removal once one source would be left', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        works: [
-          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
-          { title: 'Decolonial Marxism', in_corpus: true },
-        ],
-      },
-    })
-    // Two are removable; after staging one removal the survivor becomes required,
-    // in the same click rather than after the write comes back.
-    expect(wrapper.findAll('[data-testid="research-plan-remove-source"]')).toHaveLength(2)
-    await wrapper.findAll('[data-testid="research-plan-remove-source"]')[0].trigger('click')
-    expect(wrapper.findAll('[data-testid="research-plan-remove-source"]')).toHaveLength(0)
-    expect(wrapper.find('[data-testid="research-plan-last-source"]').exists()).toBe(true)
   })
 
   it('confirms before starting when changes are staged', async () => {
@@ -449,3 +366,110 @@ describe('ResearchModifyPlan', () => {
   })
 
 })
+  it('keeps each search result on one line', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      attachTo: document.body,
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [],
+        sourceResults: [
+          { id: 1, title: 'Decolonial Marxism: Essays from the Pan-African Revolution', authors: ['Walter Rodney'], year: 2022 },
+        ],
+      },
+    })
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    const row = document.querySelector('[data-testid="research-plan-source-result"]')
+    // The author must never wrap mid-surname while the middle of the row is empty:
+    // the title truncates and the byline stays whole.
+    const byline = Array.from(row?.querySelectorAll('span') ?? []).find((el) =>
+      (el.textContent ?? '').includes('Walter Rodney'),
+    )
+    expect(byline?.className).toContain('whitespace-nowrap')
+    expect(byline?.className).toContain('shrink-0')
+    expect(byline?.textContent).toContain('2022')
+    wrapper.unmount()
+  })
+
+  it('refuses to start while something else is running', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: { method: 'literature-review', concepts: [], subQuestions: [], busy: true },
+    })
+    const start = wrapper.get('[data-testid="research-plan-start"]')
+    // Disabled in the DOM so a click cannot fire, and refused in the handler as
+    // well: a control that only *looks* disabled started a research job when the
+    // reader pressed it by accident.
+    expect(start.attributes('disabled')).toBeDefined()
+    await start.trigger('click')
+    expect(wrapper.emitted('start')).toBeUndefined()
+    expect(wrapper.emitted('modify')).toBeUndefined()
+  })
+
+  it('never offers to remove a work the plan came with', () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [{ title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true }],
+      },
+    })
+    // The plan is a proposal about what to read, made from the question. Letting a
+    // reader delete the book the question names would let them ask a different
+    // question while appearing to edit this one.
+    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan-fixed-source"]').text()).toBe('from the plan')
+  })
+
+  it('still refuses to remove the plan work after a second is added', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      attachTo: document.body,
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+        sourceResults: [{ id: 7, title: 'Decolonial Marxism', year: 2022 }],
+      },
+    })
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    const result = document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement
+    result.click()
+    await wrapper.vm.$nextTick()
+    // The regression: adding a second source used to unlock a remove button on the
+    // first, which read as "the plan's own book is now optional".
+    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+    // Only the addition can be undone.
+    expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('takes back an added work without touching the plan', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      attachTo: document.body,
+      props: {
+        method: 'literature-review',
+        concepts: [],
+        subQuestions: [],
+        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+        sourceResults: [{ id: 7, title: 'Decolonial Marxism', year: 2022 }],
+      },
+    })
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    ;(document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement).click()
+    await wrapper.vm.$nextTick()
+    await wrapper.get('[data-testid="research-plan-undo-add"]').trigger('click')
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(false)
+    // With the addition gone and the plan work untouched, nothing is staged.
+    expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+

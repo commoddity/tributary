@@ -64,7 +64,14 @@ const emit = defineEmits<{
 type PlanModification = {
   method: string
   addedSources: string[]
-  removedSources: string[]
+  /**
+   * Works the reader removed. The panel no longer produces one — a work the plan
+   * came with has no remove control, and an addition is undone rather than
+   * removed — but the field stays optional because the view's diff and the
+   * server's validator still understand a removal, and a future surface may
+   * offer one deliberately.
+   */
+  removedSources?: string[]
   instruction: string
   /** Set by Start: write the change, then approve. */
   thenApprove?: boolean
@@ -98,7 +105,6 @@ const open = ref(false)
 
 const stagedMethod = ref(props.method)
 const addedSources = ref<string[]>([])
-const removedSources = ref<string[]>([])
 const instruction = ref('')
 const sourceQuery = ref('')
 const pickerOpen = ref(false)
@@ -116,7 +122,6 @@ const planFingerprint = computed(() =>
 watch(planFingerprint, () => {
   stagedMethod.value = props.method
   addedSources.value = []
-  removedSources.value = []
   instruction.value = ''
 })
 
@@ -128,26 +133,30 @@ const dirty = computed(
   () =>
     stagedMethodChange.value !== '' ||
     addedSources.value.length > 0 ||
-    removedSources.value.length > 0 ||
     instruction.value.trim() !== '',
 )
 
-/** remainingSources is what the plan would read after the staged changes. */
-const remainingSources = computed(
-  () => Math.max(0, heldWorks.value.length - removedSources.value.length + addedSources.value.length),
-)
+/** remainingSources is what the plan would read after the staged additions. */
+const remainingSources = computed(() => heldWorks.value.length + addedSources.value.length)
 
 /**
- * canRemoveSources guards the last source.
+ * canRemoveSources is false: a work the plan came with is fixed.
  *
- * It counts what the plan would read after the staged changes, so removing the
- * second-to-last work makes the survivor required in the same click. The rule is
- * here and not in the plan validator because the planner legitimately names no
- * work for an open question, and a validator cannot tell that apart from "every
- * work was removed".
+ * The checkpoint is a proposal *about* what to read, made from the question. A
+ * reader who could delete the book the question names would be turning the plan
+ * into a way to ask a different question while looking like they were editing the
+ * same one — and for a question about one book that book is the research.
+ *
+ * The earlier rule allowed removing anything as long as one work remained, which
+ * meant adding a second source silently unlocked a remove button on the first.
+ * That is the opposite of what the plan is for.
+ *
+ * Only works the reader added can be taken back, which is `removeSource`'s
+ * first branch: undoing your own addition is not the same as deleting the plan's.
  */
-const canRemoveSources = computed(() => remainingSources.value > 1)
-const LAST_SOURCE_HINT = 'The research needs at least one work to read.'
+const worksAreFixed = true
+const WORKS_FIXED_HINT =
+  'This work came with the plan, because the question is about it. Add another to read alongside it.'
 
 /** selectableResults are search hits the plan does not already read. */
 const selectableResults = computed(() => {
@@ -180,10 +189,7 @@ function openSourcePicker() {
 function addSource(option: SourceOption) {
   const title = option.title.trim()
   if (title === '') return
-  const at = removedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
-  if (at >= 0) {
-    removedSources.value.splice(at, 1)
-  } else if (!addedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
+  if (!addedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
     addedSources.value.push(title)
   }
   // Close on a pick. Leaving it open looked like the click did nothing: the work
@@ -193,20 +199,19 @@ function addSource(option: SourceOption) {
   sourceQuery.value = ''
 }
 
+/**
+ * removeSource takes back an addition the reader made.
+ *
+ * That is the only removal there is: a work the plan came with has no remove
+ * control, so this cannot be reached with one. It is called "remove" because that
+ * is the word on the button, and it undoes staging rather than deleting anything
+ * the plan proposed.
+ */
 function removeSource(title: string) {
   const at = addedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
   if (at >= 0) {
     addedSources.value.splice(at, 1)
-    return
   }
-  if (!canRemoveSources.value) return
-  if (!removedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
-    removedSources.value.push(title)
-  }
-}
-
-function undoRemove(title: string) {
-  removedSources.value = removedSources.value.filter((t) => t !== title)
 }
 
 function apply() {
@@ -214,7 +219,6 @@ function apply() {
   emit('modify', {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
-    removedSources: [...removedSources.value],
     instruction: instruction.value.trim(),
   })
 }
@@ -223,6 +227,9 @@ const confirmStart = ref(false)
 
 /** onStartClick asks for confirmation only when there is something to apply. */
 function onStartClick() {
+  // Refused, not only disabled. A control that merely looks disabled still fires
+  // if the reader reaches it by accident, and this one starts a research job.
+  if (props.busy) return
   if (!dirty.value) {
     emit('start')
     return
@@ -235,7 +242,6 @@ function confirmStartAndStart() {
   emit('modify', {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
-    removedSources: [...removedSources.value],
     instruction: instruction.value.trim(),
     thenApprove: true,
   })
@@ -251,7 +257,6 @@ function confirmStartDiscarding() {
   confirmStart.value = false
   stagedMethod.value = props.method
   addedSources.value = []
-  removedSources.value = []
   instruction.value = ''
   emit('start')
 }
@@ -379,37 +384,21 @@ const summary = computed(() => {
                 :key="'src-' + work.title"
                 class="flex items-baseline justify-between gap-2 text-sm"
               >
-                <span class="text-muted-foreground">
+                <span class="text-muted-foreground min-w-0">
                   <span class="italic">{{ work.title }}</span>
                   <span v-if="work.year" class="text-xs">, {{ work.year }}</span>
                 </span>
-                <button
-                  v-if="removedSources.includes(work.title)"
-                  type="button"
-                  class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline"
-                  data-testid="research-plan-undo-remove"
-                  @click="undoRemove(work.title)"
-                >
-                  undo
-                </button>
+                <!-- No remove control on a work the plan came with, whichever else
+                     is present. The plan is a proposal about what to read; letting a
+                     reader delete the book the question names would let them ask a
+                     different question while appearing to edit this one. -->
                 <span
-                  v-else-if="!canRemoveSources"
-                  class="text-muted-foreground/60 shrink-0 text-xs italic"
-                  data-testid="research-plan-last-source"
-                  :title="LAST_SOURCE_HINT"
+                  class="text-muted-foreground/60 shrink-0 text-xs italic whitespace-nowrap"
+                  data-testid="research-plan-fixed-source"
+                  :title="WORKS_FIXED_HINT"
                 >
-                  required
+                  from the plan
                 </span>
-                <button
-                  v-else
-                  type="button"
-                  class="text-muted-foreground hover:text-destructive shrink-0 text-xs underline-offset-2 hover:underline"
-                  :aria-label="`Remove ${work.title}`"
-                  data-testid="research-plan-remove-source"
-                  @click="removeSource(work.title)"
-                >
-                  remove
-                </button>
               </li>
               <li
                 v-for="title in addedSources"
@@ -495,11 +484,24 @@ const summary = computed(() => {
                         @click="addSource(option)"
                       >
                         <PlusIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                        <span class="font-medium italic">{{ option.title }}</span>
-                        <span v-if="option.authors?.length" class="text-muted-foreground text-xs">
-                          — {{ option.authors.join(', ') }}
+                        <!--
+                          One line per result, always: the title truncates and the
+                          author never wraps. Giving the author a flexible column
+                          broke names mid-surname ("— Walter / Rodney") while the
+                          middle of the row stayed empty, which reads as a
+                          formatting error rather than a long title.
+                        -->
+                        <span class="min-w-0 flex-1 truncate">
+                          <span class="font-medium italic">{{ option.title }}</span>
                         </span>
-                        <span v-if="option.year" class="text-muted-foreground text-xs">, {{ option.year }}</span>
+                        <span
+                          v-if="option.authors?.length || option.year"
+                          class="text-muted-foreground shrink-0 text-xs whitespace-nowrap"
+                        >
+                          <template v-if="option.authors?.length">— {{ option.authors.join(', ') }}</template>
+                          <template v-if="option.authors?.length && option.year">, </template>
+                          <template v-if="option.year">{{ option.year }}</template>
+                        </span>
                       </button>
                     </li>
                   </ul>
@@ -555,6 +557,13 @@ const summary = computed(() => {
         Modify plan
       </Button>
       <Dialog v-model:open="confirmStart">
+        <!--
+          Start is disabled, not merely dimmed, while something else is running.
+          A `Button` renders a real <button disabled>, so the click cannot fire —
+          but `onStartClick` also refuses on `busy` itself, because a control that
+          only *looks* disabled is worse than one that looks enabled: the reader
+          presses it by accident and a research job starts.
+        -->
         <Button
           type="button"
           size="sm"

@@ -91,6 +91,25 @@ const heldWorks = computed(() =>
 const removedWorks = computed(() =>
   works.value.filter((work) => work.in_corpus && pendingRemoved.value.includes(work.title)),
 )
+/**
+ * addedWorks excludes anything the plan already reads.
+ *
+ * A pending addition and a held work are the same thing once the write lands, so
+ * the two lists briefly overlapped and the same book appeared twice — once with
+ * its metadata and once as "(will be added)". The card is downstream of the
+ * panel's staging and cannot know when that staging is stale, so it refuses to
+ * print a duplicate rather than trusting its input.
+ */
+const addedWorks = computed(() => {
+  const held = new Set(works.value.map((work) => work.title.toLowerCase()))
+  const seen = new Set<string>()
+  return pendingAdded.value.filter((title) => {
+    const key = title.trim().toLowerCase()
+    if (key === '' || held.has(key) || seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+})
 const backgroundWorks = computed(() => works.value.filter((work) => !work.in_corpus))
 
 /**
@@ -105,7 +124,7 @@ const hasSourcesSection = computed(
   () =>
     heldWorks.value.length > 0 ||
     removedWorks.value.length > 0 ||
-    pendingAdded.value.length > 0 ||
+    addedWorks.value.length > 0 ||
     backgroundWorks.value.length > 0,
 )
 
@@ -253,7 +272,7 @@ function conceptDetail(concept: PlanConcept): string {
           <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
           <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
         </li>
-        <li v-for="title in pendingAdded" :key="'add-' + title">
+        <li v-for="title in addedWorks" :key="'add-' + title">
           <span class="font-medium italic">{{ title }}</span>
           <span class="text-muted-foreground/70 ml-1 text-xs italic">(will be added)</span>
         </li>
