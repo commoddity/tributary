@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
-import { CircleHelpIcon } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
+import { CircleHelpIcon, PlusIcon, XIcon } from '@lucide/vue'
 
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog'
 import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import type { SourceOption } from '@/lib/research'
 import { METHOD_EXPLAINER, METHOD_HINT, METHOD_REWORK, methodLabel } from '@/lib/method-label'
 import { relationWords } from '@/lib/plan-graph'
 
@@ -13,11 +23,11 @@ import { relationWords } from '@/lib/plan-graph'
  * A research plan, rendered as something a person reads rather than a database
  * form.
  *
- * The earlier screen showed fifteen concepts as editable inputs with raw ids
- * (`c_two_mechanisms`) and a seven-option select per relation, which read as
- * gibberish: copying the page concatenated every option. Here every id is gone
- * from the page, each relation is a sentence, and the only controls are the
- * decisions a person actually makes at a checkpoint.
+ * The plan above the Modify section is read-only: it is what will be researched.
+ * Everything a reader can change lives in the Modify plan section at the bottom,
+ * which stages its edits and applies them only on a button. That split exists
+ * because the checkpoint's job is to be judged, and a page of live inputs makes
+ * it impossible to tell what is proposed from what is stored.
  *
  * The question is not repeated. The plan arrives directly under the reader's own
  * message, so restating it made the card look like a new question rather than an
@@ -52,6 +62,7 @@ type PlanRelation = {
 }
 type PlanWork = { title: string; author?: string; year?: number; in_corpus: boolean }
 type PlanMethod = { name: string; description?: string; when_to_use?: string }
+
 /** isSource reports whether a concept names a work or a person, not an idea. */
 function isSource(concept: PlanConcept): boolean {
   const kind = (concept.kind ?? '').toLowerCase().trim()
@@ -72,15 +83,48 @@ const props = defineProps<{
   busy?: boolean
   /** The methods the server will accept, for the picker. */
   methods?: PlanMethod[]
+  /** Results of a source search, supplied by the parent. */
+  sourceResults?: SourceOption[]
+  /** True while a source search is in flight. */
+  sourceSearching?: boolean
+  /** Why a source search or a plan write failed. */
+  sourceError?: string
 }>()
 
 const emit = defineEmits<{
   start: []
-  /** A change the reader typed, in their own words. */
-  edit: [instruction: string]
-  /** A different method, chosen from the list the server offers. */
-  method: [name: string]
+  /**
+   * The staged plan, ready to write. The card owns what the reader changed; the
+   * parent owns the request, because the parent is what knows the job id and
+   * the revision.
+   */
+  modify: [change: PlanModification]
+  /** A source search, as the reader types. */
+  searchSources: [query: string]
 }>()
+
+/**
+ * PlanModification is what the card hands the parent when the reader applies.
+ *
+ * It is a diff, not a whole plan: the card never holds the stored plan (the turn
+ * payload omits the queries, so a plan rebuilt from it would fail validation).
+ * The parent applies the diff to the stored plan it fetched.
+ */
+type PlanModification = {
+  /** A different method, or the empty string when unchanged. */
+  method: string
+  /** Works the reader added, as titles. */
+  addedSources: string[]
+  /** Works the reader removed, as titles. */
+  removedSources: string[]
+  /** An instruction for the model, when the reader typed one. */
+  instruction: string
+  /**
+   * Set when the reader pressed Start with changes staged: write them, then
+   * approve. A flag rather than a second event so the two exits cannot diverge.
+   */
+  thenApprove?: boolean
+}
 
 const concepts = computed(() => props.concepts ?? [])
 /** ideas are what the research is about; sources are what it reads. */
@@ -114,15 +158,6 @@ const graphConcepts = computed(() => {
 const relations = computed(() => props.relations ?? [])
 const subQuestions = computed(() => props.subQuestions ?? [])
 const methodChoices = computed(() => props.methods ?? [])
-
-/**
- * The edit box is where "Change something" leads. The button used to emit an
- * event that only set a mode already set, so clicking it did nothing visible —
- * the reader was left looking at an unchanged page.
- */
-const editing = ref(false)
-const instruction = ref('')
-const editBox = ref<HTMLTextAreaElement | null>(null)
 
 /**
  * terms resolves a relation's concept ids to the words the reader saw.
@@ -188,25 +223,143 @@ function methodDescriptionOf(choice: PlanMethod): string {
   return description !== '' ? description : (choice.when_to_use ?? '').trim()
 }
 
-async function beginEdit() {
-  editing.value = true
-  await nextTick()
-  editBox.value?.focus()
-}
+/**
+ * Staged changes live here until the reader presses a button.
+ *
+ * `stagedMethod` starts at the plan's own method, so the select shows the truth
+ * and "changed" is a comparison rather than a sentinel empty string. The other
+ * two are diffs against the plan as stored, which is why they are title lists
+ * rather than a whole plan: the turn payload omits `queries`, and a plan rebuilt
+ * from it fails the server's validator.
+ */
+const stagedMethod = ref(props.method)
+const addedSources = ref<string[]>([])
+const removedSources = ref<string[]>([])
+const instruction = ref('')
+const sourceQuery = ref('')
 
-function cancelEdit() {
-  editing.value = false
+/**
+ * Reset the staged state when the plan itself changes, so a refresh after
+ * applying does not leave a phantom diff on screen.
+ *
+ * It watches a serialised snapshot rather than the props directly: `works` and
+ * `subQuestions` are fresh arrays on every render, so watching them by reference
+ * fired on mount and would have cleared a staged change the moment anything
+ * re-rendered.
+ */
+const planFingerprint = computed(() =>
+  JSON.stringify([props.method, props.works ?? [], props.subQuestions ?? []]),
+)
+
+watch(planFingerprint, () => {
+  stagedMethod.value = props.method
+  addedSources.value = []
+  removedSources.value = []
   instruction.value = ''
+})
+
+/** dirty is whether anything is staged, so the buttons can say so. */
+const dirty = computed(
+  () =>
+    stagedMethod.value !== props.method ||
+    addedSources.value.length > 0 ||
+    removedSources.value.length > 0 ||
+    instruction.value.trim() !== '',
+)
+
+/** stagedMethodChange is the method to send, empty when it did not change. */
+const stagedMethodChange = computed(() =>
+  stagedMethod.value !== props.method ? stagedMethod.value : '',
+)
+
+/** currentSources is the works the plan reads, as the reader sees them. */
+const currentSources = computed(() => heldWorks.value.map((work) => work.title))
+
+/** selectableResults are search hits the plan does not already read. */
+const selectableResults = computed(() => {
+  const already = new Set([...currentSources.value, ...addedSources.value].map((t) => t.toLowerCase()))
+  return (props.sourceResults ?? []).filter((item) => !already.has(item.title.trim().toLowerCase()))
+})
+
+/** searchSources asks the parent for matches, as the reader types. */
+function onSourceInput() {
+  emit('searchSources', sourceQuery.value.trim())
 }
 
-function submitEdit() {
-  const text = instruction.value.trim()
-  if (text === '') {
+function addSource(option: SourceOption) {
+  const title = option.title.trim()
+  if (title === '') return
+  // Re-adding a work the reader just removed is an undo, not an addition.
+  const at = removedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
+  if (at >= 0) {
+    removedSources.value.splice(at, 1)
     return
   }
-  emit('edit', text)
-  instruction.value = ''
-  editing.value = false
+  if (!addedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
+    addedSources.value.push(title)
+  }
+  sourceQuery.value = ''
+  emit('searchSources', '')
+}
+
+function removeSource(title: string) {
+  const at = addedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
+  if (at >= 0) {
+    addedSources.value.splice(at, 1)
+    return
+  }
+  if (!removedSources.value.some((t) => t.toLowerCase() === title.toLowerCase())) {
+    removedSources.value.push(title)
+  }
+}
+
+function undoRemove(title: string) {
+  removedSources.value = removedSources.value.filter((t) => t !== title)
+}
+
+/** apply hands the parent the diff, which writes it and re-reads the turn. */
+function apply() {
+  if (!dirty.value) return
+  emit('modify', {
+    method: stagedMethodChange.value,
+    addedSources: [...addedSources.value],
+    removedSources: [...removedSources.value],
+    instruction: instruction.value.trim(),
+  })
+  // The parent clears these through the watch once the plan comes back; clearing
+  // here too would blank the fields before the request even reached the server
+  // if it failed.
+}
+
+/**
+ * startWithChanges is Start research when something is staged.
+ *
+ * The dialog is not decoration: "Start research" normally means "go", and a
+ * reader who staged a source needs to know it is about to be written before the
+ * job runs, not after.
+ */
+const confirmStart = ref(false)
+
+/** onStartClick opens the confirmation only when there is something to apply. */
+function onStartClick() {
+  if (!dirty.value) {
+    // Nothing staged, so there is nothing to confirm and nothing to write.
+    confirmStart.value = false
+    emit('start')
+    return
+  }
+  confirmStart.value = true
+}
+
+function confirmStartAndStart() {
+  confirmStart.value = false
+  emit('modify', {
+    method: stagedMethodChange.value,
+    addedSources: [...addedSources.value],
+    removedSources: [...removedSources.value],
+    instruction: instruction.value.trim(),
+    thenApprove: true,
+  })
 }
 </script>
 
@@ -279,13 +432,53 @@ function submitEdit() {
       </ul>
     </div>
 
-    <div v-if="heldWorks.length > 0" class="mt-6">
+    <div v-if="heldWorks.length > 0 || addedSources.length > 0 || removedSources.length > 0" class="mt-6">
       <SectionHeading title="Sources it will read" note="Works in this library. Each claim in the report cites one." />
-      <ul class="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm" data-testid="research-plan-works">
-        <li v-for="work in heldWorks" :key="work.title">
-          <span class="font-medium italic">{{ work.title }}</span>
-          <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
-          <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+      <ul class="mt-2 flex flex-col gap-1.5 text-sm" data-testid="research-plan-works">
+        <!-- Removed-but-not-yet-applied works stay visible, struck through: hiding
+             them immediately would make "undo" impossible and make the section
+             disagree with the plan it is describing. -->
+        <li v-for="title in removedSources" :key="'rm-' + title" class="flex items-baseline gap-2">
+          <span class="font-medium italic line-through opacity-50">{{ title }}</span>
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline"
+            data-testid="research-plan-undo-remove"
+            @click="undoRemove(title)"
+          >
+            undo
+          </button>
+        </li>
+        <li v-for="work in heldWorks.filter((w) => !removedSources.includes(w.title))" :key="work.title" class="flex items-baseline justify-between gap-2">
+          <span>
+            <span class="font-medium italic">{{ work.title }}</span>
+            <span v-if="work.author" class="text-muted-foreground"> — {{ work.author }}</span>
+            <span v-if="work.year" class="text-muted-foreground">, {{ work.year }}</span>
+          </span>
+          <button
+            v-if="editable"
+            type="button"
+            class="text-muted-foreground hover:text-destructive shrink-0 text-xs underline-offset-2 hover:underline"
+            :aria-label="`Remove ${work.title}`"
+            data-testid="research-plan-remove-source"
+            @click="removeSource(work.title)"
+          >
+            remove
+          </button>
+        </li>
+        <li v-for="title in addedSources" :key="'add-' + title" class="flex items-baseline justify-between gap-2">
+          <span>
+            <span class="font-medium italic">{{ title }}</span>
+            <span class="text-muted-foreground/70 ml-1 text-xs">(added)</span>
+          </span>
+          <button
+            type="button"
+            class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline"
+            data-testid="research-plan-undo-add"
+            @click="removeSource(title)"
+          >
+            undo
+          </button>
         </li>
       </ul>
     </div>
@@ -303,45 +496,37 @@ function submitEdit() {
       </ul>
     </div>
 
-    <div class="mt-6 flex flex-col gap-3 border-t pt-4">
-      <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-method">
-        <span class="font-display text-xs tracking-[0.14em] uppercase">Method</span>
+    <!-- Modify plan. Always open, because the checkpoint exists to be changed and
+         a collapsed editor is a screen that looks finished when it is not. -->
+    <div v-if="editable" class="mt-6 flex flex-col gap-4 border-t pt-4" data-testid="research-plan-modify">
+      <div>
+        <span class="font-display text-xs tracking-[0.14em] uppercase">Modify plan</span>
+        <p class="text-muted-foreground mt-1 text-xs italic">
+          Nothing changes until you apply it. Edit any of the three, then press Modify plan.
+        </p>
+      </div>
 
-        <!-- What a method is for, always on the page above the control rather
-             than behind a hover. A reader deciding whether to change it should
-             not have to discover a tooltip first. -->
+      <!-- Method -->
+      <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-method">
+        <span class="text-xs font-medium">Method</span>
         <p class="text-muted-foreground text-xs" data-testid="research-plan-method-explainer">
           {{ METHOD_EXPLAINER }}
         </p>
-        <!-- What pressing it costs. Without this a reader does not know the
-             questions are rewritten, which is surprising the first time. -->
         <p class="text-muted-foreground/80 text-xs italic" data-testid="research-plan-method-rework">
           {{ METHOD_REWORK }}
         </p>
-
-        <!-- The select and the chosen method's description sit side by side: the
-             description labels the selection, so putting it underneath made it
-             read as a second, unrelated note. -->
         <div class="flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-3">
           <select
             id="research-method"
+            v-model="stagedMethod"
             class="border-input focus-visible:border-ring w-full max-w-xs shrink-0 rounded-md border bg-transparent px-2 py-1.5 text-sm"
-            :value="method"
-            :disabled="!editable || busy"
-            @change="emit('method', ($event.target as HTMLSelectElement).value)"
+            :disabled="busy"
           >
-            <!-- The value is the slug the server accepts; the label is the phrase
-                 a reader can choose between. Showing "literature-review" asked
-                 someone to pick an identifier. -->
+            <option value="">{{ methodLabel(method) }} (current)</option>
             <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">
               {{ methodLabel(choice.name) }}
             </option>
-            <option v-if="!methodChoices.some((choice) => choice.name === method)" :value="method">
-              {{ methodLabel(method) }}
-            </option>
           </select>
-          <!-- What the chosen method does, beside the control rather than below
-               it, so it reads as the label for the current selection. -->
           <span
             v-if="methodDescription"
             class="text-muted-foreground text-xs leading-snug sm:pt-1.5"
@@ -350,11 +535,6 @@ function submitEdit() {
             {{ methodDescription }}
           </span>
         </div>
-
-        <!-- A real tooltip trigger: a native `title` on a span does not open on
-             hover in practice, which is why the previous one looked dead. It
-             lists what each method does, which is a comparison and so belongs on
-             demand. -->
         <TooltipProvider :ignore-non-keyboard-focus="true">
           <Tooltip>
             <TooltipTrigger as-child>
@@ -380,41 +560,119 @@ function submitEdit() {
         </TooltipProvider>
       </div>
 
-      <!-- The decisions sit at the bottom right of the card, under the method
-           control they act on. They used to be top-aligned beside it, which put
-           the card's two most important buttons in its least expected place. -->
-      <div v-if="editable && !editing" class="flex flex-wrap justify-end gap-2">
-        <Button type="button" :disabled="busy" @click="emit('start')">Start research</Button>
-        <Button type="button" variant="outline" :disabled="busy" @click="beginEdit">Change something</Button>
+      <!-- Sources -->
+      <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-sources">
+        <span class="text-xs font-medium">Sources</span>
+        <p class="text-muted-foreground text-xs">
+          Search this library for a work to add, or remove one the plan reads.
+        </p>
+        <div class="flex items-center gap-1.5">
+          <input
+            v-model="sourceQuery"
+            type="search"
+            class="border-input focus-visible:border-ring w-full max-w-xs rounded-md border bg-transparent px-2 py-1.5 text-sm"
+            placeholder="Search works by title…"
+            :disabled="busy"
+            aria-label="Search works by title"
+            data-testid="research-plan-source-search"
+            @input="onSourceInput"
+          />
+          <span v-if="sourceSearching" class="text-muted-foreground text-xs">searching…</span>
+        </div>
+        <p v-if="sourceError" class="text-destructive text-xs" role="alert" data-testid="research-plan-source-error">
+          {{ sourceError }}
+        </p>
+        <ul v-if="selectableResults.length > 0" class="flex flex-col gap-1" data-testid="research-plan-source-results">
+          <li v-for="option in selectableResults" :key="option.id">
+            <button
+              type="button"
+              class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-1 py-0.5 text-left text-sm"
+              :disabled="busy"
+              data-testid="research-plan-source-result"
+              @click="addSource(option)"
+            >
+              <PlusIcon class="size-3 shrink-0" aria-hidden="true" />
+              <span class="font-medium italic">{{ option.title }}</span>
+              <span v-if="option.authors?.length" class="text-muted-foreground text-xs">
+                — {{ option.authors.join(', ') }}
+              </span>
+              <span v-if="option.year" class="text-muted-foreground text-xs">, {{ option.year }}</span>
+            </button>
+          </li>
+        </ul>
+        <p
+          v-else-if="sourceQuery.trim() !== '' && !sourceSearching"
+          class="text-muted-foreground text-xs"
+          data-testid="research-plan-source-empty"
+        >
+          No work in this library matches that.
+        </p>
       </div>
-      <p
-        v-else-if="spent"
-        class="text-muted-foreground text-right text-xs italic"
-        data-testid="research-plan-spent"
-      >
-        This plan has been approved, so these controls no longer apply.
-      </p>
+
+      <!-- Instruction -->
+      <div class="flex w-full flex-col gap-1.5">
+        <label class="text-xs font-medium" for="research-change">What should change?</label>
+        <p class="text-muted-foreground text-xs">
+          Describe a change to the questions in your own words, and the plan is rewritten.
+        </p>
+        <textarea
+          id="research-change"
+          v-model="instruction"
+          data-testid="research-plan-instruction"
+          rows="2"
+          class="border-input focus-visible:border-ring w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm"
+          placeholder="Drop the third question and ask about the chapter instead."
+        />
+      </div>
+
+      <!-- The two exits. Start research applies the diff first, so a reader who
+           staged a source and then pressed Start is not refused and does not lose
+           the change. A dialog says so before anything is written, because
+           "Start" normally means "go", not "save and go". -->
+      <div class="flex flex-wrap items-center justify-end gap-2">
+        <span v-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="research-plan-dirty">
+          Unsaved changes
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          :disabled="busy || !dirty"
+          data-testid="research-plan-modify-apply"
+          @click="apply"
+        >
+          Modify plan
+        </Button>
+        <Dialog v-model:open="confirmStart">
+          <DialogTrigger as-child>
+            <Button type="button" :disabled="busy" data-testid="research-plan-start" @click="onStartClick">
+              Start research
+            </Button>
+          </DialogTrigger>
+          <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Apply your changes and start?</DialogTitle>
+              <DialogDescription>
+                Your changes to the plan will be applied, and then the research will start reading the
+                corpus. Nothing has been written yet.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" @click="confirmStart = false">Cancel</Button>
+              <Button type="button" data-testid="research-plan-start-confirm" @click="confirmStartAndStart">
+                Apply and start
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
     </div>
 
-    <form v-if="editable && editing" class="mt-3 flex flex-col gap-2" @submit.prevent="submitEdit">
-      <label class="text-sm font-medium" for="research-change">What should change?</label>
-      <textarea
-        id="research-change"
-        ref="editBox"
-        v-model="instruction"
-        data-testid="research-plan-instruction"
-        rows="2"
-        class="border-input focus-visible:border-ring w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm"
-        placeholder="Drop the third question and ask about the chapter instead."
-      />
-      <div class="flex flex-wrap gap-2">
-        <Button type="submit" :disabled="busy || instruction.trim() === ''">Apply the change</Button>
-        <Button type="button" variant="ghost" :disabled="busy" @click="cancelEdit">Cancel</Button>
-      </div>
-    </form>
-
-    <!-- No change note. The card shows the plan, so a sentence saying "I replaced
-         7 questions and removed 2 ideas and switched the method" described a diff
-         of something the reader can see, in counts they cannot act on. -->
+    <p
+      v-else-if="spent"
+      class="text-muted-foreground mt-6 border-t pt-4 text-xs italic"
+      data-testid="research-plan-spent"
+    >
+      This plan has been approved, so these controls no longer apply.
+    </p>
   </section>
 </template>

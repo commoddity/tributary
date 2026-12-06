@@ -60,7 +60,12 @@ import {
   followResearchEvents,
   getResearch,
   listMethods,
+  savePlan,
+  searchSources,
+  type ResearchJob,
   type ResearchMethod,
+  type ResearchPlan,
+  type SourceOption,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { sourceHref } from '@/lib/reader-url'
@@ -121,11 +126,15 @@ const selectedSources = ref<string[]>([])
 const filtersError = ref('')
 const filtersOpen = ref(false)
 /**
- * Which pipeline a message goes to. Research is a mode of the same composer
- * rather than a separate screen: the question, the plan and the report all live
- * in this thread, so a person never leaves the conversation they are reading.
+ * Research is the only path. The Chat/Research toggle is gone: quick chat was a
+ * second, uncited way to answer a question, and the product's value is answers
+ * grounded in the corpus with a citation on every claim. Keeping the toggle
+ * invited the wrong one.
+ *
+ * `internal/chat` and `POST /v1/chat` stay in the server — F10's Clarification
+ * reuses that engine against a report's evidence — but nothing in the UI sends
+ * to it.
  */
-const mode = ref<'chat' | 'research'>('chat')
 const researchJobId = ref('')
 const researchError = ref('')
 /** A transient line for work that has no job state to report: an edit in flight. */
@@ -145,6 +154,25 @@ const researchCurrent = ref('')
 const researchQuestion = ref('')
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
+/** Matches for the Modify plan section's Sources control. */
+const sourceResults = ref<SourceOption[]>([])
+const sourceSearching = ref(false)
+const sourceError = ref('')
+
+/**
+ * PlanModificationEvent is what ResearchPlanCard emits.
+ *
+ * `thenApprove` is set by the card's Start button when something is staged: the
+ * reader meant both, so the change is written and then approved. It is a
+ * separate flag rather than a second event so the two exits cannot diverge.
+ */
+type PlanModificationEvent = {
+  method: string
+  addedSources: string[]
+  removedSources: string[]
+  instruction: string
+  thenApprove?: boolean
+}
 
 onMounted(() => {
   void refreshConversations()
@@ -354,57 +382,140 @@ async function startResearch(jobId: string, total = 0) {
 }
 
 /**
- * changePlan applies a typed instruction to the plan awaiting review and shows
- * what changed. The card owns the input; this owns the request and the reload,
- * so clicking through the edit never leaves the reader on an unchanged page.
+ * applyPlanChange writes what the reader staged in the Modify plan section.
  *
- * The change note goes to its own ref, not to researchError: a successful edit
- * used to render inside the red error banner above the composer as well as in
- * the card, so a completed change read as a failure.
- */
-async function changePlan(jobId: string, instruction: string) {
-  return submitPlanEdit(jobId, instruction, '')
-}
-
-/**
- * switchMethod re-drafts the plan under a different method.
+ * The card sends a diff, not a plan, because the turn payload omits each
+ * sub-question's `queries` and the server's validator requires them. So the diff
+ * is applied to the stored plan — fetched from `GET /v1/research/{id}`, which
+ * has the queries — and the result is written with the revision that read it.
  *
- * It is its own call rather than a sentence typed into the change box: a chosen
- * method is applied by the server, because "use compare-sources" routed through
- * the model came back unchanged often enough to be indistinguishable from a
- * broken control.
+ * `thenApprove` is the "Start research with unsaved changes" path: apply, then
+ * approve, so a reader who added a source and pressed Start is neither refused
+ * nor silently stripped of the change.
  */
-async function switchMethod(jobId: string, method: string) {
-  return submitPlanEdit(jobId, '', method)
-}
-
-async function submitPlanEdit(jobId: string, instruction: string, method: string) {
+async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   if (!jobId || streaming.value) {
     return
   }
   researchError.value = ''
   researchStatusError.value = ''
   streaming.value = true
-  // The edit is a model call that can take a while, and with the buttons disabled
-  // and nothing moving the page looks frozen. The status line narrates it.
-  researchStatus.value = method !== '' ? 'switching' : 'editing'
+  researchStatus.value = change.method !== '' ? 'switching' : 'editing'
   try {
-    const { job, change } = await editResearch(jobId, instruction, method)
-    researchState.value = job.state
-    researchQuestion.value = job.question || researchQuestion.value
-    if (conversationId.value) {
-      await loadConversation(conversationId.value, { force: true })
+    const current = await getResearch(jobId)
+    const staged = applyDiff(current, change)
+    if (change.instruction.trim() !== '') {
+      // The instruction is prose, so only the model can act on it. It goes
+      // through the edit endpoint, which also carries the method.
+      const { job } = await editResearch(jobId, change.instruction, change.method)
+      researchState.value = job.state
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+    } else if (staged !== null) {
+      // A method or source change is a fact, so it is written directly rather
+      // than described to the model, which may or may not honour it.
+      const job = await savePlan(jobId, current.plan_revision ?? 1, staged)
+      researchState.value = job.state
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
     }
-    // The diff is no longer shown on the card: it described changes to something
-    // already on screen, in counts a reader cannot act on. It still logs, which is
-    // where a "why did the plan change like that" question is answered.
-    void change
+    if (change.thenApprove) {
+      await approveResearch(jobId)
+      researchState.value = 'harvesting'
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+      await followResearch(jobId)
+    }
   } catch (err) {
     researchError.value =
       err instanceof APIError ? researchErrorText(err) : 'The plan could not be changed.'
   } finally {
     researchStatus.value = ''
     streaming.value = false
+  }
+}
+
+/**
+ * applyDiff applies the card's staged source and method changes to a stored plan.
+ *
+ * Sources are concepts with `kind: "work"`, which is the shape the server
+ * already uses to scope a harvest to a work. Adding one appends a concept with
+ * the corpus title; removing one drops its concept and every relation naming it,
+ * because a relation to a missing endpoint is discarded by the validator anyway
+ * and dropping it here keeps the result predictable.
+ *
+ * A change that names no source returns null: there is nothing to write, and
+ * writing an identical plan would bump the revision for no reason.
+ */
+function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPlan | null {
+  const plan: ResearchPlan = {
+    version: job.plan.version,
+    method: change.method !== '' ? change.method : job.plan.method,
+    sub_questions: job.plan.sub_questions ?? [],
+    concepts: [...(job.plan.concepts ?? [])],
+    relations: [...(job.plan.relations ?? [])],
+  }
+  const removed = new Set(change.removedSources.map((title) => title.trim().toLowerCase()))
+  const gone = new Set(
+    plan.concepts
+      .filter((concept) => removed.has((concept.term ?? '').trim().toLowerCase()))
+      .map((concept) => concept.id),
+  )
+  if (gone.size > 0) {
+    plan.concepts = plan.concepts.filter((concept) => !gone.has(concept.id))
+    plan.relations = plan.relations.filter(
+      (relation) => !gone.has(relation.from) && !gone.has(relation.to),
+    )
+  }
+  for (const title of change.addedSources) {
+    const term = title.trim()
+    if (term === '') continue
+    const exists = plan.concepts.some(
+      (concept) => (concept.term ?? '').trim().toLowerCase() === term.toLowerCase(),
+    )
+    if (exists) continue
+    plan.concepts.push({
+      id: sourceConceptID(term, plan.concepts),
+      term,
+      kind: 'work',
+      // A work needs no gloss: the diagram draws ideas, and a source is not drawn.
+      sense: 'A work the reader added to this plan.',
+    })
+  }
+  const changed =
+    change.method !== '' || gone.size > 0 || change.addedSources.length > 0
+  return changed ? plan : null
+}
+
+/** sourceConceptID makes an id the plan validator accepts and cannot collide with. */
+function sourceConceptID(term: string, existing: { id: string }[]): string {
+  const base = `work_${term.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`
+  const taken = new Set(existing.map((concept) => concept.id))
+  if (!taken.has(base)) return base
+  let n = 2
+  while (taken.has(`${base}_${n}`)) n += 1
+  return `${base}_${n}`
+}
+
+/** searchPlanSources finds corpus works for the Sources control. */
+async function searchPlanSources(query: string) {
+  if (query.trim() === '') {
+    sourceResults.value = []
+    sourceError.value = ''
+    return
+  }
+  sourceSearching.value = true
+  sourceError.value = ''
+  try {
+    sourceResults.value = await searchSources(query)
+  } catch (err) {
+    sourceResults.value = []
+    sourceError.value = err instanceof APIError ? err.message : 'Could not search the library.'
+  } finally {
+    sourceSearching.value = false
   }
 }
 
@@ -535,13 +646,8 @@ async function followResearch(jobId: string) {
     settled = true
     controller.abort()
     await reload()
-    // A finished report is an answer, not the end of the thread. Dropping back
-    // to Chat leaves the composer usable for a follow-up; staying in Research
-    // meant the next question silently started a second job with its own plan
-    // instead of continuing the conversation the reader is in.
-    if (researchState.value === 'done') {
-      mode.value = 'chat'
-    }
+    // Nothing to switch back to: research is the only path, and the composer
+    // re-enables on its own once the job is no longer running.
   }
 
   const stream = followResearchEvents(
@@ -726,16 +832,44 @@ async function removeChat(id: string) {
   }
 }
 
+/**
+ * composerLocked is whether the composer should refuse input.
+ *
+ * A research question cannot be typed while one is already running: there is
+ * nowhere for it to go. A composer that accepts text and then does nothing is
+ * the confusing part, so it is disabled outright between `planning` and `done`,
+ * including while a plan waits for review — the plan is the decision at that
+ * point, and the Modify plan section is how to change it.
+ *
+ * It re-enables when the report lands, which is when a follow-up becomes
+ * meaningful. F10 adds the two follow-up actions; until then a new question
+ * simply starts a new research turn in the thread.
+ */
+const composerLocked = computed(() => {
+  if (streaming.value) {
+    return true
+  }
+  switch (researchState.value) {
+    case 'planning':
+    case 'awaiting_review':
+    case 'harvesting':
+    case 'writing':
+    case 'reviewing':
+      return true
+    default:
+      return false
+  }
+})
+
 function onSubmit(payload: { text: string }) {
   if (streaming.value) {
     stop()
     return
   }
-  if (mode.value === 'research') {
-    void askResearch(payload.text)
-    return
-  }
-  ask(payload.text)
+  // Every question is a research question now. The Chat path still exists on the
+  // server for F10's Clarification, but nothing in this view sends to it: an
+  // uncited answer is the one thing this product is not.
+  void askResearch(payload.text)
 }
 
 function copyAnswer(content: string, citations: CitationPayload[]) {
@@ -936,9 +1070,12 @@ function answerError(message: string) {
                 :editable="planEditable(message.payload)"
                 :spent="planSpent(message.payload)"
                 :busy="streaming"
+                :source-results="sourceResults"
+                :source-searching="sourceSearching"
+                :source-error="sourceError"
                 @start="startResearch(message.payload.job_id, (message.payload.sub_questions ?? []).length)"
-                @edit="(instruction: string) => changePlan(message.payload!.job_id, instruction)"
-                @method="(name: string) => switchMethod(message.payload!.job_id, name)"
+                @modify="(change) => applyPlanChange(message.payload!.job_id, change)"
+                @search-sources="searchPlanSources"
               />
               <ResearchReportMessage
                 v-else-if="message.kind === 'research_report' && message.payload"
@@ -1013,7 +1150,7 @@ function answerError(message: string) {
           class="mb-2"
         />
         <PromptInput :draft="composerDraft" @submit="onSubmit">
-          <PromptInputTextarea />
+          <PromptInputTextarea :disabled="composerLocked" />
           <PromptInputFooter>
             <div class="flex min-w-0 flex-1 flex-col gap-2">
               <p v-if="filtersError" role="alert" class="text-destructive text-sm">
@@ -1021,34 +1158,6 @@ function answerError(message: string) {
               </p>
               <template v-else>
                 <div class="flex flex-wrap items-center gap-2">
-                  <!-- Research is a mode of this composer, not a separate
-                       screen: the plan and the report arrive as turns in this
-                       thread, so the reader never leaves what they are
-                       reading. -->
-                  <div
-                    class="border-input inline-flex overflow-hidden rounded-full border text-sm"
-                    role="group"
-                    aria-label="Answer mode"
-                  >
-                    <button
-                      type="button"
-                      class="px-3 py-1"
-                      :class="mode === 'chat' ? 'bg-foreground text-background' : 'hover:bg-muted'"
-                      :aria-pressed="mode === 'chat'"
-                      @click="mode = 'chat'"
-                    >
-                      Chat
-                    </button>
-                    <button
-                      type="button"
-                      class="px-3 py-1"
-                      :class="mode === 'research' ? 'bg-foreground text-background' : 'hover:bg-muted'"
-                      :aria-pressed="mode === 'research'"
-                      @click="mode = 'research'"
-                    >
-                      Research
-                    </button>
-                  </div>
                   <button
                     type="button"
                     class="hover:bg-muted flex items-center gap-1 rounded-full border px-3 py-1 text-sm"

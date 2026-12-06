@@ -38,6 +38,22 @@ export type ResearchJob = {
   error?: string
   /** The thread the job belongs to, when it was started from one. */
   conversation_id?: string
+  /**
+   * The optimistic-concurrency token. An edit must send the number it read; the
+   * server refuses one that is stale. It replaces a guard on `plan.version`,
+   * which was the prompt's metadata string and never changed.
+   */
+  plan_revision?: number
+}
+
+/** SourceOption is one corpus work a plan can add. */
+export type SourceOption = {
+  id: number
+  title: string
+  authors?: string[]
+  year?: number
+  kind?: string
+  source_name?: string
 }
 
 export type ResearchJobSummary = {
@@ -132,9 +148,6 @@ export async function editResearch(
   return { job: payload, change: payload.change ?? '' }
 }
 
-/** savePlanById is savePlan under the name the chat view reads. */
-export const savePlanById = savePlan
-
 export async function getResearch(id: string): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}`, { headers: authHeaders() })
   if (!res.ok) {
@@ -228,16 +241,48 @@ export async function listMethods(): Promise<ResearchMethod[]> {
   return (body.methods ?? []).filter((item) => typeof item.name === 'string' && item.name !== '')
 }
 
-export async function savePlan(id: string, version: string, plan: ResearchPlan): Promise<ResearchJob> {
+/**
+ * savePlan writes a whole plan, guarded by the revision the caller read.
+ *
+ * It was written long before it was called and its guard was useless: the
+ * server compared the plan's prompt-version string, which is constant for a job,
+ * so two editors both passed. It now sends `plan_revision`.
+ */
+export async function savePlan(
+  id: string,
+  revision: number,
+  plan: ResearchPlan,
+): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}/plan`, {
     method: 'PATCH',
     headers: authHeaders({ 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ version, plan }),
+    body: JSON.stringify({ revision, plan }),
   })
   if (!res.ok) {
     throw await readError(res)
   }
   return (await res.json()) as ResearchJob
+}
+
+/**
+ * searchSources finds corpus works by title for the plan checkpoint.
+ *
+ * A dedicated route rather than /v1/search: that one searches passages, and a
+ * reader adding a work to a plan needs a work, not a chunk.
+ */
+export async function searchSources(query: string): Promise<SourceOption[]> {
+  const trimmed = query.trim()
+  if (trimmed === '') {
+    return []
+  }
+  const res = await fetch(`/v1/research/sources?q=${encodeURIComponent(trimmed)}`, {
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  const body = (await res.json()) as { sources?: SourceOption[] }
+  return body.sources ?? []
 }
 
 export type ResearchReport = {

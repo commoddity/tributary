@@ -211,6 +211,8 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
     return
   }
   if (path === '/v1/chat') {
+    // Unused by the UI since F07 removed the Chat mode, but left stubbed so a
+    // stray call does not 404 into a confusing failure.
     await route.fulfill({
       status: 200,
       contentType: 'text/event-stream',
@@ -220,6 +222,41 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
         { event: 'done', data: '{}' },
       ]),
     })
+    return
+  }
+  // Research is the only path. A question creates a job whose thread already
+  // holds a finished report, so the citation chip a playback test needs is on
+  // the page.
+  if (path === '/v1/research') {
+    await route.fulfill(json({
+      id: 'job-1', question: 'hello', state: 'done', method: 'literature-review',
+      conversation_id: 'abc', plan_revision: 1, plan: {},
+    }))
+    return
+  }
+  if (path === '/v1/research/job-1/events') {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: sse([{ event: 'status', data: '{"state":"done"}' }, { event: 'done', data: '{}' }]),
+    })
+    return
+  }
+  if (path === '/v1/research/methods') {
+    await route.fulfill(json({ methods: [{ name: 'literature-review' }] }))
+    return
+  }
+  if (path === '/v1/conversations/abc') {
+    await route.fulfill(json({
+      id: 'abc', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+      messages: [
+        { id: 'm1', role: 'user', content: 'hello', created_at: '2026-01-01T00:00:00Z', kind: 'chat' },
+        {
+          id: 'm2', role: 'assistant', content: 'See [1].', created_at: '2026-01-01T00:00:01Z',
+          kind: 'chat', citations: [citation],
+        },
+      ],
+    }))
     return
   }
   if (path === '/v1/documents/42') {
