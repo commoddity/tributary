@@ -25,6 +25,7 @@ export default defineConfig({
           '**/synthesis-runs.spec.ts',
           '**/plan-preview.spec.ts',
           '**/plan-diagram.spec.ts',
+          '**/report-visible.spec.ts',
         ],
   fullyParallel: false,
   workers: process.env.CI ? 1 : undefined,

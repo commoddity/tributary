@@ -94,6 +94,14 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	return out
 }
 
+// minScopedWorks is how many of a plan's named works the corpus must hold before
+// the search is confined to them.
+//
+// One is a monograph, not a comparison, and confining to it is the bug that made a
+// six-source question return one source. Two is the smallest set where confining
+// still answers the question asked.
+const minScopedWorks = 2
+
 // maxPreviewTerms bounds how many of a plan's ideas go into the preview query.
 const maxPreviewTerms = 6
 
@@ -151,10 +159,16 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	// Partial coverage means the plan is describing a literature, not naming the
-	// documents to read. Scoping to the subset would answer a narrower question
-	// than the one asked.
-	if len(found) != len(named) {
+	// Two held works is the floor, whether or not the rest are missing.
+	//
+	// Scoping to a single document is what produced a report citing one book for a
+	// question about six. But abandoning the scope entirely whenever one name is
+	// absent threw away the depth the scope exists for: a held book gets 24 passages
+	// instead of 6, and the held works are the ones the reader can actually be
+	// answered from. Two is the smallest number that is a comparison rather than a
+	// monograph, so a plan whose only held work is one book stays corpus-wide and
+	// the search finds its own comparators.
+	if len(found) < minScopedWorks {
 		return nil
 	}
 	// Deterministic when a question names several works: the planner's order, so

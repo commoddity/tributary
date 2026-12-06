@@ -55,6 +55,16 @@ const props = defineProps<{
   busy?: boolean
   /** Results of a source search, supplied by the parent. */
   sourceResults?: SourceOption[]
+  /**
+   * Works the corpus actually offers for this plan, from the same search the card
+   * previews.
+   *
+   * The card shows these read-only, and the panel is the only place a source can be
+   * added — so listing them here is what turns "here is what the corpus has" into
+   * something the reader can act on. Without it the reader had to know a title and
+   * type it into the search, while the app had already found the relevant works.
+   */
+  suggestions?: PlanWork[]
   sourceSearching?: boolean
 }>()
 
@@ -192,6 +202,21 @@ const remainingSources = computed(
 const worksAreFixed = true
 const WORKS_FIXED_HINT =
   'This work came with the plan, because the question is about it. Add another to read alongside it.'
+
+/** suggestedWorks are preview hits the plan does not already read. */
+const suggestedWorks = computed(() => {
+  const already = new Set(
+    [...heldWorks.value.map((w) => w.title), ...addedSources.value].map((t) => t.toLowerCase()),
+  )
+  return (props.suggestions ?? []).filter(
+    (work) => work.in_corpus && !already.has(work.title.trim().toLowerCase()),
+  )
+})
+
+/** addSuggested stages a preview work the same way a search hit is staged. */
+function addSuggested(work: PlanWork) {
+  addSource({ id: 0, title: work.title, authors: work.author ? [work.author] : [], year: work.year ?? 0 })
+}
 
 /** selectableResults are search hits the plan does not already read. */
 const selectableResults = computed(() => {
@@ -408,6 +433,28 @@ const summary = computed(() => {
               This plan names {{ missingWorks.join(', ') }}, which the library does not hold. Search
               above to add a work it does have, or import the missing one first.
             </p>
+
+            <!-- What the corpus offers on these ideas, one click each.
+                 The card previews this list read-only; the panel is the only place
+                 a source can be added. Showing it in both makes the preview
+                 actionable instead of decorative. -->
+            <div v-if="suggestedWorks.length > 0" data-testid="research-plan-suggestions">
+              <p class="text-muted-foreground text-xs">
+                Also in this library on these ideas:
+              </p>
+              <ul class="mt-1 flex flex-wrap gap-1">
+                <li v-for="work in suggestedWorks" :key="'sug-' + work.title">
+                  <button
+                    type="button"
+                    class="border-border hover:bg-muted rounded-full border px-2 py-0.5 text-xs"
+                    :title="work.author ? `${work.title} — ${work.author}` : work.title"
+                    @click="addSuggested(work)"
+                  >
+                    + {{ work.title }}
+                  </button>
+                </li>
+              </ul>
+            </div>
 
             <!-- Every work the plan reads, with a control only where one is allowed.
                  A work the reader added is removable; a work the planner chose is

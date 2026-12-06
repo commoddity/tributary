@@ -530,3 +530,44 @@ describe('ResearchModifyPlan', () => {
     expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
   })
 
+
+// The reader's two questions on one card: why only one source, and why the
+// preview never reached the panel. The preview is the corpus's own answer, and
+// the panel is the only place a source can be added — so it belongs in both.
+describe('ResearchModifyPlan suggestions', () => {
+  const works = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
+  const suggestions = [
+    // Already read: offering it again would be a no-op the reader cannot see.
+    { title: 'The Wretched of the Earth', in_corpus: true },
+    { title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true },
+    { title: 'A Work We Lack', in_corpus: false },
+  ]
+
+  it('offers the works the corpus found, minus the ones already read', () => {
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, works, suggestions } })
+    const list = wrapper.get('[data-testid="research-plan-suggestions"]')
+    const text = list.text()
+    expect(text).toContain('The Darker Nations')
+    // Not the one already in the plan, and not one the library lacks.
+    expect(text).not.toContain('The Wretched of the Earth')
+    expect(text).not.toContain('A Work We Lack')
+  })
+
+  it('stages a suggested work when it is clicked', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, works, suggestions } })
+    const button = wrapper
+      .get('[data-testid="research-plan-suggestions"]')
+      .findAll('button')
+      .find((b) => b.text().includes('The Darker Nations'))
+    await button!.trigger('click')
+    // Added the same way a search hit is, so Start applies it through the one path.
+    expect(wrapper.text()).toContain('will be added')
+  })
+
+  it('shows nothing when the preview found nothing new', () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: { ...plan, works, suggestions: [{ title: 'The Wretched of the Earth', in_corpus: true }] },
+    })
+    expect(wrapper.find('[data-testid="research-plan-suggestions"]').exists()).toBe(false)
+  })
+})

@@ -33,6 +33,30 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 - [ ] Outputs `report.md` + `report.json`; deterministic given the same retrieved ids (sorted keys/rows, fixed rounding); report records run config: retrieval settings, reranker, embedding model, set path hash, versions (F08 D8, Quality bar)
 - [ ] Docs Evaluation page skeleton: method (what an eval set is for: retrieval, answer quality, abstention, comparison, regression) and question format; results section placeholder (F08 D9)
 
+## Planned follow-on: planning against the real corpus
+
+Found while running live synthesis questions. The planner names works from model
+memory, so a plan about a topic the corpus covers well still names books the
+library does not hold — a six-work plan had one held work, and the card listed
+that one under "Sources it will read". The reader's question then was "why is
+there always only one main source?". Two mitigations shipped: a plan's held works
+are scoped when there are at least two, and the corpus preview is addable from the
+Modify panel. Neither fixes the cause.
+
+The cause is that `DraftPlan` receives only facet topics, never the works the
+corpus holds. A candidate fix is to pass a short list of relevant held titles —
+from the same search that produces the plan card's preview — so the planner names
+books that can be read. **This belongs here rather than in F10 or F11** because it
+changes plan quality and its effect is only knowable by measurement: the question
+"does seeding the planner with held titles produce better plans?" needs an eval
+set, a rubric for plan quality, and a before/after comparison. Shipping it on
+intuition risks a planner that names plausible-looking local titles to please the
+prompt, which would be harder to notice than the current mismatch.
+
+Record it as an eval dimension when the judging task lands (T54): plan quality
+over a corpus the question clearly covers, scored on whether the named works exist
+and whether the sub-questions would find evidence.
+
 ## Implementation Plan
 
 *(Filled by `/task-1-plan` — do not invent during bootstrap beyond high-level notes.)*

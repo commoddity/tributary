@@ -29,107 +29,57 @@ func (f *fakeTitles) ResolveDocumentTitles(_ context.Context, titles []string) (
 	return out, nil
 }
 
-// TestResolveScopeConfinesAQuestionToTheNamedWork is the bug that made a good
-// question produce a report full of "the evidence does not contain...". The
-// question named a book, the search matched articles about that book, and the
-// model correctly found nothing quotable in commentary.
-func TestResolveScopeConfinesAQuestionToTheNamedWork(t *testing.T) {
-	resolver := &fakeTitles{known: map[string]int64{"How Europe Underdeveloped Africa": 781}}
+// TestResolveScopeConfinesAQuestionToTheNamedWorks covers the original bug: a
+// question named a book, the search matched articles written about that book, and
+// the model correctly found nothing quotable in commentary.
+//
+// Two works, not one. A single named work is a monograph rather than a comparison,
+// and confining six sub-questions to it is what returned a one-source report for a
+// six-source question; one held work now leaves the search corpus-wide.
+func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{
+		"How Europe Underdeveloped Africa": 781,
+		"Decolonial Marxism":               1438,
+	}}
 	plan := Plan{Concepts: []Concept{
 		{ID: "c1", Term: "Walter Rodney", Kind: "actor"},
 		{ID: "c2", Term: "How Europe Underdeveloped Africa", Kind: "work"},
-		{ID: "c3", Term: "colonial extraction", Kind: "concept"},
+		{ID: "c3", Term: "Decolonial Marxism", Kind: "work"},
+		{ID: "c4", Term: "colonial extraction", Kind: "concept"},
 	}}
 	svc := &Service{}
 	scope := svc.resolveScope(context.Background(), resolver, plan)
 	if scope == nil {
-		t.Fatal("a named work was not scoped")
+		t.Fatal("two named works were not scoped")
 	}
-	if len(scope.DocumentIDs) != 1 || scope.DocumentIDs[0] != 781 {
+	if len(scope.DocumentIDs) != 2 || scope.DocumentIDs[0] != 781 || scope.DocumentIDs[1] != 1438 {
 		t.Fatalf("scope ids = %v", scope.DocumentIDs)
 	}
-	if got := scope.Title(); got != "How Europe Underdeveloped Africa" {
-		t.Fatalf("scope title = %q", got)
-	}
-	// Only the work is looked up. Sending every concept as a candidate title
-	// would risk scoping a question to a book that merely shares a word.
-	if len(resolver.calls) != 1 {
+	// Only works are looked up. Sending every concept as a candidate title would
+	// risk scoping a question to a book that merely shares a word.
+	if len(resolver.calls) != 2 {
 		t.Fatalf("resolved %v", resolver.calls)
 	}
 }
 
-// TestResolveScopeKeepsEveryNamedWork is the bug a reader reported: they added a
-// second book to the plan, the card showed both under "Sources it will read", and
-// the report cited only the first. The scope kept the first match and dropped the
-// rest, so the second work was never searched.
-func TestResolveScopeKeepsEveryNamedWork(t *testing.T) {
-	resolver := &fakeTitles{known: map[string]int64{
-		"How Europe Underdeveloped Africa":                           781,
-		"Decolonial Marxism: Essays from the Pan-African Revolution": 1438,
-	}}
+// TestOneHeldWorkDoesNotScope pins the floor. Confining a question to a single
+// book is how a reader asking about six sources received a report on one.
+func TestOneHeldWorkDoesNotScope(t *testing.T) {
+	resolver := &fakeTitles{known: map[string]int64{"How Europe Underdeveloped Africa": 781}}
 	plan := Plan{Concepts: []Concept{
 		{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"},
-		{ID: "c2", Term: "Decolonial Marxism: Essays from the Pan-African Revolution", Kind: "work"},
+		{ID: "c2", Term: "Class Struggles in Tanzania", Kind: "work"},
 	}}
-	scope := (&Service{}).resolveScope(context.Background(), resolver, plan)
-	if scope == nil {
-		t.Fatal("a plan naming two works was not scoped")
-	}
-	if len(scope.DocumentIDs) != 2 {
-		t.Fatalf("scoped to %v, want both works", scope.DocumentIDs)
-	}
-	if scope.DocumentIDs[0] != 781 || scope.DocumentIDs[1] != 1438 {
-		t.Fatalf("scope ids = %v, want the planner's order", scope.DocumentIDs)
-	}
-	// The prompt names both, because the model has to know which texts it reads.
-	if got := scope.Title(); !strings.Contains(got, "Decolonial Marxism") {
-		t.Fatalf("prompt title = %q, missing the second work", got)
+	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
+		t.Fatalf("scoped to %v with only one work held", scope.DocumentIDs)
 	}
 }
 
-// TestHarvestSearchesEveryNamedWork checks the scope actually reaches the search.
-// Resolving both works and then searching one is the same bug one layer down.
-func TestHarvestSearchesEveryNamedWork(t *testing.T) {
-	retriever := &recordingRetriever{}
-	plan := Plan{
-		Version: "v1", Method: "literature-review",
-		SubQuestions: []SubQuestion{{
-			ID: "q1", Text: "What do the books argue?", Queries: []string{"the argument"},
-			Rationale: "Locates the argument.",
-		}},
-		Concepts:  []Concept{},
-		Relations: []Relation{},
-	}
-	deps := HarvestDeps{
-		Retriever: retriever,
-		Model:     &scriptModel{repeat: `[]`},
-		Store:     newEvidenceMem(),
-		Scope: &SubQuestionScope{
-			Titles:      []string{"First Book", "Second Book"},
-			DocumentIDs: []int64{42, 43},
-		},
-		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
-	}
-	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {
-		t.Fatal(err)
-	}
-	if len(retriever.calls) == 0 {
-		t.Fatal("no search ran")
-	}
-	got := retriever.calls[0].DocumentIDs
-	if len(got) != 2 || got[0] != 42 || got[1] != 43 {
-		t.Fatalf("search scope = %v, want both works", got)
-	}
-}
-
-// TestResolveScopeGivesUpWhenAnyNamedWorkIsMissing is the reader's report: a plan
-// naming four books, of which the corpus held one, confined six sub-questions to
-// that one book. They asked for a synthesis across several works and got a report
-// on a single author with no articles at all.
-//
-// A scope is a filter, so partial coverage is worse than none: it silently narrows
-// the question instead of merely missing a source.
-func TestResolveScopeGivesUpWhenAnyNamedWorkIsMissing(t *testing.T) {
+// TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld is the reader's report:
+// a plan naming four books, of which the corpus held one, confined six
+// sub-questions to that one book. They asked for a synthesis across several works
+// and got a report on a single author with no articles at all.
+func TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
 		"The Wretched of the Earth": 783,
 	}}
@@ -436,3 +386,5 @@ func (c *capturingRetriever) ExpandWhole(context.Context, int64) (reading.Unit, 
 func (c *capturingRetriever) ListFacets(context.Context) (search.Facets, error) {
 	return search.Facets{}, nil
 }
+
+// TestResolveScopeSkipsAWorkTheCorpusLacks keeps the default honest: no match

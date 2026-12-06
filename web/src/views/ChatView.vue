@@ -1395,6 +1395,7 @@ function answerError(message: string): string {
           :concepts="activePlan.payload?.concepts ?? []"
           :sub-questions="activePlan.payload?.sub_questions ?? []"
           :works="activePlan.payload?.works ?? []"
+          :suggestions="activePlan.payload?.expect ?? []"
           :busy="streaming"
           :source-results="sourceResults"
           :source-searching="sourceSearching"
