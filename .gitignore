@@ -70,3 +70,17 @@ deploy/compose/data/
 # --- evaluation outputs (private sets write here) ---
 evals/out/
 deploy/auth/certs/
+
+# --- scratch debugging harnesses ---
+# A throwaway page that mounts one component to measure it in a browser (label
+# positions, layout maths) is genuinely useful while diagnosing a rendering bug,
+# and it is never part of the product. These patterns are the shapes one takes:
+# a `h<number>/` or `harness/` directory inside web/, and a probe/dump spec beside
+# the code it exercises. Ignored rather than merely untracked, so a `git add` of a
+# nearby path cannot pick one up.
+web/h[0-9]*/
+web/harness/
+web/**/*.probe.mjs
+web/**/*.probe.ts
+web/**/*.checkshot.mjs
+/tmp/

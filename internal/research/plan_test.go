@@ -336,3 +336,31 @@ func TestConceptAcceptsAPlausibleNameField(t *testing.T) {
 		}
 	}
 }
+
+// TestConceptRoundTripKeepsEveryField guards the custom unmarshaller against the
+// failure it has had four times: a field on the struct that the hand-written alias
+// does not read.
+//
+// Three of those were naming drift (a provider writing `name` for `term`), which
+// the alias set now covers. The fourth was plain omission — `added_by_reader`
+// existed on the struct and not in the alias, so a plan the client wrote with the
+// flag set decoded without it and every work looked planner-chosen. A round trip
+// catches both kinds at once, which per-field assertions did not.
+func TestConceptRoundTripKeepsEveryField(t *testing.T) {
+	want := Concept{
+		ID: "c1", Term: "Decolonial Marxism", Kind: "work",
+		Gloss: "essays", Period: "1970s", Sense: "a collection",
+		AddedByReader: true,
+	}
+	raw, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got Concept
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("round trip lost a field:\n got %+v\nwant %+v", got, want)
+	}
+}

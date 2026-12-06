@@ -9,12 +9,17 @@ import { relationWords } from '@/lib/plan-graph'
  * A research plan, rendered as something a person reads rather than a database
  * form.
  *
- * The card is read-only. Everything a reader can change lives in the Modify plan
- * panel docked above the composer, because the card scrolls away with the
- * transcript: a reader reviewing a long plan, or deciding what to ask next with a
- * report above it, needs the controls on screen and not somewhere behind them.
- * The split also means the page separates "what the plan is" from "what I can
- * change", which a mix of prose and inputs could not.
+ * **This component is a document.** Everything here displays; nothing here is a
+ * control. The rule for the whole checkpoint: the plan doc shows text, and
+ * `ResearchModifyPlan.vue` is the config panel. A work listed here is prose — an
+ * italic title with its author and year — not a bordered row, because a border
+ * reads as "you can click this", and the place to click is the panel docked above
+ * the composer.
+ *
+ * That split exists for two reasons. The card scrolls away with the transcript, so
+ * a reader deciding what to ask next would lose the controls; and mixing prose with
+ * inputs made it impossible to tell what the plan *is* from what could be changed
+ * about it.
  *
  * The question is not repeated. The plan arrives directly under the reader's own
  * message, so restating it made the card look like a new question rather than an

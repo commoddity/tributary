@@ -211,3 +211,59 @@ func uuid4(t *testing.T) uuid.UUID {
 	t.Helper()
 	return uuid.MustParse("55555555-5555-5555-5555-555555555555")
 }
+
+// TestAReaderAddedWorkSurvivesTheStore is the round trip the checkpoint depends
+// on: the client marks a work `added_by_reader`, the plan is written, and reading
+// it back still says so.
+//
+// It failed twice for different reasons. The hand-written Concept unmarshaller did
+// not list the field, so the server dropped it on decode — the flag never reached
+// the database. And the API container serving the browser was older than the field,
+// so even a correct plan came back without it. This test pins the first; the second
+// is a rebuild, which is why a stored plan written before the field existed cannot
+// be repaired by inference: a work's origin is a fact about how it got there, and
+// guessing it would be worse than the label being wrong.
+func TestAReaderAddedWorkSurvivesTheStore(t *testing.T) {
+	ctx := t.Context()
+	st := openResearchDB(t)
+	widenLimits(t, st)
+
+	owner := "plan-origin-" + time.Now().Format(time.RFC3339Nano)
+	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
+
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", 0.1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	added := proofPlan()
+	added.Concepts = []Concept{
+		{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work", Gloss: "the book", Sense: "the object of study"},
+		{ID: "c2", Term: "Decolonial Marxism", Kind: "work", Gloss: "essays", Sense: "a work the reader added", AddedByReader: true},
+	}
+	raw, err := marshalPlan(added)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetPlanForTest(ctx, job.ID, raw); err != nil {
+		t.Fatal(err)
+	}
+
+	// Read it back through the same decode the service uses.
+	stored, err := st.GetResearchJob(ctx, job.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan Plan
+	if err := json.Unmarshal(stored.Plan, &plan); err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Concepts) != 2 {
+		t.Fatalf("concepts = %+v", plan.Concepts)
+	}
+	if plan.Concepts[0].AddedByReader {
+		t.Fatalf("a planner-chosen work is marked reader-added: %+v", plan.Concepts[0])
+	}
+	if !plan.Concepts[1].AddedByReader {
+		t.Fatalf("a reader-added work lost its origin on the round trip: %+v", plan.Concepts[1])
+	}
+}

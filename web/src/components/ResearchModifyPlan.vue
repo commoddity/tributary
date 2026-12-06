@@ -419,13 +419,13 @@ const summary = computed(() => {
                  described as "from the plan". -->
             <ul
               v-if="planWorks.length > 0 || addedSources.length > 0"
-              class="flex flex-col gap-0.5"
+              class="flex flex-col gap-1"
               data-testid="research-plan-source-list"
             >
               <li
                 v-for="work in planWorks"
                 :key="'src-' + work.title"
-                class="flex items-baseline justify-between gap-2 text-sm"
+                class="border-border bg-background flex items-baseline justify-between gap-2 rounded-md border px-2 py-1 text-sm"
               >
                 <span class="text-muted-foreground min-w-0">
                   <span class="italic">{{ work.title }}</span>
@@ -453,7 +453,7 @@ const summary = computed(() => {
               <li
                 v-for="title in addedSources"
                 :key="'added-' + title"
-                class="flex items-baseline justify-between gap-2 text-sm"
+                class="border-border bg-background flex items-baseline justify-between gap-2 rounded-md border border-dashed px-2 py-1 text-sm"
                 data-testid="research-plan-added-source"
               >
                 <span class="text-muted-foreground min-w-0">

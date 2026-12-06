@@ -156,6 +156,12 @@ func (c *Concept) UnmarshalJSON(raw []byte) error {
 		Short  string `json:"short"`
 		Period string `json:"period"`
 		Sense  string `json:"sense"`
+		// AddedByReader was missing here while the struct had it, so a plan the
+		// client wrote with the flag set decoded without it: every work then looked
+		// planner-chosen and the checkpoint offered no removal. This is the fourth
+		// time this parser has lost a field — three to naming drift, this one to
+		// plain omission — which is why TestConceptRoundTripKeepsEveryField exists.
+		AddedByReader bool `json:"added_by_reader"`
 	}
 	if err := json.Unmarshal(raw, &alias); err != nil {
 		return err
@@ -166,6 +172,7 @@ func (c *Concept) UnmarshalJSON(raw []byte) error {
 	c.Gloss = firstNonEmpty(alias.Gloss, alias.Short)
 	c.Period = alias.Period
 	c.Sense = alias.Sense
+	c.AddedByReader = alias.AddedByReader
 	return nil
 }
 

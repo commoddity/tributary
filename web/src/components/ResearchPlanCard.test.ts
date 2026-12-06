@@ -323,3 +323,24 @@ describe('ResearchPlanCard', () => {
     expect(wrapper.findAll('[data-testid="research-plan-works"] li')).toHaveLength(1)
   })
 
+  it('lists a source as prose, not as a control', () => {
+    const wrapper = mount(ResearchPlanCard, {
+      props: {
+        subQuestions: plan.subQuestions,
+        concepts: plan.concepts,
+        relations: plan.relations,
+        works: [
+          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
+          { title: 'Decolonial Marxism', year: 2022, in_corpus: true },
+        ],
+      },
+    })
+    // The rule for the checkpoint: this card is the document, the docked panel is
+    // the config surface. A bordered source row here reads as something to click,
+    // and the place to click is the panel.
+    for (const item of wrapper.findAll('[data-testid="research-plan-works"] li')) {
+      expect(item.classes().some((c) => c.startsWith('border'))).toBe(false)
+    }
+    expect(wrapper.find('[data-testid="research-plan-works"] button').exists()).toBe(false)
+  })
+
