@@ -292,14 +292,28 @@ function onStartClick() {
   // if the reader reaches it by accident, and this one starts a research job.
   if (props.busy) return
   if (!dirty.value) {
+    collapseForStart()
     emit('start')
     return
   }
   confirmStart.value = true
 }
 
-function confirmStartAndStart() {
+/**
+ * collapseForStart folds the panel away once the research begins.
+ *
+ * Starting is the end of the decision this panel exists for: the reader has
+ * chosen, and an open editing panel over a running job invites changes that can no
+ * longer be applied. Collapsing leaves the plan and the progress line as the
+ * things on screen.
+ */
+function collapseForStart() {
+  open.value = false
   confirmStart.value = false
+}
+
+function confirmStartAndStart() {
+  collapseForStart()
   emit('modify', {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
@@ -316,7 +330,7 @@ function confirmStartAndStart() {
  * then press Start — three actions for one decision.
  */
 function confirmStartDiscarding() {
-  confirmStart.value = false
+  collapseForStart()
   stagedMethod.value = props.method
   addedSources.value = []
   removedStaged.value = []

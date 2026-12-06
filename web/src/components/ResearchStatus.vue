@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import { Shimmer } from '@/components/ai-elements/shimmer'
+
 /**
  * What a running research job is doing, in one line that updates in place.
  *
@@ -91,10 +93,31 @@ const running = computed(
         aria-hidden="true"
         class="border-muted-foreground/40 border-t-foreground inline-block size-3 shrink-0 animate-spin rounded-full border-2"
       />
-      <span>{{ label }}</span>
+      <!-- The label shimmers while the job is working, which is the same treatment
+           a streaming answer uses: motion says "this is live" without needing a
+           word for it. It stops the moment the job stops being live, so a finished
+           or failed job is still text. -->
+      <Shimmer v-if="running" :duration="2.4" class="min-w-0">{{ label }}</Shimmer>
+      <span v-else>{{ label }}</span>
     </p>
-    <p v-if="running && current" class="truncate pl-5 text-xs opacity-80" data-testid="research-status-current">
-      {{ current }}
-    </p>
+    <!-- What the researcher is doing right now, one line, replaced as it moves.
+           The transition is keyed on the text: without it each step snapped into
+           place, which read as a glitch rather than as progress. -->
+    <Transition
+      mode="out-in"
+      enter-active-class="transition-opacity duration-200"
+      enter-from-class="opacity-0"
+      leave-active-class="transition-opacity duration-150"
+      leave-to-class="opacity-0"
+    >
+      <p
+        v-if="running && current"
+        :key="current"
+        class="pl-5 text-xs leading-snug break-words opacity-80"
+        data-testid="research-status-current"
+      >
+        {{ current }}
+      </p>
+    </Transition>
   </div>
 </template>

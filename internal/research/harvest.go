@@ -270,6 +270,61 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	return out, nil
 }
 
+// step reports what one sub-question is doing right now.
+//
+// Before this, a sub-question emitted nothing between starting and finishing, so
+// a four-minute turn left the status line with nothing true to say and the reader
+// watching a spinner. Everything here is a fact the code already has at that
+// point — the query it is about to run, the number of passages a search returned,
+// how many it is about to read — so the line describes the work rather than
+// narrating it.
+//
+// `phase` is the machine-readable value; `text` is the sentence. Both are sent so
+// the UI can style a phase without parsing English.
+func (d HarvestDeps) step(job store.ResearchJob, sub SubQuestion, phase, text string, extra map[string]any) {
+	if d.Emit == nil {
+		return
+	}
+	detail := map[string]any{
+		"job_id": job.ID.String(), "sub_question": sub.ID, "phase": phase, "text": text,
+	}
+	for key, value := range extra {
+		detail[key] = value
+	}
+	d.Emit("progress", detail)
+}
+
+// titlesOf names the distinct works a set of passages came from, for a status
+// line. Two titles then "and N more", because a line that wraps is not a status.
+func titlesOf(hits []search.Hit) string {
+	seen := make(map[string]bool, len(hits))
+	titles := make([]string, 0, len(hits))
+	for _, hit := range hits {
+		title := strings.TrimSpace(hit.Title)
+		if title == "" || seen[title] {
+			continue
+		}
+		seen[title] = true
+		titles = append(titles, title)
+	}
+	switch {
+	case len(titles) == 0:
+		return "these passages"
+	case len(titles) <= 2:
+		return strings.Join(titles, " and ")
+	default:
+		return fmt.Sprintf("%s and %d more", strings.Join(titles[:2], ", "), len(titles)-2)
+	}
+}
+
+// plural picks the singular or plural form for a count of one.
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return one
+	}
+	return many
+}
+
 func (d HarvestDeps) logInfo(msg string, args ...any) {
 	if d.Log != nil {
 		d.Log.Info(msg, args...)
@@ -346,6 +401,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			// article's near-duplicates.
 			req.MaxPerDocument = search.MaxPerDocumentUnlimited
 		}
+		d.step(job, sub, "searching", fmt.Sprintf("Searching for “%s”", clip(query, 70)), map[string]any{
+			"query": query, "turn": call + 1,
+		})
 		resp, gerr := d.Retriever.Search(ctx, req)
 		if gerr != nil {
 			return kept, dropped, gerr
@@ -371,6 +429,10 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				visible[hit.ChunkIDs[0]] = hit
 			}
 		}
+
+		d.step(job, sub, "shortlisting", fmt.Sprintf(
+			"Found %d passages; choosing which are worth reading in full", len(resp.Hits),
+		), map[string]any{"found": len(resp.Hits), "query": query})
 
 		// Stage one: which of these are worth reading in full?
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits)
@@ -457,6 +519,11 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	if len(chosen) == 0 {
 		return 0, 0, nil
 	}
+	// Named by title, because "reading 4 passages" says nothing a reader can
+	// check. The titles are the works, which is what they are deciding about.
+	d.step(job, sub, "reading", fmt.Sprintf("Reading %d %s: %s",
+		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)),
+		map[string]any{"reading": len(chosen), "works": titlesOf(chosen)})
 	prompt := readPrompt(base, job, sub, method, glossary, chosen)
 	answer, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: prompt}},

@@ -878,6 +878,12 @@ async function followResearch(jobId: string) {
     }
     settled = true
     controller.abort()
+    // The step line describes work in progress. Leaving it set made the last
+    // thing the researcher said look like a permanent line in the thread —
+    // "Finished reading the corpus." sitting there under the report, reading as a
+    // status that never resolves. The status component itself disappears once the
+    // job is done; this clears the text too, so a later job cannot inherit it.
+    researchCurrent.value = ''
     await reload()
     // Nothing to switch back to: research is the only path, and the composer
     // re-enables on its own once the job is no longer running.
@@ -901,8 +907,18 @@ async function followResearch(jobId: string) {
         return
       }
       if (ev.event === 'progress') {
-        researchFinished.value += 1
         researchState.value = 'harvesting'
+        // Only a finished sub-question advances the counter. A step event — a
+        // search starting, a shortlist being chosen — also carries `text`, but it
+        // is work in progress, and counting it made "2 of 5 questions" reach 5
+        // before a single question had finished.
+        if (typeof ev.data.phase === 'string') {
+          if (typeof ev.data.text === 'string') {
+            researchCurrent.value = ev.data.text
+          }
+          return
+        }
+        researchFinished.value += 1
         if (typeof ev.data.text === 'string') {
           researchCurrent.value = ev.data.text
         }

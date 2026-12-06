@@ -79,6 +79,14 @@ const exportFormats = computed(() => {
       </span>
     </p>
 
+    <!-- The report itself needs a heading of its own: the cited-works block sits
+         directly above the prose, so without one the first thing under the plan
+         card looks like a source list rather than the start of the answer. -->
+    <SectionHeading
+      title="Research result"
+      note="Written from the evidence below. Every claim carries the number of the passage it rests on."
+    />
+
     <CitedAnswer
       v-if="content"
       :content="content"

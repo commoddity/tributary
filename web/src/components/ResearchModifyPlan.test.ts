@@ -571,3 +571,23 @@ describe('ResearchModifyPlan suggestions', () => {
     expect(wrapper.find('[data-testid="research-plan-suggestions"]').exists()).toBe(false)
   })
 })
+
+// Starting is the end of the decision this panel exists for. Leaving it open over a
+// running job invited edits that could no longer be applied.
+describe('ResearchModifyPlan collapses when research starts', () => {
+  const works = [{ title: 'A Held Work', in_corpus: true }]
+
+  it('folds away when Start research is pressed with nothing staged', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, works } })
+    const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+
+    await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+
+    expect(wrapper.emitted('start')).toHaveLength(1)
+    expect(
+      wrapper.get('[data-testid="research-plan-modify-toggle"]').attributes('aria-expanded'),
+    ).toBe('false')
+  })
+})

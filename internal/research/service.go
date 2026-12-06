@@ -510,7 +510,9 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
 	}
-	s.NoteProgress(ctx, job, "Wrote the report.")
+	// No progress turn here. The report itself follows in the next turn, so a line
+	// saying so added nothing and stayed on the page permanently; the status line
+	// covers the moment while it happens.
 	if s.Hub != nil {
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
 			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
@@ -577,9 +579,15 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	if err != nil {
 		return StepResult{}, err
 	}
-	s.NoteProgress(ctx, job, "Finished reading the corpus.")
+	// No progress turn for finishing the harvest either. It described work that was
+	// already over by the time anyone read it, and it sat in the thread above the
+	// report as though it were part of the result. The status line is where work in
+	// progress belongs; the thread holds the question, the plan and the report.
+	//
+	// The failure path keeps its turn, because that one is a fact the thread has to
+	// remember: it is how a reloaded page knows the job is over rather than still
+	// running. It is written by noteFailure, not here.
 	if result.Empty() {
-		s.NoteProgress(ctx, job, "The corpus did not yield a usable passage for any of the questions.")
 		return StepResult{Next: Failed, Reason: "no_evidence"}, nil
 	}
 	// A sub-question that found nothing is recorded on the job, so the report

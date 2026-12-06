@@ -191,6 +191,23 @@ export type ResearchEvent = {
     text?: string
     kept?: number
     dropped?: number
+    /**
+     * Set on a step event: what one sub-question is doing right now.
+     *
+     * A step is work in progress, not a finished question, so it must not advance
+     * the "2 of 5 questions" counter. The value is machine-readable
+     * (`searching`, `shortlisting`, `reading`) and `text` is the sentence shown.
+     */
+    phase?: string
+    /** The search query the step is running, when the step is a search. */
+    query?: string
+    /** How many passages a search returned, or how many are being read. */
+    found?: number
+    reading?: number
+    /** The distinct work titles a step is reading from. */
+    works?: string
+    /** Which turn of the sub-question this is, counting from one. */
+    turn?: number
   }
 }
 
