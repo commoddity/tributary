@@ -150,4 +150,12 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Amended by T53 close-out.
+
+- The set contract already ships: `class`, `gold`, `expected_behaviour`, `mode`, `content_types`, `difficulty`, strict decoding. Do **not** re-add them. The loader rejects an unknown key, so extending `Question` needs the matching `yaml` tag or every committed set breaks.
+- A judging-only set declares `judging_only: true` and may omit gold. The shipped `theory/questions.yaml` is one, and every question in it already carries `class: general`.
+- `evals.RequirePrices` already refuses a run whose model has no price row, and it is wired into `eval run` before any call. Extend it to the judge role if judging uses a model the chat chain does not list.
+- `RunConfig` in `report.go` is where a run's reproducibility record lives. Recording judge model and prompt version belongs there.
+- The cost cap is checked before each question in `Run.runOne`'s caller, not inside a step. Judge and answer calls are both priced through `Usage.WithCost`, so a new call type must return `Usage` or the cap silently misses it.
+- The report's breakdown ordering is `groupRank` in `report.go`, not alphabetical. Add a new dimension's rendering there rather than sorting inline.
+

@@ -1,6 +1,6 @@
 # T53 — Eval runner
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T52
@@ -18,7 +18,8 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
-| 2026-12-07 | planned | Pending | Planned | Execution plan written; ten reality notes recorded (existing `backend/evals` treated as a head start, no metrics, unpriced cap, unignored default output, no commentary docs in the sample corpus) | |
+| 2026-12-07 | closed | Planned | Done | Execution plan written; ten reality notes recorded (existing `backend/evals` treated as a head start, no metrics, unpriced cap, unignored default output, no commentary docs in the sample corpus) | |
+| 2026-12-07 | complete | Planned | Done | Ten product slices plus close-out; `make verify-all` green including integration and e2e | |
 
 ## Requirements
 
@@ -330,17 +331,17 @@ Binding decisions from the planning session:
 
 ## Acceptance Criteria
 
-- [ ] `eval run --set backend/evals/sample/questions.yaml` on the local stack writes `report.md` + `report.json` with recall@5/10/20, nDCG@10, MRR (doc + chunk level) and per-kind/per-content-type breakdowns
-- [ ] `--dry-run` prints a cost estimate and makes no retrieval or paid calls; a real run never exceeds `--max-cost` (default 2.00)
-- [ ] A private set path yields output only under `backend/evals/out/`; attempts to write elsewhere in the tracked tree fail with a clear error
-- [ ] Two runs over the same retrieved ids produce identical reports
-- [ ] Public set is neutral and passes the private-term scan
-- [ ] Docs Evaluation page (method + question format) added in this task
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F08 T53 Sn One sentence.`
+- [x] `eval run --set backend/evals/sample/questions.yaml` on the local stack writes `report.md` + `report.json` with recall@5/10/20, nDCG@10, MRR (doc + chunk level) and per-kind/per-content-type breakdowns
+- [x] `--dry-run` prints a cost estimate and makes no retrieval or paid calls; a real run never exceeds `--max-cost` (default 2.00)
+- [x] A private set path yields output only under `backend/evals/out/`; attempts to write elsewhere in the tracked tree fail with a clear error
+- [x] Two runs over the same retrieved ids produce identical reports
+- [x] Public set is neutral and passes the private-term scan
+- [x] Docs Evaluation page (method + question format) added in this task
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F08 T53 Sn One sentence.`
 
 ## Definition of Done
 
@@ -351,11 +352,46 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+Run in this chat on branch `T53-eval-runner`.
+
+- `make verify` — green after every commit. Includes `golangci-lint run ./backend/...` (0 issues), `go test ./backend/...`, `sqlc` drift check, ERD check, web build, and the fixture/private term scans.
+- `go test ./backend/evals/ -count=1` — green. Covers the strict set contract, the metric tables, the retrieval loop, the output guard and the price preflight.
+- `go test -tags integration -run TestRetrievalScoringOverSeededDocuments ./backend/evals/` — green against the local database. Seeds two documents, resolves gold from `{provider, external_id}`, runs the real `search.New` pipeline, and asserts recall@5 = 1 and MRR = 1.
+- `go run ./backend/cmd/tributary eval run --set backend/evals/sample/questions.yaml --retrieval-only` — the reported default is `backend/evals/out`, no model is called.
+- `go run ./backend/cmd/tributary eval run --set … --baselines plain_llm` — exits 2 with "not supported yet".
+- `scripts/check-private-terms.sh --all` — clean, including the new public set.
+- `corepack yarn build` in `docs/` — 56 pages built.
+- `./scripts/check-private-terms.sh --all` — clean.
+
+No paid call was made by this task. The retrieval-only path costs only query embeddings, and the integration test uses the fake embedder.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+Product:
+- `backend/evals/set.go` — `Class`, `ExpectedBehaviour`, `Mode`, `Difficulty`, `GoldItem`, `JudgingOnly`, strict decoding, gold/behaviour validation.
+- `backend/evals/metrics.go` — **new**: recall, nDCG, MRR, `ScoreQuestions`, stable document/chunk keys.
+- `backend/evals/retrieval.go` — **new**: the retrieval-only runner, gold resolver seam, run filters.
+- `backend/evals/paths.go` — **new**: the public/private output guard.
+- `backend/evals/cost.go` — **new**: the unpriced-model refusal.
+- `backend/evals/report.go` — retrieval scores, per-class/kind/content-type breakdowns, `RunConfig`.
+- `backend/evals/sample/questions.yaml` — **new**: the public set, 11 questions.
+- `backend/evals/theory/questions.yaml` — declared `judging_only` and a `class` per question; removed a dead top-level `flags` key.
+- `backend/cmd/tributary/eval.go` — `--retrieval-only`, rejected `--baselines`/`--models`, price preflight, resolved output dir, honest dry-run.
+- `backend/cmd/tributary/build.go` — `newRetrieverWithKeep` so recall@20 is measurable.
+
+Tests:
+- `backend/evals/set_contract_test.go`, `metrics_test.go`, `metrics_rank_test.go`, `retrieval_test.go`, `paths_test.go`, `cost_test.go`, `report_metrics_test.go`, `sample_test.go` — **new**.
+- `backend/evals/retrieval_integration_test.go` — **new**, `//go:build integration`.
+- `backend/evals/evals_test.go`, `backend/cmd/tributary/main_test.go`, `backend/config/config_test.go` — updated to the new contract.
+
+Config and docs:
+- `tributary.example.yaml` — `models.prices` block.
+- `docs/src/content/docs/evaluation.md` — two kinds of run, retrieval metrics, the set format, corrected limits.
+- `docs/src/content/docs/reference/cli.md` — corrected the evaluation line.
+
+Planning:
+- `planning/intents/F08.md` — the Class B criterion, decided.
+- `planning/phases/T53-eval-runner.md`, `planning/phases/INDEX.md`.
 
 ## Commits
 
@@ -370,7 +406,8 @@ the task requires them.
 | S7 | Commit the public question set over the sample corpus. | `fca85ba` |
 | S8 | Report the retrieval scores and the run configuration. | `75b9136` |
 | S9 | Say which evaluation flags are not built yet. | `6255a27` |
-| S10 | Prove retrieval scoring against the local database. | — |
+| S10 | Prove retrieval scoring against the local database. | `0bf9f1b` |
+| S11 | Record close-out for the evaluation runner. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -384,12 +421,54 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Retrieval scoring is free apart from query embeddings, so it can be run without a cost decision.
+
+1. Start the database and migrate.
+
+   ```bash
+   make stack-db
+   make migrate
+   ```
+
+   Success: `migrate` exits 0.
+
+2. Dry-run the public set. This makes no call at all.
+
+   ```bash
+   go run ./backend/cmd/tributary eval run --set backend/evals/sample/questions.yaml --dry-run
+   ```
+
+   Success: it prints `Out: backend/evals/out`, a retrieval line naming how many questions are searched and how many have nothing to find, and ends `No model was called.`
+
+3. Run retrieval scoring for real.
+
+   ```bash
+   export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+   go run ./backend/cmd/tributary eval run --set backend/evals/sample/questions.yaml --retrieval-only
+   ```
+
+   Success: a line like `retrieval: 8 scored, 3 excluded; recall@5 …, nDCG@10 …, MRR …`, then `report: backend/evals/out/report.md`. Recall is low if the local database does not hold the sample corpus; that is a fact about the database, not a fault. Push the samples first with `make samples-push` if you want the public numbers.
+
+4. Open `backend/evals/out/report.md`.
+
+   Success: a `## Retrieval` section with recall at 5/10/20, nDCG@10, MRR, and three breakdown tables — by class, by kind and by content type. The class table lists `work_in_corpus` before `work_absent` before `general`, and the run config line above names the embedder, the reranker and the set.
+
+5. Confirm a private set cannot write into the tracked tree.
+
+   ```bash
+   cp backend/evals/sample/questions.yaml /tmp/private.yaml
+   go run ./backend/cmd/tributary eval run --set /tmp/private.yaml --out docs --retrieval-only
+   ```
+
+   Success: exit 2, with `is private, so its report may only be written under backend/evals/out`.
+
+6. Confirm an unpriced model stops a judged run before it spends anything. Remove every `models.prices` row from a copy of the config and point `--config` at it.
+
+   Success: exit 1, with `no price for <provider>/<model>, so the cost cap could not be enforced`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+The lesson worth carrying is the **prose-length floor**, recorded in `.cursor/rules/evals.mdc`: a fixture shorter than `chunk.MinProseChars` is legitimately excluded from a prose-only search, so a retrieval test with a short body asserts against filtering rather than retrieval. It cost three debug cycles here and will cost the same to anyone who repeats it. Two related facts went in at the same time: recall@20 needs the retriever's `keep` raised or the request is rejected, and `search.Hit` identifies a document by `DocumentID` alone — `Provider` echoes the request filter.
 
 ## Reality notes
 

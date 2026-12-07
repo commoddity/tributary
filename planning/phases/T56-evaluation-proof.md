@@ -149,4 +149,13 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Amended by T53 close-out.
+
+- The public set is `backend/evals/sample/questions.yaml`: 11 questions, 4 `work_in_corpus`, 1 `work_absent`, 6 `general`, all seven kinds present. Its composition is asserted by `TestPublicSet`, so changing the shares means changing that test deliberately.
+- The reception variant exists and is honest: `rizal-novel-against-essays` reads *The Social Cancer* against Rizal's own essays, with gold spanning three documents. The corpus has no separate review document, so this is the seam the requirement is met through.
+- The diversity-trap question is `tagore-nationalism-against-home`, recognised by `hasDiversityTrap` because Tagore appears in four sample documents.
+- The Class B criterion is decided and recorded in `planning/intents/F08.md`: refuse at the checkpoint. A run that answers about an unheld work fails.
+- `backend/evals/theory/questions.yaml` is `judging_only: true` and names no corpus, so it can be run anywhere. It is not the set to publish results from.
+- Retrieval-only runs are free apart from query embeddings, so the public numbers can be regenerated without a cost decision. A judged public run and any sweep are paid, and the operator sets the cap.
+- Publishing requires the sample corpus to be in the database being measured: `make samples-push`. A report generated against a different corpus is not a public-set result, even if the set is public.
+

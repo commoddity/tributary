@@ -146,4 +146,11 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+Amended by T53 close-out.
+
+- `--baselines` and `--models` are already parsed and **rejected** with exit 2. The rejection is a real test case in `cmd/tributary/main_test.go`; replacing it is this task's job, so delete that case when the flags gain behaviour.
+- Retrieval scoring is a separate path from judged scoring: `--retrieval-only` branches before any model is built (`evalScoreRetrieval` in `cmd/tributary/eval.go`). A baseline that scores retrieval should reuse `evals.NewRetrievalRunner` rather than the answering engine.
+- `RetrievalOptions.Filters` narrows every query in a run. A baseline adapter that searches elsewhere should implement `search.Retriever` rather than change the runner.
+- The eval retriever is built with `newRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())` because the search service rejects a limit above its configured keep. A sweep that changes `search.keep` must keep it at or above 20 or recall@20 breaks.
+- `RunConfig` records one embedding model and one reranker. A sweep needs that record per variant, not once per run.
+

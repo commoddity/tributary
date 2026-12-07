@@ -14,5 +14,9 @@ alwaysApply: false
 - Reports record model, provider, prompt versions, reranker and config. Ordering and rounding are deterministic.
 - Every judged run reports judge agreement with the human-labelled subset.
 - Question kinds: `lookup`, `multi_hop`, `temporal`, `comparative`, `theory`, `attribution`, `unanswerable`. Unanswerable questions score abstention, not recall.
+- A retrieval test's fixture body must clear `chunk.MinProseChars` (120 chars). A prose-only search drops a shorter chunk as a label, so a short fixture asserts against filtering, not retrieval.
+- Recall@20 needs the retriever's `keep` at least 20: the search service rejects a limit above the configured keep. `newRetrieverWithKeep` raises it for an eval run; the default keep stays 12.
+- `search.Hit` names a document by `DocumentID` only. `Hit.Provider` echoes the request's provider filter and `Hit.Source` is a source slug, so neither identifies the hit.
+- A model with no `models.prices` row costs zero, so the cap never fires. `evals.RequirePrices` refuses to start instead.
 
 <!-- last-verified: 2026-12 -->
