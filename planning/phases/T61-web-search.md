@@ -16,7 +16,7 @@ searches the web through DeepSeek's Search API and the report prints those findi
 in their own section.
 
 The server never dials a search engine or a result page: it POSTs to one
-operator-configured endpoint, as `internal/embed` and `internal/rerank` already do.
+operator-configured endpoint, as `backend/embed` and `backend/rerank` already do.
 That distinction needs a recorded decision in this task, because it is the first
 time the server's egress targets a search service.
 
@@ -61,4 +61,4 @@ time the server's egress targets a search service.
   browse. Genkit also strips builtin tools and discards response annotations, so the
   model-tool path is unreachable anyway.
 - `site:`, `-site:`, `lang:`, `after:` and `before:` are query operators, so the recency,
-  language and publication filters in `FUTURE.md` need no new schema.
+  language and publication filters in `planning/FUTURE.md` need no new schema.

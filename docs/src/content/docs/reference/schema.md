@@ -3,7 +3,7 @@ title: Database schema
 description: Entity-relationship diagram generated from the goose migrations.
 ---
 
-The diagram below is regenerated from `migrations/` whenever `make sqlc` (or
+The diagram below is regenerated from `backend/database/migrations/` whenever `make sqlc` (or
 `make erd`) runs. Edit a migration, regenerate, and commit both — never edit the
 diagram by hand.
 

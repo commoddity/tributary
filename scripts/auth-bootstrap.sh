@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prepare the local zeroauthy stack for Tributary.
 #
-# The seed in deploy/auth/seed.yaml creates the tenant, API, applications, roles
+# The seed in docker/auth/seed.yaml creates the tenant, API, applications, roles
 # and users. It cannot assign roles to users, so this script does that through
 # the Management API. Run it after `make auth-up`, and again after any restart
 # of the auth stack (its storage is memory://, so every start begins from the
@@ -10,7 +10,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-CA="$ROOT/deploy/auth/certs/ca.pem"
+CA="$ROOT/docker/auth/certs/ca.pem"
 BASE="${ZEROAUTHY_URL:-https://localhost:8443}"
 
 if [[ ! -f "$CA" ]]; then
@@ -30,7 +30,7 @@ import base64, json, ssl, sys, urllib.error, urllib.parse, urllib.request
 ca, base = sys.argv[1], sys.argv[2]
 ctx = ssl.create_default_context(cafile=ca)
 
-# Published local-development values from deploy/auth/seed.yaml.
+# Published local-development values from docker/auth/seed.yaml.
 ADMIN_CLIENT = ("tributary-admin", "local-admin-secret-not-for-production")
 
 
@@ -104,7 +104,7 @@ for u in users:
 print(f"auth-bootstrap: {assigned} role assignment(s) applied")
 PY
 
-# The browser must trust the local dev CA in deploy/auth/certs/ca.pem.
+# The browser must trust the local dev CA in docker/auth/certs/ca.pem.
 #
 # The CA is stable (unlike a throwaway one), so this runs once per machine; it
 # is idempotent. Two stores matter, and a snap-packaged Chromium cannot read

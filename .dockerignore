@@ -5,5 +5,5 @@
 dist
 docs/node_modules
 docs/dist
-web/node_modules
-deploy/compose/data
+frontend/node_modules
+docker/compose/data

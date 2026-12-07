@@ -11,7 +11,7 @@ Later tasks need a place to document behaviour as they build it, and public exam
 
 ## Decision
 
-`docs/` is this Astro Starlight site, deployed to GitHub Pages. The custom domain `tributary.sh` is a human step and is not configured. Initial pages cover overview, architecture, these decision records, the document contract, the ingest API, self-hosting, configuration, and a link to `FUTURE.md`. Every later task updates the page for the behaviour it changes. `samples/` holds a small neutral public-domain set with provenance: a few books with chapters, several openly licensed articles, and one or two public-domain recordings with timestamped transcripts. A private term list lives in gitignored `.private/banned-terms.txt`. `scripts/check-private-terms.sh` scans commits and can scan the tree and history. Public examples are written fresh. Nothing from `.private/` is copied into tracked files.
+`docs/` is this Astro Starlight site, deployed to GitHub Pages. The custom domain `tributary.sh` is a human step and is not configured. Initial pages cover overview, architecture, these decision records, the document contract, the ingest API, self-hosting, configuration, and a link to `planning/FUTURE.md`. Every later task updates the page for the behaviour it changes. `samples/` holds a small neutral public-domain set with provenance: a few books with chapters, several openly licensed articles, and one or two public-domain recordings with timestamped transcripts. A private term list lives in gitignored `.private/banned-terms.txt`. `scripts/check-private-terms.sh` scans commits and can scan the tree and history. Public examples are written fresh. Nothing from `.private/` is copied into tracked files.
 
 ## Consequences
 

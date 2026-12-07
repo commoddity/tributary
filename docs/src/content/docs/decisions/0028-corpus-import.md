@@ -11,7 +11,7 @@ F01 to F05 assumed a provider that had already extracted text and pushed contrac
 
 ## Decision
 
-Corpus import is a second binary, `cmd/tributary-import`, built from the same module. It shares `internal/contract` and `internal/chunk` with the server and writes documents over HTTP to `PUT /v1/documents`, exactly as the `push` command does. The server never fetches a URL. The importer does, inside the new `internal/corpus` package.
+Corpus import is a second binary, `backend/cmd/tributary-import`, built from the same module. It shares `backend/contract` and `backend/chunk` with the server and writes documents over HTTP to `PUT /v1/documents`, exactly as the `push` command does. The server never fetches a URL. The importer does, inside the new `backend/corpus` package.
 
 The operator contract is a hand-edited manifest. An item is a locator (`url` or `file`) plus optional metadata overrides. The manifest resolves to a cached normalized intermediate outside the repository, and the intermediate emits contract JSON. One layer is for the operator to edit; the other is for the importer to reuse.
 

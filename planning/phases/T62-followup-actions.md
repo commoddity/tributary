@@ -23,7 +23,7 @@ The panel is also where the reader aims the follow-up: the report's "Still open"
 questions are tickable rows, focus works can be added from the library, and the
 inherited method and works are shown and changeable.
 
-Clarification reuses `internal/chat` against the report's stored evidence. That
+Clarification reuses `backend/chat` against the report's stored evidence. That
 engine exists and has been unused by the UI since F07 removed the Chat mode; this is
 what it was kept for.
 
@@ -93,7 +93,7 @@ what it was kept for.
 
 ## Notes
 
-- `internal/chat` and `POST /v1/chat` were deliberately not deleted in F07 for this task.
+- `backend/chat` and `POST /v1/chat` were deliberately not deleted in F07 for this task.
   Reusing them is the point: a second answering path would have its own prompt and its own
   trust story.
 - The panel is not a plan editor. That separation is deliberate: the two were conflated

@@ -1,7 +1,7 @@
 ---
 description: IDNA lookup form for deep-link host comparison
 globs:
-  - "internal/reading/**"
+  - "backend/reading/**"
 alwaysApply: false
 ---
 

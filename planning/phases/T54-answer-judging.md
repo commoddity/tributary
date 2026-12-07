@@ -28,10 +28,10 @@ Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answ
 - [ ] **`work_absent` scoring.** A rubric dimension that scores the three acceptable behaviours (refuse, answer from secondary material labelled, abstain) as passes so long as they are honest, and treats a confident answer about a book that was never read as a hard fail. This is the one dimension where the failure mode is worse than any of the acceptable behaviours, and it is the reason the class exists (F08 Class B)
 - [ ] **Secondary-attribution check.** For `work_absent` questions answered from reviews or commentary: a citation whose quote comes from about-the-book material while the prose attributes it to the book is a hard fail, not a precision deduction. Scored by comparing the cited chunk's document against the work the prose names (F08 Class B)
 - [ ] Judge output is JSON, validated against a schema; malformed output is retried once then recorded as a judge error, never silently scored (F08 D4)
-- [ ] Judge prompts are versioned files under `prompts/`; judge model configurable, cheap by default; report records judge model, provider and prompt versions (F08 Constraint, Quality bar)
-- [ ] Calibration: human labels for ≥ 30 answers in a labels file (public labels under `evals/sample/`, private labels beside the private set outside tracked files); report prints per-dimension agreement; context-relevance-style dimensions flagged as less reliable than faithfulness (F08 D5)
+- [ ] Judge prompts are versioned files under `backend/prompts/`; judge model configurable, cheap by default; report records judge model, provider and prompt versions (F08 Constraint, Quality bar)
+- [ ] Calibration: human labels for ≥ 30 answers in a labels file (public labels under `backend/evals/sample/`, private labels beside the private set outside tracked files); report prints per-dimension agreement; context-relevance-style dimensions flagged as less reliable than faithfulness (F08 D5)
 - [ ] Cost cap covers answer generation + judge calls: dry-run estimate first, default US$2, run stops before exceeding the cap and marks the report partial (F08 Constraint, D8)
-- [ ] Reports stay deterministic given the same answers and judge outputs; private-set answers and judgments only under `evals/out/` (F08 Quality bar, D2)
+- [ ] Reports stay deterministic given the same answers and judge outputs; private-set answers and judgments only under `backend/evals/out/` (F08 Quality bar, D2)
 
 ## Implementation Plan
 
@@ -39,7 +39,7 @@ Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answ
 
 ### High-level notes (bootstrap)
 
-- Files: `internal/evals/` (judge, rubric types, calibration/agreement, cost estimator), `prompts/` judge Dotprompt files (quick, research) with a version field, `evals/sample/` labels file, report sections.
+- Files: `backend/evals/` (judge, rubric types, calibration/agreement, cost estimator), `backend/prompts/` judge Dotprompt files (quick, research) with a version field, `backend/evals/sample/` labels file, report sections.
 - Spokes: `evals.mdc`, `harness.mdc` + `genkit.mdc` (model layer, quick-chat engine, citation verification), `private-material.mdc`, `go.mdc` logging.
 - Pitfall: "Private questions leak into tracked outputs" — answers and judge rationales for private sets are as sensitive as the questions.
 - Pitfall: the judge must see the cited passage text, not only the answer, or faithfulness degrades to trusting the model ("citation checks trusted the model's quote").
@@ -90,7 +90,7 @@ Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answ
 - Agreement function pure and table-tested against hand-computed values (full agreement, none, partial, missing labels).
 - Runner tested with fake answer model and fake judge (recorded fixtures): no network, no paid calls; cost guard stops at the cap; dry-run makes zero model calls.
 - Determinism test: same fake answers + judgments → byte-identical reports.
-- Path-guard test: private-set judged output refused outside `evals/out/`.
+- Path-guard test: private-set judged output refused outside `backend/evals/out/`.
 - Manual (operator): human-label ≥ 30 public answers; dry-run, then a judged public-set run only after the operator's explicit yes and cost cap. The executing agent must not run a paid eval itself.
 - Commands: `make verify` (lint + tests, and build when the Makefile wires it)
 - Behavior changes: a test that fails before the production edit

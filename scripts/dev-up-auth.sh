@@ -4,13 +4,13 @@
 # This is `scripts/dev-up.sh` plus the auth overlay. It exists because the auth
 # overlay needs the same environment loading as dev-up: .env.local (API keys,
 # identity settings) and the config file choice (tributary.local.yaml when it
-# exists, else tributary.dev.yaml). Duplicating that in a Make recipe is how the
+# exists, else tributary.example.yaml). Duplicating that in a Make recipe is how the
 # API ended up running with an empty model key and the fake model chain.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-if [[ ! -f "$ROOT/deploy/auth/certs/ca.pem" ]]; then
+if [[ ! -f "$ROOT/docker/auth/certs/ca.pem" ]]; then
 	echo "dev-up-auth: no auth CA. Run 'make auth-up' first." >&2
 	exit 1
 fi
@@ -28,16 +28,16 @@ if [[ -f "$ROOT/tributary.local.yaml" ]]; then
 	export DEV_ACTIVE_CONFIG=tributary.local.yaml
 	echo "→ config tributary.local.yaml"
 else
-	export DEV_ACTIVE_CONFIG=tributary.dev.yaml
-	echo "→ config tributary.dev.yaml (scripted model: no API key needed)"
+	export DEV_ACTIVE_CONFIG=tributary.example.yaml
+	echo "→ config tributary.example.yaml"
 fi
 export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
 export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable}"
 
 COMPOSE_FILES=(
-	-f deploy/compose/compose.yaml
-	-f deploy/compose/compose.dev.yaml
-	-f deploy/compose/compose.auth.yaml
+	-f docker/compose/compose.yaml
+	-f docker/compose/compose.dev.yaml
+	-f docker/compose/compose.auth.yaml
 )
 
 # Report which model chain the API will actually run, since that is the thing

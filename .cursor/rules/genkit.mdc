@@ -1,8 +1,8 @@
 ---
 description: Read when writing model-layer or prompt code with Genkit for Go, the compat_oai provider plugins (DeepSeek, Kimi, Z.ai, Thaura, optional Anthropic/Gemini), Dotprompt files, the raw openai-go v3 fallback, or fake models in tests
 globs:
-  - "internal/model/**"
-  - "prompts/**"
+  - "backend/model/**"
+  - "backend/prompts/**"
 alwaysApply: false
 ---
 
@@ -11,7 +11,7 @@ alwaysApply: false
 Docs: https://genkit.dev/llms-go.txt · https://genkit.dev/docs/go/integrations/openai-compatible/ · https://github.com/firebase/genkit/releases
 
 - Pin Genkit Go v1.14.0 (module needs Go ≥ 1.25). Stable packages only: never import `.../exp` or `.../x/...` (incl. `plugins/middleware/exp` `Budget`/`ContextCompression`, `core/x/streaming`), never `genkit.WithExperimental()`.
-- Callers use the `Model` interface in `internal/model`; only that package imports `genkit` or a plugin.
+- Callers use the `Model` interface in `backend/model`; only that package imports `genkit` or a plugin.
 - `genkit.Init` panics on a `compat_oai` plugin with an empty key (except `compat_oai/anthropic`): register a plugin only when its key is configured.
 - Anthropic: use native `plugins/anthropic`; registering it alongside `compat_oai/anthropic` panics (both claim `anthropic`).
 - Plugins: `deepseek.DeepSeek`, `kimi.Kimi`, `zai.ZAI` (prefixes `deepseek/`, `kimi/`, `zai/`); Thaura via `compat_oai.OpenAICompatible{Provider: "thaura", BaseURL: "https://backend.thaura.ai/v1"}`.

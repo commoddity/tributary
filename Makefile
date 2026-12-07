@@ -6,13 +6,13 @@ GO ?= go
 GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
-MAIN_PKG ?= ./cmd/tributary
+MAIN_PKG ?= ./backend/cmd/tributary
 # Explicit package paths: a repository-wide pattern also walks directories that
 # are not Go code, which fails on anything unreadable there.
-GO_PKGS ?= ./cmd/... ./internal/...
-WEB_DIR ?= web
+GO_PKGS ?= ./backend/...
+WEB_DIR ?= frontend
 DOCS_DIR ?= docs
-COMPOSE ?= docker compose -f deploy/compose/compose.yaml
+COMPOSE ?= docker compose -f docker/compose/compose.yaml
 
 # Cross-compile matrix (override as needed)
 GOOS_LIST ?= linux darwin
@@ -33,7 +33,7 @@ help:
 	@echo "  make test-e2e           - browser proof (Playwright); not part of verify"
 	@echo "  make verify-all         - verify + integration + e2e (run once per feature close-out)"
 	@echo "  make build              - go build ./..."
-	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
+	@echo "  make build-binary       - CGO_ENABLED=0 binary of backend/cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
@@ -47,7 +47,7 @@ help:
 	@echo "  make auth-down          - stop the auth server and discard its data"
 	@echo "  make auth-status        - show the auth server and the values .env.local needs"
 	@echo "  make dev-up-auth        - dev stack with authentication enabled (needs make auth-up)"
-	@echo "  make sqlc               - regenerate internal/store/db and the schema ERD"
+	@echo "  make sqlc               - regenerate backend/database/sqlc and the schema ERD"
 	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
 	@echo "  make check-private-terms - full private-term scan (tree + history)"
@@ -101,25 +101,25 @@ sqlc-generate:
 	@# `go tool sqlc` needs its own module's go.sum entries, which a sandbox that
 	@# cannot fetch them will refuse. Falling back to a pinned binary keeps the
 	@# generated output correct and, more importantly, removes the temptation to
-	@# hand-edit internal/store/db/*.sql.go when the tool will not run.
-	@if $(GO) tool sqlc generate 2>/dev/null; then :; else \
+	@# hand-edit backend/database/sqlc/*.sql.go when the tool will not run.
+	@if $(GO) tool sqlc generate -f backend/database/sqlc/sqlc.yaml 2>/dev/null; then :; else \
 		echo "go tool sqlc failed; installing pinned sqlc $(SQLC_VERSION)"; \
 		GOBIN=$(SQLC_BIN_DIR) $(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) && \
-		$(SQLC_BIN_DIR)/sqlc generate; \
+		$(SQLC_BIN_DIR)/sqlc generate -f backend/database/sqlc/sqlc.yaml; \
 	fi
 
 # sqlc regenerates the query bindings and the schema ERD together so a migration
 # change cannot update one without the other.
 sqlc: sqlc-generate erd
 
-# erd regenerates the Mermaid entity-relationship diagram from migrations/.
+# erd regenerates the Mermaid entity-relationship diagram from backend/database/migrations/.
 erd:
-	$(GO) run ./cmd/erdgen
+	$(GO) run ./backend/cmd/erdgen
 
 erd-check:
-	$(GO) run ./cmd/erdgen -check
+	$(GO) run ./backend/cmd/erdgen -check
 
-# sqlc-check fails when internal/store/db does not match queries/ and migrations/.
+# sqlc-check fails when backend/database/sqlc does not match queries and migrations.
 # Generated output that has drifted from its source means someone edited it by
 # hand, and the next regeneration will silently throw that work away.
 #
@@ -141,20 +141,21 @@ erd-check:
 sqlc-check:
 	@tmp=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp"' EXIT; \
-	cp -a queries migrations sqlc.yaml "$$tmp"/ 2>/dev/null || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
-	mkdir -p "$$tmp/internal/store"; \
+	mkdir -p "$$tmp/backend/database/sqlc"; \
+	cp -a backend/database/queries backend/database/migrations "$$tmp/backend/database/" || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
+	cp backend/database/sqlc/sqlc.yaml "$$tmp/backend/database/sqlc/sqlc.yaml" || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
 	cd "$$tmp" && $(MAKE) --no-print-directory -f "$(CURDIR)/Makefile" sqlc-generate >/dev/null 2>&1 \
 	  || { echo "sqlc-check: regeneration failed"; exit 1; }; \
-	if ! /usr/bin/diff -r -q internal/store/db "$(CURDIR)/internal/store/db" >/dev/null; then \
-	  echo "internal/store/db does not match queries/ and migrations/:"; \
-	  /usr/bin/diff -r -q internal/store/db "$(CURDIR)/internal/store/db" | sed 's|^|  |' | head -10; \
+	if ! /usr/bin/diff -r -q backend/database/sqlc "$(CURDIR)/backend/database/sqlc" >/dev/null; then \
+	  echo "backend/database/sqlc does not match its queries and migrations:"; \
+	  /usr/bin/diff -r -q backend/database/sqlc "$(CURDIR)/backend/database/sqlc" | sed 's|^|  |' | head -10; \
 	  echo "run 'make sqlc' and commit the result"; exit 1; \
 	fi; \
 	echo "sqlc output matches its source"; \
 	cd "$(CURDIR)" && $(MAKE) --no-print-directory erd-check
 
-# Builds the web app in web/. Output stays in web/dist.
-# Skipped until web/package.json exists.
+# Builds the web app in frontend/. Output stays in frontend/dist.
+# Skipped until frontend/package.json exists.
 web-build:
 	@if [ -f "$(WEB_DIR)/package.json" ]; then \
 	  cd "$(WEB_DIR)" && yarn install --immutable && yarn build; \
@@ -285,18 +286,18 @@ dev-down:
 # The local auth server is optional. Without it the API still serves health and
 # retrieval, but every authenticated route answers 401 and the web app cannot
 # sign in.
-AUTH_COMPOSE ?= docker compose -f deploy/auth/compose.yaml
-AUTH_COMPOSE_FILES ?= -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml -f deploy/compose/compose.auth.yaml
+AUTH_COMPOSE ?= docker compose -f docker/auth/compose.yaml
+AUTH_COMPOSE_FILES ?= -f docker/compose/compose.yaml -f docker/compose/compose.dev.yaml -f docker/compose/compose.auth.yaml
 
 # A stable local dev CA, so the browser trusts it once instead of after every
-# restart. Files land in gitignored deploy/auth/certs/.
+# restart. Files land in gitignored docker/auth/certs/.
 auth-certs:
-	@mkdir -p deploy/auth/certs
-	@if [ -f deploy/auth/certs/ca.pem ] && [ -f deploy/auth/certs/server-cert.pem ]; then \
-	  echo "auth-certs: using the existing certificate in deploy/auth/certs/"; \
+	@mkdir -p docker/auth/certs
+	@if [ -f docker/auth/certs/ca.pem ] && [ -f docker/auth/certs/server-cert.pem ]; then \
+	  echo "auth-certs: using the existing certificate in docker/auth/certs/"; \
 	else \
 	  echo "auth-certs: creating a local dev CA and server certificate (10 years)"; \
-	  cd deploy/auth/certs && \
+	  cd docker/auth/certs && \
 	  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
 	    -subj "/O=tributary local dev/CN=tributary local dev CA" \
 	    -keyout ca-key.pem -out ca.pem 2>/dev/null && \
@@ -312,7 +313,7 @@ auth-certs:
 # embedded webview reads. Needs sudo, so it is a separate explicit step.
 auth-trust-system: auth-certs
 	@echo "Installing the local dev CA into the system trust store (sudo required)."
-	sudo cp deploy/auth/certs/ca.pem /usr/local/share/ca-certificates/tributary-local-dev.crt
+	sudo cp docker/auth/certs/ca.pem /usr/local/share/ca-certificates/tributary-local-dev.crt
 	sudo update-ca-certificates
 	@echo "Done. Restart the browser (and the editor's embedded browser) to pick it up."
 
@@ -341,7 +342,7 @@ auth-status:
 	@echo "  TRIBUTARY_WEB_AUTH__REDIRECT_URI=http://127.0.0.1:5173/callback"
 	@echo "  TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI=http://127.0.0.1:5173/"
 	@echo ""
-	@echo "deploy/compose/compose.auth.yaml already sets all of these, so"
+	@echo "docker/compose/compose.auth.yaml already sets all of these, so"
 	@echo "'make dev-up-auth' is enough. .env.local is only for overrides."
 	@echo ""
 	@echo "Signed-in users created by the seed (recreated on every auth start):"

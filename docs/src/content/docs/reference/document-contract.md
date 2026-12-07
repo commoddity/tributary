@@ -3,7 +3,7 @@ title: Document contract
 description: The v1 document shape pushed into Tributary.
 ---
 
-A provider pushes one JSON object per document. Tributary does not fetch the original page, media, or transcript. The machine-readable schema is [document v1](/tributary/schemas/document.v1.json). The Go package `internal/contract` is what the server runs. Where they differ, the server is stricter, and this page says so.
+A provider pushes one JSON object per document. Tributary does not fetch the original page, media, or transcript. The machine-readable schema is [document v1](/tributary/backend/schemas/document.v1.json). The Go package `backend/contract` is what the server runs. Where they differ, the server is stricter, and this page says so.
 
 ## Fields
 

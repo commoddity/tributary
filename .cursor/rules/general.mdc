@@ -15,10 +15,10 @@ external OpenAI-compatible model/embedding APIs. The Vue web app is its own
 image. Starlight docs site in `docs/`. Local Compose runs the database, the
 API, and the Vite app. Local only in v1.
 
-Layout: `cmd/tributary` (serve | migrate | push | eval) · `internal/<pkg>` ·
-`migrations/` (goose) · `queries/` + `sqlc.yaml` · `schemas/` · `prompts/`
-(Dotprompt) · `openapi/` · `web/` · `docs/` · `samples/` · `evals/` ·
-`deploy/compose/` · `scripts/`.
+Layout: `backend/cmd/tributary` (serve | migrate | push | eval) · `backend/<pkg>` ·
+`backend/database/migrations/` (goose) · `backend/database/queries/` + `backend/database/sqlc/sqlc.yaml` · `backend/schemas/` · `backend/prompts/`
+(Dotprompt) · `backend/openapi.yaml` · `frontend/` · `docs/` · `samples/` · `backend/evals/` ·
+`docker/compose/` · `scripts/`.
 
 Decisions live in `planning/intents/Fnn.md`; the task sequence in
 `planning/phases/INDEX.md`. Intent beats stub beats spoke. If a rule contradicts
@@ -33,12 +33,12 @@ the intent, follow the intent and fix the rule.
 
 ## Gate and tooling
 
-- `make verify` = golangci-lint (`.golangci.yml`) + `go test ./...` + build (web build once `web/` exists). Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit with the private-term scan.
+- `make verify` = golangci-lint (`.golangci.yml`) + `go test ./...` + build (web build once `frontend/` exists). Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit with the private-term scan.
 - DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
 - Behavior change → write the test, see it fail for the right reason, then fix.
 - Yarn 4 via corepack only (never npm/npx/pnpm). Images pinned by digest.
-- Generated code is never hand-edited. `internal/store/db/*.sql.go` comes from `make sqlc` and its
-header says `DO NOT EDIT`; the only path is edit `queries/*.sql` or `migrations/*.sql` → `make sqlc` →
+- Generated code is never hand-edited. `backend/database/sqlc/*.sql.go` comes from `make sqlc` and its
+header says `DO NOT EDIT`; the only path is edit `backend/database/queries/*.sql` or `backend/database/migrations/*.sql` → `make sqlc` →
 commit both. The same applies to any file carrying a generator's header. See `database.mdc`.
 - No test, lint or CI step calls a paid API (fakes only). Evals are manual with an explicit cost cap.
 - Code search: when `graphify-out/graph.json` exists, `GRAPHIFY_BACKEND=none graphify query` first; only `update .` and `query` subcommands are allowed.
@@ -80,7 +80,7 @@ never waives this.
   operator's corpus, sources or other projects (`private-material.mdc`).
 - Touch containers of other projects (shared embedding server, auth server) or
   any deployed instance; this project's Compose services and local DB are fine.
-- Delete or permission-hack the legacy `deploy/compose/data/` directory, or delete the
+- Delete or permission-hack the legacy `docker/compose/data/` directory, or delete the
   `tributary_tributary-db` Docker volume (that is `make db-reset`'s job, one database at
   a time; `local-stack.mdc`).
 - Edit `.cursor/rules/` outside `/dialectic-of-cognition`, `/task-3-complete`,
@@ -117,27 +117,27 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | Paths | Spoke |
 | --- | --- |
 | `**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`, `Makefile` | `go.mdc` |
-| `internal/config/**`, `tributary.example.yaml` | `yaml.mdc`, `go.mdc` |
-| `migrations/**`, `queries/**`, `sqlc.yaml`, `internal/store/**` | `database.mdc`, `paradedb.mdc`, `pgvector-go.mdc` |
-| `internal/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |
-| `internal/chunk/**` | `ingest.mdc`, `tiktoken.mdc` |
-| `internal/corpus/**`, `cmd/tributary-import/**` | `corpus-import.mdc`, `ingest.mdc` |
-| `internal/ingest/**`, `samples/**` | `ingest.mdc` |
-| `schemas/**` | `ingest.mdc`, `jsonschema.mdc` |
-| `internal/embed/**` | `embeddings.mdc`, `ingest.mdc` |
-| `internal/search/**`, `internal/reading/**`, `internal/policy/**`, `internal/api/**`, `openapi/**` | `retrieval.mdc`, `paradedb.mdc`, `idna.mdc` |
-| `internal/rerank/**` | `reranker.mdc`, `retrieval.mdc` |
-| `internal/mcp/**` | `mcp-go-sdk.mdc`, `retrieval.mdc`, `security.mdc` |
-| `internal/model/**`, `prompts/**` | `genkit.mdc`, `harness.mdc` |
-| `internal/chat/**`, `internal/research/**`, `internal/skills/**` | `harness.mdc` |
-| `internal/report/**` | `harness.mdc`, `epub.mdc` |
-| `internal/auth/**`, `internal/identity/**`, `internal/usage/**`, `internal/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
-| `deploy/auth/**` | `zeroauthy.mdc`, `local-stack.mdc` |
-| `internal/server/**`, `web/src/**` | `security.mdc` |
-| `web/src/lib/oidc.ts`, `web/src/lib/auth.ts`, `web/src/lib/session.ts`, `web/src/App.vue` | `pkce.mdc`, `security.mdc` |
-| `web/**` | `vue.mdc` |
-| `docs/**`, `README.md`, `FUTURE.md` | `astro.mdc`, `docs.mdc` |
+| `backend/config/**`, `tributary.example.yaml` | `yaml.mdc`, `go.mdc` |
+| `backend/database/migrations/**`, `backend/database/queries/**`, `backend/database/sqlc/sqlc.yaml`, `backend/database/store/**` | `database.mdc`, `paradedb.mdc`, `pgvector-go.mdc` |
+| `backend/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |
+| `backend/chunk/**` | `ingest.mdc`, `tiktoken.mdc` |
+| `backend/corpus/**`, `backend/cmd/tributary-import/**` | `corpus-import.mdc`, `ingest.mdc` |
+| `backend/ingest/**`, `samples/**` | `ingest.mdc` |
+| `backend/schemas/**` | `ingest.mdc`, `jsonschema.mdc` |
+| `backend/embed/**` | `embeddings.mdc`, `ingest.mdc` |
+| `backend/search/**`, `backend/reading/**`, `backend/policy/**`, `backend/api/**`, `backend/openapi.yaml` | `retrieval.mdc`, `paradedb.mdc`, `idna.mdc` |
+| `backend/rerank/**` | `reranker.mdc`, `retrieval.mdc` |
+| `backend/mcp/**` | `mcp-go-sdk.mdc`, `retrieval.mdc`, `security.mdc` |
+| `backend/model/**`, `backend/prompts/**` | `genkit.mdc`, `harness.mdc` |
+| `backend/chat/**`, `backend/research/**`, `backend/skills/**` | `harness.mdc` |
+| `backend/report/**` | `harness.mdc`, `epub.mdc` |
+| `backend/auth/**`, `backend/identity/**`, `backend/usage/**`, `backend/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
+| `docker/auth/**` | `zeroauthy.mdc`, `local-stack.mdc` |
+| `backend/server/**`, `frontend/src/**` | `security.mdc` |
+| `frontend/src/lib/oidc.ts`, `frontend/src/lib/auth.ts`, `frontend/src/lib/session.ts`, `frontend/src/App.vue` | `pkce.mdc`, `security.mdc` |
+| `frontend/**` | `vue.mdc` |
+| `docs/**`, `README.md`, `planning/FUTURE.md` | `astro.mdc`, `docs.mdc` |
 | `.github/**` | `ci.mdc` |
-| `deploy/**`, `Dockerfile`, `Dockerfile.*` | `local-stack.mdc` |
-| `internal/evals/**`, `evals/**` | `evals.mdc`, `private-material.mdc` |
+| `docker/**` | `local-stack.mdc` |
+| `backend/evals/**` | `evals.mdc`, `private-material.mdc` |
 | `scripts/check-private-terms.sh`, `lefthook.yml`, `.gitignore` | `private-material.mdc` |

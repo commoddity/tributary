@@ -1,13 +1,13 @@
 ---
 description: Parsing, verifying and keying JWT access tokens with golang-jwt v5
 globs:
-  - "internal/identity/**"
-  - "internal/auth/**"
+  - "backend/identity/**"
+  - "backend/auth/**"
 alwaysApply: false
 
 Docs: https://pkg.go.dev/github.com/golang-jwt/jwt/v5
 
-- Pin `github.com/golang-jwt/jwt/v5` v5.4.0. It verifies tokens only; OIDC discovery and the JWKS cache are `internal/identity/keys.go`.
+- Pin `github.com/golang-jwt/jwt/v5` v5.4.0. It verifies tokens only; OIDC discovery and the JWKS cache are `backend/identity/keys.go`.
 - Always bound the parser both ways: `jwt.WithValidMethods([]string{"RS256"})` (never a variable, never `none`) and `jwt.WithExpirationRequired()`. A token with no `exp` must be rejected.
 - Pin `iss` with `WithIssuer`, `aud` with `WithAudience` (accepts a string or an array and rejects a missing `aud`), and clock skew with `WithLeeway`. `nbf` is checked whenever it is present.
 - Algorithm failures are not a distinct sentinel: an unaccepted alg arrives as `ErrTokenSignatureInvalid` (parser.go:76) and `none` as `ErrTokenUnverifiable` (none.go:16). Match the message ("signing method", "signature type") when the reason must name the algorithm.

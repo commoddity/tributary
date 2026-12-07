@@ -11,7 +11,7 @@
 
 ## Description
 
-Replace the flat `flag` parser in `cmd/tributary-import` with a Cobra root and three subcommands: `manifest <path>`, `export <url>`, and `sync <url>`. Shared flags live on the root. Exit codes, the human stdout summary, and the import pipeline stay as they are. The README, the CLI reference, and the two `FUTURE.md` sentences that name the old flags change in this task, because this task is what makes them false. It comes first in F09 because the log task (T58) writes against this command tree. The importer it wraps is T41 and T43, so with human approval it may start after T43 rather than after T56.
+Replace the flat `flag` parser in `backend/cmd/tributary-import` with a Cobra root and three subcommands: `manifest <path>`, `export <url>`, and `sync <url>`. Shared flags live on the root. Exit codes, the human stdout summary, and the import pipeline stay as they are. The README, the CLI reference, and the two `planning/FUTURE.md` sentences that name the old flags change in this task, because this task is what makes them false. It comes first in F09 because the log task (T58) writes against this command tree. The importer it wraps is T41 and T43, so with human approval it may start after T43 rather than after T56.
 
 ## Status History
 
@@ -26,7 +26,7 @@ Replace the flat `flag` parser in `cmd/tributary-import` with a Cobra root and t
 - [ ] Go checks that Cobra cannot express keep their current sentences: required supported `--kind`, RFC 3339 window with `--until` after `--since`, positive `--full-every`, `corpus.Schedule.Validate`, missing push token exit 2, unreadable config exit 1 (F09 D4)
 - [ ] No arguments, `help`, `-h`, and `--help` print help to stdout and exit 0. An unknown command or a bad flag exits 2, as one `tributary-import:` line, without a second copy of the help (F09 D5)
 - [ ] A successful parse does not open the network: tests inject the runner. Stdout summary and the existing run log lines are unchanged in this task (F09 D6)
-- [ ] README examples, `docs/src/content/docs/reference/cli.md`, the `FUTURE.md` sentences that name `tributary-import --export` / `--cron`, and the pipeline bullet in `.cursor/rules/corpus-import.mdc` name the three subcommands (F09 Success)
+- [ ] README examples, `docs/src/content/docs/reference/cli.md`, the `planning/FUTURE.md` sentences that name `tributary-import --export` / `--cron`, and the pipeline bullet in `.cursor/rules/corpus-import.mdc` name the three subcommands (F09 Success)
 
 ## Implementation Plan
 
@@ -34,7 +34,7 @@ Replace the flat `flag` parser in `cmd/tributary-import` with a Cobra root and t
 
 ### High-level notes (bootstrap)
 
-- Files: `cmd/tributary-import/` (root, `manifest`, `export`, `sync`), `go.mod` / `go.sum` (promote `github.com/spf13/cobra` v1.10.2 to a direct require), `README.md`, `docs/src/content/docs/reference/cli.md`, `FUTURE.md`, the pipeline bullet in `.cursor/rules/corpus-import.mdc`.
+- Files: `backend/cmd/tributary-import/` (root, `manifest`, `export`, `sync`), `go.mod` / `go.sum` (promote `github.com/spf13/cobra` v1.10.2 to a direct require), `README.md`, `docs/src/content/docs/reference/cli.md`, `planning/FUTURE.md`, the pipeline bullet in `.cursor/rules/corpus-import.mdc`.
 - Spokes: `go.mdc`, `corpus-import.mdc`, `docs.mdc`. Cobra docs opened while the intent was written: https://cobra.dev/docs/ and https://pkg.go.dev/github.com/spf13/cobra@v1.10.2 . A dependency spoke is a separate yes; do not add one in this task unless that yes is given.
 - Pitfall: `MarkPersistentFlagRequired` on `--kind` makes a bare `tributary-import` fail instead of printing help. Validate `--kind` in Go.
 - Pitfall: `--once` defaults to true. Disabling it is `--once=false`.
@@ -90,7 +90,7 @@ Replace the flat `flag` parser in `cmd/tributary-import` with a Cobra root and t
 
 - [ ] `manifest`, `export`, and `sync` match F09 D2 and D3, including the mutual-exclusion groups
 - [ ] Exit codes match F09 Success: 0 help and a clean run, 1 failed item or bad config file, 2 usage or a missing token
-- [ ] README, CLI reference, `FUTURE.md`, and the corpus-import pipeline bullet describe the subcommands
+- [ ] README, CLI reference, `planning/FUTURE.md`, and the corpus-import pipeline bullet describe the subcommands
 - [ ] Tests added or updated for new behavior
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing

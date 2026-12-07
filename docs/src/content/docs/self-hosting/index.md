@@ -3,10 +3,10 @@ title: Local stack
 description: How to run Tributary and its database on one machine.
 ---
 
-The local stack is one Compose project, `tributary`, defined in `deploy/compose/compose.yaml`. It runs the database, the API, and the web app, and needs no `.env` file.
+The local stack is one Compose project, `tributary`, defined in `docker/compose/compose.yaml`. It runs the database, the API, and the web app, and needs no `.env` file.
 
 ```bash
-make stack-up     # docker compose -f deploy/compose/compose.yaml up -d
+make stack-up     # docker compose -f docker/compose/compose.yaml up -d
 make stack-down   # stop the services; the database volume stays
 ```
 
@@ -15,8 +15,8 @@ make stack-down   # stop the services; the database volume stays
 | Service | What it runs | Published port |
 | --- | --- | --- |
 | `db` | ParadeDB `paradedb/paradedb:0.27.1-pg18` (Postgres 18 with `pg_search` and pgvector), pinned by digest in the Compose file | `127.0.0.1:5432` |
-| `tributary` | The API, built from the repository `Dockerfile`: a static `CGO_ENABLED=0` binary in an empty image, running as a non-root user | `127.0.0.1:8080` |
-| `web` | The Vite app, built from `web/Dockerfile`. The browser uses this origin. The server proxies `/v1` and `/mcp` to the API. | `127.0.0.1:5173` |
+| `tributary` | The API, built from `docker/Dockerfile`: a static `CGO_ENABLED=0` binary in an empty image, running as a non-root user | `127.0.0.1:8080` |
+| `web` | The Vite app, built from `docker/frontend.Dockerfile`. The browser uses this origin. The server proxies `/v1` and `/mcp` to the API. | `127.0.0.1:5173` |
 
 Published ports are on loopback only. Inside the API container the service listens on `0.0.0.0:8080`, so the published port reaches it. The browser uses `http://127.0.0.1:5173/`.
 
@@ -58,7 +58,7 @@ Use `DB=` when a long import should not disturb the sample corpus in
 `tributary`. Point the API at another database by changing
 `TRIBUTARY_DB__URL`; the name is the only difference.
 
-A legacy `deploy/compose/data/postgres/` directory may exist from an earlier
+A legacy `docker/compose/data/postgres/` directory may exist from an earlier
 bind-mount layout. Nothing reads it, and it is not the database. Do not delete
 it or change its permissions.
 
@@ -68,7 +68,7 @@ it or change its permissions.
 
 ```bash
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
-go run ./cmd/tributary migrate --config tributary.example.yaml
+go run ./backend/cmd/tributary migrate --config tributary.example.yaml
 curl -s http://127.0.0.1:8080/readyz
 ```
 
@@ -87,7 +87,7 @@ Schema v1 creates a BM25 index (`pg_search`, English stemming) on chunk search t
 
 ## Operator overrides
 
-Put local wiring, such as a shared Docker network or other host ports, in `deploy/compose/compose.override.yaml`. That file is gitignored. `compose.yaml` stays generic and runs on its own.
+Put local wiring, such as a shared Docker network or other host ports, in `docker/compose/compose.override.yaml`. That file is gitignored. `compose.yaml` stays generic and runs on its own.
 
 ## Embedding server
 

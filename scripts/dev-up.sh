@@ -19,7 +19,7 @@ if [[ -f "$ROOT/tributary.local.yaml" ]]; then
 	export DEV_ACTIVE_CONFIG=tributary.local.yaml
 	echo "→ config tributary.local.yaml (set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local for live chat)"
 else
-	export DEV_ACTIVE_CONFIG=tributary.dev.yaml
+	export DEV_ACTIVE_CONFIG=tributary.example.yaml
 fi
 export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
 export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable}"
@@ -30,18 +30,18 @@ if [[ ! -f "$TRIBUTARY_CONFIG" ]]; then
 	exit 1
 fi
 
-COMPOSE=(docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml)
+COMPOSE=(docker compose -f docker/compose/compose.yaml -f docker/compose/compose.dev.yaml)
 # compose.override.yaml is gitignored: it carries CA mounts and extra_hosts for
 # the operator's auth host.
-if [[ -f deploy/compose/compose.override.yaml ]]; then
-	COMPOSE+=(-f deploy/compose/compose.override.yaml)
+if [[ -f docker/compose/compose.override.yaml ]]; then
+	COMPOSE+=(-f docker/compose/compose.override.yaml)
 fi
 
 echo "→ database (Compose db only)"
 make stack-db
 
 echo "→ migrate"
-go run ./cmd/tributary migrate --config "$TRIBUTARY_CONFIG"
+go run ./backend/cmd/tributary migrate --config "$TRIBUTARY_CONFIG"
 
 wait_http() {
 	local url=$1 tries=$2
@@ -159,8 +159,9 @@ Tributary dev stack is up.
   Stop:  make dev-down
 
 Chat mode is shown in the UI banner.
-  Fake answers: default tributary.dev.yaml only (no tributary.local.yaml).
-  Live RAG chat: cp tributary.local.yaml.example tributary.local.yaml
+  Live RAG chat: tributary.local.yaml when present, otherwise tributary.example.yaml.
+  Copy the example once if you do not have a local file yet:
+                 cp tributary.example.yaml tributary.local.yaml
                  cp .env.local.example .env.local
                  set TRIBUTARY_MODELS__DEEPSEEK_API_KEY in .env.local, then make dev-up again.
 EOF

@@ -10,14 +10,14 @@ Retrieval metrics, baselines and model sweeps are not built yet.
 ## Running a set
 
 ```bash
-tributary eval run --set evals/theory/questions.yaml --dry-run
-tributary eval run --set evals/theory/questions.yaml --max-cost 2.00
+tributary eval run --set backend/evals/theory/questions.yaml --dry-run
+tributary eval run --set backend/evals/theory/questions.yaml --max-cost 2.00
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--set PATH` | Question set YAML. Required. |
-| `--out DIR` | Output directory (default `evals/out`). |
+| `--out DIR` | Output directory (default `backend/evals/out`). |
 | `--max-cost USD` | Stop before exceeding this spend (default 2.00). Required to be positive. |
 | `--judge-role` | Model role used for judging: `utility` (default) or `chat`. |
 | `--dry-run` | Print the plan and exit without calling a model. |

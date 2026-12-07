@@ -1,0 +1,170 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// writeConfig copies the example config into a temp dir and returns its path.
+func writeConfig(t *testing.T) string {
+	t.Helper()
+	b, err := os.ReadFile("../../../tributary.example.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "tributary.yaml")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRun(t *testing.T) {
+	const usageText = usage
+	checkFlags := []string{"--config", "", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1", "--bulk-model", "m"}
+	without := func(flag string) []string {
+		out := []string{"embed", "check"}
+		for i := 0; i < len(checkFlags); i += 2 {
+			if checkFlags[i] != flag {
+				out = append(out, checkFlags[i], checkFlags[i+1])
+			}
+		}
+		return out
+	}
+	const help = "dev\n\n" + usageText
+	cfg := writeConfig(t)
+	tests := []struct {
+		name      string
+		args      []string
+		code      int
+		stdout    string
+		stderr    string
+		stdoutHas string
+		stderrHas string
+	}{
+		{name: "no args", code: 0, stdout: help},
+		{name: "help", args: []string{"help"}, code: 0, stdout: help},
+		{name: "short help", args: []string{"-h"}, code: 0, stdout: help},
+		{name: "long help", args: []string{"--help"}, code: 0, stdout: help},
+		{name: "version", args: []string{"version"}, code: 0, stdout: "dev\n"},
+		{name: "version extra", args: []string{"version", "now"}, code: 2, stderr: "tributary: version does not take arguments\n"},
+		{name: "serve", args: []string{"serve"}, code: 1, stderr: "tributary: config: open tributary.yaml: no such file or directory\n"},
+		{name: "serve missing config", args: []string{"serve", "--config", "missing.yaml"}, code: 1, stderr: "tributary: config: open missing.yaml: no such file or directory\n"},
+		{name: "serve bad flag", args: []string{"serve", "--bogus"}, code: 2, stderrHas: "tributary: serve flags:"},
+		{name: "serve help", args: []string{"serve", "--help"}, code: 0, stdoutHas: "--config"},
+		{name: "serve extra arg", args: []string{"serve", "--config", "tributary.yaml", "extra"}, code: 2, stderr: "tributary: serve does not take arguments\n"},
+		{name: "migrate missing config", args: []string{"migrate"}, code: 1, stderr: "tributary: config: open tributary.yaml: no such file or directory\n"},
+		{name: "migrate help", args: []string{"migrate", "--help"}, code: 0, stdoutHas: "--config"},
+		{name: "migrate bad flag", args: []string{"migrate", "--bogus"}, code: 2, stderrHas: "tributary: migrate flags:"},
+		{name: "migrate extra arg", args: []string{"migrate", "--config", cfg, "extra"}, code: 2, stderr: "tributary: migrate does not take arguments\n"},
+		{name: "migrate no url", args: []string{"migrate", "--config", cfg}, code: 1, stderr: "tributary: database url is not configured\n"},
+		{name: "push", args: []string{"push"}, code: 2, stderr: "tributary: push requires exactly one path\n"},
+		{name: "unknown", args: []string{"frobnicate"}, code: 2, stderr: "tributary: unknown command \"frobnicate\"\n\n" + usageText},
+		{name: "eval no subcommand", args: []string{"eval"}, code: 2, stderrHas: "tributary: eval needs a subcommand"},
+		{name: "eval unknown subcommand", args: []string{"eval", "nope"}, code: 2, stderrHas: `tributary: unknown eval command "nope"`},
+		{name: "eval help", args: []string{"eval", "--help"}, code: 0, stdoutHas: "--set PATH      question set YAML"},
+		{name: "eval run needs a set", args: []string{"eval", "run"}, code: 2, stderrHas: "tributary: eval run needs --set"},
+		{
+			// A missing cap is the one thing this command must never allow: an
+			// unbounded run over a set of theory questions is a real bill.
+			name: "eval run needs a positive cap",
+			args: []string{"eval", "run", "--set", "x.yaml", "--max-cost", "0"}, code: 2,
+			stderrHas: "tributary: eval run needs a positive --max-cost",
+		},
+		{name: "eval run missing file", args: []string{"eval", "run", "--set", "does-not-exist.yaml"}, code: 1, stderrHas: "evals: read set"},
+		{name: "embed no subcommand", args: []string{"embed"}, code: 2, stderrHas: "tributary: embed needs a subcommand"},
+		{name: "embed unknown subcommand", args: []string{"embed", "nope"}, code: 2, stderrHas: "tributary: unknown embed command \"nope\""},
+		{name: "embed help", args: []string{"embed", "--help"}, code: 0, stdoutHas: "--local-base-url URL  local embedding base URL"},
+		{name: "embed check help", args: []string{"embed", "check", "--help"}, code: 0, stdoutHas: "--bulk-model ID       bulk model id"},
+		{name: "embed check bad flag", args: []string{"embed", "check", "--bogus"}, code: 2, stderrHas: "tributary: embed check flags:"},
+		{name: "embed check extra arg", args: append(without(""), "extra"), code: 2, stderr: "tributary: embed check does not take arguments\n"},
+		{name: "embed check missing local url", args: without("--local-base-url"), code: 2, stderr: "tributary: embed check: --local-base-url is required\n"},
+		{name: "embed check missing local model", args: without("--local-model"), code: 2, stderr: "tributary: embed check: --local-model is required\n"},
+		{name: "embed check missing bulk url", args: without("--bulk-base-url"), code: 2, stderr: "tributary: embed check: --bulk-base-url is required\n"},
+		{name: "embed check missing bulk model", args: without("--bulk-model"), code: 2, stderr: "tributary: embed check: --bulk-model is required\n"},
+		{
+			name: "embed check bad url", code: 2, stderr: "tributary: embed check: invalid --bulk-base-url\n",
+			args: []string{"embed", "check", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1/embeddings", "--bulk-model", "m"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("TRIBUTARY_CONFIG", "")
+			t.Setenv("TRIBUTARY_DB__URL", "")
+			var stdout, stderr bytes.Buffer
+			if got := run(tt.args, &stdout, &stderr); got != tt.code {
+				t.Fatalf("code = %d, want %d; stderr %q", got, tt.code, stderr.String())
+			}
+			if tt.stdoutHas != "" {
+				if !strings.Contains(stdout.String(), tt.stdoutHas) {
+					t.Fatalf("stdout = %q, want it to contain %q", stdout.String(), tt.stdoutHas)
+				}
+			} else if stdout.String() != tt.stdout {
+				t.Fatalf("stdout = %q, want %q", stdout.String(), tt.stdout)
+			}
+			if tt.stderrHas != "" {
+				if !strings.Contains(stderr.String(), tt.stderrHas) {
+					t.Fatalf("stderr = %q, want it to contain %q", stderr.String(), tt.stderrHas)
+				}
+			} else if stderr.String() != tt.stderr {
+				t.Fatalf("stderr = %q, want %q", stderr.String(), tt.stderr)
+			}
+		})
+	}
+}
+
+func TestMigrateHidesDatabaseURL(t *testing.T) {
+	t.Setenv("TRIBUTARY_CONFIG", "")
+	t.Setenv("TRIBUTARY_DB__URL", "postgres://tributary:secret-token@127.0.0.1:1/tributary?sslmode=disable")
+	var stdout, stderr bytes.Buffer
+	if got := run([]string{"migrate", "--config", writeConfig(t)}, &stdout, &stderr); got != 1 {
+		t.Fatalf("code = %d, want 1; stderr %q", got, stderr.String())
+	}
+	out := stdout.String() + stderr.String()
+	for _, secret := range []string{"secret-token", "127.0.0.1:1"} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("output contains %q: %q", secret, out)
+		}
+	}
+	if !strings.Contains(stderr.String(), "tributary: migrate: database unavailable") {
+		t.Fatalf("stderr = %q, want database unavailable", stderr.String())
+	}
+	var logged bool
+	for line := range strings.Lines(stderr.String()) {
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) != nil {
+			continue
+		}
+		if rec["component"] == "migrate" && rec["outcome"] == "failed" && rec["error_class"] == "unavailable" {
+			logged = true
+		}
+	}
+	if !logged {
+		t.Fatalf("stderr = %q, want a migrate failed log with error_class unavailable", stderr.String())
+	}
+}
+
+func TestServeRejectsMissingMethodDir(t *testing.T) {
+	raw, err := os.ReadFile(writeConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := filepath.Join(t.TempDir(), "no-methods")
+	updated := strings.Replace(string(raw), "method_dirs: \"\"", "method_dirs: "+missing, 1)
+	if updated == string(raw) {
+		t.Fatal("example config has no method_dirs key to replace")
+	}
+	path := filepath.Join(t.TempDir(), "tributary.yaml")
+	if err := os.WriteFile(path, []byte(updated), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := serve([]string{"--config", path}, &stdout, &stderr)
+	if code != 1 || !strings.Contains(stderr.String(), missing) {
+		t.Fatalf("code=%d stderr=%s", code, stderr.String())
+	}
+}

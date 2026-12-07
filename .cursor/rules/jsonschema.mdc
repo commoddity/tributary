@@ -1,8 +1,8 @@
 ---
 description: santhosh-tekuri/jsonschema for the document schema agreement test
 globs:
-  - "internal/contract/**"
-  - "schemas/**"
+  - "backend/contract/**"
+  - "backend/schemas/**"
 alwaysApply: false
 ---
 

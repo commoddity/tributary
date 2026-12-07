@@ -1,8 +1,8 @@
 ---
 description: Corpus import manifest, extraction adapters, fetch guards, the tributary-import command, cache and resume state
 globs:
-  - "internal/corpus/**"
-  - "cmd/tributary-import/**"
+  - "backend/corpus/**"
+  - "backend/cmd/tributary-import/**"
 alwaysApply: false
 ---
 
@@ -11,7 +11,7 @@ alwaysApply: false
 Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
 `security.mdc`.
 
-- `cmd/tributary-import` fetches and extracts. `cmd/tributary` never does; keep fetching out of `internal/api`, `internal/ingest` and every server path.
+- `backend/cmd/tributary-import` fetches and extracts. `backend/cmd/tributary` never does; keep fetching out of `backend/api`, `backend/ingest` and every server path.
 - The manifest is the operator contract and the only source of a locator's meaning. Never derive a locator from `provider` or any document field.
 - Manifest, cache, resume state and corpus text stay outside tracked files; never default the state or cache path inside the repo.
 - Every item except `kind: other` resolves a `canonical_url`. A `book` is refused unless its URL serves a downloadable EPUB or PDF — check the content type, not the file name.
@@ -31,7 +31,7 @@ Contract and chunking: `ingest.mdc`. Outbound link policy: `retrieval.mdc` and
 - Rejected, do not reintroduce without a new record: `go-shiori/go-readability` (archived), `pdfcpu`, `ledongthuc/pdf`, `giraffesyo/pdf`, `sarek_pdf`, marker-pdf (OpenRAIL-M), docling (4.4 GB sidecar), and the hosted parsers Firecrawl, LlamaParse, Reducto and Unstructured (corpus leaves the machine).
 - Never log extracted text, a document title, or a source URL. Log the item's position, id, stage, and outcome.
 - A bad locator is a per-item failure: report and skip. A **kind mismatch is not**: it rejects the whole input before extraction.
-- **Text only, one kind per run.** `--kind` is required and every item must match it. `kinds.go` owns the frontier: `article`, `book`, `report`, `other` are supported; `podcast_episode`, `video`, `documentary` need a transcript and are refused pointing at `FUTURE.md`. Never relabel a spoken item as `article` to get it through — `kind` drives chunking and citation.
+- **Text only, one kind per run.** `--kind` is required and every item must match it. `kinds.go` owns the frontier: `article`, `book`, `report`, `other` are supported; `podcast_episode`, `video`, `documentary` need a transcript and are refused pointing at `planning/FUTURE.md`. Never relabel a spoken item as `article` to get it through — `kind` drives chunking and citation.
 - Pipeline: `--manifest` once, `--export` once (bulk), `--export` with one of `--cron`/`--every` (sync). `--since`/`--until`/`--external-id`/`--full`/`--full-every` require `--export`; `--external-id` is exclusive with a schedule and a window.
 - The watermark is the start of the last clean run, sent as `since` unchanged. It is an optimisation, never the guarantee: `--full-every` re-reads everything so a stale `updated_at` or a missed window is still picked up.
 - Transient failures retry in-run (`429` honours `Retry-After`, `5xx` backs off, bounded); `401`/`403`/`400` never do. Safe only because every write is an idempotent upsert keyed by `(provider, external_id)`. State checkpoints per acknowledged batch; the watermark still needs a clean run.

@@ -1,9 +1,7 @@
 ---
 description: Local Compose stack, Dockerfile, operator overrides, and which containers agents may touch
 globs:
-  - "deploy/**"
-  - "Dockerfile"
-  - "Dockerfile.*"
+  - "docker/**"
 alwaysApply: false
 ---
 
@@ -12,18 +10,18 @@ alwaysApply: false
 Docs: https://docs.docker.com/compose/ · https://docs.docker.com/build/building/multi-stage/
 DB image: `paradedb.mdc`.
 
-- Compose project `tributary`, services `db` (ParadeDB pinned by digest, loopback-only port), `tributary` (repo `Dockerfile`, API on `127.0.0.1:8080`), and `web` (Vite app). The browser origin is the web service at `http://127.0.0.1:5173/`. The embedding and auth servers are external, reached by configured URLs.
+- Compose project `tributary`, services `db` (ParadeDB pinned by digest, loopback-only port), `tributary` (`docker/Dockerfile`, API on `127.0.0.1:8080`), and `web` (Vite app). The browser origin is the web service at `http://127.0.0.1:5173/`. The embedding and auth servers are external, reached by configured URLs.
 - **Persistent DB data** lives in the named Docker volume `tributary_tributary-db`, created and owned by Compose. It is not a directory in this repository. To start clean, use `make db-reset` (drop + recreate the database, then migrate) or `make db-reset DB=tributary_corpus` to leave the sample corpus intact; never delete the volume or a host directory by hand. `make db-count` reports what is currently stored.
-- A legacy root-owned `deploy/compose/data/postgres/` may exist from an earlier bind-mount layout. Nothing reads it. Do not remove it, change its permissions, or use it as evidence about what the database contains; `make db-count` is the answer to that.
-- Agents use only `docker compose -f deploy/compose/compose.yaml` (plus this project's override). Never touch other projects' containers, shared servers or deployed instances. If unsure, ask.
+- A legacy root-owned `docker/compose/data/postgres/` may exist from an earlier bind-mount layout. Nothing reads it. Do not remove it, change its permissions, or use it as evidence about what the database contains; `make db-count` is the answer to that.
+- Agents use only `docker compose -f docker/compose/compose.yaml` (plus this project's override). Never touch other projects' containers, shared servers or deployed instances. If unsure, ask.
 - Operator wiring (shared networks, host ports, external URLs) goes in gitignored `compose.override.yaml`. `compose.yaml` stays generic and runs on its own.
-- `deploy/auth/` is a **separate, optional** Compose project (`make auth-up`, `make auth-down`) holding the local zeroauthy server. `deploy/compose/compose.auth.yaml` is the tracked overlay that joins the API to it (`make dev-up-auth`); it is safe to commit because it holds no secret. The auth CA under `deploy/auth/certs/` is gitignored. Do not merge the auth service into `deploy/compose/compose.yaml`.
+- `docker/auth/` is a **separate, optional** Compose project (`make auth-up`, `make auth-down`) holding the local zeroauthy server. `docker/compose/compose.auth.yaml` is the tracked overlay that joins the API to it (`make dev-up-auth`); it is safe to commit because it holds no secret. The auth CA under `docker/auth/certs/` is gitignored. Do not merge the auth service into `docker/compose/compose.yaml`.
 - Pin every image by digest and note the version beside it.
 - The Dockerfile is multi-stage with `CGO_ENABLED=0` and runs as non-root.
 - Secrets come from the environment or an untracked `.env`.
-- **An edit is not live until the API image is rebuilt.** A hand-test of a fix behaves exactly as before while `go test` passes: Compose builds `tributary` from the repo `Dockerfile`, and `up -d` reuses the image. Only `compose.auth.yaml`'s config is bind-mounted. Fix: `make dev-up-auth` (which builds), then re-run the case. <!-- verified: 2026-12 -->
+- **An edit is not live until the API image is rebuilt.** A hand-test of a fix behaves exactly as before while `go test` passes: Compose builds `tributary` from `docker/Dockerfile`, and `up -d` reuses the image. Only `compose.auth.yaml`'s config is bind-mounted. Fix: `make dev-up-auth` (which builds), then re-run the case. <!-- verified: 2026-12 -->
 - **Start the stack through `make dev-up-auth`, never a bare `up -d`.** The auth overlay supplies the `identity` settings; without it the container exits with `identity.issuer is not configured`. <!-- verified: 2026-12 -->
-- **Operator sample load** uses `make dev-up` (`tributary.dev.yaml`, `scripts/dev-up.sh`), not Compose. Symptoms and their causes:
+- **Operator sample load** uses `make dev-up` (`tributary.example.yaml`, `scripts/dev-up.sh`), not Compose. Symptoms and their causes:
   - `push` exit 1 with no JSON lines, or ingest 404 on `/v1/*` — the Compose image is behind the source, or `TRIBUTARY_AUTH__PUSH_TOKEN` and the `identity` issuer/audience are unset.
   - 409 `embedding_set_mismatch` — the DB already has another active embedding set, usually from integration tests. Use a fresh database (`tributary_samples`) or make the active set `fake-sample`.
 - `scripts/fakeembed` must be listening before `push`. Re-push after `embed_failed`: it fills vectors without dropping documents. Dev logs: `.tributary-dev/`. <!-- verified: 2026-12 -->

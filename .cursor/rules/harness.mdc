@@ -1,12 +1,12 @@
 ---
 description: Model interface, provider chain, quick-chat engine, citation verification, SSE protocol, research state machine, method documents, reports and exports
 globs:
-  - "internal/model/**"
-  - "internal/chat/**"
-  - "internal/research/**"
-  - "internal/skills/**"
-  - "internal/report/**"
-  - "prompts/**"
+  - "backend/model/**"
+  - "backend/chat/**"
+  - "backend/research/**"
+  - "backend/skills/**"
+  - "backend/report/**"
+  - "backend/prompts/**"
 alwaysApply: false
 ---
 
@@ -26,7 +26,7 @@ Provider/Genkit specifics: `genkit.mdc`. EPUB: `epub.mdc`.
   - a factual answer with no valid citation becomes "the corpus does not cover this".
 - Claims are attributed to sources, general knowledge is labelled, and disagreements are shown with both sides cited.
 - Every passage block carries its provenance before the text: author, kind, publication, date and section path, omitting what the document does not record. A commentary on a primary text must be distinguishable from the primary text, because the model cannot recover that from the passage body. A passage clipped from a longer section is labelled as an extract (`reading.Unit.Truncated`) so a window inside a chapter is never read as the whole argument.
-- Prompts are versioned Dotprompt files in `prompts/` (`go:embed`). Changing a default prompt needs an eval run.
+- Prompts are versioned Dotprompt files in `backend/prompts/` (`go:embed`). Changing a default prompt needs an eval run.
 - SSE events: `meta`, `status`, `token`, `citation`, `warning`, `error`, `done` (with usage). Heartbeat every 15 s. No resume.
 - Research state lives in Postgres (`research_jobs`, `research_events`). Workers claim with `FOR UPDATE SKIP LOCKED` and a lease. Each step commits its results and its transition in one transaction, and evidence is keyed `(job, sub_question, chunk_id)`. Self-review loops back at most 2 times. Budgets are per job.
 - **A cancelled step must release its lease on a live context.** Symptom: stopping a worker mid-step leaves the job leased, and the next claim skips it until the lease expires. Cause: the release uses the context that was just cancelled, so the update never runs. Fix: release the lease and commit the finish with `context.WithoutCancel`. <!-- verified: 2026-12 -->

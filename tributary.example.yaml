@@ -1,5 +1,10 @@
-# Tributary process configuration.
-# Copy to tributary.yaml. Secrets are environment variables, never keys in this file.
+# Local-dev configuration. `make quickstart` copies this file to
+# tributary.local.yaml when that file is absent. `make dev-up` uses
+# tributary.local.yaml when it exists, and this file otherwise.
+# Secrets are environment variables, never keys in this file.
+#
+# A production deployment supplies its own file with --config or
+# TRIBUTARY_CONFIG. This repository does not ship one.
 #
 #   TRIBUTARY_DB__URL          database URL (no default; empty means the DB is not configured)
 #   TRIBUTARY_AUTH__PUSH_TOKEN   bearer token that tributary push sends (ingest:write)
@@ -23,13 +28,20 @@ chunk:
   transcript_window: 90s
 embed:
   # base_url stops at the version prefix; the client appends /embeddings.
-  # Set base_url and model together, for example:
-  #   base_url: http://127.0.0.1:11434/v1            model: qwen3-embedding:0.6b-fp16
-  #   base_url: https://api.deepinfra.com/v1/openai  model: Qwen/Qwen3-Embedding-0.6B
-  endpoint_label: local
+  # Set base_url and model together. A host Ollama daemon is
+  #   base_url: http://127.0.0.1:11434/v1   model: qwen3-embedding:4b
+  # The Compose ollama service is http://ollama:11434/v1. Only one embedding
+  # set is active at a time; reset the database before the first ingest under
+  # a new endpoint_label.
+  base_url: https://api.deepinfra.com/v1/openai
+  model: Qwen/Qwen3-Embedding-8B
+  # Schema stores only halfvec(1024). Qwen3-8B is natively wider; Matryoshka
+  # truncation to 1024 is requested explicitly on every call.
+  dimensions: 1024
+  endpoint_label: deepinfra-qwen3-8b
   batch_size: 32
   concurrency: 4
-  request_timeout: 30s
+  request_timeout: 120s
   max_retries: 3
   max_input_tokens: 3072
   query_instruction: Given a research question, retrieve passages that answer it
@@ -64,7 +76,7 @@ reading:
 links:
   deny_hosts: ""
 display:
-  full_text: quotes_only
+  full_text: all
   quote_words: 60
 rerank:
   provider: none
@@ -101,16 +113,20 @@ web_auth:
   audience: ""                                 # the same API identifier as identity.audience
   redirect_uri: ""                             # e.g. http://127.0.0.1:5173/callback
   logout_redirect_uri: ""                      # e.g. http://127.0.0.1:5173/
-# models:
-#   chat_chain:
-#     - provider: deepseek
-#       model: deepseek-flash
-#   utility_chain:
-#     - provider: deepseek
-#       model: deepseek-flash
-#   providers:
-#     deepseek:
-#       kind: deepseek
-#   limits: {}
-#   prices: []
+models:
+  chat_chain:
+    - provider: deepseek
+      model: deepseek-flash
+  utility_chain:
+    - provider: deepseek
+      model: deepseek-flash
+  providers:
+    deepseek:
+      kind: deepseek
+  limits:
+    deepseek:
+      concurrency: 4
+      requests_per_minute: 60
 # API keys: TRIBUTARY_MODELS__<PROVIDER>_API_KEY (provider name uppercased, e.g. TRIBUTARY_MODELS__DEEPSEEK_API_KEY)
+# A built-in scripted model needs no key. Name it as a provider here only for
+# an offline UI smoke test, and do not commit that file.

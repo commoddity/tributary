@@ -1,7 +1,7 @@
 ---
 description: Read when writing the MCP server with the official Go SDK — stateless streamable HTTP handler at POST /mcp, tool registration (search, fetch, expand, list_facets), tool errors, and MCP tests
 globs:
-  - "internal/mcp/**"
+  - "backend/mcp/**"
 alwaysApply: false
 ---
 

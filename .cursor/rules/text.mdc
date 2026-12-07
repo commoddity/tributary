@@ -1,7 +1,7 @@
 ---
 description: golang.org/x/text for Unicode NFC and BCP 47 language tags in the document contract
 globs:
-  - "internal/contract/**"
+  - "backend/contract/**"
 alwaysApply: false
 ---
 
