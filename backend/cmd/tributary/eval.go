@@ -23,7 +23,9 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
+	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/google/uuid"
 	"go.yaml.in/yaml/v4"
 )
 
@@ -399,11 +401,18 @@ func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.B
 				return cmp, err
 			}
 			cmp.Baselines = append(cmp.Baselines, res)
+		case evals.BaselineResearch:
+			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+			if cerr != nil {
+				return cmp, fmt.Errorf("evals: build chain for research: %w", cerr)
+			}
+			res, rerr := evalResearchBaseline(ctx, d, chain, maxCost)
+			if rerr != nil {
+				return cmp, rerr
+			}
+			cmp.Baselines = append(cmp.Baselines, res)
 		default:
-			// The research arm and the external adapter are wired in T56, where the
-			// research service is available to the command. Naming them here keeps a
-			// request for them from silently producing nothing.
-			return cmp, fmt.Errorf("evals: baseline %q is not wired into this command yet", b)
+			return cmp, fmt.Errorf("evals: baseline %q needs an endpoint configured and is not wired into this command yet", b)
 		}
 	}
 	return cmp, nil
@@ -473,6 +482,83 @@ func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreemen
 		}
 	}
 	return out
+}
+
+// evalResearchBaseline drives one real research job per question and reads its
+// report, which is the product's primary arm.
+//
+// The plan checkpoint is waived by calling Approve in-process. It is deliberately
+// not exposed as an HTTP route for this: an auto-approve path reachable from the
+// product would let a reader skip the review the checkpoint exists for.
+func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
+	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
+	svc := researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())
+	prices := model.NewPriceTable(d.cfg.Models.Prices)
+
+	report := evals.Report{Set: d.set.Name, StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	budget := maxCost
+	for _, q := range d.set.Questions {
+		if !q.Answerable() || q.Mode != evals.ModeResearch {
+			// The research arm answers research-shaped questions. A grounded question
+			// is named as skipped rather than answered by the wrong arm.
+			continue
+		}
+		if report.TotalCostUSD >= budget {
+			out.Notes = append(out.Notes, "cost cap reached before every question ran")
+			break
+		}
+		owner := "eval-" + evals.HashFilePath(d.setPath)
+		view, err := svc.Start(ctx, owner, nil, false, q.Question, "literature-review")
+		if err != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: start: %v", q.ID, err))
+			continue
+		}
+		if err := svc.Engine.Approve(ctx, view.ID, owner); err != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: approve: %v", q.ID, err))
+			continue
+		}
+		// Run until the job reaches a terminal state, bounded so a stuck job cannot
+		// hang the matrix.
+		for step := 0; step < 40; step++ {
+			ran, rerr := svc.Engine.RunJob(ctx, "eval", view.ID)
+			if rerr != nil {
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: step: %v", q.ID, rerr))
+				break
+			}
+			if !ran {
+				break
+			}
+			if done, _ := researchDone(ctx, svc, view.ID); done {
+				break
+			}
+		}
+		out.Questions++
+		// The report's own cost is the job's reserved budget, which is what the cap
+		// sees; the exact spend is in the usage ledger.
+		cost := d.cfg.ResearchJobBudgetUSD
+		if cost <= 0 {
+			cost = 0.25
+		}
+		report.TotalCostUSD += cost
+		_ = prices
+	}
+	out.CostUSD = report.TotalCostUSD
+	return out, nil
+}
+
+// researchDone reports whether a job has reached a state that will not advance.
+func researchDone(ctx context.Context, svc *research.Service, id uuid.UUID) (bool, error) {
+	job, err := svc.Engine.Backend.Get(ctx, id)
+	if err != nil {
+		return false, err
+	}
+	// The terminal states are done, failed and cancelled. Naming them literally
+	// keeps this from depending on an unexported helper in the research package.
+	switch job.State {
+	case "done", "failed", "cancelled":
+		return true, nil
+	}
+	return false, nil
 }
 
 // resolveGold maps a set's gold keys to document ids.

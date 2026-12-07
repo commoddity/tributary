@@ -270,7 +270,8 @@ the task requires them.
 | S4 | Rank a variant by quality per cost. | `61c86b0` |
 | S5 | Price a whole sweep before running any of it. | `db176b3` |
 | S6 | Compare the baselines in one report. | `84f231f` |
-| S7 | Document the baselines, the sweep and the adapter. | — |
+| S7 | Document the baselines, the sweep and the adapter. | `bbedd80` |
+| S8 | Drive a research job as the primary comparison arm. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
