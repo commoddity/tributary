@@ -42,6 +42,9 @@ type RetrievalOptions struct {
 	// deepest cutoff, or recall@20 reports the configured keep rather than
 	// retrieval. Zero selects the deepest cutoff.
 	Limit int
+	// Filters narrows every query in the run, so a run can be confined to a slice
+	// of the corpus. Zero value means the whole corpus.
+	Filters search.SearchRequest
 }
 
 // RetrievalReport is the result of scoring retrieval alone.
@@ -144,59 +147,33 @@ func (r *RetrievalRunner) resolve(ctx context.Context, q Question) (map[string]D
 // question could contain and answers none of them, which flatters recall for
 // exactly the term-heavy questions a reader asks.
 func (r *RetrievalRunner) retrieve(ctx context.Context, question string, refs map[string]DocumentRef) ([]Retrieved, error) {
-	req := search.SearchRequest{
-		Query:     question,
-		Limit:     r.opts.Limit,
-		ProseOnly: true,
-	}
+	req := r.opts.Filters
+	req.Query = question
+	req.Limit = r.opts.Limit
+	req.ProseOnly = true
 	resp, err := r.opts.Retriever.Search(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("evals: search: %w", err)
 	}
 	out := make([]Retrieved, 0, len(resp.Hits))
+	byID := make(map[int64]DocumentRef, len(refs))
+	for _, ref := range refs {
+		byID[ref.DocumentID] = ref
+	}
 	for _, h := range resp.Hits {
-		ref, ok := refByID(refs, h.DocumentID)
-		if !ok {
-			// A hit outside the gold set is still a ranked item; it must occupy
-			// its rank so a relevant item's position is measured against it.
-			ref = DocumentRef{DocumentID: h.DocumentID, Provider: h.Provider}
+		// DocumentID is the only field that identifies a hit. Hit.Provider echoes
+		// the request's provider filter and Hit.Source is a source slug, so
+		// neither names the gold item this hit belongs to.
+		item := Retrieved{DocumentID: h.DocumentID}
+		if gold, ok := byID[h.DocumentID]; ok {
+			item.Provider = gold.Provider
+			item.ExternalID = gold.ExternalID
 		}
 		ordinal := h.Ordinal
-		out = append(out, Retrieved{
-			Provider:     ref.Provider,
-			ExternalID:   ref.ExternalID,
-			ChunkOrdinal: &ordinal,
-		})
+		item.ChunkOrdinal = &ordinal
+		out = append(out, item)
 	}
-	return dedupeRetrieved(out), nil
-}
-
-func refByID(refs map[string]DocumentRef, id int64) (DocumentRef, bool) {
-	for _, ref := range refs {
-		if ref.DocumentID == id {
-			return ref, true
-		}
-	}
-	return DocumentRef{}, false
-}
-
-// dedupeRetrieved keeps the first occurrence of each document-and-chunk pair so a
-// rank is not spent twice on the same passage.
-func dedupeRetrieved(items []Retrieved) []Retrieved {
-	seen := make(map[string]struct{}, len(items))
-	out := make([]Retrieved, 0, len(items))
-	for _, it := range items {
-		key := it.Provider + "\x00" + it.ExternalID
-		if it.ChunkOrdinal != nil {
-			key += "\x00" + itoa(*it.ChunkOrdinal)
-		}
-		if _, dup := seen[key]; dup {
-			continue
-		}
-		seen[key] = struct{}{}
-		out = append(out, it)
-	}
-	return out
+	return out, nil
 }
 
 // DocumentKey is the lookup key for a gold item.

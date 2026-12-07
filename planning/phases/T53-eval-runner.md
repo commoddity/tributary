@@ -369,7 +369,8 @@ the task requires them.
 | S6 | Refuse to start when a model has no price. | `6dbd645` |
 | S7 | Commit the public question set over the sample corpus. | `fca85ba` |
 | S8 | Report the retrieval scores and the run configuration. | `75b9136` |
-| S9 | Say which evaluation flags are not built yet. | — |
+| S9 | Say which evaluation flags are not built yet. | `6255a27` |
+| S10 | Prove retrieval scoring against the local database. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

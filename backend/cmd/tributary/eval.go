@@ -155,7 +155,10 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	retriever, err := newRetriever(cfg, st, emb, handler)
+	// The eval retriever keeps at least the deepest reported cutoff, because the
+	// search service rejects a request whose limit exceeds the configured keep and
+	// recall@20 would otherwise be unmeasurable.
+	retriever, err := newRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
