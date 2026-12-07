@@ -24,18 +24,31 @@ import (
 	internprompts "github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/search"
+	"go.yaml.in/yaml/v4"
 )
 
 const evalUsage = `Usage: tributary eval run --set PATH [flags]
+       tributary eval labels --set PATH [--out FILE]
 
-Runs a question set through the chat engine and judges each answer.
+Scores a question set: retrieval metrics with --retrieval-only, or answers plus
+judged rubric scores.
 
-  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
-  --set PATH      question set YAML (required)
-  --out DIR       output directory (default evals/out)
-  --max-cost USD  stop before exceeding this spend (default 2.00)
-  --judge-role R  model role used for judging (chat or utility, default utility)
-  --dry-run       print the planned calls and estimated cost, then exit
+  --config PATH     config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+  --set PATH        question set YAML (required)
+  --out DIR         output directory (default ` + evals.PrivateOutDir + `; a set
+                    outside ` + evals.PublicSetDir + ` may write nowhere else)
+  --max-cost USD    stop before exceeding this spend (default 2.00)
+  --judge-role R    model role used for judging (chat or utility, default utility)
+  --retrieval-only  score retrieval only: no answer and no judge call
+  --only ID         run only the question with this id
+  --dry-run         print the planned calls and estimated cost, then exit
+
+Baselines (--baselines) and model sweeps (--models) are not built yet and are
+rejected rather than ignored.
+
+'eval labels' writes a calibration skeleton for the set: every question with the
+dimensions it is scored on, for a person to fill in. It refuses to overwrite an
+existing labels file.
 `
 
 func evalCmd(args []string, stdout, stderr io.Writer) int {
@@ -46,6 +59,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "run":
 		return evalRun(args[1:], stdout, stderr)
+	case "labels":
+		return evalLabels(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0
@@ -342,6 +357,58 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		out[key] = evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
 	}
 	return out, nil
+}
+
+// evalLabels writes a calibration skeleton for a set.
+//
+// The command exists so a person's labelling is mechanical to start: the question
+// ids and the dimensions each question is scored on come from the loader, so a
+// hand-typed file cannot disagree with the rubric.
+func evalLabels(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval labels", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	setPath := fs.String("set", "", "question set YAML")
+	out := fs.String("out", "", "labels file to write (default: labels.yaml beside the set)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval labels flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*setPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval labels needs --set\n\n%s", evalUsage)
+		return 2
+	}
+	set, err := evals.Load(*setPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	target := *out
+	if target == "" {
+		target = filepath.Join(filepath.Dir(*setPath), "labels.yaml")
+	}
+	// Refuse to overwrite a file that already has verdicts in it: a skeleton
+	// written over real labels would silently destroy the only human judgement the
+	// project has.
+	if _, err := os.Stat(target); err == nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %s already exists; refusing to overwrite labels\n", target)
+		return 1
+	}
+	raw, err := yaml.Marshal(evals.NewLabelSkeleton(set))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: encode labels: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(target, raw, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write labels: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "labels: %s (%d questions, %d verdicts to fill in)\n",
+		target, len(set.Questions), evals.NewLabelSkeleton(set).VerdictCount())
+	return 0
 }
 
 // calibrate loads the labels file beside the set and compares it to the run.

@@ -38,6 +38,10 @@ type AgreementReport struct {
 	// between this and AnswersCompared means the labels are not measuring what was
 	// run.
 	LabelledAnswers int `json:"labelled_answers"`
+	// Source says who wrote the labels. A synthetic source means the comparison
+	// measures model-to-model agreement, not judge reliability, and the report must
+	// say so rather than print a number that looks like a calibration.
+	Source LabelsSource `json:"source,omitempty"`
 	// UnmatchedLabels names labelled questions with no judgement, so a silent gap
 	// is visible.
 	UnmatchedLabels []string `json:"unmatched_labels,omitempty"`
@@ -159,6 +163,10 @@ func dimensionRank(d Dimension) int {
 
 // Labels is a person's verdicts, written before reading the judge's.
 type Labels struct {
+	// Source says who wrote it. A file that does not declare a source is treated as
+	// synthetic, because an undeclared labels file is one whose provenance nobody
+	// checked.
+	Source  LabelsSource     `yaml:"source"`
 	Answers []LabelledAnswer `yaml:"answers"`
 }
 
@@ -171,8 +179,9 @@ type LabelledAnswer struct {
 // ParseLabels reads a labels file and checks it against the set it calibrates.
 //
 // A label naming a question the set does not contain, or a dimension that question
-// is not scored on, is an error: calibration against a rubric nobody applied is
-// not a measurement.
+// is not scored on, is an error: calibration against a rubric nobody applied is not
+// a measurement. An unjudged dimension is dropped rather than defaulted, so a
+// half-filled file reports the comparisons it actually made.
 func ParseLabels(raw []byte, set Set) (Labels, error) {
 	var labels Labels
 	if err := yaml.Unmarshal(raw, &labels); err != nil {
@@ -183,6 +192,7 @@ func ParseLabels(raw []byte, set Set) (Labels, error) {
 		byID[q.ID] = q
 	}
 	seen := make(map[string]struct{}, len(labels.Answers))
+	cleaned := make([]LabelledAnswer, 0, len(labels.Answers))
 	for _, a := range labels.Answers {
 		q, ok := byID[a.QuestionID]
 		if !ok {
@@ -196,18 +206,33 @@ func ParseLabels(raw []byte, set Set) (Labels, error) {
 		for _, d := range ApplicableDimensions(q) {
 			applicable[d] = true
 		}
+		kept := make([]Verdict, 0, len(a.Verdicts))
 		for _, v := range a.Verdicts {
 			if !applicable[v.Dimension] {
 				return Labels{}, fmt.Errorf(
 					"evals: labels score %q on question %q, which that question is not scored on",
 					v.Dimension, a.QuestionID)
 			}
+			// A stub verdict is unjudged. Dropping it means a half-filled file
+			// compares only what a person actually judged.
+			if isStubNote(v.Note) {
+				continue
+			}
 			if strings.TrimSpace(v.Note) == "" {
 				return Labels{}, fmt.Errorf("evals: labels give no reason for %q on question %q", v.Dimension, a.QuestionID)
 			}
+			kept = append(kept, v)
 		}
+		cleaned = append(cleaned, LabelledAnswer{QuestionID: a.QuestionID, Verdicts: kept})
 	}
+	labels.Answers = cleaned
 	return labels, nil
+}
+
+// isStubNote reports whether a note is still the skeleton's placeholder.
+func isStubNote(note string) bool {
+	n := strings.TrimSpace(note)
+	return n == "" || strings.HasPrefix(n, "TODO")
 }
 
 // LoadLabels reads a labels file from disk.
@@ -226,4 +251,98 @@ func HumanVerdicts(l Labels) map[string]Judgement {
 		out[a.QuestionID] = Judgement{Verdicts: a.Verdicts}
 	}
 	return out
+}
+
+// LabelsSource records who wrote a labels file.
+//
+// The distinction exists because a labels file produced by a model measures
+// whether two models agree, not whether the judge agrees with a person. A report
+// that presented the second as the first would be a reliability claim nobody
+// earned, which is the one failure a calibration number must never have.
+type LabelsSource string
+
+const (
+	// SourceHuman is a person's verdicts, written from the answer and the notes.
+	SourceHuman LabelsSource = "human"
+	// SourceSynthetic is machine-written placeholder data. It exercises the
+	// mechanism and measures nothing about reliability.
+	SourceSynthetic LabelsSource = "synthetic"
+)
+
+// LabelStub is one question's empty verdicts, ready for a person to fill in.
+type LabelStub struct {
+	QuestionID string    `yaml:"question_id"`
+	Question   string    `yaml:"question,omitempty"`
+	Verdicts   []Verdict `yaml:"verdicts"`
+}
+
+// LabelSkeleton is a labels file with every question's dimensions listed and no
+// verdicts yet.
+type LabelSkeleton struct {
+	// Instructions are written into the file so a person opening it knows what is
+	// asked and in which order to work.
+	Instructions string `yaml:"instructions"`
+	// Source stays synthetic until a person replaces it, so a half-finished file
+	// cannot be read as calibration.
+	Source  LabelsSource `yaml:"source"`
+	Answers []LabelStub  `yaml:"answers"`
+}
+
+// NewLabelSkeleton builds the stub file for a set.
+//
+// Generating it rather than documenting it means the question ids and the scored
+// dimensions come from the code the loader validates against, so a person filling
+// it in cannot be defeated by a typo in either.
+func NewLabelSkeleton(set Set) LabelSkeleton {
+	out := LabelSkeleton{
+		Source: SourceSynthetic,
+		Instructions: strings.Join([]string{
+			"Calibration labels. Change `source` to `human` once these are your own verdicts.",
+			"",
+			"For each answer, judge the dimensions listed under it against the question's notes.",
+			"Write your verdicts BEFORE reading the judge's report: agreement measured against",
+			"a judgement you already saw measures suggestibility, not reliability.",
+			"Set pass to true or false, and give one sentence of reason quoting the answer or a",
+			"passage where it decides the verdict.",
+			"",
+			"The evaluation needs at least 30 labelled answers. Delete a question block you",
+			"cannot judge rather than guessing at it.",
+		}, "\n"),
+		Answers: make([]LabelStub, 0, len(set.Questions)),
+	}
+	for _, q := range set.Questions {
+		dims := JudgeDimensionsFor(q)
+		verdicts := make([]Verdict, 0, len(dims))
+		for _, d := range dims {
+			verdicts = append(verdicts, Verdict{Dimension: d, Note: "TODO: one sentence"})
+		}
+		out.Answers = append(out.Answers, LabelStub{
+			QuestionID: q.ID,
+			Question:   strings.TrimSpace(q.Question),
+			Verdicts:   verdicts,
+		})
+	}
+	sort.Slice(out.Answers, func(i, j int) bool { return out.Answers[i].QuestionID < out.Answers[j].QuestionID })
+	return out
+}
+
+// VerdictCount is how many individual verdicts the skeleton asks for.
+func (s LabelSkeleton) VerdictCount() int {
+	n := 0
+	for _, a := range s.Answers {
+		n += len(a.Verdicts)
+	}
+	return n
+}
+
+// Judged reports whether any label carries a real verdict, which is what makes a
+// labels file worth comparing at all.
+func (l Labels) Judged() int {
+	n := 0
+	for _, a := range l.Answers {
+		if len(a.Verdicts) > 0 {
+			n++
+		}
+	}
+	return n
 }

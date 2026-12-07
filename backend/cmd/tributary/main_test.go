@@ -88,7 +88,7 @@ func TestRun(t *testing.T) {
 		{name: "unknown", args: []string{"frobnicate"}, code: 2, stderr: "tributary: unknown command \"frobnicate\"\n\n" + usageText},
 		{name: "eval no subcommand", args: []string{"eval"}, code: 2, stderrHas: "tributary: eval needs a subcommand"},
 		{name: "eval unknown subcommand", args: []string{"eval", "nope"}, code: 2, stderrHas: `tributary: unknown eval command "nope"`},
-		{name: "eval help", args: []string{"eval", "--help"}, code: 0, stdoutHas: "--set PATH      question set YAML"},
+		{name: "eval help", args: []string{"eval", "--help"}, code: 0, stdoutHas: "question set YAML (required)"},
 		{name: "eval run needs a set", args: []string{"eval", "run"}, code: 2, stderrHas: "tributary: eval run needs --set"},
 		{
 			// A missing cap is the one thing this command must never allow: an
@@ -119,6 +119,13 @@ func TestRun(t *testing.T) {
 			args:      []string{"eval", "run", "--set", privateSetPath(t), "--models", "a/b"},
 			code:      2,
 			stderrHas: "--models is not supported yet",
+		},
+		{name: "eval labels needs a set", args: []string{"eval", "labels"}, code: 2, stderrHas: "eval labels needs --set"},
+		{
+			name:      "eval labels missing set file",
+			args:      []string{"eval", "labels", "--set", "does-not-exist.yaml"},
+			code:      1,
+			stderrHas: "evals: read set",
 		},
 		{name: "embed no subcommand", args: []string{"embed"}, code: 2, stderrHas: "tributary: embed needs a subcommand"},
 		{name: "embed unknown subcommand", args: []string{"embed", "nope"}, code: 2, stderrHas: "tributary: unknown embed command \"nope\""},

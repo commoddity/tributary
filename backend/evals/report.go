@@ -289,6 +289,12 @@ func (a *AgreementReport) writeMarkdown(b *strings.Builder) {
 	}
 	fmt.Fprintf(b, "%d labelled answer(s); %d also judged and therefore compared.\n\n",
 		a.LabelledAnswers, a.AnswersCompared)
+	if a.Source != SourceHuman {
+		b.WriteString("**These labels are not human labels.** They exercise the calibration " +
+			"mechanism but measure whether two models agree, not whether the judge agrees " +
+			"with a person. Replace them with your own verdicts before quoting this number " +
+			"as judge reliability.\n\n")
+	}
 	if len(a.UnmatchedLabels) > 0 {
 		fmt.Fprintf(b, "**Labelled but not judged: %s.** These are excluded from the comparison.\n\n",
 			strings.Join(a.UnmatchedLabels, ", "))

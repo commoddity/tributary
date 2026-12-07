@@ -146,10 +146,12 @@ Binding decisions:
 13. Bump the judge prompt to `v7` with the new dimensions, the `dimensions` placeholder, and
     the `work_absent` rule; pin the version in `prompts_test.go`. → verify: `go test ./backend/prompts/`.
 
-14. Write the human-labelled subset (≥ 30 verdicts) for the public set at
-    `backend/evals/sample/labels.yaml`, with a header stating the labels were written from
-    the answer and notes **before** reading the judge's verdicts. → verify: the labels load
-    and `TestPublicSet` asserts coverage.
+14. **Corrected:** an agent cannot write human labels, and machine-written labels measure
+    model-to-model agreement rather than judge reliability. Ship `eval labels` to generate a
+    validated skeleton, mark a generated file `source: synthetic`, and have the report refuse
+    to present a synthetic comparison as calibration. The real ≥ 30-answer labelling is an
+    operator step recorded in the manual test and in T56. → verify: the skeleton loads, its
+    TODO verdicts are dropped, and a synthetic report carries the warning.
 
 15. Update `docs/src/content/docs/evaluation.md`: the rubric by answer shape, the baseline
     rule, calibration, the retry. → verify: `corepack yarn build` in `docs/`.
@@ -254,7 +256,8 @@ the task requires them.
 | S3 | Measure judge agreement against the labelled subset. | `dfa5bdb` |
 | S4 | Report the judged scores and the judge configuration. | `0d80e92` |
 | S5 | Price a failed or retried judgement inside the same cap. | `dbeb57e` |
-| S6 | Name the answer shape a question is scored against. | — |
+| S6 | Name the answer shape a question is scored against. | `2d0b237` |
+| S7 | Generate a calibration skeleton beside the set. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

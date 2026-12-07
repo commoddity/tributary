@@ -110,6 +110,32 @@ A judgement missing a dimension the question is scored on, or giving a verdict w
 
 A baseline answer produced with no retrieval at all is **not** scored on the citation dimensions. It cannot fail to cite what it was never given, and scoring it anyway would guarantee a zero that reads as a retrieval fault when it is the design. An ungrounded answer is scored on completeness, abstention, and — for a research-shaped question — comprehensiveness, critical reflexivity and analytic depth.
 
+## Calibration
+
+A judge is a model marking a model's work, so a report's scores mean little until someone checks the judge against a person on the same answers.
+
+```bash
+tributary eval labels --set backend/evals/sample/questions.yaml   # writes a skeleton
+# fill in your verdicts, then change `source: synthetic` to `source: human`
+tributary eval run --set backend/evals/sample/questions.yaml --max-cost 2.00
+```
+
+`eval labels` writes `labels.yaml` beside the set: every question, with one verdict row per dimension that question is scored on. The ids and dimensions come from the same code the loader validates against, so the file cannot disagree with the rubric. It refuses to overwrite an existing labels file, because a skeleton written over real verdicts would destroy the only human judgement the project has.
+
+**Judge each answer before reading the judge's report.** Agreement measured against a verdict you already saw measures suggestibility, not reliability. The file says so at the top.
+
+Every judged run looks for `labels.yaml` beside its set and prints, per dimension, how many answers both sides judged, how many agreed, and the agreement. Dimensions that ask the judge to read an argument rather than check a quotation — section fidelity, sense accuracy, dialectical structure, comprehensiveness, critical reflexivity — are marked lower confidence, because a high agreement there is a weaker warrant than a high agreement on faithfulness.
+
+Three states are distinct and the report keeps them distinct:
+
+| State | What the report says |
+| --- | --- |
+| No labels file | "not calibrated" — no number at all |
+| Labels with `source: synthetic` | The mechanism worked, and it is **not** human reliability |
+| Labels with `source: human` | Agreement, per dimension, with the lower-confidence caveat |
+
+A labels file that names a question the set does not have, or a dimension that question is not scored on, is a load error. So is a verdict with no reason. A half-filled file is not an error: unjudged rows are dropped, and the report compares only what was actually judged.
+
 ## Why the judge is given the passages
 
 The judge is shown the same labelled passage block the answer model saw, including author, kind, publication, date and section. This is the design point that makes the rubric mean anything: an answer can be fluent, correctly quoted and well structured while misrepresenting its sources, and a judge scoring the answer's own prose would pass it. Being able to say "this is a commentary quoting Marx, and the answer reported it as Marx" is only possible if the judge has the provenance.

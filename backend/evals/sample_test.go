@@ -3,6 +3,7 @@ package evals
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -118,6 +119,22 @@ func normalizeName(s string) string {
 		out = append(out, r)
 	}
 	return string(out)
+}
+
+// TestPublicSet_hasNoCommittedSkeletonLabels guards against a generated labels file
+// being committed. A skeleton in the tree reads as calibration and would be quoted
+// as judge reliability, when its verdicts are placeholders.
+func TestPublicSet_hasNoCommittedSkeletonLabels(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("sample", "labels.yaml"))
+	if err != nil {
+		// Absent is the normal state: labels are a person's work, produced when
+		// someone does it.
+		return
+	}
+	if strings.Contains(string(raw), "TODO") {
+		t.Fatal("sample/labels.yaml still holds skeleton placeholders; generate it with " +
+			"`eval labels` and fill in real verdicts before committing it")
+	}
 }
 
 // TestPublicSetGoldNamesHeldDocuments checks every gold item against the sample
