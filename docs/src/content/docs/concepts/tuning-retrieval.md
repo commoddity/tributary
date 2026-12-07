@@ -98,6 +98,20 @@ the full question never surfaced ranked:
 | `money material representation social relation` | 3 |
 | The full question sentence | 21 |
 
+### Where the current pipeline sits
+
+Three numbers on the same 20 questions, all measuring the same thing:
+
+| Path | recall@5 |
+| --- | --- |
+| The raw question, retrieval-only | 0.812 |
+| The chat path, which adds model-authored rewrites | **0.844** |
+| Keyword forms of the same questions | **0.969** |
+
+So the existing rewrite step helps a little — 0.812 to 0.844 — but captures only
+about a fifth of the available gain. There is real headroom between what the pipeline
+achieves today and what good query construction reaches.
+
 **The fix is in how a question becomes a query**, not in the index or the ranking.
 
 ## What this implies for answers
