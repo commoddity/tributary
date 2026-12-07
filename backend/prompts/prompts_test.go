@@ -7,7 +7,7 @@ import (
 func TestVersion_chatPrompts(t *testing.T) {
 	want := map[string]string{
 		"chat_understand.prompt":    "v2",
-		"chat_answer.prompt":        "v16",
+		"chat_answer.prompt":        "v17",
 		"refusal-classifier.prompt": "v1",
 		// The judge rubric's version is pinned because a score is only comparable
 		// to another score produced by the same rubric. Bumping this is a
