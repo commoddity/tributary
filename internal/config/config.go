@@ -102,6 +102,18 @@ type Config struct {
 	UsageMonthlyCapUSD        float64
 	UsageEstimateOutputTokens int
 
+	// ResearchMethodDirs are operator directories of method files. Empty means
+	// the shipped examples only.
+	ResearchMethodDirs []string
+	// ResearchJobBudgetUSD is reserved against the monthly cap when a job is
+	// created, and is the job's own spend ceiling.
+	ResearchJobBudgetUSD float64
+	ResearchLeaseTTL     time.Duration
+	// ResearchRerank lets research harvest searches use the reranker. Off by
+	// default: ranking candidates through a remote model cost ten seconds a
+	// query and pushed the harvest past its lease.
+	ResearchRerank bool
+
 	WebAuth WebAuthConfig
 
 	Models       ModelsConfig
@@ -131,6 +143,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "rerank"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -177,6 +190,10 @@ var envKeys = map[string]string{
 	"TRIBUTARY_SEARCH__MAX_QUERY_BYTES":        "search.max_query_bytes",
 	"TRIBUTARY_CHAT__CONTEXT_BUDGET_TOKENS":    "chat.context_budget_tokens",
 	"TRIBUTARY_CHAT__MIN_PASSAGES":             "chat.min_passages",
+	"TRIBUTARY_RESEARCH__METHOD_DIRS":          "research.method_dirs",
+	"TRIBUTARY_RESEARCH__JOB_BUDGET_USD":       "research.job_budget_usd",
+	"TRIBUTARY_RESEARCH__LEASE_TTL":            "research.lease_ttl",
+	"TRIBUTARY_RESEARCH__RERANK":               "research.rerank",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
@@ -230,13 +247,17 @@ var defaults = map[string]string{
 	"search.bm25_limit":            "100",
 	"search.vector_limit":          "100",
 	"search.rrf_k":                 "60",
-	"search.rerank_candidates":     "100",
+	"search.rerank_candidates":     "40",
 	"search.keep":                  "12",
 	"search.max_per_document":      "3",
 	"search.max_per_source":        "4",
 	"search.max_query_bytes":       "2000",
 	"chat.context_budget_tokens":   "64000",
 	"chat.min_passages":            "3",
+	"research.method_dirs":         "",
+	"research.job_budget_usd":      "0.25",
+	"research.lease_ttl":           "30s",
+	"research.rerank":              "false",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -291,7 +312,7 @@ const (
 	maxJWKSCacheTTL              = 24 * time.Hour
 	maxIdentityLeeway            = 5 * time.Minute
 	maxIdentityAudienceBytes     = 2048
-	minSearchRerank              = 50
+	minSearchRerank              = 20
 	maxSearchRerank              = 150
 	minSearchKeep                = 10
 	maxSearchKeep                = 20
@@ -454,6 +475,9 @@ func load(path string, environ []string) (Config, error) {
 		return Config{}, err
 	}
 	if err := loadLinks(&cfg, values); err != nil {
+		return Config{}, err
+	}
+	if err := loadResearch(&cfg, values); err != nil {
 		return Config{}, err
 	}
 	if err := loadDisplay(&cfg, values); err != nil {
@@ -699,6 +723,48 @@ func loadReading(cfg *Config, values map[string]string) error {
 	}
 	cfg.ReadingTranscriptPad = pad
 	return nil
+}
+
+func loadResearch(cfg *Config, values map[string]string) error {
+	dirs, err := methodDirs(values["research.method_dirs"])
+	if err != nil {
+		return err
+	}
+	budget, err := strconv.ParseFloat(values["research.job_budget_usd"], 64)
+	if err != nil || budget < 0.05 || budget > 2 {
+		return fmt.Errorf("config: invalid research.job_budget_usd")
+	}
+	lease, err := time.ParseDuration(values["research.lease_ttl"])
+	if err != nil || lease < 5*time.Second || lease > 120*time.Second {
+		return fmt.Errorf("config: invalid research.lease_ttl")
+	}
+	rerank, err := strconv.ParseBool(values["research.rerank"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.rerank")
+	}
+	cfg.ResearchMethodDirs = dirs
+	cfg.ResearchJobBudgetUSD = budget
+	cfg.ResearchLeaseTTL = lease
+	cfg.ResearchRerank = rerank
+	return nil
+}
+
+func methodDirs(raw string) ([]string, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var out []string
+	for part := range strings.SplitSeq(raw, ",") {
+		dir := strings.TrimSpace(part)
+		if dir == "" {
+			continue
+		}
+		out = append(out, dir)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("config: invalid research.method_dirs")
+	}
+	return out, nil
 }
 
 func loadLinks(cfg *Config, values map[string]string) error {

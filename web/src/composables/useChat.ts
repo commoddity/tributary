@@ -10,7 +10,9 @@ import {
   setConversationArchived,
   type CitationPayload,
   type ConversationSummary,
+  type ResearchTurnPayload,
 } from '@/lib/api'
+import { noticeFor } from '@/lib/errors'
 import type { SSEMessage } from '@/lib/sse'
 
 export type ChatMessage = {
@@ -22,6 +24,19 @@ export type ChatMessage = {
   error: string
   phase: string
   streaming: boolean
+  /**
+   * A research turn carries a structured payload the view renders instead of
+   * plain prose: a plan, or a report. Chat leaves it undefined.
+   */
+  kind?: string
+  payload?: ResearchTurnPayload
+  /**
+   * pending marks a local message the server has not confirmed yet. A research
+   * request drafts its plan synchronously and can take half a minute, so the
+   * question is shown immediately; the first thread reload replaces the whole
+   * array, which is what removes it.
+   */
+  pending?: boolean
 }
 
 function isAbort(err: unknown): boolean {
@@ -106,7 +121,9 @@ export function useChat() {
       conversations.value = await listConversations()
       listError.value = ''
     } catch (err) {
-      listError.value = err instanceof APIError ? err.message : 'Could not list conversations'
+      // A sentence, not the engine's text. The view raises this as a toast; keeping
+      // the raw message here is what made a listing failure read like log output.
+      listError.value = noticeFor(err, 'The conversation list could not be loaded.').message
     } finally {
       listLoading.value = false
     }
@@ -131,11 +148,23 @@ export function useChat() {
     }
   }
 
-  async function loadConversation(id: string) {
+  /**
+   * loadConversation replaces the thread from the server.
+   *
+   * A streaming chat answer owns the transcript: reloading mid-stream would
+   * drop the tokens already on screen. A research run is the opposite — nothing
+   * streams, the server writes turns, and the thread must be reloaded to see
+   * them. `force` is that distinction, and it is set only by the research
+   * follower.
+   */
+  async function loadConversation(id: string, options: { force?: boolean } = {}) {
     const gen = generation
     try {
       const detail = await getConversation(id)
-      if (gen !== generation || streaming.value) {
+      if (gen !== generation) {
+        return
+      }
+      if (streaming.value && !options.force) {
         return
       }
       conversationId.value = detail.id
@@ -149,12 +178,14 @@ export function useChat() {
         error: '',
         phase: '',
         streaming: false,
+        kind: m.kind,
+        payload: m.payload,
       }))
     } catch (err) {
       if (gen !== generation || streaming.value) {
         return
       }
-      loadError.value = err instanceof APIError ? err.message : 'Could not load conversation'
+      loadError.value = noticeFor(err, 'That conversation could not be loaded.').message
     }
   }
 

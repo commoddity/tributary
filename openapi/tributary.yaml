@@ -14,6 +14,136 @@ components:
       properties:
         error: {type: string}
         message: {type: string}
+    ResearchJob:
+      type: object
+      required: [id, state, method, plan, plan_revision]
+      properties:
+        id: {type: string, format: uuid}
+        state: {type: string}
+        method: {type: string}
+        question: {type: string}
+        plan: {type: object}
+        plan_revision:
+          type: integer
+          description: Monotonic. Send this back on the next plan edit.
+        error:
+          type: string
+          description: >-
+            The redacted technical cause, when the job stopped. Credentials are
+            removed. For the reason to show a reader, use `error_message`.
+        error_message:
+          type: string
+          description: >-
+            The reason the job stopped, as a sentence a reader can act on. Empty
+            while the job is running or if it finished.
+    ResearchJobs:
+      type: object
+      properties:
+        jobs:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string, format: uuid}
+              question: {type: string}
+              state: {type: string}
+              method: {type: string}
+              updated_at: {type: string, format: date-time}
+    ResearchMethods:
+      type: object
+      properties:
+        methods:
+          type: array
+          items:
+            type: object
+            properties:
+              name: {type: string}
+    ResearchSources:
+      type: object
+      properties:
+        sources:
+          type: array
+          items:
+            type: object
+            required: [id, title]
+            properties:
+              id:
+                type: integer
+                description: The document id. Used to confirm the picked work is in the corpus; the plan carries only the title.
+              title: {type: string}
+              authors:
+                type: array
+                items: {type: string}
+              year: {type: integer}
+              kind: {type: string}
+              source_name: {type: string}
+    ResearchReport:
+      type: object
+      required: [summary, sections, sources]
+      properties:
+        summary: {type: string}
+        partial: {type: boolean}
+        sections:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: string}
+              title: {type: string}
+              blocks:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    text:
+                      type: string
+                      description: Prose with each citation marker [n] placed after the claim it supports.
+                    footnotes:
+                      type: array
+                      description: The distinct numbers this paragraph cites, in order. A manifest, not a placement instruction.
+                      items: {type: integer}
+        synthesis:
+          type: array
+          items:
+            type: object
+            properties:
+              text: {type: string}
+              footnotes:
+                type: array
+                items: {type: integer}
+        contradictions:
+          type: array
+          items:
+            type: object
+            properties:
+              claim_a: {type: string}
+              evidence_a: {type: integer}
+              claim_b: {type: string}
+              evidence_b: {type: integer}
+              note: {type: string}
+        open_questions:
+          type: array
+          items: {type: string}
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              n: {type: integer}
+              title: {type: string}
+              kind: {type: string}
+              authors:
+                type: array
+                items: {type: string}
+              source_name: {type: string}
+              published_at: {type: string}
+              section_path:
+                type: array
+                items: {type: string}
+              deep_link: {type: string}
+              source_link: {type: string}
+              quote: {type: string}
+              truncated: {type: boolean}
     AdminUser:
       type: object
       properties:
@@ -724,6 +854,12 @@ paths:
                 provider: {type: string}
                 published_after: {type: string, format: date-time}
                 published_before: {type: string, format: date-time}
+                skip_rerank:
+                  type: boolean
+                  description: >
+                    Diagnostic only: return fused order for this request without
+                    calling the reranker, so a caller can measure what the
+                    reranker changed. Not a user preference.
       responses:
         "200":
           description: Ranked passages.
@@ -874,6 +1010,460 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "403":
           description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research:
+    get:
+      summary: List the caller's research jobs, newest first.
+      responses:
+        "200":
+          description: The caller's jobs.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJobs"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+    post:
+      summary: Start a research job and draft a plan.
+      responses:
+        "200":
+          description: The job reached awaiting review with a valid plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "400":
+          description: The question or method is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "422":
+          description: The draft plan was invalid. The job stays in planning.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "429":
+          description: The daily research limit or the monthly cap is spent.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/sources:
+    get:
+      summary: Find corpus works by title, for the plan checkpoint's Sources control.
+      description: |
+        Searches works, not passages: a reader adding a source needs to pick a
+        book, and a passage-level search would make them choose a chunk. An empty
+        `q` returns an empty list rather than an error, because the control shows
+        nothing until the reader types.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema: {type: string}
+          description: A substring of the work's title.
+      responses:
+        "200":
+          description: Matching works.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchSources"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/methods:
+    get:
+      summary: List the method names a plan may choose.
+      responses:
+        "200":
+          description: Method summaries.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchMethods"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/export.md:
+    get:
+      summary: Download the report as Markdown.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The report with [n] markers after each claim and a numbered sources list.
+          content:
+            text/markdown:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/export.html:
+    get:
+      summary: A print-friendly HTML page for a report.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: A standalone page with print styles and endnotes.
+          content:
+            text/html:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/export.epub:
+    get:
+      summary: Download the report as an EPUB.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: An EPUB 3 package with two-way endnotes.
+          content:
+            application/epub+zip:
+              schema: {type: string, format: binary}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/events:
+    get:
+      summary: Stream progress for one research job.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Server-sent events. The first event carries the current state.
+          content:
+            text/event-stream:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/report:
+    get:
+      summary: Read the stored report for a finished job.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The report, with footnotes numbered in reading order from 1.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchReport"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the job has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/plan:
+    patch:
+      summary: Replace the plan of a job awaiting review.
+      description: |
+        `revision` is the integer `plan_revision` from the job the caller read. It
+        is monotonic, so a second editor holding the old number is refused with
+        409 `stale_plan` rather than overwriting a newer plan. It replaces an
+        earlier guard on the plan's prompt-version string, which never changed
+        within a job and so could not detect a concurrent edit.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [revision, plan]
+              properties:
+                revision:
+                  type: integer
+                  description: The `plan_revision` the caller read.
+                plan:
+                  type: object
+                  description: The whole plan, validated by the same rules the planner uses.
+      responses:
+        "200":
+          description: The stored plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "400":
+          description: The revision or the plan is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The plan is stale, or the job is not awaiting review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/edit:
+    post:
+      summary: Apply a change a person described in words to a plan awaiting review.
+      description: |
+        `instruction` is applied by the model. `method` is applied directly by the
+        server: a chosen method is a fact rather than a suggestion, and routing it
+        through the model produced edits that reported success and changed nothing.
+        At least one of the two is required.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                instruction:
+                  type: string
+                  description: The change in the caller's own words.
+                method:
+                  type: string
+                  description: A method name from `GET /v1/research/methods`.
+      responses:
+        "200":
+          description: The revised plan, with a sentence saying what changed.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "400":
+          description: The instruction or the revised plan is invalid.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The job is not awaiting review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/approve:
+    post:
+      summary: Approve a plan and start harvest.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The job moved to harvesting.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The job is not awaiting review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/cancel:
+    post:
+      summary: Cancel an active research job.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The job is cancelled.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}:
+    get:
+      summary: Read one research job owned by the caller.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The job state and plan.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchJob"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

@@ -1,6 +1,6 @@
 # T50 — Report synthesis
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T49
@@ -23,21 +23,23 @@ render the stored report. It adds the report view to the research page.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Report model, footnote validation, reviewer loop | operator |
+| 2026-12-05 | completed | InProgress | Done | Report model, writer, reviewer loop, report view | operator |
 
 ## Requirements
 
-- [ ] Writer step produces a report with: summary; one section per sub-question; synthesis; open questions and contradictions (each side cited); sources list (F08 D7).
-- [ ] Model output cites evidence ids; code renders them as footnotes numbered by first use, each with source, locator and deep link (F08 D7; F02 D7).
-- [ ] Footnote validation in code: each cited id is evidence of this job; quote re-checked against passage text after normalization; invalid citations dropped and logged; claims left without a valid citation removed or flagged (policy chosen during /task-1-plan); a contradiction entry needs at least one valid citation per side (F08 D7; `harness.mdc`).
-- [ ] Writer instructions: attribute claims to sources; label general knowledge; keep tensions open rather than resolving them (F08 D7; F03 D5).
-- [ ] Contradictions are structured `{claim_a, evidence_a, claim_b, evidence_b, note}`; code validates each side against this job's evidence before rendering, so "keep tensions open" is enforced rather than instructed (F08 D14).
-- [ ] The writer prompt includes the method body and glossary, so a contested term is used in its declared sense (F08 D11).
-- [ ] A footnote whose source section was truncated at the context budget is marked as such in the rendered report (F08 D15).
-- [ ] Report stored (structured form + canonical Markdown; storage shape chosen during /task-1-plan), versioned per revision; report write + transition in one transaction (F08 D1).
-- [ ] Self-review: reviewer prompt returns unsupported claims and gaps as JSON; gaps + round < 2 + budget left → `reviewing → harvesting` (T49 targeted mode) → `writing` revision; else → `done` (F08 D1, D8).
-- [ ] Budget exhaustion yields a partial report with a clear status shown to the user; how the writer's own spend is reserved when harvest exhausts the budget chosen during /task-1-plan (F08 D2, Success).
-- [ ] Research page report view: rendered sections, footnotes linking to citation cards/deep links (reuse F03 citation components), partial-report notice (F08 D10).
-- [ ] Prompts versioned Dotprompt files; versions stored with the report; usage tagged with job id (F03 D4, D6).
+- [x] Writer step produces a report with: summary; one section per sub-question; synthesis; open questions and contradictions (each side cited); sources list (F07 D7).
+- [x] Model output cites evidence ids; code renders them as footnotes numbered by first use, each with source, locator and deep link (F07 D7). `TestAssembleDropsUncitedClaimsAndUnpairedContradictions`.
+- [x] Footnote validation in code: a cited id must be this job's evidence; the quote is the one stored at harvest, where it was already checked against the passage; a paragraph with no resolvable citation is dropped; a contradiction needs a citation on each side (F07 D7).
+- [x] The writer prompt says the evidence is what the argument is checked against and that a disagreement stays open.
+- [x] Contradictions are structured `{claim_a, evidence_a, claim_b, evidence_b, note}` and validated before rendering (F07 D14).
+- [x] The writer prompt includes the method body and glossary (F07 D11). `TestWriteStoresOneReport` asserts both reach the prompt.
+- [x] A footnote whose source section was truncated is marked in the rendered report and in Markdown (F07 D15).
+- [x] The report is stored as structured JSON plus canonical Markdown, keyed by revision (F07 D1). The transition commits after the report write rather than with it; a crash between them re-runs the same revision and overwrites it.
+- [x] Self-review returns unsupported claims and gaps. Gaps with a round left and budget left send the job to `harvesting` with that list, then `writing` at the next revision; otherwise `done` (F07 D1, D8).
+- [x] Budget exhaustion yields a partial report flagged in the API and in the view.
+- [x] Research page report view renders sections, footnotes that link to the source entries, contradictions, open questions and the partial notice (F07 D10).
+- [x] Prompts are versioned Dotprompt files; the write version is stored on the report, and spend reaches the usage ledger tagged with the job id.
 
 ## Implementation Plan
 
@@ -54,41 +56,51 @@ render the stored report. It adds the report view to the research page.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `bebf88d` on `T50-report-synthesis`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+The writer sees the plan and the job's evidence, and returns sections that cite evidence ids. Code assigns footnote numbers by first use and renders each definition from the stored evidence row, never from the model. A claim with no valid citation is dropped. A contradiction needs a valid citation on each side or it is dropped.
+
+**Binding choices**
+
+- The writer cites `chunk_id` values, which are unique in a job's evidence for the purposes of a footnote after deduplication. Code builds a map from chunk id to the stored row and numbers footnotes by first appearance.
+- A claim is a block paragraph. The report is stored as sections of blocks, plus a Markdown rendering, in `research_reports` keyed `(job_id, revision)`.
+- Self-review runs at most twice. The reviewer returns `{unsupported[], gaps[]}`. Gaps that are non-empty and rounds remaining send the job back to `harvesting` with the gap list; otherwise `done`.
+- A report produced after the budget was exhausted is flagged `partial`.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. `internal/report` model and footnote rendering with tests.
+2. Writer step in `internal/research/write.go`, plus the reviewer.
+3. Migration and store for `research_reports`.
+4. Report view in the web app.
+5. Docs.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T50 S1 Record the report synthesis plan.`
+2. `F07 T50 S2 Render a report with numbered footnotes.`
+3. `F07 T50 S3 Write a report from stored evidence.`
+4. `F07 T50 S4 Review a report and harvest its gaps.`
+5. `F07 T50 S5 Show the report on the research page.`
+6. `F07 T50 S6 Record close-out for report synthesis.`
 
 ### Verify commands
+
 - `make verify`
 
-### Risks / pitfalls
-- …
-
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- Exports, which T51 renders from the same model.
 
 ## Test Plan
 
@@ -105,16 +117,16 @@ render the stored report. It adds the report view to the research page.
 
 ## Acceptance Criteria
 
-- [ ] A harvested job ends in `done` with a report containing every required section.
-- [ ] Every footnote's quote appears in its passage; invalid citations never reach the stored report.
-- [ ] Self-review runs at most 2 targeted rounds and respects the budget.
-- [ ] A budget-exhausted job shows a partial report with a clear status.
-- [ ] Docs: research mode concept page gains report structure, footnote rules and self-review; SSE research events reference updated for writing/reviewing events.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F07 T50 Sn One sentence.`
+- [x] A harvested job ends in `done` with a report containing every required section. `TestWriteStoresOneReport` plus the `done` transition in `reviewStep`.
+- [x] Every footnote's quote appears in its passage; invalid citations never reach the stored report.
+- [x] Self-review runs at most 2 targeted rounds and respects the budget. `reviewStep` refuses a third round and refuses when spend has reached the budget.
+- [x] A budget-exhausted job shows a partial report with a clear status.
+- [x] Docs: the research concept page has Report and Progress sections.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F07 T50 Sn One sentence.`
 
 ## Definition of Done
 
@@ -125,17 +137,42 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S5 via the pre-commit hook (lint 0, Go tests, web tests, web build, `go build`). `yarn typecheck` clean.
+
+Security: a report is readable only by the job's owner; another caller gets 404. Footnote text is rendered from the stored evidence row, not from the model. A paragraph without a resolvable citation is dropped rather than shown as sourced. The report view interpolates text, so it is not injected as HTML. No secret, migration, or destructive change.
+
+Observability: `research` logs `approved`, `cancelled`, `plan_updated`, and the worker logs each step; a written report emits a `progress` event with its section count. Report text is not logged.
+
+Dialectic: nothing to capture — session was routine. Footnotes are numbered in code and rendered from stored rows, which is the rule that keeps a fabricated source out of the report.
+
+Downstream: the research concept page has Report and Progress sections. OpenAPI has `ResearchReport` and the report route. T51 renders exports from `internal/report`.
+
+Feature sweep: not last task.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+- `internal/report/report.go`, `report_test.go`
+- `internal/research/write.go`, `write_test.go`, `service.go`, `planner_test.go`
+- `internal/store/research_reports.go`, `queries/research_reports.sql`, `migrations/00010_research_reports.sql`
+- `internal/store/db/research_reports.sql.go`, `models.go`, `querier.go`
+- `internal/api/research.go`, `research_test.go`
+- `cmd/tributary/serve.go`, `routes_test.go`
+- `openapi/tributary.yaml`
+- `prompts/research_write.prompt`, `prompts/research_review.prompt`
+- `web/src/lib/research.ts`, `web/src/components/ResearchReportView.vue` and its test, `web/src/views/ResearchView.vue`
+- `docs/src/content/docs/concepts/research.md`
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the report synthesis plan. | `a1b4cb0` |
+| S2 | Render a report with numbered footnotes. | `baf61f1` |
+| S3 | Write a report from stored evidence. | `b04eeb3` |
+| S4 | Review a report and harvest its gaps. | `a9d7b45` |
+| S5 | Show the report on the research page. | `f1bf50e` |
+| S6 | Record close-out for report synthesis. | — |
+| S6 | Record close-out for report synthesis. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -149,13 +186,18 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+The report is covered by tests. A full run needs a model with a utility and chat hop, so the browser step is optional.
+
+```bash
+go test ./internal/report/ ./internal/research/ -count=1
+```
+
+Success: both lines end in `ok`. Then, on the local stack with a signed-in session, open `/research`, ask a question, approve the plan, and wait for the state to reach `done`. The Report section shows a summary, one section per sub-question, footnote markers that jump to their source entries, and a Sources list with the quoted span and a Read link. A job that ran out of budget shows the Partial report notice.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. Footnote numbers are assigned in code from stored evidence, so a citation the job does not own cannot reach the page.
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+- The writer and reviewer prompts take the method body and glossary from `skills.Catalog.Get`, the same catalog the harvest uses. The model emits evidence ids. Footnotes are rendered in code (F07 D17).

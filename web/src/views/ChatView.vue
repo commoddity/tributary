@@ -38,10 +38,38 @@ import {
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
+import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
+import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
+import ResearchStatus from '@/components/ResearchStatus.vue'
 import { useChat } from '@/composables/useChat'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
-import { listFacets, APIError, type CitationPayload, type ConversationSummary, type FacetsResponse } from '@/lib/api'
+import { useToast } from '@/composables/useToast'
+import { noticeFor } from '@/lib/errors'
+
+import {
+  listFacets,
+  type CitationPayload,
+  type ConversationSummary,
+  type FacetsResponse,
+  type ResearchTurnPayload,
+} from '@/lib/api'
+import {
+  approveResearch,
+  createResearch,
+  editResearch,
+  followResearchEvents,
+  getResearch,
+  listMethods,
+  savePlan,
+  searchSources,
+  type ResearchJob,
+  type ResearchMethod,
+  type ResearchPlan,
+  type SourceOption,
+} from '@/lib/research'
+import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -99,11 +127,121 @@ const selectedKinds = ref<string[]>([])
 const selectedSources = ref<string[]>([])
 const filtersError = ref('')
 const filtersOpen = ref(false)
+/**
+ * Research is the only path. The Chat/Research toggle is gone: quick chat was a
+ * second, uncited way to answer a question, and the product's value is answers
+ * grounded in the corpus with a citation on every claim. Keeping the toggle
+ * invited the wrong one.
+ *
+ * `internal/chat` and `POST /v1/chat` stay in the server — F10's Clarification
+ * reuses that engine against a report's evidence — but nothing in the UI sends
+ * to it.
+ */
+const researchJobId = ref('')
+/** A transient line for work that has no job state to report: an edit in flight. */
+const researchStatus = ref('')
+/**
+ * The live state of the job this thread is following. `ResearchStatus` renders
+ * it, so a running job is visibly running rather than looking stuck behind a
+ * static plan card.
+ */
+const researchState = ref('')
+const researchTotal = ref(0)
+const researchFinished = ref(0)
+const researchStatusError = ref('')
+/** The sub-question the job is on now, when the stream named one. */
+const researchCurrent = ref('')
+/** The question last asked in this thread. */
+const researchQuestion = ref('')
+/** The methods the server will accept, for the plan card's picker. */
+const researchMethods = ref<ResearchMethod[]>([])
+/** Matches for the Modify plan panel's Sources control. */
+const sourceResults = ref<SourceOption[]>([])
+const sourceSearching = ref(false)
+
+/**
+ * stagedAdded and stagedRemoved mirror the change currently being written, so the
+ * plan card can show it in the section it affects while the request is in flight.
+ *
+ * They are set when the write starts and cleared when it lands. They are
+ * deliberately not a copy of the panel's staging: the panel owns that, and a
+ * second source of truth is how the same work came to be listed twice — once from
+ * the plan the server held and once as a pending addition that had already been
+ * applied.
+ */
+const { show: showToast } = useToast()
+
+/**
+ * jobFacts is what the server says about a plan's job, keyed by job id.
+ *
+ * Needed because a thread written before the failure record existed carries no
+ * progress turn to say the job is over: the plan turn says `awaiting_review`
+ * forever and a stored payload is never rewritten. Without asking the server, a
+ * reloaded page offered Start on a job that had failed days earlier.
+ */
+const jobFacts = ref<Record<string, { state: string; error: string }>>({})
+
+const stagedAdded = ref<string[]>([])
+const stagedRemoved = ref<string[]>([])
+
+/**
+ * activePlan is the plan turn the dock should render, when there is one.
+ *
+ * The checkpoint is a decision the reader is being asked to make, so it takes the
+ * composer's place: at that moment the composer is disabled, and a control that
+ * accepts text and does nothing is worse than no control. A thread can hold more
+ * than one plan — research further will add them — so this is the newest one that
+ * is still awaiting review.
+ */
+const activePlan = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (!message || message.kind !== 'research_plan' || !message.payload) continue
+    if (planSpent(message.payload)) continue
+    if (planEditable(message.payload)) return message
+  }
+  return null
+})
+
+/** isActivePlan reports whether a plan turn is the one the dock is editing. */
+function isActivePlan(payload: ResearchTurnPayload): boolean {
+  return activePlan.value?.payload?.job_id === payload.job_id
+}
+
+/**
+ * PlanModificationEvent is what ResearchPlanCard emits.
+ *
+ * `thenApprove` is set by the card's Start button when something is staged: the
+ * reader meant both, so the change is written and then approved. It is a
+ * separate flag rather than a second event so the two exits cannot diverge.
+ */
+type PlanModificationEvent = {
+  method: string
+  addedSources: string[]
+  /** Removals a surface may stage. The docked panel no longer produces one. */
+  removedSources?: string[]
+  instruction: string
+  thenApprove?: boolean
+}
 
 onMounted(() => {
   void refreshConversations()
   void loadFacets()
+  void loadMethods()
 })
+
+/**
+ * loadMethods fills the plan card's picker. A failure is silent: the card falls
+ * back to showing the plan's own method, which is worse than a menu but not a
+ * reason to break the page.
+ */
+async function loadMethods() {
+  try {
+    researchMethods.value = await listMethods()
+  } catch {
+    researchMethods.value = []
+  }
+}
 
 async function loadFacets() {
   try {
@@ -112,7 +250,10 @@ async function loadFacets() {
     facetSources.value = facets.sources
     filtersError.value = ''
   } catch {
-    filtersError.value = 'Could not load filters'
+    // Inline rather than a toast: this one belongs beside the filters it disables,
+    // and it is a degraded state rather than a failed action, so a sentence here
+    // is more useful than a notification floating over the transcript.
+    filtersError.value = 'The filters could not be loaded.'
   }
 }
 
@@ -137,13 +278,702 @@ function sourceChipLabel(id: string) {
 function openSource(citation: CitationPayload) {
   const href = sourceHref(citation)
   if (href !== null) {
+    // A collapsed source pane would swallow the navigation: the reader clicked
+    // "Show in context" and the panel never appeared, which reads as a dead
+    // control rather than as a panel they had closed earlier.
+    rightCollapsed.value = false
     open(href)
+  }
+}
+
+const exporting = ref(false)
+
+/**
+ * runExport fetches the report in one format and hands the bytes to the browser.
+ *
+ * The href in the payload cannot be used directly: see `lib/export.ts` for why
+ * an anchor cannot send the bearer token the API requires.
+ */
+async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
+  const key = kind === 'markdown' ? 'markdown' : kind
+  const url = payload.exports?.[key] ?? exportURL(payload.job_id, kind)
+  exporting.value = true
+  try {
+    await downloadExport(url, kind)
+  } catch (err) {
+    raise(err, 'The report could not be downloaded.')
+  } finally {
+    exporting.value = false
   }
 }
 
 function ask(text: string) {
   void send(text, { kinds: selectedKinds.value, sources: selectedSources.value })
 }
+
+/**
+ * Ask a research question from the same composer.
+ *
+ * The server writes the question as the user's turn, so the optimistic bubble is
+ * not added on the happy path: a second copy would appear beside it on the first
+ * reload, and the reload happens immediately. But a request that fails produces
+ * no turn at all, so on failure the question is put back in the composer rather
+ * than silently lost — a refused request used to leave the page exactly as it
+ * was before the reader typed, which reads as "nothing happened".
+ */
+async function askResearch(text: string) {
+  const question = text.trim()
+  if (question === '' || streaming.value) {
+    return
+  }
+  researchStatusError.value = ''
+  streaming.value = true
+  researchQuestion.value = question
+  // The status line appears before the job exists, so the wait for the plan is
+  // visibly work rather than a frozen page. `planning` is the honest state.
+  researchState.value = 'planning'
+  researchFinished.value = 0
+  researchTotal.value = 0
+  // Shown at once, because drafting the plan is a synchronous call that can
+  // take half a minute. A blank page for that long is indistinguishable from a
+  // click that did nothing. The reload that follows replaces this bubble with
+  // the server's own copy of the question.
+  messages.value.push({
+    id: `pending-${Date.now()}`,
+    role: 'user',
+    content: question,
+    citations: [],
+    warning: '',
+    error: '',
+    phase: '',
+    streaming: false,
+    pending: true,
+  })
+  try {
+    // A reply while a plan is waiting to be read is an instruction to change it,
+    // not a second question: the thread never grows two plans for one decision.
+    //
+    // `activePlan` is the authority here, not the stored payload. A plan turn's
+    // payload says `awaiting_review` forever — nothing rewrites it after approval —
+    // so matching on it treated a FINISHED plan as pending and sent the reply to the
+    // edit endpoint, which answered "only a plan awaiting review can be changed".
+    // That is the error a reader got for asking a follow-up question on a
+    // completed report.
+    const pending = activePlan.value
+    if (pending?.payload) {
+      // The refreshed plan turn is the record of the change, so the summary the
+      // endpoint returns is not rendered separately.
+      const { job } = await editResearch(pending.payload.job_id, question)
+      researchState.value = job.state
+      researchQuestion.value = job.question || question
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+      return
+    }
+    // Always sent, even when empty: the server then opens a thread for the job,
+    // so the plan has somewhere to appear in this chat.
+    const job = await createResearch(question, '', conversationId.value)
+    researchJobId.value = job.id
+    researchState.value = job.state
+    researchFinished.value = 0
+    researchTotal.value = job.plan?.sub_questions?.length ?? 0
+    if (!conversationId.value && job.conversation_id) {
+      conversationId.value = job.conversation_id
+      // Put the thread in the URL, so a reload lands on this conversation
+      // instead of starting a fresh one with the job stranded in another.
+      void router.replace({ path: '/', query: { conversation_id: conversationId.value } })
+    }
+    await refreshConversations()
+    await followResearch(job.id)
+  } catch (err) {
+    raise(err, 'The research job could not be started.')
+    // The composer cleared itself on submit and the server never stored the
+    // question, so without this the reader's words are gone and the page looks
+    // untouched.
+    restoreComposer(question)
+    // `planning` was set optimistically before the request. Leaving it there is
+    // what made a refused question show "Working out how to answer this…" forever,
+    // with the composer locked to a job that was never created.
+    researchState.value = ''
+    researchJobId.value = ''
+  } finally {
+    streaming.value = false
+  }
+}
+
+/**
+ * startResearch approves the plan the reader just read. Approval is the only
+ * way a job begins reading the corpus, so this button is the decision the
+ * checkpoint exists for.
+ */
+async function startResearch(jobId: string, total = 0) {
+  if (!jobId || streaming.value) {
+    return
+  }
+  researchStatusError.value = ''
+  streaming.value = true
+  researchState.value = 'harvesting'
+  researchFinished.value = 0
+  researchTotal.value = total
+  try {
+    await approveResearch(jobId)
+    researchJobId.value = jobId
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+    await followResearch(jobId)
+  } catch (err) {
+    raise(err, 'The plan could not be approved.')
+    // The plan is still on screen, so there is nothing to restore into the
+    // composer; the error line above it is the whole recovery.
+    researchState.value = 'awaiting_review'
+  } finally {
+    streaming.value = false
+  }
+}
+
+/**
+ * applyPlanChange writes what the reader staged in the Modify plan section.
+ *
+ * The card sends a diff, not a plan, because the turn payload omits each
+ * sub-question's `queries` and the server's validator requires them. So the diff
+ * is applied to the stored plan — fetched from `GET /v1/research/{id}`, which
+ * has the queries — and the result is written with the revision that read it.
+ *
+ * `thenApprove` is the "Start research with unsaved changes" path: apply, then
+ * approve, so a reader who added a source and pressed Start is neither refused
+ * nor silently stripped of the change.
+ */
+async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
+  if (!jobId || streaming.value) {
+    return
+  }
+  researchStatusError.value = ''
+  streaming.value = true
+  researchStatus.value = change.method !== '' ? 'switching' : 'editing'
+  // Shown in the card while the write is in flight, then cleared. A snapshot of
+  // "what is being applied" is accurate for exactly that window.
+  stagedAdded.value = [...change.addedSources]
+  stagedRemoved.value = [...(change.removedSources ?? [])]
+  try {
+    const current = await getResearch(jobId)
+    const staged = applyDiff(current, change)
+    if (change.instruction.trim() !== '') {
+      // The instruction is prose, so only the model can act on it. It goes
+      // through the edit endpoint, which also carries the method.
+      const { job } = await editResearch(jobId, change.instruction, change.method)
+      researchState.value = job.state
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+    } else if (staged !== null) {
+      // A method or source change is a fact, so it is written directly rather
+      // than described to the model, which may or may not honour it.
+      const job = await savePlan(jobId, current.plan_revision ?? 1, staged)
+      researchState.value = job.state
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+    }
+    // Cleared once the write lands. Leaving the mirror set made the card render
+    // the same work twice — once from the plan the server now holds, and once as
+    // a pending addition that had already been applied.
+    stagedAdded.value = []
+    stagedRemoved.value = []
+    if (change.thenApprove) {
+      await approveResearch(jobId)
+      researchState.value = 'harvesting'
+      if (conversationId.value) {
+        await loadConversation(conversationId.value, { force: true })
+      }
+      await followResearch(jobId)
+    }
+  } catch (err) {
+    raise(err, 'The plan could not be changed.')
+  } finally {
+    researchStatus.value = ''
+    streaming.value = false
+  }
+}
+
+/**
+ * applyDiff applies the card's staged source and method changes to a stored plan.
+ *
+ * Sources are concepts with `kind: "work"`, which is the shape the server
+ * already uses to scope a harvest to a work. Adding one appends a concept with
+ * the corpus title; removing one drops its concept and every relation naming it,
+ * because a relation to a missing endpoint is discarded by the validator anyway
+ * and dropping it here keeps the result predictable.
+ *
+ * A change that names no source returns null: there is nothing to write, and
+ * writing an identical plan would bump the revision for no reason.
+ */
+function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPlan | null {
+  const plan: ResearchPlan = {
+    version: job.plan.version,
+    method: change.method !== '' ? change.method : job.plan.method,
+    sub_questions: job.plan.sub_questions ?? [],
+    concepts: [...(job.plan.concepts ?? [])],
+    relations: [...(job.plan.relations ?? [])],
+  }
+  const removed = new Set((change.removedSources ?? []).map((title) => title.trim().toLowerCase()))
+  const gone = new Set(
+    plan.concepts
+      .filter((concept) => removed.has((concept.term ?? '').trim().toLowerCase()))
+      .map((concept) => concept.id),
+  )
+  if (gone.size > 0) {
+    plan.concepts = plan.concepts.filter((concept) => !gone.has(concept.id))
+    plan.relations = plan.relations.filter(
+      (relation) => !gone.has(relation.from) && !gone.has(relation.to),
+    )
+  }
+  for (const title of change.addedSources) {
+    const term = title.trim()
+    if (term === '') continue
+    const exists = plan.concepts.some(
+      (concept) => (concept.term ?? '').trim().toLowerCase() === term.toLowerCase(),
+    )
+    if (exists) continue
+    plan.concepts.push({
+      id: sourceConceptID(term, plan.concepts),
+      term,
+      kind: 'work',
+      // A work needs no gloss: the diagram draws ideas, and a source is not drawn.
+      sense: 'A work the reader added to this plan.',
+      // Recorded on the plan, not in the page. Whether a work may be removed has
+      // to survive a reload, and local state does not: after a refresh every work
+      // looked planner-chosen, so a reader who had added one saw it described as
+      // "from the plan".
+      added_by_reader: true,
+    } as ResearchPlan['concepts'][number])
+  }
+  const changed =
+    change.method !== '' || gone.size > 0 || change.addedSources.length > 0
+  return changed ? plan : null
+}
+
+/** sourceConceptID makes an id the plan validator accepts and cannot collide with. */
+function sourceConceptID(term: string, existing: { id: string }[]): string {
+  const base = `work_${term.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`
+  const taken = new Set(existing.map((concept) => concept.id))
+  if (!taken.has(base)) return base
+  let n = 2
+  while (taken.has(`${base}_${n}`)) n += 1
+  return `${base}_${n}`
+}
+
+/** searchPlanSources finds corpus works for the Sources control. */
+async function searchPlanSources(query: string) {
+  if (query.trim() === '') {
+    sourceResults.value = []
+    return
+  }
+  sourceSearching.value = true
+  try {
+    sourceResults.value = await searchSources(query)
+  } catch (err) {
+    sourceResults.value = []
+    raise(err, 'The library could not be searched.')
+  } finally {
+    sourceSearching.value = false
+  }
+}
+
+/**
+ * composerDraft is the text to put back in the composer after a failed request,
+ * with a counter so the same text restores twice.
+ *
+ * The composer clears itself on submit, and a refused research request stores no
+ * turn, so without this the reader's words were simply gone: the page looked
+ * exactly as it did before they typed, which reads as a broken button rather
+ * than a refusal.
+ */
+const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
+
+function restoreComposer(text: string) {
+  composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
+}
+
+/**
+ * reportCount is how many reports this thread holds.
+ *
+ * A thread can carry several once research further exists, so the hint says "a
+ * follow-up" rather than "the follow-up".
+ */
+const reportCount = computed(
+  () => messages.value.filter((message) => message.kind === 'research_report').length,
+)
+
+/** hasStoppedPlan is whether any plan in this thread belongs to a job that gave up. */
+const hasStoppedPlan = computed(() =>
+  messages.value.some(
+    (message) => message.kind === 'research_plan' && message.payload !== undefined && planStopped(message.payload),
+  ),
+)
+
+/**
+ * openJobState is the live state of the thread's newest plan job, or empty.
+ *
+ * `researchState` only knows a job this page started following. A reloaded thread
+ * has an empty one, so a job that is actually still reading looked like nothing at
+ * all: the composer was enabled and the hint offered a blank page while the engine
+ * was working. The server's answer for the plan's job fills that gap, which is the
+ * same lookup that stops a stopped job offering Start.
+ */
+const openJobState = computed(() => {
+  if (researchState.value !== '') {
+    return researchState.value
+  }
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (message?.kind !== 'research_plan' || !message.payload) continue
+    return planKnown(message.payload.job_id)
+  }
+  return ''
+})
+
+/**
+ * composerHint is what an empty composer says about where the thread stands.
+ *
+ * "What would you like to know?" was the only hint, including after a full report
+ * had been written, so a finished investigation and a blank page looked identical
+ * at the point where the reader acts. The hint now names the state: still working,
+ * a report to follow up on, a job that stopped, or nothing yet.
+ *
+ * The wording stays honest about what a follow-up is. There is no Clarification
+ * action yet (F10), so a question after a report starts another research turn in
+ * this thread; the hint says "ask a follow-up" without implying a cheap answer.
+ *
+ * The awaiting-review case is absent on purpose: the plan panel replaces the
+ * composer then, so this hint is never rendered for it.
+ */
+const composerHint = computed(() => {
+  switch (openJobState.value) {
+    case 'planning':
+      return 'Drafting a plan for your question…'
+    case 'harvesting':
+    case 'writing':
+    case 'reviewing':
+      return 'Reading the corpus. Your next question can wait until this finishes.'
+    case 'switching':
+    case 'editing':
+      return 'Applying your change to the plan…'
+    default:
+      break
+  }
+  if (reportCount.value > 0) {
+    return 'Ask a follow-up in this thread — it will plan a new research turn.'
+  }
+  if (hasStoppedPlan.value) {
+    return 'Ask the question again to start a fresh research plan.'
+  }
+  return 'What would you like to know?'
+})
+
+/**
+ * raise shows a failure as a toast rather than a paragraph.
+ *
+ * Every research failure used to land in an inline paragraph, which scrolled away
+ * with the thread and was easy to miss after a long report. The sentence comes from
+ * noticeFor, so it is always prose with a full stop, and the raw cause is behind the
+ * toast's disclosure.
+ */
+function raise(err: unknown, fallback: string) {
+  const notice = noticeFor(err, fallback)
+  showToast({ message: notice.message, detail: notice.detail })
+}
+
+/**
+ * planSpent reports whether a plan's checkpoint has already been passed.
+ *
+ * A report in the same thread for the same job is proof: the plan was approved
+ * and the job ran. This survives a reload without a new endpoint, and it is the
+ * only client-side signal that does — the stored turn's payload says
+ * "awaiting_review" forever, because nothing rewrites a message payload.
+ */
+function planSpent(payload: ResearchTurnPayload): boolean {
+  const jobId = payload.job_id
+  if (!jobId) {
+    return false
+  }
+  return messages.value.some(
+    (message) => message.kind === 'research_report' && message.payload?.job_id === jobId,
+  )
+}
+
+/**
+ * planEditable is whether the checkpoint's controls still act.
+ *
+ * The stored payload always says awaiting_review, so binding to it left Start
+ * and Change live after approval — clicking them returned a 409 that surfaced as
+ * an error banner, which reads as a broken button. The live job state is
+ * authoritative while this page is open; the report-in-thread check above
+ * covers a reload.
+ */
+function planEditable(payload: ResearchTurnPayload): boolean {
+  if (planSpent(payload) || planStopped(payload)) {
+    return false
+  }
+  // A plan from a thread written before the failure record existed has nothing
+  // in it to say the job is over, so the server is asked once and its answer wins.
+  const known = planKnown(payload.job_id)
+  if (known !== '') {
+    return known === 'awaiting_review' || known === 'planning'
+  }
+  if (researchState.value === '') {
+    return true
+  }
+  return researchState.value === 'awaiting_review' || researchState.value === 'planning'
+}
+
+/**
+ * planStopped reports whether this plan's job gave up before producing a report.
+ *
+ * The engine writes a progress turn carrying the reason when it gives up, and that
+ * turn is the only durable record: a job row is not re-fetched for old threads, so
+ * without this a reloaded thread offered Start on a job that had already died and
+ * the click came back as "the job is not in a state that allows this". That read as
+ * a broken button, because the page had no way to know the job was over.
+ */
+function planStopped(payload: ResearchTurnPayload): boolean {
+  const jobId = payload.job_id
+  if (!jobId) {
+    return false
+  }
+  const known = planKnown(jobId)
+  if (known === 'failed' || known === 'cancelled') {
+    return true
+  }
+  return messages.value.some(
+    (message) =>
+      message.kind === 'research_progress' &&
+      message.payload?.job_id === jobId &&
+      message.payload?.failed === true,
+  )
+}
+
+/**
+ * planKnown reports the server's view of a plan's job, when the page has asked.
+ *
+ * Empty string means "not asked yet", which is different from "not stopped": the
+ * card stays optimistic only until the answer arrives.
+ */
+function planKnown(jobId: string): string {
+  return jobFacts.value[jobId]?.state ?? ''
+}
+
+/**
+ * settlePlans asks the server about every plan whose outcome the thread does not
+ * already record.
+ *
+ * One request per unrecorded job, and only for the newest plan: older plans in a
+ * long thread are settled by the report or failure turn that followed them. The
+ * call is fire-and-forget so a slow lookup never holds up the transcript.
+ */
+async function settlePlans() {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (!message || message.kind !== 'research_plan' || !message.payload) continue
+    const jobId = message.payload.job_id
+    if (!jobId) continue
+    if (planSpent(message.payload) || planStopped(message.payload) || planKnown(jobId) !== '') {
+      return
+    }
+    try {
+      const job = await getResearch(jobId)
+      jobFacts.value = {
+        ...jobFacts.value,
+        [jobId]: { state: job.state, error: job.error_message ?? '' },
+      }
+      // A job that is still running has to be followed, not just recorded.
+      //
+      // followResearch was only ever started by the page that approved the job. A
+      // reload therefore dropped the connection for good: the plan card showed the
+      // live state, and the report the engine later wrote never appeared, because
+      // nothing was waiting for it. This is the reattach.
+      if (runningResearchState(job.state) && !streaming.value) {
+        researchJobId.value = jobId
+        streaming.value = true
+        void followResearch(jobId).finally(() => {
+          streaming.value = false
+        })
+      }
+    } catch {
+      // A job that cannot be read is not a reason to change what the card offers;
+      // the click will still be refused with a sentence if it is over.
+    }
+    return
+  }
+}
+
+/**
+ * runningResearchState is a state where the engine still owns the job.
+ *
+ * Separate from terminalResearchState, which also counts `awaiting_review`: that is
+ * a pause for the reader, not work in progress, so it must not start a follower.
+ */
+function runningResearchState(state: string): boolean {
+  return (
+    state === 'planning' ||
+    state === 'harvesting' ||
+    state === 'writing' ||
+    state === 'reviewing'
+  )
+}
+
+/** terminalResearchState is a state the follower can stop on. */
+function terminalResearchState(state: string): boolean {
+  return state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled'
+}
+
+/**
+ * showResearchStatus is whether the thread has a job worth narrating.
+ *
+ * A failed or cancelled job keeps its line, because the reason it stopped is
+ * the most useful thing on the page. A job that is done does not: its report is
+ * in the thread, and "Done." under it is noise.
+ */
+const showResearchStatus = computed(() => {
+  // A transient edit line wins: it is the work happening right now, and the job
+  // state behind it is stale until the edit returns.
+  if (researchStatus.value !== '') {
+    return true
+  }
+  if (researchState.value === '') {
+    return false
+  }
+  return researchState.value !== 'done'
+})
+
+/**
+ * followResearch keeps the thread current until the job needs a decision or
+ * finishes.
+ *
+ * It reads the job's event stream, which is what makes progress visible: the
+ * stream reports each state change and each sub-question that finishes. The
+ * thread is reloaded only when a turn is actually written — on a state change,
+ * and on the last one — because reloading on a timer replaced the whole
+ * transcript every two seconds and made the page flicker.
+ *
+ * The stream can drop without the job ending, so a slow poll runs alongside it
+ * as the backstop. It is deliberately the slower of the two: the stream is the
+ * signal, the poll only proves the job is still moving.
+ */
+async function followResearch(jobId: string) {
+  const controller = new AbortController()
+  const deadline = Date.now() + 15 * 60 * 1000
+  let settled = false
+
+  async function reload() {
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+  }
+
+  // The planner writes the plan turn during the create request, so the thread
+  // already has something to show. Waiting for the first state change would
+  // leave the page empty for as long as the planner took.
+  await reload()
+
+  async function finish() {
+    if (settled) {
+      return
+    }
+    settled = true
+    controller.abort()
+    // The step line describes work in progress. Leaving it set made the last
+    // thing the researcher said look like a permanent line in the thread —
+    // "Finished reading the corpus." sitting there under the report, reading as a
+    // status that never resolves. The status component itself disappears once the
+    // job is done; this clears the text too, so a later job cannot inherit it.
+    researchCurrent.value = ''
+    await reload()
+    // Nothing to switch back to: research is the only path, and the composer
+    // re-enables on its own once the job is no longer running.
+  }
+
+  const stream = followResearchEvents(
+    jobId,
+    (ev) => {
+      if (ev.event === 'status') {
+        if (typeof ev.data.state === 'string' && ev.data.state !== researchState.value) {
+          researchState.value = ev.data.state
+          void reload()
+        }
+        // `error_message` is the sentence; `error` is the redacted detail. The
+        // status line is read, so it takes the sentence and never the engine text.
+        const sentence =
+          typeof ev.data.error_message === 'string' ? ev.data.error_message : ev.data.error
+        if (typeof sentence === 'string' && sentence !== '') {
+          researchStatusError.value = sentence
+        }
+        return
+      }
+      if (ev.event === 'progress') {
+        researchState.value = 'harvesting'
+        // Only a finished sub-question advances the counter. A step event — a
+        // search starting, a shortlist being chosen — also carries `text`, but it
+        // is work in progress, and counting it made "2 of 5 questions" reach 5
+        // before a single question had finished.
+        if (typeof ev.data.phase === 'string') {
+          if (typeof ev.data.text === 'string') {
+            researchCurrent.value = ev.data.text
+          }
+          return
+        }
+        researchFinished.value += 1
+        if (typeof ev.data.text === 'string') {
+          researchCurrent.value = ev.data.text
+        }
+        return
+      }
+      if (ev.event === 'done') {
+        void finish()
+      }
+    },
+    controller.signal,
+  )
+
+  try {
+    while (!settled && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 4000))
+      if (settled) {
+        break
+      }
+      let job
+      try {
+        job = await getResearch(jobId)
+      } catch {
+        continue
+      }
+      researchState.value = job.state
+      if (job.error_message || job.error) {
+        researchStatusError.value = job.error_message ?? job.error ?? ''
+      }
+      if (terminalResearchState(job.state)) {
+        await finish()
+      }
+    }
+    if (!settled) {
+      await finish()
+    }
+  } finally {
+    controller.abort()
+    // The stream resolves on abort; awaiting it here keeps a test from seeing a
+    // pending reader after the follower returns.
+    await stream
+  }
+}
+
+watch(
+  () => [conversationId.value, messages.value.length] as const,
+  () => {
+    void settlePlans()
+  },
+  { immediate: true },
+)
 
 watch(
   () => route.query.conversation_id,
@@ -252,7 +1082,7 @@ async function toggleArchive(id: string, archived: boolean) {
     }
     await refreshConversations()
   } catch (err) {
-    listError.value = err instanceof APIError ? err.message : 'Could not update the conversation'
+    raise(err, 'The conversation could not be updated.')
   }
 }
 
@@ -264,16 +1094,51 @@ async function removeChat(id: string) {
     }
     await refreshConversations()
   } catch (err) {
-    listError.value = err instanceof APIError ? err.message : 'Could not delete the conversation'
+    raise(err, 'The conversation could not be deleted.')
   }
 }
+
+/**
+ * composerLocked is whether the composer should refuse input.
+ *
+ * A research question cannot be typed while one is already running: there is
+ * nowhere for it to go. A composer that accepts text and then does nothing is
+ * the confusing part, so it is disabled outright between `planning` and `done`,
+ * including while a plan waits for review — the plan is the decision at that
+ * point, and the Modify plan section is how to change it.
+ *
+ * It re-enables when the report lands, which is when a follow-up becomes
+ * meaningful. F10 adds the two follow-up actions; until then a new question
+ * simply starts a new research turn in the thread.
+ */
+const composerLocked = computed(() => {
+  if (streaming.value) {
+    return true
+  }
+  // openJobState rather than researchState: after a reload the live state is empty,
+  // and a job that is still reading left the composer enabled for a question that
+  // would be refused.
+  switch (openJobState.value) {
+    case 'planning':
+    case 'awaiting_review':
+    case 'harvesting':
+    case 'writing':
+    case 'reviewing':
+      return true
+    default:
+      return false
+  }
+})
 
 function onSubmit(payload: { text: string }) {
   if (streaming.value) {
     stop()
     return
   }
-  ask(payload.text)
+  // Every question is a research question now. The Chat path still exists on the
+  // server for F10's Clarification, but nothing in this view sends to it: an
+  // uncited answer is the one thing this product is not.
+  void askResearch(payload.text)
 }
 
 function copyAnswer(content: string, citations: CitationPayload[]) {
@@ -300,27 +1165,38 @@ function copyAnswer(content: string, citations: CitationPayload[]) {
  * the conversation holds more than one answer. The dock is a list of works, not
  * an index of markers, so it shows no numbers at all.
  */
+/**
+ * conversationSources is every citation the thread has made, for the dock.
+ *
+ * It used to keep only the first citation per document, which undid the dock's
+ * whole purpose: `citedWorks` groups by work and lists each passage's number, but
+ * it was handed one citation per work, so a book cited from nine passages showed
+ * a single [n]. Grouping belongs in `citedWorks`; this only flattens the
+ * messages.
+ */
 const conversationSources = computed(() => {
-  const seen = new Set<number>()
   const out: CitationPayload[] = []
   for (const message of messages.value) {
-    for (const citation of message.citations) {
-      const key = citation.document_id ?? citation.chunk_id ?? citation.n
-      if (seen.has(key)) {
-        continue
-      }
-      seen.add(key)
-      out.push(citation)
-    }
+    out.push(...message.citations)
   }
   return out
 })
 
-function answerError(message: string) {
+/**
+ * answerError turns a stream's error field into a sentence.
+ *
+ * The stream sends a code, not prose, so the common case has a sentence of its
+ * own rather than the word "failed". Anything else is passed through, because it
+ * came from `noticeFor` on the way in.
+ */
+function answerError(message: string): string {
   if (message === 'answer failed' || message === 'answer_failed') {
-    return 'The answer failed.'
+    return 'The answer failed before it finished. Trying again is the first thing to do.'
   }
-  return message
+  if (message === '') {
+    return ''
+  }
+  return /^[A-Z].*[.]$/.test(message) ? message : `${message.replace(/[.]*$/, '')}.`
 }
 </script>
 
@@ -459,22 +1335,49 @@ function answerError(message: string) {
               {{ message.content }}
             </MessageContent>
             <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
-              <AnswerWaiting
-                v-if="message.streaming && message.content === ''"
-                :phase="message.phase"
+              <!-- A plan turn and a report turn carry a payload the chat view
+                   renders instead of prose, so the checkpoint and the report
+                   read like the rest of the conversation. -->
+              <ResearchPlanCard
+                v-if="message.kind === 'research_plan' && message.payload"
+                :sub-questions="message.payload.sub_questions ?? []"
+                :concepts="message.payload.concepts ?? []"
+                :works="message.payload.works ?? []"
+                :scoped="message.payload.scoped ?? false"
+                :expected="message.payload.expect ?? []"
+                :relations="message.payload.relations ?? []"
+                :spent="planSpent(message.payload)"
+                :failed="planStopped(message.payload)"
+                :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
+                :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
               />
-              <!-- Kept for screen readers and existing assertions: the phase
-                   word is the accessible name of the animated placeholder. -->
-              <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
-                {{ phaseWord(message.phase) }}
-              </p>
-              <CitedAnswer
-                v-if="message.content !== ''"
-                :content="message.content"
+              <ResearchReportMessage
+                v-else-if="message.kind === 'research_report' && message.payload"
+                :payload="message.payload"
                 :citations="message.citations"
+                :content="message.content"
                 @open="openSource"
                 @copy="copyAnswer(message.content, message.citations)"
+                @export="(kind) => runExport(message.payload!, kind)"
               />
+              <template v-else>
+                <AnswerWaiting
+                  v-if="message.streaming && message.content === ''"
+                  :phase="message.phase"
+                />
+                <!-- Kept for screen readers and existing assertions: the phase
+                     word is the accessible name of the animated placeholder. -->
+                <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
+                  {{ phaseWord(message.phase) }}
+                </p>
+                <CitedAnswer
+                  v-if="message.content !== ''"
+                  :content="message.content"
+                  :citations="message.citations"
+                  @open="openSource"
+                  @copy="copyAnswer(message.content, message.citations)"
+                />
+              </template>
               <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
                 {{ answerError(message.error) }}
               </p>
@@ -487,8 +1390,42 @@ function answerError(message: string) {
              over the transcript, so the control is reachable at any scroll
              position and the composer never moves. -->
         <SourcesDock :citations="conversationSources" @open="openSource" />
-        <PromptInput @submit="onSubmit">
-          <PromptInputTextarea />
+        <!-- The state of the job this thread is following. Without it a job
+             that is reading looked identical to one that had died: the plan
+             card is static and nothing else on the page moves. It disappears
+             once the report is in the thread, because a finished job needs no
+             running commentary. -->
+        <ResearchStatus
+          v-if="showResearchStatus"
+          :state="researchStatus !== '' ? researchStatus : researchState"
+          :finished="researchFinished"
+          :total="researchTotal"
+          :current="researchCurrent"
+          :error="researchStatusError"
+          class="mb-2"
+        />
+        <!-- The plan checkpoint replaces the composer while a plan awaits review.
+             The prompt input is disabled then, so it was a control that accepted
+             text and did nothing; this puts the actual next action where the
+             reader already looks, and it stays on screen while a long plan or
+             report above it is scrolled. -->
+        <ResearchModifyPlan
+          v-if="activePlan"
+          :method="activePlan.payload?.method ?? ''"
+          :methods="researchMethods"
+          :concepts="activePlan.payload?.concepts ?? []"
+          :sub-questions="activePlan.payload?.sub_questions ?? []"
+          :works="activePlan.payload?.works ?? []"
+          :suggestions="activePlan.payload?.expect ?? []"
+          :busy="streaming"
+          :source-results="sourceResults"
+          :source-searching="sourceSearching"
+          @start="startResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
+          @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
+          @search-sources="searchPlanSources"
+        />
+        <PromptInput v-else :draft="composerDraft" @submit="onSubmit">
+          <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
           <PromptInputFooter>
             <div class="flex min-w-0 flex-1 flex-col gap-2">
               <p v-if="filtersError" role="alert" class="text-destructive text-sm">
@@ -528,8 +1465,7 @@ function answerError(message: string) {
               />
               </template>
             </div>
-            <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />
-          </PromptInputFooter>
+            <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />          </PromptInputFooter>
         </PromptInput>
       </div>
     </section>

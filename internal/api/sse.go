@@ -10,27 +10,29 @@ import (
 
 const defaultHeartbeat = 15 * time.Second
 
+// statePollInterval is how often the research events stream re-reads the job so
+// a state change reaches the client even when no step-level event fires.
+const statePollInterval = 2 * time.Second
+
 type sseWriter struct {
 	w         http.ResponseWriter
-	fl        http.Flusher
+	rc        *http.ResponseController
 	interval  time.Duration
 	stop      chan struct{}
 	heartbeat chan struct{}
 }
 
-type nopFlusher struct{}
-
-func (nopFlusher) Flush() {}
-
 func newSSEWriter(w http.ResponseWriter, interval time.Duration) (*sseWriter, error) {
 	if interval <= 0 {
 		interval = defaultHeartbeat
 	}
-	fl, ok := w.(http.Flusher)
-	if !ok {
-		fl = nopFlusher{}
-	}
-	sw := &sseWriter{w: w, fl: fl, interval: interval, stop: make(chan struct{}), heartbeat: make(chan struct{}, 1)}
+	// A ResponseController, not a Flusher type assertion. The access-log
+	// middleware wraps the writer, and a wrapper that embeds ResponseWriter
+	// does not carry Flush, so the assertion failed and the stream silently
+	// buffered until the handler returned — which looked like a job with no
+	// progress at all. The controller unwraps to the real writer.
+	rc := http.NewResponseController(w)
+	sw := &sseWriter{w: w, rc: rc, interval: interval, stop: make(chan struct{}), heartbeat: make(chan struct{}, 1)}
 	go sw.runHeartbeat()
 	return sw, nil
 }
@@ -46,7 +48,7 @@ func (s *sseWriter) runHeartbeat() {
 			if _, err := io.WriteString(s.w, ": heartbeat\n\n"); err != nil {
 				return
 			}
-			s.fl.Flush()
+			_ = s.rc.Flush()
 			select {
 			case s.heartbeat <- struct{}{}:
 			default:
@@ -65,8 +67,7 @@ func (s *sseWriter) WriteEvent(name string, data any) error {
 	if _, err := fmt.Fprintf(s.w, "event: %s\ndata: %s\n\n", name, raw); err != nil {
 		return err
 	}
-	s.fl.Flush()
-	return nil
+	return s.rc.Flush()
 }
 
 func startSSE(w http.ResponseWriter, _ *http.Request) error {

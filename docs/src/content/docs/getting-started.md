@@ -20,7 +20,6 @@ make dev-down  # stop the API, Vite, and fakeembed; make stack-down stops the da
 
 # With authentication (needs `make auth-up` first, see Local auth setup):
 make dev-up-auth
-def
 ```
 
 Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses `tributary.local.yaml` when present, else tracked `tributary.dev.yaml` (DeepInfra `Qwen/Qwen3-Embedding-8B`, fake chat). Override with `TRIBUTARY_CONFIG`.

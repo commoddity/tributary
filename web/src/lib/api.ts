@@ -52,6 +52,71 @@ export type ConversationMessage = {
   content: string;
   created_at: string;
   citations?: CitationPayload[];
+  /** chat, research_plan, research_progress or research_report. */
+  kind?: string;
+  /** A research plan or report, rendered instead of plain prose. */
+  payload?: ResearchTurnPayload;
+};
+
+/** The structured part a research turn carries. */
+export type ResearchTurnPayload = {
+  job_id: string;
+  question?: string;
+  partial?: boolean;
+  unanswered?: string[];
+  summary?: string;
+  sub_questions?: { id: string; text: string; rationale?: string }[];
+  concepts?: { id?: string; term: string; kind: string; period?: string; sense?: string }[];
+  works?: {
+    title: string;
+    author?: string;
+    year?: number;
+    in_corpus: boolean;
+    /** True for a work the reader added, which is the only kind removable. */
+    added_by_reader?: boolean;
+  }[];
+  relations?: { from: string; to: string; relation: string; sentence: string }[];
+  method?: string;
+  version?: string;
+  state?: string;
+  sections?: { title: string; blocks: { text: string; footnotes: number[] }[] }[];
+  synthesis?: { text: string; footnotes: number[] }[];
+  contradictions?: {
+    claim_a: string;
+    evidence_a: number;
+    claim_b: string;
+    evidence_b: number;
+    note: string;
+  }[];
+  open_questions?: string[];
+  exports?: Record<string, string>;
+  /**
+   * True on the progress turn that records a job giving up.
+   *
+   * A progress turn used to be prose with no payload, so a reloaded thread could
+   * not tell a job still reading from one that had died — and the plan card kept
+   * offering Start on a job that was already over.
+   */
+  failed?: boolean;
+  /**
+   * True when the harvest is confined to the plan's named works.
+   *
+   * False means the search stays corpus-wide and the report may cite works the
+   * plan card never listed, so the card must not promise a closed set.
+   */
+  scoped?: boolean;
+  /**
+   * Works the corpus offers for this plan, found by searching its own ideas.
+   *
+   * The plan can only name works the model thought of; this is what the retrieval
+   * layer will actually reach.
+   */
+  expect?: {
+    title: string;
+    author?: string;
+    year?: number;
+    in_corpus: boolean;
+  }[];
 };
 
 export type ConversationDetail = {
@@ -119,9 +184,14 @@ async function readAPIError(res: Response): Promise<APIError> {
   let code = 'unknown';
   let message = res.statusText || 'request failed';
   try {
-    const body = (await res.json()) as { error?: string; message?: string };
+    // The API writes `error` for most refusals and `code` for the usage limit.
+    // Reading only `error` lost the limit, so a 429 arrived at the UI with no
+    // code and could not be given its own sentence.
+    const body = (await res.json()) as { error?: string; code?: string; message?: string };
     if (body.error) {
       code = body.error;
+    } else if (body.code) {
+      code = body.code;
     }
     if (body.message) {
       message = body.message;

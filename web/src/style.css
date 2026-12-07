@@ -1,12 +1,33 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn-vue/tailwind.css";
+/*
+  Both faces are self-hosted, which is what keeps them inside the CSP: `font-src`
+  falls back to `default-src 'self'`, and nothing here reaches a third-party font
+  CDN. Aboreto is the display face (wordmark and section headings); Chivo is
+  everything else.
+
+  Chivo ships as a variable font, so the whole 100–900 weight range is one pair of
+  files rather than one file per weight. The italic file is imported too: the
+  research surfaces set helper notes and relation verbs in italic, and without it
+  the browser synthesises an oblique, which is visibly worse and is not the
+  design.
+*/
 @import "@fontsource/aboreto/400.css";
+@import "@fontsource-variable/chivo/wght.css";
+@import "@fontsource-variable/chivo/wght-italic.css";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
 body {
-  font-family: system-ui, sans-serif;
+  font-family: 'Chivo Variable', system-ui, sans-serif;
+  /*
+    Unstyled text is the majority of the page — every paragraph that carries no
+    weight utility inherits this — so the body rule is what actually sets the
+    page's colour. It must match `--font-weight-normal`, or the classed text
+    shifts and the bulk of the page does not.
+  */
+  font-weight: 300;
 }
 
 ::selection {
@@ -55,9 +76,27 @@ body {
 }
 
 @theme inline {
-  --font-sans: system-ui, sans-serif;
+  --font-sans: 'Chivo Variable', system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --font-display: 'Aboreto', ui-serif, Georgia, serif;
+  /*
+    Chivo carries more weight at the same numeric value than the system sans it
+    replaced, so every utility rendered a step too heavy: body copy read like
+    emphasis and emphasis read like a heading. The scale is shifted down here
+    rather than at each call site, so `font-medium` keeps meaning "a little
+    heavier than the text around it" instead of "600".
+
+    Two steps under the conventional 400/500/600. It is a variable face, so these
+    are real weights rather than snapped approximations: 300 body copy keeps the
+    colour of the page light while 400/500/600 still carry the hierarchy, and a
+    half step would not have been enough — the page read heavy at 400 and still
+    read slightly heavy at 350.
+  */
+  --font-weight-normal: 300;
+  --font-weight-medium: 400;
+  --font-weight-semibold: 500;
+  --font-weight-bold: 600;
+  --font-weight-light: 200;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);

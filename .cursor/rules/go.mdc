@@ -22,5 +22,6 @@ Docs: https://go.dev/doc/ · https://golangci-lint.run/docs/
 - Consumers declare small role-named interfaces (`Embedder`, `Reranker`, `Model`, `Retriever`).
 - Never iterate a map for ordered output: sort by a total order (score desc, id asc).
 - Logging: `log/slog` JSON with a `component` attribute. Success and failure are distinct outcomes, and a failure names the operation and error class. Never log secrets, tokens, or document text at info level. A new long-running path gets its log line in the same slice.
+- Write large numeric literals with `_` separators: `12_000`, `1_500_000`. A bare `12000` is easy to misread by a factor of ten, and these are usually token budgets or byte limits where that matters.
 
 <!-- last-verified: 2026-12 -->

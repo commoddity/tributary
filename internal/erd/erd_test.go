@@ -1,0 +1,101 @@
+package erd
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestParseDirReadsMigrations(t *testing.T) {
+	model, err := ParseDir(filepath.Join("..", "..", "migrations"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(model.Tables) == 0 {
+		t.Fatal("expected at least one table")
+	}
+	if len(model.Relations) == 0 {
+		t.Fatal("expected foreign-key relations; From must be the table name, not the column")
+	}
+	byName := map[string]Table{}
+	for _, table := range model.Tables {
+		byName[table.Name] = table
+	}
+	if _, ok := byName["documents"]; !ok {
+		t.Fatal("documents table missing")
+	}
+	for _, relation := range model.Relations {
+		if _, ok := byName[relation.From]; !ok {
+			t.Fatalf("relation From %q is not a table", relation.From)
+		}
+		if _, ok := byName[relation.To]; !ok {
+			t.Fatalf("relation To %q is not a table", relation.To)
+		}
+	}
+	mermaid := model.Mermaid()
+	if !strings.HasPrefix(mermaid, "erDiagram\n") {
+		t.Fatalf("mermaid should start with erDiagram, got %q", mermaid[:min(40, len(mermaid))])
+	}
+	if !strings.Contains(mermaid, "documents {") {
+		t.Fatal("mermaid missing documents entity")
+	}
+	if strings.Contains(mermaid, " PK FK") {
+		t.Fatal("Mermaid rejects adjacent key markers; emit PK, FK with a comma")
+	}
+	if !strings.Contains(mermaid, " PK, FK") {
+		t.Fatal("expected at least one composite PK, FK column")
+	}
+}
+
+func TestMermaidKeyMarkers(t *testing.T) {
+	model := Model{Tables: []Table{{
+		Name: "t",
+		Columns: []Column{
+			{Name: "id", Type: "uuid", PK: true},
+			{Name: "parent_id", Type: "uuid", References: "t"},
+			{Name: "both", Type: "uuid", PK: true, References: "t"},
+		},
+	}}}
+	got := model.Mermaid()
+	for _, want := range []string{
+		"string id PK\n",
+		"string parent_id FK\n",
+		"string both PK, FK\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
+}
+
+func TestReplaceBlockRoundTrip(t *testing.T) {
+	src := "before\n" + MarkerBegin + "\nold\n" + MarkerEnd + "\nafter\n"
+	next, ok := replaceBlock(src, "```mermaid\nerDiagram\n```\n")
+	if !ok {
+		t.Fatal("expected markers")
+	}
+	got, ok := extractBlock(next)
+	if !ok {
+		t.Fatal("extract failed")
+	}
+	if got != "```mermaid\nerDiagram\n```" {
+		t.Fatalf("got %q", got)
+	}
+	if !strings.HasPrefix(next, "before\n") || !strings.HasSuffix(next, "after\n") {
+		t.Fatalf("surrounding prose changed: %q", next)
+	}
+}
+
+func TestParseCreateTableRelationUsesTableName(t *testing.T) {
+	table, relations := parseCreateTable("chunks", `
+		id uuid PRIMARY KEY,
+		document_id uuid NOT NULL REFERENCES documents(id),
+		body text NOT NULL
+	`)
+	if table.Name != "chunks" {
+		t.Fatalf("table name %q", table.Name)
+	}
+	if len(relations) != 1 || relations[0].From != "chunks" || relations[0].To != "documents" {
+		t.Fatalf("relations = %#v", relations)
+	}
+}

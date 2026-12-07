@@ -20,8 +20,8 @@ import (
 func TestFormatPassages_keepsPrimaryAndCommentaryApart(t *testing.T) {
 	primary := Passage{
 		Number: 1, Title: "Capital - Volume III", Text: "The rate of profit does not fall because…",
-		Kind: contract.KindBook, Authors: []string{"Karl Marx"},
-		SourceName:  "Marxists Internet Archive",
+		Kind: contract.KindBook, Authors: []string{"A. Writer"},
+		SourceName:  "Example Archive",
 		PublishedAt: time.Date(1894, 10, 1, 0, 0, 0, 0, time.UTC),
 		Locator:     reading.Locator{SectionPath: []string{"Chapter 14. Counteracting Influences"}},
 	}
@@ -34,7 +34,7 @@ func TestFormatPassages_keepsPrimaryAndCommentaryApart(t *testing.T) {
 
 	got := formatPassages([]Passage{primary, commentary})
 	for _, want := range []string{
-		"Karl Marx", "book", "Chapter 14. Counteracting Influences",
+		"A. Writer", "book", "Chapter 14. Counteracting Influences",
 		"An Interpreter", "article", "A Journal", "The Falling Rate of Profit",
 	} {
 		if !contains(got, want) {
@@ -42,7 +42,7 @@ func TestFormatPassages_keepsPrimaryAndCommentaryApart(t *testing.T) {
 		}
 	}
 	// The primary work must not be reported as the commentary.
-	if contains(got, "Karl Marx · article") {
+	if contains(got, "A. Writer · article") {
 		t.Fatalf("labelled Marx as an article:\n%s", got)
 	}
 }

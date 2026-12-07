@@ -53,13 +53,13 @@ func TestFormatPassages_labelsProvenance(t *testing.T) {
 			name: "full provenance",
 			passage: Passage{
 				Number: 1, Title: "Capital - Volume III", Text: "Text.",
-				Kind: contract.KindBook, Authors: []string{"Karl Marx"},
-				SourceName: "Marxists Internet Archive", PublishedAt: published,
+				Kind: contract.KindBook, Authors: []string{"A. Writer"},
+				SourceName: "Example Archive", PublishedAt: published,
 				Locator: reading.Locator{SectionPath: []string{"Chapter 14. Counteracting Influences"}},
 			},
 			want: []string{
 				"[1] Capital - Volume III",
-				"Karl Marx", "book", "Marxists Internet Archive", "1894-10-01",
+				"A. Writer", "book", "Example Archive", "1894-10-01",
 				"Chapter 14. Counteracting Influences", "Text.",
 			},
 		},
@@ -67,7 +67,7 @@ func TestFormatPassages_labelsProvenance(t *testing.T) {
 			name: "truncated passage says so",
 			passage: Passage{
 				Number: 2, Title: "Capital - Volume III", Text: "Text.",
-				Kind: contract.KindBook, Authors: []string{"Karl Marx"}, Truncated: true,
+				Kind: contract.KindBook, Authors: []string{"A. Writer"}, Truncated: true,
 			},
 			want: []string{"extract from a longer section", "Text."},
 		},

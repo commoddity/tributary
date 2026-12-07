@@ -81,13 +81,13 @@ Measured on a 16-core CPU with no GPU, ~150-token inputs, batch 32: `qwen3-embed
 | `search.bm25_limit` | `100` | `TRIBUTARY_SEARCH__BM25_LIMIT` |
 | `search.vector_limit` | `100` | `TRIBUTARY_SEARCH__VECTOR_LIMIT` |
 | `search.rrf_k` | `60` | `TRIBUTARY_SEARCH__RRF_K` |
-| `search.rerank_candidates` | `100` | `TRIBUTARY_SEARCH__RERANK_CANDIDATES` |
+| `search.rerank_candidates` | `40` | `TRIBUTARY_SEARCH__RERANK_CANDIDATES` |
 | `search.keep` | `12` | `TRIBUTARY_SEARCH__KEEP` |
 | `search.max_per_document` | `3` | `TRIBUTARY_SEARCH__MAX_PER_DOCUMENT` |
 | `search.max_per_source` | `4` | `TRIBUTARY_SEARCH__MAX_PER_SOURCE` |
 | `search.max_query_bytes` | `2000` | `TRIBUTARY_SEARCH__MAX_QUERY_BYTES` |
 
-`search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is how many fused rows are sent when `rerank.provider` is `voyage` (50–150, default 100). `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
+`search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is how many fused rows are sent when a reranker is configured (20–150, default 40). It is not a search-results limit: the reranker reorders that window and `search.keep` decides how many survive. A fused list shorter than 20 rows is not sent at all, because reranking a handful of rows costs the same per passage and changes nothing a reader notices. `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
 
 ## Chat
 
@@ -196,7 +196,7 @@ Every answered question is metered. Before the model call, Tributary reserves a 
 | Key | Default | Environment | Meaning |
 | --- | --- | --- | --- |
 | `daily_quick` | `20` | `TRIBUTARY_USAGE__DAILY_QUICK` | Answers per subject per UTC day. `0` refuses every answer. |
-| `daily_research` | `1` | `TRIBUTARY_USAGE__DAILY_RESEARCH` | Research reports per subject per UTC day. Enforcement lands with research mode. |
+| `daily_research` | `1` | `TRIBUTARY_USAGE__DAILY_RESEARCH` | Research jobs per subject per UTC day. A job counts when it is created. |
 | `monthly_cap_usd` | `20` | `TRIBUTARY_USAGE__MONTHLY_CAP_USD` | Instance spending cap per UTC month. `0` refuses every model call. |
 | `estimate_output_tokens` | `800` | `TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS` | Output-token budget reserved before a call, between 1 and 8192. |
 
@@ -260,10 +260,21 @@ Empty chains let the server start headless; chat and utility handlers return `no
 
 Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.
 
+## Research
+
+| Key | Default | Environment override |
+| --- | --- | --- |
+| `research.method_dirs` | empty | `TRIBUTARY_RESEARCH__METHOD_DIRS` |
+| `research.job_budget_usd` | `0.25` | `TRIBUTARY_RESEARCH__JOB_BUDGET_USD` |
+| `research.lease_ttl` | `30s` | `TRIBUTARY_RESEARCH__LEASE_TTL` |
+| `research.rerank` | `false` | `TRIBUTARY_RESEARCH__RERANK` |
+
+`research.method_dirs` is one comma-separated string of directories of extra [method documents](/tributary/reference/method-documents/). A YAML sequence is invalid. An empty string loads only the three methods shipped in the binary. Pieces are trimmed and empty pieces are dropped. A value that is only commas fails startup with `config: invalid research.method_dirs`, and the error does not include the value. A configured directory that does not exist fails `tributary serve` before it opens the database.
+
+`research.job_budget_usd` is from 0.05 to 2. It is reserved against the monthly cap when a job is created, and it is that job's spend ceiling. `research.lease_ttl` is a Go duration from `5s` to `120s`. It is how long a worker holds a claimed job, renewed every third of that while a step runs. `research.rerank` is `true` or `false` and defaults to `false`: research searches keep fused order instead of paying for the reranker, which cost about ten seconds per query on a real corpus. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [research](/tributary/concepts/research/) page describes the states and what happens when the budget is spent.
+
 ## Later sections
 
 These headings are reserved. The named task fills the heading. Do not invent keys here.
 
-- Accounts. Task T34.
-- Research. Task T46.
 - Evaluation. Task T55.

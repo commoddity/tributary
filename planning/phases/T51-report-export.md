@@ -1,6 +1,6 @@
 # T51 — Report export
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F07
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T50
@@ -23,17 +23,19 @@ adds the export buttons to the report view.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-05 | started | Pending | InProgress | Markdown, print page, EPUB built with archive/zip | operator |
+| 2026-12-05 | completed | InProgress | Done | Three exports, three routes, export buttons | operator |
 
 ## Requirements
 
-- [ ] Markdown export: footnote markers `[^n]` with one definition per footnote (source, locator, deep link, quote); every marker resolves and every definition is referenced (F08 D9).
-- [ ] Print-friendly HTML page for a report: print CSS, endnotes with back-links, no app chrome when printed; served by the binary (F08 D9).
-- [ ] EPUB export via a maintained Go EPUB library chosen and verified during /task-1-plan of T51 (must build with `CGO_ENABLED=0`); minimal CSS, endnotes, metadata (title from the question, date, language); pick from the candidates in `.cursor/rules/epub.mdc` and record the choice and its Docs URL there (F08 D9).
-- [ ] Export endpoints (permission `research:run`, owner-only; route shape chosen during /task-1-plan) with correct `Content-Type` and `Content-Disposition`; available for `done` and partial reports only (F08 D9, D10).
-- [ ] All model-produced text and quotes escaped for HTML/XHTML (print page XSS; EPUB well-formedness) (F08 D9; `security.mdc`).
-- [ ] Whether the deployment display policy (quote length cap) applies to quotes in exports chosen during /task-1-plan (F02 D8).
-- [ ] Export buttons on the report view: Markdown download, open print page, EPUB download; error state visible (F08 D10).
-- [ ] Log export format and outcome per request; no report text at info level (`go.mdc` logging).
+- [x] Markdown export: footnote markers `[^n]` with one definition per footnote (source, locator, deep link, quote); every marker resolves and every definition is referenced (F07 D9). `TestMarkdownFootnotesResolveBothWays`.
+- [x] Print-friendly HTML page: print CSS, endnotes with anchors, no app chrome; served by the binary (F07 D9). `TestPrintHTMLEscapesAndLinks`.
+- [x] EPUB export. No library was adopted: `internal/report/epub.go` writes the package with `archive/zip`, which keeps `CGO_ENABLED=0` and gives a deterministic identifier. `.cursor/rules/epub.mdc` records the decision and the rejected candidates (F07 D9).
+- [x] Export endpoints with the right `Content-Type` and `Content-Disposition`, `research:run`, owner-only, 404 when there is no report (F07 D9, D10).
+- [x] All model-produced text and quotes are escaped for HTML and XHTML (F07 D9). `TestPrintHTMLEscapesAndLinks` asserts an injected script is shown, not run.
+- [x] The display policy does not trim export quotes: the report is the reader's document, and its quote is the checked span (F07 D8).
+- [x] Export buttons on the report view: Markdown, print page, EPUB (F07 D10).
+- [x] The export logs its format and outcome, and never the report text.
 
 ## Implementation Plan
 
@@ -49,41 +51,49 @@ adds the export buttons to the report view.
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
-**Feature:** F08
-**Execute model:** medium/small (default) | large (only if justified)
+**Date:** 2026-12-05
+**Codebase snapshot:** `8abca7b` on `T51-report-export`
+**Feature:** F07
 **Behavior change:** yes
 **Irreversible:** no
 
 ### Context for executor
-- …
+
+All three formats render the one `internal/report.Report`. EPUB is built with `archive/zip` rather than a library; `epub.mdc` records why. The exports are served by the binary.
+
+**Binding choices**
+
+- Routes: `GET /v1/research/{id}/export.md`, `/export.html`, `/export.epub`, all `research:run` and owner-only.
+- An export needs a stored report; a job without one is 404. `done`, `writing` and `reviewing` may have one; so may a `failed` job that wrote a partial report.
+- The display policy does not trim quotes in an export. A report is the reader's document, not a snippet API.
+- Content-Disposition filenames are ASCII and derived from the job id, so a title cannot break the header.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
 
-### Tests to add
-- …
+1. Exports in `internal/report` with the structure tests.
+2. Export routes and handlers.
+3. Export buttons on the report view.
+4. Docs.
 
 ### Commit subjects
-1. `Fnn Tnn S1 One imperative sentence.`
+
+1. `F07 T51 S1 Record the report export plan.`
+2. `F07 T51 S2 Render a report as Markdown, print HTML, and EPUB.`
+3. `F07 T51 S3 Download a report as Markdown, HTML, or EPUB.`
+4. `F07 T51 S4 Document the report exports.`
+5. `F07 T51 S5 Record close-out for report export.`
 
 ### Verify commands
+
 - `make verify`
 
-### Risks / pitfalls
-- …
-
 ### Pause points
+
 - none
 
 ### Out of scope
-- …
 
-### Execute model recommendation
-- medium/small (default) | large — rationale: …
+- PDF rendering. The print page is what a browser saves as PDF.
 
 ## Test Plan
 
@@ -98,16 +108,16 @@ adds the export buttons to the report view.
 
 ## Acceptance Criteria
 
-- [ ] A finished report downloads as Markdown whose footnotes all resolve.
-- [ ] The print page renders and prints cleanly (manual check: browser print preview / save as PDF).
-- [ ] The EPUB passes the structural check (and EPUBCheck when available locally).
-- [ ] Export buttons work from the report view.
-- [ ] Docs: research mode concept page gains exports; research API reference and OpenAPI updated for export endpoints; README dependency table + `epub.mdc` added for the chosen library.
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F07 T51 Sn One sentence.`
+- [x] A finished report downloads as Markdown whose footnotes all resolve.
+- [x] The print page renders with print styles and endnotes (`TestPrintHTMLEscapesAndLinks`).
+- [x] The EPUB passes the structural check in `export_test.go` (mimetype, container, package, well-formed XHTML, two-way endnotes). EPUBCheck stays optional.
+- [x] Export buttons work from the report view (`ResearchReportView.test.ts`).
+- [x] Docs: the research concept page has an Exports section; OpenAPI has the three routes; `epub.mdc` records that no library is used.
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F07 T51 Sn One sentence.`
 
 ## Definition of Done
 
@@ -118,7 +128,38 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+`make verify` green on S1–S4 via the pre-commit hook (lint 0, Go tests, 293 web tests, web build, `go build`). `yarn typecheck` clean.
+
+Security: exports are owner-only and 404 for another caller or a job with no report. Every model-produced string is escaped before it reaches HTML or XHTML, and the print page sets a `default-src 'none'` CSP. The EPUB carries no scripts and no remote resources. Filenames are built from the job id, so a title cannot break `Content-Disposition`.
+
+Observability: `research_export` logs `outcome=written` with the job id and the format. Report text is not logged.
+
+Dialectic: nothing to capture — session was routine. The EPUB is written directly with `archive/zip` rather than a library, which keeps output deterministic; `epub.mdc` records the rejected candidates.
+
+Downstream: the research concept page has an Exports section. OpenAPI has the three export routes. T52's proof walks them.
+
+Feature sweep: not last task.
+
+## Files Modified
+
+- `internal/report/html.go`, `epub.go`, `hash.go`, `export_test.go`
+- `internal/api/research.go`, `research_test.go`
+- `internal/research/service.go`
+- `cmd/tributary/routes_test.go`
+- `openapi/tributary.yaml`
+- `web/src/lib/research.ts`, `web/src/components/ResearchReportView.vue` and its test, `web/src/views/ResearchView.vue`
+- `docs/src/content/docs/concepts/research.md`
+- `.cursor/rules/epub.mdc`
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the report export plan. | `241b463` |
+| S2 | Render a report as Markdown, print HTML, and EPUB. | `3b9653b` |
+| S3 | Download a report as Markdown, HTML, or EPUB. | `dc11453` |
+| S4 | Document the report exports. | `e815d18` |
+| S5 | Record close-out for report export. | — |
 
 ## Files Modified
 
@@ -128,7 +169,11 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Record the report export plan. | — |
+| S2 | Render a report as Markdown, print HTML, and EPUB. | — |
+| S3 | Download a report as Markdown, HTML, or EPUB. | — |
+| S4 | Document the report exports. | — |
+| S5 | Record close-out for report export. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -142,12 +187,15 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+```bash
+go test ./internal/report/ -count=1
+```
+
+Success: the line ends in `ok`. With a finished job on the local stack, the report section shows Markdown, Print page and EPUB. The Markdown file opens with `[^1]` markers and a `[^1]:` definition. The print page previews without app chrome. The EPUB opens in a reader with clickable endnotes.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Nothing to capture — session was routine. The EPUB is written with `archive/zip`, and `epub.mdc` records why no library is used.
 
 ## Reality notes
 

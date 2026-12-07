@@ -21,14 +21,41 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 
 ## Requirements
 
-- [ ] Question-set YAML per question: `id`, `question`, `kind` (`lookup` | `multi_hop` | `temporal` | `comparative` | `theory` | `attribution` | `unanswerable`), `content_types[]`, `gold` (`{provider, external_id}` list, optional `chunk_ids`/locators), `notes`, `difficulty`, `flags[]`, `mode` (`quick` | `research`); loader validates and rejects unknown kinds/modes, duplicate ids, missing gold on answerable questions (F08 D1)
-- [ ] Public set `evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, neutral wording (F08 D2)
+- [ ] Question-set YAML per question: `id`, `question`, `kind` (`lookup` | `multi_hop` | `temporal` | `comparative` | `theory` | `attribution` | `unanswerable`), `class` (`work_in_corpus` | `work_absent` | `general`), `content_types[]`, `gold` (`{provider, external_id}` list, optional `chunk_ids`/locators), `notes`, `difficulty`, `flags[]`, `mode` (`quick` | `research`); `class` is a separate axis from `kind` because the same question shape measures different things depending on whether the corpus holds the work it names (F08 D1, Question classes); loader validates and rejects unknown kinds/classes/modes, duplicate ids, missing gold on answerable questions
+- [ ] `work_absent` questions carry `expected_behaviour` (`refuse` | `answer_from_secondary` | `abstain`), so a run records which criterion it was scored against. The criterion itself is decided before any such question is written (F08 Class B)
+- [ ] Public set `evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, and **every class represented at roughly the intended share: ~30% `work_in_corpus`, ~10% `work_absent`, ~60% `general`** (F08 Question classes, "How the set is composed")
+- [ ] The set includes at least one `work_in_corpus` question whose named work's terms also appear in many short articles about it, because that is the case that separates a useful diversity policy from one that hides the answer (F08 Retrieval parameters)
+- [ ] The set includes at least one `work_in_corpus` question that must read the named work **against commentary** the corpus holds about it, with gold spanning both, so the class exercises contradiction integrity and secondary attribution rather than recall alone (F08 Class A, "Which classes exercise which rubric dimensions")
 - [ ] Private sets read from a path given on the command line or in config, outside tracked files; reports for any set outside `evals/sample/` go only under `evals/out/` (gitignored); runner refuses any other output dir for them and never writes private questions, answers or ids into tracked files (F08 D2)
-- [ ] Pure metric functions: recall@5/10/20, nDCG@10, MRR at document level and chunk level where gold chunks exist; breakdowns per `kind` and per `content_type`; `unanswerable` questions excluded from recall (scored on abstention later) (F08 D3)
+- [ ] Pure metric functions: recall@5/10/20, nDCG@10, MRR at document level and chunk level where gold chunks exist; breakdowns per `kind`, per `class` and per `content_type`; `unanswerable` and `work_absent` questions excluded from recall (scored on judged behaviour later) (F08 D3, Question classes)
 - [ ] `tributary eval run --set <path> [--max-cost 2.00] [--dry-run]` runs retrieval per question via the internal retrieval interface; flags `--baselines`/`--models` parsed and rejected as not-yet-supported until T54/T55 (F08 D8)
 - [ ] Cost cap: default US$2; dry-run prints the estimate (reranker/embedding query calls) and exits; a real run stops before exceeding the cap and marks the report partial (F08 Constraint)
 - [ ] Outputs `report.md` + `report.json`; deterministic given the same retrieved ids (sorted keys/rows, fixed rounding); report records run config: retrieval settings, reranker, embedding model, set path hash, versions (F08 D8, Quality bar)
 - [ ] Docs Evaluation page skeleton: method (what an eval set is for: retrieval, answer quality, abstention, comparison, regression) and question format; results section placeholder (F08 D9)
+
+## Planned follow-on: planning against the real corpus
+
+Found while running live synthesis questions. The planner names works from model
+memory, so a plan about a topic the corpus covers well still names books the
+library does not hold — a six-work plan had one held work, and the card listed
+that one under "Sources it will read". The reader's question then was "why is
+there always only one main source?". Two mitigations shipped: a plan's held works
+are scoped when there are at least two, and the corpus preview is addable from the
+Modify panel. Neither fixes the cause.
+
+The cause is that `DraftPlan` receives only facet topics, never the works the
+corpus holds. A candidate fix is to pass a short list of relevant held titles —
+from the same search that produces the plan card's preview — so the planner names
+books that can be read. **This belongs here rather than in F10 or F11** because it
+changes plan quality and its effect is only knowable by measurement: the question
+"does seeding the planner with held titles produce better plans?" needs an eval
+set, a rubric for plan quality, and a before/after comparison. Shipping it on
+intuition risks a planner that names plausible-looking local titles to please the
+prompt, which would be harder to notice than the current mismatch.
+
+Record it as an eval dimension when the judging task lands (T54): plan quality
+over a corpus the question clearly covers, scored on whether the named works exist
+and whether the sub-questions would find evidence.
 
 ## Implementation Plan
 

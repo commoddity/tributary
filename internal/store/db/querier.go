@@ -12,7 +12,14 @@ import (
 
 type Querier interface {
 	ActivateEmbeddingSet(ctx context.Context, id int64) (int64, error)
+	ApproveResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
+	CancelResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
+	ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error)
+	ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error)
 	ClearActiveEmbeddingSets(ctx context.Context) error
+	// A step that committed a transition starts a fresh budget, so a later state
+	// that fails is not judged by an earlier state's mistakes.
+	ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error
 	CountActiveEmbeddingSets(ctx context.Context) (int64, error)
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)
 	// One answered question counts once, however many model calls it made.
@@ -21,7 +28,11 @@ type Querier interface {
 	CountDocuments(ctx context.Context) (int64, error)
 	CountDocumentsByProvider(ctx context.Context, slug string) (int64, error)
 	CountEmbeddingsByDocument(ctx context.Context, documentID int64) (int64, error)
+	CountOwnedResearchJobsSince(ctx context.Context, arg CountOwnedResearchJobsSinceParams) (int64, error)
 	CountProvidersBySlug(ctx context.Context, slug string) (int64, error)
+	CountResearchEffects(ctx context.Context, jobID pgtype.UUID) (int64, error)
+	CountResearchEvents(ctx context.Context, jobID pgtype.UUID) (int64, error)
+	CountResearchEvidence(ctx context.Context, jobID pgtype.UUID) (int64, error)
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountSegmentsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountTopicsBySlug(ctx context.Context, slug string) (int64, error)
@@ -32,6 +43,7 @@ type Querier interface {
 	DeleteDocumentsByProvider(ctx context.Context, slug string) error
 	DeleteMessageCitations(ctx context.Context, messageID pgtype.UUID) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
+	DeleteResearchReservation(ctx context.Context, requestID pgtype.UUID) error
 	DeleteSectionsByDocument(ctx context.Context, documentID int64) error
 	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
@@ -42,6 +54,8 @@ type Querier interface {
 	FacetTopics(ctx context.Context) ([]FacetTopicsRow, error)
 	FindDocument(ctx context.Context, arg FindDocumentParams) (int64, error)
 	FinishIngestRun(ctx context.Context, arg FinishIngestRunParams) error
+	FinishResearchHarvest(ctx context.Context, arg FinishResearchHarvestParams) error
+	FinishResearchJob(ctx context.Context, arg FinishResearchJobParams) (int64, error)
 	GetActiveEmbeddingSet(ctx context.Context) (EmbeddingSet, error)
 	GetConversationByID(ctx context.Context, arg GetConversationByIDParams) (GetConversationByIDRow, error)
 	GetDocumentMeta(ctx context.Context, id int64) (GetDocumentMetaRow, error)
@@ -50,7 +64,15 @@ type Querier interface {
 	GetIngestItemDocumentID(ctx context.Context, id int64) (pgtype.Int8, error)
 	GetIngestRun(ctx context.Context, id int64) (GetIngestRunRow, error)
 	GetReadingChunk(ctx context.Context, id int64) (GetReadingChunkRow, error)
+	GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error)
 	GetUsageSettings(ctx context.Context) (UsageSetting, error)
+	// The largest citation number already used anywhere in a conversation.
+	//
+	// Numbers are per conversation, not per answer. A reader following a citation
+	// expects [4] to mean one passage for as long as the chat lasts, and a second
+	// answer that restarts at [1] makes every earlier marker ambiguous. A new answer
+	// starts from this value plus one.
+	HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error)
 	InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error)
 	InsertChunkEmbedding(ctx context.Context, arg InsertChunkEmbeddingParams) (int64, error)
 	InsertConversation(ctx context.Context, arg InsertConversationParams) (InsertConversationRow, error)
@@ -59,11 +81,17 @@ type Querier interface {
 	InsertEmbeddingSet(ctx context.Context, arg InsertEmbeddingSetParams) (int64, error)
 	InsertIngestRun(ctx context.Context, status string) (int64, error)
 	InsertIngestRunItem(ctx context.Context, arg InsertIngestRunItemParams) (int64, error)
-	InsertMessage(ctx context.Context, arg InsertMessageParams) (Message, error)
+	InsertMessage(ctx context.Context, arg InsertMessageParams) (InsertMessageRow, error)
 	InsertMessageCitation(ctx context.Context, arg InsertMessageCitationParams) error
+	InsertResearchEffect(ctx context.Context, arg InsertResearchEffectParams) error
+	InsertResearchEvent(ctx context.Context, arg InsertResearchEventParams) error
+	InsertResearchJob(ctx context.Context, arg InsertResearchJobParams) (InsertResearchJobRow, error)
+	InsertResearchReport(ctx context.Context, arg InsertResearchReportParams) error
+	InsertResearchReservation(ctx context.Context, arg InsertResearchReservationParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
+	LatestResearchReport(ctx context.Context, jobID pgtype.UUID) (LatestResearchReportRow, error)
 	ListChunkTexts(ctx context.Context, dollar_1 []int64) ([]ListChunkTextsRow, error)
 	ListChunkVectorsByDocument(ctx context.Context, arg ListChunkVectorsByDocumentParams) ([]ListChunkVectorsByDocumentRow, error)
 	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)
@@ -72,26 +100,126 @@ type Querier interface {
 	ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error)
 	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
+	ListFinishedHarvests(ctx context.Context, jobID pgtype.UUID) ([]string, error)
 	ListIngestRunItems(ctx context.Context, ingestRunID int64) ([]ListIngestRunItemsRow, error)
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
+	ListResearchEvidence(ctx context.Context, jobID pgtype.UUID) ([]ListResearchEvidenceRow, error)
+	ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error)
+	// Candidate documents for a title the plan named loosely.
+	//
+	// The plan is written by a model that has never seen this corpus, so it shortens
+	// a title to the part a person says out loud: "Collected Essays" for
+	// "Collected Essays: A Selection". Exact resolution
+	// missed it, the work was neither scoped nor shown, and the report cited one
+	// source while the plan promised two.
+	//
+	// This returns every candidate rather than one row, because the caller must
+	// decide. A substring can match several works, and picking one here would be the
+	// silent wrong scope that ResolveDocumentByTitle deliberately avoids; the store
+	// accepts the match only when exactly one document matches.
+	MatchDocumentByTitleSubstring(ctx context.Context, arg MatchDocumentByTitleSubstringParams) ([]MatchDocumentByTitleSubstringRow, error)
+	NextResearchEventSequence(ctx context.Context, jobID pgtype.UUID) (int32, error)
+	// Counts one failed step and moves the job to failed when the budget is spent.
+	//
+	// Both in one statement, so the count can never be recorded without the
+	// matching decision. The previous behaviour - release the lease and commit
+	// nothing - retried a deterministic failure forever.
+	//
+	// The count resets when the failing state differs from the one already counted,
+	// which is what makes it "consecutive failures in this state". The review loop
+	// re-enters writing, and that second pass gets its own budget.
+	RecordResearchStepFailure(ctx context.Context, arg RecordResearchStepFailureParams) (RecordResearchStepFailureRow, error)
+	ReleaseResearchLease(ctx context.Context, arg ReleaseResearchLeaseParams) error
+	// A step that outlives the lease would be reclaimed and restarted while it is
+	// still working. The worker extends its own lease while the step runs.
+	RenewResearchLease(ctx context.Context, arg RenewResearchLeaseParams) (int64, error)
 	// The guard is evaluated in the same statement as the insert, so a concurrent
 	// request cannot slip past a check made a moment earlier.
 	ReserveUsage(ctx context.Context, arg ReserveUsageParams) (UsageReservation, error)
+	// Turns a titled work the question names into the one document the corpus
+	// holds, so a sub-question about a book can be scoped to that book instead of
+	// competing with every article written about it. Deliberately an exact
+	// case-insensitive match: a fuzzy match would silently scope a question to the
+	// wrong work, which is worse than not scoping at all.
+	//
+	// Authors and the publication year come back too: the plan's "works" section
+	// names the sources a job is grounded in, and the corpus record is the only
+	// place that knows when a work was published. The model's own guess at a year
+	// is not a citation.
+	ResolveDocumentByTitle(ctx context.Context, title string) (ResolveDocumentByTitleRow, error)
 	SearchChunksBM25(ctx context.Context, arg SearchChunksBM25Params) ([]SearchChunksBM25Row, error)
 	SearchChunksByCosine(ctx context.Context, arg SearchChunksByCosineParams) ([]SearchChunksByCosineRow, error)
+	// Finds works by title for the plan checkpoint's Sources control.
+	//
+	// Distinct from ResolveDocumentByTitle, and deliberately so. That one is an
+	// exact case-insensitive match used to scope a sub-question to a work the
+	// question named; a fuzzy match there would silently scope a question to the
+	// wrong book. Here the reader is choosing from a list, so a substring match is
+	// what they expect, and a wrong hit is visible and rejected.
+	//
+	// `documents` has no index, so this is a sequential scan. On a local corpus of a
+	// few thousand rows that is well under a millisecond; it is the right trade
+	// against an index that would need maintaining for every title write. Revisit if
+	// a deployment carries six figures of works.
+	//
+	// The kind and year are returned so a picker can disambiguate two works sharing a
+	// title, which a bare title list cannot.
+	SearchDocumentsByTitle(ctx context.Context, arg SearchDocumentsByTitleParams) ([]SearchDocumentsByTitleRow, error)
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
+	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
 	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
-	SumOutstandingReservations(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
+	// Reservations that may still belong to a request in flight.
+	//
+	// A reservation is created before a request runs and deleted when it settles or
+	// is cancelled. A request that dies without settling — a crash, or a job row
+	// deleted by hand — leaves its reservation behind forever, and the sum is
+	// compared against the monthly cap, so a handful of orphans make every later
+	// request fail with "limit reached: cap" against a cap nobody spent.
+	//
+	// The window is the longest a request can plausibly live: a research job is
+	// capped at fifteen minutes of wall time and the client gives up after that.
+	// Anything older is a leak, and counting it protects nothing.
+	SumOutstandingReservations(ctx context.Context, arg SumOutstandingReservationsParams) (pgtype.Numeric, error)
 	TouchConversation(ctx context.Context, arg TouchConversationParams) error
+	// A research step writes into a conversation it reached through the job, so it
+	// has the conversation id but not the owner.
+	TouchConversationForResearch(ctx context.Context, id pgtype.UUID) error
 	UpdateAssistantMessage(ctx context.Context, arg UpdateAssistantMessageParams) error
 	UpdateChunkFilters(ctx context.Context, id int64) error
 	UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error
 	UpdateEmbeddingFilters(ctx context.Context, documentID int64) error
+	// The concurrency guard is the monotonic revision, and it is in SQL so two
+	// editors cannot both win.
+	//
+	// It used to compare `plan->>'version'`, which is the plan *prompt's* metadata
+	// string and is preserved across every revision — so two callers both passed and
+	// the last write won. `plan_revision` is an integer that only ever increases, so
+	// the second caller holding the old number is refused.
+	//
+	// `method` is written too, and that is not redundant with the plan's own JSON.
+	// The job column is what the API returns as the job's method, so a plan revised
+	// to a different method left the column saying the old one: the response, and
+	// the next reload, both reported the method the reader had just changed away
+	// from, and the picker snapped back.
+	//
+	// RETURNING the new revision means the caller can hand the next edit the number
+	// it should hold, without a second read that could race.
+	UpdateResearchPlanAwaitingReview(ctx context.Context, arg UpdateResearchPlanAwaitingReviewParams) (int32, error)
+	// Rewrites the plan turn a job already wrote, so an edit is visible in the card
+	// and survives a reload.
+	//
+	// The card renders the stored payload, which is written once when the plan is
+	// drafted. An edit changed the job's plan and left the turn alone, so the reader
+	// saw "I did not change the questions" over a card that had not changed either.
+	// Scoped by job id rather than message id: the caller knows which job it edited,
+	// and looking the message up by that job is one statement instead of two.
+	UpdateResearchPlanTurn(ctx context.Context, arg UpdateResearchPlanTurnParams) (int64, error)
 	UpdateUsageSettings(ctx context.Context, arg UpdateUsageSettingsParams) error
 	UpsertProvider(ctx context.Context, slug string) (int64, error)
+	UpsertResearchEvidence(ctx context.Context, arg UpsertResearchEvidenceParams) error
 	UpsertSource(ctx context.Context, arg UpsertSourceParams) (int64, error)
 	UpsertTopic(ctx context.Context, arg UpsertTopicParams) (int64, error)
 }

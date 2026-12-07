@@ -68,6 +68,26 @@ func (q *Queries) GetConversationByID(ctx context.Context, arg GetConversationBy
 	return i, err
 }
 
+const highestCitationNumber = `-- name: HighestCitationNumber :one
+SELECT COALESCE(max(c.n), 0)::int AS n
+FROM message_citations c
+JOIN messages m ON m.id = c.message_id
+WHERE m.conversation_id = $1
+`
+
+// The largest citation number already used anywhere in a conversation.
+//
+// Numbers are per conversation, not per answer. A reader following a citation
+// expects [4] to mean one passage for as long as the chat lasts, and a second
+// answer that restarts at [1] makes every earlier marker ambiguous. A new answer
+// starts from this value plus one.
+func (q *Queries) HighestCitationNumber(ctx context.Context, conversationID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, highestCitationNumber, conversationID)
+	var n int32
+	err := row.Scan(&n)
+	return n, err
+}
+
 const insertConversation = `-- name: InsertConversation :one
 INSERT INTO conversations (id, owner_subject)
 VALUES ($1, $2)
@@ -99,8 +119,8 @@ func (q *Queries) InsertConversation(ctx context.Context, arg InsertConversation
 }
 
 const insertMessage = `-- name: InsertMessage :one
-INSERT INTO messages (id, conversation_id, role, content)
-VALUES ($1, $2, $3, $4)
+INSERT INTO messages (id, conversation_id, role, content, kind, payload)
+VALUES ($1, $2, $3, $4, $5, $6::jsonb)
 RETURNING id, conversation_id, role, content, model, provider, prompt_version,
   input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, created_at
 `
@@ -110,16 +130,35 @@ type InsertMessageParams struct {
 	ConversationID pgtype.UUID
 	Role           string
 	Content        string
+	Kind           string
+	Payload        []byte
 }
 
-func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (Message, error) {
+type InsertMessageRow struct {
+	ID                pgtype.UUID
+	ConversationID    pgtype.UUID
+	Role              string
+	Content           string
+	Model             pgtype.Text
+	Provider          pgtype.Text
+	PromptVersion     pgtype.Text
+	InputTokens       int32
+	OutputTokens      int32
+	ReasoningTokens   int32
+	CachedInputTokens int32
+	CreatedAt         pgtype.Timestamptz
+}
+
+func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) (InsertMessageRow, error) {
 	row := q.db.QueryRow(ctx, insertMessage,
 		arg.ID,
 		arg.ConversationID,
 		arg.Role,
 		arg.Content,
+		arg.Kind,
+		arg.Payload,
 	)
-	var i Message
+	var i InsertMessageRow
 	err := row.Scan(
 		&i.ID,
 		&i.ConversationID,
@@ -288,7 +327,8 @@ func (q *Queries) ListConversations(ctx context.Context, arg ListConversationsPa
 
 const listMessagesByConversation = `-- name: ListMessagesByConversation :many
 SELECT id, conversation_id, role, content, model, provider, prompt_version,
-  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, created_at
+  input_tokens, output_tokens, reasoning_tokens, cached_input_tokens, created_at,
+  kind, payload
 FROM messages
 WHERE conversation_id = $1
 ORDER BY created_at ASC, (role = 'user') DESC, id ASC
@@ -316,6 +356,8 @@ func (q *Queries) ListMessagesByConversation(ctx context.Context, conversationID
 			&i.ReasoningTokens,
 			&i.CachedInputTokens,
 			&i.CreatedAt,
+			&i.Kind,
+			&i.Payload,
 		); err != nil {
 			return nil, err
 		}
@@ -368,6 +410,19 @@ func (q *Queries) TouchConversation(ctx context.Context, arg TouchConversationPa
 	return err
 }
 
+const touchConversationForResearch = `-- name: TouchConversationForResearch :exec
+UPDATE conversations
+SET updated_at = now()
+WHERE id = $1
+`
+
+// A research step writes into a conversation it reached through the job, so it
+// has the conversation id but not the owner.
+func (q *Queries) TouchConversationForResearch(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, touchConversationForResearch, id)
+	return err
+}
+
 const updateAssistantMessage = `-- name: UpdateAssistantMessage :exec
 UPDATE messages
 SET content = $2,
@@ -406,4 +461,41 @@ func (q *Queries) UpdateAssistantMessage(ctx context.Context, arg UpdateAssistan
 		arg.CachedInputTokens,
 	)
 	return err
+}
+
+const updateResearchPlanTurn = `-- name: UpdateResearchPlanTurn :execrows
+UPDATE messages
+SET content = $1::text,
+  payload = $2::jsonb
+WHERE conversation_id = $3::uuid
+  AND kind = 'research_plan'
+  AND payload->>'job_id' = $4::text
+`
+
+type UpdateResearchPlanTurnParams struct {
+	Content        string
+	Payload        []byte
+	ConversationID pgtype.UUID
+	JobID          string
+}
+
+// Rewrites the plan turn a job already wrote, so an edit is visible in the card
+// and survives a reload.
+//
+// The card renders the stored payload, which is written once when the plan is
+// drafted. An edit changed the job's plan and left the turn alone, so the reader
+// saw "I did not change the questions" over a card that had not changed either.
+// Scoped by job id rather than message id: the caller knows which job it edited,
+// and looking the message up by that job is one statement instead of two.
+func (q *Queries) UpdateResearchPlanTurn(ctx context.Context, arg UpdateResearchPlanTurnParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateResearchPlanTurn,
+		arg.Content,
+		arg.Payload,
+		arg.ConversationID,
+		arg.JobID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

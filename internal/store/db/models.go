@@ -121,6 +121,8 @@ type Message struct {
 	ReasoningTokens   int32
 	CachedInputTokens int32
 	CreatedAt         pgtype.Timestamptz
+	Kind              string
+	Payload           []byte
 }
 
 type MessageCitation struct {
@@ -145,6 +147,92 @@ type Provider struct {
 	ID        int64
 	Slug      string
 	CreatedAt pgtype.Timestamptz
+}
+
+type ResearchEffect struct {
+	JobID pgtype.UUID
+	State string
+	// The research_events.sequence this committed step wrote. One effect per transition, not per state.
+	Sequence int32
+}
+
+type ResearchEvent struct {
+	JobID     pgtype.UUID
+	Sequence  int32
+	FromState string
+	ToState   string
+	Actor     string
+	At        pgtype.Timestamptz
+	Details   []byte
+}
+
+type ResearchEvidence struct {
+	JobID         pgtype.UUID
+	SubQuestionID string
+	ChunkID       int64
+	DocumentID    int64
+	Quote         string
+	Note          string
+	Locator       []byte
+	Title         string
+	Kind          string
+	SourceName    string
+	Authors       []string
+	PublishedAt   pgtype.Timestamptz
+	DeepLink      string
+	SourceLink    string
+	SectionPath   []string
+	Truncated     bool
+	CreatedAt     pgtype.Timestamptz
+}
+
+type ResearchHarvest struct {
+	JobID         pgtype.UUID
+	SubQuestionID string
+	Kept          int32
+	Dropped       int32
+	FinishedAt    pgtype.Timestamptz
+}
+
+type ResearchJob struct {
+	ID             pgtype.UUID
+	OwnerSubject   string
+	Question       string
+	State          string
+	Plan           []byte
+	Method         string
+	BudgetUsd      pgtype.Numeric
+	SpendUsd       pgtype.Numeric
+	ReviewRounds   int32
+	EvidenceCount  int32
+	Error          string
+	RequestID      pgtype.UUID
+	LeaseUntil     pgtype.Timestamptz
+	LeasedBy       string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	ConversationID pgtype.UUID
+	// Consecutive failures of the current step. Reset by a successful step.
+	Attempts int32
+	// The state `attempts` counts. Empty when the last step succeeded.
+	AttemptState string
+	PlanRevision int32
+}
+
+type ResearchReport struct {
+	JobID          pgtype.UUID
+	Revision       int32
+	Summary        string
+	Sections       []byte
+	Synthesis      []byte
+	Contradictions []byte
+	OpenQuestions  []byte
+	Sources        []byte
+	Markdown       string
+	Partial        bool
+	PromptWrite    string
+	PromptReview   string
+	CreatedAt      pgtype.Timestamptz
 }
 
 type Section struct {

@@ -1,0 +1,128 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/commoddity/tributary/internal/store/db"
+)
+
+// Message kinds a conversation can hold. Chat is the default.
+const (
+	MessageKindChat             = "chat"
+	MessageKindResearchPlan     = "research_plan"
+	MessageKindResearchProgress = "research_progress"
+	MessageKindResearchReport   = "research_report"
+)
+
+// ResearchTurn is one message written by a research step. The content is the
+// plain sentence the thread shows; payload is the structured part the chat view
+// renders (a plan, a report), and is nil for a progress line.
+type ResearchTurn struct {
+	ConversationID uuid.UUID
+	Kind           string
+	Content        string
+	Payload        any
+	Citations      []StoredCitation
+}
+
+// ReplaceResearchPlanTurn rewrites the plan turn a job already wrote, so an edit
+// is visible in the chat card and survives a reload.
+//
+// The card renders the stored payload, which is written once when the plan is
+// drafted. An edit changed the job's plan and left the turn alone, so a reader
+// who asked for a change saw a "nothing changed" note over a card that also had
+// not changed. Returns false when there is no plan turn to rewrite (an API-only
+// job), which is not an error.
+func (s *Store) ReplaceResearchPlanTurn(ctx context.Context, conversationID, jobID uuid.UUID, content string, payload any) (bool, error) {
+	if payload == nil {
+		return false, nil
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return false, err
+	}
+	n, err := db.New(s.pool).UpdateResearchPlanTurn(ctx, db.UpdateResearchPlanTurnParams{
+		Content: content, Payload: raw,
+		ConversationID: pgUUID(conversationID), JobID: jobID.String(),
+	})
+	if err != nil {
+		return false, fmt.Errorf("store: update plan turn: %w", err)
+	}
+	return n > 0, nil
+}
+
+// AppendResearchTurn writes one research message into a conversation and
+// returns its id. Citations are written in the same transaction, so a reloaded
+// thread shows the same chips as the live one.
+func (s *Store) AppendResearchTurn(ctx context.Context, turn ResearchTurn) (uuid.UUID, error) {
+	id := uuid.New()
+	var payload []byte
+	if turn.Payload != nil {
+		raw, err := json.Marshal(turn.Payload)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		payload = raw
+	}
+	err := s.WithinTx(ctx, func(q db.Querier) error {
+		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
+			ID: pgUUID(id), ConversationID: pgUUID(turn.ConversationID),
+			Role: "assistant", Content: turn.Content, Kind: turn.Kind, Payload: payload,
+		}); err != nil {
+			return fmt.Errorf("store: insert research turn: %w", err)
+		}
+		for _, c := range turn.Citations {
+			loc, err := json.Marshal(c.Locator)
+			if err != nil {
+				return fmt.Errorf("store: marshal locator: %w", err)
+			}
+			if err := q.InsertMessageCitation(ctx, db.InsertMessageCitationParams{
+				MessageID: pgUUID(id), N: int32(c.N), ChunkID: c.ChunkID,
+				DocumentID: c.DocumentID, Title: c.Title, Kind: c.Kind, Source: c.Source,
+				PublishedAt: publishedAtOrNull(c.PublishedAt), Quote: c.Quote, Locator: loc,
+				DeepLink: c.DeepLink, SourceName: c.SourceName, SourceUrl: c.SourceURL,
+				Authors: nonNilStrings(c.Authors), SourceLink: c.SourceLink,
+			}); err != nil {
+				return fmt.Errorf("store: insert turn citation: %w", err)
+			}
+		}
+		return q.TouchConversationForResearch(ctx, pgUUID(turn.ConversationID))
+	})
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+// LinkResearchJob attaches a job to the conversation that asked for it.
+func (s *Store) LinkResearchJob(ctx context.Context, jobID, conversationID uuid.UUID) error {
+	_, err := s.pool.Exec(ctx,
+		"UPDATE research_jobs SET conversation_id = $1 WHERE id = $2",
+		pgUUID(conversationID), pgUUID(jobID))
+	return err
+}
+
+// ResearchJobConversation is the conversation a job belongs to, if any.
+func (s *Store) ResearchJobConversation(ctx context.Context, jobID uuid.UUID) (uuid.UUID, bool) {
+	var conv pgtype.UUID
+	if err := s.pool.QueryRow(ctx, "SELECT conversation_id FROM research_jobs WHERE id = $1", pgUUID(jobID)).Scan(&conv); err != nil {
+		return uuid.Nil, false
+	}
+	if !conv.Valid {
+		return uuid.Nil, false
+	}
+	return uuidFromPg(conv), true
+}
+
+func publishedAtOrNull(t *time.Time) pgtype.Timestamptz {
+	if t == nil {
+		return pgtype.Timestamptz{}
+	}
+	return timestamptz(*t)
+}

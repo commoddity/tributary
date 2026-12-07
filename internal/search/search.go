@@ -99,6 +99,12 @@ var _ Retriever = (*Service)(nil)
 
 const shortQueryAlnum = 3
 
+// rerankMinimumCandidates is the fused-list size below which the reranker is
+// skipped. A few dozen rows cost about two cents per thousand requests at the
+// default window, and reordering fewer than this buys nothing a reader notices
+// while still billing every passage twice.
+const rerankMinimumCandidates = 20
+
 // Search validates req, fuses BM25 with vectors, and diversifies the top hits.
 func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse, error) {
 	req, err := Validate(req, s.options.MaxQueryBytes)
@@ -106,7 +112,29 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
-	if req.Limit > s.options.Keep {
+	// A request that lifts the per-document cap also needs a wider keep, or the
+	// extra passages of one document are pruned before they reach the caller:
+	// keep is the size of the diversified list, and it defaults to 12 because a
+	// broad query wants a dozen documents, not sixty chunks of one.
+	keep := s.options.Keep
+	maxPerDocument := s.options.MaxPerDocument
+	maxPerSource := s.options.MaxPerSource
+	if req.MaxPerDocument != 0 {
+		maxPerDocument = req.MaxPerDocument
+		if maxPerDocument <= 0 {
+			if req.Limit > keep {
+				keep = req.Limit
+			}
+			// A scoped request reads one work, and one work is by definition one
+			// source. Leaving the source cap in place limited a 410-chunk book to
+			// four passages *total*: 200 candidates went in and two results came
+			// out. The source cap exists to stop one publication filling a broad
+			// result set, which is the same goal as the document cap and wrong
+			// for the same reason when the reader named the work.
+			maxPerSource = MaxPerDocumentUnlimited
+		}
+	}
+	if req.Limit > keep {
 		err := &Error{Code: CodeInvalidLimit}
 		s.logFailure(err)
 		return SearchResponse{}, err
@@ -144,15 +172,24 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
-	window, reranked, degraded, err := s.rerankFused(ctx, req.Query, fused)
+	var window []Fused
+	var reranked, degraded bool
+	if req.SkipRerank {
+		// Caller asked for fused order. Do not call the reranker at all: a
+		// harvest search that spent ten seconds per query waiting for a remote
+		// reranker is what pushed the harvest past its lease.
+		window = fused
+	} else {
+		window, reranked, degraded, err = s.rerankFused(ctx, req.Query, fused)
+	}
 	if err != nil {
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
-	if s.options.Reranker != nil && len(window) > s.options.Keep {
-		window = window[:s.options.Keep]
+	if s.options.Reranker != nil && len(window) > keep {
+		window = window[:keep]
 	}
-	hits := Diversify(window, s.options.Keep, s.options.MaxPerDocument, s.options.MaxPerSource)
+	hits := Diversify(window, keep, maxPerDocument, maxPerSource)
 	if req.Limit > 0 && len(hits) > req.Limit {
 		hits = hits[:req.Limit]
 	}
@@ -188,6 +225,13 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 // A missing passage or a store error is returned and is not a degradation.
 func (s *Service) rerankFused(ctx context.Context, query string, fused []Fused) ([]Fused, bool, bool, error) {
 	if s.options.Reranker == nil || len(fused) == 0 {
+		return fused, false, false, nil
+	}
+	// A short fused list is already a precise answer: reranking it would bill
+	// every candidate twice (once in query x documents, once as document
+	// tokens) to reorder a handful of rows. The floor is deliberately below the
+	// configured window, so a narrow query costs nothing.
+	if len(fused) < rerankMinimumCandidates {
 		return fused, false, false, nil
 	}
 	n := s.options.RerankCandidates
@@ -460,6 +504,7 @@ func storeFilter(req SearchRequest) store.Filter {
 		Kinds: req.Kinds, PublishedAfter: req.PublishedAfter, PublishedBefore: req.PublishedBefore,
 		Topics: req.Topics, Sources: req.Sources, Language: req.Language,
 		Provider: req.Provider, DocumentIDs: req.DocumentIDs,
+		ProseOnly: req.ProseOnly,
 	}
 }
 

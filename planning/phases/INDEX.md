@@ -22,6 +22,9 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F07 | Research mode | vertical user paths (question → plan review → cited report → export) | [`planning/intents/F07.md`](../intents/F07.md) | T45–T52 |
 | F08 | Evaluation | horizontal layers | [`planning/intents/F08.md`](../intents/F08.md) | T53–T56 |
 | F09 | Import CLI | horizontal layers | [`planning/intents/F09.md`](../intents/F09.md) | T57–T59 |
+| F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
+| F11 | Research methods as distinct flows | vertical user paths (one question, three methods, three shapes) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T67 |
+| F12 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F12.md`](../intents/F12.md) | T68–T70 |
 
 ## Tasks
 
@@ -70,22 +73,33 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T41 | F06 | [Import command](./T41-import-command.md) | ✅ | T40 | T42 | L6 | Path: manifest → searchable document. Streaming, cache, resume, summary |
 | T42 | F06 | [Citation source links](./T42-citation-source-links.md) | ✅ | T41 | T43 | L7 | Path: cited answer → full source. Required URL, `sourceLink`, "Open original" |
 | T43 | F06 | [Sync and bulk ingest](./T43-sync-ingest.md) | ✅ | T42 | T44 | L6 | Path: export → periodic updates. Cron or interval, watermark, tombstones, run lock |
-| T44 | F06 | [Corpus import proof](./T44-corpus-import-proof.md) | Blocked — needs approved input | T43 | T45 | L8 | Holistic proof on approved JSONL; both modes; defines the export contract |
-| T45 | F07 | [Method documents](./T45-method-documents.md) | Pending | T44 | T46 | L3 | Path: question → report. Loader + neutral examples |
-| T46 | F07 | [Research job engine](./T46-research-engine.md) | Pending | T45 | T47 | L4 | Path: question → report. Postgres state machine, workers, budgets |
-| T47 | F07 | [Research planner](./T47-research-planner.md) | Pending | T46 | T48 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
-| T48 | F07 | [Plan checkpoint UI](./T48-plan-checkpoint-ui.md) | Pending | T47 | T49 | L7 | Path: question → report. Review, edit, approve |
-| T49 | F07 | [Evidence harvest](./T49-evidence-harvest.md) | Pending | T48 | T50 | L5 | Path: question → report. Parallel sub-agents, limiters |
-| T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | Pending | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
-| T51 | F07 | [Report export](./T51-report-export.md) | Pending | T50 | T52 | L7 | Path: question → report. Markdown, print page, EPUB |
-| T52 | F07 | [Research proof](./T52-research-proof.md) | Pending | T51 | T53 | L8 | Holistic proof of F07 |
+| T44 | F06 | [Corpus import proof](./T44-corpus-import-proof.md) | ✅ | T43 | T45 | L8 | Holistic proof on the export endpoint; both modes; defines the export contract |
+| T45 | F07 | [Method documents](./T45-method-documents.md) | ✅ | T44 | T46 | L3 | Path: question → report. Loader + neutral examples |
+| T46 | F07 | [Research job engine](./T46-research-engine.md) | ✅ | T45 | T47 | L4 | Path: question → report. Postgres state machine, workers, budgets |
+| T47 | F07 | [Research planner](./T47-research-planner.md) | ✅ | T46 | T48 | L5 | Path: question → report. Sub-questions, concept skeleton, method |
+| T48 | F07 | [Plan checkpoint UI](./T48-plan-checkpoint-ui.md) | ✅ | T47 | T49 | L7 | Path: question → report. Review, edit, approve |
+| T49 | F07 | [Evidence harvest](./T49-evidence-harvest.md) | ✅ | T48 | T50 | L5 | Path: question → report. Parallel sub-agents, limiters |
+| T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | ✅ | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
+| T51 | F07 | [Report export](./T51-report-export.md) | ✅ | T50 | T52 | L7 | Path: question → report. Markdown, print page, EPUB |
+| T52 | F07 | [Research proof](./T52-research-proof.md) | ✅ | T51 | T53 | L8 | Holistic proof of F07 |
 | T53 | F08 | [Eval runner](./T53-eval-runner.md) | Pending | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
 | T54 | F08 | [Answer judging](./T54-answer-judging.md) | Pending | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
 | T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | Pending | T54 | T56 | L7 | Plain LLM, external search adapter, sweeps, reports |
 | T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | Pending | T55 | T57 | L8 | Holistic proof of F08 and of the product |
 | T57 | F09 | [Import subcommands](./T57-import-subcommands.md) | Pending | T56 | T58 | L6 | Cobra `manifest`, `export`, `sync`. May start after T43 with human approval |
 | T58 | F09 | [Import run logs](./T58-import-run-logs.md) | Pending | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
-| T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | — | L8 | Holistic proof of F09 |
+| T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | T60 | L8 | Holistic proof of F09 |
+| T60 | F10 | [Evidence provenance](./T60-evidence-provenance.md) | Pending | T59 | T61 | L3 | Path: report → web sources. Web rows, provenance, citation fields |
+| T61 | F10 | [Web search](./T61-web-search.md) | Pending | T60 | T62 | L5 | Path: report → web sources. Search API client, labelled section, call billing |
+| T62 | F10 | [Two follow-up actions](./T62-followup-actions.md) | Pending | T61 | T63 | L7 | Path: report → follow-up panel. Action choice, tickable still-open questions, focus-work picker. Reuses internal/chat |
+| T63 | F10 | [F10 proof](./T63-f10-proof.md) | Pending | T62 | T64 | L8 | Holistic proof of F10 and of the research product |
+| T64 | F11 | [Method requirements](./T64-method-requirements.md) | Pending | T63 | T65 | L3 | Declared in front matter; the hard-coded compare-sources rule moves there |
+| T65 | F11 | [Per-stage instructions](./T65-per-stage-instructions.md) | Pending | T64 | T66 | L5 | plan/harvest/write sections; the harvest stops reading writing advice |
+| T66 | F11 | [Method-shaped reports](./T66-method-shaped-reports.md) | Pending | T65 | T67 | L5 | Per-work comparison, period-ordered timeline |
+| T67 | F11 | [F11 proof](./T67-f11-proof.md) | Pending | T66 | T68 | L8 | One question, three methods, three shapes |
+| T68 | F12 | [Source upload](./T68-source-upload.md) | Pending | T67 | T69 | L4 | Upload endpoint, extraction reuse, the no-fetch decision |
+| T69 | F12 | [Ingest from the checkpoint](./T69-ingest-from-checkpoint.md) | Pending | T68 | T70 | L7 | Add a missing work where it was discovered |
+| T70 | F12 | [F12 proof](./T70-f12-proof.md) | Pending | T69 | — | L8 | Missing work → add it → cite it, no shell |
 
 ## Slice shape
 
@@ -115,4 +129,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F09.md`.
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F12.md` (F11 and F12 proposed).

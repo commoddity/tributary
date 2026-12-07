@@ -211,6 +211,8 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
     return
   }
   if (path === '/v1/chat') {
+    // Unused by the UI since F07 removed the Chat mode, but left stubbed so a
+    // stray call does not 404 into a confusing failure.
     await route.fulfill({
       status: 200,
       contentType: 'text/event-stream',
@@ -220,6 +222,41 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
         { event: 'done', data: '{}' },
       ]),
     })
+    return
+  }
+  // Research is the only path. A question creates a job whose thread already
+  // holds a finished report, so the citation chip a playback test needs is on
+  // the page.
+  if (path === '/v1/research') {
+    await route.fulfill(json({
+      id: 'job-1', question: 'hello', state: 'done', method: 'literature-review',
+      conversation_id: 'abc', plan_revision: 1, plan: {},
+    }))
+    return
+  }
+  if (path === '/v1/research/job-1/events') {
+    await route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: sse([{ event: 'status', data: '{"state":"done"}' }, { event: 'done', data: '{}' }]),
+    })
+    return
+  }
+  if (path === '/v1/research/methods') {
+    await route.fulfill(json({ methods: [{ name: 'literature-review' }] }))
+    return
+  }
+  if (path === '/v1/conversations/abc') {
+    await route.fulfill(json({
+      id: 'abc', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z',
+      messages: [
+        { id: 'm1', role: 'user', content: 'hello', created_at: '2026-01-01T00:00:00Z', kind: 'chat' },
+        {
+          id: 'm2', role: 'assistant', content: 'See [1].', created_at: '2026-01-01T00:00:01Z',
+          kind: 'chat', citations: [citation],
+        },
+      ],
+    }))
     return
   }
   if (path === '/v1/documents/42') {
@@ -251,7 +288,10 @@ async function signIn(page: Page) {
     await button.click()
     await page.waitForURL('**/?*', { timeout: 15000 }).catch(() => {})
   }
-  await expect(page.getByPlaceholder('What would you like to know?')).toBeVisible({ timeout: 15000 })
+  // The composer's hint now names the thread's state, so it is not always the
+  // empty-thread wording. Wait for the textarea itself: this helper is about
+  // finishing sign-in, not about which hint the composer happens to show.
+  await expect(page.locator('textarea[name="message"]')).toBeVisible({ timeout: 15000 })
 }
 
 async function openSource(page: Page, citation: CitationBody, document: DocumentBody, text: string) {
@@ -297,10 +337,25 @@ async function openSource(page: Page, citation: CitationBody, document: Document
   await signIn(page)
   await page.getByPlaceholder('What would you like to know?').fill('hello')
   await page.getByRole('button', { name: 'Submit' }).click()
-  // The chip's accessible name is the rendered work, not the passage number.
-  // The pane is behind the popover's explicit "Show in context" action.
-  await page.getByRole('button', { name: /Citation River Notes/ }).click()
-  await page.getByRole('button', { name: 'Show in context' }).click()
+  // The chip reads as a bare number; its accessible name still carries the work,
+  // so a screen-reader user knows what [1] points at before opening it. The pane
+  // is behind the popover's explicit "Show in context" action.
+  await page.getByRole('button', { name: /Citation \[1\]/ }).click()
+  // `force` here is deliberate, and the one place in these specs it is used.
+  //
+  // The popover's actions row animates in with a zoom, and the transform on its
+  // subtree means the button's box keeps changing fractionally, so Playwright's
+  // "stable" check never settles and the click times out — it does not fail, it
+  // hangs, which is why this took a trace to see.
+  //
+  // The assertions around it keep the click honest: the popover must already be
+  // open (its close button is focused above), the action must be visible and
+  // enabled before the click, and the panel is asserted afterwards. What `force`
+  // skips is only the stability wait, not the visibility or enabled state.
+  const action = page.getByRole('button', { name: 'Show in context' })
+  await expect(action).toBeVisible()
+  await expect(action).toBeEnabled()
+  await action.click({ force: true })
   await expect(page.locator('aside[aria-label="Source"]')).toBeVisible()
   return { forbidden, seen }
 }

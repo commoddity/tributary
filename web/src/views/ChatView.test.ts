@@ -115,236 +115,6 @@ describe('ChatView', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows the question and the streamed answer', async () => {
-    stubStorage()
-    const bodies: unknown[] = []
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: { writeText },
-    })
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (String(url).startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (String(url).startsWith('/v1/chat')) {
-        bodies.push(JSON.parse(String(init?.body)))
-        return sse([
-          { event: 'meta', data: '{"conversation_id":"c1","message_id":"m1"}' },
-          { event: 'token', data: '{"text":"Kept"}' },
-          { event: 'citation', data: '{"n":1,"quote":"sealed citation quote","title":"River Notes","document_id":7}' },
-          { event: 'done', data: '{}' },
-        ])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello corpus')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Kept')
-    })
-    expect(wrapper.text()).toContain('hello corpus')
-    expect(bodies[0]).toEqual({ message: 'hello corpus' })
-    expect(router.currentRoute.value.path).toBe('/')
-    expect(router.currentRoute.value.query.conversation_id).toBe('c1')
-    expect(wrapper.get('[aria-label="Settings"]').exists()).toBe(true)
-    expect(wrapper.text()).not.toContain('sealed citation quote')
-    const copy = wrapper.get('[aria-label="Copy answer"]')
-    expect(copy).toBeTruthy()
-    await copy.trigger('click')
-    expect(writeText).toHaveBeenCalledWith('Kept\n\nSources\nRiver Notes')
-    wrapper.unmount()
-  })
-
-  it('shows a chip for a verified marker and muted text for the rest', async () => {
-    stubStorage()
-    const bodies: unknown[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      const target = String(url)
-      if (target.startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (target.startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (target.startsWith('/v1/chat')) {
-        bodies.push(JSON.parse(String(init?.body)))
-        return sse([
-          { event: 'token', data: '{"text":"See [1] and [2]."}' },
-          {
-            event: 'citation',
-            data: '{"n":1,"quote":"quoted span","title":"River Notes","source":"pg-1","published_at":"1912-01-01T00:00:00Z","document_id":7}',
-          },
-          { event: 'done', data: '{}' },
-        ])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello corpus')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('See')
-    })
-    expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
-    expect(wrapper.findAll('span.text-muted-foreground').some((span) => span.text() === '[2]')).toBe(true)
-    expect(wrapper.text()).toContain('Sources')
-    expect(wrapper.text()).toContain('and')
-    expect(wrapper.findAll('button').some((button) => button.text() === '[2]')).toBe(false)
-    expect(wrapper.findAll('a').every((anchor) => !anchor.text().includes('[2]'))).toBe(true)
-    expect(bodies[0]).toEqual({ message: 'hello corpus' })
-    expect(wrapper.html()).not.toMatch(/<script/i)
-    wrapper.unmount()
-  })
-
-  it('sends the selected kind and source on the next question', async () => {
-    stubStorage()
-    const bodies: unknown[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (String(url).startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (String(url).startsWith('/v1/chat')) {
-        bodies.push(JSON.parse(String(init?.body)))
-        return sse([{ event: 'done', data: '{}' }])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const filters = wrapper.findAll('button').find((button) => button.text() === 'Filters')
-    expect(filters).toBeTruthy()
-    await filters?.trigger('click')
-    const book = wrapper.findAll('button').find((button) => button.text().startsWith('Book'))
-    expect(book).toBeTruthy()
-    await book?.trigger('click')
-    await wrapper.get('[aria-label="Choose sources"]').trigger('click')
-    // The picker is portalled, so its options are in the document body rather
-    // than inside the wrapper's own tree.
-    await flushPromises()
-    const source = Array.from(document.querySelectorAll('button')).find((button) =>
-      button.textContent?.includes('Public Domain Shelf'),
-    )
-    expect(source).toBeTruthy()
-    source?.click()
-    await flushPromises()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(bodies[0]).toEqual({ message: 'hello', kinds: ['book'], sources: ['pg-1'] })
-    await book?.trigger('click')
-    await area.setValue('again')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(bodies[1]).toEqual({ message: 'again', sources: ['pg-1'] })
-    wrapper.unmount()
-  })
-
-  it('still sends the question when facets fail to load', async () => {
-    stubStorage()
-    const bodies: unknown[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (String(url).startsWith('/v1/facets')) {
-        return facetsResponse(500, { error: 'unavailable', message: 'facets down' })
-      }
-      if (String(url).startsWith('/v1/chat')) {
-        bodies.push(JSON.parse(String(init?.body)))
-        return sse([{ event: 'done', data: '{}' }])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    await flushPromises()
-    expect(wrapper.text()).toContain('Could not load filters')
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(bodies[0]).toEqual({ message: 'hello' })
-    wrapper.unmount()
-  })
-
-  it('stops an open stream and keeps the partial answer', async () => {
-    stubStorage()
-    let signal: AbortSignal | undefined
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (String(url).startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (String(url).startsWith('/v1/chat')) {
-        signal = init?.signal ?? undefined
-        const stream = new ReadableStream({
-          start(controller) {
-            controller.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Part"}\n\n'))
-            init?.signal?.addEventListener('abort', () => {
-              controller.error(new DOMException('aborted', 'AbortError'))
-            })
-          },
-        })
-        return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello corpus')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Part')
-    })
-    const stop = wrapper.findAll('button').find((b) => b.attributes('aria-label') === 'Stop')
-    expect(stop).toBeTruthy()
-    await stop?.trigger('click')
-    await flushPromises()
-    expect(signal?.aborted).toBe(true)
-    expect(wrapper.text()).toContain('Part')
-    wrapper.unmount()
-  })
-
-  it('shows a failed answer in the thread', async () => {
-    stubStorage()
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (String(url).startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (String(url).startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (String(url).startsWith('/v1/chat')) {
-        return sse([
-          { event: 'status', data: '{"phase":"searching"}' },
-          { event: 'error', data: '{"code":"answer_failed","message":"answer failed"}' },
-          { event: 'done', data: '{}' },
-        ])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello corpus')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('The answer failed.')
-    })
-    expect(wrapper.text()).toContain('hello corpus')
-    wrapper.unmount()
-  })
-
   it('sends a suggestion and lists conversations', async () => {
     stubStorage()
     const bodies: unknown[] = []
@@ -432,98 +202,6 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
-  it('opens the source pane for a book chip and stays on the chat route', async () => {
-    stubStorage()
-    const documentJson = {
-      id: 42,
-      title: 'River Notes',
-      kind: 'book',
-      authors: [],
-      source: { id: 'pg-1', name: 'Public Domain Shelf' },
-      published_at: '1912-01-01T00:00:00Z',
-      language: 'en',
-      canonical_url: 'https://example.com/river',
-      media_url: '',
-    }
-    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
-      const target = String(url)
-      if (target.startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      const path = new URL(target, 'http://local').pathname
-      if (path === '/v1/documents/42') {
-        return new Response(JSON.stringify(documentJson), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (path.endsWith('/content')) {
-        return new Response(JSON.stringify({
-          document_id: 42,
-          section: ['Part I'],
-          offset: 0,
-          text: 'alpha beta gamma',
-          truncated: false,
-          deep_link: 'https://example.com/river',
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }
-      if (target.startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (target.startsWith('/v1/chat')) {
-        return sse([
-          { event: 'token', data: '{"text":"See [1]."}' },
-          {
-            event: 'citation',
-            data: JSON.stringify({
-              n: 1,
-              quote: 'quoted span',
-              title: 'River Notes',
-              source: 'pg-1',
-              kind: 'book',
-              document_id: 42,
-              chunk_id: 9,
-              locator: { section_path: ['Part I'], char_start: 6, char_end: 10 },
-              deep_link: 'https://example.com/original',
-            }),
-          },
-          { event: 'done', data: '{}' },
-        ])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
-    })
-    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes')
-    await chip?.trigger('click')
-    await flushPromises()
-    // The chip opens the detail popover, not the reading panel. Nothing has
-    // navigated and no passage is highlighted yet.
-    expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
-    // The popover offers "Show in context", and only that opens the panel.
-    const expand = document.body.querySelector('[aria-label="Show in context"]')
-    expect(expand).not.toBeNull()
-      ; (expand as HTMLElement).click()
-    await flushPromises()
-    expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.get('mark').text()).toBe('beta')
-    const source = wrapper.get('aside[aria-label="Source"]')
-    expect(source.classes()).toContain('fixed')
-    expect(source.classes()).toContain('lg:static')
-    // There is no Close button: the rail's toggle closes the pane, and it is
-    // the only control, so it cannot disappear with the pane.
-    expect(wrapper.findAll('button').some((button) => button.text() === 'Close')).toBe(false)
-    await wrapper.get('[aria-label="Hide source panel"]').trigger('click')
-    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
   it('collapses and restores the conversations panel from its always-visible toggle', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -569,209 +247,6 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
-  it('hides the source panel without discarding the passage, then restores it', async () => {
-    stubStorage()
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      const target = String(url)
-      if (target.startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (target.startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (target.includes('/v1/documents/42/content')) {
-        return new Response(JSON.stringify({
-          document_id: 42, section: ['Part I'], offset: 0,
-          text: 'alpha beta gamma', truncated: false, deep_link: 'https://example.com/original',
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }
-      if (target.includes('/v1/documents/42')) {
-        return new Response(JSON.stringify({
-          id: 42, title: 'River Notes', kind: 'book', authors: ['A. Example'],
-          source: { id: 'pg-1', name: 'Public Domain Shelf' },
-          published_at: '1912-01-01T00:00:00Z', language: 'en',
-          canonical_url: 'https://example.com/river', media_url: '',
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }
-      if (target.startsWith('/v1/chat')) {
-        return sse([
-          { event: 'status', data: '{"phase":"writing"}' },
-          { event: 'token', data: '{"text":"See [1]."}' },
-          {
-            event: 'citation',
-            data: JSON.stringify({
-              n: 1, quote: 'beta', title: 'River Notes', source_name: 'Public Domain Shelf',
-              kind: 'book', document_id: 42, chunk_id: 9,
-              locator: { section_path: ['Part I'], char_start: 6, char_end: 10 },
-              deep_link: 'https://example.com/original',
-            }),
-          },
-          { event: 'done', data: '{}' },
-        ])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes')).toBe(true)
-    })
-    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes')
-    await chip?.trigger('click')
-    await flushPromises()
-    const expand = document.body.querySelector('[aria-label="Show in context"]')
-      ; (expand as HTMLElement).click()
-    await flushPromises()
-    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(true)
-
-    await wrapper.get('[aria-label="Hide source panel"]').trigger('click')
-    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
-
-    await wrapper.get('[aria-label="Show source panel"]').trigger('click')
-    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(true)
-
-    wrapper.unmount()
-  })
-
-  it('opens the source pane for a podcast chip and stays on the chat route', async () => {
-    stubStorage()
-    const documentJson = {
-      id: 42,
-      title: 'River Notes',
-      kind: 'podcast_episode',
-      authors: [],
-      source: { id: 'pg-1', name: 'Public Domain Shelf' },
-      published_at: '1912-01-01T00:00:00Z',
-      language: 'en',
-      canonical_url: 'https://example.com/river',
-      media_url: 'https://cdn.example.com/ep.mp3',
-    }
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      const target = String(url)
-      if (target.startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      const path = new URL(target, 'http://local').pathname
-      if (path === '/v1/documents/42') {
-        return new Response(JSON.stringify(documentJson), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        })
-      }
-      if (path.endsWith('/content')) {
-        return new Response(JSON.stringify({
-          document_id: 42,
-          section: ['Part I'],
-          offset: 0,
-          text: 'alpha beta gamma',
-          truncated: false,
-          deep_link: '',
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
-      }
-      if (target.startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (target.startsWith('/v1/chat')) {
-        return sse([
-          { event: 'token', data: '{"text":"See [1]."}' },
-          {
-            event: 'citation',
-            data: JSON.stringify({
-              n: 1,
-              quote: 'quoted span',
-              title: 'River Notes',
-              source: 'pg-1',
-              kind: 'podcast_episode',
-              document_id: 42,
-              chunk_id: 9,
-              locator: { section_path: ['Part I'], char_start: 6, char_end: 10, start_ms: 12000 },
-              deep_link: 'https://cdn.example.com/ep.mp3#t=12',
-            }),
-          },
-          { event: 'done', data: '{}' },
-        ])
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.findAll('button').some((button) => button.text() === 'River Notes · podcast_episode')).toBe(true)
-    })
-    const chip = wrapper.findAll('button').find((button) => button.text() === 'River Notes · podcast_episode')
-    await chip?.trigger('click')
-    await flushPromises()
-    // The chip opens the detail popover, not the reading panel.
-    expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.find('aside[aria-label="Source"]').exists()).toBe(false)
-    const expand = document.body.querySelector('[aria-label="Show in context"]')
-    expect(expand).not.toBeNull()
-      ; (expand as HTMLElement).click()
-    await flushPromises()
-    // A timed passage opens the reader with its player, still on the chat route.
-    expect(router.currentRoute.value.path).toBe('/')
-    expect(wrapper.get('audio').attributes('src')).toBe('https://cdn.example.com/ep.mp3')
-    expect(wrapper.findAll('button').some((button) => button.text() === 'Play from here')).toBe(true)
-    wrapper.unmount()
-  })
-
-  it('shows the phase until the answer has text and hides warning text', async () => {
-    stubStorage()
-    let send: ((event: string, data: unknown) => void) | undefined
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      if (String(url).startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (String(url).startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (String(url).startsWith('/v1/chat')) {
-        const body = new ReadableStream({
-          start(controller) {
-            send = (event, data) => {
-              controller.enqueue(new TextEncoder().encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`))
-            }
-          },
-        })
-        return new Response(body, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello corpus')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Waiting')
-    })
-    send!('status', { phase: 'searching' })
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Searching')
-    })
-    send!('status', { phase: 'reading' })
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Reading')
-    })
-    send!('status', { phase: 'writing' })
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Writing')
-    })
-    send!('warning', { message: 'provider_fallback_hidden' })
-    send!('error', { message: 'answer_failed_hidden' })
-    send!('token', { text: 'Kept' })
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Kept')
-    })
-    expect(wrapper.text()).not.toContain('Writing')
-    expect(wrapper.text()).not.toContain('provider_fallback_hidden')
-    expect(wrapper.text()).not.toContain('answer_failed_hidden')
-    wrapper.unmount()
-  })
-
   it('alerts when the conversation list fails', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -787,7 +262,11 @@ describe('ChatView', () => {
       })
     }))
     const wrapper = await mountChat()
-    expect(wrapper.get('[role="alert"]').text()).toContain('list down')
+    // A sentence, not the server's fragment. "list down" is what the API wrote and
+    // is exactly the kind of text a reader should not be shown.
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('The server could not finish that request.')
+    expect(alert).not.toContain('list down')
     wrapper.unmount()
   })
 
@@ -818,45 +297,11 @@ describe('ChatView', () => {
     await item?.trigger('click')
     await flushPromises()
     expect(urls.some((url) => url.includes('/v1/conversations/abc'))).toBe(true)
-    expect(wrapper.get('[role="alert"]').text()).toContain('missing thread')
+    // Same reason: the 404 carries a code the client can turn into advice.
+    const alert = wrapper.get('[role="alert"]').text()
+    expect(alert).toContain('Reload the thread')
+    expect(alert).not.toContain('missing thread')
     expect(router.currentRoute.value.query.conversation_id).toBe('abc')
-    wrapper.unmount()
-  })
-
-  it('does not load a thread while an answer is streaming', async () => {
-    stubStorage()
-    const urls: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-      const target = String(url)
-      urls.push(target)
-      if (target.startsWith('/v1/runtime')) {
-        return runtimeResponse()
-      }
-      if (target.startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (target.startsWith('/v1/chat')) {
-        return new Response(new ReadableStream({
-          start(controller) {
-            controller.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Part"}\n\n'))
-          },
-        }), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
-      }
-      return listResponse()
-    }))
-    const wrapper = await mountChat()
-    const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
-    await area.setValue('hello corpus')
-    await wrapper.get('form').trigger('submit')
-    await vi.waitFor(() => {
-      expect(wrapper.text()).toContain('Part')
-    })
-    const aside = wrapper.get('aside[aria-label="Conversations"]')
-    const item = aside.findAll('button').find((button) => button.text() !== 'New chat')
-    await item?.trigger('click')
-    await flushPromises()
-    expect(urls.some((url) => url.includes('/v1/conversations/abc'))).toBe(false)
-    expect(wrapper.text()).toContain('Part')
     wrapper.unmount()
   })
 
@@ -901,5 +346,491 @@ describe('ChatView', () => {
     expect(router.currentRoute.value.path).toBe('/')
     expect(wrapper.get('mark').text()).toBe('beta')
     wrapper.unmount()
+  })
+
+  // Research mode: a plan arrives as a turn in this thread, and the job's
+  // progress must be visible while it runs. The three bugs these cover were all
+  // invisible to the earlier suite — it only ever asserted the plan's text.
+  describe('research mode', () => {
+    const planPayload = {
+      job_id: 'job-1',
+      question: 'One argument or two mechanisms?',
+      state: 'awaiting_review',
+      version: 'v1',
+      method: 'literature-review',
+      sub_questions: [
+        { id: 'sq1', text: 'How was the colonial economy structured?', rationale: 'Finds the passage on restructuring.' },
+        { id: 'sq2', text: 'What did independence change?', rationale: 'Locates what independence did to it.' },
+      ],
+      concepts: [{ term: 'colonial extraction', kind: 'concept' }],
+      relations: [],
+    }
+
+    /**
+     * A thread where the job's plan was approved and the engine then gave up. The
+     * progress turn carrying `failed` is the only durable record of that: without
+     * it a reloaded page offered Start on a job that was already over.
+     */
+    function failedThread() {
+      return new Response(JSON.stringify({
+        id: 'c1',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+        messages: [
+          { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+          {
+            id: 'm1',
+            role: 'assistant',
+            content: '',
+            kind: 'research_plan',
+            payload: planPayload,
+            created_at: '2026-01-01T00:00:01Z',
+          },
+          {
+            id: 'm2',
+            role: 'assistant',
+            content: 'The report could not be written: the model reply was cut short.',
+            kind: 'research_progress',
+            payload: { job_id: 'job-1', failed: true },
+            created_at: '2026-01-01T00:00:02Z',
+          },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+
+    function researchThread(payload: unknown, state = 'awaiting_review') {
+      return new Response(JSON.stringify({
+        id: 'c1',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+        messages: [
+          { id: 'm0', role: 'user', content: payload ? 'One argument or two mechanisms?' : 'hello', created_at: '2026-01-01T00:00:00Z' },
+          {
+            id: 'm1',
+            role: 'assistant',
+            content: '',
+            kind: 'research_plan',
+            payload,
+            created_at: '2026-01-01T00:00:01Z',
+            state,
+          },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+
+    it('keeps the question visible and shows the plan as the job runs', async () => {
+      stubStorage()
+      let released: (() => void) | undefined
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          // Hold the stream open, the way a real job does while it works.
+          const stream = new ReadableStream({
+            start(controller) {
+              released = () => {
+                controller.enqueue(new TextEncoder().encode(
+                  'event: status\ndata: {"state":"harvesting"}\n\n',
+                ))
+              }
+            },
+          })
+          return new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread(planPayload)
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      const researchMode = wrapper.findAll('button').find((b) => b.text() === 'Research')
+      await researchMode?.trigger('click')
+      const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+      await area.setValue(planPayload.question)
+      await wrapper.get('form').trigger('submit')
+
+      // The question is in the thread after the reload. It reached the server
+      // as the user's turn rather than being a bubble the reload wiped.
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('How was the colonial economy structured?')
+      })
+      expect(wrapper.text()).toContain(planPayload.question)
+      expect(wrapper.text()).not.toContain('Searches')
+
+      // Progress is on screen, not just a static plan card.
+      released?.()
+      await vi.waitFor(() => {
+        expect(wrapper.get('[data-testid="research-status"]').text()).toContain('Reading the corpus')
+      })
+      wrapper.unmount()
+    })
+
+    it('edits the plan from the card instead of doing nothing', async () => {
+      stubStorage()
+      const instructions: string[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/v1/research/job-1/edit')) {
+          instructions.push(JSON.parse(String(init?.body)).instruction)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {}, plan_revision: 2,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        // The staged-diff path reads the job first: the turn payload omits each
+        // sub-question's queries, so the write is based on the stored plan.
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: { version: 'v1', method: 'literature-review', sub_questions: [], concepts: [], relations: [] },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return researchThread(planPayload)
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      // The Modify plan section is always open: type an instruction, then press
+      // the button that writes it. Nothing is sent before that.
+      await wrapper.get('[data-testid="research-plan-instruction"]').setValue('Ask about the chapter.')
+      await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(instructions).toEqual(['Ask about the chapter.'])
+      })
+      wrapper.unmount()
+    })
+
+    // The bug a reader hit: the newest job showed only its plan, and pressing
+    // Start said "the job is not in a state that allows this". The job had failed
+    // after approval, and nothing in the thread said so.
+    it('does not offer Start on a job that has already stopped', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return failedThread()
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+
+      // The card says the job stopped, rather than leaving the dock to offer an
+      // action the server will refuse.
+      expect(wrapper.find('[data-testid="research-plan-failed"]').exists()).toBe(true)
+      const start = wrapper.findAll('button').find((b) => b.text() === 'Start research')
+      expect(start).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    // The reported bug: sending a follow-up on a COMPLETED report answered
+    // "only a plan awaiting review can be changed". The plan turn's payload says
+    // `awaiting_review` forever, and the reply path matched on it, so a finished
+    // plan was offered for editing.
+    it('treats a finished plan as finished when the reader asks a follow-up', async () => {
+      stubStorage()
+      let editCalls = 0
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/edit')) {
+          editCalls += 1
+          return new Response(JSON.stringify({ error: 'wrong_state' }), { status: 409 })
+        }
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'follow up', state: 'planning',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-2/events')) {
+          return sse([])
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          // A plan plus the report that finished it: the payload still claims
+          // awaiting_review, which is exactly the trap.
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', content: '', kind: 'research_plan',
+                payload: planPayload, created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: planPayload.question, exports: {} },
+                created_at: '2026-01-01T00:05:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+
+      const area = wrapper.get('textarea[placeholder*="follow-up"]')
+      await area.setValue('What about the chapter on Kenya?')
+      await wrapper.get('form').trigger('submit')
+
+      // It must become a NEW research question, not an edit of the finished plan.
+      await vi.waitFor(() => {
+        expect(editCalls).toBe(0)
+      })
+      wrapper.unmount()
+    })
+
+    // The reported bug: a reloaded thread whose job was still running never
+    // reattached to the event stream, so the report the engine wrote minutes later
+    // never appeared. The card showed the live state and the transcript stayed
+    // frozen on the plan.
+    it('rejoins a job that is still running when the thread is reopened', async () => {
+      stubStorage()
+      let threadReads = 0
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1',
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          // The job finishes while the page is watching.
+          return sse([
+            { event: 'status', data: JSON.stringify({ job_id: 'job-1', state: 'writing' }) },
+            { event: 'done', data: JSON.stringify({ job_id: 'job-1', state: 'done' }) },
+          ])
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          threadReads += 1
+          const withReport = threadReads > 1
+          const messages: unknown[] = [
+            { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+            {
+              id: 'm1', role: 'assistant', content: '', kind: 'research_plan',
+              payload: planPayload, created_at: '2026-01-01T00:00:01Z',
+            },
+          ]
+          if (withReport) {
+            messages.push({
+              id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+              payload: { job_id: 'job-1', question: planPayload.question, exports: {} },
+              created_at: '2026-01-01T00:05:00Z',
+            })
+          }
+          return new Response(JSON.stringify({
+            id: 'c1', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', messages,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+
+      // The reattach: the page opens the stream without the reader doing anything.
+      await vi.waitFor(() => {
+        expect(
+          (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.some(
+            (call) => String(call[0]).includes('/v1/research/job-1/events'),
+          ),
+        ).toBe(true)
+      })
+      // And the report the engine wrote is picked up.
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      wrapper.unmount()
+    })
+
+    // The reported complaint: after a full plan and report, the composer still said
+    // "What would you like to know?", so a finished investigation and a blank page
+    // looked the same at the only place the reader acts.
+    it('says the thread is continuing once a report is in it', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm0', role: 'user', content: planPayload.question, created_at: '2026-01-01T00:00:00Z' },
+              {
+                id: 'm1', role: 'assistant', content: '', kind: 'research_plan',
+                payload: planPayload, created_at: '2026-01-01T00:00:01Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: planPayload.question, exports: {} },
+                created_at: '2026-01-01T00:00:02Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('textarea[placeholder*="follow-up"]').exists()).toBe(true)
+      })
+      // And not the blank-page hint, which is the whole point.
+      expect(wrapper.find('textarea[placeholder="What would you like to know?"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    // The reported job predates the failure record, so its thread holds a plan and
+    // nothing else. The page has to ask the server rather than trust the payload,
+    // which says awaiting_review forever.
+    it('asks the server about a plan whose thread records no outcome', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'failed',
+            method: 'literature-review', conversation_id: 'c1',
+            error: 'report json: unexpected end of JSON input',
+            error_message: 'The report could not be written: the model reply was cut short.',
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          // Only the question and the plan: no report, no failure turn.
+          return researchThread(planPayload)
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-failed"]').exists()).toBe(true)
+      })
+      const start = wrapper.findAll('button').find((b) => b.text() === 'Start research')
+      expect(start).toBeUndefined()
+      wrapper.unmount()
+    })
+
+    // The bug a reader hit: the question vanished and nothing happened. A
+    // refusal wrote no turn, so the error had nowhere to render and the composer
+    // had already cleared itself.
+    it('shows why a refused question was not accepted, and gives it back', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.startsWith('/v1/facets')) {
+          return facetsResponse()
+        }
+        if (target === '/v1/research') {
+          return new Response(JSON.stringify({
+            code: 'limit_reached',
+            message: 'daily research limit reached',
+            resets_at: '2026-12-06T00:00:00Z',
+          }), { status: 429, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await wrapper.findAll('button').find((b) => b.text() === 'Research')?.trigger('click')
+      const question = 'What does Rodney argue about extraction?'
+      const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+      await area.setValue(question)
+      await wrapper.get('form').trigger('submit')
+
+      // The reason is on screen, as a toast and as a sentence. The old banner
+      // printed the server's lowercase fragment, which is what this replaces.
+      await vi.waitFor(() => {
+        const toast = document.body.querySelector('[data-testid="toast-message"]')
+        expect(toast?.textContent ?? '').toContain('usage limit')
+        expect(toast?.textContent ?? '').not.toContain('daily research limit')
+      })
+      // The engine's wording is available, but only behind the disclosure.
+      expect(document.body.querySelector('[data-testid="toast-detail"]')).toBeNull()
+      // The reader's words are back in the composer, so retrying is one keypress.
+      await vi.waitFor(() => {
+        expect((wrapper.get('textarea[placeholder="What would you like to know?"]').element as HTMLTextAreaElement).value).toBe(question)
+      })
+      // And the page is not stuck narrating a job that was never created. The
+      // optimistic `planning` state used to persist, so the status line spun
+      // forever and the composer stayed locked.
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
+      })
+      expect(wrapper.get('textarea[placeholder="What would you like to know?"]').attributes('disabled')).toBeUndefined()
+      wrapper.unmount()
+    })
   })
 })

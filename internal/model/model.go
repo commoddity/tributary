@@ -34,6 +34,12 @@ type GenerateRequest struct {
 	StructuredSchema string
 	Tools            []string
 	Extra            map[string]any
+	// AllowShort skips the near-empty check. It exists for a structured call
+	// whose whole valid answer may be a few characters — a shortlist of ids, or
+	// an empty JSON array meaning "nothing here". Without it the chain treats a
+	// correct `[]` as a failed provider and fails over, so a research harvest
+	// never got its answer.
+	AllowShort bool
 }
 
 // GenerateResponse is a non-streaming result.

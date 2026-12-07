@@ -37,6 +37,9 @@ the intent, follow the intent and fix the rule.
 - DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
 - Behavior change → write the test, see it fail for the right reason, then fix.
 - Yarn 4 via corepack only (never npm/npx/pnpm). Images pinned by digest.
+- Generated code is never hand-edited. `internal/store/db/*.sql.go` comes from `make sqlc` and its
+header says `DO NOT EDIT`; the only path is edit `queries/*.sql` or `migrations/*.sql` → `make sqlc` →
+commit both. The same applies to any file carrying a generator's header. See `database.mdc`.
 - No test, lint or CI step calls a paid API (fakes only). Evals are manual with an explicit cost cap.
 - Code search: when `graphify-out/graph.json` exists, `GRAPHIFY_BACKEND=none graphify query` first; only `update .` and `query` subcommands are allowed.
 

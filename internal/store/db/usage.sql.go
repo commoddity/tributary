@@ -185,10 +185,27 @@ const sumOutstandingReservations = `-- name: SumOutstandingReservations :one
 SELECT COALESCE(sum(estimate_usd), 0)::numeric AS outstanding_usd
 FROM usage_reservations
 WHERE created_at >= $1::timestamptz
+  AND created_at >= now() - make_interval(secs => $2::int)
 `
 
-func (q *Queries) SumOutstandingReservations(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error) {
-	row := q.db.QueryRow(ctx, sumOutstandingReservations, since)
+type SumOutstandingReservationsParams struct {
+	Since         pgtype.Timestamptz
+	MaxAgeSeconds int32
+}
+
+// Reservations that may still belong to a request in flight.
+//
+// A reservation is created before a request runs and deleted when it settles or
+// is cancelled. A request that dies without settling — a crash, or a job row
+// deleted by hand — leaves its reservation behind forever, and the sum is
+// compared against the monthly cap, so a handful of orphans make every later
+// request fail with "limit reached: cap" against a cap nobody spent.
+//
+// The window is the longest a request can plausibly live: a research job is
+// capped at fifteen minutes of wall time and the client gives up after that.
+// Anything older is a leak, and counting it protects nothing.
+func (q *Queries) SumOutstandingReservations(ctx context.Context, arg SumOutstandingReservationsParams) (pgtype.Numeric, error) {
+	row := q.db.QueryRow(ctx, sumOutstandingReservations, arg.Since, arg.MaxAgeSeconds)
 	var outstanding_usd pgtype.Numeric
 	err := row.Scan(&outstanding_usd)
 	return outstanding_usd, err

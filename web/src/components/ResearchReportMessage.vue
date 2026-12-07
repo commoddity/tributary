@@ -1,0 +1,145 @@
+<script setup lang="ts">
+import { computed, provide } from 'vue'
+
+import CitedAnswer from '@/components/CitedAnswer.vue'
+import CitationMark from '@/components/CitationMark.vue'
+import SectionHeading from '@/components/SectionHeading.vue'
+import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
+import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
+
+/**
+ * A finished research report, read as a chat answer.
+ *
+ * The page is the argument; the citations are the audit layer. Reusing
+ * CitedAnswer means the same chips, the same popover and the same "Read …"
+ * line a chat answer gets, so a report does not invent a second reading
+ * experience. A report that could not fill a sub-question says so first,
+ * because a thin report that looks complete is worse than one that admits it.
+ */
+const props = defineProps<{
+  payload: ResearchTurnPayload
+  citations: CitationPayload[]
+  /** Markdown prose with [n] markers, already rendered as the turn content. */
+  content: string
+}>()
+
+const emit = defineEmits<{
+  open: [citation: CitationPayload]
+  copy: []
+  export: [format: 'markdown' | 'html' | 'epub']
+}>()
+
+// The contradiction lines cite too, and a citation is a chip everywhere else in
+// the answer. Providing the same context here is what lets CitationMark resolve
+// those numbers instead of printing dead brackets.
+const context: CitationContext = {
+  citations: props.citations,
+  open: (citation) => emit('open', citation),
+}
+provide(citationContextKey, context)
+
+const sections = computed(() => props.payload.sections ?? [])
+const contradictions = computed(() => props.payload.contradictions ?? [])
+const questions = computed(() => props.payload.open_questions ?? [])
+
+/**
+ * The export URLs the server wrote into the payload. They are not used as href:
+ * the API authenticates with a bearer token that only `fetch` can attach, so an
+ * anchor navigates without it and the browser saves a 401 JSON body as
+ * "export.json". Each button fetches the bytes and hands them to the browser
+ * instead.
+ */
+const exportFormats = computed(() => {
+  const links = props.payload.exports ?? {}
+  return [
+    { format: 'markdown' as const, label: 'Markdown', href: links.markdown },
+    { format: 'html' as const, label: 'Print / PDF', href: links.html },
+    { format: 'epub' as const, label: 'EPUB', href: links.epub },
+  ].filter((item) => Boolean(item.href))
+})
+</script>
+
+<template>
+  <article class="flex min-w-0 flex-col gap-4" data-testid="research-report">
+    <p
+      v-if="payload.partial"
+      class="border-destructive/40 text-destructive rounded-md border px-3 py-2 text-sm"
+      role="status"
+    >
+      This report was cut short: the job reached its budget before every section was finished.
+    </p>
+    <p
+      v-if="payload.unanswered && payload.unanswered.length > 0"
+      class="border-border text-muted-foreground rounded-md border px-3 py-2 text-sm"
+      data-testid="research-report-unanswered"
+    >
+      The corpus did not yield a usable passage for:
+      <span v-for="(item, index) in payload.unanswered" :key="item">
+        {{ item }}<span v-if="index < payload.unanswered.length - 1">; </span>
+      </span>
+    </p>
+
+    <!-- The report itself needs a heading of its own: the cited-works block sits
+         directly above the prose, so without one the first thing under the plan
+         card looks like a source list rather than the start of the answer. -->
+    <SectionHeading
+      title="Research result"
+      note="Written from the evidence below. Every claim carries the number of the passage it rests on."
+    />
+
+    <CitedAnswer
+      v-if="content"
+      :content="content"
+      :citations="citations"
+      @open="(citation: CitationPayload) => emit('open', citation)"
+      @copy="emit('copy')"
+    />
+
+    <SectionHeading
+      v-if="contradictions.length > 0"
+      title="Where the sources disagree"
+      note="Left open on purpose: the passages conflict and neither settles the other."
+    >
+      <!-- The numbers are chips, like every other citation in the answer. Printed
+           as plain text they were the only citations on the page that opened
+           nothing, which made a disagreement look unciteable. -->
+      <ul class="mt-2 flex flex-col gap-2 text-sm" data-testid="research-report-contradictions">
+        <li v-for="(item, index) in contradictions" :key="index">
+          <span>{{ item.claim_a }}</span>
+          <CitationMark :href="citeHref(item.evidence_a)" />
+          <span> — against: {{ item.claim_b }}</span>
+          <CitationMark :href="citeHref(item.evidence_b)" />
+          <span v-if="item.note" class="text-muted-foreground block text-xs italic">{{ item.note }}</span>
+        </li>
+      </ul>
+    </SectionHeading>
+
+    <SectionHeading
+      v-if="questions.length > 0"
+      title="Still open"
+      note="Questions this pass could not answer with the sources it read."
+    >
+      <ul class="mt-2 list-disc pl-5 text-sm">
+        <li v-for="question in questions" :key="question">{{ question }}</li>
+      </ul>
+    </SectionHeading>
+
+    <div v-if="exportFormats.length > 0" class="border-t pt-4" data-testid="research-report-exports">
+      <p class="text-muted-foreground mb-2 text-xs italic">Take the report with you.</p>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="item in exportFormats"
+          :key="item.format"
+          type="button"
+          class="border-input hover:bg-muted rounded-md border px-3 py-1 text-xs"
+          @click="emit('export', item.format)"
+        >
+          {{ item.label }}
+        </button>
+      </div>
+    </div>
+    <p v-if="sections.length === 0" class="text-muted-foreground text-sm">
+      The report has no sections yet.
+    </p>
+  </article>
+</template>

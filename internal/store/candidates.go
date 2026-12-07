@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/pgvector/pgvector-go"
 
+	"github.com/commoddity/tributary/internal/chunk"
 	"github.com/commoddity/tributary/internal/store/db"
 )
 
@@ -24,6 +25,16 @@ type Filter struct {
 	Language        string
 	Provider        string
 	DocumentIDs     []int64
+	// ProseOnly excludes chunks belonging to navigational apparatus: an index, a
+	// table of contents, a bibliography.
+	//
+	// The exclusion is applied here rather than only at ingest so a corpus that
+	// was imported before the rule existed still benefits. A book's index names
+	// every term a question could contain and can never answer one, and it
+	// outranked the argument for exactly the term-heavy questions a reader asks.
+	// Set by the research harvest and by anything else that wants passages a
+	// person could cite.
+	ProseOnly bool
 }
 
 // CandidateRow is one BM25 or vector hit in scan order, with its locator.
@@ -56,11 +67,18 @@ WHERE search_text ||| $1`)
 func vectorSQL(v pgvector.HalfVector, setID int64, f Filter, limit int) (string, []any) {
 	args := []any{v, setID}
 	var b strings.Builder
-	b.WriteString(`WITH r AS MATERIALIZED (
-  SELECT chunk_id, (embedding <=> $1::halfvec(1024))::float8 AS distance
-  FROM chunk_embeddings
-  WHERE embedding_set_id = $2`)
-	n := writeFilters(&b, &args, 3, f)
+	// The join exists for the prose filter, which reads section_path: that column
+	// is on chunks, not on chunk_embeddings. It is only added when needed, so the
+	// common path stays one table.
+	source := "chunk_embeddings"
+	if f.ProseOnly {
+		source = "chunk_embeddings e JOIN chunks c ON c.id = e.chunk_id"
+	}
+	fmt.Fprintf(&b, `WITH r AS MATERIALIZED (
+  SELECT %s AS chunk_id, (embedding <=> $1::halfvec(1024))::float8 AS distance
+  FROM %s
+  WHERE embedding_set_id = $2`, chunkIDColumn(f.ProseOnly), source)
+	n := writeFiltersFor(&b, &args, 3, f, f.ProseOnly)
 	fmt.Fprintf(&b, `
   ORDER BY embedding <=> $1::halfvec(1024)
   LIMIT $%d
@@ -70,46 +88,103 @@ SELECT chunk_id, distance FROM r ORDER BY distance + 0, chunk_id`, n)
 	return b.String(), args
 }
 
+// chunkIDColumn is how the vector query names a chunk id. The joined form has to
+// qualify it, because `chunk_id` would otherwise be ambiguous.
+func chunkIDColumn(joined bool) string {
+	if joined {
+		return "e.chunk_id"
+	}
+	return "chunk_id"
+}
+
+// writeFilters writes the shared predicates. See writeFiltersFor.
 func writeFilters(b *strings.Builder, args *[]any, n int, f Filter) int {
+	return writeFiltersFor(b, args, n, f, false)
+}
+
+// writeFiltersFor writes the filter predicates for one query shape.
+//
+// joined says the FROM clause has a chunks table aliased `c`, which only the
+// vector query needs and only for prose filtering. The denormalised filter_*
+// columns exist on both tables; section_path exists only on chunks.
+func writeFiltersFor(b *strings.Builder, args *[]any, n int, f Filter, joined bool) int {
+	// The joined form has a chunks alias `c` for prose filtering, which makes the
+	// denormalised filter_* columns (present on both tables) ambiguous. One
+	// prefix, applied to every predicate, is safer than remembering which
+	// columns collide.
+	col := ""
+	if joined {
+		col = "e."
+	}
 	if len(f.Kinds) > 0 {
-		fmt.Fprintf(b, "\nAND filter_kind = ANY($%d::text[])", n)
+		fmt.Fprintf(b, "\nAND %sfilter_kind = ANY($%d::text[])", col, n)
 		*args = append(*args, f.Kinds)
 		n++
 	}
 	if f.PublishedAfter != nil {
-		fmt.Fprintf(b, "\nAND filter_published_at >= $%d::timestamptz", n)
+		fmt.Fprintf(b, "\nAND %sfilter_published_at >= $%d::timestamptz", col, n)
 		*args = append(*args, *f.PublishedAfter)
 		n++
 	}
 	if f.PublishedBefore != nil {
-		fmt.Fprintf(b, "\nAND filter_published_at <= $%d::timestamptz", n)
+		fmt.Fprintf(b, "\nAND %sfilter_published_at <= $%d::timestamptz", col, n)
 		*args = append(*args, *f.PublishedBefore)
 		n++
 	}
 	for _, slug := range f.Topics {
-		fmt.Fprintf(b, "\nAND $%d::text = ANY(filter_topics)", n)
+		fmt.Fprintf(b, "\nAND $%d::text = ANY(%sfilter_topics)", n, col)
 		*args = append(*args, slug)
 		n++
 	}
 	if len(f.Sources) > 0 {
-		fmt.Fprintf(b, "\nAND filter_source = ANY($%d::text[])", n)
+		fmt.Fprintf(b, "\nAND %sfilter_source = ANY($%d::text[])", col, n)
 		*args = append(*args, f.Sources)
 		n++
 	}
 	if f.Language != "" {
-		fmt.Fprintf(b, "\nAND filter_language = $%d", n)
+		fmt.Fprintf(b, "\nAND %sfilter_language = $%d", col, n)
 		*args = append(*args, f.Language)
 		n++
 	}
 	if f.Provider != "" {
-		fmt.Fprintf(b, "\nAND filter_provider = $%d", n)
+		fmt.Fprintf(b, "\nAND %sfilter_provider = $%d", col, n)
 		*args = append(*args, f.Provider)
 		n++
 	}
 	if len(f.DocumentIDs) > 0 {
-		fmt.Fprintf(b, "\nAND document_id = ANY($%d::bigint[])", n)
+		fmt.Fprintf(b, "\nAND %sdocument_id = ANY($%d::bigint[])", col, n)
 		*args = append(*args, f.DocumentIDs)
 		n++
+	}
+	if f.ProseOnly {
+		// Exclude navigational apparatus and label-sized chunks.
+		//
+		// Two rules, both mirroring chunk.IsProseChunk:
+		//  - the last section-path element names apparatus (Index, Contents,
+		//    Bibliography), or is an unread placeholder heading ("section 5");
+		//  - the chunk is shorter than MinProseChars, which is how a title page
+		//    and a dedication are caught. Short text also has a structural
+		//    advantage in BM25, because the score is normalised by length, which
+		//    is how a 46-character title page outranked a 2,000-character
+		//    argument.
+		//
+		// Applied at query time as well as at ingest so a corpus imported before
+		// the rule existed still benefits. The title list is imported from
+		// internal/chunk so the halves cannot drift apart.
+		sectionPrefix, textCol := "", "text"
+		if joined {
+			sectionPrefix, textCol = "c.", "c.text"
+		}
+		// Build the leaf expression once and reuse it, so the parens cannot drift.
+		leaf := fmt.Sprintf(
+			"lower(btrim(coalesce(%[1]ssection_path[array_length(%[1]ssection_path, 1)], ''), ' .:;,-'))",
+			sectionPrefix,
+		)
+		fmt.Fprintf(b, `
+AND NOT (%[1]s = ANY($%[2]d::text[]) OR %[1]s ~ '^section [0-9]+$')
+AND length(%[3]s) >= $%[4]d`, leaf, n, textCol, n+1)
+		*args = append(*args, chunk.NonProseTitles(), int32(chunk.MinProseChars))
+		n += 2
 	}
 	return n
 }

@@ -262,12 +262,183 @@ item. Kept as history; see the CLI reference for the built behaviour.)*
 
 ## F07 — Research mode
 
+### Secondary-source expansion: a per-job toggle with its own filters
+
+- **What:** A toggle in the research composer, **Include secondary sources**, which widens a job from
+  the work being studied to the material *about* it: reviews, responses, commentary, later scholarship.
+  Off by default. On, the plan gains sub-questions that read the secondary literature and the report
+  keeps those findings visibly separate from the primary text.
+- **Why:** The gap is concrete, not hypothetical. A plan for a Rodney question produced the
+  sub-question *"How do scholarly reviews and secondary literature characterize the unity or duality of
+  Rodney's argument?"* and the harvest could not answer it, because the corpus holds the book and not
+  its reception. The planner was right to ask; the system had no way to look. A reader researching an
+  argument needs to know how it has been received, and that is a different question from what the text
+  says.
+- **The distinction this must preserve:** primary evidence is *what the work argues*; secondary
+  evidence is *what others say about it*. They must never be blended into one unsourced voice, or the
+  report's audit trail — the thing that makes this worth more than a plain chat — stops working. Each
+  claim carries which kind it rests on, and the report says so.
+
+#### Where the secondary sources come from
+
+Two sources, and they are different problems:
+
+1. **Other works in the corpus** — articles and books that are not the primary text but are about it or
+   about the same argument. They can support, contradict or supplement it. Everything above applies.
+2. **The open web** — articles and other media that build on the argument, searched when the reader
+   enables it.
+
+#### Web search: the constraint that decides the design
+
+The server has a documented **no-fetch property**: only `cmd/tributary-import` talks to the open web
+(see `ingest.mdc` and `corpus-import.mdc`), and `FUTURE.md` records that building the importer into the
+server was rejected on purpose because an empty SSRF surface is worth more than a simpler deployment.
+
+The shape is settled: **provider-side web search**. The model provider performs the fetch and returns
+results; the server never opens a socket to a search engine or to a result page. That keeps the
+no-fetch invariant intact without reversing it, and it needs no new vendor or key — the configured chat
+provider already has the key.
+
+Two consequences to design around:
+
+- **`Tools` is declared but unread.** `model.GenerateRequest.Tools` exists, and the chat engine's tool
+  loop is client-side: it declares its own `search`/`expand`, then interprets `resp.ToolCalls` and runs
+  `RunTool` itself. No backend reads `Tools` at all. A provider-side web search is therefore a new
+  backend capability plus a way to say "use your own web tool", not a flag that already works. The
+  provider's returned sources have to be parsed into citations.
+- **Best-effort, and it says so.** The chain can answer from a hop that has no web tool. Web search is
+  not a reason to fail a job, but silently returning corpus-only results when the reader asked for web
+  sources is worse than saying so: the report omits the web section and states that the web leg was
+  unavailable.
+
+A web citation carries **the URL and the quoted span the provider returned, plus the retrieval date**.
+No local copy is kept, so nothing may be asserted about text not in that quote. The chip opens the URL
+in a new tab. Web evidence is a distinct provenance kind, is never blended into one unsourced voice,
+and carries its URL.
+
+#### The schema fact that shapes it
+
+`research_evidence` has `chunk_id` and `document_id` **NOT NULL**, and a web result has neither. A web
+evidence row therefore needs one of: nullable columns plus a provenance kind, or a separate table. This
+is the first thing to settle when the work starts, because every citation path reads that table.
+
+#### The filter set
+
+The search layer already supports `kinds`, `topics`, `sources`, `published_after`,
+`published_before` and `provider`, and the corpus has seven kinds (`article`, `book`, `report`,
+`podcast_episode`, `video`, `documentary`, `other`). The toggle should be a small form over those,
+not a new query language.
+
+**Media to include** (multi-select over kinds; the ones that make sense as commentary):
+`article`, `podcast_episode`, `video`, `documentary`, `report`, `book`. Exclude `other` by default —
+it is a catch-all and its inclusion would silently widen the search.
+
+**Recency**, which matters for commentary in a way it never does for primary texts:
+- Published after / before, as an absolute range.
+- *Within the last N years* as a quick option, because "recent scholarship" is what a reader actually
+  wants and a date picker makes them work it out.
+- *Written after the primary work* — derived from the work's own year, so a Rodney (1972) question
+  never returns commentary published before it could exist. This one is worth having as a default
+  rather than an option: it is a correctness constraint, not a preference.
+
+**Further filters worth offering**, in rough order of how often a researcher would reach for them:
+- **Exclude the primary work's own author.** A search for Rodney's reception should not return Rodney.
+  Cheap to do from the `authors` field and it is the single most annoying false positive.
+- **Language**, when the corpus grows beyond English.
+- **Publication** (`sources`), already a filter: a reader may trust some outlets and not others.
+- **Peer-reviewed vs journalistic vs advocacy**, which is a judgement about publication rather than
+  about text. It needs a source-level attribute the corpus does not record today; record it on
+  `sources` when the corpus grows commentary deliberately.
+- **Exclude a source**, the mirror of the above, for a reader who wants to see the argument without a
+  particular critic.
+- **Length**, so a reader can ask for essays rather than abstracts. Needs a per-chunk or per-document
+  token count surfaced as a filter; documents already carry enough to derive it.
+- **Citation-count or influence**, once there is any signal. Not worth inventing a proxy for: a bad
+  metric here would quietly reorder the evidence.
+- **Named-critic or school**, which is really a topic filter with a friendlier front end: "responses
+  from the dependency-theory tradition". Possible once topics are curated rather than derived.
+
+#### What the planner should do differently
+
+With the toggle on, the planner should be told the secondary path exists, so it asks reception
+questions *knowingly* rather than by accident, and marks which sub-questions are secondary. The
+harvest then routes each sub-question down one path or the other. Mixing them in one sub-question is
+what produced the failure that started this: a question about the book's reception searched the book.
+
+#### What the report should do differently
+
+- A separate section, or a per-claim label, saying which findings come from the work and which from
+  its reception. Not one blended narrative.
+- A short line naming what was searched: "secondary sources: articles and podcasts, 1990-2025, 14
+  found". The reader should be able to tell whether an empty secondary section means "no one has
+  written about this" or "the filters excluded everything".
+- Never cite a secondary source as if the primary work said it. The existing citation contract handles
+  this if the two paths carry different evidence kinds.
+
+- **Prior art:** The operator has another local project that already fetches and reads contemporary
+  material. Read how it handles retrieval, freshness and provenance before designing this; do not copy
+  its storage model without checking it against the corpus contract.
+- **Depends on:** The F07 report contract (done), the grounding-modes item above, and the evidence-kind
+  distinction in the report. Also a corpus that actually contains commentary in more than one medium:
+  building the filters before there is anything to filter would produce six options that all return
+  the same three articles.
+- **How to start:** Add `secondary` as an evidence kind with its own filter set on the create request,
+  default off. Give the planner a flag so it can mark sub-questions as primary or secondary. Route the
+  harvest by that mark. Label the report. Then measure: run the F08 comparison with the toggle on and
+  off on a question whose reception is known, and check that the secondary section cites things the
+  primary path never could. Deferred until after the MVP because it adds a large quality surface — what
+  counts as good commentary, how to rank it, and how to keep it from drowning the primary text — that
+  should be measured before it is offered.
+
 ### Typed concept graph
 
 - **What:** A curated graph of relations such as contradicts, mediates, and transforms into, with time periods and split senses of a term.
 - **Why:** v1 stores a concept skeleton on each job. It is not a curated graph.
 - **Depends on:** Research jobs and a way for a person to curate relations.
 - **How to start:** Extend the stored skeleton after a curation workflow exists. Report writing does not wait for it.
+
+### Layered graph layout and user-edited diagrams
+
+- **What:** Two related things, both deferred together because the second is only worth building once
+  the first renders a plan cleanly.
+  1. **A real layered layout engine.** The plan diagram is drawn by hand-written rank assignment plus a
+     barycentre pass (`web/src/lib/plan-graph.ts`). That is enough for the six relations a plan may
+     hold. It is not enough for a curated graph with twenty nodes, multiple edges between the same
+     pair, or clusters. A layered layout library does rank assignment, crossing minimisation and edge
+     routing properly. Dagre's algorithm is the reference description worth reading before choosing
+     one: <https://github.com/dagrejs/dagre/wiki> (not opened while writing this note — verify it before
+     adopting anything from it).
+  2. **Diagrams the reader can edit to shape the research.** Add a relation, remove one, redirect an
+     edge from one concept to another, and have the plan — and therefore the harvest — follow the
+     edited graph. This turns the figure from a picture of the plan into one of the inputs to it.
+- **Why:** The figure is currently the clearest thing on the plan card, and it is also the least
+  flexible. A reader who can see that a relation is wrong has no way to say so except by describing it
+  in words, which the planner may or may not honour.
+- **Rejected on purpose:** Mermaid (130 MB unpacked, parses free text as syntax, so an apostrophe in a
+  concept term is a parse error) and a hand-rolled SVG (built, tried, and replaced by Vue Flow). Both
+  decisions are recorded in `planning/learnings/F07.md`; do not revisit them without reading that first.
+- **Depends on:** The plan checkpoint contract (`concept.gloss` and `relation.why` now carry the
+  diagram's text) and a way to store an edited plan, which `PATCH /v1/research/{id}/plan` already
+  provides. The layout library choice must be MIT or Apache-2.0 and ship its own types.
+- **How to start:** Swap `buildGraph`'s layout step for the library, keeping its return shape
+  (`nodes`, `edges`, `width`, `height`) so the "no scrolling" contract and its tests survive. Measure a
+  twenty-node graph before and after. Only then add edge editing, and make an edited relation a stored
+  plan field rather than a client-side override — the harvest reads the plan, so a client-only edit
+  would change the picture and not the research.
+
+### Multi-source research diagrams
+
+- **What:** Visualise relations across primary, secondary and web sources once secondary-source
+  expansion exists: which work argues what, which commentary supports or contradicts it, and where the
+  web material disagrees with the corpus.
+- **Why:** A single-work diagram answers "how does this argument hang together". A research question
+  with reception usually has a second shape — who says what about whom — and that shape is invisible in
+  a prose report.
+- **Depends on:** Secondary-source expansion (below), the provenance kind it introduces, and the
+  layered layout above. Building it first would draw one column of nodes and call it a diagram.
+- **How to start:** Do not start until the secondary path reports provenance per claim. Then extend
+  `buildGraph` with a node kind (`primary`, `secondary`, `web`) and render the kinds distinctly; the
+  relation vocabulary does not need to change.
 
 ### Answer grounding modes: strict and assisted
 
@@ -344,3 +515,47 @@ item. Kept as history; see the CLI reference for the built behaviour.)*
 - **Why:** The runner has to exist before those sweeps are worth running.
 - **Depends on:** The eval runner, the chunker default, and the fusion default.
 - **How to start:** Run them as sweeps on the public set. Change a default only when the public report says so.
+
+## F10 — Research is the only path
+
+Confirmed as [`planning/intents/F10.md`](planning/intents/F10.md) with tasks T60–T63. What
+follows is what that intent deliberately leaves open or defers, so it is not lost.
+
+### Web search: the shape that was settled, and the shape that was not
+
+- **Settled:** DeepSeek's **Search API** (`POST /v1/tools/search`), not the `deepseek_web_search`
+  server tool. The provider's docs direct agents to the API, and the server tools exist for
+  conversations where the model chooses to browse. `need_content: true` returns the page as
+  Markdown, so a citation rests on text we hold rather than a snippet taken on trust.
+  `rerank_score` (0–3) and `authority` (0–4) are grounding levers the corpus path does not have.
+- **Settled:** the server makes one POST to a configured endpoint and never dials a search
+  engine or a result page — the same egress shape as `internal/embed` and `internal/rerank`.
+  This needed a recorded decision and got one in T61.
+- **Not settled:** a second provider, or a fallback when DeepSeek is unreachable. The config
+  follows the `rerank` pattern, which already has `none`/`voyage`/`deepinfra`, so a second
+  implementation is cheap once one works.
+- **Not settled:** how a web source participates in a contradiction. A corpus claim against a
+  web claim is plausible and would make the contradictions section more useful, but it needs
+  the provenance distinction from T60 first.
+
+### Clarification: what it deliberately does not do
+
+- It searches **only the documents the report cites** when it needs more context. It never
+  searches the wider corpus; that is research further's job, and conflating them would make
+  the cheap action silently expensive.
+- It has no memory of its own beyond the report's evidence. A reader who wants a conversation
+  about the report, rather than an answer from it, is asking for a different feature.
+- It does not re-plan. A clarification that turns out to need a different method is a signal
+  to start a fresh research question.
+
+### Research further: deferred questions
+
+- Whether it can be cancelled mid-flight from the thread. The job engine already supports
+  cancellation; the UI question is whether a follow-up should look like a job or like an
+  answer while it runs.
+- Whether several research-further turns in one thread should see each other's reports. The
+  first version does not: each inherits the method and sources of the previous turn, not its
+  findings.
+- Whether the plan checkpoint should be optional on a *first* question, for a reader who
+  trusts the default method. Deliberately not offered yet: the checkpoint is the one place a
+  reader can catch a wrong direction before it costs a job.

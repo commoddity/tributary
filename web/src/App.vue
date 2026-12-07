@@ -4,9 +4,11 @@ import { useRoute } from 'vue-router'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
+import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import { authGate } from '@/lib/auth-gate'
 import { getRuntime, type ChatRuntime } from '@/lib/api'
+import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
 import type { Auth } from '@/lib/auth'
 
@@ -62,8 +64,8 @@ async function loadRuntime() {
     const body = await getRuntime()
     chatRuntime.value = body.chat ?? null
     runtimeError.value = ''
-  } catch {
-    runtimeError.value = 'Could not load API chat mode.'
+  } catch (err) {
+    runtimeError.value = noticeFor(err, 'The API could not be reached, so chat is unavailable.').message
     mapAPIError()
   }
 }
@@ -88,7 +90,13 @@ async function signOut() {
 <template>
   <div class="flex h-dvh flex-col">
     <header class="flex items-center justify-between gap-3 border-b px-3 py-2">
-      <router-link to="/" class="font-display text-lg leading-none tracking-[0.18em]">Tributary</router-link>
+      <div class="flex items-center gap-4">
+        <router-link to="/" class="font-display text-lg leading-none tracking-[0.18em]">Tributary</router-link>
+        <nav v-if="view === 'app'" class="flex items-center gap-3 text-sm" aria-label="Main">
+          <router-link to="/search" class="text-muted-foreground hover:text-foreground">Search</router-link>
+          <router-link to="/research" class="text-muted-foreground hover:text-foreground">Research</router-link>
+        </nav>
+      </div>
       <SettingsMenu
         v-if="view === 'app' && state && 'subject' in state"
         :subject="state.subject"
@@ -138,5 +146,9 @@ async function signOut() {
       <ChatRuntimeBanner :runtime="chatRuntime" :load-error="runtimeError" />
       <router-view class="min-h-0 flex-1" />
     </template>
+    <!-- Mounted at the root rather than per view: a failure while signing in or
+         loading the runtime has nowhere of its own to appear, and one mount point
+         keeps the toast from stacking when a view remounts. -->
+    <Toast />
   </div>
 </template>
