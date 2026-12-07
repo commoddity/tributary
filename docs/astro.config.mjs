@@ -36,6 +36,7 @@ export default defineConfig({
             'reference/sse',
             'reference/configuration',
             'reference/cli',
+            'reference/schema',
             'reference/method-documents',
             'reference/admin',
           ],
