@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,6 +32,7 @@ import (
 
 const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval labels --set PATH [--out FILE]
+       tributary eval publish-check --report FILE --set PATH
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -63,6 +65,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalRun(args[1:], stdout, stderr)
 	case "labels":
 		return evalLabels(args[1:], stdout, stderr)
+	case "publish-check":
+		return evalPublishCheck(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0
@@ -644,6 +648,45 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		out[key] = evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
 	}
 	return out, nil
+}
+
+// evalPublishCheck states whether a report may be published, and why not.
+//
+// It exists so the decision is a command rather than a judgement made while writing a
+// docs page: the rules are in code and the answer is the same every time.
+func evalPublishCheck(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval publish-check", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json to check")
+	setPath := fs.String("set", "", "the question set the run used")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval publish-check flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*setPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval publish-check needs --report and --set\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var report evals.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	if err := evals.Publishable(report, *setPath); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintln(stdout, "publishable")
+	return 0
 }
 
 // evalLabels writes a calibration skeleton for a set.

@@ -1,6 +1,6 @@
 # T56 — Evaluation proof
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T55
@@ -18,6 +18,7 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-07 | planned | Pending | Planned | Plan written; the paid run is a pause point with a dry-run first | |
 
 ## Requirements
 
@@ -84,6 +85,126 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 ### Execute model recommendation
 - medium/small (default) | large — rationale: …
 
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-07
+**Codebase snapshot:** `992bc85` on `T56-evaluation-proof`; `make verify-all` green at T55 close.
+**Feature:** F08
+**Execute model:** medium/small (default)
+**Behavior change:** yes (docs, defaults, and any gap a walk finds)
+**Irreversible:** no — but the paid run is a **Pause point**
+
+### Context for executor
+
+T53–T55 built the runner, the rubric, calibration and the comparison. This task proves the
+feature end to end and publishes the public numbers.
+
+Three prerequisites are **not** met today, and each is an operator action:
+
+1. **The sample corpus is not in the local database.** The DB holds the operator's own corpus
+   (4,572 documents under one provider). A public-set result must be measured against the
+   sample corpus, so `make samples-push` has to run first — and it needs
+   `TRIBUTARY_AUTH__PUSH_TOKEN` set to an access token carrying `ingest:write`. It is unset.
+2. **No human labels exist.** `backend/evals/sample/labels.yaml` was never committed. T54
+   shipped `eval labels` to generate a skeleton. Until a person fills in ≥30 answers and sets
+   `source: human`, every judged report prints "not calibrated".
+3. **The research arm does not compute judged scores.** `evalResearchBaseline` reports job
+   count, cost and failure notes only. A research row in a published comparison must therefore
+   say "cost and completion", not imply rubric scores.
+
+What this task must not do: invent labels, present a synthetic calibration as reliability, or
+publish a number measured against the operator's corpus while calling it a public-set result.
+
+### Steps
+
+1. **Gate the publication path.** Failing test: a function that decides whether a report may be
+   published refuses one whose calibration is absent or synthetic, one measured against a set
+   outside `backend/evals/sample/`, and one whose research arm has no judged scores while the
+   page claims them. → verify: fails.
+
+2. Implement the publication gate over the report JSON. → verify: step 1 passes.
+
+3. **Walk the F08 Success bullets** against the code and record each with evidence in
+   **Verification**: Success 1 (metrics + judged scores under a cap), 2 (private set confined),
+   3 (docs page shows results — *blocked on labels*), 4 (a comparison report and recorded
+   defaults — *blocked on the paid run*). Where a bullet is blocked, record it as blocked with
+   the reason rather than ticking it. → verify: the Verification section names an evidence path
+   or a blocker for every bullet.
+
+4. **Pause: the paid run.** Produce the estimate and present it via `AskQuestion`. It is:
+
+   - `make samples-push` first, so the measurement is over the sample corpus.
+   - `eval run --set backend/evals/sample/questions.yaml --retrieval-only` (free apart from
+     query embeddings) to get the retrieval numbers.
+   - `eval run --set backend/evals/sample/questions.yaml --baselines grounded,plain_llm
+     --max-cost 2.00` for judged scores.
+   - A two-model sweep only if the operator wants the defaults settled by measurement.
+     Estimate it separately: the sweep multiplies by variant count.
+   - The research arm only on explicit approval, priced at `researchCostFactor` × grounded.
+
+   → verify: the operator's explicit yes, and the cap stated back to them.
+
+5. With the yes, run it. Record every number, the cap, the spend and the run config.
+   → verify: the report exists and its spend is under the cap.
+
+6. **Publish.** Add a results section to `docs/src/content/docs/evaluation.md` with the public
+   numbers, the run config, the judge version and — if labels are still absent — an explicit
+   "not yet calibrated" line. Update the example config's defaults only if the sweep measured
+   them; otherwise record that the defaults remain the F02 choices and why.
+   → verify: `corepack yarn build` and the page's numbers match the report.
+
+7. **Product walk** on the local stack: ingest → search → MCP → chat with citations →
+   sign-in + limits → research report + export → eval. Record one line per step with what was
+   observed. Fix only gaps found, each with a failing test first, in the owning package.
+   → verify: every line recorded; any fix has a test.
+
+8. Update `planning/FUTURE.md` for what F08 deferred (scheduled runs, contextual headers,
+   fusion tuning, research-arm judged scores). → verify: the file names each with why and what
+   it depends on.
+
+9. `make verify-all`. → verify: green.
+
+### Tests to add
+- The publication gate: refuses absent calibration, synthetic calibration, a non-sample set,
+  and a research row claiming judged scores it does not have.
+- Whatever the product walk finds, each with a failing test first.
+
+### Commit subjects
+1. `F08 T56 S1 Refuse to publish a report that is not calibrated.`
+2. `F08 T56 S2 Record the evaluation proof evidence.`
+3. `F08 T56 S3 Publish the public evaluation results.`
+4. `F08 T56 S4 Record the deferred evaluation work.`
+
+### Verify commands
+- `make verify`
+- `make verify-all` before close-out
+- The operator's run, only with an explicit yes
+
+### Risks / pitfalls
+- **Publishing an uncalibrated number as reliability.** The gate in step 1 exists for this.
+- **Measuring the wrong corpus.** A public-set path with the operator's corpus in the database
+  produces a report that looks like a public result and is not. `samples-push` first, and the
+  report's set hash is not evidence of what was in the database.
+- **The research arm's cost.** A job is a plan, a harvest and a write per question. Estimate it
+  separately and never fold it into a grounded estimate.
+- **Spending without a cap.** Every paid invocation states `--max-cost` explicitly.
+- **This task can sprawl.** If the product walk finds more than a few gaps, file them as new
+  tasks instead of growing this one.
+
+### Pause points
+- **The paid run.** Every paid invocation is behind an explicit yes with a stated cap, per the
+  F08 constraint and `evals.mdc`.
+
+### Out of scope
+- Writing human labels on the operator's behalf. The skeleton is generated; the verdicts are a
+  person's.
+- Scheduled or nightly evaluation.
+- Contextual-header and fusion-tuning experiments.
+- Wiring judged scores into the research arm, unless the operator wants it in this task.
+
+### Execute model recommendation
+- medium/small (default) — documentation, a gate function, and a product walk.
+
 ## Test Plan
 
 - Each gap fix starts from a test that fails for the intended reason (fakes only; DB-backed tests via `make test-integration`).
@@ -126,7 +247,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Refuse to publish a report that is not calibrated. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
