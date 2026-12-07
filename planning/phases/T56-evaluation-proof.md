@@ -237,17 +237,48 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+### F08 Success bullets
+
+Recorded on branch `T56-evaluation-proof` at `0c99189`, before any paid run.
+
+| Success bullet | State | Evidence or blocker |
+| --- | --- | --- |
+| 1. `eval run --set backend/evals/sample/questions.yaml` produces retrieval metrics and judged scores for Tributary and baselines, stays under its cap, writes a report | **Built, not yet exercised on a real corpus** | `TestReport_*`, `TestRunner_costCapStopsRun`, `TestRetrievalScoringOverSeededDocuments` (integration, real DB). A real run is the Pause point below. |
+| 2. A private set writes only under `backend/evals/out/` and never into tracked files | **Met** | `TestOutputDir`, `TestIsPublicSet`, and the CLI case "eval run refuses a private report in the tracked tree". |
+| 3. The docs site shows the latest public-set results | **Blocked** | No public-set run exists yet, and `evals.Publishable` refuses a report with no human calibration. Two operator actions needed: `make samples-push` with an `ingest:write` token, and ≥30 human labels. |
+| 4. A comparison report compares two models or rerankers and records the chosen defaults | **Blocked** | The machinery is built and tested (`TestRankVariants`, `TestSweep*`, `TestComparisonReport*`, `evalSweep` wired to real runs). A real sweep is a paid run and the defaults cannot be recorded without one. |
+| 5. A report can be scored in strict grounding and any future assisted mode with the same rubric | **Met by design** | The rubric is chosen by `ApplicableDimensions` and `UngroundedDimensions` from the question and the answer shape, not from a mode flag a caller sets. A new assisted mode adds a dimension list, not a second judge. |
+
+### Gates
+
+- `make verify` — green at `0c99189`.
+- `make verify-all` — green.
+- `go test ./backend/evals/ -run TestPublishGate` — the publication gate refuses absent calibration, synthetic calibration, fewer than 30 compared answers, a private set, an unnamed judge, and a research row claiming scores it does not compute.
+
+### Not yet run (needs the operator's yes)
+
+- `make samples-push` — requires `TRIBUTARY_AUTH__PUSH_TOKEN` carrying `ingest:write`; it is unset.
+- The public-set judged run and any sweep.
+- The research arm, which is the expensive one.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+Product:
+- `backend/evals/publish.go` — **new**: `Publishable`, `MinimumLabelledAnswers`.
+- `backend/cmd/tributary/eval.go` — `eval publish-check`, and the usage text for it.
+
+Tests:
+- `backend/evals/publish_test.go` — **new**.
+
+Planning:
+- `planning/phases/T56-evaluation-proof.md`, `planning/phases/INDEX.md`.
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Refuse to publish a report that is not calibrated. | — |
+| S1 | Refuse to publish a report that is not calibrated. | `0c99189` |
+| S2 | Record the evaluation proof evidence. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
