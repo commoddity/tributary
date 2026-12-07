@@ -29,7 +29,7 @@ import (
 	"github.com/commoddity/tributary/internal/store"
 )
 
-func TestF02Proof(t *testing.T) {
+func TestExpandReturnsTheRightLocatorPerKind(t *testing.T) {
 	st, provider := openAPISearchDB(t)
 	articleRaw, article, articleChunks := f02LoadSample(t, "articles/pg-6842.json", provider)
 	bookRaw, book, bookChunks := f02LoadSample(t, "books/pg-549.json", provider)

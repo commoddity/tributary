@@ -57,7 +57,7 @@ func TestReplacingAPlanTurnRewritesItInPlace(t *testing.T) {
 	updated, err := st.ReplaceResearchPlanTurn(ctx, conv, jobID, "the revised plan", map[string]any{
 		"job_id": jobID.String(),
 		"method": "compare-sources",
-		"works":  []map[string]any{{"title": "Decolonial Marxism", "in_corpus": false}},
+		"works":  []map[string]any{{"title": "Collected Essays", "in_corpus": false}},
 	})
 	if err != nil {
 		t.Fatal(err)

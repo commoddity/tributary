@@ -10,6 +10,8 @@ pre-commit:
   commands:
     private-terms:
       run: scripts/check-private-terms.sh --staged
+    fixture-terms:
+      run: scripts/check-fixture-terms.sh --staged
     verify:
       run: make verify
 

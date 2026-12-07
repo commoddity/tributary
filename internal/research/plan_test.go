@@ -162,9 +162,9 @@ func TestAddingASourceIsReportedAndAllowed(t *testing.T) {
 	before := samplePlan()
 	after := samplePlan()
 	after.Concepts = append(after.Concepts,
-		Concept{ID: "w1", Term: "Decolonial Marxism", Kind: "work", Sense: "a collection the reader named"})
+		Concept{ID: "w1", Term: "Collected Essays", Kind: "work", Sense: "a collection the reader named"})
 
-	note := describePlanChange(before, after, "Add Decolonial Marxism to the sources", false)
+	note := describePlanChange(before, after, "Add Collected Essays to the sources", false)
 	if strings.Contains(note, "did not change") {
 		t.Fatalf("a source change reported as no change: %q", note)
 	}
@@ -172,7 +172,7 @@ func TestAddingASourceIsReportedAndAllowed(t *testing.T) {
 		t.Fatalf("the note does not say what changed: %q", note)
 	}
 	// The reader's own words are still there, so they can see what was understood.
-	if !strings.Contains(note, "Decolonial Marxism") {
+	if !strings.Contains(note, "Collected Essays") {
 		t.Fatalf("the note dropped the request: %q", note)
 	}
 }
@@ -204,7 +204,7 @@ func TestAFullIdeaListStillAcceptsASource(t *testing.T) {
 	}
 	plan.Relations = nil
 	plan.Concepts = append(plan.Concepts,
-		Concept{ID: "w1", Term: "Decolonial Marxism", Kind: "work", Sense: "a collection"})
+		Concept{ID: "w1", Term: "Collected Essays", Kind: "work", Sense: "a collection"})
 	if err := Validate(plan, methods); err != nil {
 		t.Fatalf("a full idea list refused a source: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestConceptAcceptsAPlausibleNameField(t *testing.T) {
 // catches both kinds at once, which per-field assertions did not.
 func TestConceptRoundTripKeepsEveryField(t *testing.T) {
 	want := Concept{
-		ID: "c1", Term: "Decolonial Marxism", Kind: "work",
+		ID: "c1", Term: "Collected Essays", Kind: "work",
 		Gloss: "essays", Period: "1970s", Sense: "a collection",
 		AddedByReader: true,
 	}

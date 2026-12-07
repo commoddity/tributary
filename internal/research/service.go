@@ -916,7 +916,7 @@ func describePlanChange(before, after Plan, instruction string, switched bool) s
 //
 // A source is a `work` or `actor` concept: the thing the research reads, as
 // opposed to an idea it reasons with. Case is folded because a model re-emitting
-// "decolonial marxism" for "Decolonial Marxism" is the same source renamed, not
+// "collected essays" for "Collected Essays: A Selection" is the same source renamed, not
 // two sources.
 func diffWorks(before, after Plan) (added, removed int) {
 	return diffTerms(before, after, isSourceKind)

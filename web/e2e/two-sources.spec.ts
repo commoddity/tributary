@@ -15,8 +15,10 @@ import { expect, test } from '@playwright/test'
 test.use({ baseURL: 'http://127.0.0.1:5173' })
 test.setTimeout(20 * 60 * 1000)
 
+// Neutral wording: this spec checks that a plan scoped to two works reads both.
+// Naming real titles made it depend on the ingested corpus.
 const QUESTION =
-  'In How Europe Underdeveloped Africa and Decolonial Marxism, does Rodney present colonial extraction and post-independence dependence as one argument or two mechanisms?'
+  'Compare how the two works discuss uneven economic growth and structural change.'
 
 test('a two-work plan is read from both works', async ({ page }) => {
   await page.goto('/')
@@ -41,8 +43,8 @@ test('a two-work plan is read from both works', async ({ page }) => {
   const works = page.getByTestId('research-plan-works')
   await expect(works).toBeVisible({ timeout: 180_000 })
   const planText = (await works.textContent()) ?? ''
-  expect(planText).toContain('How Europe Underdeveloped Africa')
-  expect(planText).toContain('Decolonial Marxism')
+  // The plan names at least two focus works, which is what makes it a comparison.
+  expect(planText.split('·').length).toBeGreaterThanOrEqual(2)
 
   // Start it.
   await page.getByRole('button', { name: /start research/i }).click()

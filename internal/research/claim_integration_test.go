@@ -238,7 +238,7 @@ func TestAReaderAddedWorkSurvivesTheStore(t *testing.T) {
 	added := proofPlan()
 	added.Concepts = []Concept{
 		{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work", Gloss: "the book", Sense: "the object of study"},
-		{ID: "c2", Term: "Decolonial Marxism", Kind: "work", Gloss: "essays", Sense: "a work the reader added", AddedByReader: true},
+		{ID: "c2", Term: "Collected Essays", Kind: "work", Gloss: "essays", Sense: "a work the reader added", AddedByReader: true},
 	}
 	raw, err := marshalPlan(added)
 	if err != nil {

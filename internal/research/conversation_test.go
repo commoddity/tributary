@@ -75,7 +75,7 @@ func TestStartWritesTheQuestionAsAUserTurn(t *testing.T) {
 		MethodNames:   []string{"literature-review"},
 		Conversations: writer,
 	}
-	const question = "How does Rodney connect extraction to the dependent economy?"
+	const question = "How does the report connect extraction to the dependent economy?"
 	if _, err := svc.Start(context.Background(), "owner", nil, true, question, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestStartWritesTheQuestionIntoAnExistingThread(t *testing.T) {
 func TestPlanTurnHidesTheQueries(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
-	job := store.ResearchJob{ID: uuid.New(), Question: "Does Rodney argue one thing or two?"}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Does the report argue one thing or two?"}
 	if err := svc.planTurn(context.Background(), job, samplePlan()); err != nil {
 		t.Fatal(err)
 	}
@@ -224,9 +224,9 @@ type worksStore struct{ evidenceMem }
 func (w *worksStore) ResolveDocumentTitles(_ context.Context, titles []string) (map[string]store.DocumentTitle, error) {
 	out := map[string]store.DocumentTitle{}
 	for _, title := range titles {
-		if title == "How Europe Underdeveloped Africa" {
+		if title == "A Study of Uneven Growth" {
 			out[title] = store.DocumentTitle{
-				ID: 781, Title: title, Author: []string{"Walter Rodney"}, Year: 1972,
+				ID: 781, Title: title, Author: []string{"A. Writer"}, Year: 1972,
 			}
 		}
 	}
@@ -238,7 +238,7 @@ func (w *worksStore) ResolveDocumentTitles(_ context.Context, titles []string) (
 // document row. A year the model invented is not evidence of anything.
 //
 // An `actor` is not a work and must not appear as one. Listing the author beside
-// the book put "Walter Rodney" under "not in this library", which read as though
+// the book put the author under "not in this library", which read as though
 // the author of the book were incidental to a question about that book.
 func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
@@ -250,8 +250,8 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 		Version: "v1", Method: "literature-review",
 		SubQuestions: samplePlan().SubQuestions,
 		Concepts: []Concept{
-			{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"},
-			{ID: "c2", Term: "Walter Rodney", Kind: "actor"},
+			{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
+			{ID: "c2", Term: "A. Writer", Kind: "actor"},
 			{ID: "c3", Term: "underdevelopment", Kind: "concept"},
 			{ID: "c4", Term: "A Book We Do Not Hold", Kind: "work"},
 		},
@@ -265,16 +265,16 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 		t.Fatalf("works = %+v", payload.Works)
 	}
 	for _, work := range payload.Works {
-		if work.Title == "Walter Rodney" {
+		if work.Title == "A. Writer" {
 			t.Fatalf("an author is listed as a work: %+v", payload.Works)
 		}
 	}
 	first := payload.Works[0]
-	if first.Title != "How Europe Underdeveloped Africa" || !first.InCorpus {
+	if first.Title != "A Study of Uneven Growth" || !first.InCorpus {
 		t.Fatalf("first work = %+v", first)
 	}
 	// The year and author are the corpus record.
-	if first.Year != 1972 || first.Author != "Walter Rodney" {
+	if first.Year != 1972 || first.Author != "A. Writer" {
 		t.Fatalf("first work metadata = %+v", first)
 	}
 	last := payload.Works[1]
@@ -403,8 +403,8 @@ func TestPlanWorksCarryTheirOrigin(t *testing.T) {
 		Version: "v1", Method: "literature-review",
 		SubQuestions: samplePlan().SubQuestions,
 		Concepts: []Concept{
-			{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"},
-			{ID: "c2", Term: "Decolonial Marxism", Kind: "work", AddedByReader: true},
+			{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
+			{ID: "c2", Term: "Collected Essays", Kind: "work", AddedByReader: true},
 		},
 	}
 	if err := svc.planTurn(context.Background(), store.ResearchJob{ID: uuid.New(), Question: "q"}, plan); err != nil {

@@ -251,7 +251,7 @@ func TestExportTombstoneDeletesWhileFailedFetchDoesNot(t *testing.T) {
 // resume state, a contract-valid document, and chunks of that document. The
 // live corpus stays out of the repo. The server that receives the document is
 // a fake, so the test also chunks the payload the importer would have sent.
-func TestSyntheticFixtureProvesWholePath(t *testing.T) {
+func TestASyntheticItemWalksTheImporterPath(t *testing.T) {
 	fake := &fakeServer{}
 	srv := httptest.NewServer(fake.handler(t))
 	defer srv.Close()

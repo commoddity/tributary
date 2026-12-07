@@ -35,11 +35,11 @@ const plan = {
     },
   ],
   concepts: [
-    { id: 'c1', term: 'Walter Rodney', kind: 'actor', period: '1972', sense: 'author of How Europe Underdeveloped Africa' },
+    { id: 'c1', term: 'A. Writer', kind: 'actor', period: '1972', sense: 'author of A Study of Uneven Growth' },
     { id: 'c2', term: 'underdevelopment', kind: 'concept', sense: 'structural dependency produced by extraction' },
   ],
   relations: [
-    { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'Walter Rodney expresses underdevelopment.' },
+    { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'A. Writer expresses underdevelopment.' },
   ],
   editable: true,
 }
@@ -229,10 +229,10 @@ describe('ResearchModifyPlan', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     // Typing must not issue a request: it moved the page under the cursor on
     // every keystroke and asked a question nobody had finished.
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('rodney')
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('growth')
     expect(wrapper.emitted('searchSources')).toBeUndefined()
     await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-    expect(wrapper.emitted('searchSources')).toEqual([['rodney']])
+    expect(wrapper.emitted('searchSources')).toEqual([['growth']])
   })
 
 
@@ -246,10 +246,10 @@ describe('ResearchModifyPlan', () => {
     const wrapper = mount(ResearchModifyPlan, { attachTo: document.body,
       props: {
         ...plan,
-        sourceResults: [{ id: 7, title: 'Decolonial Marxism', authors: ['Walter Rodney'], year: 2022 }],
+        sourceResults: [{ id: 7, title: 'Economic Development', authors: ['A. Writer'], year: 2022 }],
       },
     })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
     await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
     // The results live in a dialog, which portals to the body outside the
     // wrapper's tree, so it is queried from the document.
@@ -258,18 +258,18 @@ describe('ResearchModifyPlan', () => {
     ;(result as HTMLElement).click()
     await wrapper.vm.$nextTick()
     // Staged, and visible as an addition before anything is written.
-    expect(wrapper.text()).toContain('Decolonial Marxism')
+    expect(wrapper.text()).toContain('Economic Development')
     expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
     await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
     const emitted = wrapper.emitted('modify') as [[{ addedSources: string[] }]]
-    expect(emitted[0][0].addedSources).toEqual(['Decolonial Marxism'])
+    expect(emitted[0][0].addedSources).toEqual(['Economic Development'])
     wrapper.unmount()
   })
 
   it('collapses to a chevron and a one-line hint', () => {
     const wrapper = mount(ResearchModifyPlan, {
       props: { method: 'literature-review', concepts: [], subQuestions: [],
-        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }] },
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }] },
     })
     const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
     // Collapsed by default, and it still says what the plan is, so a reader who
@@ -309,7 +309,7 @@ describe('ResearchModifyPlan', () => {
           { name: 'literature-review', description: 'Survey the corpus.' },
           { name: 'compare-sources', description: 'Set sources beside each other.' },
         ],
-        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       },
     })
     // One work under compare-sources is the one rule the server enforces, so the
@@ -327,8 +327,8 @@ describe('ResearchModifyPlan', () => {
         subQuestions: [],
         methods: [{ name: 'compare-sources', description: 'Set sources beside each other.' }],
         works: [
-          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
-          { title: 'Decolonial Marxism', in_corpus: true },
+          { title: 'A Study of Uneven Growth', in_corpus: true },
+          { title: 'Economic Development', in_corpus: true },
         ],
       },
     })
@@ -343,7 +343,7 @@ describe('ResearchModifyPlan', () => {
         concepts: [],
         subQuestions: [],
         works: [
-          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
+          { title: 'A Study of Uneven Growth', in_corpus: true },
           { title: 'A Book We Do Not Hold', in_corpus: false },
         ],
       },
@@ -359,7 +359,7 @@ describe('ResearchModifyPlan', () => {
         method: 'literature-review',
         concepts: [],
         subQuestions: [],
-        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       },
     })
     expect(wrapper.find('[data-testid="research-plan-missing-hint"]').exists()).toBe(false)
@@ -375,18 +375,18 @@ describe('ResearchModifyPlan', () => {
         subQuestions: [],
         works: [],
         sourceResults: [
-          { id: 1, title: 'Decolonial Marxism: Essays from the Pan-African Revolution', authors: ['Walter Rodney'], year: 2022 },
+          { id: 1, title: 'Economic Development: Essays from the Pan-African Revolution', authors: ['A. Writer'], year: 2022 },
         ],
       },
     })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
     await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
     await wrapper.vm.$nextTick()
     const row = document.querySelector('[data-testid="research-plan-source-result"]')
     // The author must never wrap mid-surname while the middle of the row is empty:
     // the title truncates and the byline stays whole.
     const byline = Array.from(row?.querySelectorAll('span') ?? []).find((el) =>
-      (el.textContent ?? '').includes('Walter Rodney'),
+      (el.textContent ?? '').includes('A. Writer'),
     )
     expect(byline?.className).toContain('whitespace-nowrap')
     expect(byline?.className).toContain('shrink-0')
@@ -414,7 +414,7 @@ describe('ResearchModifyPlan', () => {
         method: 'literature-review',
         concepts: [],
         subQuestions: [],
-        works: [{ title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true }],
+        works: [{ title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true }],
       },
     })
     // The plan is a proposal about what to read, made from the question. Letting a
@@ -431,11 +431,11 @@ describe('ResearchModifyPlan', () => {
         method: 'literature-review',
         concepts: [],
         subQuestions: [],
-        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
-        sourceResults: [{ id: 7, title: 'Decolonial Marxism', year: 2022 }],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+        sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
       },
     })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
     await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
     await wrapper.vm.$nextTick()
     const result = document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement
@@ -456,11 +456,11 @@ describe('ResearchModifyPlan', () => {
         method: 'literature-review',
         concepts: [],
         subQuestions: [],
-        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
-        sourceResults: [{ id: 7, title: 'Decolonial Marxism', year: 2022 }],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+        sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
       },
     })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('decolonial')
+    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
     await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
     await wrapper.vm.$nextTick()
     ;(document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement).click()
@@ -480,8 +480,8 @@ describe('ResearchModifyPlan', () => {
         concepts: [],
         subQuestions: [],
         works: [
-          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
-          { title: 'Decolonial Marxism', year: 2022, in_corpus: true, added_by_reader: true },
+          { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
+          { title: 'Economic Development', year: 2022, in_corpus: true, added_by_reader: true },
         ],
       },
     })
@@ -492,8 +492,8 @@ describe('ResearchModifyPlan', () => {
     const removable = wrapper.findAll('[data-testid="research-plan-remove-source"]')
     expect(fixed).toHaveLength(1)
     expect(removable).toHaveLength(1)
-    expect(fixed[0].element.closest('li')?.textContent).toContain('How Europe Underdeveloped Africa')
-    expect(removable[0].element.closest('li')?.textContent).toContain('Decolonial Marxism')
+    expect(fixed[0].element.closest('li')?.textContent).toContain('A Study of Uneven Growth')
+    expect(removable[0].element.closest('li')?.textContent).toContain('Economic Development')
   })
 
   it('stages the removal of a reader-added work and sends it', async () => {
@@ -503,8 +503,8 @@ describe('ResearchModifyPlan', () => {
         concepts: [],
         subQuestions: [],
         works: [
-          { title: 'How Europe Underdeveloped Africa', in_corpus: true },
-          { title: 'Decolonial Marxism', in_corpus: true, added_by_reader: true },
+          { title: 'A Study of Uneven Growth', in_corpus: true },
+          { title: 'Economic Development', in_corpus: true, added_by_reader: true },
         ],
       },
     })
@@ -512,7 +512,7 @@ describe('ResearchModifyPlan', () => {
     expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
     await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
     const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
-    expect(emitted[0][0].removedSources).toEqual(['Decolonial Marxism'])
+    expect(emitted[0][0].removedSources).toEqual(['Economic Development'])
   })
 
   it('will not stage a removal for a planner-chosen work', async () => {
@@ -521,7 +521,7 @@ describe('ResearchModifyPlan', () => {
         method: 'literature-review',
         concepts: [],
         subQuestions: [],
-        works: [{ title: 'How Europe Underdeveloped Africa', in_corpus: true }],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       },
     })
     // No control exists, and the handler refuses too: the flag is on the plan, so

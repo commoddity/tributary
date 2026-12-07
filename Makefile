@@ -49,6 +49,7 @@ help:
 	@echo "  make sqlc               - regenerate internal/store/db from queries/ and migrations/"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
 	@echo "  make check-private-terms - full private-term scan (tree + history)"
+	@echo "  make fixture-terms      - keep corpus vocabulary out of code and fixtures"
 	@echo "  make clean              - remove $(DIST)/"
 	@echo "  make install-hooks      - lefthook install"
 
@@ -160,7 +161,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint sqlc-check test web-test web-build build
+verify: lint sqlc-check test web-test web-build build fixture-terms
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
@@ -338,6 +339,11 @@ samples-push:
 
 check-private-terms:
 	scripts/check-private-terms.sh --all
+
+# fixture-terms keeps corpus vocabulary out of code, prompts and fixtures. The list
+# is private and absent on a fresh clone, where the script prints a notice and passes.
+fixture-terms:
+	@scripts/check-fixture-terms.sh --all
 
 clean:
 	rm -rf "$(DIST)"

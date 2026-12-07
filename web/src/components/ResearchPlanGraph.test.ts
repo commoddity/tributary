@@ -22,9 +22,9 @@ afterEach(() => {
 })
 
 const concepts = [
-  { id: 'c1', term: 'colonial extraction', kind: 'concept' },
-  { id: 'c2', term: 'colonial economy', kind: 'concept' },
-  { id: 'c3', term: 'post-independence dependence', kind: 'concept' },
+  { id: 'c1', term: 'resource extraction', kind: 'concept' },
+  { id: 'c2', term: 'export economy', kind: 'concept' },
+  { id: 'c3', term: 'post-transfer dependence', kind: 'concept' },
 ]
 const relations = [
   { from: 'c1', to: 'c2', relation: 'transforms_into' },
@@ -35,7 +35,7 @@ describe('ResearchPlanGraph', () => {
   it('renders one box per concept', () => {
     const wrapper = mount(ResearchPlanGraph, { props: { concepts, relations } })
     expect(wrapper.findAll('.vue-flow__node')).toHaveLength(3)
-    expect(wrapper.text()).toContain('colonial extraction')
+    expect(wrapper.text()).toContain('resource extraction')
     wrapper.unmount()
   })
 
@@ -78,10 +78,10 @@ describe('ResearchPlanGraph', () => {
   // bottom.
   it('draws only the concepts a relation connects', () => {
     const wrapper = mount(ResearchPlanGraph, {
-      props: { concepts: [...concepts, { id: 'c4', term: 'Walter Rodney', kind: 'actor' }], relations },
+      props: { concepts: [...concepts, { id: 'c4', term: 'A. Writer', kind: 'actor' }], relations },
     })
     expect(wrapper.findAll('.vue-flow__node')).toHaveLength(3)
-    expect(wrapper.text()).not.toContain('Walter Rodney')
+    expect(wrapper.text()).not.toContain('A. Writer')
     wrapper.unmount()
   })
 
@@ -122,11 +122,11 @@ describe('buildGraph', () => {
 
   it('wraps a rank wider than the figure rather than shrinking the text', () => {
     const wide = [
-      { id: 'root', term: 'capitalism' },
+      { id: 'root', term: 'market economy' },
       { id: 'a', term: 'extraction' },
       { id: 'b', term: 'dependence' },
-      { id: 'c', term: 'underdevelopment' },
-      { id: 'd', term: 'neocolonialism' },
+      { id: 'c', term: 'structural weakness' },
+      { id: 'd', term: 'external dependency' },
     ]
     const fan = [
       { from: 'root', to: 'a', relation: 'determines' },
@@ -150,13 +150,13 @@ describe('buildGraph', () => {
   // taller instead of being cut off.
   it('grows a node to fit its definition rather than clipping it', () => {
     const short = buildGraph(
-      [{ id: 'a', term: 'capitalism', sense: 'an economic system' }, { id: 'b', term: 'imperialism', sense: 'expansion' }],
+      [{ id: 'a', term: 'market economy', sense: 'an economic system' }, { id: 'b', term: 'expansionism', sense: 'expansion' }],
       [{ from: 'a', to: 'b', relation: 'expresses' }],
     )
     const long = buildGraph(
       [
-        { id: 'a', term: 'capitalism', sense: 'an economic system whose expansion produces dependency elsewhere and reorganises it' },
-        { id: 'b', term: 'imperialism', sense: 'expansion' },
+        { id: 'a', term: 'market economy', sense: 'an economic system whose expansion produces dependency elsewhere and reorganises it' },
+        { id: 'b', term: 'expansionism', sense: 'expansion' },
       ],
       [{ from: 'a', to: 'b', relation: 'expresses' }],
     )
@@ -168,8 +168,8 @@ describe('buildGraph', () => {
   it('prefers the gloss to the sense for the node text', () => {
     const graph = buildGraph(
       [
-        { id: 'a', term: 'colonial extraction', sense: 'a long definition that would not fit a box', gloss: 'draining surplus' },
-        { id: 'b', term: 'underdevelopment', sense: 'x' },
+        { id: 'a', term: 'resource extraction', sense: 'a long definition that would not fit a box', gloss: 'draining surplus' },
+        { id: 'b', term: 'structural weakness', sense: 'x' },
       ],
       [{ from: 'a', to: 'b', relation: 'reproduces' }],
     )
@@ -178,7 +178,7 @@ describe('buildGraph', () => {
   })
 
   it('does not draw a concept no relation touches', () => {
-    const graph = buildGraph([...concepts, { id: 'c4', term: 'Walter Rodney' }], relations)
+    const graph = buildGraph([...concepts, { id: 'c4', term: 'A. Writer' }], relations)
     expect(graph.nodes.find((n) => n.id === 'c4')).toBeUndefined()
     // And the drawn nodes are exactly the connected ones.
     expect(graph.nodes.map((n) => n.id).sort()).toEqual(['c1', 'c2', 'c3'])
@@ -200,9 +200,9 @@ describe('buildGraph', () => {
     // Two roots feeding one idea: the barycentre pass should not leave the
     // target over one side, which is what makes the crossing in a fan.
     const shared = [
-      { id: 'left', term: 'colonial extraction' },
-      { id: 'right', term: 'comprador bourgeoisie' },
-      { id: 'end', term: 'post-independence dependence' },
+      { id: 'left', term: 'resource extraction' },
+      { id: 'right', term: 'regional merchant class' },
+      { id: 'end', term: 'post-transfer dependence' },
     ]
     const fan = [
       { from: 'left', to: 'end', relation: 'mediates' },
@@ -219,25 +219,25 @@ describe('buildGraph', () => {
 
 describe('rank-skipping edges', () => {
   // The plan that broke the diagram. `class formation` sits in the root rank and
-  // `post-independence dependence` two ranks below it, so the straight curve
+  // `post-transfer dependence` two ranks below it, so the straight curve
   // between them passed underneath the node in the rank it skipped. The same
-  // happened to `colonial extraction → underdevelopment`.
+  // happened to `resource extraction → structural weakness`.
   const six = [
     { id: 'surplus_drain', term: 'surplus drain', gloss: 'value leaving Africa' },
-    { id: 'decolonization', term: 'decolonization', gloss: 'formal power transfer' },
+    { id: 'sovereignty transfer', term: 'sovereignty transfer', gloss: 'formal power transfer' },
     { id: 'class_formation', term: 'class formation', gloss: 'elite brokerage' },
-    { id: 'colonial_extraction', term: 'colonial extraction', gloss: 'drain under colonial rule' },
-    { id: 'neocolonialism', term: 'neocolonialism', gloss: 'sovereignty without economic control' },
-    { id: 'post_independence_dependence', term: 'post-independence dependence', gloss: 'external control after sovereignty' },
-    { id: 'underdevelopment', term: 'underdevelopment', gloss: 'produced structural weakness' },
+    { id: 'colonial_extraction', term: 'resource extraction', gloss: 'drain under colonial rule' },
+    { id: 'external dependency', term: 'external dependency', gloss: 'sovereignty without economic control' },
+    { id: 'post_independence_dependence', term: 'post-transfer dependence', gloss: 'external control after sovereignty' },
+    { id: 'structural weakness', term: 'structural weakness', gloss: 'produced structural weakness' },
   ]
   const sixRelations = [
     { from: 'surplus_drain', to: 'colonial_extraction', relation: 'expresses' },
-    { from: 'decolonization', to: 'neocolonialism', relation: 'transforms_into' },
+    { from: 'sovereignty transfer', to: 'external dependency', relation: 'transforms_into' },
     { from: 'class_formation', to: 'post_independence_dependence', relation: 'mediates' },
-    { from: 'neocolonialism', to: 'post_independence_dependence', relation: 'expresses' },
-    { from: 'colonial_extraction', to: 'underdevelopment', relation: 'determines' },
-    { from: 'post_independence_dependence', to: 'underdevelopment', relation: 'reproduces' },
+    { from: 'external dependency', to: 'post_independence_dependence', relation: 'expresses' },
+    { from: 'colonial_extraction', to: 'structural weakness', relation: 'determines' },
+    { from: 'post_independence_dependence', to: 'structural weakness', relation: 'reproduces' },
   ]
 
   it('never draws an edge that spans more than one row', () => {
@@ -278,7 +278,7 @@ describe('rank-skipping edges', () => {
       return walk(from)
     }
     expect(reaches('class_formation', 'post_independence_dependence')).toBe(true)
-    expect(reaches('colonial_extraction', 'underdevelopment')).toBe(true)
+    expect(reaches('colonial_extraction', 'structural weakness')).toBe(true)
   })
 
   it('keeps the relation label on the hop a reader meets first', () => {
@@ -297,7 +297,7 @@ describe('segmentHitsBox', () => {
 
   it('finds a diagonal crossing', () => {
     // The hop from `class formation` down to a waypoint left of it, straight
-    // through `neocolonialism`. This is the exact geometry that survived three
+    // through `external dependency`. This is the exact geometry that survived three
     // rounds of fixes because the intersection helper was wrong.
     expect(segmentHitsBox(516, 52, 319, 205, box)).toBe(true)
   })
@@ -315,24 +315,24 @@ describe('segmentHitsBox', () => {
 })
 
 describe('edge labels', () => {
-  // The label on `colonial extraction → underdevelopment` was drawn at the
+  // The label on `resource extraction → structural weakness` was drawn at the
   // midpoint of its path, which for a rank-skipping edge is inside the rank it
   // skips. The path had been routed around the obstruction; the label had not.
   const ranked = {
     concepts: [
-      { id: 'decolonization', term: 'decolonization', gloss: 'formal power transfer' },
+      { id: 'sovereignty transfer', term: 'sovereignty transfer', gloss: 'formal power transfer' },
       { id: 'surplus_drain', term: 'surplus drain', gloss: 'value leaving Africa' },
-      { id: 'colonial_extraction', term: 'colonial extraction', gloss: 'drain under colonial rule' },
-      { id: 'neocolonialism', term: 'neocolonialism', gloss: 'sovereignty without control' },
-      { id: 'post_dependence', term: 'post-independence dependence', gloss: 'control after sovereignty' },
-      { id: 'underdevelopment', term: 'underdevelopment', gloss: 'produced weakness' },
+      { id: 'colonial_extraction', term: 'resource extraction', gloss: 'drain under colonial rule' },
+      { id: 'external dependency', term: 'external dependency', gloss: 'sovereignty without control' },
+      { id: 'post_dependence', term: 'post-transfer dependence', gloss: 'control after sovereignty' },
+      { id: 'structural weakness', term: 'structural weakness', gloss: 'produced weakness' },
     ],
     relations: [
-      { from: 'decolonization', to: 'neocolonialism', relation: 'transforms_into' },
+      { from: 'sovereignty transfer', to: 'external dependency', relation: 'transforms_into' },
       { from: 'surplus_drain', to: 'colonial_extraction', relation: 'expresses' },
-      { from: 'neocolonialism', to: 'post_dependence', relation: 'expresses' },
-      { from: 'colonial_extraction', to: 'underdevelopment', relation: 'determines' },
-      { from: 'post_dependence', to: 'underdevelopment', relation: 'reproduces' },
+      { from: 'external dependency', to: 'post_dependence', relation: 'expresses' },
+      { from: 'colonial_extraction', to: 'structural weakness', relation: 'determines' },
+      { from: 'post_dependence', to: 'structural weakness', relation: 'reproduces' },
     ],
   }
 
@@ -390,10 +390,10 @@ describe('edges never cross a node', () => {
   // The gutter is in the figure's margin, so no box can occupy it whatever the
   // ranks did with their wrapping.
   const tangled = [
-    { id: 'a', term: 'comprador bourgeoisie', gloss: 'transmission belt for dependence' },
-    { id: 'b', term: 'state capital', gloss: 'lever against comprador capital' },
-    { id: 'c', term: 'national bourgeoisie', gloss: 'vacillating anti-imperial agent' },
-    { id: 'd', term: 'dependent development', gloss: 'the dependent outcome' },
+    { id: 'a', term: 'regional merchant class', gloss: 'relay for dependence' },
+    { id: 'b', term: 'state capital', gloss: 'lever against merchant capital' },
+    { id: 'c', term: 'domestic trading class', gloss: 'vacillating reformist agent' },
+    { id: 'd', term: 'dependent growth', gloss: 'the dependent outcome' },
     { id: 'e', term: 'transformed sovereignty', gloss: 'test of genuine independence' },
     { id: 'f', term: 'national-popular alliance', gloss: 'disciplining mechanism' },
     { id: 'g', term: 'Third World decolonisation', gloss: 'window for class realignment' },
@@ -452,20 +452,20 @@ describe('edges never cross a node', () => {
 })
 
 describe('the seven-idea plan a reader photographed', () => {
-  // That diagram was legible apart from one orphaned box: `neocolonialism` drew
-  // with no arrows though the plan relates `national bourgeoisie -> neocolonialism`.
+  // That diagram was legible apart from one orphaned box: `external dependency` drew
+  // with no arrows though the plan relates `domestic trading class -> external dependency`.
   // The cause was a band test that treated a node in the source or target row as
   // an obstacle, so every offset edge detoured to the margin and one of them ended
   // up detached. These pin the properties that fix depends on.
   const ideas = [
-    { id: 'nb', term: 'national bourgeoisie', gloss: 'contested local capitalist agent' },
-    { id: 'imp', term: 'imperialism', gloss: 'external constraint on local capital' },
-    { id: 'cb', term: 'comprador bourgeoisie', gloss: 'foreign-tied local capital' },
-    { id: 'dd', term: 'dependent development', gloss: 'growth without sovereignty' },
+    { id: 'nb', term: 'domestic trading class', gloss: 'contested local capitalist agent' },
+    { id: 'imp', term: 'expansionism', gloss: 'external constraint on local capital' },
+    { id: 'cb', term: 'regional merchant class', gloss: 'externally tied local capital' },
+    { id: 'dd', term: 'dependent growth', gloss: 'growth without sovereignty' },
     { id: 'ait', term: 'transformed sovereignty', gloss: 'sovereignty project at stake' },
-    { id: 'ca', term: 'class alliance', gloss: 'coalition conditioning reliability' },
-    { id: 'neo', term: 'neocolonialism', gloss: 'test of bourgeois reliability' },
-    { id: 'ndr', term: 'national democratic revolution', gloss: 'stage for bourgeois leadership' },
+    { id: 'ca', term: 'broad alliance', gloss: 'coalition conditioning reliability' },
+    { id: 'neo', term: 'external dependency', gloss: 'test of class reliability' },
+    { id: 'ndr', term: 'national reform period', gloss: 'stage for class leadership' },
   ]
   const rels = [
     { from: 'imp', to: 'nb', relation: 'determines' },

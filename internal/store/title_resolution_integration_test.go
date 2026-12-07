@@ -7,70 +7,91 @@ import (
 	"testing"
 )
 
-// TestAShortenedTitleResolvesToTheOneWorkItMeans is the second half of the reader's
-// bug.
+// TestAShortenedTitleResolvesToTheOneWorkItMeans covers a plan naming a work the
+// way a person says it aloud, where the corpus stores the full title. Exact
+// matching missed it, so the work was neither scoped nor shown: the harvest never
+// read it and the report cited one source while the card promised two.
 //
-// Their plan named "Decolonial Marxism"; the corpus holds "Decolonial Marxism:
-// Essays from the Pan-African Revolution". Exact matching missed it, so the work
-// was neither scoped nor shown: the harvest never read it and the report cited one
-// source while the card promised two. A model that has never seen this corpus
-// writes the title a person says aloud, so this has to resolve.
+// The documents are created here rather than taken from the ingested corpus. The
+// earlier version asserted against real titles and skipped when they were absent,
+// which meant it passed silently on a machine without that dataset and made the
+// repo depend on database contents.
 func TestAShortenedTitleResolvesToTheOneWorkItMeans(t *testing.T) {
 	ctx := context.Background()
-	st := testStore
+	p := newProvider(t)
 
-	const full = "Decolonial Marxism: Essays from the Pan-African Revolution"
-	const short = "Decolonial Marxism"
+	// A deliberately distinctive stem. The substring fallback only resolves when
+	// exactly one document matches, so a phrase like "Economic Development" can
+	// collide with an ingested title and make this test depend on database
+	// contents — which is the thing this file exists to stop doing.
+	const full = "Zephyrine Studies: Collected Essays"
+	const short = "Zephyrine Studies"
+	if _, err := testStore.CreateDocument(ctx, textDoc(p, "full-title", "A passage on growth and trade.")); err != nil {
+		t.Fatal(err)
+	}
+	// textDoc has a fixed title; set the one this test needs.
+	exec(t, "UPDATE documents SET title = $1 WHERE provider_id = (SELECT id FROM providers WHERE slug = $2)", full, p)
 
-	exact, err := st.ResolveDocumentTitles(ctx, []string{full})
+	exact, err := testStore.ResolveDocumentTitles(ctx, []string{full})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want, ok := exact[full]
 	if !ok {
-		t.Skipf("%q is not in this corpus", full)
+		t.Fatalf("%q did not resolve exactly", full)
 	}
 
-	loose, err := st.ResolveDocumentTitles(ctx, []string{short})
+	loose, err := testStore.ResolveDocumentTitles(ctx, []string{short})
 	if err != nil {
 		t.Fatal(err)
 	}
 	got, ok := loose[short]
 	if !ok {
-		t.Fatalf("%q resolved to nothing; the work is in the corpus as %q", short, full)
+		t.Fatalf("%q resolved to nothing; the stored title is %q", short, full)
 	}
 	if got.ID != want.ID {
 		t.Fatalf("%q resolved to %d, want %d", short, got.ID, want.ID)
 	}
-	// The corpus title is what the citation will show, not the plan's short form.
+	// The stored title is what a citation shows, not the plan's short form.
 	if got.Title != full {
-		t.Fatalf("resolved title = %q, want the corpus title", got.Title)
+		t.Fatalf("resolved title = %q, want the stored title", got.Title)
 	}
 }
 
-// TestAnAmbiguousTitleResolvesToNothing guards the fallback. A substring that
-// matches several works is not a resolution: scoping to a guess would read a book
-// nobody asked for and cite it, which is worse than searching corpus-wide.
+// TestAnAmbiguousTitleResolvesToNothing guards the fallback. A substring matching
+// several works is not a resolution: scoping to a guess would read a work nobody
+// asked for and cite it, which is worse than searching corpus-wide.
 func TestAnAmbiguousTitleResolvesToNothing(t *testing.T) {
 	ctx := context.Background()
-	st := testStore
+	p := newProvider(t)
 
-	// "Walter Rodney" appears in several titles in this corpus, so it is a useful
-	// stand-in for a short title that does not name one work.
-	const ambiguous = "Rodney"
-	if found, err := st.ResolveDocumentTitles(ctx, []string{ambiguous}); err != nil {
+	if _, err := testStore.CreateDocument(ctx, textDoc(p, "first", "A passage on growth.")); err != nil {
 		t.Fatal(err)
-	} else if _, ok := found[ambiguous]; ok {
-		t.Skipf("%q now names exactly one work, so it is not an ambiguity case", ambiguous)
 	}
+	if _, err := testStore.CreateDocument(ctx, textDoc(p, "second", "A passage on trade.")); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, "UPDATE documents SET title = 'Zephyrine Notes' WHERE provider_id = (SELECT id FROM providers WHERE slug = $1) AND external_id = 'first'", p)
+	exec(t, "UPDATE documents SET title = 'Zephyrine and Trade' WHERE provider_id = (SELECT id FROM providers WHERE slug = $1) AND external_id = 'second'", p)
 
-	// A fragment shared by two of the reader's two books must not pick one.
-	const shared = "Marxism"
-	found, err := st.ResolveDocumentTitles(ctx, []string{shared})
+	// A fragment both titles contain must not pick one.
+	const shared = "Zephyrine"
+	found, err := testStore.ResolveDocumentTitles(ctx, []string{shared})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := found[shared]; ok {
-		t.Skipf("%q is unique in this corpus, so it is not an ambiguity case", shared)
+		t.Fatalf("%q resolved to one of two matching works; an ambiguous title must not resolve", shared)
+	}
+
+	// A fragment only one of them contains still resolves, so the guard is about
+	// ambiguity rather than about substrings being rejected.
+	const unique = "Zephyrine and"
+	found, err = testStore.ResolveDocumentTitles(ctx, []string{unique})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := found[unique]; !ok {
+		t.Fatalf("%q resolved to nothing; only one title contains it", unique)
 	}
 }

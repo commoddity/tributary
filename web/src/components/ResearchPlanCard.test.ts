@@ -35,11 +35,11 @@ const plan = {
     },
   ],
   concepts: [
-    { id: 'c1', term: 'Walter Rodney', kind: 'actor', period: '1972', sense: 'author of How Europe Underdeveloped Africa' },
+    { id: 'c1', term: 'A. Writer', kind: 'actor', period: '1972', sense: 'author of A Study of Uneven Growth' },
     { id: 'c2', term: 'underdevelopment', kind: 'concept', sense: 'structural dependency produced by extraction' },
   ],
   relations: [
-    { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'Walter Rodney expresses underdevelopment.' },
+    { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'A. Writer expresses underdevelopment.' },
   ],
   editable: true,
 }
@@ -72,8 +72,8 @@ describe('ResearchPlanCard', () => {
     const text = ideas.map((item) => item.text()).join(' ')
     // The ideas are what the research is about; a book and its author are what
     // it reads. Listing them together was the previous confusion.
-    expect(text).not.toContain('How Europe Underdeveloped Africa')
-    expect(text).not.toContain('Walter Rodney')
+    expect(text).not.toContain('A Study of Uneven Growth')
+    expect(text).not.toContain('A. Writer')
     expect(text).toContain('underdevelopment')
   })
 
@@ -135,7 +135,7 @@ describe('ResearchPlanCard', () => {
     expect(relation.text()).toContain('→')
     // Both terms are still there, in reading order.
     const text = relation.text()
-    expect(text.indexOf('Walter Rodney')).toBeLessThan(text.indexOf('expresses'))
+    expect(text.indexOf('A. Writer')).toBeLessThan(text.indexOf('expresses'))
     expect(text.indexOf('expresses')).toBeLessThan(text.indexOf('underdevelopment'))
   })
 
@@ -236,14 +236,14 @@ describe('ResearchPlanCard', () => {
       props: {
         ...plan,
         works: [
-          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
+          { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
         ],
       },
     })
     const works = wrapper.findAll('[data-testid="research-plan-works"] li')
     expect(works).toHaveLength(1)
-    expect(works[0]!.text()).toContain('How Europe Underdeveloped Africa')
-    expect(works[0]!.text()).toContain('Walter Rodney')
+    expect(works[0]!.text()).toContain('A Study of Uneven Growth')
+    expect(works[0]!.text()).toContain('A. Writer')
     expect(works[0]!.text()).toContain('1972')
     // A work the corpus holds is a promise, so it never appears in Background.
     expect(wrapper.find('[data-testid="research-plan-background"]').exists()).toBe(false)
@@ -256,8 +256,8 @@ describe('ResearchPlanCard', () => {
         concepts: plan.concepts,
         relations: plan.relations,
         works: [
-          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
-          { title: 'Decolonial Marxism', in_corpus: true },
+          { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
+          { title: 'Economic Development', in_corpus: true },
         ],
       },
     })
@@ -276,10 +276,10 @@ describe('ResearchPlanCard', () => {
         concepts: plan.concepts,
         relations: plan.relations,
         works: [
-          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
-          { title: 'Decolonial Marxism', in_corpus: true },
+          { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
+          { title: 'Economic Development', in_corpus: true },
         ],
-        pendingRemoved: ['Decolonial Marxism'],
+        pendingRemoved: ['Economic Development'],
         pendingAdded: ['The Wretched of the Earth'],
       },
     })
@@ -298,11 +298,11 @@ describe('ResearchPlanCard', () => {
         subQuestions: plan.subQuestions,
         concepts: plan.concepts,
         relations: plan.relations,
-        works: [{ title: 'Decolonial Marxism', in_corpus: true }],
+        works: [{ title: 'Economic Development', in_corpus: true }],
         // The mirror of a write that has already landed. Rendering it again made
         // the same book appear twice: once with its metadata, once as "(will be
         // added)".
-        pendingAdded: ['Decolonial Marxism'],
+        pendingAdded: ['Economic Development'],
       },
     })
     const items = wrapper.findAll('[data-testid="research-plan-works"] li')
@@ -330,8 +330,8 @@ describe('ResearchPlanCard', () => {
         concepts: plan.concepts,
         relations: plan.relations,
         works: [
-          { title: 'How Europe Underdeveloped Africa', author: 'Walter Rodney', year: 1972, in_corpus: true },
-          { title: 'Decolonial Marxism', year: 2022, in_corpus: true },
+          { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
+          { title: 'Economic Development', year: 2022, in_corpus: true },
         ],
       },
     })
@@ -415,7 +415,7 @@ describe('ResearchPlanCard expected sources', () => {
 describe('ResearchPlanCard with no named works', () => {
   const preview = [
     { title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true },
-    { title: 'Decolonial Marxism', author: 'Walter Rodney', year: 2022, in_corpus: true },
+    { title: 'Economic Development', author: 'A. Writer', year: 2022, in_corpus: true },
   ]
 
   it('says the whole library is the subject instead of promising a list', () => {

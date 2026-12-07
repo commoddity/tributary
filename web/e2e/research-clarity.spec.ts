@@ -38,8 +38,10 @@ test('a research question keeps its question, hides its queries, and edits in pl
     await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
   }
 
-  const question =
-    'In How Europe Underdeveloped Africa, does Rodney present colonial extraction and post-independence dependence as one argument or two mechanisms?'
+  // A generic question: the checks below are about the research surface, not about
+  // what happens to be in the ingested corpus. Naming a specific work here made the
+  // spec depend on that work being present.
+  const question = 'How do the sources in this library describe uneven economic growth?'
   await page.getByRole('button', { name: 'Research', exact: true }).click()
   await page.getByPlaceholder('What would you like to know?').fill(question)
   await page.getByPlaceholder('What would you like to know?').press('Enter')
@@ -49,7 +51,7 @@ test('a research question keeps its question, hides its queries, and edits in pl
 
   // 1. The question is in the thread, not only in the composer.
   await expect(page.getByTestId('research-plan-question')).toContainText(
-    'How Europe Underdeveloped Africa',
+    'uneven economic growth',
   )
 
   // 2. The plan shows a reason per question and never the raw search strings.

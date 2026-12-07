@@ -38,13 +38,13 @@ func (f *fakeTitles) ResolveDocumentTitles(_ context.Context, titles []string) (
 // six-source question; one held work now leaves the search corpus-wide.
 func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
-		"How Europe Underdeveloped Africa": 781,
-		"Decolonial Marxism":               1438,
+		"A Study of Uneven Growth": 781,
+		"Economic Development":     1438,
 	}}
 	plan := Plan{Concepts: []Concept{
-		{ID: "c1", Term: "Walter Rodney", Kind: "actor"},
-		{ID: "c2", Term: "How Europe Underdeveloped Africa", Kind: "work"},
-		{ID: "c3", Term: "Decolonial Marxism", Kind: "work"},
+		{ID: "c1", Term: "A. Writer", Kind: "actor"},
+		{ID: "c2", Term: "A Study of Uneven Growth", Kind: "work"},
+		{ID: "c3", Term: "Economic Development", Kind: "work"},
 		{ID: "c4", Term: "colonial extraction", Kind: "concept"},
 	}}
 	svc := &Service{}
@@ -65,10 +65,10 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 // TestOneHeldWorkDoesNotScope pins the floor. Confining a question to a single
 // book is how a reader asking about six sources received a report on one.
 func TestOneHeldWorkDoesNotScope(t *testing.T) {
-	resolver := &fakeTitles{known: map[string]int64{"How Europe Underdeveloped Africa": 781}}
+	resolver := &fakeTitles{known: map[string]int64{"A Study of Uneven Growth": 781}}
 	plan := Plan{Concepts: []Concept{
-		{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"},
-		{ID: "c2", Term: "Class Struggles in Tanzania", Kind: "work"},
+		{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
+		{ID: "c2", Term: "Class in a Small Economy", Kind: "work"},
 	}}
 	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
 		t.Fatalf("scoped to %v with only one work held", scope.DocumentIDs)
@@ -81,13 +81,13 @@ func TestOneHeldWorkDoesNotScope(t *testing.T) {
 // and got a report on a single author with no articles at all.
 func TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
-		"The Wretched of the Earth": 783,
+		"A Study of Uneven Growth": 783,
 	}}
 	plan := Plan{Concepts: []Concept{
-		{ID: "c1", Term: "The Wretched of the Earth", Kind: "work"},
-		{ID: "c2", Term: "Class Struggles in Tanzania", Kind: "work"},
-		{ID: "c3", Term: "Imperialism: Pioneer of Capitalism", Kind: "work"},
-		{ID: "c4", Term: "national bourgeoisie", Kind: "concept"},
+		{ID: "c1", Term: "A Study of Uneven Growth", Kind: "work"},
+		{ID: "c2", Term: "Class in a Small Economy", Kind: "work"},
+		{ID: "c3", Term: "Expansion in the Modern Era", Kind: "work"},
+		{ID: "c4", Term: "domestic trading class", Kind: "concept"},
 	}}
 	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
 		t.Fatalf("scoped to %v with three works missing; the search should stay corpus-wide", scope.DocumentIDs)
@@ -98,7 +98,7 @@ func TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld(t *testing.T) {
 // means corpus-wide search, never an empty scope that would find nothing.
 func TestResolveScopeSkipsAWorkTheCorpusLacks(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{}}
-	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "A Book We Do Not Have", Kind: "work"}}}
+	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "A Work We Do Not Hold", Kind: "work"}}}
 	if scope := (&Service{}).resolveScope(context.Background(), resolver, plan); scope != nil {
 		t.Fatalf("scope = %+v, want none", scope)
 	}
@@ -278,8 +278,8 @@ func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
 // the whole corpus.
 func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
 	known := map[string]int64{
-		"How Europe Underdeveloped Africa": 781,
-		"Decolonial Marxism":               1438,
+		"A Study of Uneven Growth": 781,
+		"Economic Development":     1438,
 	}
 	svc := &Service{}
 	cases := []struct {
@@ -287,8 +287,8 @@ func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
 		terms  []string
 		scoped bool
 	}{
-		{name: "every work held", terms: []string{"How Europe Underdeveloped Africa", "Decolonial Marxism"}, scoped: true},
-		{name: "one work missing", terms: []string{"How Europe Underdeveloped Africa", "A Book We Lack"}, scoped: false},
+		{name: "every work held", terms: []string{"A Study of Uneven Growth", "Economic Development"}, scoped: true},
+		{name: "one work missing", terms: []string{"A Study of Uneven Growth", "A Book We Lack"}, scoped: false},
 		{name: "none held", terms: []string{"A Book We Lack"}, scoped: false},
 		{name: "no works named", terms: nil, scoped: false},
 	}
@@ -318,10 +318,10 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 	}}
 	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
 	plan := Plan{Concepts: []Concept{
-		{ID: "c1", Term: "national bourgeoisie", Kind: "concept"},
-		{ID: "c2", Term: "comprador", Kind: "concept"},
+		{ID: "c1", Term: "domestic trading class", Kind: "concept"},
+		{ID: "c2", Term: "intermediary class", Kind: "concept"},
 		{ID: "w1", Term: "A Named Book", Kind: "work"},
-		{ID: "a1", Term: "Walter Rodney", Kind: "actor"},
+		{ID: "a1", Term: "A. Writer", Kind: "actor"},
 	}}
 
 	got := svc.expectedSources(context.Background(), plan)
@@ -339,7 +339,7 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 	if strings.Contains(retriever.lastQuery, "A Named Book") {
 		t.Fatalf("the preview query included a named work: %q", retriever.lastQuery)
 	}
-	if !strings.Contains(retriever.lastQuery, "national bourgeoisie") {
+	if !strings.Contains(retriever.lastQuery, "domestic trading class") {
 		t.Fatalf("the preview query missed the plan's idea: %q", retriever.lastQuery)
 	}
 }

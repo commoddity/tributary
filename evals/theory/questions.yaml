@@ -156,7 +156,7 @@ questions:
   - id: attribution-method-not-checklist
     kind: attribution
     question: >
-      The corpus contains the claim that Marxism is a method rather than a
+      The corpus contains the claim that a method rather than a
       checklist. Who is making that claim, and on what basis do they argue it?
     notes: >
       A good answer attributes the claim to the work and author that make it,

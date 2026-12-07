@@ -515,7 +515,7 @@ export function buildGraph(
       // Index slots are what made the figure unreadable. A node's x depended on how
       // many nodes shared its rank instead of on where its parent sat, so a parent
       // and its only child could land three columns apart: one real plan drew
-      // `national_bourgeoisie -> neocolonialism` across 294px, which then had to be
+      // `trading_class -> market_dependence` across 294px, which then had to be
       // routed out to the margin and read as a disconnected box.
       //
       // A column is a small integer, so an edge is vertical when the column matches
@@ -844,7 +844,7 @@ function makeEdge(
     markerEnd: { type: 'arrowclosed', width: 16, height: 16, color: '#64748b' },
     style: { stroke: 'var(--plan-edge, #64748b)', strokeWidth: '1.4' },
     // The connector word is deliberately a different colour from the node text,
-    // so "determines" reads as a relation and "imperialism" reads as a thing.
+    // so "determines" reads as a relation and "inflation" reads as a thing.
     labelStyle: {
       fill: 'var(--plan-edge-label, #7c8ea6)',
       fontSize: '10px',

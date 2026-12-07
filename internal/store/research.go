@@ -576,8 +576,8 @@ type DocumentTitle struct {
 //
 // It then falls back to a substring match, accepted only when exactly one
 // document matches. The plan is written by a model that has never seen this
-// corpus and shortens a title to the part a person says aloud — "Decolonial
-// Marxism" for "Decolonial Marxism: Essays from the Pan-African Revolution". An
+// corpus and shortens a title to the part a person says aloud — "Collected
+// Essays" for "Collected Essays: A Selection". An
 // exact-only rule dropped that work: it was never scoped, so the harvest never
 // read it, and the report cited one source while the card had promised two.
 //

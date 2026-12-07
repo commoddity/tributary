@@ -27,7 +27,7 @@ func chromePage() *HTMLPage {
 			"Collective Worker Reunification Labour Classic Transcending Borders " +
 			"Commemorating Fiftieth Anniversary Preface German Edition Ecology " +
 			"Attenuated Politics Popular Luddism Biography Nuances English " +
-			"Speaking Readers Ancient Marxist History Article Marge Piercy",
+			"Speaking Readers Ancient History Essay Example Title",
 		ParagraphsInArticle: 6,
 	}
 }
@@ -106,7 +106,7 @@ Classic Transcending Borders Commemorating Fiftieth Anniversary
 Preface German Edition Ecology
 Attenuated Politics Popular Luddism
 Biography Nuances English Speaking Readers
-Ancient Marxist History Article Marge Piercy`
+Ancient History Essay Example Title`
 	issues := DefaultValidator.Validate(menu, chromePage())
 	if !hasCheck(issues, "chrome-overlap") && !hasCheck(issues, "too-short") {
 		t.Fatalf("issues = %v, want the menu refused", issues)
@@ -155,7 +155,7 @@ func TestValidatorRejectsNonProse(t *testing.T) {
 	// matters is that it is refused.
 	var b strings.Builder
 	for i := 0; i < 120; i++ {
-		b.WriteString("imperialism geopolitics resistance solidarity internationalism ")
+		b.WriteString("geography migration agriculture scholarship cooperation governance ")
 		b.WriteString("labour ecology feminism abolition democracy\n")
 	}
 	issues := DefaultValidator.Validate(b.String(), chromePage())

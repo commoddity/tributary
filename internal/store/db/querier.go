@@ -110,8 +110,8 @@ type Querier interface {
 	// Candidate documents for a title the plan named loosely.
 	//
 	// The plan is written by a model that has never seen this corpus, so it shortens
-	// a title to the part a person says out loud: "Decolonial Marxism" for
-	// "Decolonial Marxism: Essays from the Pan-African Revolution". Exact resolution
+	// a title to the part a person says out loud: "Collected Essays" for
+	// "Collected Essays: A Selection". Exact resolution
 	// missed it, the work was neither scoped nor shown, and the report cited one
 	// source while the plan promised two.
 	//

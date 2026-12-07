@@ -159,7 +159,7 @@ const drawable = computed(
 <style scoped>
 /*
   The graph reads as one figure. The edges and their words are a different hue
-  from the node text on purpose: "imperialism" is a thing the plan thinks with,
+  from the node text on purpose: "inflation" is a thing the plan thinks with,
   "determines" is a claim about two things, and colouring them the same made the
   two read as one list.
 */
