@@ -57,7 +57,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(io.Discard)
 	configFlag := fs.String("config", "", "config file")
 	setPath := fs.String("set", "", "question set YAML")
-	outDir := fs.String("out", filepath.Join("evals", "out"), "output directory")
+	outDir := fs.String("out", "", "output directory (default "+evals.PrivateOutDir+"; a private set may write nowhere else)")
 	maxCost := fs.Float64("max-cost", 2.00, "maximum spend in USD")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	only := fs.String("only", "", "run only the question with this id")
@@ -90,6 +90,15 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
+	// Decide the output directory before any work: a private set writing into the
+	// tracked tree is the failure this check exists for, and discovering it after a
+	// paid run would mean the report already exists in the wrong place.
+	resolvedOut, err := evals.OutputDir(*setPath, *outDir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 2
+	}
+	*outDir = resolvedOut
 	if *only != "" {
 		filtered, ok := set.Only(*only)
 		if !ok {

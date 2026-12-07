@@ -364,7 +364,8 @@ the task requires them.
 | S1 | Record the absent-work criterion and the evaluation facts. | `b713543` |
 | S2 | Load the question class and the gold items. | `9bf8de3` |
 | S3 | Score recall, nDCG and MRR over ranked ids. | `73a0908` |
-| S4 | Run retrieval alone without calling a model. | — |
+| S4 | Run retrieval alone without calling a model. | `386530c` |
+| S5 | Confine a private report to the ignored output directory. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

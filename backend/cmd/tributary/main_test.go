@@ -23,6 +23,28 @@ func writeConfig(t *testing.T) string {
 	return path
 }
 
+// privateSetPath writes a minimal valid set outside the public sample directory,
+// so the output guard treats it as private material.
+func privateSetPath(t *testing.T) string {
+	t.Helper()
+	const body = `name: private
+questions:
+  - id: q1
+    question: What does the work argue?
+    kind: lookup
+    class: general
+    gold:
+      - provider: sample
+        external_id: pg-7166
+    notes: It must name the argument.
+`
+	path := filepath.Join(t.TempDir(), "questions.yaml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
 func TestRun(t *testing.T) {
 	const usageText = usage
 	checkFlags := []string{"--config", "", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1", "--bulk-model", "m"}
@@ -76,6 +98,14 @@ func TestRun(t *testing.T) {
 			stderrHas: "tributary: eval run needs a positive --max-cost",
 		},
 		{name: "eval run missing file", args: []string{"eval", "run", "--set", "does-not-exist.yaml"}, code: 1, stderrHas: "evals: read set"},
+		{
+			// A set outside the public sample directory is private material, and
+			// its report may only be written under the ignored output directory.
+			name:      "eval run refuses a private report in the tracked tree",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--out", "docs"},
+			code:      2,
+			stderrHas: "is private, so its report may only be written under",
+		},
 		{name: "embed no subcommand", args: []string{"embed"}, code: 2, stderrHas: "tributary: embed needs a subcommand"},
 		{name: "embed unknown subcommand", args: []string{"embed", "nope"}, code: 2, stderrHas: "tributary: unknown embed command \"nope\""},
 		{name: "embed help", args: []string{"embed", "--help"}, code: 0, stdoutHas: "--local-base-url URL  local embedding base URL"},
