@@ -116,11 +116,11 @@ var validDifficulties = map[Difficulty]bool{
 // it, never by a database id, so a set stays readable and portable across a reset
 // database.
 type GoldItem struct {
-	Provider   string `yaml:"provider"`
-	ExternalID string `yaml:"external_id"`
+	Provider   string `yaml:"provider" json:"provider"`
+	ExternalID string `yaml:"external_id" json:"external_id"`
 	// ChunkOrdinals marks the chunks that actually answer the question. Empty
 	// means the whole document is gold and only document-level metrics apply.
-	ChunkOrdinals []int `yaml:"chunk_ordinals"`
+	ChunkOrdinals []int `yaml:"chunk_ordinals" json:"chunk_ordinals,omitempty"`
 }
 
 // Question is one entry in a question set.

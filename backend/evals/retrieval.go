@@ -23,6 +23,12 @@ type DocumentRef struct {
 	DocumentID int64
 	Provider   string
 	ExternalID string
+	// Title and Kind name the document, so a report can say which document a
+	// ranking picked. A bare id leaves a failing run undiagnosable: "recall 0.33"
+	// cannot be acted on, while "the top five were three chunks of one work and two
+	// of an adjacent one" can.
+	Title string
+	Kind  string
 }
 
 // Resolver maps the gold keys a set names to the database's document ids.
@@ -45,6 +51,10 @@ type RetrievalOptions struct {
 	// Filters narrows every query in the run, so a run can be confined to a slice
 	// of the corpus. Zero value means the whole corpus.
 	Filters search.SearchRequest
+	// Name looks up one document's display fields. Optional; when set, a hit
+	// outside the gold set is named in the report instead of appearing as a bare id,
+	// which is what makes a failing ranking diagnosable.
+	Name func(ctx context.Context, documentID int64) (DocumentRef, bool)
 }
 
 // RetrievalReport is the result of scoring retrieval alone.
@@ -164,10 +174,18 @@ func (r *RetrievalRunner) retrieve(ctx context.Context, question string, refs ma
 		// DocumentID is the only field that identifies a hit. Hit.Provider echoes
 		// the request's provider filter and Hit.Source is a source slug, so
 		// neither names the gold item this hit belongs to.
-		item := Retrieved{DocumentID: h.DocumentID}
-		if gold, ok := byID[h.DocumentID]; ok {
-			item.Provider = gold.Provider
-			item.ExternalID = gold.ExternalID
+		item := Retrieved{DocumentID: h.DocumentID, Title: h.Title, Kind: string(h.Kind)}
+		if r.opts.Name != nil {
+			if named, ok := r.opts.Name(ctx, h.DocumentID); ok {
+				item.Title = named.Title
+				item.Kind = named.Kind
+			}
+		}
+		if ref, ok := byID[h.DocumentID]; ok {
+			item.Provider = ref.Provider
+			item.ExternalID = ref.ExternalID
+			item.Title = ref.Title
+			item.Kind = ref.Kind
 		}
 		ordinal := h.Ordinal
 		item.ChunkOrdinal = &ordinal

@@ -317,6 +317,9 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 		Resolve: func(ctx context.Context, keys []string) (map[string]evals.DocumentRef, error) {
 			return resolveGold(ctx, d.st, keys)
 		},
+		Name: func(ctx context.Context, id int64) (evals.DocumentRef, bool) {
+			return nameDocument(ctx, d.st, id)
+		},
 	})
 	report, err := run.Run(ctx)
 	if err != nil {
@@ -463,6 +466,14 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 	out.CostUSD = report.TotalCostUSD
 	out.Questions = len(report.Questions)
 	out.Dimensions = dimensionRates(report)
+	out.Answers = report.Questions
+	// The same answers that were judged were also retrieved, so the run can say
+	// whether the gold was supplied. A judged score without that comparison cannot
+	// distinguish bad retrieval from bad generation.
+	if recall, ok := retrievalOf(d.set, out.Answers, d.st); ok {
+		out.Recall = recall
+		out.NDCG, out.MRR = 0, 0
+	}
 	return out, nil
 }
 
@@ -645,9 +656,96 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 			// retrieval result, so it is reported rather than scored zero.
 			return nil, fmt.Errorf("gold %q is not in the corpus: %w", key, err)
 		}
-		out[key] = evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
+		ref := evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
+		// The title is what makes a failing report readable, so it is worth a second
+		// lookup; a missing one is not fatal.
+		if meta, merr := st.GetDocumentMeta(ctx, id); merr == nil {
+			ref.Title = meta.Title
+			ref.Kind = string(meta.Kind)
+		}
+		out[key] = ref
 	}
 	return out, nil
+}
+
+// nameDocument looks up one document's display fields, so a ranked hit outside the
+// gold set can still be named in the report.
+//
+// A ranking that says "(doc 7)" tells a reader nothing. The same ranking saying "The
+// Philippines a Century Hence" tells them why the question failed.
+func nameDocument(ctx context.Context, st *store.Store, id int64) (evals.DocumentRef, bool) {
+	meta, err := st.GetDocumentMeta(ctx, id)
+	if err != nil {
+		return evals.DocumentRef{}, false
+	}
+	return evals.DocumentRef{DocumentID: id, Title: meta.Title, Kind: string(meta.Kind)}, true
+}
+
+// retrievalOf scores the documents a judged run actually supplied against the set's
+// gold.
+//
+// This is what turns "3/7 dimensions passed" into a diagnosis. If the gold document
+// was never among the passages, the answer could not have been right and the fault is
+// retrieval. If it was there and the answer still failed, the fault is generation.
+func retrievalOf(set evals.Set, answers []evals.Answer, st *store.Store) (map[int]float64, bool) {
+	ctx := context.Background()
+	byID := make(map[string]evals.Question, len(set.Questions))
+	for _, q := range set.Questions {
+		byID[q.ID] = q
+	}
+	var recalls [3]float64
+	scored := 0
+	for _, a := range answers {
+		q, ok := byID[a.QuestionID]
+		if !ok || len(q.Gold) == 0 || !q.Answerable() {
+			continue
+		}
+		want := make(map[int64]bool, len(q.Gold))
+		for _, g := range q.Gold {
+			if id, err := st.FindDocument(ctx, g.Provider, g.ExternalID); err == nil {
+				want[id] = true
+			}
+		}
+		if len(want) == 0 {
+			continue
+		}
+		// Ranked order is the order the engine supplied passages in.
+		ranked := make([]int64, 0, len(a.Passages))
+		for _, p := range a.Passages {
+			ranked = append(ranked, p.DocumentID)
+		}
+		for i, k := range []int{5, 10, 20} {
+			found := make(map[int64]bool, len(want))
+			for _, id := range ranked {
+				if want[id] {
+					found[id] = true
+				}
+			}
+			limit := k
+			if limit > len(ranked) {
+				limit = len(ranked)
+			}
+			hit := 0
+			for id := range found {
+				for _, r := range ranked[:limit] {
+					if r == id {
+						hit++
+						break
+					}
+				}
+			}
+			recalls[i] += float64(hit) / float64(len(want))
+		}
+		scored++
+	}
+	if scored == 0 {
+		return nil, false
+	}
+	return map[int]float64{
+		5:  recalls[0] / float64(scored),
+		10: recalls[1] / float64(scored),
+		20: recalls[2] / float64(scored),
+	}, true
 }
 
 // evalPublishCheck states whether a report may be published, and why not.

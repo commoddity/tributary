@@ -24,9 +24,13 @@ type Retrieved struct {
 	// DocumentID is the retriever's identifier. It is kept because a hit outside
 	// the gold set has no external id to name it by, and dropping such a hit from
 	// the ranked list would move every relevant item up a rank.
-	DocumentID   int64  `json:"document_id,omitempty"`
-	Provider     string `json:"provider"`
-	ExternalID   string `json:"external_id,omitempty"`
+	DocumentID int64  `json:"document_id,omitempty"`
+	Provider   string `json:"provider"`
+	ExternalID string `json:"external_id,omitempty"`
+	// Title and Kind name the document a rank picked, which is what makes a failing
+	// run diagnosable rather than merely disappointing.
+	Title        string `json:"title,omitempty"`
+	Kind         string `json:"kind,omitempty"`
 	ChunkOrdinal *int   `json:"chunk_ordinal,omitempty"`
 }
 

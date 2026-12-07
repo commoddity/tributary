@@ -151,6 +151,7 @@ func (r Report) Markdown() string {
 
 	if r.Retrieval != nil && r.Retrieval.Scores != nil {
 		r.Retrieval.Scores.writeMarkdown(&b)
+		writeRankings(&b, r.Retrieval.Questions)
 	}
 
 	if r.RetriedJudgements > 0 {
@@ -322,10 +323,15 @@ func (a *AgreementReport) writeMarkdown(b *strings.Builder) {
 		"reflexivity ask the judge to judge an argument, so their agreement is a weaker warrant.\n\n")
 }
 
-// writeMarkdown renders retrieval scores with every breakdown in a fixed order.
+// writeMarkdown renders the retrieval scores and, per question, what the ranking
+// actually picked.
 //
-// Breakdowns are maps, so each is sorted before it is printed. Iterating one
-// directly would make two runs over identical results produce different files.
+// Breakdowns are maps, so each is sorted before it is printed: iterating one directly
+// would make two runs over identical results produce different files.
+//
+// The per-question ranking is the difference between a score and a diagnosis: a bare
+// recall figure says a run failed, while the ranking says which document displaced the
+// right one. On a real failure that is the whole finding.
 func (s *Scores) writeMarkdown(b *strings.Builder) {
 	b.WriteString("## Retrieval\n\n")
 	fmt.Fprintf(b, "%d question(s) scored; %d excluded because they have nothing to find.\n\n",
@@ -345,6 +351,52 @@ func (s *Scores) writeMarkdown(b *strings.Builder) {
 	writeBreakdown(b, "By class", s.ByClass)
 	writeBreakdown(b, "By kind", s.ByKind)
 	writeTypeBreakdown(b, s.ByContentType)
+}
+
+// writeRankings prints what each question's search actually returned.
+//
+// This is the section a reader needs when a score is low. A recall figure says a run
+// failed; the ranking says which documents displaced the right one, and that is what
+// points at the cause — a diversity cap, an apparatus chunk, or a topically-adjacent
+// work outranking the answer.
+func writeRankings(b *strings.Builder, questions []RetrievalQuestion) {
+	if len(questions) == 0 {
+		return
+	}
+	b.WriteString("### What each search returned\n\n")
+	b.WriteString("Gold documents are marked **gold**; a hit outside gold is named too, because " +
+		"the document that displaced the right one is the finding.\n\n")
+	for _, q := range questions {
+		if !q.Scored {
+			continue
+		}
+		fmt.Fprintf(b, "**%s** (%s, %s)\n\n", q.ID, q.Class, q.Kind)
+		gold := make(map[string]bool, len(q.Gold))
+		for _, g := range q.Gold {
+			gold[g.ExternalID] = true
+		}
+		b.WriteString("| # | Document | Match |\n| --- | --- | --- |\n")
+		for i, r := range q.Ranked {
+			if i >= 10 {
+				break
+			}
+			name := r.Title
+			switch {
+			case name != "":
+				// named
+			case r.ExternalID != "":
+				name = r.ExternalID
+			default:
+				name = fmt.Sprintf("document %d", r.DocumentID)
+			}
+			match := ""
+			if gold[r.ExternalID] && r.ExternalID != "" {
+				match = "**gold**"
+			}
+			fmt.Fprintf(b, "| %d | %s | %s |\n", i+1, name, match)
+		}
+		b.WriteString("\n")
+	}
 }
 
 func writeBreakdown[C comparable](b *strings.Builder, title string, m map[C]*Scores) {
