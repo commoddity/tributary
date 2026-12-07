@@ -20,7 +20,7 @@ TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
 `tributary migrate` applies the database migrations embedded in the binary to the database at `TRIBUTARY_DB__URL`. Rerunning it when nothing is pending changes nothing and exits 0. `--config` sets the YAML path, as for `serve`. `serve` never applies migrations.
 
 ```bash
-TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable' \
+TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable' \
   go run ./backend/cmd/tributary migrate --config tributary.yaml
 ```
 

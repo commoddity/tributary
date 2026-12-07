@@ -31,7 +31,7 @@ Manual steps:
 ```bash
 make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
-export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
 go run ./backend/cmd/tributary migrate --config tributary.yaml
 ```
 
@@ -79,10 +79,14 @@ To load every sample document on a local stack:
 ```bash
 make stack-up
 docker compose -f docker/compose/compose.yaml stop tributary
-export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable'
 export TRIBUTARY_AUTH__PUSH_TOKEN=<an access token with ingest:write>
 go run ./backend/cmd/tributary migrate --config tributary.yaml
 ```
+
+This targets `test_evals`, not `development`: the sample corpus never belongs in
+the database holding your own data. `make eval-load` is the shorter path — it
+uses `EVAL_DB`, refuses `development`, and calls the same `push`.
 
 In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.model` to `fake-sample`, and `embed.endpoint_label` to `fake-sample`. Start the local fake embedder and `serve` from source in separate terminals:
 

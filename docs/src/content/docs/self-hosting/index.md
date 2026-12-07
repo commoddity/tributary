@@ -22,7 +22,7 @@ Published ports are on loopback only. Inside the API container the service liste
 
 ## Database
 
-- User, password, and database are all `tributary`. This is a local loopback credential, not a secret. The URL from the host is `postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable`. The `tributary` service reaches it as `db:5432`.
+- User and password are both `tributary`. This is a local loopback credential, not a secret. The URL from the host for your own corpus is `postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable`; the eval corpus is the same URL with `test_evals` in place of `development`. The `tributary` service reaches the server as `db:5432`.
 - Data lives in the named volume `tributary-db`, mounted at `/var/lib/postgresql`. The Postgres 18 image keeps its data directory under that path.
 - The server starts with `shared_preload_libraries=pg_search,pg_cron,pg_stat_statements`, the libraries the image expects.
 - `shm_size` is `1gb`.
@@ -51,9 +51,6 @@ $ make db-reset DB=test_evals
 This drops and recreates database "test_evals". Type the database name to continue: test_evals
 ```
 
-A script that has already confirmed with a human can use `db-reset-force`, which
-skips the prompt. Never call it to avoid the question.
-
 ### One server, separate databases
 
 The local stack runs a single Postgres server holding several **independent**
@@ -70,6 +67,13 @@ work on one cannot contaminate another.
 make db-list        # which databases exist, and how much is in each
 make db-which       # which database evals read and which development uses
 ```
+
+`make dev-up` and `scripts/dev-up-auth.sh` point the API at `development`. The
+name comes from `TRIBUTARY_DB_NAME` (default `development`), which the host-side
+migration in `dev-up.sh` and the Compose container both read, so the two cannot
+end up on different databases. It is a shell variable for the scripts, not a
+config key: `TRIBUTARY_DB__URL` in a config file or environment still overrides
+the connection string outright.
 
 Three rules keep them apart:
 
@@ -108,7 +112,7 @@ it or change its permissions.
 `serve` never changes the schema. Apply the migrations with [`tributary migrate`](/tributary/reference/cli/), then check `GET /readyz`:
 
 ```bash
-export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
 go run ./backend/cmd/tributary migrate --config tributary.example.yaml
 curl -s http://127.0.0.1:8080/readyz
 ```
