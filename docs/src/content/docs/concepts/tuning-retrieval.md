@@ -108,9 +108,34 @@ Three numbers on the same 20 questions, all measuring the same thing:
 | The chat path, which adds model-authored rewrites | **0.844** |
 | Keyword forms of the same questions | **0.969** |
 
-So the existing rewrite step helps a little — 0.812 to 0.844 — but captures only
-about a fifth of the available gain. There is real headroom between what the pipeline
-achieves today and what good query construction reaches.
+So the existing rewrite step helped a little — 0.812 to 0.844.
+
+### What changed, and what it was worth
+
+Three changes were made, all in how a question becomes a query:
+
+- **Rewrites lead, the question follows.** Fusion merges several ranked lists, so the
+  list built from rewritten terms now outranks the one built from the question's
+  prose. The question is still searched as a fallback.
+- **A rewrite with no discriminating term is dropped.** A query made only of function
+  words matches nearly every document. One measured example: a gold document ranked
+  21st for the full question but 1st for its content terms.
+- **`chat_understand` v2** now asks for content terms explicitly, forbids
+  interrogative scaffolding, and asks for one rewrite per side of a comparison
+  question, because a single rewrite containing everything tends to retrieve whichever
+  half has more distinctive vocabulary.
+
+Measured, on 40 questions:
+
+| Metric | Before | After |
+| --- | --- | --- |
+| Chat-path recall@5 | 0.844 | **0.850** |
+| Judged dimensions | — | 169/268 (63%) |
+
+**A caution about set size.** On a 20-question subset the same change appeared to lift
+recall from 0.812 to 0.875 — around +0.16. At 40 questions it is +0.03. The change is
+real and worth keeping, but the smaller set overstated it fivefold. Measured effects
+below about 40 questions are not trustworthy, including in this page.
 
 **The fix is in how a question becomes a query**, not in the index or the ranking.
 
