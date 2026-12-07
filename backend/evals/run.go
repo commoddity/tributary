@@ -36,8 +36,14 @@ type Answer struct {
 	JudgeCost model.Usage `json:"judge_usage"`
 	// JudgementAttempts is how many judge calls this answer took. A malformed
 	// reply is retried once, so two means the judge failed first time.
-	JudgementAttempts int    `json:"judgement_attempts,omitempty"`
-	Err               string `json:"error,omitempty"`
+	JudgementAttempts int `json:"judgement_attempts,omitempty"`
+	// Ungrounded lists specifics the answer asserted that none of its supplied passages
+	// contain: names, headlines and figures. The failure this catches is reproduction
+	// from the model's memory of published text rather than invention, so it is accurate
+	// and reads as sourced. A quote check cannot see it, because nothing is quoted;
+	// checking that every specific appears in the evidence can.
+	Ungrounded []chat.Ungrounded `json:"ungrounded,omitempty"`
+	Err        string            `json:"error,omitempty"`
 }
 
 // Passage is the evaluation-side view of one supplied passage, keeping only what
@@ -200,6 +206,11 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	}
 	out.Text = text.String()
 	out.Passages = RenumberPassages(ToPassages(captured), renumber)
+	// Run against the passages the answer was actually given, after renumbering, so
+	// the check and the judge see the same evidence.
+	if specs := chat.UngroundedSpecifics(out.Text, captured); len(specs) > 0 {
+		out.Ungrounded = specs
+	}
 	if issues := chat.AttributionIssues(out.Text); len(issues) > 0 {
 		out.Attribution = make(map[string]int, len(issues))
 		for _, issue := range issues {

@@ -143,6 +143,13 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 			if a.Err != "" {
 				errText = " (error: " + a.Err + ")"
 			}
+			if len(a.Ungrounded) > 0 {
+				parts := make([]string, 0, len(a.Ungrounded))
+				for _, u := range a.Ungrounded {
+					parts = append(parts, u.String())
+				}
+				failText += " · **unsourced: " + strings.Join(parts, "; ") + "**"
+			}
 			fmt.Fprintf(b, "| %s | %s | %d | %s%s |\n",
 				a.QuestionID, passed, len(a.Passages), failText, errText)
 		}
