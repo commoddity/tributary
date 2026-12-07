@@ -20,7 +20,7 @@ GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
-	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth
+	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart
 
 help:
 	@echo "Targets:"
@@ -38,6 +38,7 @@ help:
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
 	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
+	@echo "  make quickstart         - ask for API keys, then start Tributary with the sample library"
 	@echo "  make dev-up             - DB + migrate + fakeembed + API + Vite + samples (one command)"
 	@echo "  make dev-down           - stop the API, Vite, and fakeembed (keeps the database)"
 	@echo "  make auth-certs         - create the local dev CA and server certificate (once)"
@@ -47,7 +48,7 @@ help:
 	@echo "  make auth-status        - show the auth server and the values .env.local needs"
 	@echo "  make dev-up-auth        - dev stack with authentication enabled (needs make auth-up)"
 	@echo "  make sqlc               - regenerate internal/store/db and the schema ERD"
-	@echo "  make erd                - regenerate the Mermaid ERD in README.md and docs/"
+	@echo "  make erd                - regenerate the Mermaid ERD on the docs schema page"
 	@echo "  make samples-push       - push the public-domain sample corpus to a running server"
 	@echo "  make check-private-terms - full private-term scan (tree + history)"
 	@echo "  make fixture-terms      - keep corpus vocabulary out of code and fixtures"
@@ -349,6 +350,9 @@ auth-status:
 
 dev-up-auth:
 	scripts/dev-up-auth.sh
+
+quickstart:
+	@scripts/quickstart.sh
 
 samples-push:
 	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \

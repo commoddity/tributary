@@ -91,7 +91,7 @@ never waives this.
 - Rules hold only non-obvious, project-specific facts an agent would otherwise get
  wrong. Add a rule when an agent actually fails (via `/dialectic-of-cognition`),
  not in advance. Keep each spoke under ~50 lines; past ~60, compress or propose a split.
-- `README.md` is a short human on-ramp (`docs.mdc`, [readme.md-best-practice](https://github.com/daverage/readme.md-best-practice)): quick start, key env flags, links — not a dependency catalog.
+- `README.md` is a short on-ramp for non-technical humans (`docs.mdc`): quick start and links — not a dependency catalog. The docs site holds the technical depth.
 - Dependency claims cite the spoke's `Docs:` URL, opened in this session; else mark
   them unverified.
 - Feature ids (`F01`…) appear in rules only for something not yet true ("dev

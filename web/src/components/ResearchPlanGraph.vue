@@ -119,15 +119,13 @@ const drawable = computed(
 <template>
   <figure v-if="drawable" class="m-0" data-testid="research-plan-graph">
     <!--
-      The height is the layout's own height, which is now the content's height:
-      nodes are sized to their text, so nothing is clipped and the figure grows
-      rather than cropping. Vue Flow is told not to pan or zoom, so the whole
-      graph is on screen at every width; a narrow viewport wraps a rank instead
-      of introducing a scrollbar.
+      The box is the layout's own size. A flex parent with width:100% made Vue
+      Flow measure zero and the figure vanished; a definite width keeps the
+      drawing, and margin centers a diagram that is narrower than the card.
     -->
     <div
-      class="plan-flow w-full overflow-hidden rounded-md border"
-      :style="{ height: `${graph.height}px` }"
+      class="plan-flow overflow-hidden rounded-md border"
+      :style="{ width: `min(100%, ${graph.width}px)`, height: `${graph.height}px`, marginInline: 'auto' }"
     >
       <VueFlow
         :nodes="graph.nodes"
@@ -143,8 +141,6 @@ const drawable = computed(
         :prevent-scrolling="false"
         :min-zoom="1"
         :max-zoom="1"
-        fit-view-on-init
-        :fit-view-options="{ padding: 0.02, maxZoom: 1 }"
       />
     </div>
   </figure>
@@ -170,6 +166,11 @@ const drawable = computed(
      label is masked instead of running through the word. */
   --plan-canvas: var(--color-background, #fff);
   background: var(--plan-canvas);
+}
+
+.plan-flow :deep(.vue-flow) {
+  width: 100%;
+  height: 100%;
 }
 
 :deep(.vue-flow__edge-text) {

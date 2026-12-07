@@ -86,7 +86,6 @@ func fencedMermaid(diagram string) string {
 // targets are the files that embed the diagram.
 func targets(root string) []string {
 	return []string{
-		filepath.Join(root, "README.md"),
 		filepath.Join(root, "docs", "src", "content", "docs", "reference", "schema.md"),
 	}
 }

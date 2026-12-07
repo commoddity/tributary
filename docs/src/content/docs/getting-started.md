@@ -3,7 +3,7 @@ title: Getting started
 description: Build the service, run it, and build this site.
 ---
 
-Toolchain and install steps are in the repository [README](https://github.com/commoddity/tributary/blob/main/README.md). You need Go 1.27 and Node 24. This site uses Yarn 4 via corepack.
+The repository [README](https://github.com/commoddity/tributary/blob/main/README.md) is the short start: `make quickstart` asks for API keys and brings up a local Tributary with the sample library. This page is the full setup. You need Go 1.27 and Node 24. This site uses Yarn 4 via corepack.
 
 ```bash
 make verify   # lint, unit tests, and the Go build
