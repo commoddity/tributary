@@ -267,7 +267,8 @@ the task requires them.
 | S1 | Parse the baseline names a run may compare. | `72ff760` |
 | S2 | Answer a question with no retrieval for the plain baseline. | `7d709f0` |
 | S3 | Query an external search endpoint without recording its address. | `57447a3` |
-| S4 | Rank a variant by quality per cost. | — |
+| S4 | Rank a variant by quality per cost. | `61c86b0` |
+| S5 | Price a whole sweep before running any of it. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
