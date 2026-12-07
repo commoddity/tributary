@@ -23,7 +23,11 @@ type Report struct {
 	// Retrieval holds retrieval scores when the run scored retrieval. Judged runs
 	// may omit it.
 	Retrieval *RetrievalReport `json:"retrieval,omitempty"`
-	Questions []Answer         `json:"questions"`
+	// Calibration compares the judge to a person's labels. Absent means no such
+	// comparison was made, which the report says plainly rather than printing zero
+	// agreement.
+	Calibration *AgreementReport `json:"calibration,omitempty"`
+	Questions   []Answer         `json:"questions"`
 	// Skipped lists questions the cost cap prevented, so a partial run cannot be
 	// mistaken for a complete one.
 	Skipped      []string `json:"skipped,omitempty"`
@@ -31,6 +35,9 @@ type Report struct {
 	Failed       int      `json:"failed_questions"`
 	PassCount    int      `json:"passed_dimensions"`
 	DimCount     int      `json:"scored_dimensions"`
+	// RetriedJudgements counts answers whose first judgement was malformed. A run
+	// with many of these was produced by an unstable judge.
+	RetriedJudgements int `json:"retried_judgements"`
 }
 
 // RunConfig is the environment a run measured, recorded so a later reader can
@@ -46,13 +53,24 @@ type RunConfig struct {
 	// SetPathHash identifies the question set without recording a private path.
 	SetPathHash  string `json:"set_path_hash,omitempty"`
 	SetQuestions int    `json:"set_questions,omitempty"`
+	// JudgeProvider, JudgeModel, JudgeRole and JudgePromptVersion name what
+	// produced the judged scores, so a score can be traced to the judge that made
+	// it and two reports can be told apart.
+	JudgeProvider      string `json:"judge_provider,omitempty"`
+	JudgeModel         string `json:"judge_model,omitempty"`
+	JudgeRole          string `json:"judge_role,omitempty"`
+	JudgePromptVersion string `json:"judge_prompt_version,omitempty"`
 }
 
 func (r *Report) finish() {
 	r.DimCount = 0
 	r.PassCount = 0
 	r.Failed = 0
+	r.RetriedJudgements = 0
 	for _, a := range r.Questions {
+		if a.JudgementAttempts > 1 {
+			r.RetriedJudgements++
+		}
 		if a.Err != "" {
 			r.Failed++
 			continue
@@ -133,6 +151,14 @@ func (r Report) Markdown() string {
 		r.Retrieval.Scores.writeMarkdown(&b)
 	}
 
+	if r.RetriedJudgements > 0 {
+		fmt.Fprintf(&b, "**%d judgement(s) needed a retry.** The first reply was malformed, so the "+
+			"judge's output was unstable on this run; read the scores with that in mind.\n\n",
+			r.RetriedJudgements)
+	}
+
+	r.Calibration.writeMarkdown(&b)
+
 	b.WriteString("## Failures by dimension\n\n")
 	failed := r.FailedDimensions()
 	b.WriteString("| Dimension | Failed |\n| --- | --- |\n")
@@ -200,7 +226,8 @@ func (r Report) SortedByID() []Answer {
 // any reports whether the config records anything worth printing.
 func (c RunConfig) any() bool {
 	return c.EmbeddingModel != "" || c.Reranker != "" || c.RetrievalLimit != 0 ||
-		c.Keep != 0 || c.MaxPerDocument != 0 || c.SetPathHash != "" || c.SetQuestions != 0
+		c.Keep != 0 || c.MaxPerDocument != 0 || c.SetPathHash != "" || c.SetQuestions != 0 ||
+		c.JudgeModel != "" || c.JudgeProvider != "" || c.JudgeRole != "" || c.JudgePromptVersion != ""
 }
 
 // describe renders the config as one line, omitting what was not recorded.
@@ -232,7 +259,58 @@ func (c RunConfig) describe() string {
 	if c.SetQuestions != 0 {
 		parts = append(parts, fmt.Sprintf("%d questions", c.SetQuestions))
 	}
+	if c.JudgeModel != "" {
+		judge := "judge `" + c.JudgeModel + "`"
+		if c.JudgeProvider != "" {
+			judge += " via `" + c.JudgeProvider + "`"
+		}
+		if c.JudgeRole != "" {
+			judge += " (" + c.JudgeRole + " role)"
+		}
+		if c.JudgePromptVersion != "" {
+			judge += ", prompt `" + c.JudgePromptVersion + "`"
+		}
+		parts = append(parts, judge)
+	}
 	return strings.Join(parts, " · ")
+}
+
+// writeMarkdown renders the calibration section.
+//
+// A report with no labels says so. Printing "0% agreement" would read as a judge
+// that disagrees with every human, which is a very different claim from "nobody
+// labelled any answers".
+func (a *AgreementReport) writeMarkdown(b *strings.Builder) {
+	b.WriteString("## Calibration\n\n")
+	if a == nil || a.LabelledAnswers == 0 {
+		b.WriteString("No human labels were found for this set, so this report is not calibrated. " +
+			"Treat a single verdict as a signal rather than a measurement.\n\n")
+		return
+	}
+	fmt.Fprintf(b, "%d labelled answer(s); %d also judged and therefore compared.\n\n",
+		a.LabelledAnswers, a.AnswersCompared)
+	if len(a.UnmatchedLabels) > 0 {
+		fmt.Fprintf(b, "**Labelled but not judged: %s.** These are excluded from the comparison.\n\n",
+			strings.Join(a.UnmatchedLabels, ", "))
+	}
+	if a.AnswersCompared == 0 {
+		b.WriteString("No labelled answer had a judgement, so no agreement could be measured.\n\n")
+		return
+	}
+	fmt.Fprintf(b, "Overall agreement: %.0f%%.\n\n", 100*a.Overall)
+	b.WriteString("| Dimension | Compared | Agreed | Agreement | Reliability |\n")
+	b.WriteString("| --- | --- | --- | --- | --- |\n")
+	for _, d := range a.SortedDimensions() {
+		v := a.Dimensions[d]
+		reliability := "measured"
+		if v.LowerConfidence {
+			reliability = "lower confidence — the judge is reading an argument, not a quotation"
+		}
+		fmt.Fprintf(b, "| %s | %d | %d | %.0f%% | %s |\n", DimensionLabel(d), v.Compared, v.Agreed, 100*v.Agreement, reliability)
+	}
+	b.WriteString("\nFaithfulness and citation precision are checks against the cited text. " +
+		"Section fidelity, sense accuracy, dialectical structure, comprehensiveness and critical " +
+		"reflexivity ask the judge to judge an argument, so their agreement is a weaker warrant.\n\n")
 }
 
 // writeMarkdown renders retrieval scores with every breakdown in a fixed order.

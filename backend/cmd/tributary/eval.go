@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
+	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -228,6 +229,18 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	report.StartedAt = time.Now().UTC().Format(time.RFC3339)
 	report.AnswerPrompt = answerVersion
 	report.JudgePrompt = judgeVersion
+	report.Config.JudgeProvider = judgeProviderOf(chain, model.Role(*judgeRole))
+	report.Config.JudgeModel = judgeModelOf(chain, model.Role(*judgeRole))
+	report.Config.JudgeRole = *judgeRole
+	report.Config.JudgePromptVersion = judgeVersion
+	report.Config.SetQuestions = len(set.Questions)
+
+	// Calibration is optional: a set with no labels file is judged but not
+	// calibrated, and the report says so rather than implying reliability it never
+	// measured.
+	if cal := calibrate(set, *setPath, report, stderr); cal != nil {
+		report.Calibration = cal
+	}
 
 	if err := report.Write(*outDir); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
@@ -329,6 +342,57 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		out[key] = evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
 	}
 	return out, nil
+}
+
+// calibrate loads the labels file beside the set and compares it to the run.
+//
+// A labels file is optional. When it is absent the report is uncalibrated, which
+// is a different statement from "the judge agrees with nobody", so this returns nil
+// rather than an empty report.
+func calibrate(set evals.Set, setPath string, report evals.Report, stderr io.Writer) *evals.AgreementReport {
+	dir := filepath.Dir(setPath)
+	path := filepath.Join(dir, "labels.yaml")
+	if _, err := os.Stat(path); err != nil {
+		return nil
+	}
+	labels, err := evals.LoadLabels(path, set)
+	if err != nil {
+		// A labels file that does not match the set is a fault worth surfacing, but
+		// it must not discard a run that was already paid for.
+		_, _ = fmt.Fprintf(stderr, "tributary: calibration skipped: %v\n", err)
+		return nil
+	}
+	judged := make(map[string]evals.Judgement, len(report.Questions))
+	for _, a := range report.Questions {
+		if a.Err == "" && len(a.Judgement.Verdicts) > 0 {
+			judged[a.QuestionID] = a.Judgement
+		}
+	}
+	return evals.Agreement(evals.HumanVerdicts(labels), judged)
+}
+
+// judgeModelOf returns the model the judge role resolves to, for the report.
+func judgeModelOf(chain *model.Chain, role model.Role) string {
+	hops := chain.Chat
+	if role == model.RoleUtility {
+		hops = chain.Utility
+	}
+	if len(hops) == 0 {
+		return ""
+	}
+	return hops[0].Model
+}
+
+// judgeProviderOf returns the provider the judge role resolves to.
+func judgeProviderOf(chain *model.Chain, role model.Role) string {
+	hops := chain.Chat
+	if role == model.RoleUtility {
+		hops = chain.Utility
+	}
+	if len(hops) == 0 {
+		return ""
+	}
+	return hops[0].Provider
 }
 
 // evalModelRefs lists every provider/model an eval run may call: the chat chain
