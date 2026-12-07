@@ -366,7 +366,8 @@ the task requires them.
 | S3 | Score recall, nDCG and MRR over ranked ids. | `73a0908` |
 | S4 | Run retrieval alone without calling a model. | `386530c` |
 | S5 | Confine a private report to the ignored output directory. | `93b8bf7` |
-| S6 | Refuse to start when a model has no price. | — |
+| S6 | Refuse to start when a model has no price. | `6dbd645` |
+| S7 | Commit the public question set over the sample corpus. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
