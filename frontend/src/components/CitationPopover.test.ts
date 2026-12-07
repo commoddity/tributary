@@ -103,11 +103,14 @@ describe('CitationPopover', () => {
     await flushPromises()
 
     const region = document.body.querySelector('[data-testid="citation-passage"]')
+    const card = document.body.querySelector('[data-slot="popover-content"]')
     expect(region).toBeTruthy()
     expect(region!.className).toContain('overflow-y-auto')
     expect(region!.className).toContain('max-h-[')
+    expect(region!.className).toContain('min-h-0')
+    expect(card!.className).toContain('max-h-(--reka-popover-content-available-height)')
+    expect(card!.className).toContain('overflow-hidden')
     // It sits after the metadata and before the action row.
-    const card = document.body.querySelector('[data-slot="popover-content"]')
     expect(card!.textContent).toContain('River Notes')
     expect(card!.textContent).toContain('Public Domain Shelf')
     wrapper.unmount()

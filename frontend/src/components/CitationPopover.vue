@@ -133,7 +133,7 @@ const open = ref(false)
         </button>
       </PopoverTrigger>
       <PopoverContent
-        class="w-96 max-w-[calc(100vw-2rem)] border bg-popover p-4 text-popover-foreground shadow-lg"
+        class="flex max-h-(--reka-popover-content-available-height) w-96 max-w-[calc(100vw-2rem)] flex-col overflow-hidden border bg-popover p-4 text-popover-foreground shadow-lg"
         align="start"
         :side-offset="6"
         :collision-padding="12"
@@ -149,7 +149,7 @@ const open = ref(false)
 
         <!-- Metadata stays fixed at the top; only the source list scrolls, so the
              title and actions can never be scrolled out of reach. -->
-        <div class="flex flex-col gap-2 pr-5">
+        <div class="flex shrink-0 flex-col gap-2 pr-5">
           <!-- Publication only: repeating the title here made a book's card show
                the same words twice. -->
           <p
@@ -185,7 +185,7 @@ const open = ref(false)
              the metadata rather than being a preview that may be missing. -->
         <div
           v-if="hasPassage"
-          class="border-border max-h-[min(50vh,22rem)] overflow-y-auto border-t pt-3"
+          class="border-border min-h-0 flex-1 max-h-[min(50vh,22rem)] overflow-y-auto border-t pt-3"
           data-testid="citation-passage"
         >
           <blockquote v-if="excerpt" class="border-l-2 pl-3 text-sm leading-relaxed">
@@ -206,12 +206,12 @@ const open = ref(false)
           :href="details.externalUrl"
           target="_blank"
           rel="noopener noreferrer"
-          class="text-muted-foreground truncate text-xs underline"
+          class="text-muted-foreground shrink-0 truncate text-xs underline"
         >
           {{ details.externalUrl }}
         </a>
 
-        <div class="flex items-center gap-1 border-t pt-2">
+        <div class="flex shrink-0 items-center gap-1 border-t pt-2">
           <Tooltip v-for="action in actions" :key="action">
             <TooltipTrigger as-child>
               <button
