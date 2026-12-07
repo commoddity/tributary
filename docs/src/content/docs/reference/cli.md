@@ -298,4 +298,4 @@ because the two systems' clocks disagree.
 
 ## Later commands
 
-Retrieval metrics, baselines and model sweeps are not built yet; `tributary eval run` currently answers and judges a question set. See [Evaluation](/tributary/evaluation/).
+`tributary eval run` scores a question set two ways: retrieval, with `--retrieval-only` (recall, nDCG and MRR, no model call), and answers plus judgments with the judge rubric. Baselines and model sweeps are not built yet, and the flags that would select them are rejected rather than ignored. See [Evaluation](/tributary/evaluation/).

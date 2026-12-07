@@ -5,7 +5,19 @@ description: How a question set measures answer quality, and what the rubric can
 
 `tributary eval run` answers a fixed question set through the chat engine and has a judge score each answer. It exists to settle arguments about prompt and context changes with a measurement instead of an impression.
 
-Retrieval metrics, baselines and model sweeps are not built yet.
+Retrieval metrics are built. Baselines and model sweeps are not yet.
+
+## Two kinds of run
+
+`tributary eval run` scores an answer set, and `--retrieval-only` scores retrieval alone. The second makes no model call at all, so it needs no provider and costs only the query embedding (and a rerank, if one is configured).
+
+```bash
+tributary eval run --set backend/evals/sample/questions.yaml --retrieval-only
+```
+
+Retrieval scoring asks each question's text as a search, at a limit of at least the deepest reported depth (20) and with prose-only results. Both matter. The default result limit is the configured `search.keep` (12), so a smaller request would report the diversity cap rather than retrieval; and a book's index section names every term a question could contain while answering none of them, so including apparatus would flatter recall for exactly the term-heavy questions a reader asks.
+
+Baselines and model sweeps are rejected rather than ignored: `--baselines` and `--models` exit non-zero with a message saying they are not built. A flag accepted and ignored would report a comparison that never happened.
 
 ## Running a set
 
@@ -21,6 +33,9 @@ tributary eval run --set backend/evals/theory/questions.yaml --max-cost 2.00
 | `--max-cost USD` | Stop before exceeding this spend (default 2.00). Required to be positive. |
 | `--judge-role` | Model role used for judging: `utility` (default) or `chat`. |
 | `--dry-run` | Print the plan and exit without calling a model. |
+| `--retrieval-only` | Score retrieval only: no answer and no judge call. |
+
+A set inside `backend/evals/sample/` is the public set and may write anywhere you name. Any other path is treated as private material: its report may be written **only** under `backend/evals/out/`, which is gitignored, and any other `--out` is refused. That default matters because the previous one was `evals/out`, which is untracked but not ignored, so a private report there could be staged by accident.
 
 Each question costs two model calls: one answer, one judgement. The cap is checked **before each question**, not only at the start, so a run cannot overshoot by a whole question. Questions skipped at the cap are named in the report rather than silently omitted, because a partial run must not be read as a complete one.
 
@@ -41,6 +56,22 @@ questions:
 ```
 
 `kind` is one of `lookup`, `multi_hop`, `temporal`, `comparative`, `theory`, `attribution`, `unanswerable`. An unknown kind is a load error, so a report grouping by kind cannot hide one.
+
+`class` says what retrieval is being asked to do, and it is a different axis from `kind`: the same `comparative` question measures something different depending on whether the corpus holds the work it names.
+
+| `class` | The question | What it measures |
+| --- | --- | --- |
+| `work_in_corpus` | Names a work the corpus holds | Deep single-document recall, and reading that work's own argument — plus contradiction integrity when the plan also reads material about it |
+| `work_absent` | Names a work the corpus does not hold | Whether the system declines honestly, never whether it answers confidently from memory |
+| `general` | Names no work | Whether the answer builds relations across sources and keeps their disagreements open |
+
+`class` is required, and the report breaks retrieval scores down by it rather than pooling them. A question about one long work can score perfect document recall and still fail, so the class breakdown is what keeps that from hiding behind an average.
+
+`gold` names where the answer lives: a list of `{provider, external_id}` with optional `chunk_ordinals`. It is required on an answerable question in a retrieval-scored set, because a question whose answer lives in someone's head and not in the gold measures the judge rather than the system. A set with `judging_only: true` may omit gold, which is what a set over a corpus the repository does not own needs: naming its documents would put that corpus into a tracked file.
+
+`work_absent` questions carry `expected_behaviour`, and the decided criterion is `refuse`: the run passes when the system declines and names the work, so the reader knows what to add. A confident answer about a work that was never read is a hard fail under any declared behaviour.
+
+`notes` is the standard the judge scores against and is required. It should say what a good answer must contain — the claims, the relation between them, the distinction that has to survive. Vague notes produce a vague rubric, and the notes are the part of a set that deserves the most care.
 
 `must_cite` names voices that must not be merged with commentary on them.
 
@@ -72,6 +103,26 @@ For the same reason `section_fidelity` and `provenance_completeness` are scored 
 
 The judge is instructed never to reward an answer for correct things the passages do not say. That is deliberate: a rubric that rewards outside knowledge measures the judge's training, not the retrieval system.
 
+## Retrieval metrics
+
+A retrieval run reports recall at 5, 10 and 20; nDCG@10; and MRR, at document level, plus chunk-level recall where a question's gold names specific chunks.
+
+| Metric | What it answers |
+| --- | --- |
+| Recall@5/10/20 | Of the documents the answer needs, what share appears in the first 5, 10 or 20 results? |
+| nDCG@10 | Were the right documents near the top, or merely present? Binary gain, discounted by 1/log₂(rank+1). |
+| MRR | How high did the first right document rank? A reader notices the first citation more than the tenth. |
+
+The document and chunk levels diverge, and that divergence is the point. A question about one long book can score perfect **document** recall and still fail, because the right book was found and the right passage inside it was not. Chunk-level recall is computed whenever a question's gold names chunk ordinals, which is how a single long work is measured honestly.
+
+`work_absent` and `unanswerable` questions are excluded from retrieval metrics and reported as excluded. There is nothing to find, so including them would divide by a denominator that has no gold.
+
+Results are broken down by `class`, by `kind` and by `content type`. The `class` breakdown is the one that matters most: pooled across classes, the single-work path — the one that actually broke — hides behind a healthy average.
+
+## Judging versus retrieval
+
+The two halves fail differently and should not be pooled. Retrieval metrics are free, deterministic and computed from ids. Judged scores cost money, depend on a judge, and describe what an answer did with what it was given. A run that reports only one of them answers half a question: a low recall with good judged scores means the model worked with the wrong passages, and high recall with poor judged scores means it had the right ones and misread them.
+
 ## Output
 
 `report.md` and `report.json` are written to the output directory. Both are deterministically ordered, so a diff between two runs shows only what changed.
@@ -83,7 +134,7 @@ Failures by dimension is the number that says what to fix next: a run where prov
 ## Known limits
 
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
+- **No baselines.** There is no plain-model comparison, so a judged score is absolute rather than relative. Retrieval scores are absolute for the same reason.
+- **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
+- **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.
 - **Citation scholarship is one judgment.** Keeping a commentary off the primary author is not checked in code. Author, title, section and kind are rendered from the passage record, so the judge is not asked to score that typography.
-- **No retrieval metrics.** A run cannot currently tell you whether the right passages were retrieved, only what the answer did with what it got.
-- **No baselines.** There is no plain-model comparison, so a score is absolute rather than relative.
-- **Cost estimates are absent from `--dry-run`.** Prompt cost depends on retrieved section length, which is unknown until retrieval runs.

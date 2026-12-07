@@ -368,7 +368,8 @@ the task requires them.
 | S5 | Confine a private report to the ignored output directory. | `93b8bf7` |
 | S6 | Refuse to start when a model has no price. | `6dbd645` |
 | S7 | Commit the public question set over the sample corpus. | `fca85ba` |
-| S8 | Report the retrieval scores and the run configuration. | — |
+| S8 | Report the retrieval scores and the run configuration. | `75b9136` |
+| S9 | Say which evaluation flags are not built yet. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
