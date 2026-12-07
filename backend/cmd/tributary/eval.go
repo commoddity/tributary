@@ -791,6 +791,14 @@ func evalCompare(
 		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
 		return 1
 	}
+	if len(matrix) > 0 {
+		ranked, serr := evalSweep(ctx, d, matrix, maxCost)
+		if serr != nil {
+			_, _ = fmt.Fprintf(d.stderr, "tributary: sweep: %v\n", serr)
+			return 1
+		}
+		cmp.Ranked = ranked
+	}
 	cmp.Estimate = &est
 
 	doc := evals.Report{
@@ -824,6 +832,62 @@ func comparableQuestions(set evals.Set) int {
 		}
 	}
 	return n
+}
+
+// evalSweep runs each variant and ranks them by quality per cost.
+//
+// A variant changes the chat model the grounded arm uses. The override is applied to
+// the chain rather than to a global: a sweep that mutated configured state would make
+// the second variant's result depend on the first.
+func evalSweep(ctx context.Context, d evalRetrievalDeps, matrix []evals.Variant, maxCost float64) ([]evals.VariantScore, error) {
+	scores := make([]evals.VariantScore, 0, len(matrix))
+	spent := 0.0
+	for _, v := range matrix {
+		if spent >= maxCost {
+			scores = append(scores, evals.VariantScore{
+				Name: v.Name,
+				// No measurement happened, so quality and cost are both unknown.
+				CostUnknown: true,
+			})
+			continue
+		}
+		cfg := d.cfg
+		cfg.Models.ChatChain = []config.ChainEntry{{Provider: v.Provider, Model: v.Model}}
+		vd := d
+		vd.cfg = cfg
+		d2 := evalRetrievalDeps{
+			set: vd.set, setPath: vd.setPath, outDir: vd.outDir, cfg: cfg, st: vd.st,
+			retriever: vd.retriever, log: vd.log, stdout: vd.stdout, stderr: vd.stderr,
+		}
+		res, err := evalAnswerBaseline(ctx, d2, evals.BaselineGrounded, maxCost-spent)
+		if err != nil {
+			scores = append(scores, evals.VariantScore{
+				Name: v.Name, CostUnknown: true,
+			})
+			continue
+		}
+		spent += res.CostUSD
+		scores = append(scores, evals.VariantScore{
+			Name:    v.Name,
+			Quality: judgedPassRate(res.Dimensions),
+			CostUSD: res.CostUSD,
+		})
+	}
+	return evals.RankVariants(scores), nil
+}
+
+// judgedPassRate turns per-dimension pass counts into the single quality figure a
+// ranking compares.
+func judgedPassRate(dims map[evals.Dimension]*evals.DimensionAgreement) float64 {
+	compared, agreed := 0, 0
+	for _, d := range dims {
+		compared += d.Compared
+		agreed += d.Agreed
+	}
+	if compared == 0 {
+		return 0
+	}
+	return float64(agreed) / float64(compared)
 }
 
 // evalModelRefs lists every provider/model an eval run may call: the chat chain

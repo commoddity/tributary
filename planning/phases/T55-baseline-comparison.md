@@ -271,7 +271,8 @@ the task requires them.
 | S8 | Drive a research job as the primary comparison arm. | `3056f08` |
 | S9 | Remove the outside-search arm from the evaluation. | `f3e1665` |
 | S10 | Describe the remaining comparison arms. | `4f27be2` |
-| S11 | Stop a stalled research job instead of counting it. | — |
+| S11 | Stop a stalled research job instead of counting it. | `4d5b2d4` |
+| S12 | Rank the swept variants from real runs. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
