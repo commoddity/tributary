@@ -8,9 +8,13 @@
 # scans the working tree only, and only the paths where such vocabulary would be a
 # defect: code, prompts, schemas and test fixtures.
 #
-# The corpus itself is the one place these words are correct, so `samples/` and
-# `docs/` are out of scope — a sample article about a topic is data, not a claim the
-# code makes. Nothing here reads the database.
+# Out of scope, and deliberately:
+#   samples/       ingested data; a sample article about a topic is not a code claim
+#   docs/          prose describing the product
+#   evals/theory/  an eval set ABOUT a particular corpus, so its questions must name
+#                  its works and vocabulary. Neutralising it would defeat the set.
+# Everything else — code, prompts, schemas, queries, test fixtures — must not care
+# what is ingested. Nothing here reads the database.
 #
 # Usage:
 #   scripts/check-fixture-terms.sh            # staged files (lefthook pre-commit)
@@ -47,8 +51,8 @@ scope=(
   'prompts/**'
   'schemas/**'
   'queries/**'
-  'evals/**.yaml'
-  'evals/**.yml'
+  'evals/sample/**.yaml'
+  'evals/sample/**.yml'
   'evals/**.go'
 )
 

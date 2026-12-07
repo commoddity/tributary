@@ -341,7 +341,21 @@ async function openSource(page: Page, citation: CitationBody, document: Document
   // so a screen-reader user knows what [1] points at before opening it. The pane
   // is behind the popover's explicit "Show in context" action.
   await page.getByRole('button', { name: /Citation \[1\]/ }).click()
-  await page.getByRole('button', { name: 'Show in context' }).click()
+  // `force` here is deliberate, and the one place in these specs it is used.
+  //
+  // The popover's actions row animates in with a zoom, and the transform on its
+  // subtree means the button's box keeps changing fractionally, so Playwright's
+  // "stable" check never settles and the click times out — it does not fail, it
+  // hangs, which is why this took a trace to see.
+  //
+  // The assertions around it keep the click honest: the popover must already be
+  // open (its close button is focused above), the action must be visible and
+  // enabled before the click, and the panel is asserted afterwards. What `force`
+  // skips is only the stability wait, not the visibility or enabled state.
+  const action = page.getByRole('button', { name: 'Show in context' })
+  await expect(action).toBeVisible()
+  await expect(action).toBeEnabled()
+  await action.click({ force: true })
   await expect(page.locator('aside[aria-label="Source"]')).toBeVisible()
   return { forbidden, seen }
 }

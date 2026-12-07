@@ -4,7 +4,7 @@ import { excerptAround, locate } from './excerpt'
 
 const paragraph =
   'The first sentence sets the scene. ' +
-  'The method must be treated as a method: concrete analysis of concrete conditions, tested and refined through real historical praxis. ' +
+  'The approach should be treated as a set of tools: concrete analysis of concrete conditions, tested and refined through real historical practice. ' +
   'The final sentence closes the paragraph.'
 
 describe('locate', () => {
