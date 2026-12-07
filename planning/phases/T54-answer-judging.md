@@ -1,6 +1,6 @@
 # T54 — Answer judging
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T53
@@ -19,6 +19,8 @@ Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answ
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-07 | planned | Pending | Planned | Plan written: six missing rubric dimensions, judge retry, calibration against a labelled subset, judged report and judge config | |
+| 2026-12-07 | corrected | Planned | Planned | `mode: quick` named a UI path F07 removed; `mode` now names the answer shape (`grounded` / `research`), and `UngroundedDimensions` covers the plain-model baseline | |
+| 2026-12-07 | complete | Planned | Done | Rubric aligned to the intent, retry, calibration, judge config, cap fix; `make verify-all` green | |
 
 ## Requirements
 
@@ -221,16 +223,16 @@ Binding decisions:
 
 ## Acceptance Criteria
 
-- [ ] A judged run writes per-question and aggregate rubric scores (quick dimensions; research dimensions for `mode: research`) to `report.md` + `report.json`
-- [ ] Every judged report prints judge agreement with the human-labelled subset and records judge model and prompt versions
-- [ ] `--dry-run` shows the answer + judge cost estimate; a real run never exceeds `--max-cost`
-- [ ] `unanswerable` questions are scored on abstention, with fabricated citations failing
-- [ ] Docs Evaluation page updated with the rubric, calibration method and judge configuration
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F08 T54 Sn One sentence.`
+- [x] A judged run writes per-question and aggregate rubric scores (quick dimensions; research dimensions for `mode: research`) to `report.md` + `report.json`
+- [x] Every judged report prints judge agreement with the human-labelled subset and records judge model and prompt versions
+- [x] `--dry-run` shows the answer + judge cost estimate; a real run never exceeds `--max-cost`
+- [x] `unanswerable` questions are scored on abstention, with fabricated citations failing
+- [x] Docs Evaluation page updated with the rubric, calibration method and judge configuration
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F08 T54 Sn One sentence.`
 
 ## Definition of Done
 
@@ -241,11 +243,38 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+Run in this chat on branch `T54-answer-judging`.
+
+- `make verify` — green after every commit: golangci-lint (0 issues), the full Go test suite, sqlc drift, ERD check, web build, fixture and private-term scans.
+- `make verify-all` — green before close-out: `verify` plus the integration suite and all 4 Playwright e2e specs.
+- `go test ./backend/evals/ -count=1` — covers the rubric applicability by answer shape, the judge contract (a missing or inapplicable dimension is an error), retry-once on a malformed reply, calibration agreement, the ungrounded rubric, the labels skeleton, and byte-identical determinism.
+- `go test ./backend/prompts/` — pins the judge prompt at `v7`.
+- `go run ./backend/cmd/tributary eval labels --set backend/evals/sample/questions.yaml` — writes 11 questions with 111 verdict rows; refuses a second run.
+- `corepack yarn build` in `docs/` — 56 pages.
+
+No paid call was made by this task. The judged runner is exercised entirely through scripted fake models.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+Product:
+- `backend/evals/judge.go` — the extended rubric (16 dimensions), `ApplicableDimensions`, `UngroundedDimensions`, `JudgeDimensionsFor`, `PassedFor`, question-aware `ParseJudgementFor`.
+- `backend/evals/set.go` — `mode` is `grounded | research` and names an answer shape, not a UI path.
+- `backend/evals/run.go` — retry-once judge call, attempt counting, `{{dimensions}}` and `{{class}}`/`{{mode}}` prompt fields, usage summed across attempts and recorded on failure.
+- `backend/evals/calibration.go` — **new**: agreement, labels, labels source, the skeleton generator.
+- `backend/evals/report.go` — calibration section, synthetic-labels warning, judge config, retried-judgement note.
+- `backend/evals/sample/questions.yaml` — modes renamed to `grounded`; the header states what `mode` means.
+- `backend/prompts/eval_judge.prompt` — `v7`, with the new dimensions and the absent-work rule.
+- `backend/prompts/prompts_test.go` — the judge version is now pinned.
+- `backend/cmd/tributary/eval.go` — `eval labels`, an accurate `eval usage`, the judge config on the report, calibration wiring.
+
+Tests:
+- `backend/evals/rubric_test.go`, `judge_retry_test.go`, `calibration_test.go`, `report_judged_test.go`, `cost_judge_test.go`, `labels_test.go` — **new**.
+- `backend/evals/evals_test.go`, `run_test.go`, `sample_test.go`, `backend/cmd/tributary/main_test.go` — updated to the question-aware contract.
+
+Docs and planning:
+- `docs/src/content/docs/evaluation.md` — the rubric by answer shape, the plain-model baseline rule, calibration, the retry.
+- `planning/intents/F08.md` — decision 4 and 6 corrected to the answer-shape model.
+- `planning/phases/T54-answer-judging.md`, `planning/phases/INDEX.md`.
 
 ## Commits
 
@@ -257,7 +286,8 @@ the task requires them.
 | S4 | Report the judged scores and the judge configuration. | `0d80e92` |
 | S5 | Price a failed or retried judgement inside the same cap. | `dbeb57e` |
 | S6 | Name the answer shape a question is scored against. | `2d0b237` |
-| S7 | Generate a calibration skeleton beside the set. | — |
+| S7 | Generate a calibration skeleton beside the set. | `38d29c9` |
+| S8 | Record close-out for answer judging. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -271,12 +301,54 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+The rubric and calibration are checkable without a paid run.
+
+1. Generate a calibration skeleton.
+
+   ```bash
+   go run ./backend/cmd/tributary eval labels --set backend/evals/sample/questions.yaml --out /tmp/labels.yaml
+   ```
+
+   Success: it prints `11 questions, 111 verdicts to fill in`. Open the file: every question lists exactly the dimensions that question is scored on, and `source: synthetic`. Running the same command again fails with "refusing to overwrite labels".
+
+2. Try to load it unedited by running a judged eval against a fake model (`make dev-up` supplies one). The run reports no calibration comparisons rather than 111 agreements, because every note is still `TODO`.
+
+3. Fill in one question properly, set `source: human`, and re-run. Success: the report's **Calibration** section shows one compared dimension with a percentage, and the synthetic warning is gone.
+
+4. Confirm the rubric split by answer shape.
+
+   ```bash
+   go test ./backend/evals/ -run 'TestApplicableDimensions|TestAllDimensions_coversTheRubric' -v
+   ```
+
+   Success: a `grounded` question is not asked for comprehensiveness; a `work_absent` question is asked only for honesty, abstention and citation precision; a `research` question naming one held work is still asked for dialectical structure and section fidelity.
+
+5. Confirm a malformed judgement is retried once, not scored.
+
+   ```bash
+   go test ./backend/evals/ -run TestJudgementRetryOnce -v
+   ```
+
+   Success: five subtests pass, including "a malformed answer is retried once then recorded as an error".
+
+6. Confirm a failed judge call is still priced.
+
+   ```bash
+   go test ./backend/evals/ -run 'TestCost_covers' -v
+   ```
+
+   Success: both subtests pass; a failed and a retried judgement each show non-zero usage.
+
+**Operator step, not automatable:** the ≥ 30 human labels the intent requires are a person reading answers. Generate the skeleton, fill it in before looking at any judge report, and commit it as `backend/evals/sample/labels.yaml`. T56 publishes results only once that exists with `source: human`.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Three facts went into `.cursor/rules/evals.mdc`:
+
+- **A rubric is scored by the shape of the answer, not by a UI mode.** F07 removed Chat, so `mode: quick` named a path the product does not have. The field now means `grounded` (the chat engine's cited answer, reused by a clarification) or `research` (a job's report).
+- **An ungrounded answer must not be scored on citations.** A baseline scored on citation precision scores zero by construction, and that zero reads as a retrieval fault.
+- **Only a person can write labels.** A model-written labels file measures whether two models agree, so the report distinguishes `source: human` from `source: synthetic` and refuses to present the second as reliability.
+
 
 ## Reality notes
 

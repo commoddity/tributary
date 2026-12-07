@@ -159,3 +159,10 @@ Amended by T53 close-out.
 - Retrieval-only runs are free apart from query embeddings, so the public numbers can be regenerated without a cost decision. A judged public run and any sweep are paid, and the operator sets the cap.
 - Publishing requires the sample corpus to be in the database being measured: `make samples-push`. A report generated against a different corpus is not a public-set result, even if the set is public.
 
+Amended by T54 close-out.
+
+- **The ≥ 30 human labels are an operator step and do not exist yet.** T54 shipped `eval labels` and made the report distinguish `source: human` from `source: synthetic`. Publishing results requires a real labels file: generate the skeleton, fill it in before reading any judge report, set `source: human`, and commit it as `backend/evals/sample/labels.yaml`. A report whose calibration says "not human labels" cannot be published as judge reliability.
+- **The rubric is scored by answer shape.** `mode` is `grounded` or `research`; the research rubric is the one that matters because research is the only typed path. A proof that shows only grounded scores has not proved the product.
+- Calibration marks section fidelity, sense accuracy, dialectical structure, comprehensiveness and critical reflexivity as lower confidence. The published page must carry that caveat rather than presenting one agreement figure.
+- The judge prompt is `v7`; a report's `judge_prompt_version` must match what the page claims it measured with.
+

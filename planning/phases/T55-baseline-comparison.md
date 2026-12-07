@@ -154,3 +154,11 @@ Amended by T53 close-out.
 - The eval retriever is built with `newRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())` because the search service rejects a limit above its configured keep. A sweep that changes `search.keep` must keep it at or above 20 or recall@20 breaks.
 - `RunConfig` records one embedding model and one reranker. A sweep needs that record per variant, not once per run.
 
+Amended by T54 close-out.
+
+- **`mode` now names an answer shape, not a UI path.** It is `grounded` or `research`; there is no `quick`. F07 removed Chat, so research is the product's only typed path.
+- **Research is the primary arm, not the subset.** The old stub said research mode runs "on a subset". With research the only path, the research arm runs the whole research-capable set and `grounded` is the cheap comparison arm. Weight the report accordingly.
+- **`evals.UngroundedDimensions(q)`** is the rubric `plain_llm` must be scored on: completeness, abstention, and for a research-shaped question comprehensiveness, critical reflexivity and analytic depth. **No citation dimensions** — an ungrounded answer cannot fail to cite what it was never given, and scoring it anyway reports a guaranteed zero that reads as a retrieval fault.
+- Judging is question-aware: `ParseJudgementFor(raw, q)` and `Judgement.PassedFor(q)`. A baseline adapter must pass the real question, or every baseline judgement will be rejected for missing dimensions.
+- The judge prompt is `v7` with a `{{dimensions}}` field. A new baseline answer shape needs its dimension list fed to that field, not a second prompt.
+

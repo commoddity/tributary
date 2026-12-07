@@ -18,5 +18,8 @@ alwaysApply: false
 - Recall@20 needs the retriever's `keep` at least 20: the search service rejects a limit above the configured keep. `newRetrieverWithKeep` raises it for an eval run; the default keep stays 12.
 - `search.Hit` names a document by `DocumentID` only. `Hit.Provider` echoes the request's provider filter and `Hit.Source` is a source slug, so neither identifies the hit.
 - A model with no `models.prices` row costs zero, so the cap never fires. `evals.RequirePrices` refuses to start instead.
+- **A rubric is scored by answer shape, not by a UI mode.** F07 removed Chat, so `mode` is `grounded` (the chat engine's short cited answer, reused by a clarification) or `research` (a job's report). `ApplicableDimensions` decides applicability in code; the judge never chooses its own rubric.
+- An answer produced with no retrieval must not be scored on citation dimensions: it scores zero by construction, and that zero reads as a retrieval fault. `UngroundedDimensions` is the rubric for a plain-model baseline.
+- Only a person can write calibration labels. A model-written labels file measures whether two models agree, so `Labels.Source` distinguishes `human` from `synthetic` and the report refuses to present the second as reliability.
 
 <!-- last-verified: 2026-12 -->
