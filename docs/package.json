@@ -15,7 +15,7 @@
     "@astrojs/starlight": "0.43.2",
     "astro": "7.4.13",
     "astro-mermaid": "2.2.1",
-    "mermaid": "10.9.5"
+    "mermaid": "12.4.1"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
