@@ -362,7 +362,8 @@ the task requires them.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the absent-work criterion and the evaluation facts. | `b713543` |
-| S2 | Load the question class and the gold items. | — |
+| S2 | Load the question class and the gold items. | `9bf8de3` |
+| S3 | Score recall, nDCG and MRR over ranked ids. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
