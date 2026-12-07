@@ -212,9 +212,15 @@ func TestDenseCitationsSkipNoNumber(t *testing.T) {
 	}
 }
 
-// TestDenseCitationsLeaveAnUnverifiedMarkerAlone proves a marker with no source
-// behind it is not handed a number the citation list will never contain.
-func TestDenseCitationsLeaveAnUnverifiedMarkerAlone(t *testing.T) {
+// TestDenseCitationsRemoveAnUnverifiedMarker proves a marker with no source behind it
+// is removed from the prose.
+//
+// The earlier rule kept it, on the reasoning that it should not be handed a number the
+// citation list would never contain. That was half the fix: the marker still pointed at
+// a passage the reader could not find, and an eval over 40 questions showed judges
+// reporting exactly that as an unfaithful answer. Removing it leaves an uncited claim,
+// which is visible and honest, instead of a claim attached to a phantom number.
+func TestDenseCitationsRemoveAnUnverifiedMarker(t *testing.T) {
 	passages := []Passage{
 		{Number: 1, Text: "Alpha."},
 		{Number: 2, Text: "Bravo."},
@@ -226,8 +232,11 @@ func TestDenseCitationsLeaveAnUnverifiedMarkerAlone(t *testing.T) {
 		t.Fatalf("bad = %+v", bad)
 	}
 	out, dense := denseCitations(draft, passages, ok)
-	if !strings.Contains(out, "Invented claim [2]") {
-		t.Fatalf("an unverified marker was renumbered: %q", out)
+	if strings.Contains(out, "[2]") {
+		t.Fatalf("an unverified marker survived: %q", out)
+	}
+	if !strings.Contains(out, "Invented claim") {
+		t.Fatalf("the claim itself must stay, only its marker goes: %q", out)
 	}
 	if dense[2] != 0 {
 		t.Fatalf("a dropped marker got a number: %+v", dense)

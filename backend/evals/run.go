@@ -174,6 +174,13 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	r.opts.Engine.OnPassages = func(ps []chat.Passage) {
 		captured = ps
 	}
+	// The answer's markers are renumbered after verification, so the judge must be
+	// shown the passages under the numbering the answer uses. Without this it reads
+	// "[1]" beside the model's slot 1 and attributes the claim to the wrong source.
+	var renumber map[int]int
+	r.opts.Engine.OnRenumber = func(m map[int]int) {
+		renumber = m
+	}
 
 	var text strings.Builder
 	sink := func(ev chat.Event) error {
@@ -192,7 +199,7 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 		return out
 	}
 	out.Text = text.String()
-	out.Passages = ToPassages(captured)
+	out.Passages = RenumberPassages(ToPassages(captured), renumber)
 	if issues := chat.AttributionIssues(out.Text); len(issues) > 0 {
 		out.Attribution = make(map[string]int, len(issues))
 		for _, issue := range issues {

@@ -30,6 +30,16 @@ type Engine struct {
 	// reconstructing them afterwards from citation events would miss every
 	// passage the answer quoted without citing. It must not block.
 	OnPassages func([]Passage)
+	// OnRenumber, when set, receives the passage-slot to answer-marker map after
+	// citations are renumbered.
+	//
+	// An answer's markers are dense and in reading order, while the passages were
+	// supplied under the model's own slot numbers. A reader never sees the slots, so
+	// the answer is right and the slots are an internal vocabulary — but an evaluator
+	// reading the answer beside the slot-numbered passages will attribute every claim
+	// to the wrong source. This map is how a judge is given the numbering the answer
+	// actually used. It must not block.
+	OnRenumber func(map[int]int)
 }
 
 // NewEngine returns an engine with defaults applied.
@@ -115,6 +125,9 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	// meets them in sequence. The passage slots the model was given are its
 	// private vocabulary and frequently skip.
 	draft, dense := denseCitations(draft, passages, ok)
+	if e.OnRenumber != nil {
+		e.OnRenumber(dense)
+	}
 
 	if warnFallback {
 		_ = emit(Event{Type: EventWarning, Message: "provider_fallback"})
