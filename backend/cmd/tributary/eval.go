@@ -485,6 +485,96 @@ func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreemen
 	return out
 }
 
+// researchJobDriver is the part of the research service the eval needs: create a job,
+// waive its checkpoint, and advance it.
+//
+// It is an interface so the drive loop can be tested without a database or a scripted
+// model — the loop's job is to stop in the right place and report what happened, which
+// is exactly what a fake can prove and a real service cannot cheaply.
+type researchJobDriver interface {
+	Start(ctx context.Context, owner, question string) (researchJob, error)
+	Approve(ctx context.Context, owner string, id uuid.UUID) error
+	RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error)
+	State(ctx context.Context, id uuid.UUID) (string, error)
+}
+
+// researchJob is what the driver reports after creating a job.
+type researchJob struct {
+	ID    uuid.UUID
+	State string
+}
+
+// researchServiceDriver adapts research.Service to researchJobDriver.
+type researchServiceDriver struct{ svc *research.Service }
+
+func (d researchServiceDriver) Start(ctx context.Context, owner, question string) (researchJob, error) {
+	view, err := d.svc.Start(ctx, owner, nil, false, question, "literature-review")
+	if err != nil {
+		return researchJob{}, err
+	}
+	return researchJob{ID: view.ID, State: view.State}, nil
+}
+
+func (d researchServiceDriver) Approve(ctx context.Context, owner string, id uuid.UUID) error {
+	return d.svc.Engine.Approve(ctx, id, owner)
+}
+
+func (d researchServiceDriver) RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error) {
+	return d.svc.Engine.RunJob(ctx, worker, id)
+}
+
+func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string, error) {
+	job, err := d.svc.Engine.Backend.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return job.State, nil
+}
+
+// maxResearchSteps bounds how many times one job may be advanced, so a job stuck in a
+// non-terminal state cannot hang the matrix. A research job runs planning, harvesting,
+// writing and up to two review loops, so this is generous rather than tight.
+const maxResearchSteps = 40
+
+// terminalJobState reports whether a state will not advance on its own.
+func terminalJobState(state string) bool {
+	switch state {
+	case "done", "failed", "cancelled":
+		return true
+	}
+	return false
+}
+
+// driveResearchJob advances one job to a terminal state and reports what stopped it.
+//
+// The three outcomes are distinct on purpose: completed, failed, and "still running
+// when the bound was hit". Collapsing the last into either of the others is how a
+// stuck job would be counted as a finished one.
+func driveResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
+	if err := driver.Approve(ctx, owner, job.ID); err != nil {
+		return "", fmt.Errorf("approve: %w", err)
+	}
+	for step := 0; step < maxResearchSteps; step++ {
+		ran, err := driver.RunJob(ctx, "eval", job.ID)
+		if err != nil {
+			return "", fmt.Errorf("step %d: %w", step+1, err)
+		}
+		state, serr := driver.State(ctx, job.ID)
+		if serr != nil {
+			return "", fmt.Errorf("read state after step %d: %w", step+1, serr)
+		}
+		if terminalJobState(state) {
+			return state, nil
+		}
+		if !ran {
+			// The worker ran nothing and the job is not terminal, so it is waiting on
+			// something this loop cannot supply.
+			return "", fmt.Errorf("stalled in %q after step %d", state, step+1)
+		}
+	}
+	return "", fmt.Errorf("did not finish within %d steps", maxResearchSteps)
+}
+
 // evalResearchBaseline drives one real research job per question and reads its
 // report, which is the product's primary arm.
 //
@@ -493,73 +583,48 @@ func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreemen
 // product would let a reader skip the review the checkpoint exists for.
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
-	svc := researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())
-	prices := model.NewPriceTable(d.cfg.Models.Prices)
+	driver := researchServiceDriver{svc: researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
 
-	report := evals.Report{Set: d.set.Name, StartedAt: time.Now().UTC().Format(time.RFC3339)}
-	budget := maxCost
+	owner := "eval-" + evals.HashFilePath(d.setPath)
+	spent := 0.0
+	// The cap is checked before each question against what has actually been spent,
+	// not against a notional budget per question.
 	for _, q := range d.set.Questions {
 		if !q.Answerable() || q.Mode != evals.ModeResearch {
 			// The research arm answers research-shaped questions. A grounded question
-			// is named as skipped rather than answered by the wrong arm.
+			// is reported as skipped rather than answered by the wrong arm.
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not research", q.ID, q.Mode))
 			continue
 		}
-		if report.TotalCostUSD >= budget {
-			out.Notes = append(out.Notes, "cost cap reached before every question ran")
+		if spent >= maxCost {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: not run, cost cap reached", q.ID))
 			break
 		}
-		owner := "eval-" + evals.HashFilePath(d.setPath)
-		view, err := svc.Start(ctx, owner, nil, false, q.Question, "literature-review")
+		job, err := driver.Start(ctx, owner, q.Question)
 		if err != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: start: %v", q.ID, err))
 			continue
 		}
-		if err := svc.Engine.Approve(ctx, view.ID, owner); err != nil {
-			out.Notes = append(out.Notes, fmt.Sprintf("%s: approve: %v", q.ID, err))
+		state, derr := driveResearchJob(ctx, driver, owner, job)
+		if derr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, derr))
 			continue
 		}
-		// Run until the job reaches a terminal state, bounded so a stuck job cannot
-		// hang the matrix.
-		for step := 0; step < 40; step++ {
-			ran, rerr := svc.Engine.RunJob(ctx, "eval", view.ID)
-			if rerr != nil {
-				out.Notes = append(out.Notes, fmt.Sprintf("%s: step: %v", q.ID, rerr))
-				break
-			}
-			if !ran {
-				break
-			}
-			if done, _ := researchDone(ctx, svc, view.ID); done {
-				break
-			}
+		if state != "done" {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: finished in %q, so its report was not scored", q.ID, state))
+			continue
 		}
 		out.Questions++
-		// The report's own cost is the job's reserved budget, which is what the cap
-		// sees; the exact spend is in the usage ledger.
+		// A job's spend is reserved against its budget when it is created, so that is
+		// what the cap can see without reading the usage ledger per question.
 		cost := d.cfg.ResearchJobBudgetUSD
 		if cost <= 0 {
 			cost = 0.25
 		}
-		report.TotalCostUSD += cost
-		_ = prices
+		spent += cost
 	}
-	out.CostUSD = report.TotalCostUSD
+	out.CostUSD = spent
 	return out, nil
-}
-
-// researchDone reports whether a job has reached a state that will not advance.
-func researchDone(ctx context.Context, svc *research.Service, id uuid.UUID) (bool, error) {
-	job, err := svc.Engine.Backend.Get(ctx, id)
-	if err != nil {
-		return false, err
-	}
-	// The terminal states are done, failed and cancelled. Naming them literally
-	// keeps this from depending on an unexported helper in the research package.
-	switch job.State {
-	case "done", "failed", "cancelled":
-		return true, nil
-	}
-	return false, nil
 }
 
 // resolveGold maps a set's gold keys to document ids.

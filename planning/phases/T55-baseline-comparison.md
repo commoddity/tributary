@@ -269,7 +269,9 @@ the task requires them.
 | S6 | Compare the baselines in one report. | `84f231f` |
 | S7 | Document the baselines, the sweep and the adapter. | `bbedd80` |
 | S8 | Drive a research job as the primary comparison arm. | `3056f08` |
-| S9 | Remove the outside-search arm from the evaluation. | — |
+| S9 | Remove the outside-search arm from the evaluation. | `f3e1665` |
+| S10 | Describe the remaining comparison arms. | `4f27be2` |
+| S11 | Stop a stalled research job instead of counting it. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
