@@ -178,6 +178,29 @@ func UngroundedDimensions(q Question) []Dimension {
 	return out
 }
 
+// UngroundedJudgeDimensions returns the judged dimensions for an answer produced
+// with no retrieval: the ungrounded rubric minus any dimension counted in code.
+func UngroundedJudgeDimensions(q Question) []Dimension {
+	all := UngroundedDimensions(q)
+	out := make([]Dimension, 0, len(all))
+	for _, d := range all {
+		if d == DimCitationMechanics {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// ParseUngroundedJudgement enforces the ungrounded contract for one question.
+//
+// A judgement carrying a citation dimension is rejected: the judge would be marking
+// the answer against sources it never received, which is precisely the comparison
+// the baseline exists to avoid.
+func ParseUngroundedJudgement(raw string, q Question) (Judgement, error) {
+	return parseJudgementAgainst(raw, UngroundedJudgeDimensions(q))
+}
+
 // JudgeDimensionsFor returns the dimensions the judge must return: every
 // applicable dimension except the one counted in code.
 func JudgeDimensionsFor(q Question) []Dimension {
@@ -319,6 +342,16 @@ func (j Judgement) Passed() bool {
 	return j.PassedFor(Question{Kind: KindTheory, Class: ClassWorkAbsent, Mode: ModeResearch})
 }
 
+// Dimensions lists the dimensions this judgement scored, in the order the judge
+// emitted them.
+func (j Judgement) Dimensions() []Dimension {
+	out := make([]Dimension, 0, len(j.Verdicts))
+	for _, v := range j.Verdicts {
+		out = append(out, v.Dimension)
+	}
+	return out
+}
+
 // Failed lists the dimensions that did not pass, in report order.
 func (j Judgement) Failed() []Dimension {
 	out := make([]Dimension, 0, len(j.Verdicts))
@@ -355,12 +388,19 @@ func ParseJudgement(raw string) (Judgement, error) {
 // it found hard would report a better score than the answer earned. Citation
 // mechanics is not accepted from the judge; the runner attaches it.
 func ParseJudgementFor(raw string, q Question) (Judgement, error) {
+	return parseJudgementAgainst(raw, JudgeDimensionsFor(q))
+}
+
+// parseJudgementAgainst is the shared contract check for one rubric.
+//
+// Both the grounded/research rubric and the ungrounded baseline rubric go through
+// this function, so the rules a judgement must satisfy cannot drift between them.
+func parseJudgementAgainst(raw string, required []Dimension) (Judgement, error) {
 	var out Judgement
 	trimmed := stripFence(strings.TrimSpace(raw))
 	if err := json.Unmarshal([]byte(trimmed), &out); err != nil {
 		return Judgement{}, fmt.Errorf("evals: judge returned invalid json: %w", err)
 	}
-	required := JudgeDimensionsFor(q)
 	wanted := make(map[Dimension]bool, len(required))
 	for _, d := range required {
 		wanted[d] = true

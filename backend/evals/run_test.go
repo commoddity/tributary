@@ -58,6 +58,10 @@ func judgeJSON() string {
 // harness is one fully wired runner over scripted fakes.
 type harness struct {
 	runner *evals.Runner
+	// chain and engine expose the scripted fakes so a test can build a runner with
+	// different Options over the same script.
+	chain  *model.Chain
+	engine *chat.Engine
 }
 
 type harnessOpts struct {
@@ -118,7 +122,8 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 	}
 	engine := chat.NewEngine(retriever, chain, nil, 12)
 	var loader prompts.Loader
-	return &harness{runner: evals.NewRunner(evals.Options{
+	h := &harness{chain: chain, engine: engine}
+	h.runner = evals.NewRunner(evals.Options{
 		Set:       evals.Set{Name: "s", Questions: o.questions},
 		Engine:    engine,
 		Chain:     chain,
@@ -126,7 +131,8 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		Prices:    model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m", InputPerMtok: 1, OutputPerMtok: 2}}),
 		MaxCost:   o.maxCost,
 		JudgeRole: model.RoleChat,
-	})}
+	})
+	return h
 }
 
 // TestRunner_scoresAndReports runs one question end to end over fakes.

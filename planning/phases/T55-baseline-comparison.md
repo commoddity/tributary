@@ -264,7 +264,8 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| S1 | Parse the baseline names a run may compare. | — |
+| S1 | Parse the baseline names a run may compare. | `72ff760` |
+| S2 | Answer a question with no retrieval for the plain baseline. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

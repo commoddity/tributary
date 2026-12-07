@@ -13,6 +13,9 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// to another score produced by the same rubric. Bumping this is a
 		// deliberate act that invalidates earlier reports.
 		"eval_judge.prompt": "v7",
+		// The ungrounded rubric is a separate prompt because it judges an answer
+		// that had no sources at all. Pinned for the same reason.
+		"eval_judge_ungrounded.prompt": "v1",
 	}
 	var l Loader
 	for name, version := range want {

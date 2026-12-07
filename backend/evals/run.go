@@ -72,6 +72,10 @@ type Options struct {
 	// DryRun reports the planned calls and their estimated cost without making
 	// any model call.
 	DryRun bool
+	// Baseline selects what answers a question. Empty means Tributary's grounded
+	// chat path. BaselinePlainLLM answers with no retrieval at all and is judged on
+	// UngroundedDimensions instead of the sourced rubric.
+	Baseline Baseline
 }
 
 // USD is a cost in United States dollars.
@@ -151,6 +155,13 @@ func (r *Runner) cost(a Answer) float64 {
 func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	out := Answer{QuestionID: q.ID, Kind: q.Kind, Question: q.Question}
 
+	// The plain-model baseline answers from the model alone. It must not touch the
+	// retriever: consulting the corpus would make it a grounded answer with extra
+	// steps, and the comparison would measure nothing.
+	if r.opts.Baseline.Ungrounded() {
+		return r.runUngrounded(ctx, q, out)
+	}
+
 	// Capture the passages the engine supplies. It reports them before
 	// generation, so a model failure still leaves the retrieved context in the
 	// record and the judge can be told what the answer did not use.
@@ -202,6 +213,86 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 		out.Attribution[chat.ReasonVagueSubject],
 	))
 	return out
+}
+
+// runUngrounded answers with no retrieval and judges against the ungrounded rubric.
+//
+// One model call for the answer and one for the judgement, and no passages: the
+// judge is told plainly that the answer had no sources, so it cannot reward one for
+// claiming them.
+func (r *Runner) runUngrounded(ctx context.Context, q Question, out Answer) Answer {
+	resp, err := r.opts.Chain.Generate(ctx, model.GenerateRequest{
+		Role:     model.RoleChat,
+		Messages: []model.Message{{Role: "user", Content: ungroundedPrompt(q.Question)}},
+	})
+	if err != nil {
+		out.Err = fmt.Errorf("evals: plain baseline answer: %w", err).Error()
+		return out
+	}
+	out.Text = resp.Text
+	out.Usage = resp.Usage
+	out.Provider = resp.Provider
+	out.Model = resp.Model
+
+	judgement, usage, attempts, err := r.judgeUngrounded(ctx, q, out.Text)
+	out.JudgementAttempts = attempts
+	out.JudgeCost = usage
+	if err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	out.Judgement = judgement
+	return out
+}
+
+// ungroundedPrompt asks the model to answer from what it knows, which is exactly
+// the behaviour the baseline measures against a grounded system.
+func ungroundedPrompt(question string) string {
+	var b strings.Builder
+	b.WriteString("Answer the following question from your own knowledge. ")
+	b.WriteString("You have no sources and no search tool. Do not cite anything.\n\n")
+	b.WriteString(question)
+	return b.String()
+}
+
+// judgeUngrounded scores a no-retrieval answer.
+func (r *Runner) judgeUngrounded(ctx context.Context, q Question, answer string) (Judgement, model.Usage, int, error) {
+	tmpl, err := r.opts.Prompts.Text("eval_judge_ungrounded.prompt")
+	if err != nil {
+		return Judgement{}, model.Usage{}, 0, err
+	}
+	body := strings.ReplaceAll(tmpl, "{{question}}", q.Question)
+	body = strings.ReplaceAll(body, "{{class}}", string(q.Class))
+	body = strings.ReplaceAll(body, "{{mode}}", string(q.Mode))
+	body = strings.ReplaceAll(body, "{{notes}}", q.Notes)
+	body = strings.ReplaceAll(body, "{{answer}}", answer)
+	body = strings.ReplaceAll(body, "{{dimensions}}", dimensionList(UngroundedJudgeDimensions(q)))
+
+	role := r.opts.JudgeRole
+	if role == "" {
+		role = model.RoleUtility
+	}
+	req := model.GenerateRequest{
+		Role:     role,
+		Messages: []model.Message{{Role: "user", Content: body}},
+		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_judge_ungrounded.prompt")},
+	}
+	var usage model.Usage
+	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
+		resp, gerr := r.opts.Chain.Generate(ctx, req)
+		usage = usageSum(usage, resp.Usage)
+		if gerr != nil {
+			return Judgement{}, usage, attempt, fmt.Errorf("evals: judge call: %w", gerr)
+		}
+		j, perr := ParseUngroundedJudgement(resp.Text, q)
+		if perr == nil {
+			return j, usage, attempt, nil
+		}
+		if !ShouldRetryJudgement(req, perr) || attempt == maxJudgeAttempts {
+			return Judgement{}, usage, attempt, perr
+		}
+	}
+	return Judgement{}, usage, maxJudgeAttempts, fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
 }
 
 // judgeParseError marks a judge reply that arrived but did not satisfy the
@@ -275,7 +366,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	req := model.GenerateRequest{
 		Role:     role,
 		Messages: []model.Message{{Role: "user", Content: body}},
-		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts)},
+		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_judge.prompt")},
 	}
 
 	// A malformed judgement costs one retry. The attempt count is recorded either
@@ -324,8 +415,8 @@ func mustCiteBlock(works []string) string {
 
 // judgeVersion is recorded with every run so a score can be traced to the rubric
 // that produced it.
-func judgeVersion(p internprompts.Loader) string {
-	v, err := p.Version("eval_judge.prompt")
+func judgeVersion(p internprompts.Loader, name string) string {
+	v, err := p.Version(name)
 	if err != nil {
 		return "unknown"
 	}
