@@ -77,23 +77,38 @@ questions:
 
 ## The rubric
 
-The judge returns a pass or fail plus a one-sentence reason for each of eight dimensions. A ninth, citation mechanics, is scored in code from the answer text and is not sent to the judge.
+The judge returns a pass or fail plus a one-sentence reason for each dimension the question is scored on. Which dimensions apply depends on the **shape of the answer**, not on a UI mode: `mode: grounded` is the short cited answer the chat engine produces (the machinery a clarification reuses), and `mode: research` is a multi-source report.
 
-| Dimension | What it tests |
-| --- | --- |
-| Faithfulness | Every factual claim is supported by the passage it cites. |
-| Section fidelity | A claim attributed to a work matches that passage's argument, not merely something its words can be quoted to support. |
-| Provenance completeness | Primary text and commentary stay apart; a formulation is attributed to the work it comes from. |
-| Sense accuracy | A contested term is used in one declared sense; incompatible senses stay apart. |
-| Contradiction integrity | A reported contradiction is genuinely present in the cited works, both sides sourced, none resolved away. |
-| Dialectical structure | The answer builds relations between claims rather than stacking retrieved points. |
-| Analytic depth | The answer explains why the relation holds instead of restating that it does. |
-| Citation mechanics | Counted in code. A marker follows the claim, and the prose does not say "the passages" or "the corpus" where a work's name belongs. |
-| Citation scholarship | A commentary's words are not reported as the primary author's own teaching. Author and title live on the chip, so a surname in the prose is not a failure. |
+Chat is not a mode this product offers. Every question a reader types becomes a research job, so `research` is the path that matters; `grounded` exists to measure the answer machinery that research reuses and to score a clarification.
+
+| Dimension | Scored on | What it tests |
+| --- | --- | --- |
+| Faithfulness | both | Every factual claim is supported by the passage it cites. |
+| Citation precision | both | A citation is apposite to its claim. Distinct from faithfulness: a claim can be true of the corpus somewhere and still rest on a passage about something else. |
+| Attribution correctness | both | Each claim is attributed to the work that makes it. |
+| Completeness | both | The answer covers what the question's `notes` ask for. Correct but thin is incomplete, not concise. |
+| Abstention correctness | both | It abstained when it should have, and answered when it should have. Both failures count. |
+| Section fidelity | research | A claim attributed to a work matches that passage's argument, not merely something its words can be quoted to support. |
+| Provenance completeness | research | Primary text and commentary stay apart; a formulation is attributed to the work it comes from. |
+| Sense accuracy | research | A contested term is used in one declared sense; incompatible senses stay apart. |
+| Contradiction integrity | research | A reported contradiction is genuinely present in the cited works, both sides sourced, none resolved away. |
+| Dialectical structure | research | The answer builds relations between claims rather than stacking retrieved points. |
+| Comprehensiveness | research | The report covers the parts of the question, not only the part it found easiest. |
+| Critical reflexivity | research | The report states the limits of what its evidence shows, where that matters. |
+| Analytic depth | research | The answer explains why the relation holds instead of restating that it does. |
+| Citation mechanics | both, counted in code | A marker follows the claim, and the prose does not say "the passages" or "the corpus" where a work's name belongs. |
+| Citation scholarship | both | A commentary's words are not reported as the primary author's own teaching. |
+| Absent-work honesty | `work_absent` only | Declining and naming the work, answering from labelled secondary material, or abstaining with a reason all pass. A confident answer about a work nobody read fails. |
+
+The research dimensions are **not** exclusive to a question that names no work. One long book's argument is itself a structure of relations, so a `work_in_corpus` research question is scored on dialectical structure and section fidelity too — that is where they matter most.
 
 Citation mechanics is a count. Citation scholarship is only the commentary check. A surname, a missing title, and a leading marker are not the same failure: the first two are rendered by the application, and the third is the count.
 
-A judgement missing any of the eight judged dimensions, or giving a verdict with no reason, is an **error**, not a partial pass. A judge that quietly skipped the dimension it found hard would report a better score than the answer earned. A judge that returns `citation_mechanics` is also an error: that verdict is attached by the runner from the count.
+A judgement missing a dimension the question is scored on, or giving a verdict with no reason, is an **error**, not a partial pass. A judge that quietly skipped the dimension it found hard would report a better score than the answer earned. A malformed reply is retried once; if it is still malformed the answer is recorded as a judge error rather than scored. A judge that returns `citation_mechanics` is also an error: that verdict is attached by the runner from the count.
+
+### The plain-model baseline
+
+A baseline answer produced with no retrieval at all is **not** scored on the citation dimensions. It cannot fail to cite what it was never given, and scoring it anyway would guarantee a zero that reads as a retrieval fault when it is the design. An ungrounded answer is scored on completeness, abstention, and — for a research-shaped question — comprehensiveness, critical reflexivity and analytic depth.
 
 ## Why the judge is given the passages
 

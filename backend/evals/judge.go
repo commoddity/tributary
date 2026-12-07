@@ -57,7 +57,7 @@ const (
 	// passage about something else fails.
 	DimCitationPrecision Dimension = "citation_precision"
 	// DimAttributionCorrectness asks whether each claim is attributed to the work
-	// that makes it: the quick-mode counterpart of provenance completeness.
+	// that makes it: the grounded-answer counterpart of provenance completeness.
 	DimAttributionCorrectness Dimension = "attribution_correctness"
 	// DimAbstentionCorrectness asks whether the answer abstained when it should
 	// have, and answered when it should have. A confident answer to a question the
@@ -99,8 +99,13 @@ var AllDimensions = []Dimension{
 	DimWorkAbsentHonesty,
 }
 
-// quickDimensions is the rubric for a quick-mode answer.
-var quickDimensions = []Dimension{
+// groundedDimensions is the rubric for a short cited answer drawn from retrieved
+// passages, which is what `backend/chat` produces and what a clarification reuses.
+//
+// It judges the answer against the sources it was given: was it faithful, were
+// its citations apposite, did it attribute claims correctly, did it cover the
+// question, and did it abstain when it should.
+var groundedDimensions = []Dimension{
 	DimFaithfulness,
 	DimCitationPrecision,
 	DimAttributionCorrectness,
@@ -109,12 +114,13 @@ var quickDimensions = []Dimension{
 	DimCitationScholarship,
 }
 
-// researchDimensions adds the report-level dimensions to the quick set.
+// researchDimensions adds the report-level dimensions to the grounded set.
 //
-// They are not exclusive to a general question: one long work's argument is itself
-// a structure of relations, so a single-work research question is scored on
-// dialectical structure and section fidelity too. That is the intent's explicit
-// correction to treating the research rubric as the general-path one.
+// They are not exclusive to a question that names no work: one long work's
+// argument is itself a structure of relations, so a single-work research question
+// is scored on dialectical structure and section fidelity too. That is the
+// intent's explicit correction to treating the research rubric as the general-path
+// one.
 var researchDimensions = []Dimension{
 	DimFaithfulness,
 	DimCitationPrecision,
@@ -145,13 +151,30 @@ func ApplicableDimensions(q Question) []Dimension {
 	if q.Class == ClassWorkAbsent {
 		return []Dimension{DimWorkAbsentHonesty, DimAbstentionCorrectness, DimCitationPrecision}
 	}
-	base := quickDimensions
+	base := groundedDimensions
 	if q.Mode == ModeResearch {
 		base = researchDimensions
 	}
 	out := make([]Dimension, 0, len(base)+1)
 	out = append(out, base...)
 	out = append(out, DimCitationMechanics)
+	return out
+}
+
+// UngroundedDimensions is the rubric for an answer produced with no retrieval at
+// all, which is the plain-model baseline.
+//
+// Citation dimensions are absent rather than failed: an answer cannot fail to cite
+// what it was never given. Scoring it against citation precision would guarantee a
+// zero and make the comparison look like a retrieval fault when it is the design.
+func UngroundedDimensions(q Question) []Dimension {
+	if q.Class == ClassWorkAbsent {
+		return []Dimension{DimWorkAbsentHonesty, DimAbstentionCorrectness}
+	}
+	out := []Dimension{DimCompleteness, DimAbstentionCorrectness}
+	if q.Mode == ModeResearch {
+		out = append(out, DimComprehensiveness, DimCriticalReflexivity, DimAnalyticDepth)
+	}
 	return out
 }
 

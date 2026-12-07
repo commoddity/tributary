@@ -267,6 +267,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	body = strings.ReplaceAll(body, "{{must_cite}}", mustCiteBlock(q.MustCite))
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(passages))
 	body = strings.ReplaceAll(body, "{{answer}}", answer)
+	body = strings.ReplaceAll(body, "{{dimensions}}", dimensionList(JudgeDimensionsFor(q)))
 	role := r.opts.JudgeRole
 	if role == "" {
 		role = model.RoleUtility
@@ -302,6 +303,16 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 
 // maxJudgeAttempts is one call plus one retry.
 const maxJudgeAttempts = 2
+
+// dimensionList renders the dimensions a question is scored on, so the judge is
+// told the rubric rather than inferring it from the question's mode.
+func dimensionList(dims []Dimension) string {
+	out := make([]string, 0, len(dims))
+	for _, d := range dims {
+		out = append(out, string(d))
+	}
+	return strings.Join(out, ", ")
+}
 
 func mustCiteBlock(works []string) string {
 	if len(works) == 0 {

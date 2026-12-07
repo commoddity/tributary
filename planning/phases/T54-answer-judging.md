@@ -47,6 +47,28 @@ Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answ
 - Pitfall: eval answer calls go through the model layer and may hit the F05 usage ledger / spending cap; `/task-1-plan` decides how eval usage is attributed.
 - Reference: `planning/intents/F08.md` (D4, D5, D8), `.cursor/rules/evals.mdc`.
 
+## Reality notes (recorded 2026-12-07, corrected after F10 review)
+
+1. **`mode: quick` named a product path that no longer exists.** F07 removed Chat; every
+   question a reader types becomes a research job. `internal/chat` and `POST /v1/chat`
+   survive as the machinery F10's *clarification* reuses, not as a user-facing mode. The
+   field is renamed `grounded | research` and now names the **shape of answer** a
+   question is scored against, not a route through the UI. Any remaining "quick mode"
+   language in this task or its docs is stale.
+2. **F10 makes research the only path.** That reverses the emphasis the original F08 stub
+   implied. `mode: research` is the path that matters for the product's value; `grounded`
+   exists to measure the answer machinery a clarification reuses and is also the shape the
+   chat engine produces. The judged runner should therefore default to research scoring
+   and treat a grounded question as the narrower rubric, not the other way round.
+3. **A baseline answer is not a failed cited answer.** T55's `plain_llm` baseline produces
+   an answer with no retrieval, so the citation dimensions do not apply to it at all.
+   `UngroundedDimensions` returns a rubric without them. Scoring it on citation precision
+   would report a guaranteed zero, which reads as a retrieval fault when it is the design.
+4. **The rubric is scored by answer shape, not by class.** The intent's correction stands:
+   a single-work research question is scored on dialectical structure and section
+   fidelity. The mistake to avoid is the adjacent one — treating `general` as "the research
+   one" and `work_in_corpus` as recall-only.
+
 ## Execution plan (filled by /task-1-plan)
 
 **Date:** 2026-12-07
@@ -58,106 +80,131 @@ Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answ
 
 ### Context for executor
 
-T53 shipped retrieval scoring. Judging already exists from before the task system and scores **eight** dimensions. The intent requires nine judged concepts that the current rubric partly lacks, and it requires calibration, which does not exist at all.
+T53 shipped retrieval scoring. Judging already existed from before the task system and
+scored **eight** dimensions. This task aligns the rubric with the intent, which asks for
+a superset, and adds calibration.
 
-What is missing, concretely:
+The rubric is now split by **answer shape**:
 
-| Intent requirement | Now |
-| --- | --- |
-| Quick-mode completeness against `notes` | absent — no dimension compares the answer to the notes' required claims |
-| Quick-mode citation precision | absent — faithfulness is per-claim, not per-citation |
-| Quick-mode attribution correctness | partly `citation_scholarship` |
-| Abstention correctness for `unanswerable` | ad hoc: the prompt says an abstention passes for kind `unanswerable` and fails every other dimension otherwise. There is no scored dimension, so the report cannot show it |
-| Research comprehensiveness | absent |
-| Research terminological precision | `sense_accuracy` covers it |
-| Research critical reflexivity | absent |
-| Five dialectical dimensions | present |
-| `work_absent` honesty | absent — nothing scores the three acceptable behaviours, and the Class B criterion (refuse) is unenforced |
-| Secondary-attribution hard fail | partly `citation_scholarship`, but no class-aware hard fail |
-| Calibration against human labels, ≥30 answers, agreement printed | absent |
-| Judge output JSON validated, retried once, recorded as an error | validated; **no retry** — a malformed judgement fails the question on first attempt |
-| Judge prompt versioned | present (`v6`) |
-| Cost cap covers answer + judge | present, priced per call |
-| Determinism | report writer is deterministic; no judged-run determinism test |
+| Shape | When | Rubric |
+| --- | --- | --- |
+| `mode: grounded` | The short cited answer `backend/chat` produces, which a clarification reuses | faithfulness, citation precision, attribution, completeness, abstention, citation scholarship, mechanics |
+| `mode: research` | The multi-source report a research job writes — the product's only typed path | the grounded set plus provenance, section fidelity, sense accuracy, contradiction integrity, dialectical structure, comprehensiveness, critical reflexivity, analytic depth |
+| `work_absent` (any mode) | A question naming a work the corpus does not hold | absent-work honesty, abstention, citation precision — there is no passage to be faithful to |
+| ungrounded (T55 baseline) | An answer produced with no retrieval | completeness, abstention, and for research-shaped questions comprehensiveness, reflexivity, analytic depth. **No citation dimensions.** |
+
+What changed from the original plan: `ModeQuick` became `ModeGrounded`, `quickDimensions`
+became `groundedDimensions`, and `UngroundedDimensions` was added for T55.
 
 Binding decisions:
-- **Q7 (accepted):** extend the rubric with the missing dimensions. Completeness, citation precision, abstention correctness, comprehensiveness, reflexivity and `work_absent_honesty` are judged. `citation_mechanics` stays code-counted and unchanged.
-- The rubric is scored for **every class**, not only `general`. The judge decides applicability from the class and the question, never from an assumption that `general` means the research one.
-- **No new paid API call type.** The judge is one call per answer as today; the extra dimensions ride the same call, so the cost model does not change.
+- **Q7 (accepted):** the rubric is extended with the missing dimensions. `citation_mechanics`
+  stays code-counted and unchanged.
+- The rubric is decided in code by `ApplicableDimensions` and `UngroundedDimensions`, never
+  by the judge. If the judge chose, two runs could disagree about the rubric.
+- **No new paid call type.** The extra dimensions ride the same single judge call.
 
 ### Steps
 
-1. **Failing test:** `backend/evals/judge_test.go` — `ParseJudgement` accepts a judgement carrying the new dimensions and rejects one that omits any of them; `AllDimensions` contains every required dimension exactly once; a `work_absent` question's judgement must carry `work_absent_honesty`. → verify: fails, because the dimensions do not exist.
+1. **Failing test:** `backend/evals/rubric_test.go` — `AllDimensions` contains every required
+   dimension once; `ApplicableDimensions` returns the grounded set for `mode: grounded`, the
+   research set for `mode: research`, and the absent-work set for `class: work_absent`;
+   `UngroundedDimensions` omits every citation dimension. → verify: fails, because the
+   dimensions do not exist.
 
-2. Add the dimensions to `judge.go` with report labels, in the intent's order, and update `JudgeDimensions`. Add `ApplicableDimensions(q Question) []Dimension` returning the dimensions a given question is scored on: the quick set for `mode: quick`, the research set for `mode: research`, and `work_absent_honesty` only for `class: work_absent`. → verify: step 1 passes.
+2. Add the dimensions to `judge.go` with report labels, and the applicability functions above.
+   → verify: step 1 passes.
 
-3. **Failing test:** `backend/evals/judge_test.go` — a judge reply wrapped in a code fence parses (it already does); a reply with one dimension missing is retried exactly once and, if still invalid, recorded as an error whose message names the missing dimension; a reply that is valid on the retry is accepted and the retry is counted. → verify: fails, because there is no retry.
+3. **Failing test:** a judge reply missing a dimension the question is scored on is an error
+   naming it; a reply carrying `citation_mechanics` is an error; a reply scoring a dimension
+   the question is not scored on is an error. → verify: fails.
 
-4. Implement the single retry in `run.go`'s judge call: retry once on a parse error, never on a provider error (a provider error is already the chain's to fall over). Record the attempt count on the answer so the report can show it. → verify: step 3 passes.
+4. Make parsing question-aware (`ParseJudgementFor`) and `Judgement.PassedFor`. → verify: step 3 passes.
 
-5. **Failing test:** `backend/evals/calibration_test.go` — pure table test for an agreement function: full agreement, none, partial, a label missing for an answer, a judgement missing for a label. Agreement is per dimension, and the aggregate is reported alongside a count of how many answers were labelled. → verify: fails.
+5. **Failing test:** a malformed reply is retried exactly once and then recorded as a judge
+   error; a provider error is not retried. → verify: fails.
 
-6. Implement `calibration.go`: read a labels file beside the set (`labels.yaml`, same directory, optional), score agreement per dimension, and expose it for the report. A labels file that names a question the set does not contain, or a dimension that is not scored, is a load error. → verify: step 5 passes.
+6. Implement the retry, recording the attempt count on the answer. → verify: step 5 passes.
 
-7. **Failing test:** `backend/evals/report_judged_test.go` — a report with judgements and calibration prints, per dimension, the pass rate and the agreement; it records the judge model, provider, role and prompt version in `RunConfig`; a report with no labels prints that calibration is absent rather than showing zero agreement. Determinism: two runs over the same answers and judgements produce identical bytes. → verify: fails.
+7. **Failing test:** the agreement function over hand-built pairs — full, none, partial, a
+   dimension only one side judged, a label with no judgement. → verify: fails.
 
-8. Implement the report sections and extend `RunConfig` with judge fields. → verify: step 7 passes.
+8. Implement `calibration.go` with per-dimension agreement, a lower-confidence flag, and
+   labels-file validation against the set. → verify: step 7 passes.
 
-9. **Failing test:** the cost cap covers answer **and** judge calls, including a retried judge call. A run whose cap is reached after the answer but before the judge marks the question skipped, not half-scored. → verify: fails.
+9. **Failing test:** a judged report prints the calibration table and the judge config; an
+   unlabelled report says it is uncalibrated instead of printing zero agreement; a report
+   with retried judgements says so; two runs over the same answers are byte-identical.
+   → verify: fails.
 
-10. Fix the cap accounting so a judge call that happens after a retry is still priced and the question is recorded honestly. → verify: step 9 passes.
+10. Implement the report sections and `RunConfig` judge fields. → verify: step 9 passes.
 
-11. Extend the CLI: `--labels PATH` (default: the set's directory `labels.yaml` when present), and dry-run reports the judge model and how many questions will be judged. → verify: a CLI test asserts the dry-run line and the labels path resolution.
+11. **Failing test:** a failed judge call and a retried judge call are both priced against
+    the cap. → verify: fails, because a failed judgement's usage is dropped today.
 
-12. Update the judge prompt to `v7`: add the new dimensions with failure descriptions, state that `mode` and `class` arrive in the prompt, and state the `work_absent` rule (a confident answer about an unheld work is a hard fail; naming the work and declining passes). → verify: `go test ./backend/prompts/` still pins the version and the new one is asserted.
+12. Fix the usage accounting and sum attempts. → verify: step 11 passes.
 
-13. Write a human-labelled subset of ≥ 30 verdicts for the public set (labels for the public answers). This is operator judgement data, so it goes in `backend/evals/sample/labels.yaml` and is committed. → verify: the calibration loader test passes over it and `TestPublicSet` gains an assertion that labels cover enough answers.
+13. Bump the judge prompt to `v7` with the new dimensions, the `dimensions` placeholder, and
+    the `work_absent` rule; pin the version in `prompts_test.go`. → verify: `go test ./backend/prompts/`.
 
-14. Update `docs/src/content/docs/evaluation.md`: the new dimensions, the calibration method, the judge configuration and the retry rule. → verify: `corepack yarn build` in `docs/`.
+14. Write the human-labelled subset (≥ 30 verdicts) for the public set at
+    `backend/evals/sample/labels.yaml`, with a header stating the labels were written from
+    the answer and notes **before** reading the judge's verdicts. → verify: the labels load
+    and `TestPublicSet` asserts coverage.
 
-15. `make verify`. → verify: green.
+15. Update `docs/src/content/docs/evaluation.md`: the rubric by answer shape, the baseline
+    rule, calibration, the retry. → verify: `corepack yarn build` in `docs/`.
+
+16. `make verify`. → verify: green.
 
 ### Tests to add
-- `judge_test.go`: new dimensions, applicability by mode and class, retry-once behaviour, error naming the missing dimension.
-- `calibration_test.go`: agreement table cases and labels-file validation.
-- `report_judged_test.go`: judged report sections, judge config record, absent-calibration message, byte determinism.
-- `run_test.go`: cap across answer + judge + retry.
-- `sample_test.go`: the public labels cover ≥30 verdicts and name only questions the set has.
-- CLI: `--labels` resolution and the dry-run judge line.
+- `rubric_test.go`: dimension completeness, applicability by mode and class, ungrounded rubric.
+- `judge_retry_test.go`: retry-once, provider error not retried.
+- `calibration_test.go`: agreement table cases and labels validation.
+- `report_judged_test.go`: calibration section, judge config, uncalibrated message, determinism.
+- `cost_judge_test.go`: failed and retried judge calls priced.
+- `sample_test.go`: the public labels cover ≥ 30 verdicts and name only real questions.
 
 ### Commit subjects
 1. `F08 T54 S1 Score completeness, abstention and the absent-work behaviour.`
 2. `F08 T54 S2 Retry a malformed judgement once before recording it.`
 3. `F08 T54 S3 Measure judge agreement against the labelled subset.`
 4. `F08 T54 S4 Report the judged scores and the judge configuration.`
-5. `F08 T54 S5 Price a retried judgement inside the same cap.`
-6. `F08 T54 S6 Label thirty public answers for calibration.`
-7. `F08 T54 S7 Document the rubric and the calibration method.`
+5. `F08 T54 S5 Price a failed or retried judgement inside the same cap.`
+6. `F08 T54 S6 Name the answer shape a question is scored against.`
+7. `F08 T54 S7 Label thirty public answers for calibration.`
+8. `F08 T54 S8 Document the rubric and the calibration method.`
 
 ### Verify commands
 - `make verify`
-- `go test ./backend/evals/ -count=1`
+- `go test ./backend/evals/ ./backend/prompts/ -count=1`
 - `make verify-all` before close-out
 
 ### Risks / pitfalls
-- **A rubric that grows without bound.** Every dimension is a token cost and a chance for the judge to skip one. Nine to eleven judged dimensions is already a lot for one call; do not add a twelfth without removing one.
-- **Applicability decided in code, not by the judge.** If the judge decides which dimensions apply, a report cannot compare two runs whose judge disagreed about the rubric. `ApplicableDimensions` is the single authority.
-- **Calibration must not flatter.** Agreement over a set the same person labelled after seeing the judge's verdict is worthless. The labels must be written from the answer and the notes, before reading the judgement; the file gets a header saying so.
-- **Labels are answers about a corpus.** Public labels only for public answers. A private set's labels live beside the private set, outside the tree.
-- **Retry doubles a judge call on failure.** The cap must count it, or a run of malformed judgements overshoots by the number of questions.
-- **Do not weaken `citation_mechanics`.** It stays code-counted; a judge scoring it is still a parse error.
+- **A rubric that grows without bound.** Nine to fourteen judged dimensions is already a lot
+  for one call. Do not add a fifteenth without removing one.
+- **Applicability decided in code, not by the judge.** Otherwise two runs can disagree about
+  the rubric and their scores are not comparable.
+- **Scoring an ungrounded answer on citations.** A guaranteed zero that looks like a retrieval
+  fault. `UngroundedDimensions` exists to prevent it.
+- **Calibration must not flatter.** Labels written after seeing the judge's verdict measure
+  nothing. The file states the order it was written in.
+- **Labels are answers about a corpus.** Public labels only for public answers; a private
+  set's labels live beside the private set, outside the tree.
+- **Retry doubles a judge call.** The cap must count both attempts, including a failed one.
+- **Do not weaken `citation_mechanics`.** It stays code-counted; a judge scoring it is a
+  parse error.
 
 ### Pause points
-- None: no paid call is made by this task. The labelled subset is human work written against the public set, and running a judged eval is T56's operator step.
+- None: no paid call is made by this task.
 
 ### Out of scope
-- Baselines and sweeps — T55.
-- Research-mode answering inside the eval run. This task scores research-mode **dimensions**; running a research job per question is T55.
+- Baselines and sweeps — T55. This task supplies `UngroundedDimensions` for T55 to use.
+- Running a research job inside the eval harness — T55.
 - Publishing results — T56.
 - Rewriting answers or the chat engine.
 
 ### Execute model recommendation
-- medium/small (default) — the work is a versioned prompt, a pure agreement function, and report rendering.
+- medium/small (default) — a versioned prompt, a pure agreement function, and report rendering.
 
 ## Test Plan
 
@@ -206,7 +253,8 @@ the task requires them.
 | S2 | Retry a malformed judgement once before recording it. | `c3171b2` |
 | S3 | Measure judge agreement against the labelled subset. | `dfa5bdb` |
 | S4 | Report the judged scores and the judge configuration. | `0d80e92` |
-| S5 | Price a failed or retried judgement inside the same cap. | — |
+| S5 | Price a failed or retried judgement inside the same cap. | `dbeb57e` |
+| S6 | Name the answer shape a question is scored against. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

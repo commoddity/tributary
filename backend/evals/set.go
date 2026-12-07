@@ -79,15 +79,24 @@ var validBehaviours = map[Behaviour]bool{
 	BehaviourRefuse: true, BehaviourAnswerFromSecondary: true, BehaviourAbstain: true,
 }
 
-// Mode names which Tributary path answers the question.
+// Mode names the shape of answer the question is scored against.
+//
+// This is not a UI switch. Chat is not a path the product offers: every question
+// the reader types becomes a research job. `ModeGrounded` describes the short
+// cited answer the chat engine produces — the machinery a clarification reuses —
+// and `ModeResearch` the multi-source report a job writes.
 type Mode string
 
 const (
-	ModeQuick    Mode = "quick"
+	// ModeGrounded is a short cited answer drawn from retrieved passages. It is
+	// what `backend/chat` produces and what a clarification reuses.
+	ModeGrounded Mode = "grounded"
+	// ModeResearch is a research report: planned sub-questions, harvested
+	// evidence, a structured report with footnotes.
 	ModeResearch Mode = "research"
 )
 
-var validModes = map[Mode]bool{ModeQuick: true, ModeResearch: true}
+var validModes = map[Mode]bool{ModeGrounded: true, ModeResearch: true}
 
 // Difficulty is a coarse label for report grouping, not a score.
 type Difficulty string

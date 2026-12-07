@@ -19,7 +19,7 @@ questions:
     question: Does the named work hold this argument?
     kind: theory
     class: work_in_corpus
-    mode: quick
+    mode: grounded
     content_types: [book]
     difficulty: hard
     gold:
@@ -36,8 +36,8 @@ questions:
 	if q.Class != evals.ClassWorkInCorpus {
 		t.Fatalf("class = %q, want %q", q.Class, evals.ClassWorkInCorpus)
 	}
-	if q.Mode != evals.ModeQuick {
-		t.Fatalf("mode = %q, want %q", q.Mode, evals.ModeQuick)
+	if q.Mode != evals.ModeGrounded {
+		t.Fatalf("mode = %q, want %q", q.Mode, evals.ModeGrounded)
 	}
 	if q.Difficulty != evals.DifficultyHard {
 		t.Fatalf("difficulty = %q", q.Difficulty)

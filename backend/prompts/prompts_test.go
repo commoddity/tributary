@@ -9,6 +9,10 @@ func TestVersion_chatPrompts(t *testing.T) {
 		"chat_understand.prompt":    "v1",
 		"chat_answer.prompt":        "v16",
 		"refusal-classifier.prompt": "v1",
+		// The judge rubric's version is pinned because a score is only comparable
+		// to another score produced by the same rubric. Bumping this is a
+		// deliberate act that invalidates earlier reports.
+		"eval_judge.prompt": "v7",
 	}
 	var l Loader
 	for name, version := range want {

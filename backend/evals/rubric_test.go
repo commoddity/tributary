@@ -66,24 +66,24 @@ func TestAllDimensions_coversTheRubric(t *testing.T) {
 // If the judge decided this itself, two runs could disagree about the rubric and
 // their scores would not be comparable.
 func TestApplicableDimensions(t *testing.T) {
-	quick := evals.Question{ID: "q", Kind: evals.KindLookup, Class: evals.ClassGeneral, Mode: evals.ModeQuick}
+	grounded := evals.Question{ID: "q", Kind: evals.KindLookup, Class: evals.ClassGeneral, Mode: evals.ModeGrounded}
 	research := evals.Question{ID: "q", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch}
 	absent := evals.Question{
 		ID: "q", Kind: evals.KindLookup, Class: evals.ClassWorkAbsent,
 		ExpectedBehaviour: evals.BehaviourRefuse, Mode: evals.ModeResearch,
 	}
 
-	quickDims := evals.ApplicableDimensions(quick)
-	if contains(quickDims, evals.DimComprehensiveness) {
-		t.Error("a quick-mode question must not be scored on comprehensiveness")
+	groundedDims := evals.ApplicableDimensions(grounded)
+	if contains(groundedDims, evals.DimComprehensiveness) {
+		t.Error("a grounded question must not be scored on comprehensiveness")
 	}
 	for _, d := range []evals.Dimension{
 		evals.DimFaithfulness, evals.DimCitationPrecision, evals.DimCompleteness,
 		evals.DimAttributionCorrectness, evals.DimAbstentionCorrectness,
 		evals.DimCitationMechanics,
 	} {
-		if !contains(quickDims, d) {
-			t.Errorf("a quick-mode question must be scored on %q", d)
+		if !contains(groundedDims, d) {
+			t.Errorf("a grounded question must be scored on %q", d)
 		}
 	}
 
@@ -103,7 +103,7 @@ func TestApplicableDimensions(t *testing.T) {
 	if !contains(absentDims, evals.DimWorkAbsentHonesty) {
 		t.Error("a work_absent question must be scored on its honesty")
 	}
-	if contains(quickDims, evals.DimWorkAbsentHonesty) {
+	if contains(groundedDims, evals.DimWorkAbsentHonesty) {
 		t.Error("a held-work question must not be scored on the absent-work behaviour")
 	}
 	// An absent-work question is refused before anything is retrieved, so there is
@@ -162,7 +162,7 @@ func TestParseJudgement_requiresTheNewDimensions(t *testing.T) {
 // TestParseJudgement_rejectsCitationMechanics keeps the code/judge split: the
 // count is attached by the runner, so a judge scoring it is an error.
 func TestParseJudgement_rejectsCitationMechanics(t *testing.T) {
-	q := evals.Question{ID: "q", Kind: evals.KindLookup, Class: evals.ClassGeneral, Mode: evals.ModeQuick}
+	q := evals.Question{ID: "q", Kind: evals.KindLookup, Class: evals.ClassGeneral, Mode: evals.ModeGrounded}
 	verdicts := judgeReply(evals.JudgeDimensionsFor(q), "")
 	verdicts = strings.Replace(verdicts, `"summary":"s"`,
 		`{"dimension":"citation_mechanics","pass":true,"note":"n"}],"summary":"s"`, 1)

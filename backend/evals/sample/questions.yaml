@@ -9,6 +9,12 @@
 # below one means the right passage was not retrieved rather than that the
 # question was too narrow.
 #
+# `mode` names the shape of answer the question is scored against, not a UI
+# switch: `grounded` is the short cited answer the chat engine produces (the
+# machinery a clarification reuses), `research` the multi-source report a job
+# writes. Chat is not a mode the product offers; every typed question becomes a
+# research job.
+#
 # `chunk_ordinals` are optional. Leaving them out scores the document only, which
 # is the right choice while a question's answer could sit in more than one section.
 #
@@ -30,7 +36,7 @@ questions:
       Bimala, and what does Nikhil see in that change that Bimala cannot?
     kind: comparative
     class: work_in_corpus
-    mode: quick
+    mode: grounded
     content_types: [book]
     difficulty: hard
     gold:
@@ -53,7 +59,7 @@ questions:
       and why does the town read his intentions differently?
     kind: lookup
     class: work_in_corpus
-    mode: quick
+    mode: grounded
     content_types: [book]
     difficulty: medium
     gold:
@@ -242,7 +248,7 @@ questions:
       revolutionaries into something else?
     kind: temporal
     class: general
-    mode: quick
+    mode: grounded
     content_types: [book]
     difficulty: medium
     gold:
@@ -265,7 +271,7 @@ questions:
       about the reception of The Home and the World?
     kind: unanswerable
     class: general
-    mode: quick
+    mode: grounded
     content_types: [book]
     difficulty: medium
     gold:
