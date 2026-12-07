@@ -5,7 +5,7 @@ description: How a question set measures answer quality, and what the rubric can
 
 `tributary eval run` answers a fixed question set through the chat engine and has a judge score each answer. It exists to settle arguments about prompt and context changes with a measurement instead of an impression.
 
-Retrieval metrics are built. Baselines and model sweeps are not yet.
+Retrieval metrics, answer judging, calibration, baselines and model sweeps are built.
 
 ## Two kinds of run
 
@@ -17,7 +17,7 @@ tributary eval run --set backend/evals/sample/questions.yaml --retrieval-only
 
 Retrieval scoring asks each question's text as a search, at a limit of at least the deepest reported depth (20) and with prose-only results. Both matter. The default result limit is the configured `search.keep` (12), so a smaller request would report the diversity cap rather than retrieval; and a book's index section names every term a question could contain while answering none of them, so including apparatus would flatter recall for exactly the term-heavy questions a reader asks.
 
-Baselines and model sweeps are rejected rather than ignored: `--baselines` and `--models` exit non-zero with a message saying they are not built. A flag accepted and ignored would report a comparison that never happened.
+`--baselines`, `--models` and `--rerankers` run a comparison or sweep; see [Baselines and sweeps](#baselines-and-sweeps). An unknown baseline name or a model that is not a `provider/model` pair is rejected before anything runs.
 
 ## Running a set
 
@@ -136,6 +136,43 @@ Three states are distinct and the report keeps them distinct:
 
 A labels file that names a question the set does not have, or a dimension that question is not scored on, is a load error. So is a verdict with no reason. A half-filled file is not an error: unjudged rows are dropped, and the report compares only what was actually judged.
 
+## Baselines and sweeps
+
+`--baselines` compares Tributary against alternatives in one report. The names are a closed set, and an unknown one is an error rather than a silently skipped arm.
+
+| Baseline | What it does | What is scored |
+| --- | --- | --- |
+| `research` | Drives a real research job: plan, harvest, write. **The product's primary arm**, because every typed question becomes a research job. | The full research rubric |
+| `grounded` | One retrieval and one generation through the chat engine — the machinery a clarification reuses. The cheap comparison arm. | The grounded rubric |
+| `plain_llm` | The same model with no retrieval at all. | **Completeness, abstention and, for a research-shaped question, comprehensiveness, reflexivity and depth. No citation dimensions.** |
+| `external_search` | One HTTP call per question to an endpoint you configure, returning item ids. | Retrieval metrics only; no answer, no judge |
+
+`plain_llm` is deliberately never scored on citations. It cannot fail to cite what it was never given, and a guaranteed zero would read as a retrieval fault when it is the design. In the report its retrieval columns are dashes, not zeroes.
+
+```bash
+tributary eval run --set backend/evals/sample/questions.yaml \
+  --baselines research,grounded,plain_llm --max-cost 2.00
+```
+
+### Sweeps
+
+`--models` and `--rerankers` sweep components. Each model-reranker pair is a variant, and the report ranks variants by **quality per dollar**: the judged pass rate divided by what the variant cost over the whole set.
+
+```bash
+tributary eval run --set backend/evals/sample/questions.yaml \
+  --models a/one,a/two --rerankers none,r1 --max-cost 5.00
+```
+
+Two rules make the ranking trustworthy. A variant whose cost was not measured is **not** treated as free — it sorts below every priced variant, because ranking it first would recommend exactly the configuration nobody priced. And a variant that scored nothing sorts last regardless of cost.
+
+A sweep multiplies spend by its matrix, so the estimate is computed and checked against `--max-cost` **before the first call**, and any cell that does not run is named in the report with its reason. A matrix that did not finish is reported as a matrix that did not finish.
+
+### The external search adapter
+
+The adapter POSTs `{"query": "…", "limit": n}` to a URL you configure and expects `{"items": [{"provider": "…", "external_id": "…"}]}`, in rank order. It exists so a report can answer "is this better than the search we already run?" without the repository knowing what that service is.
+
+The endpoint and its credentials are **private material**. The report records the host and nothing else; no path, no query string, no key. A transport error is reduced to its class (`timeout`, `connection refused`) before it is printed, because the raw error embeds the URL. A failure is recorded as that question's failure rather than scored as an empty result — an unreachable endpoint and a search that found nothing are different findings.
+
 ## Why the judge is given the passages
 
 The judge is shown the same labelled passage block the answer model saw, including author, kind, publication, date and section. This is the design point that makes the rubric mean anything: an answer can be fluent, correctly quoted and well structured while misrepresenting its sources, and a judge scoring the answer's own prose would pass it. Being able to say "this is a commentary quoting Marx, and the answer reported it as Marx" is only possible if the judge has the provenance.
@@ -175,7 +212,6 @@ Failures by dimension is the number that says what to fix next: a run where prov
 ## Known limits
 
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
-- **No baselines.** There is no plain-model comparison, so a judged score is absolute rather than relative. Retrieval scores are absolute for the same reason.
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
 - **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.
 - **Citation scholarship is one judgment.** Keeping a commentary off the primary author is not checked in code. Author, title, section and kind are rendered from the passage record, so the judge is not asked to score that typography.

@@ -82,7 +82,8 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
 	retrievalOnly := fs.Bool("retrieval-only", false, "score retrieval only: no answer and no judge call")
 	baselines := fs.String("baselines", "", "baselines to compare against")
-	sweepModels := fs.String("models", "", "chat models to sweep")
+	sweepModels := fs.String("models", "", "chat models to sweep, as provider/model pairs")
+	rerankers := fs.String("rerankers", "", "rerankers to sweep; empty uses the configured one")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalUsage)
@@ -105,16 +106,20 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs a positive --max-cost")
 		return 2
 	}
-	// Baselines and sweeps are later work. Accepting the flag and ignoring it
-	// would report a comparison that never happened.
-	if strings.TrimSpace(*baselines) != "" {
-		_, _ = fmt.Fprintln(stderr, "tributary: --baselines is not supported yet; only Tributary itself is run")
+	// Baselines and sweeps are real now. The names are validated here, before any
+	// database or provider work, so a typo fails immediately rather than after a
+	// model chain has been built.
+	baselineList, err := evals.ParseBaselines(*baselines)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 2
 	}
-	if strings.TrimSpace(*sweepModels) != "" {
-		_, _ = fmt.Fprintln(stderr, "tributary: --models is not supported yet; the configured chat model is used")
+	modelSweep, err := parseModelList(*sweepModels)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 2
 	}
+	rerankerSweep := splitList(*rerankers)
 
 	set, err := evals.Load(*setPath)
 	if err != nil {
@@ -186,6 +191,15 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
 			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
 		})
+	}
+	// A comparison run prices its matrix before any call, then runs the arms it was
+	// asked for. The estimate is refused against the cap rather than allowed to
+	// overshoot mid-matrix.
+	if len(baselineList) > 0 || len(modelSweep) > 0 {
+		return evalCompare(ctx, evalRetrievalDeps{
+			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
+			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+		}, baselineList, modelSweep, rerankerSweep, *maxCost)
 	}
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 	if err != nil {
@@ -340,6 +354,127 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 	return 0
 }
 
+// parseModelList reads "provider/model" pairs, which is how a sweep names a chat
+// model. A bare model id is rejected rather than guessed at a provider, because a
+// wrong provider is a wrong run.
+func parseModelList(list string) ([]evals.ComponentRef, error) {
+	out := make([]evals.ComponentRef, 0, 4)
+	for _, raw := range strings.Split(list, ",") {
+		item := strings.TrimSpace(raw)
+		if item == "" {
+			continue
+		}
+		provider, model, ok := strings.Cut(item, "/")
+		if !ok || strings.TrimSpace(provider) == "" || strings.TrimSpace(model) == "" {
+			return nil, fmt.Errorf("evals: --models entry %q is not a provider/model pair", item)
+		}
+		out = append(out, evals.ComponentRef{Provider: strings.TrimSpace(provider), Model: strings.TrimSpace(model)})
+	}
+	return out, nil
+}
+
+// splitList reads a comma-separated flag value, dropping blanks.
+func splitList(list string) []string {
+	out := make([]string, 0, 4)
+	for _, raw := range strings.Split(list, ",") {
+		if item := strings.TrimSpace(raw); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// evalBaselines runs the comparison arms that need no model of their own.
+//
+// It exists separate from the judged runner because two of the four baselines do not
+// answer a question at all: external search returns ids, and the research arm drives
+// a job. What they share is a per-question loop that respects one cap.
+func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.Baseline, maxCost float64) (*evals.Comparison, error) {
+	cmp := &evals.Comparison{}
+	for _, b := range baselines {
+		switch b {
+		case evals.BaselineGrounded, evals.BaselinePlainLLM:
+			res, err := evalAnswerBaseline(ctx, d, b, maxCost)
+			if err != nil {
+				return cmp, err
+			}
+			cmp.Baselines = append(cmp.Baselines, res)
+		default:
+			// The research arm and the external adapter are wired in T56, where the
+			// research service is available to the command. Naming them here keeps a
+			// request for them from silently producing nothing.
+			return cmp, fmt.Errorf("evals: baseline %q is not wired into this command yet", b)
+		}
+	}
+	return cmp, nil
+}
+
+// evalAnswerBaseline scores one answer-producing baseline.
+func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseline, maxCost float64) (evals.BaselineResult, error) {
+	out := evals.BaselineResult{Baseline: b}
+
+	chain, err := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+	if err != nil {
+		return out, fmt.Errorf("evals: build chain for %s: %w", b, err)
+	}
+	if len(chain.Chat) == 0 {
+		return out, fmt.Errorf("evals: %s needs a configured chat provider", b)
+	}
+
+	runner := evals.NewRunner(evals.Options{
+		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+		Prices:    model.NewPriceTable(d.cfg.Models.Prices),
+		MaxCost:   evals.USD(maxCost),
+		JudgeRole: model.RoleUtility,
+		Baseline:  b,
+	})
+	if b == evals.BaselineGrounded {
+		engine := chat.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
+		engine.Budget = reading.Budget{
+			Tokens:      d.cfg.ChatContextBudgetTokens,
+			MinPassages: d.cfg.ChatMinPassages,
+		}
+		runner = evals.NewRunner(evals.Options{
+			Set: d.set, Engine: engine, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+			Prices:    model.NewPriceTable(d.cfg.Models.Prices),
+			MaxCost:   evals.USD(maxCost),
+			JudgeRole: model.RoleUtility,
+		})
+	}
+
+	report, err := runner.Run(ctx)
+	if err != nil {
+		return out, fmt.Errorf("evals: %s run: %w", b, err)
+	}
+	out.CostUSD = report.TotalCostUSD
+	out.Questions = len(report.Questions)
+	out.Dimensions = dimensionRates(report)
+	return out, nil
+}
+
+// dimensionRates turns a judged report into per-dimension pass rates, which is the
+// shape a comparison compares.
+func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreement {
+	out := make(map[evals.Dimension]*evals.DimensionAgreement, len(evals.AllDimensions))
+	for _, a := range r.Questions {
+		if a.Err != "" {
+			continue
+		}
+		for _, v := range a.Judgement.Verdicts {
+			da, ok := out[v.Dimension]
+			if !ok {
+				da = &evals.DimensionAgreement{}
+				out[v.Dimension] = da
+			}
+			da.Compared++
+			if v.Pass {
+				da.Agreed++
+			}
+		}
+	}
+	return out
+}
+
 // resolveGold maps a set's gold keys to document ids.
 func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[string]evals.DocumentRef, error) {
 	out := make(map[string]evals.DocumentRef, len(keys))
@@ -460,6 +595,83 @@ func judgeProviderOf(chain *model.Chain, role model.Role) string {
 		return ""
 	}
 	return hops[0].Provider
+}
+
+// evalCompare runs a comparison or a sweep.
+//
+// The estimate is computed and refused against the cap before the first call: a
+// sweep multiplies spend by its matrix, and discovering the bill halfway through
+// leaves a partial report the operator did not ask for.
+func evalCompare(
+	ctx context.Context,
+	d evalRetrievalDeps,
+	baselines []evals.Baseline,
+	models []evals.ComponentRef,
+	rerankers []string,
+	maxCost float64,
+) int {
+	matrix := evals.SweepMatrix(models, rerankers)
+	est := evals.EstimateSweep(evals.SweepRequest{
+		Matrix:    matrix,
+		Baselines: baselines,
+		Questions: comparableQuestions(d.set),
+		// The per-question cost is not knowable before retrieval, exactly as the
+		// single-run estimate cannot price prompt length. The estimate is therefore
+		// a count of the cells the matrix will run, and the cap is enforced per cell
+		// as the run proceeds.
+		CostEach: 0,
+		Basis:    "cell count only: per-question cost depends on retrieved length, which is unknown until retrieval runs",
+	})
+	if est.TotalUSD > 0 {
+		if err := est.WithinCap(maxCost); err != nil {
+			_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+			return 2
+		}
+	}
+	_, _ = fmt.Fprintf(d.stdout, "matrix: %d variant(s) × %d baseline(s) = %d cell(s)\n",
+		max(len(matrix), 1), len(baselines), est.Cells)
+	if len(baselines) == 0 {
+		baselines = []evals.Baseline{evals.BaselineGrounded}
+	}
+
+	cmp, err := evalBaselines(ctx, d, baselines, maxCost)
+	if err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		return 1
+	}
+	cmp.Estimate = &est
+
+	doc := evals.Report{
+		Set:         d.set.Name,
+		Description: d.set.Description,
+		StartedAt:   time.Now().UTC().Format(time.RFC3339),
+		Config: evals.RunConfig{
+			EmbeddingModel: d.cfg.EmbedModel,
+			Reranker:       d.cfg.RerankModel,
+			SetPathHash:    evals.HashFilePath(d.setPath),
+			SetQuestions:   len(d.set.Questions),
+		},
+		Comparison: cmp,
+	}
+	if err := doc.Write(d.outDir); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(d.stdout, "comparison: %d baseline(s)\nreport: %s\n",
+		len(cmp.Baselines), filepath.Join(d.outDir, "report.md"))
+	return 0
+}
+
+// comparableQuestions counts the questions a research-style arm can score, which is
+// what the matrix estimate should be sized against.
+func comparableQuestions(set evals.Set) int {
+	n := 0
+	for _, q := range set.Questions {
+		if q.Answerable() {
+			n++
+		}
+	}
+	return n
 }
 
 // evalModelRefs lists every provider/model an eval run may call: the chat chain

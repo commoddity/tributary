@@ -107,18 +107,19 @@ func TestRun(t *testing.T) {
 			stderrHas: "is private, so its report may only be written under",
 		},
 		{
-			// Accepting the flag and ignoring it would report a comparison that
-			// never happened.
-			name:      "eval run rejects an unbuilt baseline",
-			args:      []string{"eval", "run", "--set", privateSetPath(t), "--baselines", "plain_llm"},
+			// A baseline name that is not one of the four is rejected by name, before
+			// any database or provider work.
+			name:      "eval run rejects an unknown baseline",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--baselines", "quick"},
 			code:      2,
-			stderrHas: "--baselines is not supported yet",
+			stderrHas: `unknown baseline "quick"`,
 		},
 		{
-			name:      "eval run rejects an unbuilt model sweep",
-			args:      []string{"eval", "run", "--set", privateSetPath(t), "--models", "a/b"},
+			// A bare model id is not guessed at a provider.
+			name:      "eval run rejects a model that is not a provider/model pair",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--models", "just-a-model"},
 			code:      2,
-			stderrHas: "--models is not supported yet",
+			stderrHas: "is not a provider/model pair",
 		},
 		{name: "eval labels needs a set", args: []string{"eval", "labels"}, code: 2, stderrHas: "eval labels needs --set"},
 		{
