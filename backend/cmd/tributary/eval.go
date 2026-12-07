@@ -386,11 +386,12 @@ func splitList(list string) []string {
 	return out
 }
 
-// evalBaselines runs the comparison arms that need no model of their own.
+// evalBaselines runs the comparison arms.
 //
-// It exists separate from the judged runner because two of the four baselines do not
-// answer a question at all: external search returns ids, and the research arm drives
-// a job. What they share is a per-question loop that respects one cap.
+// It exists separate from the judged runner because the arms differ in shape: the
+// plain baseline answers with no retrieval at all, the grounded arm uses the chat
+// engine, and the research arm drives a whole job. What they share is a per-question
+// loop that respects one cap.
 func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.Baseline, maxCost float64) (*evals.Comparison, error) {
 	cmp := &evals.Comparison{}
 	for _, b := range baselines {
