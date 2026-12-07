@@ -142,8 +142,6 @@ func baselineRank(b Baseline) int {
 		return 1
 	case BaselinePlainLLM:
 		return 2
-	case BaselineExternalSearch:
-		return 3
 	}
 	return 9
 }

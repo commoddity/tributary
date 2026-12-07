@@ -1,7 +1,13 @@
 // Baselines: the alternatives a report compares Tributary against.
 //
+// Every baseline here is a way of answering the same question over **this instance's
+// own corpus**. There is deliberately no adapter for an outside search service: the
+// evaluation must be agnostic to whatever data is loaded, so a corpus-specific
+// service cannot appear in it. A user who imports nothing but books about frogs gets
+// the same four measurements as one who imports anything else.
+//
 // The set is closed on purpose. A comparison is a claim, and a name that silently
-// resolved to nothing would let a report say "compared against four systems" while
+// resolved to nothing would let a report say "compared against three systems" while
 // running one.
 package evals
 
@@ -25,16 +31,12 @@ const (
 	// BaselinePlainLLM answers the same question from the same model with no
 	// retrieval at all. It is never scored on the citation dimensions.
 	BaselinePlainLLM Baseline = "plain_llm"
-	// BaselineExternalSearch sends one query per question to an operator-configured
-	// endpoint and scores retrieval only.
-	BaselineExternalSearch Baseline = "external_search"
 )
 
 var validBaselines = map[Baseline]bool{
-	BaselineResearch:       true,
-	BaselineGrounded:       true,
-	BaselinePlainLLM:       true,
-	BaselineExternalSearch: true,
+	BaselineResearch: true,
+	BaselineGrounded: true,
+	BaselinePlainLLM: true,
 }
 
 // ParseBaselines reads a comma-separated list of baseline names.
@@ -83,7 +85,7 @@ func KnownBaselines() []string { return knownBaselineNames() }
 // metrics describe. A plain-model baseline produces an answer and no ranking, so a
 // recall figure for it would be a zero about nothing.
 func (b Baseline) ScoresRetrieval() bool {
-	return b == BaselineResearch || b == BaselineGrounded || b == BaselineExternalSearch
+	return b == BaselineResearch || b == BaselineGrounded
 }
 
 // ScoresAnswers reports whether a baseline produces an answer a judge can read.

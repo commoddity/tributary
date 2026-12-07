@@ -21,5 +21,6 @@ alwaysApply: false
 - **A rubric is scored by answer shape, not by a UI mode.** F07 removed Chat, so `mode` is `grounded` (the chat engine's short cited answer, reused by a clarification) or `research` (a job's report). `ApplicableDimensions` decides applicability in code; the judge never chooses its own rubric.
 - An answer produced with no retrieval must not be scored on citation dimensions: it scores zero by construction, and that zero reads as a retrieval fault. `UngroundedDimensions` is the rubric for a plain-model baseline.
 - Only a person can write calibration labels. A model-written labels file measures whether two models agree, so `Labels.Source` distinguishes `human` from `synthetic` and the report refuses to present the second as reliability.
+- **The evaluation is agnostic to the corpus, like everything else.** No baseline, metric or report may depend on a specific deployment's data or services — no adapter for an outside search API, no named corpus, no hardcoded title. A user who imports nothing but books about frogs gets the same measurements. The baseline set is `research`, `grounded`, `plain_llm`, and `TestBaselines_stayInsideThisInstance` asserts exactly that.
 
 <!-- last-verified: 2026-12 -->

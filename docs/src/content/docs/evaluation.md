@@ -145,7 +145,8 @@ A labels file that names a question the set does not have, or a dimension that q
 | `research` | Drives a real research job: plan, harvest, write. **The product's primary arm**, because every typed question becomes a research job. | The full research rubric |
 | `grounded` | One retrieval and one generation through the chat engine — the machinery a clarification reuses. The cheap comparison arm. | The grounded rubric |
 | `plain_llm` | The same model with no retrieval at all. | **Completeness, abstention and, for a research-shaped question, comprehensiveness, reflexivity and depth. No citation dimensions.** |
-| `external_search` | One HTTP call per question to an endpoint you configure, returning item ids. | Retrieval metrics only; no answer, no judge |
+
+Every baseline answers over **the corpus this instance holds**. There is no adapter for an outside search service, because the evaluation must be agnostic to whatever data is loaded: a user who imports nothing but books about frogs gets the same measurements as any other corpus.
 
 `plain_llm` is deliberately never scored on citations. It cannot fail to cite what it was never given, and a guaranteed zero would read as a retrieval fault when it is the design. In the report its retrieval columns are dashes, not zeroes.
 
@@ -166,12 +167,6 @@ tributary eval run --set backend/evals/sample/questions.yaml \
 Two rules make the ranking trustworthy. A variant whose cost was not measured is **not** treated as free — it sorts below every priced variant, because ranking it first would recommend exactly the configuration nobody priced. And a variant that scored nothing sorts last regardless of cost.
 
 A sweep multiplies spend by its matrix, so the estimate is computed and checked against `--max-cost` **before the first call**, and any cell that does not run is named in the report with its reason. A matrix that did not finish is reported as a matrix that did not finish.
-
-### The external search adapter
-
-The adapter POSTs `{"query": "…", "limit": n}` to a URL you configure and expects `{"items": [{"provider": "…", "external_id": "…"}]}`, in rank order. It exists so a report can answer "is this better than the search we already run?" without the repository knowing what that service is.
-
-The endpoint and its credentials are **private material**. The report records the host and nothing else; no path, no query string, no key. A transport error is reduced to its class (`timeout`, `connection refused`) before it is printed, because the raw error embeds the URL. A failure is recorded as that question's failure rather than scored as an empty result — an unreachable endpoint and a search that found nothing are different findings.
 
 ## Why the judge is given the passages
 

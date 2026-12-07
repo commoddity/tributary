@@ -412,7 +412,7 @@ func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.B
 			}
 			cmp.Baselines = append(cmp.Baselines, res)
 		default:
-			return cmp, fmt.Errorf("evals: baseline %q needs an endpoint configured and is not wired into this command yet", b)
+			return cmp, fmt.Errorf("evals: baseline %q has no arm in this command", b)
 		}
 	}
 	return cmp, nil

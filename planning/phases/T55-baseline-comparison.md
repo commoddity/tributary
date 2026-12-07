@@ -11,7 +11,7 @@
 
 ## Description
 
-Make one `eval run` compare Tributary against baselines and against itself across components: plain LLM with no retrieval, a generic external search API adapter, Tributary quick mode, and Tributary research mode on a subset; plus sweeps over lists of chat models and rerankers ranked by quality per cost in a single report. It follows T54 because comparisons rank judged scores and T53 retrieval metrics, and precedes T56, which uses these reports to pick and record defaults.
+Make one `eval run` compare Tributary against baselines and against itself across components: a plain LLM with no retrieval, a single grounded answer from the chat engine, and Tributary research mode on the whole set; plus sweeps over lists of chat models and rerankers ranked by quality per cost in a single report. Every arm answers over this instance's own corpus, so the evaluation stays agnostic to whatever data is loaded. It follows T54 because comparisons rank judged scores and T53 retrieval metrics, and precedes T56, which uses these reports to pick and record defaults.
 
 ## Status History
 
@@ -22,9 +22,8 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 
 ## Requirements
 
-- [ ] `--baselines` accepts `plain_llm`, `external_search`, `quick`, `research`; unknown names rejected (F08 D6, D8)
+- [ ] `--baselines` accepts `plain_llm`, `grounded`, `research`; unknown names rejected by name (F08 D6, D8). There is deliberately no external-search arm: the evaluation must not depend on a corpus-specific service.
 - [ ] `plain_llm`: same model as Tributary, no retrieval; judged on the quick rubric (citation dimensions score as absent) (F08 D6a)
-- [ ] `external_search`: configurable HTTP endpoint returning item ids, mapped to `{provider, external_id}`; retrieval metrics only; endpoint URL and credentials from config, never logged or written to reports (F08 D6b)
 - [ ] `quick` and `research` (subset: `mode: research` questions) run through Tributary; research runs proceed without a human checkpoint in eval mode and stay inside the research budget (F08 D6c–d)
 - [ ] `--models` and a reranker list sweep components; report ranks variants by quality per cost and shows side-by-side retrieval and judged scores (F08 D7)
 - [ ] Combined dry-run estimate across all baselines × variants; one `--max-cost` cap for the whole run, default US$2 (F08 Constraint, D8)
@@ -36,9 +35,9 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 
 ### High-level notes (bootstrap)
 
-- Files: `backend/evals/` (baseline interface + adapters, sweep runner, ranking, report comparison tables), config keys for the external search adapter and sweep lists, `backend/cmd/tributary` eval flags.
+- Files: `backend/evals/` (baseline names, sweep runner, ranking, report comparison tables), `backend/cmd/tributary` eval flags.
 - Spokes: `evals.mdc`, `harness.mdc` (research job engine, checkpoint), `retrieval.mdc` + `reranker.mdc` (per-run reranker override), `genkit.mdc` (per-run model override), `security.mdc`/ not needed unless the adapter grows an inbound surface; `private-material.mdc`, `go.mdc`.
-- Pitfall: "Private questions leak into tracked outputs" — the external search endpoint likely identifies the operator's existing search; keep it in private config only and out of reports' tracked copies.
+- Pitfall: "Private questions leak into tracked outputs" — the set path is recorded as a hash, never a path, and a private set may write only under `backend/evals/out/`.
 - Pitfall: research mode has a human plan checkpoint (F08); eval mode needs an explicit auto-approve path that is unreachable from the user-facing API.
 - Pitfall: sweeps multiply cost; estimate must be computed for the full matrix before any call.
 - Reference: `planning/intents/F08.md` (D6–D8), `planning/intents/F08.md`, `.cursor/rules/evals.mdc`.
@@ -107,7 +106,6 @@ The four baselines and what each is scored on:
 | `research` | Drives a real research job per question through `Service.Start` → `Approve` → `Engine.RunJob` | `ApplicableDimensions` for a research question |
 | `grounded` | Answers through the chat engine, as a clarification does | `ApplicableDimensions` for a grounded question |
 | `plain_llm` | Same model, no retrieval at all | **`UngroundedDimensions`** — never the citation dimensions |
-| `external_search` | One HTTP call per question to an operator-configured endpoint returning item ids | Retrieval metrics only; no answer, no judge |
 
 The research arm needs its checkpoint waived. `Service.Start` leaves a job in
 `awaiting_review`; the existing `Service.Approve` is the waiver, and it must not be reachable
@@ -120,8 +118,9 @@ Binding decisions:
 - **`plain_llm` is never scored on citations.** A zero there is the design, not a finding.
 - **One cap for the whole matrix**, checked before each question-baseline cell, with a
   dry-run that prices the matrix before any call.
-- **The external search endpoint and its credentials never reach a report or a log.** The
-  adapter is configured from `config` and records only the URL's host, or nothing.
+- **No arm may reach outside this instance.** A baseline that calls a corpus-specific service
+  would make the evaluation depend on one deployment's data, so the baseline set stays at
+  `research`, `grounded` and `plain_llm`. `TestBaselines_stayInsideThisInstance` asserts it.
 
 ### Steps
 
@@ -137,15 +136,15 @@ Binding decisions:
 4. Implement the ungrounded runner path: one chain call, no retriever, judging through the
    question-aware parser. → verify: step 3 passes.
 
-5. **Failing test:** the external search adapter against `httptest.Server` — a well-formed
-   response maps to `{provider, external_id}` in order; a non-2xx, a timeout, and a malformed
-   body are recorded as that question's failure rather than failing the run; the endpoint and
-   any key never appear in the report JSON. → verify: fails.
 
 6. Implement the adapter over an interface the runner already has for retrieval scoring, so it
    needs no new metric code. → verify: step 5 passes.
 
-7. **Failing test:** ranking by quality per cost — hand-computed cases including a tie broken by
+4. **Removed:** an external-search arm was planned and rejected. The evaluation must be
+   agnostic to the loaded corpus, so no baseline may depend on a corpus-specific service;
+   `TestBaselines_stayInsideThisInstance` asserts the baseline set stays at three.
+
+5. **Failing test:** ranking by quality per cost — hand-computed cases including a tie broken by
    variant name, a variant with zero cost, and a variant with zero quality. → verify: fails.
 
 8. Implement the ranking, with the ordering deterministic. → verify: step 7 passes.
@@ -173,7 +172,6 @@ Binding decisions:
 
 ### Tests to add
 - `baseline_test.go`: name parsing, ungrounded rubric enforcement.
-- `external_search_test.go`: mapping, non-2xx, timeout, malformed body, no credential leakage.
 - `ranking_test.go`: quality per cost, ties, zero cost, zero quality.
 - `sweep_test.go`: matrix shape, dry-run pricing, cap mid-matrix, partial report.
 - `report_compare_test.go`: side-by-side sections, ungrounded row, determinism.
@@ -182,7 +180,6 @@ Binding decisions:
 ### Commit subjects
 1. `F08 T55 S1 Parse the baseline names a run may compare.`
 2. `F08 T55 S2 Answer a question with no retrieval for the plain baseline.`
-3. `F08 T55 S3 Query an external search endpoint without recording its address.`
 4. `F08 T55 S4 Rank a variant by quality per cost.`
 5. `F08 T55 S5 Price a whole sweep before running any of it.`
 6. `F08 T55 S6 Compare the baselines in one report.`
@@ -234,7 +231,7 @@ Binding decisions:
 
 ## Acceptance Criteria
 
-- [ ] One report compares `plain_llm`, `external_search`, `quick` and `research` (subset) on the same set
+- [ ] One report compares `plain_llm`, `grounded` and `research` on the same set
 - [ ] One report compares two chat models or two rerankers and ranks them by quality per cost
 - [ ] Dry-run shows the full-matrix estimate; a real run never exceeds `--max-cost`
 - [ ] External search endpoint and credentials never appear in logs or tracked files
@@ -266,12 +263,13 @@ the task requires them.
 | --- | ------- | --- |
 | S1 | Parse the baseline names a run may compare. | `72ff760` |
 | S2 | Answer a question with no retrieval for the plain baseline. | `7d709f0` |
-| S3 | Query an external search endpoint without recording its address. | `57447a3` |
+| S3 | Query an external search endpoint without recording its address. | `57447a3` (removed in S9) |
 | S4 | Rank a variant by quality per cost. | `61c86b0` |
 | S5 | Price a whole sweep before running any of it. | `db176b3` |
 | S6 | Compare the baselines in one report. | `84f231f` |
 | S7 | Document the baselines, the sweep and the adapter. | `bbedd80` |
-| S8 | Drive a research job as the primary comparison arm. | — |
+| S8 | Drive a research job as the primary comparison arm. | `3056f08` |
+| S9 | Remove the outside-search arm from the evaluation. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

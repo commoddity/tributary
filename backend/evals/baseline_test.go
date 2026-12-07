@@ -17,11 +17,10 @@ func TestParseBaselines(t *testing.T) {
 		wantErr string
 	}{
 		{
-			name: "all four",
-			in:   "research,grounded,plain_llm,external_search",
+			name: "all three",
+			in:   "research,grounded,plain_llm",
 			want: []evals.Baseline{
-				evals.BaselineExternalSearch, evals.BaselineGrounded,
-				evals.BaselinePlainLLM, evals.BaselineResearch,
+				evals.BaselineGrounded, evals.BaselinePlainLLM, evals.BaselineResearch,
 			},
 		},
 		{
@@ -77,11 +76,32 @@ func TestParseBaselines(t *testing.T) {
 	}
 }
 
-// TestParseBaselines_rejectsTheRetiredName records that `quick` named a UI path
-// the product removed. Accepting it would make an old command line silently
-// compare nothing.
-func TestParseBaselines_rejectsTheRetiredName(t *testing.T) {
-	if _, err := evals.ParseBaselines("quick"); err == nil {
-		t.Fatal("the retired `quick` name must be rejected, not aliased")
+// TestParseBaselines_rejectsTheRetiredNames records that `quick` named a UI path the
+// product removed, and `external_search` named an outside service the evaluation must
+// not depend on. Accepting either would make an old command line appear to compare
+// something it does not.
+func TestParseBaselines_rejectsTheRetiredNames(t *testing.T) {
+	for _, name := range []string{"quick", "external_search"} {
+		if _, err := evals.ParseBaselines(name); err == nil {
+			t.Fatalf("the retired %q name must be rejected, not aliased", name)
+		}
+	}
+}
+
+// TestBaselines_stayInsideThisInstance is the agnosticism rule, asserted.
+//
+// Nothing in the evaluation may reach an outside search service: a corpus-specific
+// system cannot appear here, because the repo must work the same for any corpus a
+// user imports. Every baseline is a way of answering over this instance's own data.
+func TestBaselines_stayInsideThisInstance(t *testing.T) {
+	known := evals.KnownBaselines()
+	want := []string{"grounded", "plain_llm", "research"}
+	if len(known) != len(want) {
+		t.Fatalf("baselines = %v, want exactly %v", known, want)
+	}
+	for i := range want {
+		if known[i] != want[i] {
+			t.Fatalf("baselines = %v, want %v", known, want)
+		}
 	}
 }
