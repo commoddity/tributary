@@ -264,16 +264,6 @@ db-reset:
 		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
 	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
 
-# db-reset-force is db-reset without the prompt, for a script that already
-# confirmed with a human. Never call it from another target as a shortcut.
-.PHONY: db-reset-force
-db-reset-force:
-	@echo "resetting database $(DB) (unconfirmed)"
-	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
-		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
-		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
-	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
-
 # db-limits prints the spend guard, and db-limits-reset puts it back to the
 # migration's seeded defaults.
 #
