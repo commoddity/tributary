@@ -50,9 +50,12 @@ func TestDocsDescribeTheWebApp(t *testing.T) {
 			forbid: []string{"serve_web_ui"},
 		},
 		{
-			name:   "readme",
-			rel:    "README.md",
-			want:   []string{"docs/src/content/docs/concepts/web-app.md"},
+			name: "readme",
+			rel:  "README.md",
+			want: []string{
+				"http://127.0.0.1:5173/",
+				"https://commoddity.github.io/tributary/",
+			},
 			forbid: []string{"serve_web_ui"},
 		},
 	}

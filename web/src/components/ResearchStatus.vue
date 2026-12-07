@@ -66,6 +66,9 @@ const label = computed(() => {
   }
 })
 
+const steps = computed(() => (props.state === 'harvesting' ? Math.max(0, props.total ?? 0) : 0))
+const done = computed(() => Math.min(props.finished ?? 0, steps.value))
+
 const failed = computed(() => props.state === 'failed' || props.state === 'cancelled')
 const running = computed(
   () =>
@@ -100,6 +103,28 @@ const running = computed(
       <Shimmer v-if="running" :duration="2.4" class="min-w-0">{{ label }}</Shimmer>
       <span v-else>{{ label }}</span>
     </p>
+    <div
+      v-if="steps > 0"
+      class="mt-2 ml-5 flex w-40 max-w-full items-center"
+      role="progressbar"
+      :aria-valuenow="done"
+      aria-valuemin="0"
+      :aria-valuemax="steps"
+      data-testid="research-progress-dots"
+    >
+      <template v-for="step in steps" :key="step">
+        <span class="bg-muted-foreground/25 relative h-px min-w-2 flex-1">
+          <span
+            class="bg-foreground absolute inset-y-0 left-0 transition-[width] duration-500 ease-out"
+            :style="{ width: done >= step ? '100%' : '0%' }"
+          />
+        </span>
+        <span
+          class="size-1.5 shrink-0 rounded-full border"
+          :class="done >= step ? 'border-foreground bg-foreground' : 'border-muted-foreground/40 bg-background'"
+        />
+      </template>
+    </div>
     <!-- What the researcher is doing right now, one line, replaced as it moves.
            The transition is keyed on the text: without it each step snapped into
            place, which read as a glitch rather than as progress. -->

@@ -39,6 +39,7 @@ import {
 } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
+import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
@@ -202,6 +203,39 @@ const activePlan = computed(() => {
   }
   return null
 })
+
+/**
+ * stickyQuestionId is the question the open plan is answering.
+ *
+ * It stays pinned at the top of the transcript while the plan scrolls, so a
+ * long plan does not carry the question off the screen.
+ */
+/**
+ * pinnedQuestionIndex is the user turn the latest plan is answering.
+ *
+ * Matched by position, not by id: a turn saved without an id, or a plan object
+ * that is no longer the same reference, used to leave the question as an ordinary
+ * right-hand bubble and the scroll fade never mounted.
+ */
+const pinnedQuestionIndex = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (!message || message.kind !== 'research_plan' || !message.payload) continue
+    for (let j = i - 1; j >= 0; j--) {
+      if (messages.value[j]?.role === 'user') return j
+    }
+  }
+  return -1
+})
+
+/** True when the transcript has nowhere further to scroll in that direction. */
+const transcriptAtTop = ref(true)
+const transcriptAtBottom = ref(true)
+
+function onTranscriptEdge(edge: { atTop: boolean; atBottom: boolean }) {
+  transcriptAtTop.value = edge.atTop
+  transcriptAtBottom.value = edge.atBottom
+}
 
 /** isActivePlan reports whether a plan turn is the one the dock is editing. */
 function isActivePlan(payload: ResearchTurnPayload): boolean {
@@ -1321,75 +1355,107 @@ function answerError(message: string): string {
       <p v-if="loadError" role="alert" class="text-destructive px-4 pt-3 text-sm">
         {{ loadError }}
       </p>
-      <Conversation class="min-h-0 flex-1">
-        <ConversationContent class="mx-auto w-full max-w-3xl">
-          <ConversationEmptyState v-if="messages.length === 0" title="Ask a question." description="">
-            <p class="text-lg">Ask a question.</p>
-            <Suggestions class="justify-center">
-              <Suggestion suggestion="What subjects are in the corpus?" @click="ask" />
-              <Suggestion suggestion="Which documents mention a place?" @click="ask" />
-            </Suggestions>
-          </ConversationEmptyState>
-          <Message v-for="message in messages" :key="message.id || message.role + message.content" :from="message.role">
-            <MessageContent v-if="message.role === 'user'">
-              {{ message.content }}
-            </MessageContent>
-            <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
-              <!-- A plan turn and a report turn carry a payload the chat view
-                   renders instead of prose, so the checkpoint and the report
-                   read like the rest of the conversation. -->
-              <ResearchPlanCard
-                v-if="message.kind === 'research_plan' && message.payload"
-                :sub-questions="message.payload.sub_questions ?? []"
-                :concepts="message.payload.concepts ?? []"
-                :works="message.payload.works ?? []"
-                :scoped="message.payload.scoped ?? false"
-                :expected="message.payload.expect ?? []"
-                :relations="message.payload.relations ?? []"
-                :spent="planSpent(message.payload)"
-                :failed="planStopped(message.payload)"
-                :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
-                :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
-              />
-              <ResearchReportMessage
-                v-else-if="message.kind === 'research_report' && message.payload"
-                :payload="message.payload"
-                :citations="message.citations"
-                :content="message.content"
-                @open="openSource"
-                @copy="copyAnswer(message.content, message.citations)"
-                @export="(kind) => runExport(message.payload!, kind)"
-              />
-              <template v-else>
-                <AnswerWaiting
-                  v-if="message.streaming && message.content === ''"
-                  :phase="message.phase"
+      <div class="relative min-h-0 flex-1">
+        <Conversation class="min-h-0 h-full flex-1">
+          <TranscriptEdges @edge="onTranscriptEdge" />
+          <ConversationContent class="mx-auto w-full max-w-3xl">
+            <ConversationEmptyState v-if="messages.length === 0" title="Ask a question." description="">
+              <p class="text-lg">Ask a question.</p>
+              <Suggestions class="justify-center">
+                <Suggestion suggestion="What subjects are in the corpus?" @click="ask" />
+                <Suggestion suggestion="Which documents mention a place?" @click="ask" />
+              </Suggestions>
+            </ConversationEmptyState>
+            <Message
+              v-for="(message, index) in messages"
+              :key="message.id || message.role + message.content"
+              :from="message.role"
+              :class="index === pinnedQuestionIndex ? 'sticky top-0 z-20 !ml-0 !w-full !max-w-none justify-center' : undefined"
+              :data-testid="index === pinnedQuestionIndex ? 'sticky-question' : undefined"
+            >
+              <div
+                v-if="message.role === 'user'"
+                :class="index === pinnedQuestionIndex ? 'relative flex w-full flex-col' : 'contents'"
+              >
+                <div :class="index === pinnedQuestionIndex ? 'bg-background flex w-full justify-center px-2 pt-2 pb-1' : 'contents'">
+                  <MessageContent v-if="index !== pinnedQuestionIndex">
+                    {{ message.content }}
+                  </MessageContent>
+                  <div
+                    v-else
+                    class="border-border bg-muted/40 relative z-10 mx-auto w-full max-w-2xl rounded-lg border px-4 pt-3 pb-3 text-center"
+                  >
+                    <p class="font-display text-xs tracking-[0.14em] uppercase">Research question</p>
+                    <div class="border-border my-2 border-t" />
+                    <p class="text-sm text-balance">{{ message.content }}</p>
+                  </div>
+                </div>
+                <div
+                  v-if="index === pinnedQuestionIndex && !transcriptAtTop"
+                  aria-hidden="true"
+                  class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-full z-10 h-16 w-full"
                 />
-                <!-- Kept for screen readers and existing assertions: the phase
-                     word is the accessible name of the animated placeholder. -->
-                <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
-                  {{ phaseWord(message.phase) }}
-                </p>
-                <CitedAnswer
-                  v-if="message.content !== ''"
-                  :content="message.content"
+              </div>
+              <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
+                <!-- A plan turn and a report turn carry a payload the chat view
+                     renders instead of prose, so the checkpoint and the report
+                     read like the rest of the conversation. -->
+                <ResearchPlanCard
+                  v-if="message.kind === 'research_plan' && message.payload"
+                  :sub-questions="message.payload.sub_questions ?? []"
+                  :concepts="message.payload.concepts ?? []"
+                  :works="message.payload.works ?? []"
+                  :scoped="message.payload.scoped ?? false"
+                  :expected="message.payload.expect ?? []"
+                  :relations="message.payload.relations ?? []"
+                  :spent="planSpent(message.payload)"
+                  :failed="planStopped(message.payload)"
+                  :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
+                  :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
+                />
+                <ResearchReportMessage
+                  v-else-if="message.kind === 'research_report' && message.payload"
+                  :payload="message.payload"
                   :citations="message.citations"
+                  :content="message.content"
                   @open="openSource"
                   @copy="copyAnswer(message.content, message.citations)"
+                  @export="(kind) => runExport(message.payload!, kind)"
                 />
-              </template>
-              <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
-                {{ answerError(message.error) }}
-              </p>
-            </div>
-          </Message>
-        </ConversationContent>
-      </Conversation>
-      <div class="mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
-        <!-- Docked above the prompt and anchored to it: the panel opens upwards
-             over the transcript, so the control is reachable at any scroll
-             position and the composer never moves. -->
-        <SourcesDock :citations="conversationSources" @open="openSource" />
+                <template v-else>
+                  <AnswerWaiting
+                    v-if="message.streaming && message.content === ''"
+                    :phase="message.phase"
+                  />
+                  <!-- Kept for screen readers and existing assertions: the phase
+                       word is the accessible name of the animated placeholder. -->
+                  <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
+                    {{ phaseWord(message.phase) }}
+                  </p>
+                  <CitedAnswer
+                    v-if="message.content !== ''"
+                    :content="message.content"
+                    :citations="message.citations"
+                    @open="openSource"
+                    @copy="copyAnswer(message.content, message.citations)"
+                  />
+                </template>
+                <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
+                  {{ answerError(message.error) }}
+                </p>
+              </div>
+            </Message>
+          </ConversationContent>
+        </Conversation>
+        <!-- Softens the last lines as they leave the scroll box. Stays inside
+             the transcript, so the composer card is never under the fade. -->
+        <div
+          v-if="!transcriptAtBottom"
+          aria-hidden="true"
+          class="plan-scroll-fade-up pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16"
+        />
+      </div>
+      <div class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
         <!-- The state of the job this thread is following. Without it a job
              that is reading looked identical to one that had died: the plan
              card is static and nothing else on the page moves. It disappears
@@ -1424,7 +1490,19 @@ function answerError(message: string): string {
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
         />
-        <PromptInput v-else :draft="composerDraft" @submit="onSubmit">
+        <!-- Sources occupy the header row Modify Research Plan uses, so the
+             composer card is the same shape in both modes. -->
+        <div
+          v-else
+          :class="conversationSources.length > 0 ? 'border-border bg-muted/40 rounded-lg border' : undefined"
+        >
+          <SourcesDock :citations="conversationSources" @open="openSource" />
+          <div :class="conversationSources.length > 0 ? 'border-border border-t' : undefined">
+        <PromptInput
+          :draft="composerDraft"
+          :class="conversationSources.length > 0 ? '[&_[data-slot=input-group]]:rounded-none [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none' : undefined"
+          @submit="onSubmit"
+        >
           <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
           <PromptInputFooter>
             <div class="flex min-w-0 flex-1 flex-col gap-2">
@@ -1467,6 +1545,8 @@ function answerError(message: string): string {
             </div>
             <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />          </PromptInputFooter>
         </PromptInput>
+          </div>
+        </div>
       </div>
     </section>
     <PanelResizer

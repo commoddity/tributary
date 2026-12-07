@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import logoUrl from '@/assets/tributary.svg'
+
 const props = defineProps<{
   onSignIn: () => void | Promise<void>
   busy?: boolean
@@ -7,7 +9,9 @@ const props = defineProps<{
 
 <template>
   <main class="mx-auto flex max-w-md flex-col gap-4 px-4 py-16">
-    <h1 class="font-display text-2xl tracking-[0.12em]">Tributary</h1>
+    <h1>
+      <img :src="logoUrl" alt="Tributary" class="h-12 w-auto dark:invert" />
+    </h1>
     <p class="text-muted-foreground text-sm leading-relaxed">
       Sign in to search the corpus and ask questions with cited answers.
     </p>

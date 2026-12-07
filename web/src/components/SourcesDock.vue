@@ -57,23 +57,23 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
+  <!-- Same header row as Modify Research Plan: full width of the composer card,
+       display face, chevron. The list opens upward so the composer stays put. -->
   <div v-if="works.length > 0" class="relative">
-    <div class="flex items-center gap-2 pb-2">
-      <button
-        type="button"
-        class="hover:bg-muted flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium"
-        :aria-expanded="open"
-        aria-controls="sources-panel"
-        @click="open = !open"
-      >
-        {{ worksLabel }}
-        <ChevronDownIcon
-          aria-hidden="true"
-          class="size-3.5 transition-transform"
-          :class="open ? 'rotate-180' : ''"
-        />
-      </button>
-    </div>
+    <button
+      type="button"
+      class="hover:bg-muted/60 flex w-full items-center gap-2 px-3 py-2 text-left"
+      :aria-expanded="open"
+      aria-controls="sources-panel"
+      @click="open = !open"
+    >
+      <ChevronDownIcon
+        aria-hidden="true"
+        class="size-4 shrink-0 transition-transform duration-200"
+        :class="open ? '' : '-rotate-90'"
+      />
+      <span class="font-display text-xs tracking-[0.14em] uppercase">{{ worksLabel }}</span>
+    </button>
 
     <!-- Anchored to the bottom of the dock, so it opens upwards over the
          transcript instead of displacing the composer. -->

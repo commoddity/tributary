@@ -7,9 +7,9 @@ import ResearchModifyPlan from './ResearchModifyPlan.vue'
 // The card renders the plan graph, which is Vue Flow, which measures itself with
 // a ResizeObserver that jsdom does not implement.
 class ResizeObserverStub {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+  observe() { }
+  unobserve() { }
+  disconnect() { }
 }
 
 beforeEach(() => {
@@ -243,7 +243,8 @@ describe('ResearchModifyPlan', () => {
 
 
   it('adds a picked work from the results dialog', async () => {
-    const wrapper = mount(ResearchModifyPlan, { attachTo: document.body,
+    const wrapper = mount(ResearchModifyPlan, {
+      attachTo: document.body,
       props: {
         ...plan,
         sourceResults: [{ id: 7, title: 'Economic Development', authors: ['A. Writer'], year: 2022 }],
@@ -255,7 +256,7 @@ describe('ResearchModifyPlan', () => {
     // wrapper's tree, so it is queried from the document.
     const result = document.querySelector('[data-testid="research-plan-source-result"]')
     expect(result).not.toBeNull()
-    ;(result as HTMLElement).click()
+      ; (result as HTMLElement).click()
     await wrapper.vm.$nextTick()
     // Staged, and visible as an addition before anything is written.
     expect(wrapper.text()).toContain('Economic Development')
@@ -268,8 +269,10 @@ describe('ResearchModifyPlan', () => {
 
   it('collapses to a chevron and a one-line hint', () => {
     const wrapper = mount(ResearchModifyPlan, {
-      props: { method: 'literature-review', concepts: [], subQuestions: [],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }] },
+      props: {
+        method: 'literature-review', concepts: [], subQuestions: [],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }]
+      },
     })
     const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
     // Collapsed by default, and it still says what the plan is, so a reader who
@@ -288,6 +291,16 @@ describe('ResearchModifyPlan', () => {
     // collapsible content and takes the composer's submit position.
     expect(wrapper.get('[data-testid="research-plan-modify-toggle"]').attributes('aria-expanded')).toBe('false')
     expect(wrapper.get('[data-testid="research-plan-start"]').isVisible()).toBe(true)
+  })
+
+  it('refuses to open while research is running', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: { method: 'literature-review', concepts: [], subQuestions: [], busy: true },
+    })
+    const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
+    expect(toggle.attributes('disabled')).toBeDefined()
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
   })
 
   it('opens on the toggle', async () => {
@@ -366,169 +379,169 @@ describe('ResearchModifyPlan', () => {
   })
 
 })
-  it('keeps each search result on one line', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      attachTo: document.body,
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [],
-        sourceResults: [
-          { id: 1, title: 'Economic Development: Essays from the Pan-African Revolution', authors: ['A. Writer'], year: 2022 },
-        ],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
-    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-    await wrapper.vm.$nextTick()
-    const row = document.querySelector('[data-testid="research-plan-source-result"]')
-    // The author must never wrap mid-surname while the middle of the row is empty:
-    // the title truncates and the byline stays whole.
-    const byline = Array.from(row?.querySelectorAll('span') ?? []).find((el) =>
-      (el.textContent ?? '').includes('A. Writer'),
-    )
-    expect(byline?.className).toContain('whitespace-nowrap')
-    expect(byline?.className).toContain('shrink-0')
-    expect(byline?.textContent).toContain('2022')
-    wrapper.unmount()
+it('keeps each search result on one line', async () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    attachTo: document.body,
+    props: {
+      method: 'literature-review',
+      concepts: [],
+      subQuestions: [],
+      works: [],
+      sourceResults: [
+        { id: 1, title: 'Economic Development: Essays from the Pan-African Revolution', authors: ['A. Writer'], year: 2022 },
+      ],
+    },
   })
+  await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
+  await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
+  await wrapper.vm.$nextTick()
+  const row = document.querySelector('[data-testid="research-plan-source-result"]')
+  // The author must never wrap mid-surname while the middle of the row is empty:
+  // the title truncates and the byline stays whole.
+  const byline = Array.from(row?.querySelectorAll('span') ?? []).find((el) =>
+    (el.textContent ?? '').includes('A. Writer'),
+  )
+  expect(byline?.className).toContain('whitespace-nowrap')
+  expect(byline?.className).toContain('shrink-0')
+  expect(byline?.textContent).toContain('2022')
+  wrapper.unmount()
+})
 
-  it('refuses to start while something else is running', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: { method: 'literature-review', concepts: [], subQuestions: [], busy: true },
-    })
-    const start = wrapper.get('[data-testid="research-plan-start"]')
-    // Disabled in the DOM so a click cannot fire, and refused in the handler as
-    // well: a control that only *looks* disabled started a research job when the
-    // reader pressed it by accident.
-    expect(start.attributes('disabled')).toBeDefined()
-    await start.trigger('click')
-    expect(wrapper.emitted('start')).toBeUndefined()
-    expect(wrapper.emitted('modify')).toBeUndefined()
+it('refuses to start while something else is running', async () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    props: { method: 'literature-review', concepts: [], subQuestions: [], busy: true },
   })
+  const start = wrapper.get('[data-testid="research-plan-start"]')
+  // Disabled in the DOM so a click cannot fire, and refused in the handler as
+  // well: a control that only *looks* disabled started a research job when the
+  // reader pressed it by accident.
+  expect(start.attributes('disabled')).toBeDefined()
+  await start.trigger('click')
+  expect(wrapper.emitted('start')).toBeUndefined()
+  expect(wrapper.emitted('modify')).toBeUndefined()
+})
 
-  it('never offers to remove a work the plan came with', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [{ title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true }],
-      },
-    })
-    // The plan is a proposal about what to read, made from the question. Letting a
-    // reader delete the book the question names would let them ask a different
-    // question while appearing to edit this one.
-    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-    expect(wrapper.get('[data-testid="research-plan-fixed-source"]').text()).toBe('from the plan')
+it('never offers to remove a work the plan came with', () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    props: {
+      method: 'literature-review',
+      concepts: [],
+      subQuestions: [],
+      works: [{ title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true }],
+    },
   })
+  // The plan is a proposal about what to read, made from the question. Letting a
+  // reader delete the book the question names would let them ask a different
+  // question while appearing to edit this one.
+  expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+  expect(wrapper.get('[data-testid="research-plan-fixed-source"]').text()).toBe('from the plan')
+})
 
-  it('still refuses to remove the plan work after a second is added', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      attachTo: document.body,
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-        sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
-    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-    await wrapper.vm.$nextTick()
-    const result = document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement
-    result.click()
-    await wrapper.vm.$nextTick()
-    // The regression: adding a second source used to unlock a remove button on the
-    // first, which read as "the plan's own book is now optional".
-    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-    // Only the addition can be undone.
-    expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(true)
-    wrapper.unmount()
+it('still refuses to remove the plan work after a second is added', async () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    attachTo: document.body,
+    props: {
+      method: 'literature-review',
+      concepts: [],
+      subQuestions: [],
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+      sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
+    },
   })
+  await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
+  await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
+  await wrapper.vm.$nextTick()
+  const result = document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement
+  result.click()
+  await wrapper.vm.$nextTick()
+  // The regression: adding a second source used to unlock a remove button on the
+  // first, which read as "the plan's own book is now optional".
+  expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+  // Only the addition can be undone.
+  expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(true)
+  wrapper.unmount()
+})
 
-  it('takes back an added work without touching the plan', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      attachTo: document.body,
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-        sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
-    await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-    await wrapper.vm.$nextTick()
-    ;(document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement).click()
-    await wrapper.vm.$nextTick()
-    await wrapper.get('[data-testid="research-plan-undo-add"]').trigger('click')
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(false)
-    // With the addition gone and the plan work untouched, nothing is staged.
-    expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
-    wrapper.unmount()
+it('takes back an added work without touching the plan', async () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    attachTo: document.body,
+    props: {
+      method: 'literature-review',
+      concepts: [],
+      subQuestions: [],
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+      sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
+    },
   })
+  await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
+  await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
+  await wrapper.vm.$nextTick()
+    ; (document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement).click()
+  await wrapper.vm.$nextTick()
+  await wrapper.get('[data-testid="research-plan-undo-add"]').trigger('click')
+  await wrapper.vm.$nextTick()
+  expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(false)
+  // With the addition gone and the plan work untouched, nothing is staged.
+  expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
+  wrapper.unmount()
+})
 
-  it('marks a planner-chosen work as from the plan and offers no removal', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [
-          { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
-          { title: 'Economic Development', year: 2022, in_corpus: true, added_by_reader: true },
-        ],
-      },
-    })
-    // Two works, different origins. The bug a reader reported: both showed "from
-    // the plan", because the distinction lived in page state that a reload
-    // cleared. It now comes from the plan itself.
-    const fixed = wrapper.findAll('[data-testid="research-plan-fixed-source"]')
-    const removable = wrapper.findAll('[data-testid="research-plan-remove-source"]')
-    expect(fixed).toHaveLength(1)
-    expect(removable).toHaveLength(1)
-    expect(fixed[0].element.closest('li')?.textContent).toContain('A Study of Uneven Growth')
-    expect(removable[0].element.closest('li')?.textContent).toContain('Economic Development')
+it('marks a planner-chosen work as from the plan and offers no removal', () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    props: {
+      method: 'literature-review',
+      concepts: [],
+      subQuestions: [],
+      works: [
+        { title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true },
+        { title: 'Economic Development', year: 2022, in_corpus: true, added_by_reader: true },
+      ],
+    },
   })
+  // Two works, different origins. The bug a reader reported: both showed "from
+  // the plan", because the distinction lived in page state that a reload
+  // cleared. It now comes from the plan itself.
+  const fixed = wrapper.findAll('[data-testid="research-plan-fixed-source"]')
+  const removable = wrapper.findAll('[data-testid="research-plan-remove-source"]')
+  expect(fixed).toHaveLength(1)
+  expect(removable).toHaveLength(1)
+  expect(fixed[0].element.closest('li')?.textContent).toContain('A Study of Uneven Growth')
+  expect(removable[0].element.closest('li')?.textContent).toContain('Economic Development')
+})
 
-  it('stages the removal of a reader-added work and sends it', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [
-          { title: 'A Study of Uneven Growth', in_corpus: true },
-          { title: 'Economic Development', in_corpus: true, added_by_reader: true },
-        ],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
-    expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
-    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
-    const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
-    expect(emitted[0][0].removedSources).toEqual(['Economic Development'])
+it('stages the removal of a reader-added work and sends it', async () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    props: {
+      method: 'literature-review',
+      concepts: [],
+      subQuestions: [],
+      works: [
+        { title: 'A Study of Uneven Growth', in_corpus: true },
+        { title: 'Economic Development', in_corpus: true, added_by_reader: true },
+      ],
+    },
   })
+  await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
+  expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
+  await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+  const emitted = wrapper.emitted('modify') as [[{ removedSources: string[] }]]
+  expect(emitted[0][0].removedSources).toEqual(['Economic Development'])
+})
 
-  it('will not stage a removal for a planner-chosen work', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      },
-    })
-    // No control exists, and the handler refuses too: the flag is on the plan, so
-    // a stale view cannot talk the panel into deleting the plan's own book.
-    expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
+it('will not stage a removal for a planner-chosen work', async () => {
+  const wrapper = mount(ResearchModifyPlan, {
+    props: {
+      method: 'literature-review',
+      concepts: [],
+      subQuestions: [],
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+    },
   })
+  // No control exists, and the handler refuses too: the flag is on the plan, so
+  // a stale view cannot talk the panel into deleting the plan's own book.
+  expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
+  expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
+})
 
 
 // The reader's two questions on one card: why only one source, and why the

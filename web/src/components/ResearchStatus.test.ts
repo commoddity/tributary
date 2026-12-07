@@ -8,6 +8,9 @@ describe('ResearchStatus', () => {
   it('counts sub-questions while harvesting', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'harvesting', finished: 2, total: 6 } })
     expect(wrapper.text()).toContain('2 of 6')
+    const bar = wrapper.get('[data-testid="research-progress-dots"]')
+    expect(bar.attributes('aria-valuenow')).toBe('2')
+    expect(bar.attributes('aria-valuemax')).toBe('6')
   })
 
   it('names the question it is working on', () => {

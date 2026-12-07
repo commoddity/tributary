@@ -9,15 +9,27 @@ alwaysApply: false
 
 # Documentation
 
+- **Rules** are for agents.
+- **README** is brief, for non-technical humans.
+- **Docs** are detailed, for technical humans.
+
 Tooling: `astro.mdc`, `ci.mdc`. This file is about content.
 
-- Docs change in the same task as the behavior they describe (endpoint, config key, CLI flag, SSE event → matching reference page).
+## README
+
+The header stays centered HTML: a `<picture>` wordmark (light and dark), then the CI, docs, and license badges as linked images. Do not rewrite that block as Markdown images — the badges unlink and the Go / DeepSeek row splits. Go and DeepSeek stay on one row, with sized logos.
+
+Section order: header (wordmark, badges, tagline, motto, Documentation · Quick start, Written in Go · Powered by DeepSeek) → About (short prose, italic closer, demo gif, italic caption) → docs link, the system Mermaid sketch, WIP note → Quickstart (`make quickstart`, requirements, clone, quickstart gif, what the command does, sample sign-in, one example prompt) → Active development → Turboplan logo and one paragraph, ZeroAuthy one line → License.
+
+No dependency table, no feature id, no task id, no `planning/` path, no schema ERD. Patch a sentence when a fact changes. Turboplan is the one methodology shoutout.
+
+## Docs site
+
+- A page changes in the same task as the behavior it describes (endpoint, config key, CLI flag, SSE event → matching reference page).
 - A page, the README, or `FUTURE.md` that states a command, flag, config key, route, status, exit code, or default is updated in the same change that makes that statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` do this check when they run. `/audit-rules` flags a stale page and does not rewrite it.
 - Site sections: Overview · Getting started · Architecture · Concepts · Reference (ingest, search, MCP, SSE, config, CLI) · Evaluation · Decisions (ADRs) · Roadmap.
 - An ADR is context, decision, consequences and a link to the intent. A changed decision gets a new ADR that supersedes the old one.
 - Neutral and generic only. Examples use the sample corpus (`private-material.mdc`).
 - Each `FUTURE.md` item says what it is, why it was deferred, what it depends on and how to start.
-- README shape ([readme.md-best-practice](https://github.com/daverage/readme.md-best-practice)): short on-ramp, copy-paste quick start, progressive disclosure — link to `docs/` and `tributary.example.yaml` for depth. No giant dependency table; named deps belong in `.cursor/rules/*.mdc` spokes. Patch a sentence when a fact changes; do not grow walls of text.
-- `README.md` describes the code a reader can run. It does not name a feature id, a task, or a file under `planning/`. The one exception is a short note that the repo is developed with the [Turboplan](https://github.com/commoddity/turboplan) methodology. Update the README when a command, flag, config key, route, status, exit code, or default in it changes. Do not add a feature-status table.
 
 <!-- last-verified: 2026-12 -->

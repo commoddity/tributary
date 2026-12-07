@@ -144,6 +144,13 @@ function methodDescriptionOf(choice: PlanMethod): string {
 /** open is whether the panel is expanded. Collapsed shows only the hint. */
 const open = ref(false)
 
+watch(
+  () => props.busy,
+  (busy) => {
+    if (busy) open.value = false
+  },
+)
+
 const stagedMethod = ref(props.method)
 const addedSources = ref<string[]>([])
 const instruction = ref('')
@@ -312,6 +319,11 @@ function collapseForStart() {
   confirmStart.value = false
 }
 
+function toggleOpen() {
+  if (props.busy) return
+  open.value = !open.value
+}
+
 function confirmStartAndStart() {
   collapseForStart()
   emit('modify', {
@@ -356,11 +368,12 @@ const summary = computed(() => {
          a collapsed panel that says nothing reads as a finished screen. -->
     <button
       type="button"
-      class="hover:bg-muted/60 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left"
-      :aria-expanded="open"
+      class="hover:bg-muted/60 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
+      :aria-expanded="open && !busy"
       aria-controls="research-plan-modify-body"
       data-testid="research-plan-modify-toggle"
-      @click="open = !open"
+      :disabled="busy"
+      @click="toggleOpen"
     >
       <ChevronDownIcon
         aria-hidden="true"
@@ -382,7 +395,7 @@ const summary = computed(() => {
          it off or animated to a size it never reached. -->
     <div
       class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
-      :class="open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
+      :class="open && !busy ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
     >
       <div class="overflow-hidden">
         <div id="research-plan-modify-body" class="flex flex-col gap-4 px-3 pt-1 pb-3">

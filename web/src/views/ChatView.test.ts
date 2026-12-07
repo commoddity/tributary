@@ -468,6 +468,11 @@ describe('ChatView', () => {
       })
       expect(wrapper.text()).toContain(planPayload.question)
       expect(wrapper.text()).not.toContain('Searches')
+      const sticky = wrapper.get('[data-testid="sticky-question"]')
+      expect(sticky.classes()).toContain('sticky')
+      expect(sticky.html()).toContain('text-balance')
+      expect(wrapper.get('[data-testid="sticky-question"]').text()).toContain('Research question')
+      expect(wrapper.get('[data-testid="research-status"]').text()).toContain('The plan is ready to read.')
 
       // Progress is on screen, not just a static plan card.
       released?.()

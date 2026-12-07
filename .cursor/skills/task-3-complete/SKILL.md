@@ -153,7 +153,7 @@ Fully execute `.cursor/skills/dialectic-of-cognition/SKILL.md` (Modes A and B). 
 When this task changed layout, defaults, branding, or an abandoned approach,
 add **Reality notes** on later stubs. Do not mark them complete. When humans
 need to know (new deps, layout, how to run), update root `README.md`. Keep it
-short per [readme.md-best-practice](https://github.com/daverage/readme.md-best-practice): patch facts, link out to `docs/`, no dependency tables — new libs get spokes. Edit the README in this chat. When nothing is stale, say so.
+short per `docs.mdc`: patch facts, link out to `docs/`, no dependency tables — new libs get spokes. Edit the README in this chat. When nothing is stale, say so.
 
 Read `docs.mdc`. When this task changed a command, flag, config key, route,
 status, exit code, or default that a page in `docs/`, `README.md`, or

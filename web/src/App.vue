@@ -6,6 +6,7 @@ import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
 import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
+import logoUrl from '@/assets/tributary.svg'
 import { authGate } from '@/lib/auth-gate'
 import { getRuntime, type ChatRuntime } from '@/lib/api'
 import { noticeFor } from '@/lib/errors'
@@ -91,7 +92,9 @@ async function signOut() {
   <div class="flex h-dvh flex-col">
     <header class="flex items-center justify-between gap-3 border-b px-3 py-2">
       <div class="flex items-center gap-4">
-        <router-link to="/" class="font-display text-lg leading-none tracking-[0.18em]">Tributary</router-link>
+        <router-link to="/" class="inline-flex items-center" aria-label="Tributary">
+          <img :src="logoUrl" alt="" class="h-7 w-auto dark:invert" />
+        </router-link>
         <nav v-if="view === 'app'" class="flex items-center gap-3 text-sm" aria-label="Main">
           <router-link to="/search" class="text-muted-foreground hover:text-foreground">Search</router-link>
           <router-link to="/research" class="text-muted-foreground hover:text-foreground">Research</router-link>
