@@ -205,7 +205,8 @@ the task requires them.
 | S1 | Score completeness, abstention and the absent-work behaviour. | `d6a88d3` |
 | S2 | Retry a malformed judgement once before recording it. | `c3171b2` |
 | S3 | Measure judge agreement against the labelled subset. | `dfa5bdb` |
-| S4 | Report the judged scores and the judge configuration. | — |
+| S4 | Report the judged scores and the judge configuration. | `0d80e92` |
+| S5 | Price a failed or retried judgement inside the same cap. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s

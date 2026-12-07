@@ -185,6 +185,10 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	}
 	judgement, usage, attempts, err := r.judge(ctx, q, out.Text, out.Passages)
 	out.JudgementAttempts = attempts
+	// A failed judge call still billed tokens, so its usage is recorded before the
+	// error is returned. Dropping it would hide the spend from the cap, and with a
+	// retry that is two unpriced calls per failure.
+	out.JudgeCost = usage
 	if err != nil {
 		out.Err = err.Error()
 		return out
@@ -197,7 +201,6 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 		out.Attribution[chat.ReasonLeader],
 		out.Attribution[chat.ReasonVagueSubject],
 	))
-	out.JudgeCost = usage
 	return out
 }
 
