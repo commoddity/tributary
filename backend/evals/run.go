@@ -43,7 +43,12 @@ type Answer struct {
 	// and reads as sourced. A quote check cannot see it, because nothing is quoted;
 	// checking that every specific appears in the evidence can.
 	Ungrounded []chat.Ungrounded `json:"ungrounded,omitempty"`
-	Err        string            `json:"error,omitempty"`
+	// Claims is the per-claim check: each claim either has a passage sentence quoted in
+	// its support — verified in code — or is reported as unsupported. This is the only
+	// measurement that reliably catches an answer reproducing a document it was not
+	// given, because such a claim has nothing checkable behind it.
+	Claims *ClaimReport `json:"claims,omitempty"`
+	Err    string       `json:"error,omitempty"`
 }
 
 // Passage is the evaluation-side view of one supplied passage, keeping only what
@@ -228,6 +233,14 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 		return out
 	}
 	out.Judgement = judgement
+
+	// The per-claim pass runs after the rubric judgement, on the same passages. It costs
+	// one model call per claim, so it is bounded by maxClaimsPerAnswer.
+	if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
+		if rep, cerr := r.judgeClaims(ctx, q, claims, out.Passages); cerr == nil {
+			out.Claims = rep
+		}
+	}
 	// Mechanics is attached after a valid judgement, never inside it. A judge
 	// that returned this dimension is rejected above, so the count cannot be
 	// overwritten by a model.
@@ -265,6 +278,14 @@ func (r *Runner) runUngrounded(ctx context.Context, q Question, out Answer) Answ
 		return out
 	}
 	out.Judgement = judgement
+
+	// The per-claim pass runs after the rubric judgement, on the same passages. It costs
+	// one model call per claim, so it is bounded by maxClaimsPerAnswer.
+	if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
+		if rep, cerr := r.judgeClaims(ctx, q, claims, out.Passages); cerr == nil {
+			out.Claims = rep
+		}
+	}
 	return out
 }
 

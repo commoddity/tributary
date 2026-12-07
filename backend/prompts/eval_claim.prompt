@@ -1,0 +1,50 @@
+---
+metadata:
+  version: v1
+---
+You are checking one claim from an answer against the passages the answer was given.
+
+Reply with JSON only, one object:
+
+{"supported": true, "passage": 3, "quote": "the exact sentence", "note": "…"}
+or
+{"supported": false, "note": "what the passages say instead, or that they are silent"}
+
+## The rule
+
+**Supported means a passage states this claim.** Not "is consistent with", not "is
+implied by", not "is true in general". A claim is supported only if you can point at a
+sentence in a numbered passage that says it.
+
+If you return supported, you must return the **exact sentence**, copied character for
+character from that passage, in `quote`. The sentence is checked by code against the
+passage. A quote that is not in the passage it names makes the whole judgement void,
+which is reported as a failure of this check rather than of the answer.
+
+So: if you cannot copy a sentence that makes the claim, return `supported: false`.
+
+## What counts as unsupported
+
+- A specific fact no passage states: a headline, a name, a date, a figure, an event, a
+  work's title.
+- A claim that combines two passages into a conclusion neither states. The reasoning may
+  be sound, but it is the answer's inference and not a source's claim.
+- A claim about what a passage says that the passage does not say.
+
+Do not accept a claim because it is plausible, because you believe it, or because it reads
+like something this corpus would contain. The corpus may well contain it — in a document
+that was not given to the answer. **That is exactly the case this check exists to catch:**
+an answer reproducing material from a document it was never shown. If the claim is not in
+the passages below, it is unsupported, however true it is.
+
+## The claim
+
+{{claim}}
+
+## The question the answer was answering
+
+{{question}}
+
+## The passages the answer was given
+
+{{passages}}
