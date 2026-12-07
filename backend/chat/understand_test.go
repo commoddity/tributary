@@ -32,7 +32,7 @@ func TestUnderstand_shortSkips(t *testing.T) {
 func TestUnderstand_jsonSuccess(t *testing.T) {
 	chain := &model.Chain{
 		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
-			{Text: `{"rewrites":["a","b"],"filters":{"topics":["sample"]}}`, Provider: "p", Model: "m"},
+			{Text: `{"rewrites":["money form value","structural crisis capital"],"filters":{"topics":["sample"]}}`, Provider: "p", Model: "m"},
 		}, nil)}}},
 		Recorder: &model.MemRecorder{},
 	}

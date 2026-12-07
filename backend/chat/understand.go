@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/language"
@@ -49,6 +50,10 @@ func Understand(ctx context.Context, chain *model.Chain, prompt string, question
 		Role:     model.RoleUtility,
 		Messages: []model.Message{{Role: "user", Content: fmt.Sprintf("%s\n\nQuestion:\n%s", prompt, question)}},
 		Extra:    map[string]any{"prompt_version": version},
+		// A structured caller: the answer is JSON, and a legitimately small one
+		// (empty rewrites, no filters) must not be read as a model that said
+		// nothing. The parser decides whether the shape is usable.
+		AllowShort: true,
 	})
 	if err != nil {
 		log.Warn("understand_failed", slog.String("error", err.Error()))
@@ -99,10 +104,79 @@ func usableRewrites(in []string, log *slog.Logger) []string {
 			log.Warn("understand_rewrite_is_prose")
 			continue
 		}
+		// A query made only of function words matches almost every document.
+		// Measured: a full question sentence ranked a gold document at 21 while its
+		// keywords ranked it at 1, because the connective words dominated the match.
+		if !hasDiscriminatingTerm(q) {
+			log.Warn("understand_rewrite_no_terms")
+			continue
+		}
 		if _, dup := seen[q]; dup {
 			continue
 		}
 		seen[q] = struct{}{}
+		out = append(out, q)
+	}
+	return out
+}
+
+// queryStopwords are the function words that carry no discriminating power in a
+// search query.
+//
+// The list is deliberately small and closed. It covers interrogative scaffolding and
+// the highest-frequency English function words, which is what a question's phrasing
+// contributes. Anything subject-specific — including a term of art that happens to be
+// common in the corpus — must survive: dropping a real term costs recall, while
+// keeping a function word costs a little precision.
+var queryStopwords = map[string]bool{
+	"a": true, "about": true, "after": true, "all": true, "also": true, "an": true,
+	"and": true, "any": true, "are": true, "as": true, "at": true, "be": true,
+	"because": true, "been": true, "between": true, "both": true, "but": true,
+	"by": true, "can": true, "could": true, "did": true, "do": true, "does": true,
+	"each": true, "for": true, "from": true, "had": true, "has": true, "have": true,
+	"how": true, "if": true, "in": true, "into": true, "is": true, "it": true,
+	"its": true, "may": true, "might": true, "more": true, "most": true, "must": true,
+	"not": true, "of": true, "on": true, "or": true, "other": true, "should": true,
+	"so": true, "some": true, "such": true, "than": true, "that": true, "the": true,
+	"their": true, "them": true, "then": true, "there": true, "these": true,
+	"they": true, "this": true, "those": true, "to": true, "under": true, "upon": true,
+	"was": true, "were": true, "what": true, "when": true, "where": true,
+	"whether": true, "which": true, "while": true, "who": true, "whom": true,
+	"whose": true, "why": true, "will": true, "with": true, "would": true,
+	"you": true, "your": true,
+}
+
+// hasDiscriminatingTerm reports whether a query contains any word that could
+// distinguish one document from another.
+func hasDiscriminatingTerm(query string) bool {
+	for _, field := range strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}) {
+		if field == "" {
+			continue
+		}
+		if !queryStopwords[field] {
+			return true
+		}
+	}
+	return false
+}
+
+// rewriteSearchQueries decides which queries one retrieval runs.
+//
+// The rewrites go first and the original question last, because fusion rewards a
+// document found by more queries: putting the rewritten terms ahead means a document
+// that matches the *content* outranks one that matches the question's phrasing. The
+// question is kept as a safety net — a rewrite model that produced only a narrow
+// query would otherwise lose recall entirely — but it is the fallback, not the lead.
+func rewriteSearchQueries(question string, rewrites []string) []string {
+	out := make([]string, 0, len(rewrites)+1)
+	for _, r := range rewrites {
+		if q := strings.TrimSpace(r); q != "" {
+			out = append(out, q)
+		}
+	}
+	if q := strings.TrimSpace(question); q != "" {
 		out = append(out, q)
 	}
 	return out
