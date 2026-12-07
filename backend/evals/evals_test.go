@@ -13,10 +13,12 @@ import (
 func TestParse_valid(t *testing.T) {
 	set, err := evals.Parse([]byte(`
 name: sample
+judging_only: true
 questions:
   - id: q1
     question: What is X?
     kind: theory
+    class: general
     notes: It must contain Y.
 `))
 	if err != nil {
@@ -35,7 +37,7 @@ questions:
 // hand and the report's denominators depend on it.
 func TestParse_rejections(t *testing.T) {
 	base := func(body string) []byte {
-		return []byte("name: s\nquestions:\n" + body)
+		return []byte("name: s\njudging_only: true\nquestions:\n" + body)
 	}
 	tests := []struct {
 		name string
@@ -44,7 +46,7 @@ func TestParse_rejections(t *testing.T) {
 	}{
 		{
 			name: "no name",
-			raw:  []byte("questions:\n  - id: q\n    question: x\n    kind: lookup\n    notes: n\n"),
+			raw:  []byte("judging_only: true\nquestions:\n  - id: q\n    question: x\n    kind: lookup\n    class: general\n    notes: n\n"),
 			want: "no name",
 		},
 		{
@@ -54,27 +56,27 @@ func TestParse_rejections(t *testing.T) {
 		},
 		{
 			name: "missing id",
-			raw:  base("  - question: x\n    kind: lookup\n    notes: n\n"),
+			raw:  base("  - question: x\n    kind: lookup\n    class: general\n    notes: n\n"),
 			want: "missing id",
 		},
 		{
 			name: "duplicate id",
-			raw:  base("  - id: q\n    question: x\n    kind: lookup\n    notes: n\n  - id: q\n    question: y\n    kind: lookup\n    notes: n\n"),
+			raw:  base("  - id: q\n    question: x\n    kind: lookup\n    class: general\n    notes: n\n  - id: q\n    question: y\n    kind: lookup\n    class: general\n    notes: n\n"),
 			want: `question "q": duplicate id`,
 		},
 		{
 			name: "missing question",
-			raw:  base("  - id: q\n    kind: lookup\n    notes: n\n"),
+			raw:  base("  - id: q\n    kind: lookup\n    class: general\n    notes: n\n"),
 			want: `question "q": missing question`,
 		},
 		{
 			name: "unknown kind",
-			raw:  base("  - id: q\n    question: x\n    kind: vibes\n    notes: n\n"),
+			raw:  base("  - id: q\n    question: x\n    kind: vibes\n    class: general\n    notes: n\n"),
 			want: `unknown kind "vibes"`,
 		},
 		{
 			name: "missing notes",
-			raw:  base("  - id: q\n    question: x\n    kind: lookup\n"),
+			raw:  base("  - id: q\n    question: x\n    kind: lookup\n    class: general\n"),
 			want: "missing notes",
 		},
 	}
