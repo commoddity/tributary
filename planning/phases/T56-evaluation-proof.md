@@ -164,5 +164,13 @@ Amended by T54 close-out.
 - **The ≥ 30 human labels are an operator step and do not exist yet.** T54 shipped `eval labels` and made the report distinguish `source: human` from `source: synthetic`. Publishing results requires a real labels file: generate the skeleton, fill it in before reading any judge report, set `source: human`, and commit it as `backend/evals/sample/labels.yaml`. A report whose calibration says "not human labels" cannot be published as judge reliability.
 - **The rubric is scored by answer shape.** `mode` is `grounded` or `research`; the research rubric is the one that matters because research is the only typed path. A proof that shows only grounded scores has not proved the product.
 - Calibration marks section fidelity, sense accuracy, dialectical structure, comprehensiveness and critical reflexivity as lower confidence. The published page must carry that caveat rather than presenting one agreement figure.
-- The judge prompt is `v7`; a report's `judge_prompt_version` must match what the page claims it measured with.
+- The judge prompt is `v7`, and the ungrounded rubric is a separate `v1` prompt; a report's `judge_prompt_version` must match what the page claims it measured with.
+
+Amended by T55 close-out.
+
+- **There are three baselines, not four.** `research`, `grounded`, `plain_llm`. An external-search arm was built and removed: the evaluation must be agnostic to the loaded corpus, so no arm may depend on a corpus-specific service. The proof must not reintroduce one.
+- **Research is the primary arm and the expensive one.** `research` drives a real job per question (plan, harvest, write), priced at `researchCostFactor` × a grounded answer in the estimate. Budget accordingly: a research run over the public set is the largest single line in any paid run.
+- **The research arm's judged scores are not computed yet.** `evalResearchBaseline` reports the job count, cost and any failure notes, but it does not read the finished report back through the judge. Either wire that here or state plainly in the published page that the research arm's comparison is cost-and-completion only. Do not present a research row as though it carried rubric scores.
+- **A sweep's dry run prices cells, not prompt length.** The per-question cost is unknown before retrieval, so the estimate is a cell count. Say so in any run the operator approves.
+- **The operator must supply ≥30 human labels** (from T54) before judged numbers are published as calibrated.
 

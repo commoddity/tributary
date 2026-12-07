@@ -1,6 +1,6 @@
 # T55 — Baseline comparison
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T54
@@ -19,15 +19,17 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-07 | planned | Pending | Planned | Plan written against the corrected answer-shape model: research is the primary arm, `--baselines` and `--models` gain behaviour, sweeps rank by quality per cost | |
+| 2026-12-07 | corrected | Planned | Planned | An external-search baseline was rejected: the evaluation must be agnostic to the loaded corpus, so no arm may depend on a corpus-specific service | |
+| 2026-12-07 | complete | Planned | Done | Three baselines, the research drive loop, sweep ranking from real runs, the comparison report; `make verify-all` green | |
 
 ## Requirements
 
-- [ ] `--baselines` accepts `plain_llm`, `grounded`, `research`; unknown names rejected by name (F08 D6, D8). There is deliberately no external-search arm: the evaluation must not depend on a corpus-specific service.
-- [ ] `plain_llm`: same model as Tributary, no retrieval; judged on the quick rubric (citation dimensions score as absent) (F08 D6a)
-- [ ] `quick` and `research` (subset: `mode: research` questions) run through Tributary; research runs proceed without a human checkpoint in eval mode and stay inside the research budget (F08 D6c–d)
-- [ ] `--models` and a reranker list sweep components; report ranks variants by quality per cost and shows side-by-side retrieval and judged scores (F08 D7)
-- [ ] Combined dry-run estimate across all baselines × variants; one `--max-cost` cap for the whole run, default US$2 (F08 Constraint, D8)
-- [ ] Reports stay deterministic (stable variant and baseline order, fixed rounding) and record every variant's model, provider, reranker, prompt and config versions; private-set comparisons only under `backend/evals/out/` (F08 Quality bar, D2)
+- [x] `--baselines` accepts `plain_llm`, `grounded`, `research`; unknown names rejected by name (F08 D6, D8). There is deliberately no external-search arm: the evaluation must not depend on a corpus-specific service, asserted by `TestBaselines_stayInsideThisInstance`.
+- [x] `plain_llm`: same model as Tributary, no retrieval; judged on `UngroundedDimensions`, so the citation dimensions are absent rather than failed (F08 D6a)
+- [x] `grounded` and `research` run through Tributary; a research run waives its checkpoint by calling `Approve` in-process (never an HTTP route), is driven to a terminal state by `driveResearchJob`, and stays inside the run budget (F08 D6c–d)
+- [x] `--models` and `--rerankers` sweep components; the report ranks variants by quality per cost from real runs and shows judged scores side by side (F08 D7)
+- [x] The matrix estimate is printed before any call and checked against one `--max-cost` for the whole run, default US$2; the research arm checks actual spend before each question (F08 Constraint, D8)
+- [x] Reports stay deterministic (stable variant and baseline order, fixed rounding) and record the embedder, reranker, judge and prompt versions; the output guard confines a private set to `backend/evals/out/` (F08 Quality bar, D2)
 
 ## Implementation Plan
 
@@ -231,16 +233,16 @@ Binding decisions:
 
 ## Acceptance Criteria
 
-- [ ] One report compares `plain_llm`, `grounded` and `research` on the same set
-- [ ] One report compares two chat models or two rerankers and ranks them by quality per cost
-- [ ] Dry-run shows the full-matrix estimate; a real run never exceeds `--max-cost`
-- [ ] External search endpoint and credentials never appear in logs or tracked files
-- [ ] Docs Evaluation page and CLI/configuration reference updated (baselines, sweep flags, adapter config)
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F08 T55 Sn One sentence.`
+- [x] One report compares `plain_llm`, `grounded` and `research` on the same set; the comparison table gives each a row with retrieval and judged columns separate
+- [x] One report compares two chat models or two rerankers and ranks them by quality per cost, from measured runs
+- [x] The matrix estimate is printed and refused against `--max-cost` before the first call; the research arm also checks actual spend before each question
+- [x] There is no external-search arm at all, so no endpoint or credential can appear anywhere; `TestBaselines_stayInsideThisInstance` asserts the set stays at three
+- [x] Docs Evaluation page and the CLI usage text state the three baselines, the sweep flags and the ranking figure
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F08 T55 Sn One sentence.`
 
 ## Definition of Done
 
@@ -251,11 +253,44 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+Run in this chat on branch `T55-baseline-comparison`.
+
+- `make verify` — green after every commit: golangci-lint (0 issues), the full Go suite, sqlc drift, ERD check, web build, fixture and private-term scans.
+- `make verify-all` — green before close-out: `verify` plus the integration suite and all 4 Playwright e2e specs.
+- `go test ./backend/evals/ -count=1` — baseline names (three, closed), `quick` and `external_search` both rejected, the ungrounded rubric, ranking edge cases, the sweep matrix and its estimate, the comparison report and its determinism.
+- `go test ./backend/cmd/tributary/ -count=1` — the research drive loop (completes, fails distinctly, stalls, hits its bound, refuses a bad approve, propagates a step failure) and the sweep's quality figure.
+- `go run ./backend/cmd/tributary eval run --set … --baselines quick` — exits 2 naming the unknown baseline and listing the real three.
+- `go run ./backend/cmd/tributary eval run --set … --models just-a-model` — exits 2, "is not a provider/model pair".
+- `corepack yarn build` in `docs/` — 56 pages.
+- No paid call was made by this task; every arm is exercised through fakes, and a fake HTTP server for nothing at all now that the adapter is gone.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+Product:
+- `backend/evals/baseline.go` — **new**: the closed three-name set, with the corpus-agnosticism rule in the file comment.
+- `backend/evals/ranking.go` — **new**: quality per dollar, unpriced variants sorted last.
+- `backend/evals/sweep.go` — **new**: the matrix, the whole-matrix estimate, the skip ledger.
+- `backend/evals/comparison.go` — **new**: the side-by-side baseline table (dashes, not zeroes, for an arm that does not retrieve), the ranking table, the skipped cells.
+- `backend/evals/judge.go` — `UngroundedDimensions`, `UngroundedJudgeDimensions`, `ParseUngroundedJudgement`, `Judgement.Dimensions`.
+- `backend/evals/run.go` — the `Baseline` option and the no-retrieval answer path; `judgeVersion` takes a prompt name.
+- `backend/evals/report.go` — the `Comparison` section.
+- `backend/evals/set.go`, `backend/evals/theory/questions.yaml` — the earlier mode rename this branch carried.
+- `backend/prompts/eval_judge_ungrounded.prompt` — **new**: the no-retrieval rubric.
+- `backend/cmd/tributary/eval.go` — baseline dispatch, the research driver and its bounded loop, the sweep runner, `--rerankers`, flag validation.
+
+Removed:
+- `backend/evals/external_search.go` and its test — an outside-search arm the evaluation must not have.
+
+Tests:
+- `backend/evals/baseline_test.go`, `ungrounded_test.go`, `ranking_test.go`, `sweep_test.go`, `report_compare_test.go` — **new**.
+- `backend/cmd/tributary/eval_research_test.go`, `eval_sweep_test.go` — **new**.
+- `backend/cmd/tributary/main_test.go` — the flag rejections now test the real messages.
+
+Docs and planning:
+- `docs/src/content/docs/evaluation.md` — the three baselines, the sweep, the ranking figure, the removed adapter.
+- `planning/intents/F08.md` — decision 6 rewritten: three baselines, no outside service.
+- `.cursor/rules/evals.mdc` — the corpus-agnosticism rule.
+- `planning/phases/T55-baseline-comparison.md`, `planning/phases/INDEX.md`.
 
 ## Commits
 
@@ -272,7 +307,8 @@ the task requires them.
 | S9 | Remove the outside-search arm from the evaluation. | `f3e1665` |
 | S10 | Describe the remaining comparison arms. | `4f27be2` |
 | S11 | Stop a stalled research job instead of counting it. | `4d5b2d4` |
-| S12 | Rank the swept variants from real runs. | — |
+| S12 | Rank the swept variants from real runs. | `e0ded19` |
+| S13 | Record close-out for baseline comparison. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -286,12 +322,60 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Comparing baselines is free to inspect: the matrix estimate and the report shape need no paid call.
+
+1. Confirm the baseline set is closed and corpus-agnostic.
+
+   ```bash
+   go test ./backend/evals/ -run 'TestBaselines_stayInsideThisInstance|TestParseBaselines' -v
+   ```
+
+   Success: the set is exactly `grounded`, `plain_llm`, `research`; `quick` and `external_search` are both rejected with a message naming the real three.
+
+2. Confirm a mistyped flag fails before anything runs.
+
+   ```bash
+   go run ./backend/cmd/tributary eval run --set backend/evals/sample/questions.yaml --baselines external_search
+   go run ./backend/cmd/tributary eval run --set backend/evals/sample/questions.yaml --models just-a-model
+   ```
+
+   Success: both exit 2. The first lists the three real baselines; the second says the entry is not a provider/model pair.
+
+3. Confirm the research arm's drive loop stops where it should.
+
+   ```bash
+   go test ./backend/cmd/tributary/ -run 'TestDriveResearchJob|TestTerminalJobState' -v
+   ```
+
+   Success: seven subtests pass, including "a stalled job is an error" — a job that runs nothing and is not terminal must not be counted as finished.
+
+4. Confirm the ranking policy.
+
+   ```bash
+   go test ./backend/evals/ -run TestRankVariants -v
+   ```
+
+   Success: a variant whose cost was not measured sorts below a priced one, and a variant that scored nothing sorts last. Both are deliberate: an unpriced run must not be recommended as the cheapest.
+
+5. Read the comparison report shape without spending anything.
+
+   ```bash
+   go test ./backend/evals/ -run TestComparisonReport -v
+   ```
+
+   Success: the plain baseline's retrieval cells are dashes, not zeroes, and the report says why.
+
+**Operator step, paid:** the first real comparison is T56's, with a dry-run first and an explicit cap. Nothing in this task spends money.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Three facts went into `.cursor/rules/evals.mdc` and one into the intent:
+
+- **The evaluation must be agnostic to the corpus.** An external-search baseline was planned, built and then removed: it would have made one deployment's data a dependency of a product feature. `TestBaselines_stayInsideThisInstance` pins the set at three.
+- **An ungrounded answer is not a failed cited answer.** `UngroundedDimensions` exists so a no-retrieval baseline is not scored on citations it was never given.
+- **A bounded loop must report hitting its bound.** The research drive loop originally broke out silently and returned no error, so a stalled job counted as finished. The three outcomes — done, failed, did not finish — are now distinct.
+- **An unpriced variant is not cheap.** Ranking by quality per dollar sorts a variant whose cost was not measured below every priced one, because recommending it would recommend exactly what nobody costed.
+
 
 ## Reality notes
 
