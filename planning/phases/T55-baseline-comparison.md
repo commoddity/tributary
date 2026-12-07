@@ -1,6 +1,6 @@
 # T55 — Baseline comparison
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T54
@@ -18,6 +18,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
+| 2026-12-07 | planned | Pending | Planned | Plan written against the corrected answer-shape model: research is the primary arm, `--baselines` and `--models` gain behaviour, sweeps rank by quality per cost | |
 
 ## Requirements
 
@@ -80,6 +81,146 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 ### Execute model recommendation
 - medium/small (default) | large — rationale: …
 
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-07
+**Codebase snapshot:** `26ab303` on `T55-baseline-comparison`; `make verify-all` green at T54 close.
+**Feature:** F08
+**Execute model:** medium/small (default) — adapters over existing seams plus matrix accounting.
+**Behavior change:** yes
+**Irreversible:** no (no paid call in this task)
+
+### Context for executor
+
+T53 shipped retrieval scoring and T54 the judged rubric. This task makes one report compare
+Tributary against alternatives, and makes a sweep over models and rerankers meaningful.
+
+**Research is the primary arm.** F07 removed Chat, so a research job is the product's only
+typed path; the old stub's "research mode on a subset" is backwards. `grounded` (the chat
+engine's cited answer) is the cheap comparison arm, because it is one retrieval plus one
+generation rather than a plan and a harvest.
+
+The four baselines and what each is scored on:
+
+| Baseline | What it does | Scored on |
+| --- | --- | --- |
+| `research` | Drives a real research job per question through `Service.Start` → `Approve` → `Engine.RunJob` | `ApplicableDimensions` for a research question |
+| `grounded` | Answers through the chat engine, as a clarification does | `ApplicableDimensions` for a grounded question |
+| `plain_llm` | Same model, no retrieval at all | **`UngroundedDimensions`** — never the citation dimensions |
+| `external_search` | One HTTP call per question to an operator-configured endpoint returning item ids | Retrieval metrics only; no answer, no judge |
+
+The research arm needs its checkpoint waived. `Service.Start` leaves a job in
+`awaiting_review`; the existing `Service.Approve` is the waiver, and it must not be reachable
+from the HTTP API for this purpose — an eval calls it directly in-process.
+
+Binding decisions:
+- **Research runs the whole research-capable set, not a subset.** Questions with
+  `mode: grounded` are skipped by the research arm and named in the report as skipped, rather
+  than silently answered the wrong way.
+- **`plain_llm` is never scored on citations.** A zero there is the design, not a finding.
+- **One cap for the whole matrix**, checked before each question-baseline cell, with a
+  dry-run that prices the matrix before any call.
+- **The external search endpoint and its credentials never reach a report or a log.** The
+  adapter is configured from `config` and records only the URL's host, or nothing.
+
+### Steps
+
+1. **Failing test:** `backend/evals/baseline_test.go` — `ParseBaselines` accepts the four known
+   names, rejects an unknown one naming it, deduplicates, and sorts. → verify: fails.
+
+2. Implement the baseline names and parsing. → verify: step 1 passes.
+
+3. **Failing test:** `plain_llm` — asked the same question with no passages, and judged with
+   `UngroundedDimensions`, so a judgement carrying a citation dimension is rejected while one
+   carrying completeness and abstention is accepted. → verify: fails.
+
+4. Implement the ungrounded runner path: one chain call, no retriever, judging through the
+   question-aware parser. → verify: step 3 passes.
+
+5. **Failing test:** the external search adapter against `httptest.Server` — a well-formed
+   response maps to `{provider, external_id}` in order; a non-2xx, a timeout, and a malformed
+   body are recorded as that question's failure rather than failing the run; the endpoint and
+   any key never appear in the report JSON. → verify: fails.
+
+6. Implement the adapter over an interface the runner already has for retrieval scoring, so it
+   needs no new metric code. → verify: step 5 passes.
+
+7. **Failing test:** ranking by quality per cost — hand-computed cases including a tie broken by
+   variant name, a variant with zero cost, and a variant with zero quality. → verify: fails.
+
+8. Implement the ranking, with the ordering deterministic. → verify: step 7 passes.
+
+9. **Failing test:** the sweep matrix — two models × two rerankers produces four variants, the
+   dry-run prices all four before any call, and a cap reached mid-matrix stops with a partial
+   report that names which cells did not run. → verify: fails.
+
+10. Implement the matrix runner and per-variant `RunConfig` records. → verify: step 9 passes.
+
+11. **Failing test:** a comparison report — side-by-side retrieval and judged scores per
+    baseline, the ungrounded baseline showing no citation dimensions, variants ranked, and
+    byte-identical output for the same inputs. → verify: fails.
+
+12. Implement the comparison report sections. → verify: step 11 passes.
+
+13. Wire `--baselines` and `--models`/`--rerankers` in the CLI, replacing the "not supported
+    yet" rejections and their tests. → verify: the new CLI test passes and the old rejection
+    test is gone.
+
+14. Document baselines, sweeps and the external-search adapter on the Evaluation page and the
+    CLI reference. → verify: `corepack yarn build` in `docs/`.
+
+15. `make verify`. → verify: green.
+
+### Tests to add
+- `baseline_test.go`: name parsing, ungrounded rubric enforcement.
+- `external_search_test.go`: mapping, non-2xx, timeout, malformed body, no credential leakage.
+- `ranking_test.go`: quality per cost, ties, zero cost, zero quality.
+- `sweep_test.go`: matrix shape, dry-run pricing, cap mid-matrix, partial report.
+- `report_compare_test.go`: side-by-side sections, ungrounded row, determinism.
+- CLI: the flags now run rather than reject.
+
+### Commit subjects
+1. `F08 T55 S1 Parse the baseline names a run may compare.`
+2. `F08 T55 S2 Answer a question with no retrieval for the plain baseline.`
+3. `F08 T55 S3 Query an external search endpoint without recording its address.`
+4. `F08 T55 S4 Rank a variant by quality per cost.`
+5. `F08 T55 S5 Price a whole sweep before running any of it.`
+6. `F08 T55 S6 Compare the baselines in one report.`
+7. `F08 T55 S7 Document the baselines, the sweep and the adapter.`
+
+### Verify commands
+- `make verify`
+- `go test ./backend/evals/ -count=1`
+- `make verify-all` before close-out
+
+### Risks / pitfalls
+- **The research arm is the expensive one.** A job costs a plan, a harvest and a write per
+  question. The dry-run must price it as such rather than as one generation.
+- **`plain_llm` scored on citations.** A guaranteed zero that looks like a retrieval defect.
+  `UngroundedDimensions` exists to prevent it; do not route the baseline through
+  `ApplicableDimensions`.
+- **The endpoint is private material.** It likely identifies the operator's own search. Record
+  nothing about it in a report, and nothing in a log at info level.
+- **A checkpoint in an eval run.** Research jobs stop in `awaiting_review`. The eval must call
+  `Service.Approve` in-process; a new HTTP route for it would be an auto-approve path reachable
+  from the product, which is the thing the stub warns about.
+- **Sweeps multiply cost.** Estimate the full matrix before the first call, and check the cap
+  before each cell, not each variant.
+- **A partial matrix must say so.** A report listing four variants where two were skipped is a
+  lie unless it names the two.
+
+### Pause points
+- None: no paid call is made by this task. An operator runs the first real comparison in T56
+  with a cap and an explicit yes.
+
+### Out of scope
+- Publishing results — T56.
+- Changing the chat engine or the research engine.
+- A reranker for research searches: `research.rerank` stays false, as measured in F07.
+
+### Execute model recommendation
+- medium/small (default) — adapters and accounting over seams that already exist.
+
 ## Test Plan
 
 - Ranking (quality per cost) pure and table-tested against hand-computed values, including ties (stable tie-break by name).
@@ -123,7 +264,7 @@ the task requires them.
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | Parse the baseline names a run may compare. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
