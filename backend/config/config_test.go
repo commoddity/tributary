@@ -65,6 +65,10 @@ func TestLoad(t *testing.T) {
 				UtilityChain: []ChainEntry{{Provider: "deepseek", Model: "deepseek-flash"}},
 				Providers:    map[string]ProviderConfig{"deepseek": {Kind: "deepseek", Implementation: "genkit"}},
 				Limits:       map[string]LimitConfig{"deepseek": {Concurrency: 4, RequestsPerMinute: 60}},
+				Prices: []PriceRow{{
+					Provider: "deepseek", Model: "deepseek-flash",
+					InputPerMtok: 0.14, OutputPerMtok: 0.28,
+				}},
 			}
 		})},
 		{

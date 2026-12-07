@@ -127,6 +127,15 @@ models:
     deepseek:
       concurrency: 4
       requests_per_minute: 60
+  # Prices are required for any paid path: the usage ledger and the evaluation
+  # cost cap both multiply tokens by these rates, and a model with no row is
+  # treated as free rather than unknown. `tributary eval run` refuses to start
+  # when a model it will call has no price here.
+  prices:
+    - provider: deepseek
+      model: deepseek-flash
+      input_per_mtok: 0.14
+      output_per_mtok: 0.28
 # API keys: TRIBUTARY_MODELS__<PROVIDER>_API_KEY (provider name uppercased, e.g. TRIBUTARY_MODELS__DEEPSEEK_API_KEY)
 # A built-in scripted model needs no key. Name it as a provider here only for
 # an offline UI smoke test, and do not commit that file.

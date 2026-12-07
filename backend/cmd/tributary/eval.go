@@ -155,6 +155,15 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
+	prices := model.NewPriceTable(cfg.Models.Prices)
+	// Refuse to start when a model this run will call has no price row. A model
+	// with no rate costs zero, and a run whose spend never rises never reaches its
+	// cap, so the cap would be decorative and the bill real.
+	if err := evals.RequirePrices(prices, evalModelRefs(chain, model.Role(*judgeRole))); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+
 	var prompts internprompts.Loader
 	// Refuse to start on a missing prompt rather than failing every question:
 	// the answer prompt is read per call, but a missing judge prompt would only
@@ -174,7 +183,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 
 	runner := evals.NewRunner(evals.Options{
 		Set: set, Engine: engine, Chain: chain, Prompts: prompts, Log: log,
-		Prices:    model.NewPriceTable(cfg.Models.Prices),
+		Prices:    prices,
 		MaxCost:   evals.USD(*maxCost),
 		JudgeRole: model.Role(*judgeRole),
 		OnQuestion: func(done, total int, a evals.Answer) {
@@ -211,6 +220,22 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// evalModelRefs lists every provider/model an eval run may call: the chat chain
+// answers, and the role the judge uses judges. The understand step also rides the
+// chat role, so listing both chains covers it.
+func evalModelRefs(chain *model.Chain, judgeRole model.Role) []evals.ModelRef {
+	out := make([]evals.ModelRef, 0, len(chain.Chat)+len(chain.Utility))
+	for _, hop := range chain.Chat {
+		out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
+	}
+	if judgeRole == model.RoleUtility || judgeRole == "" {
+		for _, hop := range chain.Utility {
+			out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
+		}
+	}
+	return out
+}
+
 // evalDryRun prints what a run would do without spending anything.
 //
 // The estimate is deliberately a range built from the configured budget rather
@@ -220,8 +245,26 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 func evalDryRun(set evals.Set, setPath, outDir string, maxCost float64, stdout io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "Set: %s (%d questions, kinds: %s)\n", set.Name, len(set.Questions), joinKinds(set.Kinds()))
 	_, _ = fmt.Fprintf(stdout, "File: %s\nOut: %s\n\n", setPath, outDir)
-	_, _ = fmt.Fprintf(stdout, "Each question makes 2 model calls: one answer, one judgement.\n")
-	_, _ = fmt.Fprintf(stdout, "%d questions × 2 = %d calls.\n\n", len(set.Questions), 2*len(set.Questions))
+
+	answerable, skipped := 0, 0
+	for _, q := range set.Questions {
+		if q.Answerable() && len(q.Gold) > 0 {
+			answerable++
+			continue
+		}
+		skipped++
+	}
+	// Retrieval-only scoring is the free half of a run: it costs one query
+	// embedding per question (and a rerank if one is configured) and no
+	// generation or judgment. Stating it separately is the difference between an
+	// estimate the operator can act on and a number that hides where the money
+	// goes.
+	_, _ = fmt.Fprintf(stdout, "Retrieval scoring: %d question(s) searched, %d with nothing to find.\n", answerable, skipped)
+	_, _ = fmt.Fprintf(stdout, "  %d query embedding call(s), plus one rerank per search when a reranker is configured.\n\n", answerable)
+
+	_, _ = fmt.Fprintf(stdout, "Answering and judging: 2 model calls per question, so %d call(s).\n", 2*len(set.Questions))
+	_, _ = fmt.Fprintf(stdout, "  Prompt cost depends on retrieved section length, which is unknown until retrieval runs.\n\n")
+
 	_, _ = fmt.Fprintf(stdout, "Cost is bounded by --max-cost $%.2f. The run stops before the next\nquestion once that is reached, and skipped questions are named in the report.\n", maxCost)
 	_, _ = fmt.Fprintln(stdout, "\nNo model was called.")
 	return 0
