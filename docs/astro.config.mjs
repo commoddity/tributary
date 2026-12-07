@@ -1,10 +1,19 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import mermaid from 'astro-mermaid';
 
 export default defineConfig({
   site: 'https://commoddity.github.io',
   base: '/tributary',
   integrations: [
+    // Mermaid must run before Starlight so fenced ```mermaid blocks become
+    // client-rendered diagrams instead of plain code. Bundled locally — no CDN.
+    // Pin mermaid to 10.x in package.json: 11+ pulls langium → vscode-jsonrpc
+    // deep imports that Vite 8's exports check rejects at build time.
+    mermaid({
+      autoTheme: true,
+      enableLog: false,
+    }),
     starlight({
       title: 'Tributary',
       sidebar: [
