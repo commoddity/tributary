@@ -2,6 +2,7 @@ package evals
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -33,7 +34,10 @@ type Answer struct {
 	Provider  string      `json:"provider"`
 	Model     string      `json:"model"`
 	JudgeCost model.Usage `json:"judge_usage"`
-	Err       string      `json:"error,omitempty"`
+	// JudgementAttempts is how many judge calls this answer took. A malformed
+	// reply is retried once, so two means the judge failed first time.
+	JudgementAttempts int    `json:"judgement_attempts,omitempty"`
+	Err               string `json:"error,omitempty"`
 }
 
 // Passage is the evaluation-side view of one supplied passage, keeping only what
@@ -179,7 +183,8 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 			out.Attribution[issue.Reason]++
 		}
 	}
-	judgement, usage, err := r.judge(ctx, q, out.Text, out.Passages)
+	judgement, usage, attempts, err := r.judge(ctx, q, out.Text, out.Passages)
+	out.JudgementAttempts = attempts
 	if err != nil {
 		out.Err = err.Error()
 		return out
@@ -196,13 +201,65 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	return out
 }
 
-func (r *Runner) judge(ctx context.Context, q Question, answer string, passages []Passage) (Judgement, model.Usage, error) {
+// judgeParseError marks a judge reply that arrived but did not satisfy the
+// rubric. Only this class is retried: a provider error is the chain's to fall
+// over, and retrying it here would double a delay and hide which layer failed.
+type judgeParseError struct{ err error }
+
+func (e judgeParseError) Error() string { return e.err.Error() }
+func (e judgeParseError) Unwrap() error { return e.err }
+
+// usageSum adds two usage snapshots, so a retried call is priced for both
+// attempts. Pricing only the successful one would let a run of malformed
+// judgements overshoot its cap by the number of retries.
+func usageSum(a, b model.Usage) model.Usage {
+	return model.Usage{
+		InputTokens:       a.InputTokens + b.InputTokens,
+		OutputTokens:      a.OutputTokens + b.OutputTokens,
+		ReasoningTokens:   a.ReasoningTokens + b.ReasoningTokens,
+		CachedInputTokens: a.CachedInputTokens + b.CachedInputTokens,
+	}
+}
+
+// ShouldRetryJudgement reports whether a judge failure is worth one more call.
+//
+// A malformed reply is: the model may simply have wrapped its JSON or skipped a
+// dimension, and a single retry recovers that without hiding a real problem. A
+// provider error is not.
+func ShouldRetryJudgement(_ model.GenerateRequest, err error) bool {
+	var pe judgeParseError
+	if errors.As(err, &pe) {
+		return true
+	}
+	// A raw parse error that never reached the chain is also retryable; it is the
+	// same class of fault.
+	return isJudgementParseError(err)
+}
+
+// isJudgementParseError reports whether err came from judgement parsing rather
+// than from the provider.
+func isJudgementParseError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "judge returned invalid json") ||
+		strings.Contains(msg, "judge did not score") ||
+		strings.Contains(msg, "judge gave no reason") ||
+		strings.Contains(msg, "judge scored") ||
+		strings.Contains(msg, "judge returned unknown dimension")
+}
+
+func (r *Runner) judge(ctx context.Context, q Question, answer string, passages []Passage) (Judgement, model.Usage, int, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_judge.prompt")
 	if err != nil {
-		return Judgement{}, model.Usage{}, err
+		return Judgement{}, model.Usage{}, 0, err
 	}
 	body := strings.ReplaceAll(tmpl, "{{question}}", q.Question)
 	body = strings.ReplaceAll(body, "{{kind}}", string(q.Kind))
+	body = strings.ReplaceAll(body, "{{class}}", string(q.Class))
+	body = strings.ReplaceAll(body, "{{mode}}", string(q.Mode))
+	body = strings.ReplaceAll(body, "{{expected_behaviour}}", string(q.ExpectedBehaviour))
 	body = strings.ReplaceAll(body, "{{notes}}", q.Notes)
 	body = strings.ReplaceAll(body, "{{must_cite}}", mustCiteBlock(q.MustCite))
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(passages))
@@ -211,20 +268,37 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	if role == "" {
 		role = model.RoleUtility
 	}
-	resp, err := r.opts.Chain.Generate(ctx, model.GenerateRequest{
+	req := model.GenerateRequest{
 		Role:     role,
 		Messages: []model.Message{{Role: "user", Content: body}},
 		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts)},
-	})
-	if err != nil {
-		return Judgement{}, model.Usage{}, fmt.Errorf("evals: judge call: %w", err)
 	}
-	j, err := ParseJudgementFor(resp.Text, q)
-	if err != nil {
-		return Judgement{}, resp.Usage, err
+
+	// A malformed judgement costs one retry. The attempt count is recorded either
+	// way, so a run where the judge keeps failing is visible rather than merely
+	// slow.
+	var usage model.Usage
+	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
+		resp, err := r.opts.Chain.Generate(ctx, req)
+		usage = usageSum(usage, resp.Usage)
+		if err != nil {
+			return Judgement{}, usage, attempt, fmt.Errorf("evals: judge call: %w", err)
+		}
+		j, perr := ParseJudgementFor(resp.Text, q)
+		if perr == nil {
+			return j, usage, attempt, nil
+		}
+		if !ShouldRetryJudgement(req, perr) || attempt == maxJudgeAttempts {
+			return Judgement{}, usage, attempt, perr
+		}
+		r.log().Warn("eval_judge_retry",
+			slog.String("question", q.ID), slog.Int("attempt", attempt), slog.String("error_class", perr.Error()))
 	}
-	return j, resp.Usage, nil
+	return Judgement{}, usage, maxJudgeAttempts, fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
 }
+
+// maxJudgeAttempts is one call plus one retry.
+const maxJudgeAttempts = 2
 
 func mustCiteBlock(works []string) string {
 	if len(works) == 0 {

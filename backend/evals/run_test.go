@@ -15,6 +15,24 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
+// chatSteps scripts one answer followed by the judge replies. The engine's
+// understand call is skipped for these short questions, so the first step is the
+// answer.
+func chatSteps(o harnessOpts) []model.FakeStep {
+	steps := []model.FakeStep{
+		{Text: o.answer, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 1000, OutputTokens: 100}},
+	}
+	if len(o.judgeSequence) > 0 {
+		for _, j := range o.judgeSequence {
+			steps = append(steps, model.FakeStep{Text: j, Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+		}
+		return steps
+	}
+	return append(steps, model.FakeStep{Text: o.judge, Provider: "fake", Model: "m",
+		Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+}
+
 // q1 is the research-mode general question the harness fixtures use, so a test
 // can ask whether a judgement covered that question's rubric.
 func q1() evals.Question {
@@ -46,8 +64,11 @@ type harnessOpts struct {
 	questions []evals.Question
 	answer    string
 	judge     string
-	retriever search.Retriever
-	maxCost   evals.USD
+	// judgeSequence scripts several judge replies in order, so a test can make
+	// the first malformed and the second complete. It overrides judge.
+	judgeSequence []string
+	retriever     search.Retriever
+	maxCost       evals.USD
 }
 
 // newHarness builds a runner whose answer and judge calls are both scripted.
@@ -92,10 +113,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
 			{Text: `{"rewrites":[]}`, Repeat: true, Provider: "fake", Model: "m"},
 		}, rec)}}},
-		Chat: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
-			{Text: o.answer, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 1000, OutputTokens: 100}},
-			{Text: o.judge, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 500, OutputTokens: 200}},
-		}, rec)}}},
+		Chat:     []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake(chatSteps(o), rec)}}},
 		Recorder: rec,
 	}
 	engine := chat.NewEngine(retriever, chain, nil, 12)
@@ -226,7 +244,8 @@ func TestRunner_judgeErrorIsRecorded(t *testing.T) {
 	partial := `{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"ok"}],"summary":"s"}`
 	h := newHarness(t, harnessOpts{
 		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
-		judge:     partial,
+		// A partial reply is retried once, so the script needs both attempts.
+		judgeSequence: []string{partial, partial},
 	})
 	report, err := h.runner.Run(t.Context())
 	if err != nil {
