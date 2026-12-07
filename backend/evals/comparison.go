@@ -1,0 +1,180 @@
+// Comparison reporting: one report holding several baselines and several variants.
+//
+// The layout is chosen so that a baseline which retrieves well and answers badly is
+// visible as a row rather than hidden inside an average. Retrieval and judged scores
+// are separate columns for that reason, and a baseline that does not retrieve shows
+// no retrieval figures at all rather than a zero.
+package evals
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// BaselineResult is one baseline's outcome over a set.
+type BaselineResult struct {
+	Baseline Baseline `json:"baseline"`
+	// Recall is keyed by cutoff. A baseline that does not retrieve leaves it empty,
+	// which the report shows as "does not retrieve" rather than as zero.
+	Recall map[int]float64 `json:"recall,omitempty"`
+	NDCG   float64         `json:"ndcg_at_10,omitempty"`
+	MRR    float64         `json:"mrr,omitempty"`
+	// Dimensions is the judged pass rate per dimension, which is what a judged
+	// comparison actually compares.
+	Dimensions map[Dimension]*DimensionAgreement `json:"dimensions,omitempty"`
+	CostUSD    float64                           `json:"cost_usd"`
+	Questions  int                               `json:"questions"`
+	// Notes carries anything the arm had to say about itself: that the web leg was
+	// unreachable, that a question was skipped, and so on.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// Retrieves reports whether this baseline produces ranked ids.
+func (b BaselineResult) Retrieves() bool { return len(b.Recall) > 0 }
+
+// Comparison is a report's comparison section.
+type Comparison struct {
+	// Baselines is in the order they were requested, so a reader compares what they
+	// asked for.
+	Baselines []BaselineResult `json:"baselines"`
+	// Ranked is the sweep's variants, best first.
+	Ranked []VariantScore `json:"ranked,omitempty"`
+	// Estimate is the matrix's cost before it ran, kept so the report can show
+	// what was expected beside what was spent.
+	Estimate *SweepEstimate `json:"estimate,omitempty"`
+	// Skipped names every cell that did not run.
+	Skipped []SweepCell `json:"skipped,omitempty"`
+}
+
+// writeMarkdown renders the comparison.
+func (c *Comparison) writeMarkdown(b *strings.Builder) {
+	if c == nil {
+		return
+	}
+	b.WriteString("## Comparison\n\n")
+
+	if c.Estimate != nil {
+		fmt.Fprintf(b, "Estimated at $%.2f before the run (%d runs). %s\n\n",
+			c.Estimate.TotalUSD, c.Estimate.Cells, c.Estimate.Basis)
+	}
+
+	if len(c.Baselines) > 0 {
+		b.WriteString("### Baselines\n\n")
+		b.WriteString("| Baseline | Recall@5 | Recall@10 | Recall@20 | nDCG@10 | MRR | Judged | Cost |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		for _, r := range sortedBaselines(c.Baselines) {
+			recall5, recall10, recall20 := "—", "—", "—"
+			ndcg, mrr := "—", "—"
+			if r.Retrieves() {
+				recall5 = fmt.Sprintf("%.3f", r.Recall[5])
+				recall10 = fmt.Sprintf("%.3f", r.Recall[10])
+				recall20 = fmt.Sprintf("%.3f", r.Recall[20])
+				ndcg = fmt.Sprintf("%.3f", r.NDCG)
+				mrr = fmt.Sprintf("%.3f", r.MRR)
+			}
+			fmt.Fprintf(b, "| %s | %s | %s | %s | %s | %s | %s | $%.4f |\n",
+				r.Baseline, recall5, recall10, recall20, ndcg, mrr, judgedSummary(r.Dimensions), r.CostUSD)
+		}
+		b.WriteString("\n")
+		if anyUngrounded(c.Baselines) {
+			b.WriteString("A baseline marked *no retrieval* answered without consulting the corpus. Its " +
+				"retrieval columns are dashes rather than zeroes: it was never asked to retrieve, and a " +
+				"zero there would read as a failure rather than as the design.\n\n")
+		}
+		for _, r := range sortedBaselines(c.Baselines) {
+			if len(r.Notes) > 0 {
+				fmt.Fprintf(b, "- **%s:** %s\n", r.Baseline, strings.Join(r.Notes, "; "))
+			}
+		}
+		b.WriteString("\n")
+	}
+
+	if len(c.Ranked) > 0 {
+		b.WriteString("### Variants ranked by quality per dollar\n\n")
+		b.WriteString("| Rank | Variant | Quality | Cost | Quality per dollar | Note |\n")
+		b.WriteString("| --- | --- | --- | --- | --- | --- |\n")
+		for i, v := range c.Ranked {
+			note := ""
+			switch {
+			case v.CostUnknown:
+				note = "cost not measured, so not ranked on price"
+			case v.Quality == 0:
+				note = "scored nothing"
+			}
+			fmt.Fprintf(b, "| %d | %s | %.3f | $%.4f | %.2f | %s |\n",
+				i+1, v.Name, v.Quality, v.CostUSD, v.QualityPerDollar, note)
+		}
+		b.WriteString("\nQuality per dollar is the judged pass rate divided by the variant's cost over the " +
+			"whole set. A variant whose cost was not measured is sorted below every priced one rather " +
+			"than treated as free.\n\n")
+	}
+
+	if len(c.Skipped) > 0 {
+		b.WriteString("### Did not run\n\n")
+		b.WriteString("| Variant | Baseline | Reason |\n| --- | --- | --- |\n")
+		for _, s := range c.Skipped {
+			fmt.Fprintf(b, "| %s | %s | %s |\n", s.Variant, s.Baseline, s.Reason)
+		}
+		b.WriteString("\nA matrix that did not finish is reported as a matrix that did not finish.\n\n")
+	}
+}
+
+// sortedBaselines orders rows research-first, because research is the product's
+// primary arm, then the rest alphabetically.
+func sortedBaselines(in []BaselineResult) []BaselineResult {
+	out := append([]BaselineResult(nil), in...)
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, rj := baselineRank(out[i].Baseline), baselineRank(out[j].Baseline)
+		if ri != rj {
+			return ri < rj
+		}
+		return out[i].Baseline < out[j].Baseline
+	})
+	return out
+}
+
+func baselineRank(b Baseline) int {
+	switch b {
+	case BaselineResearch:
+		return 0
+	case BaselineGrounded:
+		return 1
+	case BaselinePlainLLM:
+		return 2
+	case BaselineExternalSearch:
+		return 3
+	}
+	return 9
+}
+
+func anyUngrounded(in []BaselineResult) bool {
+	for _, r := range in {
+		if r.Baseline.Ungrounded() {
+			return true
+		}
+	}
+	return false
+}
+
+// judgedSummary renders the judged dimensions as one cell, naming a dimension that
+// failed outright rather than averaging the rest into a single figure.
+func judgedSummary(dims map[Dimension]*DimensionAgreement) string {
+	if len(dims) == 0 {
+		return "—"
+	}
+	total, agreed := 0, 0
+	keys := make([]Dimension, 0, len(dims))
+	for d := range dims {
+		keys = append(keys, d)
+	}
+	sort.Slice(keys, func(i, j int) bool { return dimensionRank(keys[i]) < dimensionRank(keys[j]) })
+	for _, d := range keys {
+		total += dims[d].Compared
+		agreed += dims[d].Agreed
+	}
+	if total == 0 {
+		return "—"
+	}
+	return fmt.Sprintf("%.0f%% of %d verdicts", 100*float64(agreed)/float64(total), total)
+}

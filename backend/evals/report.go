@@ -27,7 +27,9 @@ type Report struct {
 	// comparison was made, which the report says plainly rather than printing zero
 	// agreement.
 	Calibration *AgreementReport `json:"calibration,omitempty"`
-	Questions   []Answer         `json:"questions"`
+	// Comparison holds the baseline and variant sections of a comparison run.
+	Comparison *Comparison `json:"comparison,omitempty"`
+	Questions  []Answer    `json:"questions"`
 	// Skipped lists questions the cost cap prevented, so a partial run cannot be
 	// mistaken for a complete one.
 	Skipped      []string `json:"skipped,omitempty"`
@@ -158,6 +160,7 @@ func (r Report) Markdown() string {
 	}
 
 	r.Calibration.writeMarkdown(&b)
+	r.Comparison.writeMarkdown(&b)
 
 	b.WriteString("## Failures by dimension\n\n")
 	failed := r.FailedDimensions()
