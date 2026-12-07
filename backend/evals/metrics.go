@@ -7,6 +7,8 @@ package evals
 import (
 	"math"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // Cutoffs are the recall depths the report shows. Recall@20 needs a retrieval
@@ -19,8 +21,12 @@ var Cutoffs = []int{5, 10, 20}
 // A document can be identified without a chunk ordinal; a chunk always belongs to
 // a document, so chunk-level scoring needs both.
 type Retrieved struct {
+	// DocumentID is the retriever's identifier. It is kept because a hit outside
+	// the gold set has no external id to name it by, and dropping such a hit from
+	// the ranked list would move every relevant item up a rank.
+	DocumentID   int64  `json:"document_id,omitempty"`
 	Provider     string `json:"provider"`
-	ExternalID   string `json:"external_id"`
+	ExternalID   string `json:"external_id,omitempty"`
 	ChunkOrdinal *int   `json:"chunk_ordinal,omitempty"`
 }
 
@@ -297,7 +303,7 @@ func documentIDs(items []Retrieved) []int64 {
 	seen := make(map[int64]struct{}, len(items))
 	out := make([]int64, 0, len(items))
 	for _, it := range items {
-		k := KeyDocument(it.Provider, it.ExternalID)
+		k := it.documentKey()
 		if _, dup := seen[k]; dup {
 			continue
 		}
@@ -314,7 +320,7 @@ func chunkKeys(items []Retrieved) []int64 {
 		if it.ChunkOrdinal == nil {
 			continue
 		}
-		k := KeyChunk(it.Provider, it.ExternalID, *it.ChunkOrdinal)
+		k := it.documentKey() ^ hash64(itoa(*it.ChunkOrdinal))
 		if _, dup := seen[k]; dup {
 			continue
 		}
@@ -322,6 +328,19 @@ func chunkKeys(items []Retrieved) []int64 {
 		out = append(out, k)
 	}
 	return out
+}
+
+// documentKey is the comparable key for a retrieved item.
+//
+// Gold always names a provider and external id, so a named item is keyed that
+// way. A hit outside the gold set has no external id, and keying it by the empty
+// string would make every such hit the same item: the ranked list would collapse
+// and every relevant item would appear to rank higher than it did.
+func (it Retrieved) documentKey() int64 {
+	if strings.TrimSpace(it.ExternalID) != "" {
+		return KeyDocument(it.Provider, it.ExternalID)
+	}
+	return hash64("document-id\x00" + itoa64(it.DocumentID))
 }
 
 // KeyDocument is a stable integer for one document.
@@ -354,27 +373,9 @@ func hash64(s string) int64 {
 	return int64(h)
 }
 
-func itoa(v int) string {
-	if v == 0 {
-		return "0"
-	}
-	neg := v < 0
-	if neg {
-		v = -v
-	}
-	var b [20]byte
-	i := len(b)
-	for v > 0 {
-		i--
-		b[i] = byte('0' + v%10)
-		v /= 10
-	}
-	if neg {
-		i--
-		b[i] = '-'
-	}
-	return string(b[i:])
-}
+func itoa(v int) string { return strconv.Itoa(v) }
+
+func itoa64(v int64) string { return strconv.FormatInt(v, 10) }
 
 // SortedClassKeys returns the classes present in a breakdown in report order, so
 // a rendered report never depends on map iteration.
