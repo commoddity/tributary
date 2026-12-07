@@ -1,10 +1,10 @@
 ---
 description: Auth middleware, token validation, permissions, identity provider, usage ledger, limits, spending cap, admin backend
 globs:
-  - "internal/auth/**"
-  - "internal/identity/**"
-  - "internal/usage/**"
-  - "internal/admin/**"
+  - "backend/auth/**"
+  - "backend/identity/**"
+  - "backend/usage/**"
+  - "backend/admin/**"
 alwaysApply: false
 ---
 
@@ -16,7 +16,7 @@ Auth server specifics: `zeroauthy.mdc`.
 - Permissions: `chat:use`, `research:run`, `admin:manage`, `mcp:read`, `ingest:write`. Roles map to permission sets in the auth server.
 - JWT checks: RS256 signature via cached JWKS (refetch on unknown `kid`), `iss`, `aud`, `exp`, `nbf`, permissions.
 - **Refresh must not outrank a known key** — Symptom: a key already in the cache is rejected as `unknown_key` after a refetch, or a rotated-out key keeps working forever. Cause: the cache either refetched on every hit or served a stale known key after a *successful* refresh that dropped it. Fix: serve a cached key while the set is fresh; refetch on TTL expiry or unknown `kid` (rate limited); a successful refresh is authoritative, and only a *failed* refresh falls back to the key already held. <!-- verified: 2026-12 -->
-- The dev token exists only in `internal/auth/authtest`; a depguard rule stops non-test code importing it, and `TRIBUTARY_AUTH__DEV_TOKEN` fails startup. The web app signs in with authorization code + PKCE and holds the access token in memory only (`pkce.mdc`).
+- The dev token exists only in `backend/auth/authtest`; a depguard rule stops non-test code importing it, and `TRIBUTARY_AUTH__DEV_TOKEN` fails startup. The web app signs in with authorization code + PKCE and holds the access token in memory only (`pkce.mdc`).
 - Limits: reserve an estimate atomically before the model call, settle after. Concurrent requests may overshoot by at most one in-flight estimate.
 - Limit hit → HTTP 429 `{code: "limit_reached", message, resets_at}` (SSE: `error` event), never 500.
 - **The limit check sits between identity and the stream** — Symptom: a refusal arrives as a 200 with a broken SSE body, or a 500. Cause: `startSSE` ran before the limiter answered, or the limiter ran before the subject was known. Fix: reserve after `IdentityFromContext` and before `BeginChatTurn`/`startSSE`; a refusal is a plain JSON 429, and the limiter's own unavailability is 503 `usage_unavailable`. <!-- verified: 2026-12 -->

@@ -1,7 +1,7 @@
 ---
 description: Read when writing the reranker client (Voyage rerank-3-lite, the none provider, the fake) or the rerank config
 globs:
-  - "internal/rerank/**"
+  - "backend/rerank/**"
 alwaysApply: false
 ---
 

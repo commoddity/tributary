@@ -228,7 +228,7 @@ prepare_config() {
 		die "tributary.local.yaml still uses the demo model. Move that file aside and run this again."
 	fi
 	if [[ ! -f tributary.local.yaml ]]; then
-		cp tributary.local.yaml.example tributary.local.yaml
+		cp tributary.example.yaml tributary.local.yaml
 	fi
 	if [[ ! -f "$ENV_FILE" ]]; then
 		cp .env.local.example "$ENV_FILE"
@@ -241,7 +241,7 @@ step_db() {
 	make stack-db
 	local _
 	for _ in $(seq 1 60); do
-		if docker compose -f deploy/compose/compose.yaml exec -T db pg_isready -U tributary -d tributary >/dev/null 2>&1; then
+		if docker compose -f docker/compose/compose.yaml exec -T db pg_isready -U tributary -d tributary >/dev/null 2>&1; then
 			return 0
 		fi
 		sleep 1
@@ -251,7 +251,7 @@ step_db() {
 }
 step_migrate() {
 	export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
-	go run ./cmd/tributary migrate --config tributary.local.yaml
+	go run ./backend/cmd/tributary migrate --config tributary.local.yaml
 }
 step_up() { make dev-up-auth; }
 step_samples() {

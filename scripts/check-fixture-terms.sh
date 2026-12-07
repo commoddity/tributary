@@ -11,7 +11,7 @@
 # Out of scope, and deliberately:
 #   samples/       ingested data; a sample article about a topic is not a code claim
 #   docs/          prose describing the product
-#   evals/theory/  an eval set ABOUT a particular corpus, so its questions must name
+#   backend/evals/theory/  an eval set ABOUT a particular corpus, so its questions must name
 #                  its works and vocabulary. Neutralising it would defeat the set.
 # Everything else — code, prompts, schemas, queries, test fixtures — must not care
 # what is ingested. Nothing here reads the database.
@@ -45,15 +45,14 @@ fi
 # Paths where corpus vocabulary is a defect. Samples and docs are exempt: one holds
 # ingested data, the other describes the product in prose.
 scope=(
-  'internal/**.go'
-  'cmd/**.go'
-  'web/src/**'
-  'prompts/**'
-  'schemas/**'
-  'queries/**'
-  'evals/sample/**.yaml'
-  'evals/sample/**.yml'
-  'evals/**.go'
+  'backend/**.go'
+  'frontend/src/**'
+  'backend/prompts/**'
+  'backend/schemas/**'
+  'backend/database/queries/**'
+  'backend/evals/sample/**.yaml'
+  'backend/evals/sample/**.yml'
+  'backend/evals/**.go'
 )
 
 case "${mode}" in

@@ -12,7 +12,7 @@ The binary is `tributary`. No arguments, `help`, `-h`, and `--help` print the ve
 ```bash
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./cmd/tributary serve --config tributary.yaml
+  go run ./backend/cmd/tributary serve --config tributary.yaml
 ```
 
 ## migrate
@@ -21,7 +21,7 @@ TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
 
 ```bash
 TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable' \
-  go run ./cmd/tributary migrate --config tributary.yaml
+  go run ./backend/cmd/tributary migrate --config tributary.yaml
 ```
 
 | Exit | Meaning |
@@ -36,7 +36,7 @@ TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmo
 
 ```bash
 TRIBUTARY_EMBED__BULK_API_KEY="$TRIBUTARY_EMBED__BULK_API_KEY" \
-  go run ./cmd/tributary embed check --config tributary.yaml \
+  go run ./backend/cmd/tributary embed check --config tributary.yaml \
   --local-base-url 'http://127.0.0.1:11434/v1' \
   --local-model 'qwen3-embedding:0.6b-fp16' \
   --bulk-base-url 'https://api.deepinfra.com/v1/openai' \
@@ -84,7 +84,7 @@ The flags on this page are what the binary runs today. [Decision 0031](/tributar
 One run imports **one kind**, and only text-shaped kinds are implemented:
 `article`, `book`, `report` and `other`. `podcast_episode`, `video` and
 `documentary` are recognised but refused, because their body is spoken and
-transcription is not implemented yet (see `FUTURE.md`).
+transcription is not implemented yet (see `planning/FUTURE.md`).
 
 `--kind` is required. Every item in the input must match it. A single mismatch
 rejects the whole batch before anything is fetched or sent, and the error names
@@ -100,7 +100,7 @@ Asking for a kind that needs transcription fails immediately, without a fetch:
 
 ```
 tributary-import: kind "podcast_episode" cannot be imported yet: its body is
-spoken, and transcription is a future task (see FUTURE.md). Import article, book,
+spoken, and transcription is a future task (see planning/FUTURE.md). Import article, book,
 report, other for now
 ```
 

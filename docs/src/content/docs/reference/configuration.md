@@ -3,7 +3,7 @@ title: Configuration
 description: The process configuration that exists today, and the sections later tasks will add.
 ---
 
-One YAML file, `tributary.yaml`, plus environment variables. The sample file is [`tributary.example.yaml`](https://github.com/commoddity/tributary/blob/main/tributary.example.yaml). `--config` sets the path. When the flag is absent, `TRIBUTARY_CONFIG` is the path. The default path is `tributary.yaml` in the working directory.
+One YAML file, `tributary.yaml`, plus environment variables. The sample file is [`tributary.example.yaml`](https://github.com/commoddity/tributary/blob/main/tributary.example.yaml). `--config` sets the path. When the flag is absent, `TRIBUTARY_CONFIG` is the path. The default path is `tributary.yaml` in the working directory. A production deployment mounts its own file and points `--config` or `TRIBUTARY_CONFIG` at it. This repository does not ship a production config.
 
 Unknown YAML keys fail startup. Unknown `TRIBUTARY_*` variables fail startup. The error names the key and does not include the value.
 
@@ -254,7 +254,7 @@ Ordered provider chains drive chat and utility generation. Keys name provider ro
 | `models.limits` | empty | none |
 | `models.prices` | empty | none |
 
-Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, `googlegenai`, or `fake`. `fake` uses a built-in scripted model (no API key) for local UI smoke tests — see `tributary.dev.yaml` and `make dev-up`. `openai_compatible` requires `base_url` (HTTPS host, same rules as `embed.base_url`). Optional `implementation` is `genkit` (default) or `raw` (direct `openai-go` v3). Limits entries may set `concurrency` and `requests_per_minute` (non-negative integers). Prices rows list `provider`, `model`, `input_per_mtok`, `output_per_mtok`, and optional `reasoning_per_mtok` and `cached_input_per_mtok` (USD per million tokens).
+Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, `googlegenai`, or `fake`. `fake` uses a built-in scripted model (no API key) for a local UI smoke test. The committed example uses DeepSeek and does not select that kind. `openai_compatible` requires `base_url` (HTTPS host, same rules as `embed.base_url`). Optional `implementation` is `genkit` (default) or `raw` (direct `openai-go` v3). Limits entries may set `concurrency` and `requests_per_minute` (non-negative integers). Prices rows list `provider`, `model`, `input_per_mtok`, `output_per_mtok`, and optional `reasoning_per_mtok` and `cached_input_per_mtok` (USD per million tokens).
 
 Empty chains let the server start headless; chat and utility handlers return `not_configured` when no hop has a key or `fake` kind. YAML `api_key` fields under `models.providers` are rejected.
 

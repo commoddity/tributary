@@ -19,11 +19,11 @@ A citation chip or a search hit opens a pane labelled Source on the same page. T
 
 ## Reader
 
-A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. A sticky header carries the title, authors, kind, publication and date, and a sticky footer offers the file download or the publisher page. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.dev.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** Pasting `/read/{document_id}` opens that reader as a full page. Downloading a book asks first, showing its title, author, format and host.
+A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. A sticky header carries the title, authors, kind, publication and date, and a sticky footer offers the file download or the publisher page. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.example.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** Pasting `/read/{document_id}` opens that reader as a full page. Downloading a book asks first, showing its title, author, format and host.
 
 ## Playback
 
-A podcast episode uses the audio player. A direct video file uses the video player. The player seeks to the cited second after the media can seek. **Play from here** seeks to that second again. A YouTube citation uses a `youtube-nocookie` iframe titled Video and does not load the YouTube IFrame API script. Any other video host is **Open video** in a new tab at `#t=`. The app has no persistent mini-player and no transcript that follows the playhead. Both are deferred in the repository `FUTURE.md`.
+A podcast episode uses the audio player. A direct video file uses the video player. The player seeks to the cited second after the media can seek. **Play from here** seeks to that second again. A YouTube citation uses a `youtube-nocookie` iframe titled Video and does not load the YouTube IFrame API script. Any other video host is **Open video** in a new tab at `#t=`. The app has no persistent mini-player and no transcript that follows the playhead. Both are deferred in the repository `planning/FUTURE.md`.
 
 ## Search
 

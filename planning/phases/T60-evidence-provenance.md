@@ -52,7 +52,7 @@ merges sources. It comes first because every later F10 task writes evidence.
 
 ## Notes
 
-- `research_evidence.sql.go` is generated. Change `queries/research_evidence.sql` and run
+- `research_evidence.sql.go` is generated. Change `backend/database/queries/research_evidence.sql` and run
   `make sqlc`; never edit the generated file (see `database.mdc`).
 - The rejected alternative and why: either nullable ids or a separate table. The argument
   either way belongs in this file once decided, so the next reader does not reopen it.

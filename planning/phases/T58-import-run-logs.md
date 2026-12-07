@@ -34,7 +34,7 @@ Make a run's stderr JSON `slog` at `log.level` from the config file. Item failur
 
 ### High-level notes (bootstrap)
 
-- Files: `cmd/tributary-import/run.go`, `internal/corpus/run.go`, tests beside each.
+- Files: `backend/cmd/tributary-import/run.go`, `backend/corpus/run.go`, tests beside each.
 - Spokes: `go.mdc` (slog JSON, component, outcome, operation, error class), `corpus-import.mdc` (never log text, title, or source URL). Observability checklist applies: this is a long-running path.
 - Pitfall: some fetch errors already contain a hostname. Do not add a URL, a title, or a body field. Do not widen what the failure string contains.
 - Pitfall: logging every unchanged item at info floods a re-run. Unchanged is debug.

@@ -42,7 +42,7 @@ fi
 if [[ -z "${TRIBUTARY_TOKEN:-}" ]]; then
 	# For a local stack, mint the dev token in-process so no token is ever
 	# written to disk or exported by hand. The client secret below is a
-	# published local-development value from deploy/auth/seed.yaml.
+	# published local-development value from docker/auth/seed.yaml.
 	AUTH="${TRIBUTARY_AUTH:-https://localhost:8443}"
 	if TRIBUTARY_TOKEN="$(
 		curl -sk -X POST "$AUTH/oauth/token" \

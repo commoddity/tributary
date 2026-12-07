@@ -22,9 +22,9 @@ make dev-down  # stop the API, Vite, and fakeembed; make stack-down stops the da
 make dev-up-auth
 ```
 
-Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses `tributary.local.yaml` when present, else tracked `tributary.dev.yaml` (DeepInfra `Qwen/Qwen3-Embedding-8B`, fake chat). Override with `TRIBUTARY_CONFIG`.
+Compose runs the database, the API on `127.0.0.1:8080`, and the Vite app. Uses `tributary.local.yaml` when present, else tracked `tributary.example.yaml` (DeepInfra `Qwen/Qwen3-Embedding-8B`, DeepSeek chat). Override with `TRIBUTARY_CONFIG`.
 
-**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.local.yaml.example` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` and `TRIBUTARY_EMBED__API_KEY` in `.env.local` (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
+**Live chat in dev** (DeepSeek, real RAG answers with citations): the web app shows an amber banner while chat is in offline demo mode. Copy `tributary.example.yaml` to `tributary.local.yaml`, copy `.env.local.example` to `.env.local`, set `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` and `TRIBUTARY_EMBED__API_KEY` in `.env.local` (keys are never stored in YAML), run `make dev-down` and `make dev-up` again. When chat is live, the banner disappears.
 
 Manual steps:
 
@@ -32,7 +32,7 @@ Manual steps:
 make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
-go run ./cmd/tributary migrate --config tributary.yaml
+go run ./backend/cmd/tributary migrate --config tributary.yaml
 ```
 
 To start from an empty database — after a bad import, or before a measured one —
@@ -49,12 +49,12 @@ It asks for confirmation: type the database name, not `y`.
 The [local stack](/tributary/self-hosting/#starting-clean) page explains the
 difference between the volume, a database, and the legacy bind-mount directory.
 
-`make stack-up` already runs the service on port 8080. To run `serve` from source instead, stop that container with `docker compose -f deploy/compose/compose.yaml stop tributary`, then:
+`make stack-up` already runs the service on port 8080. To run `serve` from source instead, stop that container with `docker compose -f docker/compose/compose.yaml stop tributary`, then:
 
 ```bash
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./cmd/tributary serve --config tributary.yaml
+  go run ./backend/cmd/tributary serve --config tributary.yaml
 ```
 
 `GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus an access token from the configured issuer, and each route needs one permission. `serve` refuses to start without `identity.issuer` and `identity.audience`; the [local auth setup](/tributary/self-hosting/auth/) page shows how to run the auth server and mint a token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
@@ -69,10 +69,10 @@ To load every sample document on a local stack:
 
 ```bash
 make stack-up
-docker compose -f deploy/compose/compose.yaml stop tributary
+docker compose -f docker/compose/compose.yaml stop tributary
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
 export TRIBUTARY_AUTH__PUSH_TOKEN=<an access token with ingest:write>
-go run ./cmd/tributary migrate --config tributary.yaml
+go run ./backend/cmd/tributary migrate --config tributary.yaml
 ```
 
 In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.model` to `fake-sample`, and `embed.endpoint_label` to `fake-sample`. Start the local fake embedder and `serve` from source in separate terminals:
@@ -81,7 +81,7 @@ In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.m
 go run ./scripts/fakeembed
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./cmd/tributary serve --config tributary.yaml
+  go run ./backend/cmd/tributary serve --config tributary.yaml
 ```
 
 Then push the corpus (thirteen contract JSON files, one line per document on stdout):

@@ -1,12 +1,12 @@
 ---
 description: Hybrid search, RRF fusion, rerank orchestration, reading units, locators, deep links, display policy, search HTTP API and OpenAPI
 globs:
-  - "internal/search/**"
-  - "internal/rerank/**"
-  - "internal/reading/**"
-  - "internal/policy/**"
-  - "internal/api/**"
-  - "openapi/**"
+  - "backend/search/**"
+  - "backend/rerank/**"
+  - "backend/reading/**"
+  - "backend/policy/**"
+  - "backend/api/**"
+  - "backend/openapi.yaml"
 alwaysApply: false
 ---
 

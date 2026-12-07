@@ -1,7 +1,7 @@
 ---
 description: Go halfvec values for chunk embeddings over pgx v5
 globs:
-  - "internal/store/**"
+  - "backend/database/store/**"
 alwaysApply: false
 ---
 

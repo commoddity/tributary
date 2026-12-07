@@ -84,7 +84,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Orchestrator:** `/build-entire-feature` reads `.cursor/skills/task-1-plan/SKILL.md`, then `task-2-execute/SKILL.md`, then `task-3-complete/SKILL.md` and follows each in the same chat. A missing path is `GAP`. It does not hand a phase, a review, or the claim check to a subagent, and it does not set a subagent model. It asks the human only through `AskQuestion`, refuses to start when the previous feature's pull request is not merged, and opens a pull request into `main` when the feature is done, only after `make verify-all` is green in that chat. A finish sequence that pushes or opens the pull request without that command is `GAP`. After the last task it writes `planning/learnings/Fnn.md`, runs the claim check in that chat, then runs this audit. A finish sequence that still writes `.private/learnings/` is `GAP`. A skill that tells the agent to run on a large model, or to pass a model into a subagent, is `GAP`.
 - **Audience split:** named deps live in `.cursor/rules/*.mdc` spokes; README
   links to spokes/docs, not a full dep table (flag spokes missing for a new lib as `GAP`)
-- **Docs sync:** `docs.mdc` says a page that states a command, flag, config key, route, status, exit code, or default changes in the same change that makes the statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` each run that check. A missing check is `GAP`. When this audit runs, compare `docs/`, `README.md`, and `FUTURE.md` with the code they name and flag a stale statement as `STALE`. Do not rewrite the page.
+- **Docs sync:** `docs.mdc` says a page that states a command, flag, config key, route, status, exit code, or default changes in the same change that makes the statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` each run that check. A missing check is `GAP`. When this audit runs, compare `docs/`, `README.md`, and `planning/FUTURE.md` with the code they name and flag a stale statement as `STALE`. Do not rewrite the page.
 - **README:** `README.md` does not name a feature id, a task id, or a path under `planning/`. The one exception is a short Turboplan note linking to `https://github.com/commoddity/turboplan`. A feature-status table, any other `planning/` reference, or a missing Turboplan note is `GAP`. A dependency encyclopedia table in the README is `GAP` (use spokes + docs).
 - **Methodology v2:** hub missing `turboplan-methodology: 2` is `GAP`. Dialectic
   skill missing the `turboplan:disposition` marker is `GAP`. A sentence that
@@ -135,5 +135,5 @@ End with counts summary.
 - [ ] Severity table uses only `BROKEN`, `PENDING_SCAFFOLD`, `STALE`, `MISSING`, `CONTRADICTION`, `GAP`
 - [ ] No file was modified
 - [ ] Counts summary is present
-- [ ] Docs, README, and `FUTURE.md` were compared with the code they name, and stale statements are `STALE`
+- [ ] Docs, README, and `planning/FUTURE.md` were compared with the code they name, and stale statements are `STALE`
 

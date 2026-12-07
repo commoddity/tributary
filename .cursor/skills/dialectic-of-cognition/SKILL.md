@@ -119,7 +119,7 @@ Prefer refine. Add `<!-- last-verified: YYYY-MM -->`.
 
 ### B5 — Docs that state the change
 
-When the diff makes a statement in `docs/`, `README.md`, or `FUTURE.md` false, update that page in this run. A rule bullet does not replace the page. Read `docs.mdc` first. When no page states the changed fact, say so.
+When the diff makes a statement in `docs/`, `README.md`, or `planning/FUTURE.md` false, update that page in this run. A rule bullet does not replace the page. Read `docs.mdc` first. When no page states the changed fact, say so.
 
 ---
 
@@ -162,7 +162,7 @@ not opened, the entry stays unfinished.
 - A doc URL cited without opening it this session
 - A rule file edited outside this skill or `/task-3-complete`
 - Silence where the output should say the session was routine
-- A docs page, the README, or `FUTURE.md` still stating a fact this diff made false
+- A docs page, the README, or `planning/FUTURE.md` still stating a fact this diff made false
 
 ## Under pressure
 

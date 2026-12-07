@@ -1,7 +1,7 @@
 ---
 description: YAML process configuration
 globs:
-  - "internal/config/**"
+  - "backend/config/**"
   - "tributary.example.yaml"
 alwaysApply: false
 ---

@@ -5,7 +5,7 @@ globs:
   - "lefthook.yml"
   - ".gitignore"
   - "samples/**"
-  - "evals/**"
+  - "backend/evals/**"
   - "docs/**"
 alwaysApply: false
 ---

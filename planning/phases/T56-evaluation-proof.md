@@ -21,8 +21,8 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 
 ## Requirements
 
-- [ ] F08 Success 1: `tributary eval run --set evals/sample/questions.yaml` produces retrieval metrics and judged scores for Tributary and baselines, stays under its cap, writes `report.md` + `report.json` (F08 D3, D4, D6, D8)
-- [ ] F08 Success 2: the same command against a private set (path outside tracked files) writes only under `evals/out/`; `git status` and the private-term scan show nothing private in tracked files (F08 D2)
+- [ ] F08 Success 1: `tributary eval run --set backend/evals/sample/questions.yaml` produces retrieval metrics and judged scores for Tributary and baselines, stays under its cap, writes `report.md` + `report.json` (F08 D3, D4, D6, D8)
+- [ ] F08 Success 2: the same command against a private set (path outside tracked files) writes only under `backend/evals/out/`; `git status` and the private-term scan show nothing private in tracked files (F08 D2)
 - [ ] F08 Success 3: docs Evaluation page shows the latest public-set results (method + numbers + run config + judge agreement) (F08 D9, D5)
 - [ ] F08 Success 4: one report compares two models or two rerankers; chosen defaults recorded in the instance configuration and in the docs, docs citing public-set results only (F08 D7)
 - [ ] **All three question classes are represented and reported separately.** The public report shows `work_in_corpus`, `work_absent` and `general` as their own rows, not pooled into one number. A pooled score hides the only failure the product actually had — a fully ingested book reported as having no usable passage — behind a healthy average (F08 Question classes)
@@ -40,9 +40,9 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 
 ### High-level notes (bootstrap)
 
-- Files: docs Evaluation page (public results), example/instance config defaults (model, reranker), README if the operator story changed, `FUTURE.md` for deferred items (scheduled regression runs, contextual-header and fusion-tuning experiments); fixes only where gaps surface.
+- Files: docs Evaluation page (public results), example/instance config defaults (model, reranker), README if the operator story changed, `planning/FUTURE.md` for deferred items (scheduled regression runs, contextual-header and fusion-tuning experiments); fixes only where gaps surface.
 - Spokes: `evals.mdc`, `docs.mdc`, `private-material.mdc`, `local-stack.mdc`; plus the domain spoke of any package a gap fix touches.
-- Pitfall: "Private questions leak into tracked outputs" — publish only public-set results; private-set numbers stay in `evals/out/`. Run `scripts/check-private-terms.sh --all` before close-out.
+- Pitfall: "Private questions leak into tracked outputs" — publish only public-set results; private-set numbers stay in `backend/evals/out/`. Run `scripts/check-private-terms.sh --all` before close-out.
 - Pitfall: this task can sprawl; if the product walk finds more than a few gaps, stop and propose new tasks instead of growing this one (consider splitting).
 - Reference: `planning/intents/F08.md` Success, `planning/intents/F01.md`–`F08.md` Success, `.cursor/rules/evals.mdc`.
 
@@ -90,7 +90,7 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 - `make verify` and `make test-integration` green on the local stack.
 - Product walk is manual on the local Compose stack with the sample corpus, one checklist line per F01–F08 Success bullet, result recorded in Verification.
 - Paid runs (public-set eval, sweep, chat/research walk against real providers) are operator steps: pause point, dry-run first, explicit cost cap, operator's explicit yes. The executing agent must not run a paid eval or paid walk without that yes.
-- `scripts/check-private-terms.sh --all` passes; `git status` shows no files under `evals/out/` or from a private set.
+- `scripts/check-private-terms.sh --all` passes; `git status` shows no files under `backend/evals/out/` or from a private set.
 - Commands: `make verify` (lint + tests, and build when the Makefile wires it)
 - Behavior changes: a test that fails before the production edit
 
@@ -100,7 +100,7 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 - [ ] Docs site shows public-set results; chosen default model and reranker recorded in config and docs
 - [ ] Product path (ingest → search → MCP → chat → sign-in + limits → research + export → eval) walked on the local stack; every gap fixed or filed as a new task
 - [ ] Every paid run had a dry-run, an explicit cap and the operator's yes; none exceeded its cap
-- [ ] Docs, README and `FUTURE.md` updated for the final operator story and deferred F08 items
+- [ ] Docs, README and `planning/FUTURE.md` updated for the final operator story and deferred F08 items
 - [ ] Tests added or updated for new behavior
 - [ ] `make verify` green
 - [ ] Verification commands recorded and passing

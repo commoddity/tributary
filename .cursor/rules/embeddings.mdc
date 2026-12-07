@@ -1,7 +1,7 @@
 ---
 description: Read when writing the embedding client (Qwen3-Embedding-0.6B over OpenAI-compatible /embeddings on local Ollama or the bulk host), embedding sets, the local/bulk compatibility check, or the fake embedder
 globs:
-  - "internal/embed/**"
+  - "backend/embed/**"
 alwaysApply: false
 ---
 

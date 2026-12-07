@@ -1,0 +1,241 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/url"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/config"
+	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/evals"
+	"github.com/commoddity/tributary/backend/logx"
+	"github.com/commoddity/tributary/backend/model"
+	internprompts "github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/reading"
+)
+
+const evalUsage = `Usage: tributary eval run --set PATH [flags]
+
+Runs a question set through the chat engine and judges each answer.
+
+  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+  --set PATH      question set YAML (required)
+  --out DIR       output directory (default evals/out)
+  --max-cost USD  stop before exceeding this spend (default 2.00)
+  --judge-role R  model role used for judging (chat or utility, default utility)
+  --dry-run       print the planned calls and estimated cost, then exit
+`
+
+func evalCmd(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval needs a subcommand\n\n%s", evalUsage)
+		return 2
+	}
+	switch args[0] {
+	case "run":
+		return evalRun(args[1:], stdout, stderr)
+	case "-h", "--help":
+		_, _ = fmt.Fprint(stdout, evalUsage)
+		return 0
+	default:
+		_, _ = fmt.Fprintf(stderr, "tributary: unknown eval command %q\n\n%s", args[0], evalUsage)
+		return 2
+	}
+}
+
+func evalRun(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval run", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	configFlag := fs.String("config", "", "config file")
+	setPath := fs.String("set", "", "question set YAML")
+	outDir := fs.String("out", filepath.Join("evals", "out"), "output directory")
+	maxCost := fs.Float64("max-cost", 2.00, "maximum spend in USD")
+	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
+	only := fs.String("only", "", "run only the question with this id")
+	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval flags: %v\n", err)
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval run does not take arguments")
+		return 2
+	}
+	if strings.TrimSpace(*setPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval run needs --set\n\n%s", evalUsage)
+		return 2
+	}
+	if *maxCost <= 0 {
+		// A missing cap is the one thing this command must never allow: an
+		// unbounded run over a set of theory questions is a real bill.
+		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs a positive --max-cost")
+		return 2
+	}
+
+	set, err := evals.Load(*setPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if *only != "" {
+		filtered, ok := set.Only(*only)
+		if !ok {
+			_, _ = fmt.Fprintf(stderr, "tributary: no question with id %q\n", *only)
+			return 2
+		}
+		set = filtered
+	}
+
+	if *dryRun {
+		return evalDryRun(set, *setPath, *outDir, *maxCost, stdout)
+	}
+
+	cfg, err := config.Load(config.PathFromFlag(*configFlag))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	handler := logx.NewHandler(stderr, cfg.LogLevel)
+	log := logx.WithComponent(handler, "eval")
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	if cfg.DatabaseURL == "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured; set TRIBUTARY_DB__URL")
+		return 1
+	}
+	st, err := store.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		// Name the host and database, never the URL: it carries the password.
+		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
+		return 1
+	}
+	defer st.Close()
+
+	emb, err := newEmbedder(cfg)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	retriever, err := newRetriever(cfg, st, emb, handler)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if len(chain.Chat) == 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval needs a configured chat provider")
+		return 1
+	}
+
+	var prompts internprompts.Loader
+	// Refuse to start on a missing prompt rather than failing every question:
+	// the answer prompt is read per call, but a missing judge prompt would only
+	// surface after the first answer had already been paid for.
+	if _, err := prompts.Text("eval_judge.prompt"); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval judge prompt missing: %v\n", err)
+		return 1
+	}
+	answerVersion, _ := prompts.Version("chat_answer.prompt")
+	judgeVersion, _ := prompts.Version("eval_judge.prompt")
+
+	engine := chat.NewEngine(retriever, chain, log, cfg.SearchKeep)
+	engine.Budget = reading.Budget{
+		Tokens:      cfg.ChatContextBudgetTokens,
+		MinPassages: cfg.ChatMinPassages,
+	}
+
+	runner := evals.NewRunner(evals.Options{
+		Set: set, Engine: engine, Chain: chain, Prompts: prompts, Log: log,
+		Prices:    model.NewPriceTable(cfg.Models.Prices),
+		MaxCost:   evals.USD(*maxCost),
+		JudgeRole: model.Role(*judgeRole),
+		OnQuestion: func(done, total int, a evals.Answer) {
+			verdict := fmt.Sprintf("%d/%d dimensions", a.Judgement.PassCount(), len(a.Judgement.Verdicts))
+			if a.Err != "" {
+				verdict = "failed: " + a.Err
+			}
+			_, _ = fmt.Fprintf(stdout, "[%d/%d] %-40s %s\n", done, total, a.QuestionID, verdict)
+		},
+	})
+	report, err := runner.Run(ctx)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval run: %v\n", err)
+		return 1
+	}
+	report.StartedAt = time.Now().UTC().Format(time.RFC3339)
+	report.AnswerPrompt = answerVersion
+	report.JudgePrompt = judgeVersion
+
+	if err := report.Write(*outDir); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	log.Info("eval_run",
+		"outcome", "complete",
+		"questions", len(report.Questions),
+		"passed", report.PassCount,
+		"dimensions", report.DimCount,
+		"cost_usd", report.TotalCostUSD,
+		"out", *outDir)
+	_, _ = fmt.Fprintf(stdout, "%d/%d dimensions passed across %d questions; $%.4f\nreport: %s\n",
+		report.PassCount, report.DimCount, len(report.Questions), report.TotalCostUSD,
+		filepath.Join(*outDir, "report.md"))
+	return 0
+}
+
+// evalDryRun prints what a run would do without spending anything.
+//
+// The estimate is deliberately a range built from the configured budget rather
+// than a single figure: prompt cost is dominated by retrieved section length,
+// which is not known until retrieval runs, and a falsely precise number would be
+// worse than an honest bracket.
+func evalDryRun(set evals.Set, setPath, outDir string, maxCost float64, stdout io.Writer) int {
+	_, _ = fmt.Fprintf(stdout, "Set: %s (%d questions, kinds: %s)\n", set.Name, len(set.Questions), joinKinds(set.Kinds()))
+	_, _ = fmt.Fprintf(stdout, "File: %s\nOut: %s\n\n", setPath, outDir)
+	_, _ = fmt.Fprintf(stdout, "Each question makes 2 model calls: one answer, one judgement.\n")
+	_, _ = fmt.Fprintf(stdout, "%d questions × 2 = %d calls.\n\n", len(set.Questions), 2*len(set.Questions))
+	_, _ = fmt.Fprintf(stdout, "Cost is bounded by --max-cost $%.2f. The run stops before the next\nquestion once that is reached, and skipped questions are named in the report.\n", maxCost)
+	_, _ = fmt.Fprintln(stdout, "\nNo model was called.")
+	return 0
+}
+
+func joinKinds(kinds []evals.Kind) string {
+	names := make([]string, len(kinds))
+	for i, k := range kinds {
+		names[i] = string(k)
+	}
+	return strings.Join(names, ", ")
+}
+
+// databaseLabel names the database a connection failed for, without the
+// password a connection URL carries.
+func databaseLabel(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "unparseable TRIBUTARY_DB__URL"
+	}
+	db := strings.TrimPrefix(u.Path, "/")
+	if db == "" {
+		db = "?"
+	}
+	return fmt.Sprintf("host %s, database %s", u.Host, db)
+}

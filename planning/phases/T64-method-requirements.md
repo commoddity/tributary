@@ -34,8 +34,8 @@ becomes the first instance rather than a special case.
       the file. An operator typo fails where it was made, not three minutes into a harvest.
 - [ ] `Plan.Validate` checks every requirement of the plan's method and returns the declared
       message.
-- [ ] The hard-coded `compare-sources` rule in `internal/research/plan.go` becomes a declared
-      requirement in `internal/skills/examples/compare-sources.md`, and the rule's existing
+- [ ] The hard-coded `compare-sources` rule in `backend/research/plan.go` becomes a declared
+      requirement in `backend/skills/examples/compare-sources.md`, and the rule's existing
       test still passes.
 - [ ] A method declaring no requirements behaves exactly as today.
 - [ ] Tests: a plan violating a requirement is refused with the declared message; a plan

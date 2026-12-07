@@ -1,9 +1,9 @@
 ---
 description: Read when writing migrations, sqlc queries or search code that touch the ParadeDB image, pg_search BM25 indexes/queries, pgvector halfvec HNSW, filtered vector scans or RRF SQL
 globs:
-  - "migrations/**"
-  - "queries/**"
-  - "internal/search/**"
+  - "backend/database/migrations/**"
+  - "backend/database/queries/**"
+  - "backend/search/**"
 alwaysApply: false
 ---
 

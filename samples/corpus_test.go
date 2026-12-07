@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/commoddity/tributary/internal/chunk"
-	"github.com/commoddity/tributary/internal/contract"
+	"github.com/commoddity/tributary/backend/chunk"
+	"github.com/commoddity/tributary/backend/contract"
 	"golang.org/x/text/language"
 )
 

@@ -27,7 +27,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - [ ] `quick` and `research` (subset: `mode: research` questions) run through Tributary; research runs proceed without a human checkpoint in eval mode and stay inside the research budget (F08 D6c–d)
 - [ ] `--models` and a reranker list sweep components; report ranks variants by quality per cost and shows side-by-side retrieval and judged scores (F08 D7)
 - [ ] Combined dry-run estimate across all baselines × variants; one `--max-cost` cap for the whole run, default US$2 (F08 Constraint, D8)
-- [ ] Reports stay deterministic (stable variant and baseline order, fixed rounding) and record every variant's model, provider, reranker, prompt and config versions; private-set comparisons only under `evals/out/` (F08 Quality bar, D2)
+- [ ] Reports stay deterministic (stable variant and baseline order, fixed rounding) and record every variant's model, provider, reranker, prompt and config versions; private-set comparisons only under `backend/evals/out/` (F08 Quality bar, D2)
 
 ## Implementation Plan
 
@@ -35,7 +35,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 
 ### High-level notes (bootstrap)
 
-- Files: `internal/evals/` (baseline interface + adapters, sweep runner, ranking, report comparison tables), config keys for the external search adapter and sweep lists, `cmd/tributary` eval flags.
+- Files: `backend/evals/` (baseline interface + adapters, sweep runner, ranking, report comparison tables), config keys for the external search adapter and sweep lists, `backend/cmd/tributary` eval flags.
 - Spokes: `evals.mdc`, `harness.mdc` (research job engine, checkpoint), `retrieval.mdc` + `reranker.mdc` (per-run reranker override), `genkit.mdc` (per-run model override), `security.mdc`/ not needed unless the adapter grows an inbound surface; `private-material.mdc`, `go.mdc`.
 - Pitfall: "Private questions leak into tracked outputs" — the external search endpoint likely identifies the operator's existing search; keep it in private config only and out of reports' tracked copies.
 - Pitfall: research mode has a human plan checkpoint (F08); eval mode needs an explicit auto-approve path that is unreachable from the user-facing API.
@@ -86,7 +86,7 @@ Make one `eval run` compare Tributary against baselines and against itself acros
 - External search adapter tested against `httptest.Server` (ids mapping, timeout, non-2xx, malformed body); no real endpoint.
 - Sweep runner tested with fake models, fake rerankers and fake judge: no network, no paid calls; matrix cost estimate correct; cap stops the run mid-matrix with a partial report.
 - Determinism test: same fake outputs → byte-identical comparison report.
-- Path-guard test: private-set comparison output refused outside `evals/out/`.
+- Path-guard test: private-set comparison output refused outside `backend/evals/out/`.
 - Manual (operator): dry-run of a two-model / two-reranker sweep over the public set, then a real run only after the operator's explicit yes and cost cap. The executing agent must not run a paid eval itself.
 - Commands: `make verify` (lint + tests, and build when the Makefile wires it)
 - Behavior changes: a test that fails before the production edit

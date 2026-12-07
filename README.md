@@ -90,6 +90,8 @@ cd tributary
 make quickstart
 ```
 
+That command runs [scripts/quickstart.sh](scripts/quickstart.sh) from the clone. It does not download a script.
+
 ![make quickstart](.github/img/quickstart.gif)
 
 ### 🧭 What this quickstart is doing
@@ -125,7 +127,9 @@ The quick start runs today, and names can still change before 1.0. Deferred work
 
 ## 🧠 Built with Turboplan
 
-![Turboplan](https://raw.githubusercontent.com/commoddity/turboplan/main/.github/img/turboplan.png)
+<p align="center">
+  <img alt="Turboplan" src="https://raw.githubusercontent.com/commoddity/turboplan/main/.github/img/turboplan.png" width="500">
+</p>
 
 This repository is built with [Turboplan](https://github.com/commoddity/turboplan), a methodology pack for long-horizon work in Cursor. You grill an idea, plan a feature, then build it in small verified slices.
 
@@ -134,3 +138,26 @@ Sign-in is [ZeroAuthy](https://github.com/occupysaas/zeroauthy), a self-hosted i
 ## 📄 License
 
 Apache License 2.0. See [LICENSE](LICENSE).
+
+## Repository
+
+```
+backend/                 Go server
+  cmd/                   tributary, tributary-import, erdgen
+  database/              queries/, sqlc/, migrations/, store/
+  router/                HTTP route registration
+  prompts/               Dotprompt files and the loader
+  schemas/               document.v1.json
+  evals/                 eval package, theory/, gitignored out/
+  openapi.yaml
+frontend/                Vue app
+docker/
+  compose/
+  auth/
+  Dockerfile
+  frontend.Dockerfile
+docs/                    this documentation site
+planning/                intents, phases, FUTURE.md
+samples/
+scripts/
+```

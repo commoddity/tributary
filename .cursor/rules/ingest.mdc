@@ -1,12 +1,12 @@
 ---
 description: Document contract, validation, chunking, content hashing, embedding pipeline, ingest API, push CLI, sample corpus
 globs:
-  - "internal/contract/**"
-  - "internal/chunk/**"
-  - "internal/ingest/**"
-  - "internal/embed/**"
+  - "backend/contract/**"
+  - "backend/chunk/**"
+  - "backend/ingest/**"
+  - "backend/embed/**"
   - "samples/**"
-  - "schemas/**"
+  - "backend/schemas/**"
 alwaysApply: false
 ---
 
@@ -14,13 +14,13 @@ alwaysApply: false
 
 Endpoint specifics: `embeddings.mdc`. Storage: `database.mdc`.
 
-- The server never fetches, crawls, downloads media or transcribes. Providers push finished text and timestamped transcripts. The separate `cmd/tributary-import` binary does fetch and extract; see `corpus-import.mdc`.
+- The server never fetches, crawls, downloads media or transcribes. Providers push finished text and timestamped transcripts. The separate `backend/cmd/tributary-import` binary does fetch and extract; see `corpus-import.mdc`.
 - Identity is `(provider, external_id)`. Upserts are idempotent: identical content returns `unchanged` with zero embedding calls.
 - Validate per document at the boundary. A rejected document is never partially written.
 - Content is exactly one of `sections[]` or `segments[]`. Segments are monotonic and non-overlapping, and word timings fall inside their segment.
 - Chunks never cross a section or split a segment. Text targets ~400 tokens (300–500); transcript windows are ~90 s (60–120 s) and carry the first `start_ms` and last `end_ms`. No overlap.
 - Chunk header (`kind | title | authors | source | date | section path` or time range) feeds embedding and BM25 only. It is never shown to users.
-- `content_hash = sha256(chunker_version + header + text)` with a deterministic header, and no other inputs. Any chunking change bumps `chunker_version`. `internal/chunk/testdata/golden/` locks the current version: a golden diff from `go test ./internal/chunk/ -update` is a chunking change.
+- `content_hash = sha256(chunker_version + header + text)` with a deterministic header, and no other inputs. Any chunking change bumps `chunker_version`. `backend/chunk/testdata/golden/` locks the current version: a golden diff from `go test ./backend/chunk/ -update` is a chunking change.
 - Every vector belongs to an `embedding_set` and only the active set is queried. Bulk and local endpoints share a set only after the compatibility check passes (cosine ≥ 0.99).
 - Embedding batch size and concurrency are bounded. Retry 429/5xx with backoff. On failure the document stays stored as `pending_embedding`; nothing is silently dropped.
 - **Every upsert branch that can find an incomplete document must reach the embed pass.** Symptom: one document reports `updated` with `embedded: 0` on every run and its `embedding_state` never leaves `pending_embedding`, while every other document embeds. Cause: an early `return` after a metadata-only update skipped the pass that fills missing vectors, and because the next run derives the same unchanged fingerprint it takes the identical path — the document is stranded for ever. Fix: gate an early return on the document being fully embedded, and fall through to the embed pass otherwise; a test must assert vectors filled after dropping them and changing only the summary. <!-- verified: 2026-12 -->

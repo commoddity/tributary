@@ -11,7 +11,7 @@
 
 ## Description
 
-Deliver the evaluation core: the YAML question-set format and loader, pure retrieval metric functions (recall@5/10/20, nDCG@10, MRR at document and chunk level with per-kind and per-content-type breakdowns), the neutral public set `evals/sample/questions.yaml` over the sample corpus, and a first `tributary eval run` that runs retrieval for every question, enforces the cost cap and dry-run estimate, and writes deterministic `report.md` + `report.json`. It comes first in F08 because judging (T54) and baselines (T55) reuse its format, runner, output guard and report; it is retrieval-only so it needs nothing beyond F02 (INDEX note: may start after T18 with human approval).
+Deliver the evaluation core: the YAML question-set format and loader, pure retrieval metric functions (recall@5/10/20, nDCG@10, MRR at document and chunk level with per-kind and per-content-type breakdowns), the neutral public set `backend/evals/sample/questions.yaml` over the sample corpus, and a first `tributary eval run` that runs retrieval for every question, enforces the cost cap and dry-run estimate, and writes deterministic `report.md` + `report.json`. It comes first in F08 because judging (T54) and baselines (T55) reuse its format, runner, output guard and report; it is retrieval-only so it needs nothing beyond F02 (INDEX note: may start after T18 with human approval).
 
 ## Status History
 
@@ -23,10 +23,10 @@ Deliver the evaluation core: the YAML question-set format and loader, pure retri
 
 - [ ] Question-set YAML per question: `id`, `question`, `kind` (`lookup` | `multi_hop` | `temporal` | `comparative` | `theory` | `attribution` | `unanswerable`), `class` (`work_in_corpus` | `work_absent` | `general`), `content_types[]`, `gold` (`{provider, external_id}` list, optional `chunk_ids`/locators), `notes`, `difficulty`, `flags[]`, `mode` (`quick` | `research`); `class` is a separate axis from `kind` because the same question shape measures different things depending on whether the corpus holds the work it names (F08 D1, Question classes); loader validates and rejects unknown kinds/classes/modes, duplicate ids, missing gold on answerable questions
 - [ ] `work_absent` questions carry `expected_behaviour` (`refuse` | `answer_from_secondary` | `abstain`), so a run records which criterion it was scored against. The criterion itself is decided before any such question is written (F08 Class B)
-- [ ] Public set `evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, and **every class represented at roughly the intended share: ~30% `work_in_corpus`, ~10% `work_absent`, ~60% `general`** (F08 Question classes, "How the set is composed")
+- [ ] Public set `backend/evals/sample/questions.yaml` committed, covers only the public-domain sample corpus, every kind represented, and **every class represented at roughly the intended share: ~30% `work_in_corpus`, ~10% `work_absent`, ~60% `general`** (F08 Question classes, "How the set is composed")
 - [ ] The set includes at least one `work_in_corpus` question whose named work's terms also appear in many short articles about it, because that is the case that separates a useful diversity policy from one that hides the answer (F08 Retrieval parameters)
 - [ ] The set includes at least one `work_in_corpus` question that must read the named work **against commentary** the corpus holds about it, with gold spanning both, so the class exercises contradiction integrity and secondary attribution rather than recall alone (F08 Class A, "Which classes exercise which rubric dimensions")
-- [ ] Private sets read from a path given on the command line or in config, outside tracked files; reports for any set outside `evals/sample/` go only under `evals/out/` (gitignored); runner refuses any other output dir for them and never writes private questions, answers or ids into tracked files (F08 D2)
+- [ ] Private sets read from a path given on the command line or in config, outside tracked files; reports for any set outside `backend/evals/sample/` go only under `backend/evals/out/` (gitignored); runner refuses any other output dir for them and never writes private questions, answers or ids into tracked files (F08 D2)
 - [ ] Pure metric functions: recall@5/10/20, nDCG@10, MRR at document level and chunk level where gold chunks exist; breakdowns per `kind`, per `class` and per `content_type`; `unanswerable` and `work_absent` questions excluded from recall (scored on judged behaviour later) (F08 D3, Question classes)
 - [ ] `tributary eval run --set <path> [--max-cost 2.00] [--dry-run]` runs retrieval per question via the internal retrieval interface; flags `--baselines`/`--models` parsed and rejected as not-yet-supported until T54/T55 (F08 D8)
 - [ ] Cost cap: default US$2; dry-run prints the estimate (reranker/embedding query calls) and exits; a real run stops before exceeding the cap and marks the report partial (F08 Constraint)
@@ -63,9 +63,9 @@ and whether the sub-questions would find evidence.
 
 ### High-level notes (bootstrap)
 
-- Files: `internal/evals/` (set loader, metrics, runner, report, output guard), `evals/sample/questions.yaml`, `cmd/tributary` `eval run` subcommand, docs Evaluation page.
-- Spokes: `evals.mdc`, `private-material.mdc` (`evals/**`), `go.mdc`, `docs.mdc`, `retrieval.mdc` (retriever interface) logging (`cmd/**`).
-- Pitfall: "Private questions leak into tracked outputs" — default output `evals/out/`, guard rejects tracked dirs for non-public sets; the private-term scan is the backstop only.
+- Files: `backend/evals/` (set loader, metrics, runner, report, output guard), `backend/evals/sample/questions.yaml`, `backend/cmd/tributary` `eval run` subcommand, docs Evaluation page.
+- Spokes: `evals.mdc`, `private-material.mdc` (`backend/evals/**`), `go.mdc`, `docs.mdc`, `retrieval.mdc` (retriever interface) logging (`cmd/**`).
+- Pitfall: "Private questions leak into tracked outputs" — default output `backend/evals/out/`, guard rejects tracked dirs for non-public sets; the private-term scan is the backstop only.
 - Pitfall: "Order assumed from a map" — breakdowns are maps; sort before rendering.
 - Pitfall: the INDEX Layer is L3 (pure core) but this task also ships the CLI runner and cost guard; keep metrics pure and the runner thin over a consumer-declared `Retriever` interface.
 - Reference: `planning/intents/F08.md` (D1–D3, D8, D9), `.cursor/rules/evals.mdc`.
@@ -114,16 +114,16 @@ and whether the sub-questions would find evidence.
 - Loader table tests: valid set, unknown kind, duplicate id, missing gold, bad mode.
 - Runner tested with a fake retriever: no network, no paid calls; cost guard stops at the cap; dry-run makes zero retrieval calls.
 - Determinism test: same fake results → byte-identical `report.md` and `report.json` across runs.
-- Path-guard test: a set outside `evals/sample/` with an output dir inside the tracked tree (e.g. `docs/`, repo root) is refused; `evals/out/` accepted.
-- Manual (operator): `tributary eval run --set evals/sample/questions.yaml --dry-run`, then a real run against the local stack only after the operator's explicit yes and cost cap when a paid reranker is configured. The executing agent must not run a paid eval itself.
+- Path-guard test: a set outside `backend/evals/sample/` with an output dir inside the tracked tree (e.g. `docs/`, repo root) is refused; `backend/evals/out/` accepted.
+- Manual (operator): `tributary eval run --set backend/evals/sample/questions.yaml --dry-run`, then a real run against the local stack only after the operator's explicit yes and cost cap when a paid reranker is configured. The executing agent must not run a paid eval itself.
 - Commands: `make verify` (lint + tests, and build when the Makefile wires it)
 - Behavior changes: a test that fails before the production edit
 
 ## Acceptance Criteria
 
-- [ ] `eval run --set evals/sample/questions.yaml` on the local stack writes `report.md` + `report.json` with recall@5/10/20, nDCG@10, MRR (doc + chunk level) and per-kind/per-content-type breakdowns
+- [ ] `eval run --set backend/evals/sample/questions.yaml` on the local stack writes `report.md` + `report.json` with recall@5/10/20, nDCG@10, MRR (doc + chunk level) and per-kind/per-content-type breakdowns
 - [ ] `--dry-run` prints a cost estimate and makes no retrieval or paid calls; a real run never exceeds `--max-cost` (default 2.00)
-- [ ] A private set path yields output only under `evals/out/`; attempts to write elsewhere in the tracked tree fail with a clear error
+- [ ] A private set path yields output only under `backend/evals/out/`; attempts to write elsewhere in the tracked tree fail with a clear error
 - [ ] Two runs over the same retrieved ids produce identical reports
 - [ ] Public set is neutral and passes the private-term scan
 - [ ] Docs Evaluation page (method + question format) added in this task

@@ -17,7 +17,7 @@ stop_pid() {
 	rm -f "$pidfile"
 }
 
-# Release :8080 when an old manual `go run ./cmd/tributary serve` is still listening.
+# Release :8080 when an old manual `go run ./backend/cmd/tributary serve` is still listening.
 free_port_8080_if_needed() {
 	if ! curl -sf "http://127.0.0.1:8080/healthz" >/dev/null 2>&1; then
 		return 0
@@ -32,5 +32,5 @@ free_port_8080_if_needed() {
 stop_pid fakeembed
 stop_pid serve
 free_port_8080_if_needed
-docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.dev.yaml stop tributary web 2>/dev/null || true
+docker compose -f docker/compose/compose.yaml -f docker/compose/compose.dev.yaml stop tributary web 2>/dev/null || true
 echo "Stopped dev API, web, and fakeembed. Database still up — run make stack-down to stop Compose."

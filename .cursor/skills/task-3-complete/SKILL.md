@@ -157,7 +157,7 @@ short per `docs.mdc`: patch facts, link out to `docs/`, no dependency tables —
 
 Read `docs.mdc`. When this task changed a command, flag, config key, route,
 status, exit code, or default that a page in `docs/`, `README.md`, or
-`FUTURE.md` states, update that page before close-out. If execute already
+`planning/FUTURE.md` states, update that page before close-out. If execute already
 did, confirm the page matches the code. A stale statement blocks close-out.
 When no page stated the fact, say so.
 
@@ -197,7 +197,7 @@ Close-out paths, committed in the following step, not in the product commit:
 - `planning/phases/INDEX.md`
 - later stubs’ reality notes edited in this skill
 - `.cursor/rules/**` edited by dialectic, the feature sweep, or the docs check
-- `README.md`, `FUTURE.md`, and `docs/**` when step 5 changed them
+- `README.md`, `planning/FUTURE.md`, and `docs/**` when step 5 changed them
 - `.cursor/skills/dialectic-of-cognition/SKILL.md`, `.cursor/skills/task-3-complete/SKILL.md`, `.cursor/skills/build-entire-feature/SKILL.md`, and `.cursor/skills/audit-rules/SKILL.md` when this close-out changed them so those skills keep docs in step with the code
 - `planning/checklists/**` when this skill edited them
 
@@ -337,7 +337,7 @@ TXX → ✅
 - Security or observability checklist skipped on a task that required it
 - Commit on `main` or `master`
 - `--no-verify` or `--force`
-- Close-out while a docs page, the README, or `FUTURE.md` still states a fact this task made false
+- Close-out while a docs page, the README, or `planning/FUTURE.md` still states a fact this task made false
 
 ## Under pressure
 
@@ -350,7 +350,7 @@ TXX → ✅
 - [ ] `make verify` was green immediately before every commit, including after lint and test fixes
 - [ ] Definition of done checklist applied; security and observability loaded or explicitly not applicable
 - [ ] Dialectic ran
-- [ ] Docs, README, and `FUTURE.md` match the facts this task changed, or the output says no page stated them
+- [ ] Docs, README, and `planning/FUTURE.md` match the facts this task changed, or the output says no page stated them
 - [ ] Feature sweep ran when this was the feature's last open task; no live `Fnn` reference left in rules except exempt ones
 - [ ] INDEX shows ✅
 - [ ] Every new subject matches the machine check

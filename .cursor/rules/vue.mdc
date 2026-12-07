@@ -1,7 +1,7 @@
 ---
-description: Vite and Vue app in web/. The API does not serve the UI.
+description: Vite and Vue app in frontend/. The API does not serve the UI.
 globs:
-  - "web/**"
+  - "frontend/**"
 alwaysApply: false
 ---
 
@@ -10,8 +10,8 @@ alwaysApply: false
 Docs: https://vuejs.org/guide/quick-start.html · https://vite.dev/guide/ · https://tailwindcss.com/docs/installation/using-vite · https://www.shadcn-vue.com/docs/installation/vite · https://www.ai-elements-vue.com/overview/introduction
 
 - Pins — core: `vue@3.5.46`, `vue-router@5.6.1`, `vite@8.4.1`, `@vitejs/plugin-vue@6.1.1`, `typescript@6.0.3`, `vue-tsc@3.3.14`, `tailwindcss@4.3.5`, `@tailwindcss/vite@4.3.5`, `vitest@4.0.14`. Test: `@vue/test-utils@2.6.0`, `jsdom@31.0.1`, `@playwright/test@1.65.2`. Yarn `4.18.0` via corepack; never npm, npx or pnpm.
-- Pins — AI Elements (`web/src/components/ai-elements/`, Apache-2.0 `NOTICE`, registry has no version field): `vue-stream-markdown@2.2.0`, `@stream-markdown/code@2.2.0`, `@vueuse/core@15.1.0`, `vue-stick-to-bottom@1.0.1`, `motion-v@2.13.0`, `nanoid@6.0.2`, `embla-carousel-vue@8.6.0` (Vue 3 only; viewport needs `overflow: hidden`). Docs: https://docs-vue-stream-markdown.netlify.app/config/security · https://vueuse.org/guide/
-- `docs/` stays on TypeScript 7. `web/` only: `vue-tsc --noEmit -p tsconfig.app.json`. Never install TS 7 in `web/`.
+- Pins — AI Elements (`frontend/src/components/ai-elements/`, Apache-2.0 `NOTICE`, registry has no version field): `vue-stream-markdown@2.2.0`, `@stream-markdown/code@2.2.0`, `@vueuse/core@15.1.0`, `vue-stick-to-bottom@1.0.1`, `motion-v@2.13.0`, `nanoid@6.0.2`, `embla-carousel-vue@8.6.0` (Vue 3 only; viewport needs `overflow: hidden`). Docs: https://docs-vue-stream-markdown.netlify.app/config/security · https://vueuse.org/guide/
+- `docs/` stays on TypeScript 7. `frontend/` only: `vue-tsc --noEmit -p tsconfig.app.json`. Never install TS 7 in `frontend/`.
 - Tailwind v4 = `@tailwindcss/vite` + `@import "tailwindcss"`. No `tailwind.config.js`.
 - Fonts: Chivo everywhere except the display face; self-hosted Aboreto (`--font-display`) for the wordmark, research section headings (`SectionHeading.vue`), and the composer header row (plan editor and cited-works toggle). Both from `@fontsource`, imported in `src/style.css` — no CDN, so `font-src` falls back to `default-src 'self'`. Chivo italic is imported because research helper text is italic. `shadcn-vue init` adds a remote font preset; remove it.
 - Chivo's weight scale sits two steps low, set once in `style.css`: `normal 300`, `medium 400`, `semibold 500`, `bold 600`, `light 200`, matched by the `body` rule. Do not raise them, and do not use `font-normal` expecting 400. Variable face, so 325 is available if 300 reads thin.

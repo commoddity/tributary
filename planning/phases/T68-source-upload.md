@@ -13,7 +13,7 @@
 
 The task that makes a file or a URL reach the corpus from the UI, which means settling
 the one constraint the whole feature is shaped by: **the server never fetches**. That
-rule is in `ingest.mdc`, `corpus-import.mdc`, the F06 intent and `FUTURE.md`, and it
+rule is in `ingest.mdc`, `corpus-import.mdc`, the F06 intent and `planning/FUTURE.md`, and it
 exists because the server's empty SSRF surface is worth more than a simpler deployment.
 
 This task records the decision and builds the path that respects it.
@@ -55,7 +55,7 @@ This task records the decision and builds the path that respects it.
 
 ## Notes
 
-- `internal/corpus/fetch.go` already holds the SSRF guards and a 64 MiB body cap. If the
+- `backend/corpus/fetch.go` already holds the SSRF guards and a 64 MiB body cap. If the
   decision is to reuse them in a separate process, reuse rather than reimplement.
 - The upload ceiling is a config key, not a constant: an operator importing scanned
   books has a different appetite from one importing articles.

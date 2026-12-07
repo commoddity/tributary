@@ -24,7 +24,7 @@ Prove F09 end to end: the three subcommands, the exit codes, the human summary, 
 - [ ] F09 Success 1: `manifest`, `export`, and `sync` run against a fake ingest server. Help exits 0. A bad flag exits 2. A failed item exits 1. A clean run exits 0
 - [ ] F09 Success 2: stdout is the human summary. Stderr of the run is JSON, one object per line, at the configured level, component `corpus-import`
 - [ ] F09 Success 3: a forced item failure logs position, external id, stage, and outcome, and the line has no title, locator, body, or token. A batch line has counts. With `log.level` at debug, an unchanged item is logged; at info it is not
-- [ ] F09 Success 4: README, CLI reference, and `FUTURE.md` match the commands that were just run
+- [ ] F09 Success 4: README, CLI reference, and `planning/FUTURE.md` match the commands that were just run
 - [ ] Gaps found are fixed with the smallest change in the owning package, each with a failing test first; no new subcommands and no change to extraction or the server binary
 
 ## Implementation Plan
@@ -33,7 +33,7 @@ Prove F09 end to end: the three subcommands, the exit codes, the human summary, 
 
 ### High-level notes (bootstrap)
 
-- Files: whatever gap the walk finds, plus the docs if a sentence drifted. The proof uses the fake server and fake extractor already used by `internal/corpus` tests.
+- Files: whatever gap the walk finds, plus the docs if a sentence drifted. The proof uses the fake server and fake extractor already used by `backend/corpus` tests.
 - Spokes: `go.mdc`, `corpus-import.mdc`, `docs.mdc`.
 - Pitfall: a proof that shells out to a real export URL is out of scope. Stay on the fake server.
 - Reference: `planning/intents/F09.md` Success and D1–D7.

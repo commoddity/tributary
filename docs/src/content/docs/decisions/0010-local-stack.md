@@ -11,7 +11,7 @@ The service needs a local Postgres with the search extensions, and agents need a
 
 ## Decision
 
-`deploy/compose/compose.yaml` defines the project `tributary`: a digest-pinned ParadeDB database on a loopback port with a named volume, and the Tributary service built from the repository Dockerfile. The embedding server is external and configured by URL. A gitignored `compose.override.yaml` can attach this project to a shared Docker network and point at that server. Agents may start, stop, and rebuild only this project's services, and may run migrations and tests against its database.
+`docker/compose/compose.yaml` defines the project `tributary`: a digest-pinned ParadeDB database on a loopback port with a named volume, and the Tributary service built from `docker/Dockerfile`. The embedding server is external and configured by URL. A gitignored `compose.override.yaml` can attach this project to a shared Docker network and point at that server. Agents may start, stop, and rebuild only this project's services, and may run migrations and tests against its database.
 
 ## Consequences
 

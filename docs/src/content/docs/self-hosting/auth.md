@@ -11,7 +11,7 @@ and setting `TRIBUTARY_AUTH__DEV_TOKEN` fails startup.
 
 ## Run it locally
 
-`deploy/auth/` runs zeroauthy, an Auth0-compatible server, as its own Compose
+`docker/auth/` runs zeroauthy, an Auth0-compatible server, as its own Compose
 project. It is optional: without it the API still serves health and retrieval,
 but every authenticated route answers 401 and the web app cannot sign in.
 
@@ -35,7 +35,7 @@ restarts.
 | Admin user | `admin@example.test` / `Local-Admin-Password-1` |
 
 The auth server serves a certificate from a **stable local dev CA** in
-`deploy/auth/certs/`, created once by `make auth-certs` (a prerequisite of
+`docker/auth/certs/`, created once by `make auth-certs` (a prerequisite of
 `make auth-up`). Stability matters: a certificate that changes on every restart
 forces a browser re-trust on every restart.
 
@@ -71,9 +71,9 @@ The auth server publishes on **both** loopback stacks (`127.0.0.1` and `::1`).
 
 If your browser still rejects the certificate, open `https://localhost:8443/healthz`
 in it. A security warning names the problem; `{"status":"ok"}` means the CA is
-trusted. Import `deploy/auth/certs/ca.pem` by hand as a last resort.
+trusted. Import `docker/auth/certs/ca.pem` by hand as a last resort.
 
-Firefox keeps its own store: import `deploy/auth/certs/ca.pem` under Settings →
+Firefox keeps its own store: import `docker/auth/certs/ca.pem` under Settings →
 Privacy & Security → Certificates → View Certificates → Authorities, then tick
 "Trust this CA to identify websites".
 
@@ -81,10 +81,10 @@ If the browser does not trust the CA, pressing **Sign in** returns to the sign-i
 view with "Could not reach the sign-in server." rather than hanging.
 
 `make auth-status` prints the values. `make auth-down` stops it and discards the
-data. The generated CA lives in the gitignored `deploy/auth/certs/`; the API
-trusts it through `deploy/compose/compose.auth.yaml`.
+data. The generated CA lives in the gitignored `docker/auth/certs/`; the API
+trusts it through `docker/compose/compose.auth.yaml`.
 
-The tenant is created from `deploy/auth/seed.yaml`, so the console and manual
+The tenant is created from `docker/auth/seed.yaml`, so the console and manual
 application setup below are only needed for a different auth server or a real
 deployment.
 
@@ -169,7 +169,7 @@ the ticket link and the invitee sets their own.
 
 MFA is configured in the auth server, not in Tributary. The local stack ships with it **off**
 so that scripted verification can obtain a token. To require an authenticator app, add this to
-`deploy/auth/seed.yaml` under the tenant and restart (`make auth-down && make auth-up`):
+`docker/auth/seed.yaml` under the tenant and restart (`make auth-down && make auth-up`):
 
 ```yaml
     guardian:
@@ -236,7 +236,7 @@ Environment names: `TRIBUTARY_WEB_AUTH__ISSUER`, `TRIBUTARY_WEB_AUTH__CLIENT_ID`
 A local auth server with its own CA needs `identity.ca_file` pointing at the
 certificate inside the container, plus a mount and an `extra_hosts` entry so the
 container resolves and trusts the issuer host. Put those in the gitignored
-`deploy/compose/compose.override.yaml`; `make dev-up` loads it when it exists.
+`docker/compose/compose.override.yaml`; `make dev-up` loads it when it exists.
 
 ## Mint a token
 
