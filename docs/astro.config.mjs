@@ -33,6 +33,7 @@ export default defineConfig({
             'concepts/citations',
             'concepts/web-app',
             'concepts/research',
+            'concepts/tuning-retrieval',
           ],
         },
         {
