@@ -33,6 +33,7 @@ import (
 const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval labels --set PATH [--out FILE]
        tributary eval publish-check --report FILE --set PATH
+       tributary eval label-sheet --report FILE --out DIR
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -67,6 +68,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalLabels(args[1:], stdout, stderr)
 	case "publish-check":
 		return evalPublishCheck(args[1:], stdout, stderr)
+	case "label-sheet":
+		return evalLabelSheet(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0
@@ -330,6 +333,7 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 		Set:         d.set.Name,
 		Description: d.set.Description,
 		StartedAt:   time.Now().UTC().Format(time.RFC3339),
+		QuestionSet: d.set.Questions,
 		Config: evals.RunConfig{
 			EmbeddingModel: d.cfg.EmbedModel,
 			Reranker:       d.cfg.RerankModel,
@@ -946,6 +950,7 @@ func evalCompare(
 		Set:         d.set.Name,
 		Description: d.set.Description,
 		StartedAt:   time.Now().UTC().Format(time.RFC3339),
+		QuestionSet: d.set.Questions,
 		Config: evals.RunConfig{
 			EmbeddingModel: d.cfg.EmbedModel,
 			Reranker:       d.cfg.RerankModel,
@@ -1101,4 +1106,59 @@ func databaseLabel(raw string) string {
 		db = "?"
 	}
 	return fmt.Sprintf("host %s, database %s", u.Host, db)
+}
+
+// evalLabelSheet writes the two files a person needs to label answers.
+//
+// The sheet is written first and the judge's verdicts second, deliberately. The guarantee
+// is structural: the working document holds no machine opinion, so a person cannot anchor
+// on it even if they wanted to. They would have to open a second file.
+func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval label-sheet", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json from a judged run")
+	outDir := fs.String("out", "", "directory to write the sheet into")
+	limit := fs.Int("limit", 30, "how many answers to include (0 for all)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-sheet flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outDir) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-sheet needs --report and --out\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var report evals.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(*outDir, 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	dims := evals.DefaultLabelDimensions()
+
+	// The sheet first, and closed before the verdicts file is even opened.
+	sheetPath := filepath.Join(*outDir, "label-sheet.md")
+	if err := os.WriteFile(sheetPath, []byte(evals.LabelSheet(report, dims, *limit)), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write sheet: %v\n", err)
+		return 1
+	}
+	verdictsPath := filepath.Join(*outDir, "judge-verdicts.md")
+	if err := os.WriteFile(verdictsPath, []byte(evals.JudgeVerdictsDoc(report, dims, *limit)), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write verdicts: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "sheet:    %s\nverdicts: %s\n\nOpen the sheet. Do not open the verdicts file until your own are written.\n",
+		sheetPath, verdictsPath)
+	return 0
 }

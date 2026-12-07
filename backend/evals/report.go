@@ -29,7 +29,11 @@ type Report struct {
 	Calibration *AgreementReport `json:"calibration,omitempty"`
 	// Comparison holds the baseline and variant sections of a comparison run.
 	Comparison *Comparison `json:"comparison,omitempty"`
-	Questions  []Answer    `json:"questions"`
+	// QuestionSet carries the questions a run measured, so a report is self-contained:
+	// the standard each answer was judged against, and the notes a person needs to label
+	// the same answers without the set file beside them.
+	QuestionSet []Question `json:"questions_set,omitempty"`
+	Questions   []Answer   `json:"questions"`
 	// Skipped lists questions the cost cap prevented, so a partial run cannot be
 	// mistaken for a complete one.
 	Skipped      []string `json:"skipped,omitempty"`
