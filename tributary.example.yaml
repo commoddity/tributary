@@ -60,8 +60,14 @@ search:
 # sections fit more passages and one huge section is supplied as a marked
 # extract rather than bloating the prompt. min_passages is the floor included
 # even when the budget is spent. 16000-1000000 and 1-10 respectively.
+#
+# Measured on a ~4,600-document corpus over 20 questions: 16,000 scored 61% of
+# judged dimensions at $0.0061 per question, while 64,000 scored 55% at $0.0105.
+# The larger budget admitted loosely relevant passages that answers then cited
+# for claims they did not support, so it cost more and answered less faithfully.
+# 16,000 is the floor the config permits; see concepts/tuning-retrieval.
 chat:
-  context_budget_tokens: 64000
+  context_budget_tokens: 16000
   min_passages: 3
 # research.method_dirs is a comma-separated list of directories. Each directory
 # holds extra method files. Empty uses only the methods shipped in the binary.

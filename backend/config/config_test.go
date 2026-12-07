@@ -23,7 +23,7 @@ func TestLoad(t *testing.T) {
 		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
 		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 40,
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
-		ChatContextBudgetTokens: 64000, ChatMinPassages: 3,
+		ChatContextBudgetTokens: 16000, ChatMinPassages: 3,
 		ResearchJobBudgetUSD: 0.25, ResearchLeaseTTL: 30 * time.Second,
 		ReadingTranscriptPad: 120 * time.Second,
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,

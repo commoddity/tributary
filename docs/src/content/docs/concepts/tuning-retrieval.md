@@ -30,7 +30,25 @@ section is the one that produces a diagnosis rather than a score.
 
 ## Three levers that did nothing
 
-### Context budget
+### Context budget — measured across 20 questions
+
+Two runs of the identical 20-question set, differing only in
+`chat.context_budget_tokens`:
+
+| Budget | Judged dimensions passed | Cost | Cost per question |
+| --- | --- | --- | --- |
+| 16,000 | **82 / 134 (61%)** | **$0.1218** | $0.0061 |
+| 64,000 | 74 / 134 (55%) | $0.2090 | $0.0105 |
+
+The smaller budget scored **higher** at **42% lower cost**. Retrieval metrics were
+identical at both settings, so the difference is not retrieval: the larger budget
+admitted loosely relevant passages that answers then cited for claims those passages
+did not support.
+
+`chat.context_budget_tokens` therefore defaults to 16,000 — the floor the
+configuration permits.
+
+#### Why the budget mattered at all
 
 `chat.context_budget_tokens` defaults to 64,000. On this corpus a single grounded
 question assembled **61,431 tokens across 8 passages**, because a hit expands to its

@@ -252,7 +252,7 @@ var defaults = map[string]string{
 	"search.max_per_document":      "3",
 	"search.max_per_source":        "4",
 	"search.max_query_bytes":       "2000",
-	"chat.context_budget_tokens":   "64000",
+	"chat.context_budget_tokens":   "16000",
 	"chat.min_passages":            "3",
 	"research.method_dirs":         "",
 	"research.job_budget_usd":      "0.25",
