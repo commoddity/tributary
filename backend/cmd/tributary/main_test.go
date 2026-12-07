@@ -106,6 +106,20 @@ func TestRun(t *testing.T) {
 			code:      2,
 			stderrHas: "is private, so its report may only be written under",
 		},
+		{
+			// Accepting the flag and ignoring it would report a comparison that
+			// never happened.
+			name:      "eval run rejects an unbuilt baseline",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--baselines", "plain_llm"},
+			code:      2,
+			stderrHas: "--baselines is not supported yet",
+		},
+		{
+			name:      "eval run rejects an unbuilt model sweep",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--models", "a/b"},
+			code:      2,
+			stderrHas: "--models is not supported yet",
+		},
 		{name: "embed no subcommand", args: []string{"embed"}, code: 2, stderrHas: "tributary: embed needs a subcommand"},
 		{name: "embed unknown subcommand", args: []string{"embed", "nope"}, code: 2, stderrHas: "tributary: unknown embed command \"nope\""},
 		{name: "embed help", args: []string{"embed", "--help"}, code: 0, stdoutHas: "--local-base-url URL  local embedding base URL"},

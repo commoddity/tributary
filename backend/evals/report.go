@@ -14,10 +14,16 @@ type Report struct {
 	Set         string `json:"set"`
 	Description string `json:"description"`
 	// StartedAt is recorded so two runs of the same set can be told apart.
-	StartedAt    string   `json:"started_at"`
-	JudgePrompt  string   `json:"judge_prompt_version"`
-	AnswerPrompt string   `json:"answer_prompt_version"`
-	Questions    []Answer `json:"questions"`
+	StartedAt    string `json:"started_at"`
+	JudgePrompt  string `json:"judge_prompt_version"`
+	AnswerPrompt string `json:"answer_prompt_version"`
+	// Config records what the run measured with, because a score with no
+	// configuration behind it cannot be reproduced or compared.
+	Config RunConfig `json:"config"`
+	// Retrieval holds retrieval scores when the run scored retrieval. Judged runs
+	// may omit it.
+	Retrieval *RetrievalReport `json:"retrieval,omitempty"`
+	Questions []Answer         `json:"questions"`
 	// Skipped lists questions the cost cap prevented, so a partial run cannot be
 	// mistaken for a complete one.
 	Skipped      []string `json:"skipped,omitempty"`
@@ -25,6 +31,21 @@ type Report struct {
 	Failed       int      `json:"failed_questions"`
 	PassCount    int      `json:"passed_dimensions"`
 	DimCount     int      `json:"scored_dimensions"`
+}
+
+// RunConfig is the environment a run measured, recorded so a later reader can
+// tell whether two reports are comparable.
+type RunConfig struct {
+	EmbeddingModel string `json:"embedding_model,omitempty"`
+	Reranker       string `json:"reranker,omitempty"`
+	// RetrievalLimit is the number of results each query asked for. It matters
+	// because recall@20 measured at a limit of 12 reports the diversity cap.
+	RetrievalLimit int `json:"retrieval_limit,omitempty"`
+	Keep           int `json:"keep,omitempty"`
+	MaxPerDocument int `json:"max_per_document,omitempty"`
+	// SetPathHash identifies the question set without recording a private path.
+	SetPathHash  string `json:"set_path_hash,omitempty"`
+	SetQuestions int    `json:"set_questions,omitempty"`
 }
 
 func (r *Report) finish() {
@@ -89,6 +110,11 @@ func (r Report) Markdown() string {
 	}
 	fmt.Fprintf(&b, "- Started: %s\n", r.StartedAt)
 	fmt.Fprintf(&b, "- Answer prompt: `%s` · judge prompt: `%s`\n", r.AnswerPrompt, r.JudgePrompt)
+	if r.Config.any() {
+		b.WriteString("- Run config: ")
+		b.WriteString(r.Config.describe())
+		b.WriteString("\n")
+	}
 	fmt.Fprintf(&b, "- Questions: %d scored, %d failed", len(r.Questions)-len(r.Skipped), r.Failed)
 	if len(r.Skipped) > 0 {
 		fmt.Fprintf(&b, ", %d skipped at the cost cap", len(r.Skipped))
@@ -101,6 +127,10 @@ func (r Report) Markdown() string {
 
 	if len(r.Skipped) > 0 {
 		fmt.Fprintf(&b, "**Skipped at the cost cap: %s.**\n\n", strings.Join(r.Skipped, ", "))
+	}
+
+	if r.Retrieval != nil && r.Retrieval.Scores != nil {
+		r.Retrieval.Scores.writeMarkdown(&b)
 	}
 
 	b.WriteString("## Failures by dimension\n\n")
@@ -164,5 +194,144 @@ func writeVerdict(b *strings.Builder, v Verdict) {
 func (r Report) SortedByID() []Answer {
 	out := append([]Answer(nil), r.Questions...)
 	sort.Slice(out, func(i, j int) bool { return out[i].QuestionID < out[j].QuestionID })
+	return out
+}
+
+// any reports whether the config records anything worth printing.
+func (c RunConfig) any() bool {
+	return c.EmbeddingModel != "" || c.Reranker != "" || c.RetrievalLimit != 0 ||
+		c.Keep != 0 || c.MaxPerDocument != 0 || c.SetPathHash != "" || c.SetQuestions != 0
+}
+
+// describe renders the config as one line, omitting what was not recorded.
+//
+// The set is identified by a hash rather than a path: a private set's path can
+// name a corpus, and a report is the file most likely to be shared.
+func (c RunConfig) describe() string {
+	parts := make([]string, 0, 6)
+	if c.EmbeddingModel != "" {
+		parts = append(parts, "embedder `"+c.EmbeddingModel+"`")
+	}
+	if c.Reranker != "" {
+		parts = append(parts, "reranker `"+c.Reranker+"`")
+	} else {
+		parts = append(parts, "no reranker")
+	}
+	if c.RetrievalLimit != 0 {
+		parts = append(parts, fmt.Sprintf("retrieval limit %d", c.RetrievalLimit))
+	}
+	if c.Keep != 0 {
+		parts = append(parts, fmt.Sprintf("keep %d", c.Keep))
+	}
+	if c.MaxPerDocument != 0 {
+		parts = append(parts, fmt.Sprintf("max per document %d", c.MaxPerDocument))
+	}
+	if c.SetPathHash != "" {
+		parts = append(parts, "set `"+c.SetPathHash+"`")
+	}
+	if c.SetQuestions != 0 {
+		parts = append(parts, fmt.Sprintf("%d questions", c.SetQuestions))
+	}
+	return strings.Join(parts, " · ")
+}
+
+// writeMarkdown renders retrieval scores with every breakdown in a fixed order.
+//
+// Breakdowns are maps, so each is sorted before it is printed. Iterating one
+// directly would make two runs over identical results produce different files.
+func (s *Scores) writeMarkdown(b *strings.Builder) {
+	b.WriteString("## Retrieval\n\n")
+	fmt.Fprintf(b, "%d question(s) scored; %d excluded because they have nothing to find.\n\n",
+		s.ScoredCount, s.NotScored)
+	b.WriteString("| Depth | Recall |\n| --- | --- |\n")
+	for _, k := range sortedCutoffs() {
+		fmt.Fprintf(b, "| @%d | %.3f |\n", k, s.Recall[k])
+	}
+	fmt.Fprintf(b, "\n- nDCG@10: %.3f\n- MRR: %.3f\n\n", s.NDCG, s.MRR)
+	if len(s.ChunkRecall) > 0 {
+		b.WriteString("Chunk-level recall, where gold names chunks:\n\n| Depth | Recall |\n| --- | --- |\n")
+		for _, k := range sortedCutoffs() {
+			fmt.Fprintf(b, "| @%d | %.3f |\n", k, s.ChunkRecall[k])
+		}
+		b.WriteString("\n")
+	}
+	writeBreakdown(b, "By class", s.ByClass)
+	writeBreakdown(b, "By kind", s.ByKind)
+	writeTypeBreakdown(b, s.ByContentType)
+}
+
+func writeBreakdown[C comparable](b *strings.Builder, title string, m map[C]*Scores) {
+	if len(m) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "### %s\n\n| Group | Scored | Recall@5 | Recall@10 | Recall@20 | nDCG@10 | MRR |\n", title)
+	b.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
+	for _, k := range sortedKeys(m) {
+		v := m[k]
+		fmt.Fprintf(b, "| %v | %d | %.3f | %.3f | %.3f | %.3f | %.3f |\n",
+			k, v.ScoredCount, v.Recall[5], v.Recall[10], v.Recall[20], v.NDCG, v.MRR)
+	}
+	b.WriteString("\n")
+}
+
+// sortedKeys orders a breakdown by the declared order of its group where one
+// exists, then alphabetically for anything unknown.
+//
+// Alphabetical order is not good enough for classes: it puts `general` first and
+// buries the single-work path, which is the one the product actually broke. The
+// declared order reads the way the intent argues about the classes.
+func sortedKeys[C comparable](m map[C]*Scores) []C {
+	keys := make([]C, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		ri, rj := groupRank(keys[i]), groupRank(keys[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return fmt.Sprint(keys[i]) < fmt.Sprint(keys[j])
+	})
+	return keys
+}
+
+// groupRank is the declared position of a group in its report, or a large value
+// when the group has no declared order.
+func groupRank[G comparable](g G) int {
+	switch v := any(g).(type) {
+	case Class:
+		switch v {
+		case ClassWorkInCorpus:
+			return 0
+		case ClassWorkAbsent:
+			return 1
+		case ClassGeneral:
+			return 2
+		}
+	case Kind:
+		for i, k := range kindOrder {
+			if k == v {
+				return i
+			}
+		}
+	}
+	return 100
+}
+
+// kindOrder is the order kinds appear in a report, following the intent's list.
+var kindOrder = []Kind{
+	KindLookup, KindMultiHop, KindTemporal, KindComparative,
+	KindTheory, KindAttribution, KindUnanswerable,
+}
+
+func writeTypeBreakdown(b *strings.Builder, m map[string]*Scores) {
+	writeBreakdown(b, "By content type", m)
+}
+
+// sortedCutoffs returns Cutoffs in ascending depth, independent of declaration
+// order, so the rendered tables never reorder.
+func sortedCutoffs() []int {
+	out := append([]int(nil), Cutoffs...)
+	sort.Ints(out)
 	return out
 }

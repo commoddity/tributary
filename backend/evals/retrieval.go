@@ -6,8 +6,11 @@ package evals
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -73,8 +76,8 @@ type RetrievalRunner struct {
 
 // NewRetrievalRunner returns a runner over one set.
 func NewRetrievalRunner(opts RetrievalOptions) *RetrievalRunner {
-	if opts.Limit < deepestCutoff() {
-		opts.Limit = deepestCutoff()
+	if opts.Limit < DeepestCutoff() {
+		opts.Limit = DeepestCutoff()
 	}
 	return &RetrievalRunner{opts: opts}
 }
@@ -201,7 +204,10 @@ func DocumentKey(provider, externalID string) string {
 	return strings.TrimSpace(provider) + "/" + strings.TrimSpace(externalID)
 }
 
-func deepestCutoff() int {
+// DeepestCutoff is the deepest recall depth the report shows. A retrieval request
+// must ask for at least this many results, or recall@20 reports the configured
+// keep instead of retrieval.
+func DeepestCutoff() int {
 	max := 0
 	for _, k := range Cutoffs {
 		if k > max {
@@ -209,4 +215,11 @@ func deepestCutoff() int {
 		}
 	}
 	return max
+}
+
+// HashFilePath identifies a set by content-free path hash, so a report can name
+// which set it measured without recording where a private set lives.
+func HashFilePath(path string) string {
+	sum := sha256.Sum256([]byte(filepath.Clean(path)))
+	return hex.EncodeToString(sum[:8])
 }

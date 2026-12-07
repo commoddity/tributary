@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"os/signal"
 	"path/filepath"
@@ -21,6 +22,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
+	"github.com/commoddity/tributary/backend/search"
 )
 
 const evalUsage = `Usage: tributary eval run --set PATH [flags]
@@ -62,6 +64,9 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	only := fs.String("only", "", "run only the question with this id")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
+	retrievalOnly := fs.Bool("retrieval-only", false, "score retrieval only: no answer and no judge call")
+	baselines := fs.String("baselines", "", "baselines to compare against")
+	sweepModels := fs.String("models", "", "chat models to sweep")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalUsage)
@@ -82,6 +87,16 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		// A missing cap is the one thing this command must never allow: an
 		// unbounded run over a set of theory questions is a real bill.
 		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs a positive --max-cost")
+		return 2
+	}
+	// Baselines and sweeps are later work. Accepting the flag and ignoring it
+	// would report a comparison that never happened.
+	if strings.TrimSpace(*baselines) != "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: --baselines is not supported yet; only Tributary itself is run")
+		return 2
+	}
+	if strings.TrimSpace(*sweepModels) != "" {
+		_, _ = fmt.Fprintln(stderr, "tributary: --models is not supported yet; the configured chat model is used")
 		return 2
 	}
 
@@ -144,6 +159,14 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
+	}
+	// Retrieval scoring branches here, before any model is built, so the free half
+	// of the evaluation never depends on a configured provider.
+	if *retrievalOnly {
+		return evalScoreRetrieval(ctx, evalRetrievalDeps{
+			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
+			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+		})
 	}
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 	if err != nil {
@@ -218,6 +241,91 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		report.PassCount, report.DimCount, len(report.Questions), report.TotalCostUSD,
 		filepath.Join(*outDir, "report.md"))
 	return 0
+}
+
+// evalRetrievalDeps carries what a retrieval-only run needs, which is everything
+// except a model: no chain, no prompt and no judge.
+type evalRetrievalDeps struct {
+	set       evals.Set
+	setPath   string
+	outDir    string
+	cfg       config.Config
+	st        *store.Store
+	retriever search.Retriever
+	log       *slog.Logger
+	stdout    io.Writer
+	stderr    io.Writer
+}
+
+// evalScoreRetrieval runs the retrieval-only path and writes its report.
+func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
+	run := evals.NewRetrievalRunner(evals.RetrievalOptions{
+		Set:       d.set,
+		Retriever: d.retriever,
+		Log:       d.log,
+		Resolve: func(ctx context.Context, keys []string) (map[string]evals.DocumentRef, error) {
+			return resolveGold(ctx, d.st, keys)
+		},
+	})
+	report, err := run.Run(ctx)
+	if err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: eval retrieval: %v\n", err)
+		return 1
+	}
+	doc := evals.Report{
+		Set:         d.set.Name,
+		Description: d.set.Description,
+		StartedAt:   time.Now().UTC().Format(time.RFC3339),
+		Config: evals.RunConfig{
+			EmbeddingModel: d.cfg.EmbedModel,
+			Reranker:       d.cfg.RerankModel,
+			RetrievalLimit: evals.DeepestCutoff(),
+			Keep:           d.cfg.SearchKeep,
+			MaxPerDocument: d.cfg.SearchMaxPerDocument,
+			// The set is identified by a hash, never by its path: a private set's
+			// path can name a corpus, and a report is the file most likely to be
+			// copied somewhere else.
+			SetPathHash:  evals.HashFilePath(d.setPath),
+			SetQuestions: len(d.set.Questions),
+		},
+		Retrieval: report,
+	}
+	if err := doc.Write(d.outDir); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		return 1
+	}
+	d.log.Info("eval_retrieval",
+		"outcome", "complete",
+		"scored", report.Scores.ScoredCount,
+		"not_scored", report.Scores.NotScored,
+		"recall_at_5", report.Scores.Recall[5],
+		"ndcg_at_10", report.Scores.NDCG,
+		"mrr", report.Scores.MRR,
+		"out", d.outDir)
+	_, _ = fmt.Fprintf(d.stdout, "retrieval: %d scored, %d excluded; recall@5 %.3f, nDCG@10 %.3f, MRR %.3f\nreport: %s\n",
+		report.Scores.ScoredCount, report.Scores.NotScored,
+		report.Scores.Recall[5], report.Scores.NDCG, report.Scores.MRR,
+		filepath.Join(d.outDir, "report.md"))
+	return 0
+}
+
+// resolveGold maps a set's gold keys to document ids.
+func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[string]evals.DocumentRef, error) {
+	out := make(map[string]evals.DocumentRef, len(keys))
+	for _, key := range keys {
+		provider, externalID, ok := strings.Cut(key, "/")
+		if !ok {
+			continue
+		}
+		id, err := st.FindDocument(ctx, provider, externalID)
+		if err != nil {
+			// A gold item the corpus does not hold is a fault in the set, not a
+			// retrieval result, so it is reported rather than scored zero.
+			return nil, fmt.Errorf("gold %q is not in the corpus: %w", key, err)
+		}
+		out[key] = evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
+	}
+	return out, nil
 }
 
 // evalModelRefs lists every provider/model an eval run may call: the chat chain

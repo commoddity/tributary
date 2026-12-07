@@ -367,7 +367,8 @@ the task requires them.
 | S4 | Run retrieval alone without calling a model. | `386530c` |
 | S5 | Confine a private report to the ignored output directory. | `93b8bf7` |
 | S6 | Refuse to start when a model has no price. | `6dbd645` |
-| S7 | Commit the public question set over the sample corpus. | — |
+| S7 | Commit the public question set over the sample corpus. | `fca85ba` |
+| S8 | Report the retrieval scores and the run configuration. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
