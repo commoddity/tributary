@@ -250,7 +250,7 @@ step_db() {
 	return 1
 }
 step_migrate() {
-	export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+	export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
 	go run ./backend/cmd/tributary migrate --config tributary.local.yaml
 }
 step_up() { make dev-up-auth; }

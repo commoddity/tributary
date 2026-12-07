@@ -22,7 +22,7 @@ else
 	export DEV_ACTIVE_CONFIG=tributary.example.yaml
 fi
 export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
-export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable}"
+export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable}"
 export CGO_ENABLED="${CGO_ENABLED:-0}"
 
 if [[ ! -f "$TRIBUTARY_CONFIG" ]]; then

@@ -20,7 +20,8 @@ GOARCH_LIST ?= amd64 arm64
 
 .PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
-	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart
+	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
+	db-create db-use db-list db-which db-count eval-retrieval eval-run
 
 help:
 	@echo "Targets:"
@@ -206,8 +207,8 @@ stack-down:
 # Database lifecycle. The Postgres files live in the named Docker volume
 # `tributary_tributary-db`, not in a directory in this repository.
 #
-# DB ?= tributary     which database inside that volume to act on
-DB ?= tributary
+# DB ?= development  which database inside that volume to act on
+DB ?= development
 DB_USER ?= tributary
 # The host-side URL migrations use. The container reaches the same server at
 # `db:5432`; from here it is the loopback port compose publishes.
@@ -216,12 +217,29 @@ DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(DB)?sslmode=disable
 # an operator's local tributary.yaml may hold keys a newer binary rejects.
 DB_CONFIG ?= tributary.example.yaml
 
+# The eval targets read EVAL_DB, never DB. Two variables so a command that sets DB
+# for a development task cannot redirect an eval into the development corpus.
+EVAL_DB ?= test_evals
+EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
+EVAL_SET ?= backend/evals/sample/questions.yaml
+EVAL_OUT ?= backend/evals/out
+BASELINES ?= grounded,plain_llm
+# Keys live in the gitignored .env.local, which `go run` does not read on its own.
+# Without it the embedder has no key and every search fails as `internal`, which
+# looks like a retrieval bug rather than a missing credential.
+ENV_LOCAL ?= .env.local
+
+# The database that holds the operator's real data. db-reset refuses to drop it
+# without ALLOW_DEV_WIPE=yes, so the sample/eval workflow cannot destroy it by
+# being run with the wrong variable.
+DEV_DB ?= development
+
 # db-reset drops and recreates one database, then applies migrations.
 #
 # This is the sanctioned way to start clean. It never removes the volume and
 # never touches a directory on the host, so a mistake cannot destroy anything
-# outside Postgres. Use DB=tributary_corpus to keep the sample corpus in
-# `tributary` intact.
+# outside Postgres. Use DB=development to work on the
+# development corpus and DB=test_evals for the sample one; each is independent.
 #
 # It asks first, and the answer must be the database name. A bare "y" is what a
 # reflex types, and this target destroys data; spelling the name means the
@@ -232,6 +250,13 @@ db-reset:
 	read -r answer; \
 	if [ "$$answer" != '$(DB)' ]; then \
 	  echo "aborted: got '$$answer', expected '$(DB)'"; \
+	  exit 1; \
+	fi
+	@if [ "$(DB)" = "$(DEV_DB)" ] && [ "$(ALLOW_DEV_WIPE)" != "yes" ]; then \
+	  echo "refusing: '$(DB)' is the development database, which holds real data." >&2; \
+	  echo "to drop it deliberately, run:" >&2; \
+	  echo "  make db-reset DB=$(DB) ALLOW_DEV_WIPE=yes" >&2; \
+	  echo "the sample corpus is a separate database and needs none of this." >&2; \
 	  exit 1; \
 	fi
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
@@ -276,6 +301,113 @@ db-count:
 		"SELECT 'documents '||count(*) FROM documents UNION ALL \
 		 SELECT 'chunks '||count(*) FROM chunks UNION ALL \
 		 SELECT 'providers '||coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers"
+
+# --- Database isolation ---------------------------------------------------
+#
+# One Postgres server holds several databases. Each is a complete, independent
+# corpus with its own documents, embeddings and settings, so an eval over the
+# sample corpus and development against a real one cannot contaminate each other.
+#
+# Every target above already takes DB=<name>, so isolation needs no new
+# mechanism — only defaults that are hard to get wrong. The rule this section
+# enforces: anything that can destroy data names its database, and an eval never
+# defaults to the development database.
+#
+#   development   the development corpus (operator's own data)
+#   test_evals    the committed sample corpus, for evals and demos
+#   test_ci       scratch, for the integration suite
+
+# Guard used by anything that writes to or deletes from a database. It refuses
+# unless the database exists, so a typo cannot create a half-migrated empty one
+# that later looks like a corpus.
+define require_database
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
+		"SELECT 1 FROM pg_database WHERE datname = '$(1)'" | grep -q 1 \
+		|| { echo "no database '$(1)'; create it with 'make db-create DB=$(1)'" >&2; exit 1; }
+endef
+
+# db-list shows every database with its document count, so "which one am I
+# about to touch" has a one-line answer.
+db-list:
+	@printf '%-20s %-10s %s\n' DATABASE DOCUMENTS PROVIDERS
+	@for name in $$($(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
+		"SELECT datname FROM pg_database WHERE datistemplate = false ORDER BY 1"); do \
+		docs=$$($(COMPOSE) exec -T db psql -U $(DB_USER) -d "$$name" -tAc \
+			"SELECT count(*) FROM documents" 2>/dev/null); \
+		prov=$$($(COMPOSE) exec -T db psql -U $(DB_USER) -d "$$name" -tAc \
+			"SELECT coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers" 2>/dev/null); \
+		printf '%-20s %-10s %s\n' "$$name" "$${docs:--}" "$${prov:--}"; \
+	done
+
+# db-which states which database the eval targets and which development uses,
+# which is the question that matters before a paid run.
+db-which:
+	@echo "eval    $(EVAL_DB)"
+	@echo "dev     $(DB)"
+	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
+		echo "WARNING: eval and dev target the same database" >&2; \
+	fi
+
+# db-create makes an empty database and migrates it. It refuses to touch one that
+# already exists, because the useful failure is "you already have that" rather
+# than "I merged two corpora".
+db-create:
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
+		"SELECT 1 FROM pg_database WHERE datname = '$(DB)'" | grep -q 1 \
+		&& { echo "database '$(DB)' already exists; nothing to do" >&2; exit 1; } || true
+	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
+		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
+	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
+	@echo "created $(DB); put data in it with 'make eval-load' or 'make samples-push DB=$(DB)'"
+
+# eval-load puts the committed sample corpus into EVAL_DB.
+#
+# It loads into a database of its own name and refuses to run against the
+# development database, so the sample set can never be mixed into real data. It
+# reuses `push`, which is idempotent per document, so running it twice is safe.
+eval-load:
+	@if [ "$(EVAL_DB)" = "$(DEV_DB)" ]; then \
+		echo "refusing to load the sample corpus into '$(EVAL_DB)': that is the development database" >&2; \
+		echo "set EVAL_DB to a database of its own, for example: make eval-load EVAL_DB=test_evals" >&2; \
+		exit 1; \
+	fi
+	$(call require_database,$(EVAL_DB))
+	@if [ -z "$${TRIBUTARY_AUTH__PUSH_TOKEN:-}" ]; then \
+		echo "eval-load: export TRIBUTARY_AUTH__PUSH_TOKEN (an access token with ingest:write)" >&2; \
+		exit 1; \
+	fi
+	@echo "loading samples/ into $(EVAL_DB)"
+	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(MAIN_PKG) push samples/
+
+# eval-retrieval scores retrieval only against EVAL_DB. It makes no model call, so
+# it is free apart from the query embedding and needs no cost decision.
+#
+# The reranker is off by default for scoring. A rerank is a paid call per query, and
+# measuring retrieval is about whether the right passage was found, not about how a
+# cross-encoder ordered it. Set EVAL_RERANK=1 to score with the configured reranker.
+eval-retrieval:
+	$(call require_database,$(EVAL_DB))
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' TRIBUTARY_RERANK__PROVIDER=$(if $(filter 1,$(EVAL_RERANK)),$(EVAL_RERANK_PROVIDER),none) \
+		$(GO) run $(MAIN_PKG) eval run \
+		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
+
+# eval-run scores answers and judgments against EVAL_DB. It is a paid run, so it
+# takes an explicit cap and no default: a target that silently spent money would
+# defeat the point of the cap.
+eval-run:
+	@if [ -z '$(MAX_COST)' ]; then \
+		echo "eval-run needs MAX_COST, for example: make eval-run MAX_COST=2.00" >&2; \
+		exit 1; \
+	fi
+	@if [ "$(EVAL_DB)" = "$(DB)" ]; then \
+		echo "refusing to run an eval against the development database '$(DB)'" >&2; \
+		exit 1; \
+	fi
+	$(call require_database,$(EVAL_DB))
+	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(MAIN_PKG) eval run \
+		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 dev-up:
 	scripts/dev-up.sh

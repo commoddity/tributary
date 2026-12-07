@@ -39,13 +39,22 @@ To start from an empty database — after a bad import, or before a measured one
 use the database targets rather than deleting the Docker volume:
 
 ```bash
-make db-count                   # documents, chunks, providers
-make db-reset                   # drop + recreate + migrate `tributary`
-make db-reset DB=tributary_corpus   # a disposable database, sample corpus untouched
+make db-list        # every database, with its document count
+make db-count       # documents, chunks, providers in the current database
+make db-reset       # drop + recreate + migrate `development`
+make db-reset DB=test_evals   # rebuild the sample corpus from scratch
 ```
 
 `db-reset` never removes the volume and never touches a directory on the host.
-It asks for confirmation: type the database name, not `y`.
+It asks for confirmation: type the database name, not `y`. It also refuses
+`development` — the database holding your own corpus — unless you pass
+`ALLOW_DEV_WIPE=yes`, so a reset aimed at the sample set cannot take your data
+with it.
+
+The local server holds separate databases: `development` for your corpus,
+`test_evals` for the committed sample corpus, and `test_ci` for tests. Evals read
+`test_evals` and refuse `development`, so a measurement can never be taken
+against your real data by accident.
 The [local stack](/tributary/self-hosting/#starting-clean) page explains the
 difference between the volume, a database, and the legacy bind-mount directory.
 

@@ -92,14 +92,16 @@ jobs:
     timeout-minutes: 15
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
-      TEST_DATABASE_URL: postgres://tributary:tributary@localhost:5432/tributary?sslmode=disable
+      TEST_DATABASE_URL: postgres://tributary:tributary@localhost:5432/test_evals?sslmode=disable
     services:
       db:
         image: paradedb/paradedb@sha256:5b4acb9de782433c2c990d2285dcc66db7bf85a1f3b2bc2025ac4660408193e3
         env:
           POSTGRES_USER: tributary
           POSTGRES_PASSWORD: tributary
-          POSTGRES_DB: tributary
+          # The same database name the integration tests default to locally, so
+          # CI and a developer's machine exercise the same code path.
+          POSTGRES_DB: test_evals
         ports:
           - 5432:5432
         options: >-

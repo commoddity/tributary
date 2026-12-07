@@ -206,7 +206,7 @@ func openAPISearchDB(t *testing.T) (*store.Store, string) {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
-		url = "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable"
+		url = "postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable"
 	}
 	st, err := store.Open(t.Context(), url)
 	if err != nil {

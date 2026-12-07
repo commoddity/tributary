@@ -33,10 +33,10 @@ Published ports are on loopback only. Inside the API container the service liste
 without touching the volume, reset the database:
 
 ```bash
-make db-count                   # what is stored right now
-make db-reset                   # drop + recreate `tributary`, then migrate
-make db-reset DB=tributary_corpus   # a second, disposable database
-make db-count DB=tributary_corpus
+make db-list                      # every database, with its document count
+make db-count                     # what is in the current database
+make db-reset                     # drop + recreate `development`, then migrate
+make db-reset DB=test_evals       # the sample corpus, rebuilt from scratch
 ```
 
 `db-reset` drops one database and applies migrations. It never removes the
@@ -47,16 +47,57 @@ It asks before dropping, and the answer must be the database name — a bare `y`
 is refused. Spelling the name means you have read which database is about to go.
 
 ```
-$ make db-reset DB=tributary_corpus
-This drops and recreates database "tributary_corpus". Type the database name to continue: tributary_corpus
+$ make db-reset DB=test_evals
+This drops and recreates database "test_evals". Type the database name to continue: test_evals
 ```
 
 A script that has already confirmed with a human can use `db-reset-force`, which
 skips the prompt. Never call it to avoid the question.
 
-Use `DB=` when a long import should not disturb the sample corpus in
-`tributary`. Point the API at another database by changing
-`TRIBUTARY_DB__URL`; the name is the only difference.
+### One server, separate databases
+
+The local stack runs a single Postgres server holding several **independent**
+databases. Each has its own documents, embeddings, providers and settings, so
+work on one cannot contaminate another.
+
+| Database | Holds | Used by |
+| --- | --- | --- |
+| `development` | Your own corpus | `make dev-up`, the API, the web app |
+| `test_evals` | The committed sample corpus | `make eval-retrieval`, `make eval-run` |
+| `test_ci` | Scratch | The integration suite |
+
+```bash
+make db-list        # which databases exist, and how much is in each
+make db-which       # which database evals read and which development uses
+```
+
+Three rules keep them apart:
+
+- **The eval targets read `EVAL_DB`, never `DB`.** A command that sets `DB` for a
+  development task cannot redirect an eval into your corpus.
+- **`make eval-run` and `make eval-load` refuse `development`.** Running the
+  sample set against real data would mix two corpora and produce a number that
+  describes neither.
+- **`make db-reset` refuses `development`** unless you pass
+  `ALLOW_DEV_WIPE=yes`. The typed-name prompt proves you read *which* database;
+  the guard proves you meant the one holding your data.
+
+The integration tests default to `test_evals` and never to `development`, so
+`make test-integration` cannot create or delete rows in a real corpus.
+
+### Loading the sample corpus
+
+`test_evals` is rebuilt from the committed files, not by hand:
+
+```bash
+export TRIBUTARY_AUTH__PUSH_TOKEN=<a token carrying ingest:write>
+make eval-load          # pushes samples/ into test_evals
+make eval-retrieval     # free: retrieval metrics only, no model call
+make eval-run MAX_COST=2.00
+```
+
+`eval-load` refuses to run against `development` and stops if the push token is
+unset. `eval-run` has no default cap, so a paid run always states one.
 
 A legacy `docker/compose/data/postgres/` directory may exist from an earlier
 bind-mount layout. Nothing reads it, and it is not the database. Do not delete

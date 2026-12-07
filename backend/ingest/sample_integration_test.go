@@ -38,7 +38,7 @@ func TestIngestRealSamples(t *testing.T) {
 	ctx := t.Context()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
-		url = "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable"
+		url = "postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable"
 	}
 	st, err := store.Open(ctx, url)
 	if err != nil {

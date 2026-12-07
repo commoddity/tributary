@@ -30,7 +30,7 @@ func testDatabaseURL() string {
 	if u := os.Getenv("TEST_DATABASE_URL"); u != "" {
 		return u
 	}
-	return "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable"
+	return "postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable"
 }
 
 func TestMain(m *testing.M) {

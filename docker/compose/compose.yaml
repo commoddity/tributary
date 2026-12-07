@@ -7,7 +7,12 @@ services:
     environment:
       POSTGRES_USER: tributary
       POSTGRES_PASSWORD: tributary
-      POSTGRES_DB: tributary
+      # The bootstrap database only. It must be a name no workflow uses as a
+      # corpus: `development` holds the operator's data and `test_evals` the
+      # sample set, and both are created explicitly rather than relying on the
+      # image's default. This keeps `POSTGRES_DB` from ever being the thing a
+      # careless `db-reset` targets.
+      POSTGRES_DB: postgres
     command:
       - postgres
       - -c
@@ -18,7 +23,7 @@ services:
       - tributary-db:/var/lib/postgresql
     shm_size: "1gb"
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "tributary", "-d", "tributary"]
+      test: ["CMD", "pg_isready", "-U", "tributary", "-d", "postgres"]
       interval: 2s
       timeout: 5s
       retries: 30
