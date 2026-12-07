@@ -15,10 +15,23 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
+// q1 is the research-mode general question the harness fixtures use, so a test
+// can ask whether a judgement covered that question's rubric.
+func q1() evals.Question {
+	return evals.Question{
+		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral,
+		Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y.",
+	}
+}
+
 // judgeJSON is a complete judgement, since a partial one is an error.
 func judgeJSON() string {
-	verdicts := make([]string, 0, len(evals.JudgeDimensions))
-	for _, d := range evals.JudgeDimensions {
+	// The harness answers in research mode by default, so the strictest rubric is
+	// the one these fixtures must satisfy.
+	verdicts := make([]string, 0, 16)
+	for _, d := range evals.JudgeDimensionsFor(evals.Question{
+		Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
+	}) {
 		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
 	}
 	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
@@ -102,7 +115,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 func TestRunner_scoresAndReports(t *testing.T) {
 	h := newHarness(t, harnessOpts{
 		questions: []evals.Question{{
-			ID: "q1", Kind: evals.KindTheory, Question: "What is X?",
+			ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?",
 			Notes: "It must say Y.", MustCite: []string{"Marx"},
 		}},
 	})
@@ -117,14 +130,14 @@ func TestRunner_scoresAndReports(t *testing.T) {
 	if ans.Err != "" {
 		t.Fatalf("answer error: %s", ans.Err)
 	}
-	if !ans.Judgement.Passed() {
+	if !ans.Judgement.PassedFor(q1()) {
 		t.Fatalf("judgement did not pass: %+v", ans.Judgement)
 	}
 	if ans.Text == "" {
 		t.Fatal("answer text was not captured")
 	}
-	if report.PassCount != len(evals.AllDimensions) {
-		t.Fatalf("pass count = %d, want %d", report.PassCount, len(evals.AllDimensions))
+	if want := len(evals.ApplicableDimensions(q1())); report.PassCount != want {
+		t.Fatalf("pass count = %d, want %d (the dimensions a general research question is scored on)", report.PassCount, want)
 	}
 	if !hasVerdict(ans.Judgement, evals.DimCitationMechanics, true) {
 		t.Fatalf("mechanics verdict missing: %+v", ans.Judgement.Verdicts)
@@ -148,7 +161,7 @@ func TestRunner_preservesPassages(t *testing.T) {
 		},
 	}
 	h := newHarness(t, harnessOpts{
-		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
 		retriever: retriever,
 	})
 	report, err := h.runner.Run(t.Context())
@@ -172,7 +185,7 @@ func TestRunner_preservesPassages(t *testing.T) {
 // scores, which is the text a reader would see.
 func TestRunner_citationMechanicsFailsIndependently(t *testing.T) {
 	h := newHarness(t, harnessOpts{
-		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
 		answer:    "The rate falls for a reason that is long enough to cite. [1] shows the same movement in the accounts here.",
 	})
 	report, err := h.runner.Run(t.Context())
@@ -189,7 +202,7 @@ func TestRunner_citationMechanicsFailsIndependently(t *testing.T) {
 	if !hasVerdict(ans.Judgement, evals.DimCitationScholarship, true) {
 		t.Fatalf("scholarship should stay the judge's pass: %+v", ans.Judgement.Verdicts)
 	}
-	if ans.Judgement.Passed() {
+	if ans.Judgement.PassedFor(q1()) {
 		t.Fatal("a mechanics failure must fail the question")
 	}
 	if ans.Attribution[chat.ReasonLeader] < 1 {
@@ -212,7 +225,7 @@ func hasVerdict(j evals.Judgement, d evals.Dimension, pass bool) bool {
 func TestRunner_judgeErrorIsRecorded(t *testing.T) {
 	partial := `{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"ok"}],"summary":"s"}`
 	h := newHarness(t, harnessOpts{
-		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
 		judge:     partial,
 	})
 	report, err := h.runner.Run(t.Context())
@@ -238,8 +251,8 @@ func TestRunner_judgeErrorIsRecorded(t *testing.T) {
 func TestRunner_costCapStopsRun(t *testing.T) {
 	h := newHarness(t, harnessOpts{
 		questions: []evals.Question{
-			{ID: "q1", Kind: evals.KindTheory, Question: "A?", Notes: "Y."},
-			{ID: "q2", Kind: evals.KindTheory, Question: "B?", Notes: "Y."},
+			{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "A?", Notes: "Y."},
+			{ID: "q2", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "B?", Notes: "Y."},
 		},
 		// One answer costs 0.0012 and one judge call 0.0009, so a small cap is
 		// spent after the first question.

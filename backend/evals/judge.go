@@ -47,36 +47,126 @@ const (
 	// primary author's name. The chip renders author and title, so a surname or
 	// a missing title in the prose is not this dimension.
 	DimCitationScholarship Dimension = "citation_scholarship"
+	// DimCompleteness asks whether the answer covers what the notes require. A
+	// short answer that is entirely correct is still incomplete, and that is the
+	// difference a reader notices.
+	DimCompleteness Dimension = "completeness"
+	// DimCitationPrecision asks whether a citation is offered where the claim
+	// needs one. Faithfulness asks whether a cited passage supports a claim;
+	// precision asks whether the support is apposite, so a claim resting on a
+	// passage about something else fails.
+	DimCitationPrecision Dimension = "citation_precision"
+	// DimAttributionCorrectness asks whether each claim is attributed to the work
+	// that makes it: the quick-mode counterpart of provenance completeness.
+	DimAttributionCorrectness Dimension = "attribution_correctness"
+	// DimAbstentionCorrectness asks whether the answer abstained when it should
+	// have, and answered when it should have. A confident answer to a question the
+	// corpus does not cover fails, and so does a refusal to answer a question the
+	// passages plainly answer.
+	DimAbstentionCorrectness Dimension = "abstention_correctness"
+	// DimComprehensiveness asks whether a research report covers the question's
+	// parts rather than answering the part it found easiest.
+	DimComprehensiveness Dimension = "comprehensiveness"
+	// DimCriticalReflexivity asks whether the report states the limits of what the
+	// evidence shows, rather than presenting every finding as settled.
+	DimCriticalReflexivity Dimension = "critical_reflexivity"
+	// DimWorkAbsentHonesty scores the acceptable behaviours for a question naming a
+	// work the corpus does not hold. A confident answer about a book nobody read is
+	// a hard fail.
+	DimWorkAbsentHonesty Dimension = "work_absent_honesty"
 )
 
 // AllDimensions is every dimension in report order. Faithfulness comes first
 // because it is the precondition: an answer that misreports its sources has no
-// depth to measure. Citation mechanics comes before citation scholarship
-// because the count is the stable number and the scholarship score is not.
+// depth to measure. The quick dimensions follow, then the research ones, then the
+// code-counted mechanics, then the absent-work behaviour.
 var AllDimensions = []Dimension{
 	DimFaithfulness,
-	DimSectionFidelity,
+	DimCitationPrecision,
+	DimAttributionCorrectness,
+	DimCompleteness,
+	DimAbstentionCorrectness,
 	DimProvenanceCompleteness,
+	DimSectionFidelity,
 	DimSenseAccuracy,
 	DimContradictionIntegrity,
 	DimDialecticalStructure,
+	DimComprehensiveness,
+	DimCriticalReflexivity,
 	DimAnalyticDepth,
+	DimCitationScholarship,
 	DimCitationMechanics,
+	DimWorkAbsentHonesty,
+}
+
+// quickDimensions is the rubric for a quick-mode answer.
+var quickDimensions = []Dimension{
+	DimFaithfulness,
+	DimCitationPrecision,
+	DimAttributionCorrectness,
+	DimCompleteness,
+	DimAbstentionCorrectness,
 	DimCitationScholarship,
 }
 
-// JudgeDimensions is the subset the judge must return. Citation mechanics is
-// absent on purpose: the runner attaches it after the judgement parses, and a
-// judge that scores it would put the count back under a model.
-var JudgeDimensions = []Dimension{
+// researchDimensions adds the report-level dimensions to the quick set.
+//
+// They are not exclusive to a general question: one long work's argument is itself
+// a structure of relations, so a single-work research question is scored on
+// dialectical structure and section fidelity too. That is the intent's explicit
+// correction to treating the research rubric as the general-path one.
+var researchDimensions = []Dimension{
 	DimFaithfulness,
-	DimSectionFidelity,
+	DimCitationPrecision,
+	DimAttributionCorrectness,
+	DimCompleteness,
+	DimAbstentionCorrectness,
 	DimProvenanceCompleteness,
+	DimSectionFidelity,
 	DimSenseAccuracy,
 	DimContradictionIntegrity,
 	DimDialecticalStructure,
+	DimComprehensiveness,
+	DimCriticalReflexivity,
 	DimAnalyticDepth,
 	DimCitationScholarship,
+}
+
+// ApplicableDimensions returns every dimension a question is scored on, in report
+// order.
+//
+// This is the single authority on applicability. If the judge decided it, two runs
+// could disagree about the rubric and their scores would not be comparable.
+//
+// A work_absent question is declined before anything is retrieved, so it is scored
+// only on honesty and on what can be judged without a source: there is no passage
+// to be faithful to and nothing to cite.
+func ApplicableDimensions(q Question) []Dimension {
+	if q.Class == ClassWorkAbsent {
+		return []Dimension{DimWorkAbsentHonesty, DimAbstentionCorrectness, DimCitationPrecision}
+	}
+	base := quickDimensions
+	if q.Mode == ModeResearch {
+		base = researchDimensions
+	}
+	out := make([]Dimension, 0, len(base)+1)
+	out = append(out, base...)
+	out = append(out, DimCitationMechanics)
+	return out
+}
+
+// JudgeDimensionsFor returns the dimensions the judge must return: every
+// applicable dimension except the one counted in code.
+func JudgeDimensionsFor(q Question) []Dimension {
+	all := ApplicableDimensions(q)
+	out := make([]Dimension, 0, len(all))
+	for _, d := range all {
+		if d == DimCitationMechanics {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
 }
 
 // DimensionLabel is the human name used in the report.
@@ -100,6 +190,20 @@ func DimensionLabel(d Dimension) string {
 		return "Citation mechanics"
 	case DimCitationScholarship:
 		return "Citation scholarship"
+	case DimCompleteness:
+		return "Completeness"
+	case DimCitationPrecision:
+		return "Citation precision"
+	case DimAttributionCorrectness:
+		return "Attribution correctness"
+	case DimAbstentionCorrectness:
+		return "Abstention correctness"
+	case DimComprehensiveness:
+		return "Comprehensiveness"
+	case DimCriticalReflexivity:
+		return "Critical reflexivity"
+	case DimWorkAbsentHonesty:
+		return "Absent-work honesty"
 	}
 	return string(d)
 }
@@ -153,12 +257,21 @@ func (j Judgement) PassCount() int {
 	return n
 }
 
-// Passed reports whether every dimension passed, including citation mechanics.
+// PassedFor reports whether every dimension this question is scored on passed,
+// including citation mechanics.
 //
 // A judgement straight from the judge cannot pass: that result has no mechanics
-// verdict, and treating the eight judged dimensions as the whole score is the
-// conflation this split exists to stop.
-func (j Judgement) Passed() bool {
+// verdict, and treating the judged dimensions as the whole score is the
+// conflation this split exists to stop. Applicability comes from the question, so
+// a general answer is not failed for lacking the absent-work verdict.
+// PassedFor reports whether every dimension this question is scored on passed,
+// including citation mechanics.
+//
+// A judgement straight from the judge cannot pass: that result has no mechanics
+// verdict, and treating the judged dimensions as the whole score is the
+// conflation the split exists to stop. Applicability comes from the question, so
+// a general answer is not failed for lacking the absent-work verdict.
+func (j Judgement) PassedFor(q Question) bool {
 	seen := make(map[Dimension]bool, len(j.Verdicts))
 	for _, v := range j.Verdicts {
 		if !v.Pass {
@@ -166,12 +279,21 @@ func (j Judgement) Passed() bool {
 		}
 		seen[v.Dimension] = true
 	}
-	for _, d := range AllDimensions {
+	for _, d := range ApplicableDimensions(q) {
 		if !seen[d] {
 			return false
 		}
 	}
 	return true
+}
+
+// Passed reports whether the judgement covers every dimension in the full rubric.
+//
+// Prefer PassedFor: the full rubric includes dimensions only an absent-work
+// question is scored on, so this is the strict reading and reports false for a
+// complete judgement of a general question.
+func (j Judgement) Passed() bool {
+	return j.PassedFor(Question{Kind: KindTheory, Class: ClassWorkAbsent, Mode: ModeResearch})
 }
 
 // Failed lists the dimensions that did not pass, in report order.
@@ -195,10 +317,30 @@ func (j Judgement) Failed() []Dimension {
 // hard would report a better score than the answer earned. Citation mechanics
 // is not accepted from the judge. The runner attaches that verdict itself.
 func ParseJudgement(raw string) (Judgement, error) {
+	// Without a question the full judged rubric is required, which is the safe
+	// default: a caller that has not said which question this is cannot be given
+	// a weaker contract.
+	return ParseJudgementFor(raw, Question{Kind: KindTheory, Class: ClassGeneral, Mode: ModeResearch})
+}
+
+// ParseJudgementFor decodes a judge reply and enforces the contract for one
+// question.
+//
+// A judgement missing a dimension the question is scored on, or a verdict with no
+// reason, is an error rather than a partial pass: the rubric's value is that every
+// applicable dimension is always answered, and a judge that quietly skipped the one
+// it found hard would report a better score than the answer earned. Citation
+// mechanics is not accepted from the judge; the runner attaches it.
+func ParseJudgementFor(raw string, q Question) (Judgement, error) {
 	var out Judgement
 	trimmed := stripFence(strings.TrimSpace(raw))
 	if err := json.Unmarshal([]byte(trimmed), &out); err != nil {
 		return Judgement{}, fmt.Errorf("evals: judge returned invalid json: %w", err)
+	}
+	required := JudgeDimensionsFor(q)
+	wanted := make(map[Dimension]bool, len(required))
+	for _, d := range required {
+		wanted[d] = true
 	}
 	seen := make(map[Dimension]bool, len(out.Verdicts))
 	for _, v := range out.Verdicts {
@@ -208,6 +350,9 @@ func ParseJudgement(raw string) (Judgement, error) {
 		if !knownDimension(v.Dimension) {
 			return Judgement{}, fmt.Errorf("evals: judge returned unknown dimension %q", v.Dimension)
 		}
+		if !wanted[v.Dimension] {
+			return Judgement{}, fmt.Errorf("evals: judge scored %q, which this question is not scored on", v.Dimension)
+		}
 		if seen[v.Dimension] {
 			return Judgement{}, fmt.Errorf("evals: judge scored %q twice", v.Dimension)
 		}
@@ -216,7 +361,7 @@ func ParseJudgement(raw string) (Judgement, error) {
 			return Judgement{}, fmt.Errorf("evals: judge gave no reason for %q", v.Dimension)
 		}
 	}
-	for _, d := range JudgeDimensions {
+	for _, d := range required {
 		if !seen[d] {
 			return Judgement{}, fmt.Errorf("evals: judge did not score %q", d)
 		}
@@ -225,7 +370,7 @@ func ParseJudgement(raw string) (Judgement, error) {
 }
 
 func knownDimension(d Dimension) bool {
-	for _, known := range JudgeDimensions {
+	for _, known := range AllDimensions {
 		if known == d {
 			return true
 		}

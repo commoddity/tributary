@@ -117,17 +117,22 @@ func TestLoad_shippedTheorySet(t *testing.T) {
 	}
 }
 
+// validJudgement is a complete research-mode judgement: the full judged rubric is
+// the strictest contract, so a fixture that satisfies it satisfies every question.
 func validJudgement() string {
-	return `{"verdicts":[` +
-		`{"dimension":"faithfulness","pass":true,"note":"all cited"},` +
-		`{"dimension":"section_fidelity","pass":false,"note":"claim 2 not in passage"},` +
-		`{"dimension":"provenance_completeness","pass":false,"note":"commentary as primary"},` +
-		`{"dimension":"sense_accuracy","pass":true,"note":"one sense"},` +
-		`{"dimension":"contradiction_integrity","pass":false,"note":"invented dispute"},` +
-		`{"dimension":"dialectical_structure","pass":true,"note":"builds"},` +
-		`{"dimension":"analytic_depth","pass":true,"note":"explains"},` +
-		`{"dimension":"citation_scholarship","pass":true,"note":"names authors"}],` +
-		`"summary":"mixed"}`
+	q := evals.Question{Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch}
+	dims := evals.JudgeDimensionsFor(q)
+	verdicts := make([]string, 0, len(dims))
+	for _, d := range dims {
+		pass := "true"
+		note := "holds"
+		if d == evals.DimSectionFidelity {
+			pass = "false"
+			note = "claim 2 not in passage"
+		}
+		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":`+pass+`,"note":"`+note+`"}`)
+	}
+	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"mixed"}`
 }
 
 func TestParseJudgement(t *testing.T) {
@@ -136,16 +141,17 @@ func TestParseJudgement(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParseJudgement: %v", err)
 		}
-		if j.PassCount() != 5 {
-			t.Fatalf("pass count = %d, want 5", j.PassCount())
+		judged := len(evals.JudgeDimensionsFor(evals.Question{
+			Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
+		}))
+		if j.PassCount() != judged-1 {
+			t.Fatalf("pass count = %d, want %d", j.PassCount(), judged-1)
 		}
 		if j.Passed() {
 			t.Fatal("a judgement with failures must not report passed")
 		}
 		failed := j.Failed()
-		want := []evals.Dimension{
-			evals.DimSectionFidelity, evals.DimProvenanceCompleteness, evals.DimContradictionIntegrity,
-		}
+		want := []evals.Dimension{evals.DimSectionFidelity}
 		if len(failed) != len(want) {
 			t.Fatalf("failed = %v, want %v", failed, want)
 		}
@@ -176,7 +182,7 @@ func TestParseJudgement(t *testing.T) {
 	})
 
 	t.Run("a verdict without a reason is an error", func(t *testing.T) {
-		raw := strings.Replace(validJudgement(), `"note":"all cited"`, `"note":"  "`, 1)
+		raw := strings.Replace(validJudgement(), `"note":"holds"`, `"note":"  "`, 1)
 		_, err := evals.ParseJudgement(raw)
 		if err == nil {
 			t.Fatal("expected an error")
@@ -217,8 +223,11 @@ func TestParseJudgement(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParseJudgement: %v", err)
 		}
-		if j.PassCount() != len(evals.JudgeDimensions) {
-			t.Fatalf("pass count = %d, want %d", j.PassCount(), len(evals.JudgeDimensions))
+		judged := evals.JudgeDimensionsFor(evals.Question{
+			Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
+		})
+		if j.PassCount() != len(judged) {
+			t.Fatalf("pass count = %d, want %d (every judged dimension passes here)", j.PassCount(), len(judged))
 		}
 		if j.Passed() {
 			t.Fatal("citation mechanics is attached by the runner, so a judge result alone cannot pass")

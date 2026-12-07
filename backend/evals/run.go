@@ -219,7 +219,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	if err != nil {
 		return Judgement{}, model.Usage{}, fmt.Errorf("evals: judge call: %w", err)
 	}
-	j, err := ParseJudgement(resp.Text)
+	j, err := ParseJudgementFor(resp.Text, q)
 	if err != nil {
 		return Judgement{}, resp.Usage, err
 	}
