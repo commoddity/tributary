@@ -82,7 +82,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | ✅ | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
 | T51 | F07 | [Report export](./T51-report-export.md) | ✅ | T50 | T52 | L7 | Path: question → report. Markdown, print page, EPUB |
 | T52 | F07 | [Research proof](./T52-research-proof.md) | ✅ | T51 | T53 | L8 | Holistic proof of F07 |
-| T53 | F08 | [Eval runner](./T53-eval-runner.md) | Pending | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
+| T53 | F08 | [Eval runner](./T53-eval-runner.md) | InProgress | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
 | T54 | F08 | [Answer judging](./T54-answer-judging.md) | Pending | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
 | T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | Pending | T54 | T56 | L7 | Plain LLM, external search adapter, sweeps, reports |
 | T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | Pending | T55 | T57 | L8 | Holistic proof of F08 and of the product |

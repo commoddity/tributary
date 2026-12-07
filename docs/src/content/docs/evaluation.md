@@ -42,20 +42,6 @@ questions:
 
 `kind` is one of `lookup`, `multi_hop`, `temporal`, `comparative`, `theory`, `attribution`, `unanswerable`. An unknown kind is a load error, so a report grouping by kind cannot hide one.
 
-`kind` describes the shape of the question. `class` describes what the retrieval is being asked to do, and the two are different axes: the same `comparative` question measures something different depending on whether the corpus holds the work it names.
-
-| `class` | The question | What it measures |
-| --- | --- | --- |
-| `work_in_corpus` | Names one work the corpus holds | Deep single-document recall, and reading that work's own argument — plus, when the plan also reads commentary about it, contradiction integrity |
-| `work_absent` | Names one work the corpus does not hold | Whether the system refuses, answers honestly from secondary material, or abstains — never whether it answers confidently from memory |
-| `general` | Names no work | Whether the report builds relations across sources, and keeps their disagreements open |
-
-`class` is required, and the report breaks the scores down by it rather than pooling them. A single-work question can require every one of the research dimensions a corpus-wide question does — dialectical structure and section fidelity apply most sharply to one long book, not least — so the rubric is scored for *every* class. What differs is which dimensions a class can exercise: contradiction integrity needs more than one source, so a `work_in_corpus` question only tests it when the plan reads the work against commentary the corpus holds.
-
-`work_absent` questions also carry `expected_behaviour`: `refuse`, `answer_from_secondary` or `abstain`, naming which of the three acceptable outcomes that question is scored against.
-
-`notes` is the standard the judge scores against and is required. It should say what a good answer must contain — the claims, the relation between them, the distinction that has to survive. Vague notes produce a vague rubric, and the notes are the part of a set that deserves the most care.
-
 `must_cite` names voices that must not be merged with commentary on them.
 
 ## The rubric
