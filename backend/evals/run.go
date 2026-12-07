@@ -44,7 +44,12 @@ type Answer struct {
 // the judge reads. Text is included in full: the judge is asked whether a claim
 // matches a passage's argument, which cannot be answered from a quote.
 type Passage struct {
-	Number      int      `json:"n"`
+	Number int `json:"n"`
+	// DocumentID identifies which document this passage came from, so a judged run
+	// can also report whether the gold was retrieved. Without it a low judged score
+	// cannot be attributed to retrieval or to generation, and those need different
+	// fixes.
+	DocumentID  int64    `json:"document_id,omitempty"`
 	Title       string   `json:"title"`
 	Authors     []string `json:"authors,omitempty"`
 	Kind        string   `json:"kind,omitempty"`
@@ -432,7 +437,7 @@ func ToPassages(ps []chat.Passage) []Passage {
 			pub = p.PublishedAt.UTC().Format("2006-01-02")
 		}
 		out = append(out, Passage{
-			Number: p.Number, Title: p.Title, Authors: p.Authors, Kind: string(p.Kind),
+			Number: p.Number, DocumentID: p.DocumentID, Title: p.Title, Authors: p.Authors, Kind: string(p.Kind),
 			SourceName: p.SourceName, PublishedAt: pub, Section: p.Locator.SectionPath,
 			Truncated: p.Truncated, Text: p.Text,
 		})

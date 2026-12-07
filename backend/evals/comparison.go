@@ -25,6 +25,11 @@ type BaselineResult struct {
 	Dimensions map[Dimension]*DimensionAgreement `json:"dimensions,omitempty"`
 	CostUSD    float64                           `json:"cost_usd"`
 	Questions  int                               `json:"questions"`
+	// Answers holds each question's answer and verdicts. A comparison that kept only
+	// per-dimension totals could not answer the question a low score raises: was the
+	// gold retrieved, or did the model misuse what it got? Those are different fixes,
+	// and telling them apart needs the answer beside its passages.
+	Answers []Answer `json:"answers,omitempty"`
 	// Notes carries anything the arm had to say about itself: that the web leg was
 	// unreachable, that a question was skipped, and so on.
 	Notes []string `json:"notes,omitempty"`
@@ -108,6 +113,40 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 		b.WriteString("\nQuality per dollar is the judged pass rate divided by the variant's cost over the " +
 			"whole set. A variant whose cost was not measured is sorted below every priced one rather " +
 			"than treated as free.\n\n")
+	}
+
+	// Per-question detail, which is what makes a low score diagnosable: an answer
+	// judged against passages that do not contain the gold is a retrieval failure,
+	// while one that had the gold and misused it is a generation failure. The two
+	// need different fixes, and the score alone cannot tell them apart.
+	for _, r := range sortedBaselines(c.Baselines) {
+		if len(r.Answers) == 0 {
+			continue
+		}
+		fmt.Fprintf(b, "### %s — per question\n\n", r.Baseline)
+		b.WriteString("| Question | Passed | Passages | Failed dimensions |\n")
+		b.WriteString("| --- | --- | --- | --- |\n")
+		for _, a := range r.Answers {
+			failed := make([]string, 0, len(a.Judgement.Verdicts))
+			for _, v := range a.Judgement.Verdicts {
+				if !v.Pass {
+					failed = append(failed, string(v.Dimension))
+				}
+			}
+			sort.Strings(failed)
+			passed := fmt.Sprintf("%d/%d", a.Judgement.PassCount(), len(a.Judgement.Verdicts))
+			failText := strings.Join(failed, ", ")
+			if failText == "" {
+				failText = "—"
+			}
+			errText := ""
+			if a.Err != "" {
+				errText = " (error: " + a.Err + ")"
+			}
+			fmt.Fprintf(b, "| %s | %s | %d | %s%s |\n",
+				a.QuestionID, passed, len(a.Passages), failText, errText)
+		}
+		b.WriteString("\n")
 	}
 
 	if len(c.Skipped) > 0 {
