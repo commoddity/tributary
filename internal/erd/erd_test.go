@@ -39,6 +39,33 @@ func TestParseDirReadsMigrations(t *testing.T) {
 	if !strings.Contains(mermaid, "documents {") {
 		t.Fatal("mermaid missing documents entity")
 	}
+	if strings.Contains(mermaid, " PK FK") {
+		t.Fatal("Mermaid rejects adjacent key markers; emit PK, FK with a comma")
+	}
+	if !strings.Contains(mermaid, " PK, FK") {
+		t.Fatal("expected at least one composite PK, FK column")
+	}
+}
+
+func TestMermaidKeyMarkers(t *testing.T) {
+	model := Model{Tables: []Table{{
+		Name: "t",
+		Columns: []Column{
+			{Name: "id", Type: "uuid", PK: true},
+			{Name: "parent_id", Type: "uuid", References: "t"},
+			{Name: "both", Type: "uuid", PK: true, References: "t"},
+		},
+	}}}
+	got := model.Mermaid()
+	for _, want := range []string{
+		"string id PK\n",
+		"string parent_id FK\n",
+		"string both PK, FK\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("missing %q in:\n%s", want, got)
+		}
+	}
 }
 
 func TestReplaceBlockRoundTrip(t *testing.T) {

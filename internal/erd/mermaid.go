@@ -25,12 +25,14 @@ func (m Model) Mermaid() string {
 			b.WriteString(mermaidType(column.Type))
 			b.WriteString(" ")
 			b.WriteString(column.Name)
-			if column.PK {
+			// Mermaid requires a comma between key markers (`PK, FK`). `PK FK`
+			// without one is a parse error on GitHub and in mermaid.js.
+			switch {
+			case column.PK && column.References != "":
+				b.WriteString(" PK, FK")
+			case column.PK:
 				b.WriteString(" PK")
-			}
-			if column.References != "" {
-				// FK is Mermaid's own key marker; the relationship lines below carry
-				// the target, so repeating the table name here would be wrong.
+			case column.References != "":
 				b.WriteString(" FK")
 			}
 			b.WriteString("\n")

@@ -13,8 +13,8 @@ diagram by hand. The same block also lives in the repository
 ```mermaid
 erDiagram
     chunk_embeddings {
-        int chunk_id PK FK
-        int embedding_set_id PK FK
+        int chunk_id PK, FK
+        int embedding_set_id PK, FK
         string embedding
         string document_id
     }
@@ -46,8 +46,8 @@ erDiagram
         string archived_at
     }
     document_topics {
-        int document_id PK FK
-        int topic_id PK FK
+        int document_id PK, FK
+        int topic_id PK, FK
     }
     documents {
         int id PK
@@ -91,7 +91,7 @@ erDiagram
         string status
     }
     message_citations {
-        string message_id PK FK
+        string message_id PK, FK
         int n PK
         int chunk_id
         int document_id
@@ -125,12 +125,12 @@ erDiagram
         string created_at
     }
     research_effects {
-        string job_id PK FK
+        string job_id PK, FK
         string state PK
         int sequence
     }
     research_events {
-        string job_id PK FK
+        string job_id PK, FK
         int sequence PK
         string from_state
         string to_state
@@ -139,7 +139,7 @@ erDiagram
         string details
     }
     research_evidence {
-        string job_id PK FK
+        string job_id PK, FK
         string sub_question_id PK
         int chunk_id PK
         int document_id
@@ -158,7 +158,7 @@ erDiagram
         string created_at
     }
     research_harvests {
-        string job_id PK FK
+        string job_id PK, FK
         string sub_question_id PK
         int kept
         int dropped
@@ -186,7 +186,7 @@ erDiagram
         int plan_revision
     }
     research_reports {
-        string job_id PK FK
+        string job_id PK, FK
         int revision PK
         string summary
         string sections
