@@ -33,6 +33,10 @@ type IntakeQuestion struct {
 	Where string
 	// Else carries anything the author added outside the numbered questions.
 	Else string
+	// Author is who wrote it, when the sheet says. A question written by a person is
+	// worth more than one written by whoever built the system, so the provenance is
+	// recorded rather than discarded — the set's description names every author.
+	Author string
 }
 
 // intakeHeadingPattern matches a field label in the intake sheet, with or without markdown
@@ -42,6 +46,9 @@ type IntakeQuestion struct {
 // develop…" in the sheet's prose matches "your question" and the rest of the sentence is
 // imported as a question.
 var intakeHeadingPattern = regexp.MustCompile(`(?i)^[\s*_#]*(your question|what a good answer would have to contain|where you would look|anything else)\b[\s*_]*[:.]?[\s*_]*(.*)$`)
+
+// intakeFromPattern matches the attribution line the web form writes: "From: A Name".
+var intakeFromPattern = regexp.MustCompile(`(?i)^[\s*_#]*from\s*[:]\s*(.+?)[\s*_]*$`)
 
 // fencePattern matches a fenced block delimiter.
 var fencePattern = regexp.MustCompile("^\\s*(?:```|~~~)")
@@ -77,6 +84,8 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 	var problems []string
 
 	var current *IntakeQuestion
+	// author is the sheet's "From:" line, applied to every question it contains.
+	author := ""
 	fields := map[string]*intakeField{
 		"question": {}, "standard": {}, "where": {}, "else": {},
 	}
@@ -100,6 +109,7 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 		cur.Standard = fields["standard"].text()
 		cur.Where = fields["where"].text()
 		cur.Else = fields["else"].text()
+		cur.Author = author
 		out = append(out, cur)
 		current = nil
 		reset()
@@ -120,6 +130,10 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 		}
 		if inFence {
 			fenced = append(fenced, line)
+			continue
+		}
+		if m := intakeFromPattern.FindStringSubmatch(line); m != nil {
+			author = strings.TrimSpace(m[1])
 			continue
 		}
 		if m := intakeHeadingPattern.FindStringSubmatch(line); m != nil {
@@ -214,10 +228,22 @@ func IntakeToSet(name string, questions []IntakeQuestion) Set {
 		"a good answer would have to meet. Judging-only: no gold, because the point is how " +
 		"an answer reads rather than whether a named document was found."
 	var notes []string
+	var authors []string
+	seenAuthor := make(map[string]bool, 4)
 	for _, in := range questions {
 		if extra := strings.TrimSpace(in.Else); extra != "" {
 			notes = append(notes, extra)
 		}
+		if name := strings.TrimSpace(in.Author); name != "" && !seenAuthor[name] {
+			seenAuthor[name] = true
+			authors = append(authors, name)
+		}
+	}
+	if len(authors) > 0 {
+		// Provenance survives because a question written by a person is worth more than one
+		// written by whoever built the system, and a report that cannot say who wrote them
+		// cannot make that distinction later.
+		description += "\n\nWritten by: " + strings.Join(authors, ", ") + "."
 	}
 	if len(notes) > 0 {
 		description += "\n\nWhat the author added alongside the questions:\n\n" +
@@ -231,6 +257,14 @@ func IntakeToSet(name string, questions []IntakeQuestion) Set {
 	}
 	used := make(map[string]bool, len(questions))
 	for i, in := range questions {
+		// A question with no standard is skipped rather than imported with empty notes. The
+		// set contract rejects empty notes for a good reason — the judge would score it
+		// against nothing and it would pass by default — and importing it anyway would fail
+		// the whole set because one respondent left one field blank. The parser has already
+		// reported it, so it is chased up rather than silently dropped.
+		if strings.TrimSpace(in.Standard) == "" {
+			continue
+		}
 		id := questionSlug(in.Question, i+1)
 		for used[id] {
 			id = id + "-x"

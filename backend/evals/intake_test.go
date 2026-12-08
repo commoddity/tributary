@@ -25,22 +25,22 @@ func intakeSheet() string {
 		"**Your question.**",
 		"",
 		fence,
-		"why is much of Africa still poor despite decades of independence",
+		"why does the northern province still lag behind the south",
 		fence,
 		"",
 		"**What a good answer would have to contain** for you to come away satisfied. Two or three",
 		"sentences.",
 		"",
 		fence,
-		"It has to engage the underdevelopment argument rather than list causes. I would want it",
-		"to name the mechanisms it means, and to distinguish what the sources argue from what is",
+		"It has to name the mechanism rather than list causes. I would want it",
+		"to say what it is measuring, and to distinguish what the sources argue from what is",
 		"settled fact.",
 		fence,
 		"",
 		"**Where you would look**, if you have an idea. A guess, not a requirement.",
 		"",
 		fence,
-		"I would expect this in Rodney, maybe Amin.",
+		"I would expect this in Marchetti, maybe Okonjo.",
 		fence,
 		"",
 		"---",
@@ -50,7 +50,7 @@ func intakeSheet() string {
 		"**Your question.**",
 		"",
 		fence,
-		`What does "settler colonialism" let you see that "colonialism" does not?`,
+		`What does "the reform" let you see that "the policy" does not?`,
 		fence,
 		"",
 		"**What a good answer would have to contain.**",
@@ -92,13 +92,13 @@ func TestParseQuestionIntake_readsTheSheet(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("got %d questions, want 2: %+v", len(got), got)
 	}
-	if !strings.Contains(got[0].Question, "why is much of Africa still poor") {
+	if !strings.Contains(got[0].Question, "northern province still lag") {
 		t.Fatalf("question 1 is %q", got[0].Question)
 	}
-	if !strings.Contains(got[0].Standard, "underdevelopment argument") {
+	if !strings.Contains(got[0].Standard, "name the mechanism") {
 		t.Fatalf("question 1's standard is %q", got[0].Standard)
 	}
-	if !strings.Contains(got[0].Where, "Rodney") {
+	if !strings.Contains(got[0].Where, "Marchetti") {
 		t.Fatalf("question 1's where is %q", got[0].Where)
 	}
 	if len(problems) != 0 {
@@ -215,7 +215,7 @@ func TestIntakeToSet_recordsTheGuessAsAGuess(t *testing.T) {
 	set := IntakeToSet("imported", got)
 
 	notes := set.Questions[0].Notes
-	if !strings.Contains(notes, "Rodney") {
+	if !strings.Contains(notes, "Marchetti") {
 		t.Fatalf("the author's guess was dropped: %q", notes)
 	}
 	if !strings.Contains(notes, "guess") {
@@ -273,16 +273,92 @@ func TestIntakeToSet_keepsTheAnythingElseNote(t *testing.T) {
 	}
 }
 
+// TestParseQuestionIntake_readsTheFromLine keeps provenance. The web form writes "From: A Name"
+// at the top, and a question written by a person is worth more than one written by whoever
+// built the system — a set that cannot say who wrote them cannot make that distinction later.
+func TestParseQuestionIntake_readsTheFromLine(t *testing.T) {
+	sheet := strings.Join([]string{
+		"# Questions for the research assistant",
+		"",
+		"From: Test Person",
+		"",
+		"## Question 1",
+		"",
+		"**Your question.**",
+		"",
+		fence,
+		"Why does capital concentrate?",
+		fence,
+		"",
+		"**What a good answer would have to contain.**",
+		"",
+		fence,
+		"It should name the mechanism, not just the tendency.",
+		fence,
+	}, "\n")
+	got, _, err := ParseQuestionIntake(sheet)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d questions", len(got))
+	}
+	if got[0].Author != "Test Person" {
+		t.Fatalf("author is %q, want %q", got[0].Author, "Test Person")
+	}
+	// And it must reach the set, not be dropped on the way.
+	set := IntakeToSet("imported", got)
+	if !strings.Contains(set.Description, "Test Person") {
+		t.Fatalf("the author was dropped from the set: %q", set.Description)
+	}
+	// The attribution line must not become a question.
+	for _, q := range set.Questions {
+		if strings.Contains(q.Question, "From:") {
+			t.Fatalf("the attribution leaked into a question: %q", q.Question)
+		}
+	}
+}
+
+// TestIntakeToSet_skipsAQuestionWithNoStandard is the difference between one respondent's
+// omission and a failed import.
+//
+// The set contract rejects empty notes for a good reason: the judge would score the question
+// against nothing and it would pass by default. But a form collects several people's answers at
+// once, and one person leaving one field blank must not stop everybody else's questions from
+// being run. The parser reports the omission, so it is chased up rather than silently dropped.
+func TestIntakeToSet_skipsAQuestionWithNoStandard(t *testing.T) {
+	set := IntakeToSet("imported", []IntakeQuestion{
+		{Question: "A complete one?", Standard: "It must do the thing."},
+		{Question: "An incomplete one?", Standard: ""},
+		{Question: "Another complete one?", Standard: "It must do the other thing."},
+	})
+	if len(set.Questions) != 2 {
+		t.Fatalf("got %d questions, want the two with standards: %+v", len(set.Questions), set.Questions)
+	}
+	for _, q := range set.Questions {
+		if strings.TrimSpace(q.Notes) == "" {
+			t.Fatalf("%s was imported with empty notes", q.ID)
+		}
+	}
+	raw, merr := yaml.Marshal(set)
+	if merr != nil {
+		t.Fatalf("marshal: %v", merr)
+	}
+	if _, err := Parse(raw); err != nil {
+		t.Fatalf("the set does not load after skipping the incomplete question: %v", err)
+	}
+}
+
 // TestQuestionSlug_isReadableAndUnique keeps ids findable in a review document, and stops two
 // questions with the same opening words from colliding.
 func TestQuestionSlug_isReadableAndUnique(t *testing.T) {
-	first := questionSlug("Why is much of Africa still poor?", 1)
-	if !strings.Contains(first, "africa") {
+	first := questionSlug("Why does the northern province still lag?", 1)
+	if !strings.Contains(first, "northern") {
 		t.Fatalf("the slug %q carries no identifying word", first)
 	}
 	set := IntakeToSet("s", []IntakeQuestion{
-		{Question: "Why is much of Africa still poor?", Standard: "a"},
-		{Question: "Why is much of Africa still poor?", Standard: "b"},
+		{Question: "Why does the northern province still lag?", Standard: "a"},
+		{Question: "Why does the northern province still lag?", Standard: "b"},
 	})
 	if set.Questions[0].ID == set.Questions[1].ID {
 		t.Fatalf("two questions share the id %q", set.Questions[0].ID)
