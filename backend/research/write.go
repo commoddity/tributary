@@ -45,7 +45,67 @@ type writeDraft struct {
 	OpenQuestions []string `json:"open_questions"`
 }
 
-// WriteDeps is what the writer needs.
+// looseDraft is writeDraft with evidence ids that may be quoted or object-shaped.
+//
+// A reasoning model sometimes writes "3887" instead of 3887, and one question in a
+// twelve-question run failed outright because a single evidence id arrived quoted: the whole
+// report was lost to a JSON error rather than a usable draft. A quoted number is not a different
+// claim, so a second parse accepts it instead of failing the job.
+type looseDraft struct {
+	Summary  string `json:"summary"`
+	Sections []struct {
+		SubQuestionID string        `json:"sub_question_id"`
+		Title         string        `json:"title"`
+		Paragraphs    []string      `json:"paragraphs"`
+		Evidence      []evidenceIDs `json:"evidence"`
+	} `json:"sections"`
+	Synthesis struct {
+		Paragraphs []string      `json:"paragraphs"`
+		Evidence   []evidenceIDs `json:"evidence"`
+	} `json:"synthesis"`
+	Contradictions []struct {
+		ClaimA    string      `json:"claim_a"`
+		EvidenceA evidenceIDs `json:"evidence_a"`
+		ClaimB    string      `json:"claim_b"`
+		EvidenceB evidenceIDs `json:"evidence_b"`
+		Note      string      `json:"note"`
+	} `json:"contradictions"`
+	OpenQuestions []string `json:"open_questions"`
+}
+
+// toStrict converts a tolerant parse into the strict shape the writer works with.
+func (l looseDraft) toStrict() writeDraft {
+	out := writeDraft{Summary: l.Summary, OpenQuestions: l.OpenQuestions}
+	for _, s := range l.Sections {
+		sec := struct {
+			SubQuestionID string    `json:"sub_question_id"`
+			Title         string    `json:"title"`
+			Paragraphs    []string  `json:"paragraphs"`
+			Evidence      [][]int64 `json:"evidence"`
+		}{SubQuestionID: s.SubQuestionID, Title: s.Title, Paragraphs: s.Paragraphs}
+		for _, ids := range s.Evidence {
+			sec.Evidence = append(sec.Evidence, []int64(ids))
+		}
+		out.Sections = append(out.Sections, sec)
+	}
+	for _, ids := range l.Synthesis.Evidence {
+		out.Synthesis.Evidence = append(out.Synthesis.Evidence, []int64(ids))
+	}
+	out.Synthesis.Paragraphs = l.Synthesis.Paragraphs
+	for _, c := range l.Contradictions {
+		con := struct {
+			ClaimA    string  `json:"claim_a"`
+			EvidenceA []int64 `json:"evidence_a"`
+			ClaimB    string  `json:"claim_b"`
+			EvidenceB []int64 `json:"evidence_b"`
+			Note      string  `json:"note"`
+		}{ClaimA: c.ClaimA, ClaimB: c.ClaimB, Note: c.Note,
+			EvidenceA: []int64(c.EvidenceA), EvidenceB: []int64(c.EvidenceB)}
+		out.Contradictions = append(out.Contradictions, con)
+	}
+	return out
+}
+
 // WriteDeps is what the writer needs.
 type WriteDeps struct {
 	Model   model.Model
@@ -572,15 +632,60 @@ func firstFootnote(chunks []int64, c *citer) (int, bool) {
 	return 0, false
 }
 
+// evidenceIDs is one paragraph's evidence ids, tolerant of how the writer wrote them.
+//
+// The schema says integers, and a reasoning model still sometimes emits "3887" as a string —
+// measured: one question in a twelve-question run failed outright because a single evidence id
+// arrived quoted, and the whole report was lost to a JSON error rather than a usable draft. A
+// quoted number is not a different claim, so it is accepted.
+type evidenceIDs []int64
+
+// UnmarshalJSON accepts a number, a quoted number, or an object with an id field.
+func (e *evidenceIDs) UnmarshalJSON(b []byte) error {
+	var raw []any
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return err
+	}
+	out := make(evidenceIDs, 0, len(raw))
+	for _, v := range raw {
+		switch t := v.(type) {
+		case float64:
+			out = append(out, int64(t))
+		case string:
+			if n, err := strconv.ParseInt(strings.TrimSpace(t), 10, 64); err == nil {
+				out = append(out, n)
+			}
+		case map[string]any:
+			// A model that read the prompt as "cite the evidence object" emits {"chunk_id": 12}.
+			for _, key := range []string{"chunk_id", "id", "evidence_id"} {
+				if n, ok := t[key].(float64); ok {
+					out = append(out, int64(n))
+					break
+				}
+			}
+		}
+	}
+	*e = out
+	return nil
+}
+
 func parseDraft(raw string) (writeDraft, error) {
 	start := strings.Index(raw, "{")
 	end := strings.LastIndex(raw, "}")
 	if start < 0 || end <= start {
 		return writeDraft{}, fmt.Errorf("research: no report object in the answer")
 	}
+	body := []byte(raw[start : end+1])
 	var draft writeDraft
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &draft); err != nil {
+	if err := json.Unmarshal(body, &draft); err == nil {
+		return draft, nil
+	}
+	// One quoted evidence id must not cost the whole report. The strict parse is tried first so
+	// an ordinary draft takes the ordinary path; the tolerant parse only runs when it fails, and
+	// a body neither parser can read is still an error.
+	var loose looseDraft
+	if err := json.Unmarshal(body, &loose); err != nil {
 		return writeDraft{}, fmt.Errorf("research: report json: %w", err)
 	}
-	return draft, nil
+	return loose.toStrict(), nil
 }
