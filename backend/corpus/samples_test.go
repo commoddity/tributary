@@ -1,4 +1,4 @@
-package samples_test
+package corpus_test
 
 import (
 	"bufio"
@@ -43,7 +43,7 @@ var wantFiles = map[string]struct {
 var forbiddenSuffix = []string{".mp3", ".flac", ".wav", ".ogg", ".mp4"}
 
 func TestSampleCorpus(t *testing.T) {
-	root := "."
+	root := filepath.Join("..", "..", "samples")
 	if _, err := os.Stat(root); err != nil {
 		t.Fatalf("samples dir: %v", err)
 	}
@@ -209,7 +209,7 @@ func provenanceFiles(path string) ([]string, error) {
 }
 
 func TestProvenanceTablePresent(t *testing.T) {
-	raw, err := os.ReadFile("PROVENANCE.md")
+	raw, err := os.ReadFile(filepath.Join("..", "..", "samples", "PROVENANCE.md"))
 	if err != nil {
 		t.Fatalf("read PROVENANCE: %v", err)
 	}

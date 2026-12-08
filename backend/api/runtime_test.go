@@ -11,7 +11,6 @@ import (
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/model"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -21,7 +20,8 @@ func TestGetRuntime_fakeChat(t *testing.T) {
 		Auth:    authtest.DevToken(token),
 		Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
-	router.MountRuntime(srv, api.RuntimeDeps{Chat: model.ChatDescribe{Mode: "fake", Ready: true}})
+	runtime := api.RuntimeDeps{Chat: model.ChatDescribe{Mode: "fake", Ready: true}}
+	server.Mount(srv, server.Deps{Runtime: &runtime})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/runtime", nil)
 	req.Header.Set("Authorization", "Bearer "+token)

@@ -13,7 +13,6 @@ import (
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/identity"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -97,11 +96,12 @@ func writeServer(t *testing.T, w admin.UserWriter, ov *fakeOverrides, st admin.S
 		id, _ := auth.IdentityFromContext(r.Context())
 		_, _ = w.Write([]byte(id.Subject))
 	}))
-	router.MountAdminWrites(srv, admin.WriteDeps{
+	write := admin.WriteDeps{
 		Writer: w, Overrides: ov, Settings: st,
 		Roles: []identity.Role{{ID: "rol_read", Name: "reader"}, {ID: "rol_admin", Name: "admin"}},
 		Log:   slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Write: &write}})
 	return srv
 }
 
@@ -170,11 +170,12 @@ func TestSetRolesRefusesSelf(t *testing.T) {
 	srv := server.New(server.Options{
 		Handler: slog.DiscardHandler, Auth: authtest.Token("admin-token", auth.AdminManage),
 	})
-	router.MountAdminWrites(srv, admin.WriteDeps{
+	write := admin.WriteDeps{
 		Writer: w, Overrides: ov, Settings: &fakeSettings{},
 		Roles: []identity.Role{{ID: "rol_admin", Name: "admin"}},
 		Log:   slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Write: &write}})
 
 	// The token identity's subject is "dev" (authtest.Token), so changing that
 	// subject's own role must be refused.
@@ -277,10 +278,11 @@ func TestWriteRequiresAdmin(t *testing.T) {
 	srv := server.New(server.Options{
 		Handler: slog.DiscardHandler, Auth: authtest.Token("chat", auth.ChatUse),
 	})
-	router.MountAdminWrites(srv, admin.WriteDeps{
+	write := admin.WriteDeps{
 		Writer: &fakeWriter{}, Overrides: &fakeOverrides{}, Settings: &fakeSettings{},
 		Log: slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Write: &write}})
 	req := httptest.NewRequest(http.MethodPost, "/v1/admin/users", strings.NewReader(`{"email":"a@b.test","role":"reader"}`))
 	req.Header.Set("Authorization", "Bearer chat")
 	rec := httptest.NewRecorder()

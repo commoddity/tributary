@@ -2,8 +2,8 @@
 description: Go conventions, tests, lint and logging for Tributary
 globs:
   - "**/*.go"
-  - "go.mod"
-  - "go.sum"
+  - "backend/go.mod"
+  - "backend/go.sum"
   - ".golangci.yml"
   - "Makefile"
 alwaysApply: false

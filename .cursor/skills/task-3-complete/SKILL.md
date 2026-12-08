@@ -161,6 +161,11 @@ status, exit code, or default that a page in `docs/`, `README.md`, or
 did, confirm the page matches the code. A stale statement blocks close-out.
 When no page stated the fact, say so.
 
+When this task changed HTTP routes, confirm `backend/openapi.yaml` still matches
+`server.Mount` (respecting `api.OpenAPIExcludedRoutes`). `TestRoutesMatchSpec`
+runs inside `make verify`; a deliberate exclusion belongs only in
+`OpenAPIExcludedRoutes`, not a skipped test.
+
 ### 5b. Feature close-out sweep (last task of a feature only)
 
 Run this when, after this task is marked ✅, no INDEX row of this task's

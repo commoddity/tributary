@@ -23,7 +23,6 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/research"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/skills"
@@ -119,23 +118,22 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		TranscriptWindow: cfg.TranscriptWindow, EmbedModel: cfg.EmbedModel,
 		EmbedEndpointLabel: cfg.EmbedEndpointLabel,
 	}
-	routes := router.Deps{
-		Ingest: ingest.Deps{
-			Service: svc, MaxDocuments: cfg.MaxDocuments, MaxRequestBytes: cfg.MaxRequestBytes,
-			MaxDocumentBytes: cfg.MaxDocumentBytes, Log: logx.WithComponent(handler, "ingest"),
-		},
+	ingestDeps := ingest.Deps{
+		Service: svc, MaxDocuments: cfg.MaxDocuments, MaxRequestBytes: cfg.MaxRequestBytes,
+		MaxDocumentBytes: cfg.MaxDocumentBytes, Log: logx.WithComponent(handler, "ingest"),
 	}
+	routes := server.Deps{Ingest: &ingestDeps}
 	retriever, err := newRetriever(cfg, st, emb, handler)
 	if err != nil {
 		return nil, err
 	}
-	routes.Retrieval = api.Deps{
+	routes.Retrieval = &api.Deps{
 		Retriever: retriever,
 		Policy:    policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
 		Keep:      cfg.SearchKeep,
 		Log:       slog.New(handler),
 	}
-	routes.MCP = mcp.Options{
+	routes.MCP = &mcp.Options{
 		Retriever:    retriever,
 		Policy:       policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
 		Keep:         cfg.SearchKeep,
@@ -207,9 +205,9 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			}
 		}
 	}
-	routes.WebAuth = cfg.WebAuth
+	routes.WebAuth = &cfg.WebAuth
 	chatDescribe := model.DescribeChat(cfg.Models, cfg.ModelAPIKeys, chain)
-	routes.Runtime = api.RuntimeDeps{Chat: chatDescribe}
+	routes.Runtime = &api.RuntimeDeps{Chat: chatDescribe}
 	if st != nil {
 		chatDeps := api.ChatDeps{
 			Engine: chatEng, Store: st,
@@ -220,7 +218,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		}
 		routes.Chat = &chatDeps
 		svc := researchService(cfg, st, retriever, chain, handler)
-		routes.Research = &router.Research{Runner: svc, Log: slog.New(handler)}
+		routes.Research = &server.ResearchDeps{Runner: svc, Log: slog.New(handler)}
 		srv.SetBackground(func(ctx context.Context) {
 			svc.Steps()
 			if svc.Harvest.Retriever == nil || svc.Harvest.Model == nil {
@@ -236,25 +234,24 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			if mgmt, merr := newManagement(cfg, logx.WithComponent(handler, "admin"), mgmtClient); merr != nil {
 				return nil, merr
 			} else if mgmt != nil {
-				routes.Admin = &router.Admin{
-					Read: admin.Deps{
-						Directory: mgmt,
-						Usage:     admin.SettingsAdapter{Store: st},
-						Log:       slog.New(handler),
-					},
-					Write: admin.WriteDeps{
-						Writer: mgmt, Overrides: invalidator,
-						Settings:   admin.SettingsAdapter{Store: st},
-						Roles:      adminRoles(mgmt),
-						Connection: cfg.IdentityConnection,
-						ResultURL:  cfg.WebAuth.LogoutRedirectURI,
-						Log:        slog.New(handler),
-					},
+				read := admin.Deps{
+					Directory: mgmt,
+					Usage:     admin.SettingsAdapter{Store: st},
+					Log:       slog.New(handler),
 				}
+				write := admin.WriteDeps{
+					Writer: mgmt, Overrides: invalidator,
+					Settings:   admin.SettingsAdapter{Store: st},
+					Roles:      adminRoles(mgmt),
+					Connection: cfg.IdentityConnection,
+					ResultURL:  cfg.WebAuth.LogoutRedirectURI,
+					Log:        slog.New(handler),
+				}
+				routes.Admin = &server.AdminDeps{Read: &read, Write: &write}
 			}
 		}
 	}
-	router.Mount(srv, routes)
+	server.Mount(srv, routes)
 	return srv, nil
 }
 

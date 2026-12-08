@@ -2,14 +2,13 @@
 # Gate: make verify (lint, test, web test, web build, and the Go build).
 # The web build is its own step. Install hooks once: make install-hooks
 
-GO ?= go
+GO ?= go -C backend
 GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
-MAIN_PKG ?= ./backend/cmd/tributary
-# Explicit package paths: a repository-wide pattern also walks directories that
-# are not Go code, which fails on anything unreadable there.
-GO_PKGS ?= ./backend/...
+MAIN_PKG ?= ./cmd/tributary
+GO_PKGS ?= ./...
+SQLC_CONFIG ?= database/sqlc/sqlc.yaml
 WEB_DIR ?= frontend
 DOCS_DIR ?= docs
 COMPOSE ?= docker compose -f docker/compose/compose.yaml
@@ -34,7 +33,7 @@ help:
 	@echo "  make test-e2e           - browser proof (Playwright); not part of verify"
 	@echo "  make verify-all         - verify + integration + e2e (run once per feature close-out)"
 	@echo "  make build              - go build ./..."
-	@echo "  make build-binary       - CGO_ENABLED=0 binary of backend/cmd/tributary at dist/tributary"
+	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
@@ -57,14 +56,14 @@ help:
 	@echo "  make install-hooks      - lefthook install"
 
 lint:
-	$(GOLANGCI_LINT) run $(GO_PKGS)
+	cd backend && $(GOLANGCI_LINT) run ./...
 
 vet:
 	$(GO) vet $(GO_PKGS)
 
 fmt:
 	$(GO) fmt ./...
-	@command -v goimports >/dev/null 2>&1 && goimports -w . || true
+	@command -v goimports >/dev/null 2>&1 && goimports -w backend || true
 
 test:
 	$(GO) test $(GO_PKGS)
@@ -103,10 +102,10 @@ sqlc-generate:
 	@# cannot fetch them will refuse. Falling back to a pinned binary keeps the
 	@# generated output correct and, more importantly, removes the temptation to
 	@# hand-edit backend/database/sqlc/*.sql.go when the tool will not run.
-	@if $(GO) tool sqlc generate -f backend/database/sqlc/sqlc.yaml 2>/dev/null; then :; else \
+	@if $(GO) tool sqlc generate -f $(SQLC_CONFIG) 2>/dev/null; then :; else \
 		echo "go tool sqlc failed; installing pinned sqlc $(SQLC_VERSION)"; \
 		GOBIN=$(SQLC_BIN_DIR) $(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) && \
-		$(SQLC_BIN_DIR)/sqlc generate -f backend/database/sqlc/sqlc.yaml; \
+		$(SQLC_BIN_DIR)/sqlc generate -f $(SQLC_CONFIG); \
 	fi
 
 # sqlc regenerates the query bindings and the schema ERD together so a migration
@@ -115,10 +114,10 @@ sqlc: sqlc-generate erd
 
 # erd regenerates the Mermaid entity-relationship diagram from backend/database/migrations/.
 erd:
-	$(GO) run ./backend/cmd/erdgen
+	$(GO) run ./cmd/erdgen
 
 erd-check:
-	$(GO) run ./backend/cmd/erdgen -check
+	$(GO) run ./cmd/erdgen -check
 
 # sqlc-check fails when backend/database/sqlc does not match queries and migrations.
 # Generated output that has drifted from its source means someone edited it by
@@ -142,14 +141,14 @@ erd-check:
 sqlc-check:
 	@tmp=$$(mktemp -d); \
 	trap 'rm -rf "$$tmp"' EXIT; \
-	mkdir -p "$$tmp/backend/database/sqlc"; \
-	cp -a backend/database/queries backend/database/migrations "$$tmp/backend/database/" || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
-	cp backend/database/sqlc/sqlc.yaml "$$tmp/backend/database/sqlc/sqlc.yaml" || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
-	cd "$$tmp" && $(MAKE) --no-print-directory -f "$(CURDIR)/Makefile" sqlc-generate >/dev/null 2>&1 \
+	mkdir -p "$$tmp/database/sqlc"; \
+	cp -a backend/database/queries backend/database/migrations "$$tmp/database/" || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
+	cp backend/database/sqlc/sqlc.yaml "$$tmp/database/sqlc/sqlc.yaml" || { echo "sqlc-check: cannot copy sources"; exit 1; }; \
+	SQLC_CONFIG="$$tmp/database/sqlc/sqlc.yaml" $(MAKE) --no-print-directory -f "$(CURDIR)/Makefile" sqlc-generate \
 	  || { echo "sqlc-check: regeneration failed"; exit 1; }; \
-	if ! /usr/bin/diff -r -q backend/database/sqlc "$(CURDIR)/backend/database/sqlc" >/dev/null; then \
+	if ! /usr/bin/diff -r -q "$$tmp/database/sqlc" "$(CURDIR)/backend/database/sqlc" >/dev/null; then \
 	  echo "backend/database/sqlc does not match its queries and migrations:"; \
-	  /usr/bin/diff -r -q backend/database/sqlc "$(CURDIR)/backend/database/sqlc" | sed 's|^|  |' | head -10; \
+	  /usr/bin/diff -r -q "$$tmp/database/sqlc" "$(CURDIR)/backend/database/sqlc" | sed 's|^|  |' | head -10; \
 	  echo "run 'make sqlc' and commit the result"; exit 1; \
 	fi; \
 	echo "sqlc output matches its source"; \

@@ -121,6 +121,8 @@ Prefer refine. Add `<!-- last-verified: YYYY-MM -->`.
 
 When the diff makes a statement in `docs/`, `README.md`, or `planning/FUTURE.md` false, update that page in this run. A rule bullet does not replace the page. Read `docs.mdc` first. When no page states the changed fact, say so.
 
+When the diff adds or changes HTTP routes, update `backend/openapi.yaml` in the same run unless the route belongs in `api.OpenAPIExcludedRoutes` only. `TestRoutesMatchSpec` is part of `make verify`.
+
 ---
 
 ## Shared integrity

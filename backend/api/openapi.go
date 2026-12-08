@@ -8,8 +8,15 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
+// OpenAPIExcludedRoutes are registered in production but intentionally absent
+// from openapi.yaml. GET /v1/auth/config is public browser sign-in settings,
+// not part of the authenticated product API contract.
+var OpenAPIExcludedRoutes = []string{"GET /v1/auth/config"}
+
 // CheckRoutes reports when the OpenAPI paths and the registered patterns differ.
+// Patterns listed in OpenAPIExcludedRoutes are ignored.
 func CheckRoutes(spec []byte, patterns []string) error {
+	patterns = filterExcluded(patterns)
 	var doc struct {
 		Paths map[string]map[string]yaml.Node `yaml:"paths"`
 	}
@@ -32,6 +39,20 @@ func CheckRoutes(spec []byte, patterns []string) error {
 		return nil
 	}
 	return fmt.Errorf("openapi routes %v registered %v", specRoutes, got)
+}
+
+func filterExcluded(patterns []string) []string {
+	if len(OpenAPIExcludedRoutes) == 0 {
+		return patterns
+	}
+	out := make([]string, 0, len(patterns))
+	for _, p := range patterns {
+		if slices.Contains(OpenAPIExcludedRoutes, p) {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 func openapiMethod(method string) bool {

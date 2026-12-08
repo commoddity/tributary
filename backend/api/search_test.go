@@ -18,7 +18,6 @@ import (
 	"github.com/commoddity/tributary/backend/contract"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/reading"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -117,7 +116,8 @@ func TestSearch(t *testing.T) {
 				pol = policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60}
 			}
 			srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
-			router.MountRetrieval(srv, api.Deps{Retriever: ret, Policy: pol, Keep: keep, Log: slog.New(slog.NewJSONHandler(logs, nil))})
+			retrieval := api.Deps{Retriever: ret, Policy: pol, Keep: keep, Log: slog.New(slog.NewJSONHandler(logs, nil))}
+			server.Mount(srv, server.Deps{Retrieval: &retrieval})
 			req := httptest.NewRequest(tt.method, "http://test"+tt.target, strings.NewReader(tt.body))
 			if tt.auth {
 				req.Header.Set("Authorization", "Bearer "+token)
@@ -180,10 +180,11 @@ func TestSearch(t *testing.T) {
 			return search.SearchResponse{Hits: []search.Hit{}, Warnings: []string{}}, nil
 		}}
 		srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
-		router.MountRetrieval(srv, api.Deps{
+		retrieval := api.Deps{
 			Retriever: fake, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12,
 			Log: slog.New(slog.DiscardHandler),
-		})
+		}
+		server.Mount(srv, server.Deps{Retrieval: &retrieval})
 		h := srv.Handler()
 		after := "1921-01-01T00:00:00Z"
 		before := "1930-01-01T00:00:00Z"

@@ -11,12 +11,12 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth/authtest"
+	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
 	"github.com/commoddity/tributary/backend/ingest"
 	"github.com/commoddity/tributary/backend/mcp"
 	"github.com/commoddity/tributary/backend/policy"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -58,18 +58,19 @@ func TestRoutesMatchSpec(t *testing.T) {
 			t.Fatal(err)
 		}
 		srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-		router.MountShell(srv)
-		router.MountIngest(srv, ingest.Deps{Service: &ingest.FakeService{}, MaxDocuments: 1, MaxRequestBytes: 1, MaxDocumentBytes: 1})
-		router.MountRetrieval(srv, api.Deps{Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12})
-		router.MountRuntime(srv, api.RuntimeDeps{})
-		router.MountChat(srv, api.ChatDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}})
-		router.MountResearch(srv, nil, nil)
-		// Register every remaining route family, or the spec check silently
-		// skips it: an undocumented route then ships without a failing test.
-		router.MountMCP(srv, mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"})
-		router.MountAdmin(srv, admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}})
-		router.MountAdminWrites(srv, admin.WriteDeps{
-			Writer: adminFakeWriter{}, Overrides: nil, Settings: adminFakeSettings{},
+		ingestDeps := ingest.Deps{Service: &ingest.FakeService{}, MaxDocuments: 1, MaxRequestBytes: 1, MaxDocumentBytes: 1}
+		retrieval := api.Deps{Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12}
+		runtime := api.RuntimeDeps{}
+		chat := api.ChatDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}}
+		mcpOpts := mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"}
+		adminRead := admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}}
+		adminWrite := admin.WriteDeps{Writer: adminFakeWriter{}, Overrides: nil, Settings: adminFakeSettings{}}
+		server.Mount(srv, server.Deps{
+			Ingest: &ingestDeps, Retrieval: &retrieval, Runtime: &runtime, Chat: &chat,
+			Research: &server.ResearchDeps{},
+			MCP:      &mcpOpts,
+			Admin:    &server.AdminDeps{Read: &adminRead, Write: &adminWrite},
+			WebAuth:  &config.WebAuthConfig{},
 		})
 		if err := api.CheckRoutes(spec, srv.Patterns()); err != nil {
 			t.Fatal(err)

@@ -30,7 +30,6 @@ import (
 	"github.com/commoddity/tributary/backend/ingest"
 	"github.com/commoddity/tributary/backend/mcp"
 	"github.com/commoddity/tributary/backend/policy"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -109,7 +108,7 @@ func mcpHandler(t *testing.T, st *store.Store) http.Handler {
 	srv := server.New(server.Options{
 		Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
-	router.MountMCP(srv, mcp.Options{
+	opts := mcp.Options{
 		Retriever: search.New(st, embed.NewFake(queryInstruction), nil, search.Settings{
 			BM25Limit: 100, VectorLimit: 100, RRFK: 60, Keep: 12,
 			MaxPerDocument: 3, MaxPerSource: 4, MaxQueryBytes: 2000,
@@ -117,7 +116,8 @@ func mcpHandler(t *testing.T, st *store.Store) http.Handler {
 		Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
 		Keep:   12, Name: "tributary", Instructions: instructions,
 		Log: slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{MCP: &opts})
 	return srv.Handler()
 }
 

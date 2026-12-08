@@ -11,7 +11,6 @@ import (
 
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/ingest"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -19,10 +18,11 @@ func TestHandlers(t *testing.T) {
 	token := "canary-token"
 	fake := &ingest.FakeService{}
 	srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	router.MountIngest(srv, ingest.Deps{
+	ingestDeps := ingest.Deps{
 		Service: fake, MaxDocuments: 100, MaxRequestBytes: 64, MaxDocumentBytes: 10_000_000,
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil)),
-	})
+	}
+	server.Mount(srv, server.Deps{Ingest: &ingestDeps})
 	h := srv.Handler()
 
 	put := func(auth string, body []byte, ct string) *httptest.ResponseRecorder {

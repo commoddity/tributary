@@ -18,7 +18,6 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/research"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -198,7 +197,7 @@ func researchServer(fake *researchFake) *server.Server {
 		Auth:    researchTokens{},
 		Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
-	router.MountResearch(srv, fake, nil)
+	server.Mount(srv, server.Deps{Research: &server.ResearchDeps{Runner: fake}})
 	return srv
 }
 

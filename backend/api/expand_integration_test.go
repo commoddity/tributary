@@ -25,7 +25,6 @@ import (
 	"github.com/commoddity/tributary/backend/ingest"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/rerank"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -148,12 +147,13 @@ func f02Handler(t *testing.T, st *store.Store, ret search.Retriever, mode policy
 	srv := server.New(server.Options{
 		Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
-	router.MountRetrieval(srv, api.Deps{
+	retrieval := api.Deps{
 		Retriever: ret,
 		Policy:    policy.Settings{FullText: mode, QuoteWords: 60},
 		Keep:      12,
 		Log:       slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{Retrieval: &retrieval})
 	_ = st
 	return srv.Handler()
 }

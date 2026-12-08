@@ -1,4 +1,4 @@
-module github.com/commoddity/tributary
+module github.com/commoddity/tributary/backend
 
 go 1.27.4
 

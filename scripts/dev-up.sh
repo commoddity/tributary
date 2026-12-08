@@ -46,7 +46,7 @@ echo "→ database (Compose db only)"
 make stack-db
 
 echo "→ migrate"
-go run ./backend/cmd/tributary migrate --config "$TRIBUTARY_CONFIG"
+go -C backend run ./cmd/tributary migrate --config "$TRIBUTARY_CONFIG"
 
 wait_http() {
 	local url=$1 tries=$2
