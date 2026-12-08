@@ -37,7 +37,11 @@ type IntakeQuestion struct {
 
 // intakeHeadingPattern matches a field label in the intake sheet, with or without markdown
 // emphasis, and captures text after it on the same line.
-var intakeHeadingPattern = regexp.MustCompile(`(?i)^[\s*_#]*(your question|what a good answer would have to contain|where you would look|anything else)[\s*_]*[:.]?[\s*_]*(.*)$`)
+//
+// The trailing \b matters: without it the phrase "Your questions will be used only to
+// develop…" in the sheet's prose matches "your question" and the rest of the sentence is
+// imported as a question.
+var intakeHeadingPattern = regexp.MustCompile(`(?i)^[\s*_#]*(your question|what a good answer would have to contain|where you would look|anything else)\b[\s*_]*[:.]?[\s*_]*(.*)$`)
 
 // fencePattern matches a fenced block delimiter.
 var fencePattern = regexp.MustCompile("^\\s*(?:```|~~~)")
@@ -171,6 +175,17 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 	kept := make([]IntakeQuestion, 0, len(out))
 	for _, q := range out {
 		if strings.TrimSpace(q.Question) == "" {
+			// An "anything else" block carries no question of its own. Attaching it to the
+			// last real question keeps the author's note instead of discarding it, since the
+			// note is often the clearest statement of what the tool cannot do.
+			if extra := strings.TrimSpace(q.Else); extra != "" && len(kept) > 0 {
+				last := &kept[len(kept)-1]
+				if last.Else != "" {
+					last.Else += "\n\n" + extra
+				} else {
+					last.Else = extra
+				}
+			}
 			continue
 		}
 		if strings.TrimSpace(q.Standard) == "" {
@@ -190,12 +205,27 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 // kind is assigned rather than inferred, because a person writing a question does not think
 // in our taxonomy and guessing would put a wrong label on the report. The rubric depends on
 // class and mode, not kind, so nothing is scored differently for it.
+//
+// An "anything else" note is carried into the description rather than dropped. It is often
+// the most direct statement of what a person wanted that the tool cannot do, and the fields
+// above have nowhere to put it.
 func IntakeToSet(name string, questions []IntakeQuestion) Set {
+	description := "Questions written by a reader before seeing the corpus, with the standard " +
+		"a good answer would have to meet. Judging-only: no gold, because the point is how " +
+		"an answer reads rather than whether a named document was found."
+	var notes []string
+	for _, in := range questions {
+		if extra := strings.TrimSpace(in.Else); extra != "" {
+			notes = append(notes, extra)
+		}
+	}
+	if len(notes) > 0 {
+		description += "\n\nWhat the author added alongside the questions:\n\n" +
+			strings.Join(notes, "\n\n")
+	}
 	set := Set{
-		Name: name,
-		Description: "Questions written by a reader before seeing the corpus, with the standard " +
-			"a good answer would have to meet. Judging-only: no gold, because the point is how " +
-			"an answer reads rather than whether a named document was found.",
+		Name:        name,
+		Description: description,
 		JudgingOnly: true,
 		Questions:   make([]Question, 0, len(questions)),
 	}

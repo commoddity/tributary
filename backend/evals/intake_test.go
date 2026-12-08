@@ -223,6 +223,56 @@ func TestIntakeToSet_recordsTheGuessAsAGuess(t *testing.T) {
 	}
 }
 
+// TestParseQuestionIntake_ignoresProseThatStartsWithALabelWord is a trap the shipped template
+// falls into: its closing note reads "Your questions will be used only to develop and evaluate
+// the system…", which begins with the field label "Your question". Without a word boundary the
+// parser imports the rest of that sentence as a question, and the import then fails validation
+// with a message about a question nobody wrote.
+func TestParseQuestionIntake_ignoresProseThatStartsWithALabelWord(t *testing.T) {
+	sheet := strings.Join([]string{
+		"**Your question.**",
+		"",
+		fence,
+		"Why does capital concentrate?",
+		fence,
+		"",
+		"**What a good answer would have to contain.**",
+		"",
+		fence,
+		"It should name the mechanism, not just the tendency.",
+		fence,
+		"",
+		"---",
+		"",
+		"Your questions will be used only to develop and evaluate the system, and will not be",
+		"published with your name attached without asking you first.",
+	}, "\n")
+	got, _, err := ParseQuestionIntake(sheet)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d questions, want 1: %+v", len(got), got)
+	}
+	if strings.Contains(got[0].Question, "will be used only") {
+		t.Fatalf("the closing note was imported as part of the question: %q", got[0].Question)
+	}
+}
+
+// TestIntakeToSet_keepsTheAnythingElseNote stops the closing note from being discarded. It is
+// often the clearest statement of what the tool cannot do, and the fields above have nowhere
+// to put it.
+func TestIntakeToSet_keepsTheAnythingElseNote(t *testing.T) {
+	got, _, err := ParseQuestionIntake(intakeSheet())
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	set := IntakeToSet("imported", got)
+	if !strings.Contains(set.Description, "nearly asked about something") {
+		t.Fatalf("the author's closing note was dropped: %q", set.Description)
+	}
+}
+
 // TestQuestionSlug_isReadableAndUnique keeps ids findable in a review document, and stops two
 // questions with the same opening words from colliding.
 func TestQuestionSlug_isReadableAndUnique(t *testing.T) {
