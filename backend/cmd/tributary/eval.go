@@ -35,6 +35,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval publish-check --report FILE --set PATH
        tributary eval label-sheet --report FILE --out DIR [--set PATH]
        tributary eval reader-review --report FILE --out FILE [--limit N]
+       tributary eval reports --report FILE --out FILE [--limit N]
        tributary eval question-import --sheet FILE --out FILE [--name NAME]
        tributary eval question-import --csv FILE   --out FILE [--name NAME]
        tributary eval label-import --sheet FILE --out FILE
@@ -77,6 +78,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalLabelSheet(args[1:], stdout, stderr)
 	case "reader-review":
 		return evalReaderReview(args[1:], stdout, stderr)
+	case "reports":
+		return evalReports(args[1:], stdout, stderr)
 	case "question-import":
 		return evalQuestionImport(args[1:], stdout, stderr)
 	case "label-import":
@@ -1415,6 +1418,67 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 	}
 	_, _ = fmt.Fprintf(stdout, "set: %s (%d question(s), judging-only)\n\nRun it with:\n  "+
 		"tributary eval run --set %s --max-cost 2.00\n", *outPath, len(set.Questions), *outPath)
+	return 0
+}
+
+// evalReports writes the finished reports from a research run as one readable document.
+//
+// A score says a report satisfied a rubric and does not say whether a reader would use it. The
+// reports themselves are the only evidence for the second question, and without this command
+// they are buried in a JSON file.
+func evalReports(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval reports", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json from a research run")
+	outPath := fs.String("out", "", "file to write the reports to")
+	limit := fs.Int("limit", 3, "how many reports to include, spread across the score range")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reports flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reports needs --report and --out\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var rep evals.Report
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	// The reports live on the answers, which a research run stores under its comparison
+	// baseline. Both shapes are read so a grounded run's single answer list also works.
+	answers := rep.Questions
+	if rep.Comparison != nil {
+		for _, b := range rep.Comparison.Baselines {
+			answers = append(answers, b.Answers...)
+		}
+	}
+	samples := evals.SamplesFromAnswer(answers)
+	if len(samples) == 0 {
+		_, _ = fmt.Fprintf(stderr, "tributary: this report carries no research reports; "+
+			"only a run with --baselines research writes them\n")
+		return 1
+	}
+	picked := evals.PickSpread(samples, *limit)
+	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(*outPath, []byte(evals.RenderSamples(picked)), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write reports: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "reports: %s (%d of %d, spread across the score range)\n\n"+
+		"Read them as a reader, not as a scorer.\n", *outPath, len(picked), len(samples))
 	return 0
 }
 
