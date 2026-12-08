@@ -523,6 +523,12 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 
 // reviewStep asks for gaps. With gaps, rounds left and budget, the job goes
 // back to harvesting with that list. Otherwise it is done.
+//
+// Unsupported claims are folded into the same list. The reviewer names both what is missing and
+// what the evidence does not back, and only the first was acted on: a report could ship a claim
+// the reviewer had already flagged as unsupported, and the flag was thrown away. Sending both
+// back to the harvest is the right repair for either — an unsupported claim needs evidence it
+// does not have, and if none is found the writer drops it rather than asserting it again.
 func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Done}, nil
@@ -532,13 +538,22 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 		rep = report.Report{Question: job.Question}
 	}
 	draft, err := Review(ctx, job, rep, s.Writer)
-	if err != nil || len(draft.Gaps) == 0 {
+	if err != nil {
+		return StepResult{Next: Done}, nil
+	}
+	gaps := append([]string{}, draft.Gaps...)
+	for _, claim := range draft.Unsupported {
+		if trimmed := strings.TrimSpace(claim); trimmed != "" {
+			gaps = append(gaps, "The evidence does not support this claim; find support or drop it: "+trimmed)
+		}
+	}
+	if len(gaps) == 0 {
 		return StepResult{Next: Done}, nil
 	}
 	if job.ReviewRounds >= 2 || job.SpendUSD >= job.BudgetUSD {
 		return StepResult{Next: Done}, nil
 	}
-	s.nextGaps = draft.Gaps
+	s.nextGaps = gaps
 	return StepResult{Next: Harvesting, Reason: "review_gaps"}, nil
 }
 
