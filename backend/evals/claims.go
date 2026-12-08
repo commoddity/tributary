@@ -32,8 +32,14 @@ const (
 	// ClaimSupported means the judge named a passage and quoted a sentence from it, and
 	// that sentence is present in the passage.
 	ClaimSupported ClaimVerdict = "supported"
-	// ClaimUnsupported means the judge said no supplied passage states this claim. This
-	// is the finding: the answer asserted something its evidence does not contain.
+	// ClaimInference means the claim is the answer's own step — it reads passages
+	// together or concludes something they support without stating. That is permitted
+	// when the answer marks it as its own reasoning, so it is neither a pass nor a
+	// finding, and it is counted separately.
+	ClaimInference ClaimVerdict = "inference"
+	// ClaimUnsupported means the judge said no supplied passage states this claim and it
+	// is not presented as the answer's reasoning. This is the finding: the answer asserted
+	// something its evidence does not contain.
 	ClaimUnsupported ClaimVerdict = "unsupported"
 	// ClaimUnverifiable means the judge claimed support but its quote could not be found
 	// in the passage it named. The judgement is not trusted, and the claim is reported
@@ -59,6 +65,7 @@ type ClaimReport struct {
 	Claims []ClaimResult `json:"claims"`
 	// Supported, Unsupported and Unverifiable are counts.
 	Supported    int `json:"supported"`
+	Inference    int `json:"inference"`
 	Unsupported  int `json:"unsupported"`
 	Unverifiable int `json:"unverifiable"`
 	// Judged is how many claims were put to the judge after capping.
@@ -67,16 +74,17 @@ type ClaimReport struct {
 	Skipped int `json:"skipped,omitempty"`
 }
 
-// Clean reports whether every judged claim was supported by a verified quote.
+// Clean reports whether the answer had no unsupported claim and no broken judgement.
 //
-// An unverifiable judgement is not clean: the answer may or may not be supported, and a
-// report that treated a broken judgement as a pass would hide exactly the case this
-// exists to find.
+// A labelled inference is allowed: drawing a conclusion from evidence and saying so is
+// the analysis the product is for. An unverifiable judgement is not allowed, because the
+// answer may or may not be supported and treating a broken judgement as a pass would hide
+// exactly the case this exists to find.
 func (c *ClaimReport) Clean() bool {
 	if c == nil || c.Judged == 0 {
 		return false
 	}
-	return c.Supported == c.Judged
+	return c.Unsupported == 0 && c.Unverifiable == 0
 }
 
 // maxClaimsPerAnswer bounds the judge calls one answer can cost. An answer with forty
@@ -180,6 +188,8 @@ func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, p
 		switch res.Verdict {
 		case ClaimSupported:
 			report.Supported++
+		case ClaimInference:
+			report.Inference++
 		case ClaimUnsupported:
 			report.Unsupported++
 		case ClaimUnverifiable:
@@ -199,10 +209,10 @@ func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, p
 func parseClaimReply(claim, raw string, byN map[int]Passage) ClaimResult {
 	out := ClaimResult{Claim: claim}
 	var reply struct {
-		Supported bool   `json:"supported"`
-		Passage   int    `json:"passage"`
-		Quote     string `json:"quote"`
-		Note      string `json:"note"`
+		Verdict string `json:"verdict"`
+		Passage int    `json:"passage"`
+		Quote   string `json:"quote"`
+		Note    string `json:"note"`
 	}
 	trimmed := stripFence(strings.TrimSpace(raw))
 	if err := json.Unmarshal([]byte(trimmed), &reply); err != nil {
@@ -214,8 +224,22 @@ func parseClaimReply(claim, raw string, byN map[int]Passage) ClaimResult {
 	out.Quote = strings.TrimSpace(reply.Quote)
 	out.Note = strings.TrimSpace(reply.Note)
 
-	if !reply.Supported {
+	// An unrecognised verdict is a broken judgement, not a pass and not a finding.
+	switch ClaimVerdict(strings.TrimSpace(reply.Verdict)) {
+	case ClaimInference:
+		out.Verdict = ClaimInference
+		if out.Note == "" {
+			out.Note = "judge reported the answer's own inference"
+		}
+		return out
+	case ClaimUnsupported:
 		out.Verdict = ClaimUnsupported
+		return out
+	case ClaimSupported:
+		// verified below
+	default:
+		out.Verdict = ClaimUnverifiable
+		out.Note = fmt.Sprintf("judge returned unknown verdict %q", reply.Verdict)
 		return out
 	}
 	p, ok := byN[reply.Passage]

@@ -20,33 +20,43 @@ func TestParseClaimReply_verifiesTheQuote(t *testing.T) {
 	}{
 		{
 			name: "quote is present",
-			raw:  `{"supported":true,"passage":1,"quote":"The agency recommends reforms that raise household prices."}`,
+			raw:  `{"verdict":"supported","passage":1,"quote":"The agency recommends reforms that raise household prices."}`,
 			want: ClaimSupported,
 		},
 		{
 			name: "quote present but wrapped differently",
-			raw:  `{"supported":true,"passage":1,"quote":"The agency recommends reforms\nthat raise household prices."}`,
+			raw:  `{"verdict":"supported","passage":1,"quote":"The agency recommends reforms\nthat raise household prices."}`,
 			want: ClaimSupported,
 		},
 		{
 			name: "quote not in the passage it names",
-			raw:  `{"supported":true,"passage":2,"quote":"The agency recommends reforms that raise household prices."}`,
+			raw:  `{"verdict":"supported","passage":2,"quote":"The agency recommends reforms that raise household prices."}`,
 			want: ClaimUnverifiable,
 		},
 		{
 			name: "passage never supplied",
-			raw:  `{"supported":true,"passage":9,"quote":"anything"}`,
+			raw:  `{"verdict":"supported","passage":9,"quote":"anything"}`,
 			want: ClaimUnverifiable,
 		},
 		{
 			name: "supported with no quote",
-			raw:  `{"supported":true,"passage":1}`,
+			raw:  `{"verdict":"supported","passage":1}`,
 			want: ClaimUnverifiable,
 		},
 		{
 			name: "explicitly unsupported",
-			raw:  `{"supported":false,"note":"no passage states this"}`,
+			raw:  `{"verdict":"unsupported","note":"no passage states this"}`,
 			want: ClaimUnsupported,
+		},
+		{
+			name: "a labelled inference",
+			raw:  `{"verdict":"inference","note":"reads passages 1 and 2 together"}`,
+			want: ClaimInference,
+		},
+		{
+			name: "an unknown verdict is a broken judgement",
+			raw:  `{"verdict":"maybe","note":"unsure"}`,
+			want: ClaimUnverifiable,
 		},
 		{
 			name: "not json",
@@ -73,6 +83,7 @@ func TestClaimReport_cleanRequiresEveryClaimSupported(t *testing.T) {
 		want bool
 	}{
 		{"all supported", &ClaimReport{Judged: 3, Supported: 3}, true},
+		{"a labelled inference is allowed", &ClaimReport{Judged: 3, Supported: 2, Inference: 1}, true},
 		{"one unsupported", &ClaimReport{Judged: 3, Supported: 2, Unsupported: 1}, false},
 		{"one unverifiable", &ClaimReport{Judged: 3, Supported: 2, Unverifiable: 1}, false},
 		{"nothing judged", &ClaimReport{}, false},

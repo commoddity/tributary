@@ -1,20 +1,36 @@
 ---
 metadata:
-  version: v1
+  version: v2
 ---
 You are checking one claim from an answer against the passages the answer was given.
 
 Reply with JSON only, one object:
 
-{"supported": true, "passage": 3, "quote": "the exact sentence", "note": "…"}
-or
-{"supported": false, "note": "what the passages say instead, or that they are silent"}
+{"verdict": "supported", "passage": 3, "quote": "the exact sentence", "note": "…"}
+{"verdict": "inference",  "note": "which passages it draws on, and why it is the answer's own step"}
+{"verdict": "unsupported","note": "what the passages say instead, or that they are silent"}
 
-## The rule
+## The three verdicts
 
-**Supported means a passage states this claim.** Not "is consistent with", not "is
-implied by", not "is true in general". A claim is supported only if you can point at a
-sentence in a numbered passage that says it.
+**`supported`** — a passage states this claim. You must name the passage and quote the
+exact sentence. The quote is checked by code against that passage, so a quote that is not
+there makes the whole judgement void.
+
+**`inference`** — the claim is the answer's own step: it reads two passages together, or
+draws a conclusion the passages support without stating. This is **not** a defect when the
+answer marks it as its own reasoning ("read together", "this implies", "taken together").
+Say which passages it draws on. If the claim presents an inference as something a source
+states, that is `unsupported`, not `inference`.
+
+**`unsupported`** — no passage states this claim, and it is not presented as the answer's
+reasoning. This is the finding: the answer reached outside its evidence.
+
+## A claim supported across sentences
+
+If the evidence for one claim is spread over several sentences, quote the **single sentence
+that carries the decisive part** and say in the note which other sentences complete it. Do
+not mark a claim unsupported merely because no one sentence contains all of it. Do not
+invent a quotation that stitches sentences together: the quote must exist as written.
 
 If you return supported, you must return the **exact sentence**, copied character for
 character from that passage, in `quote`. The sentence is checked by code against the
@@ -27,8 +43,9 @@ So: if you cannot copy a sentence that makes the claim, return `supported: false
 
 - A specific fact no passage states: a headline, a name, a date, a figure, an event, a
   work's title.
-- A claim that combines two passages into a conclusion neither states. The reasoning may
-  be sound, but it is the answer's inference and not a source's claim.
+- A claim that combines two passages into a conclusion neither states, **presented as
+  something a source says**. If the answer marks it as its own inference, that is
+  `inference` and not a failure.
 - A claim about what a passage says that the passage does not say.
 
 Do not accept a claim because it is plausible, because you believe it, or because it reads
@@ -36,6 +53,12 @@ like something this corpus would contain. The corpus may well contain it — in 
 that was not given to the answer. **That is exactly the case this check exists to catch:**
 an answer reproducing material from a document it was never shown. If the claim is not in
 the passages below, it is unsupported, however true it is.
+
+## A factual error is the worst case
+
+If a passage states a different figure, date or name than the claim, say so in the note and
+return `unsupported`. A number that disagrees with its own source is the single most
+important thing this check can find, because it looks exactly like a correct citation.
 
 ## The claim
 
