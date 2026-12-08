@@ -3,9 +3,11 @@ title: Evaluation
 description: How a question set measures answer quality, and what the rubric can and cannot catch.
 ---
 
-`tributary eval run` answers a fixed question set through the chat engine and has a judge score each answer. It exists to settle arguments about prompt and context changes with a measurement instead of an impression.
+`tributary eval run` answers a fixed question set and has a judge score each answer. It exists to settle arguments about prompt and context changes with a measurement instead of an impression.
 
 Retrieval metrics, answer judging, calibration, baselines and model sweeps are built.
+
+**Research is the only path this product ships, and it is the path the evaluation measures.** `--baselines research` drives a real research job per question and judges the report it writes. Chat was removed from the product in F07; `backend/chat` is deprecated and no question set should declare `mode: grounded`, because that rubric is what will be deleted.
 
 ## Two kinds of run
 
@@ -77,9 +79,9 @@ questions:
 
 ## The rubric
 
-The judge returns a pass or fail plus a one-sentence reason for each dimension the question is scored on. Which dimensions apply depends on the **shape of the answer**, not on a UI mode: `mode: grounded` is the short cited answer the chat engine produces (the machinery a clarification reuses), and `mode: research` is a multi-source report.
+The judge returns a pass or fail plus a one-sentence reason for each dimension the question is scored on. Which dimensions apply depends on the **shape of the answer**, not on a UI mode: `mode: research` is a multi-source report, which is what the product produces.
 
-Chat is not a mode this product offers. Every question a reader types becomes a research job, so `research` is the path that matters; `grounded` exists to measure the answer machinery that research reuses and to score a clarification.
+`mode: grounded` still exists in code because the `grounded` baseline uses it as a cheap comparison arm — one retrieval and one generation, isolating the search layer from the research pipeline. It is the deprecated chat engine's rubric and **no question set should declare it**: a set scored on that rubric measures a component that is being deleted.
 
 | Dimension | Scored on | What it tests |
 | --- | --- | --- |
