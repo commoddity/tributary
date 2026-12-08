@@ -100,6 +100,55 @@ func TestPlainLLM_makesNoRetrievalCall(t *testing.T) {
 	}
 }
 
+// TestPlainLLM_doesNotRunThePerClaimPass is the guard on a comparison that was
+// silently poisoned.
+//
+// The per-claim pass verifies a quote against a supplied passage. An ungrounded
+// answer has no passages by design, so running it there marks every claim
+// unsupported — not because the answer was wrong but because there was nothing to
+// check against. In one measured run that turned 209 of 209 claims into
+// "unsupported", which reads as a catastrophic grounding failure in the very arm
+// that exists to be the honest comparison.
+func TestPlainLLM_doesNotRunThePerClaimPass(t *testing.T) {
+	q := evals.Question{
+		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral,
+		Mode: evals.ModeGrounded, Question: "What is X?", Notes: "It must say Y.",
+	}
+	// One long sentence, so ExtractClaims would find a claim to judge.
+	answer := "Capital tends to concentrate because the larger firm can afford machinery that the smaller one cannot, and the advantage compounds over time."
+	// Script the rubric judgement and then a claim reply, so the per-claim pass has
+	// something to consume. Without the extra step the fake chain simply runs dry and
+	// the pass is skipped for the wrong reason, which would make this test pass
+	// whatever the code did.
+	claimReply := `{"verdict":"supported","passage":1,"quote":"A passage.","note":"ok"}`
+	h := newHarness(t, harnessOpts{
+		questions:     []evals.Question{q},
+		answer:        answer,
+		judgeSequence: []string{judgementFor(evals.UngroundedJudgeDimensions(q)), claimReply, claimReply},
+	})
+	h.runner = evals.NewRunner(evals.Options{
+		Set:       evals.Set{Name: "s", Questions: []evals.Question{q}},
+		Chain:     h.chain,
+		Prompts:   prompts.Loader{},
+		Prices:    model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m", InputPerMtok: 1, OutputPerMtok: 2}}),
+		MaxCost:   1,
+		JudgeRole: model.RoleChat,
+		Baseline:  evals.BaselinePlainLLM,
+	})
+	report, err := h.runner.Run(t.Context())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	ans := report.Questions[0]
+	if ans.Err != "" {
+		t.Fatalf("answer error: %s", ans.Err)
+	}
+	if ans.Claims != nil && ans.Claims.Judged > 0 {
+		t.Fatalf("plain_llm ran a per-claim pass over %d claim(s) with no passages to verify them against, "+
+			"so every claim is reported unsupported by construction", ans.Claims.Judged)
+	}
+}
+
 // judgementFor builds a complete judgement over exactly these dimensions.
 func judgementFor(dims []evals.Dimension) string {
 	parts := make([]string, 0, len(dims))

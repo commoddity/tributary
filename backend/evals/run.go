@@ -279,13 +279,14 @@ func (r *Runner) runUngrounded(ctx context.Context, q Question, out Answer) Answ
 	}
 	out.Judgement = judgement
 
-	// The per-claim pass runs after the rubric judgement, on the same passages. It costs
-	// one model call per claim, so it is bounded by maxClaimsPerAnswer.
-	if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
-		if rep, cerr := r.judgeClaims(ctx, q, claims, out.Passages); cerr == nil {
-			out.Claims = rep
-		}
-	}
+	// No per-claim pass. It verifies a quote against a supplied passage, and this arm
+	// has none by design, so running it here would mark every claim unsupported for a
+	// reason that has nothing to do with the answer. That is not a stricter score, it
+	// is a broken one: a measured run turned 209 of 209 claims into "unsupported" in
+	// the very arm that exists to be the honest comparison.
+	//
+	// The ungrounded rubric already covers what can be judged without sources, and
+	// abstention correctness is where a fabricated answer actually fails.
 	return out
 }
 
