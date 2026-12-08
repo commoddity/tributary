@@ -45,17 +45,30 @@ func Publishable(r Report, setPath string) error {
 		problems = append(problems, "no judge model is recorded, so the score cannot be traced to what produced it")
 	}
 
-	// A research row with judged dimensions claims rubric scores. The research arm
-	// does not compute them, so a report carrying them is one a later change added
-	// without measuring.
+	// A research row that reports judged dimensions must have the answers behind them.
+	//
+	// The original rule refused any dimensions on the research arm, because the arm counted
+	// completion and never called a judge — so dimensions could only have come from a later
+	// change that added the claim without measuring it. The arm now loads each finished
+	// job's report and judges it, so the invariant is narrower and more useful: a dimension
+	// with no judged answers under it is a score nothing produced.
 	if r.Comparison != nil {
 		for _, b := range r.Comparison.Baselines {
 			if b.Baseline != BaselineResearch {
 				continue
 			}
-			if len(b.Dimensions) > 0 {
+			if len(b.Dimensions) == 0 {
+				continue
+			}
+			judged := 0
+			for _, a := range b.Answers {
+				if a.Err == "" && len(a.Judgement.Verdicts) > 0 {
+					judged++
+				}
+			}
+			if judged == 0 {
 				problems = append(problems,
-					"the research arm reports judged dimensions, but it does not compute them; "+
+					"the research arm reports judged dimensions but carries no judged answer; "+
 						"publish its cost and completion, not a score")
 			}
 		}

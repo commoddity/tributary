@@ -36,6 +36,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval label-sheet --report FILE --out DIR [--set PATH]
        tributary eval reader-review --report FILE --out FILE [--limit N]
        tributary eval question-import --sheet FILE --out FILE [--name NAME]
+       tributary eval question-import --csv FILE   --out FILE [--name NAME]
        tributary eval label-import --sheet FILE --out FILE
        tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
 
@@ -606,15 +607,27 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 	return "", fmt.Errorf("did not finish within %d steps", maxResearchSteps)
 }
 
-// evalResearchBaseline drives one real research job per question and reads its
-// report, which is the product's primary arm.
+// evalResearchBaseline drives one real research job per question and judges its report,
+// which is the product's primary arm.
 //
 // The plan checkpoint is waived by calling Approve in-process. It is deliberately
 // not exposed as an HTTP route for this: an auto-approve path reachable from the
 // product would let a reader skip the review the checkpoint exists for.
+//
+// A finished job's report is loaded and judged, not merely counted. Before this the arm
+// recorded cost and completion only, so every judged number in the project described the chat
+// engine — a component that is being deleted — and nothing measured whether a report was any
+// good.
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	driver := researchServiceDriver{svc: researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
+
+	judge := evals.NewRunner(evals.Options{
+		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+		Prices:    model.NewPriceTable(d.cfg.Models.Prices),
+		MaxCost:   evals.USD(maxCost),
+		JudgeRole: model.RoleUtility,
+	})
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
 	spent := 0.0
@@ -646,16 +659,70 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 			continue
 		}
 		out.Questions++
-		// A job's spend is reserved against its budget when it is created, so that is
-		// what the cap can see without reading the usage ledger per question.
-		cost := d.cfg.ResearchJobBudgetUSD
-		if cost <= 0 {
-			cost = 0.25
+
+		// Load the report the job wrote. A job that reached "done" with no stored report is a
+		// defect in the job, not an evaluation failure, and is named rather than scored as a
+		// zero — a zero would look like a bad report instead of a missing one.
+		rep, rerr := d.st.LatestReport(ctx, job.ID)
+		if rerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: done but its report could not be read: %v", q.ID, rerr))
+			continue
 		}
-		spent += cost
+
+		ans := evals.ReportToAnswer(q, rep)
+		// Claims are not judged per-report: a report has far more of them than an answer, and
+		// its passages are the sources it cited rather than everything the job read, so a
+		// claim resting on an uncited passage would be reported as unsupported when the
+		// evidence simply was not supplied to the judge.
+		ans = judge.JudgeAnswer(ctx, q, ans, false)
+		if ans.Err != "" {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))
+		}
+		out.Answers = append(out.Answers, ans)
+
+		cost := evals.Cost(ans, model.NewPriceTable(d.cfg.Models.Prices))
+		// The job itself spends against its own budget inside the research service, which the
+		// ledger records. The eval's own spend is the judging; the cap has to see both, so the
+		// job's reservation is counted as before until the ledger read replaces it.
+		jobCost := d.cfg.ResearchJobBudgetUSD
+		if jobCost <= 0 {
+			jobCost = 0.25
+		}
+		spent += cost + jobCost
 	}
 	out.CostUSD = spent
+	out.Dimensions = dimensionRatesOf(out.Answers)
 	return out, nil
+}
+
+// dimensionRatesOf aggregates per-dimension agreement from answers a caller produced.
+//
+// The research arm judges outside Runner.Run, so it cannot use dimensionRates, which takes a
+// Report. Same arithmetic, different input shape.
+func dimensionRatesOf(answers []evals.Answer) map[evals.Dimension]*evals.DimensionAgreement {
+	out := make(map[evals.Dimension]*evals.DimensionAgreement, len(evals.AllDimensions))
+	for _, a := range answers {
+		if a.Err != "" {
+			continue
+		}
+		for _, v := range a.Judgement.Verdicts {
+			da, ok := out[v.Dimension]
+			if !ok {
+				da = &evals.DimensionAgreement{}
+				out[v.Dimension] = da
+			}
+			da.Compared++
+			if v.Pass {
+				da.Agreed++
+			}
+		}
+	}
+	for _, da := range out {
+		if da.Compared > 0 {
+			da.Agreement = float64(da.Agreed) / float64(da.Compared)
+		}
+	}
+	return out
 }
 
 // resolveGold maps a set's gold keys to document ids.
@@ -1196,16 +1263,19 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// evalQuestionImport turns a filled-in question intake sheet into a runnable set.
+// evalQuestionImport turns a filled-in question intake into a runnable set.
 //
-// Without it the ask in question-intake.md stops one step short: somebody has to hand-write
-// YAML before a person's questions can be run, which is where a question gets mistyped and a
-// standard gets dropped. The set it writes is judging-only, because the author's guessed
-// location was written before seeing the corpus and is not an answer key.
+// Two input shapes, one output. A markdown sheet holds one person's questions; a form CSV
+// holds every respondent's, one row each. Both end up as a judging-only set, because the
+// author's guessed location was written before seeing the corpus and is not an answer key.
+//
+// Without this the ask stops one step short: somebody has to hand-write YAML before a person's
+// questions can be run, which is where a question gets mistyped and a standard gets dropped.
 func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval question-import", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	sheetPath := fs.String("sheet", "", "filled-in question-intake.md")
+	csvPath := fs.String("csv", "", "a form service's CSV export, one row per respondent")
 	outPath := fs.String("out", "", "question set YAML to write")
 	name := fs.String("name", "reader-questions", "name for the set")
 	if err := fs.Parse(args); err != nil {
@@ -1216,22 +1286,47 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import flags: %v\n", err)
 		return 2
 	}
-	if strings.TrimSpace(*sheetPath) == "" || strings.TrimSpace(*outPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import needs --sheet and --out\n\n%s", evalUsage)
+	// One source at a time: two would raise a question about which wins, and a merge is a
+	// feature nobody asked for.
+	inSheet := strings.TrimSpace(*sheetPath)
+	inCSV := strings.TrimSpace(*csvPath)
+	if strings.TrimSpace(*outPath) == "" || (inSheet == "" && inCSV == "") {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import needs --out and one of --sheet or --csv\n\n%s", evalUsage)
 		return 2
 	}
-	raw, err := os.ReadFile(*sheetPath)
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", err)
-		return 1
+	if inSheet != "" && inCSV != "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import takes --sheet or --csv, not both\n\n%s", evalUsage)
+		return 2
 	}
-	questions, problems, err := evals.ParseQuestionIntake(string(raw))
+
+	var (
+		questions []evals.IntakeQuestion
+		problems  []string
+		err       error
+	)
+	if inCSV != "" {
+		f, oerr := os.Open(inCSV)
+		if oerr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: read CSV: %v\n", oerr)
+			return 1
+		}
+		defer func() { _ = f.Close() }()
+		questions, problems, err = evals.ParseFormsCSV(f)
+	} else {
+		raw, oerr := os.ReadFile(inSheet)
+		if oerr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", oerr)
+			return 1
+		}
+		questions, problems, err = evals.ParseQuestionIntake(string(raw))
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	// Problems print before anything is written, because a person needs to know which
-	// questions still lack a standard while the sheet is open in front of them.
+	// questions still lack a standard while the sheet or the spreadsheet is open in front of
+	// them.
 	if len(problems) > 0 {
 		_, _ = fmt.Fprintf(stderr, "%d question(s) need attention:\n", len(problems))
 		for _, p := range problems {

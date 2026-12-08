@@ -161,6 +161,56 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 	return report, nil
 }
 
+// JudgeAnswer scores an answer that was produced elsewhere.
+//
+// The research arm needs this: a report is written by a whole job inside the research service,
+// so the evaluation never generates it and cannot use Run. Without an entry point here the
+// research path could only be measured on cost and completion, which is what happened — every
+// judged number in the project was about the chat engine, and the chat engine is being
+// deleted.
+//
+// The per-claim pass is optional because it costs one model call per claim. A report has many
+// more claims than an answer, and its passages are the report's own sources rather than
+// everything the job read, so a claim check that quotes a source the writer never cited would
+// report a defect the evidence cannot settle. Callers that want it opt in.
+func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClaims bool) Answer {
+	out := a
+	out.Kind = q.Kind
+	out.Question = q.Question
+
+	judgement, usage, attempts, err := r.judge(ctx, q, out.Text, out.Passages)
+	out.JudgementAttempts = attempts
+	out.JudgeCost = usage
+	if err != nil {
+		out.Err = err.Error()
+		return out
+	}
+	out.Judgement = judgement
+
+	if withClaims {
+		if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
+			if rep, cerr := r.judgeClaims(ctx, q, claims, out.Passages); cerr == nil {
+				out.Claims = rep
+			}
+		}
+	}
+
+	// Mechanics is counted from the prose rather than asked of the judge, so a report cannot
+	// score itself generously on the one dimension a count can settle.
+	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
+		out.Attribution[chat.ReasonLeader],
+		out.Attribution[chat.ReasonVagueSubject],
+	))
+	return out
+}
+
+// Cost prices one answer's spend, including the judge call, so a caller that
+// produces its own answers can report what they cost.
+func Cost(a Answer, prices model.PriceTable) float64 {
+	return a.Usage.WithCost(prices, a.Provider, a.Model).USD +
+		a.JudgeCost.WithCost(prices, a.Provider, a.Model).USD
+}
+
 // cost prices one answer's spend, including the judge call.
 func (r *Runner) cost(a Answer) float64 {
 	total := a.Usage.WithCost(r.opts.Prices, a.Provider, a.Model).USD +

@@ -88,10 +88,13 @@ func TestPublishGate(t *testing.T) {
 	})
 }
 
-// TestPublishGate_researchArmMustNotClaimScores is the honesty rule for the one arm
-// that does not compute them yet: a research row may report cost and completion, and
-// must not appear to carry rubric scores it never measured.
-func TestPublishGate_researchArmMustNotClaimScores(t *testing.T) {
+// TestPublishGate_researchArmMustCarryJudgedAnswers is the honesty rule for the research arm.
+//
+// The arm used to count completion and never call a judge, so a dimension on it could only
+// have come from a change that added the claim without measuring it. It now loads each
+// finished job's report and judges it, so the rule is narrower: a dimension must have a
+// judged answer under it, or it is a score nothing produced.
+func TestPublishGate_researchArmMustCarryJudgedAnswers(t *testing.T) {
 	r := evals.Report{
 		Set: "public-sample", StartedAt: "2026-12-07T00:00:00Z",
 		Config: evals.RunConfig{JudgeModel: "a-judge"},
@@ -101,9 +104,7 @@ func TestPublishGate_researchArmMustNotClaimScores(t *testing.T) {
 		Comparison: &evals.Comparison{Baselines: []evals.BaselineResult{
 			{
 				Baseline: evals.BaselineResearch,
-				// A research arm with dimensions would claim judged scores. It has
-				// none today, so a report carrying them is one a later change added
-				// without measuring.
+				// Dimensions with no judged answer behind them: the score has no evidence.
 				Dimensions: map[evals.Dimension]*evals.DimensionAgreement{
 					evals.DimComprehensiveness: {Compared: 3, Agreed: 2},
 				},
@@ -111,6 +112,39 @@ func TestPublishGate_researchArmMustNotClaimScores(t *testing.T) {
 		}},
 	}
 	if err := evals.Publishable(r, "backend/evals/sample/questions.yaml"); err == nil {
-		t.Fatal("a research row claiming judged scores was accepted while the arm computes none")
+		t.Fatal("a research row with dimensions but no judged answer was accepted")
+	}
+}
+
+// TestPublishGate_researchArmMayPublishAJudgedScore is the other half: the arm can now publish
+// rubric scores, because it computes them from the report the job wrote. A gate that refused
+// every research score would make the one path the product ships unpublishable.
+func TestPublishGate_researchArmMayPublishAJudgedScore(t *testing.T) {
+	r := evals.Report{
+		Set: "public-sample", StartedAt: "2026-12-07T00:00:00Z",
+		Config: evals.RunConfig{JudgeModel: "a-judge"},
+		Calibration: &evals.AgreementReport{
+			AnswersCompared: 30, LabelledAnswers: 30, Source: evals.SourceHuman,
+		},
+		Comparison: &evals.Comparison{Baselines: []evals.BaselineResult{
+			{
+				Baseline:  evals.BaselineResearch,
+				Questions: 1,
+				Dimensions: map[evals.Dimension]*evals.DimensionAgreement{
+					evals.DimComprehensiveness: {Compared: 1, Agreed: 1},
+				},
+				Answers: []evals.Answer{{
+					QuestionID: "q1",
+					Text:       "A report [1].",
+					Passages:   []evals.Passage{{Number: 1, Title: "A Work", Text: "Evidence."}},
+					Judgement: evals.Judgement{Verdicts: []evals.Verdict{
+						{Dimension: evals.DimComprehensiveness, Pass: true, Note: "covers the question"},
+					}},
+				}},
+			},
+		}},
+	}
+	if err := evals.Publishable(r, "backend/evals/sample/questions.yaml"); err != nil {
+		t.Fatalf("a research arm with a judged report was refused publication: %v", err)
 	}
 }
