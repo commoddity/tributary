@@ -503,7 +503,9 @@ func (r Report) judgedByClass() []classRow {
 	}
 	type acc struct{ scored, passed int }
 	byClass := make(map[Class]*acc, len(validClasses))
-	for _, a := range r.Questions {
+	// allAnswers, not just r.Questions: the research arm judges inside the comparison, so
+	// counting only r.Questions printed no class rows at all for the only path that ships.
+	for _, a := range r.allAnswers() {
 		c, ok := classOf[a.QuestionID]
 		if !ok {
 			continue
