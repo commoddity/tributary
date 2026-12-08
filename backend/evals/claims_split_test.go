@@ -37,6 +37,47 @@ func TestExtractClaims_doesNotSplitADecimal(t *testing.T) {
 	}
 }
 
+// TestExtractClaims_doesNotEndAClaimAtABareInteger covers the same bug from the other side.
+//
+// In one measured run six of eight surviving "unsupported" verdicts were claims that had been
+// cut at the decimal and left ending in a bare integer: "must not exceed 1." where the answer
+// said 1.27 trillion, "rising from 0." where it said 0.04 percent, "roughly 4." where it said
+// 4.5. The judge compared the truncated number against the passage and was right to object;
+// the claim it objected to was one the extractor had invented.
+func TestExtractClaims_doesNotEndAClaimAtABareInteger(t *testing.T) {
+	for _, tc := range []struct {
+		answer string
+		figure string
+	}{
+		{
+			answer: "To hold warming below the threshold, cumulative emissions must not exceed 1.27 trillion tons over the period, which the authors say leaves almost no room.",
+			figure: "1.27 trillion",
+		},
+		{
+			answer: "The party's vote share rose from 0.04 percent in the previous election to two percent, on the account given in the source material.",
+			figure: "0.04 percent",
+		},
+		{
+			answer: "The report converts that finding to roughly 4.5 deaths per thousand births, which is the figure it defends at length.",
+			figure: "4.5 deaths",
+		},
+	} {
+		claims := ExtractClaims(tc.answer, 12)
+		var found bool
+		for _, c := range claims {
+			if strings.Contains(c, tc.figure) {
+				found = true
+			}
+			if strings.HasSuffix(strings.TrimSpace(c), " 1.") || strings.HasSuffix(strings.TrimSpace(c), " 0.") {
+				t.Fatalf("a claim was cut at a decimal: %q", c)
+			}
+		}
+		if !found {
+			t.Fatalf("the figure %q did not survive extraction from %q: %v", tc.figure, tc.answer, claims)
+		}
+	}
+}
+
 // TestExtractClaims_doesNotSplitAnAbbreviation keeps the same class of false finding out of
 // the report: "e.g." and "i.e." and "U.S." end in a full stop that is not a sentence end.
 func TestExtractClaims_doesNotSplitAnAbbreviation(t *testing.T) {
