@@ -49,8 +49,13 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
 	resp, err := m.Generate(ctx, model.GenerateRequest{
-		Messages:  []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens: 12_000,
+		Messages: []model.Message{{Role: "user", Content: prompt}},
+		// A plan naming several works needs room for a concept per work, a relation per pair
+		// and a gloss on each. At 12,000 a question about the Gaza war and a second source ran
+		// out mid-object, the retry landed in awaiting_review, and the question was lost. The
+		// plan is the cheapest call in a job, so the budget is generous on purpose: a truncated
+		// plan wastes the whole harvest.
+		MaxTokens: 24_000,
 		Role:      model.RoleUtility,
 		// A structured caller: the answer is one JSON object, and ParsePlan
 		// decides whether the shape is usable. Without this the chat length

@@ -20,13 +20,19 @@ type fakeDriver struct {
 	// ranNothingAt makes RunJob report "no work" at that step, which is what a stalled
 	// job looks like.
 	ranNothingAt int
+	// approvals counts how many times the loop waived the plan checkpoint, so a test can
+	// assert a retried plan was released rather than left waiting.
+	approvals int
 }
 
 func (f *fakeDriver) Start(context.Context, string, string) (researchJob, error) {
 	return researchJob{ID: uuid.New(), State: "planning"}, nil
 }
 
-func (f *fakeDriver) Approve(context.Context, string, uuid.UUID) error { return f.approve }
+func (f *fakeDriver) Approve(context.Context, string, uuid.UUID) error {
+	f.approvals++
+	return f.approve
+}
 
 func (f *fakeDriver) RunJob(context.Context, string, uuid.UUID) (bool, error) {
 	if f.runErr != nil {
@@ -113,6 +119,30 @@ func TestDriveResearchJob_propagatesAnApproveFailure(t *testing.T) {
 	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "awaiting_review"})
 	if err == nil || !strings.Contains(err.Error(), "approve") {
 		t.Fatalf("error = %q, want an approve failure", err)
+	}
+}
+
+// TestDriveResearchJob_approvesAgainAfterAPlanRetry is the regression for a question lost in a
+// measured run.
+//
+// A planner that returns a plan cut off at its output budget is retried, and the retry lands the
+// job back in `awaiting_review`. The loop approved once before it started, when there was no plan
+// to approve, so the retry sat unreviewed: the job had no evidence, the loop reported "stalled",
+// and the question was recorded as skipped rather than failed. One question in twelve disappeared
+// this way and nothing in the report said so.
+func TestDriveResearchJob_approvesAgainAfterAPlanRetry(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting", "awaiting_review", "harvesting", "done"}}
+	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+	if state != "done" {
+		t.Fatalf("state = %q, want done", state)
+	}
+	// One approval for the first plan, one for the retry: anything less means the retry was
+	// never released.
+	if d.approvals < 2 {
+		t.Fatalf("approved %d time(s), want at least 2 (the second plan was never approved)", d.approvals)
 	}
 }
 

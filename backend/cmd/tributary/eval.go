@@ -585,23 +585,46 @@ func terminalJobState(state string) bool {
 // The three outcomes are distinct on purpose: completed, failed, and "still running
 // when the bound was hit". Collapsing the last into either of the others is how a
 // stuck job would be counted as a finished one.
+//
+// Approval happens inside the loop as well as before it. The pre-loop call covers the ordinary
+// path, where a job is planned by the time the loop starts. The in-loop call covers a retry: a
+// planner that returns a plan cut off at its output budget is retried, and the retry lands the
+// job back in `awaiting_review`, which the pre-loop approval cannot cover because at that point
+// there was no plan to approve. A measured run lost a whole question this way — the job sat in
+// `awaiting_review` with no evidence, the loop reported "stalled", and the question was recorded
+// as skipped rather than failed.
 func driveResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
 	if err := driver.Approve(ctx, owner, job.ID); err != nil {
 		return "", fmt.Errorf("approve: %w", err)
 	}
+	approved := make(map[string]bool, 4)
+	approved["start"] = true
 	for step := 0; step < maxResearchSteps; step++ {
-		ran, err := driver.RunJob(ctx, "eval", job.ID)
-		if err != nil {
-			return "", fmt.Errorf("step %d: %w", step+1, err)
-		}
 		state, serr := driver.State(ctx, job.ID)
 		if serr != nil {
-			return "", fmt.Errorf("read state after step %d: %w", step+1, serr)
+			return "", fmt.Errorf("read state before step %d: %w", step+1, serr)
 		}
 		if terminalJobState(state) {
 			return state, nil
 		}
+		if state == "awaiting_review" && !approved[state] {
+			if err := driver.Approve(ctx, owner, job.ID); err != nil {
+				return "", fmt.Errorf("approve in %q: %w", state, err)
+			}
+			approved[state] = true
+		}
+		ran, err := driver.RunJob(ctx, "eval", job.ID)
+		if err != nil {
+			return "", fmt.Errorf("step %d: %w", step+1, err)
+		}
 		if !ran {
+			state, serr = driver.State(ctx, job.ID)
+			if serr != nil {
+				return "", fmt.Errorf("read state after step %d: %w", step+1, serr)
+			}
+			if terminalJobState(state) {
+				return state, nil
+			}
 			// The worker ran nothing and the job is not terminal, so it is waiting on
 			// something this loop cannot supply.
 			return "", fmt.Errorf("stalled in %q after step %d", state, step+1)
