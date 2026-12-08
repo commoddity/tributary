@@ -38,6 +38,34 @@ type BaselineResult struct {
 // Retrieves reports whether this baseline produces ranked ids.
 func (b BaselineResult) Retrieves() bool { return len(b.Recall) > 0 }
 
+// comparableDimensions returns the dimensions every baseline was scored on, in report order.
+//
+// A comparison may only compare what both arms measured. A grounded arm is scored on the
+// citation dimensions and an ungrounded one is not, by design, so pooling every verdict into
+// one percentage compares two different rubrics and produces a number that looks like a
+// verdict on the system.
+//
+// With no shared dimension the result is empty: a table of one arm's own rubric would read as
+// a comparison of the arms.
+func (c *Comparison) comparableDimensions() []Dimension {
+	if len(c.Baselines) < 2 {
+		return nil
+	}
+	var shared []Dimension
+	for _, d := range AllDimensions {
+		present := 0
+		for _, b := range c.Baselines {
+			if got, ok := b.Dimensions[d]; ok && got.Compared > 0 {
+				present++
+			}
+		}
+		if present == len(c.Baselines) {
+			shared = append(shared, d)
+		}
+	}
+	return shared
+}
+
 // Comparison is a report's comparison section.
 type Comparison struct {
 	// Baselines is in the order they were requested, so a reader compares what they
@@ -86,6 +114,65 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 			b.WriteString("A baseline marked *no retrieval* answered without consulting the corpus. Its " +
 				"retrieval columns are dashes rather than zeroes: it was never asked to retrieve, and a " +
 				"zero there would read as a failure rather than as the design.\n\n")
+		}
+
+		// The judged column above pools every verdict, and the arms are not scored on the
+		// same rubric: an ungrounded answer cannot fail a citation dimension it was never
+		// given. So the pooled percentages are not comparable, and this table is the only
+		// honest cross-arm figure. Without it a reader sees "79% of 140 vs 78% of 40" and
+		// concludes the corpus adds nothing.
+		if shared := c.comparableDimensions(); len(shared) > 0 {
+			b.WriteString("#### Comparable on every baseline\n\n")
+			header := make([]string, 0, len(c.Baselines)+1)
+			header = append(header, "Dimension")
+			for _, r := range sortedBaselines(c.Baselines) {
+				header = append(header, string(r.Baseline))
+			}
+			fmt.Fprintf(b, "| %s |\n", strings.Join(header, " | "))
+			rule := make([]string, len(header))
+			for i := range rule {
+				rule[i] = "---"
+			}
+			fmt.Fprintf(b, "| %s |\n", strings.Join(rule, " | "))
+
+			arms := sortedBaselines(c.Baselines)
+			for _, d := range shared {
+				cells := make([]string, 0, len(arms)+1)
+				cells = append(cells, DimensionLabel(d))
+				for _, r := range arms {
+					a := r.Dimensions[d]
+					cells = append(cells, fmt.Sprintf("%d/%d = %.0f%%",
+						a.Agreed, a.Compared, 100*float64(a.Agreed)/float64(a.Compared)))
+				}
+				fmt.Fprintf(b, "| %s |\n", strings.Join(cells, " | "))
+			}
+			b.WriteString("\n**Only these dimensions are comparable.** The judged column above pools " +
+				"every verdict, and the arms are scored on different rubrics by design — an ungrounded " +
+				"answer cannot fail to cite what it was never given. Totalling them compares two " +
+				"different questionnaires, so the pooled figure is not a verdict on the system.\n\n")
+
+			// Name what was excluded, so a reader can see the rubric difference rather than
+			// wonder why the pooled percentages moved.
+			excluded := make([]string, 0, len(AllDimensions))
+			for _, d := range AllDimensions {
+				if containsDimension(shared, d) {
+					continue
+				}
+				scored := make([]string, 0, len(arms))
+				for _, r := range arms {
+					if a, ok := r.Dimensions[d]; ok && a.Compared > 0 {
+						scored = append(scored, string(r.Baseline))
+					}
+				}
+				if len(scored) > 0 {
+					excluded = append(excluded, fmt.Sprintf("%s (only %s)",
+						DimensionLabel(d), strings.Join(scored, ", ")))
+				}
+			}
+			if len(excluded) > 0 {
+				fmt.Fprintf(b, "Scored on some arms but not scored on all, so excluded: %s.\n\n",
+					strings.Join(excluded, "; "))
+			}
 		}
 		for _, r := range sortedBaselines(c.Baselines) {
 			if len(r.Notes) > 0 {
@@ -195,6 +282,16 @@ func baselineRank(b Baseline) int {
 func anyUngrounded(in []BaselineResult) bool {
 	for _, r := range in {
 		if r.Baseline.Ungrounded() {
+			return true
+		}
+	}
+	return false
+}
+
+// containsDimension reports whether dims holds d.
+func containsDimension(dims []Dimension, d Dimension) bool {
+	for _, got := range dims {
+		if got == d {
 			return true
 		}
 	}
