@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/commoddity/tributary/backend/chat"
 	"github.com/commoddity/tributary/backend/model"
@@ -92,10 +93,91 @@ func (c *ClaimReport) Clean() bool {
 // ones carrying a specificity.
 const maxClaimsPerAnswer = 12
 
-// sentencePattern splits on sentence punctuation followed by a space and a capital, which
-// is good enough for prose and deliberately simple: a mis-split sentence is judged as a
-// claim that is hard to support, which fails loudly rather than silently.
-var sentencePattern = regexp.MustCompile(`[^.!?]+[.!?]`)
+// abbreviations end in a full stop that is not a sentence end.
+var abbreviations = map[string]bool{
+	"e.g": true, "i.e": true, "cf": true, "vs": true, "etc": true,
+	"mr": true, "mrs": true, "ms": true, "dr": true, "prof": true,
+	"st": true, "no": true, "vol": true, "ch": true, "pp": true,
+	"u.s": true, "u.k": true, "u.n": true, "u.ss.r": true,
+}
+
+// splitSentences cuts prose into sentences.
+//
+// A cut happens at terminal punctuation only when the next non-space character begins a
+// sentence and the punctuation is not part of something else. Three cases are excluded
+// because each produced a false finding in a measured run or would:
+//
+//   - a digit before the stop, so "99.1%" and "1.5 million" stay whole;
+//   - a known abbreviation before it, so "e.g." and "U.S." stay inside their sentence;
+//   - a single capital letter before it, so an initial such as "J. Smith" does not split.
+//
+// Text with no terminal punctuation is one sentence, not zero: an answer that ends without
+// a full stop still makes a claim.
+func splitSentences(text string) []string {
+	var out []string
+	runes := []rune(text)
+	start := 0
+	for i := 0; i < len(runes); i++ {
+		if runes[i] != '.' && runes[i] != '!' && runes[i] != '?' {
+			continue
+		}
+		// Consume a run of terminal punctuation, so "?!" is one break.
+		end := i + 1
+		for end < len(runes) && (runes[end] == '.' || runes[end] == '!' || runes[end] == '?') {
+			end++
+		}
+		// Find the next non-space character.
+		next := end
+		for next < len(runes) && (runes[next] == ' ' || runes[next] == '\n' || runes[next] == '\t') {
+			next++
+		}
+		atEnd := next >= len(runes)
+		if !atEnd && !unicode.IsUpper(runes[next]) {
+			// Not a sentence boundary: keep scanning from just past the punctuation.
+			i = end - 1
+			continue
+		}
+		if !atEnd && !isSentenceBoundary(runes, i) {
+			i = end - 1
+			continue
+		}
+		out = append(out, string(runes[start:end]))
+		start = next
+		i = next - 1
+	}
+	if start < len(runes) {
+		if tail := strings.TrimSpace(string(runes[start:])); tail != "" {
+			out = append(out, tail)
+		}
+	}
+	return out
+}
+
+// isSentenceBoundary reports whether the stop at index i really ends a sentence.
+func isSentenceBoundary(runes []rune, i int) bool {
+	if i == 0 {
+		return false
+	}
+	prev := runes[i-1]
+	if unicode.IsDigit(prev) {
+		// A decimal or a thousands separator: "99.1", "1.5".
+		return false
+	}
+	// Walk back over a word to test it against the abbreviation list.
+	j := i - 1
+	for j >= 0 && (unicode.IsLetter(runes[j]) || runes[j] == '.') {
+		j--
+	}
+	word := strings.ToLower(strings.TrimSuffix(string(runes[j+1:i]), "."))
+	if abbreviations[word] {
+		return false
+	}
+	// A single capital letter is an initial: "J. Smith".
+	if len([]rune(word)) == 1 && unicode.IsUpper(runes[i-1]) {
+		return false
+	}
+	return true
+}
 
 // ExtractClaims returns the sentences of an answer worth judging, most specific first.
 //
@@ -107,7 +189,7 @@ func ExtractClaims(answer string, limit int) []string {
 		limit = maxClaimsPerAnswer
 	}
 	var claims []string
-	for _, raw := range sentencePattern.FindAllString(answer, -1) {
+	for _, raw := range splitSentences(answer) {
 		s := strings.TrimSpace(raw)
 		// A heading or a bullet is not a claim.
 		if strings.HasPrefix(s, "#") || strings.HasPrefix(s, "-") || strings.HasPrefix(s, "*") {
