@@ -175,6 +175,8 @@ func (r Report) Markdown() string {
 	}
 	b.WriteString("\n")
 
+	writeJudgedByClass(&b, r.judgedByClass())
+
 	for _, a := range r.Questions {
 		fmt.Fprintf(&b, "## %s (%s)\n\n", a.QuestionID, a.Kind)
 		fmt.Fprintf(&b, "**Question.** %s\n\n", a.Question)
@@ -436,6 +438,90 @@ func sortedKeys[C comparable](m map[C]*Scores) []C {
 		return fmt.Sprint(keys[i]) < fmt.Sprint(keys[j])
 	})
 	return keys
+}
+
+// classRow is one question class's judged result.
+//
+// Scored counts verdicts rather than answers, because the rubric differs by answer shape: a
+// class whose questions are all research-shaped carries more dimensions per answer than one
+// whose questions are lookup-shaped, and comparing answer counts would flatter the smaller
+// rubric.
+type classRow struct {
+	Class  Class
+	Scored int
+	Passed int
+}
+
+// Rate is the proportion of verdicts that passed, or zero when nothing was scored.
+func (r classRow) Rate() float64 {
+	if r.Scored == 0 {
+		return 0
+	}
+	return float64(r.Passed) / float64(r.Scored)
+}
+
+// judgedByClass aggregates judged verdicts per question class.
+//
+// The product's worst defect was a fully ingested work reported as having no usable passage,
+// and a pooled judged score hides that behind a healthy average: the class with the failure
+// is averaged against classes that answer fine. The retrieval section splits by class for
+// this reason and the judged section has to match, or the requirement is met in half the
+// report.
+//
+// A class with no answers is omitted rather than shown as a zero, because a zero row reads as
+// total failure rather than as "not measured". An answer whose question is not in QuestionSet
+// is dropped: an old report may predate the field, and attributing a verdict to a guessed
+// class would invent the number the table exists to report.
+func (r Report) judgedByClass() []classRow {
+	classOf := make(map[string]Class, len(r.QuestionSet))
+	for _, q := range r.QuestionSet {
+		classOf[q.ID] = q.Class
+	}
+	type acc struct{ scored, passed int }
+	byClass := make(map[Class]*acc, len(validClasses))
+	for _, a := range r.Questions {
+		c, ok := classOf[a.QuestionID]
+		if !ok {
+			continue
+		}
+		bucket, ok := byClass[c]
+		if !ok {
+			bucket = &acc{}
+			byClass[c] = bucket
+		}
+		bucket.scored += len(a.Judgement.Verdicts)
+		bucket.passed += a.Judgement.PassCount()
+	}
+	out := make([]classRow, 0, len(byClass))
+	for c, v := range byClass {
+		if v.scored == 0 {
+			continue
+		}
+		out = append(out, classRow{Class: c, Scored: v.scored, Passed: v.passed})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, rj := groupRank(out[i].Class), groupRank(out[j].Class)
+		if ri != rj {
+			return ri < rj
+		}
+		return out[i].Class < out[j].Class
+	})
+	return out
+}
+
+// writeJudgedByClass renders the per-class judged table.
+func writeJudgedByClass(b *strings.Builder, rows []classRow) {
+	if len(rows) == 0 {
+		return
+	}
+	b.WriteString("### Judged by class\n\n")
+	b.WriteString("| Class | Passed | Rate |\n| --- | --- | --- |\n")
+	for _, row := range rows {
+		fmt.Fprintf(b, "| %s | %d/%d | %.0f%% |\n", row.Class, row.Passed, row.Scored, 100*row.Rate())
+	}
+	b.WriteString("\nPer class rather than pooled, because the classes measure different things and " +
+		"an average would let a class that answers well carry one that does not. Work in the " +
+		"corpus failing here is the failure that a healthy overall score used to hide.\n\n")
 }
 
 // groupRank is the declared position of a group in its report, or a large value
