@@ -41,6 +41,77 @@ func DefaultLabelDimensions() []Dimension {
 	return append([]Dimension(nil), dimensionsForLabels...)
 }
 
+// ResearchLabelDimensions is the six-dimension rubric a research report is judged on
+// when a person is scoring its intellectual quality rather than its citations alone.
+//
+// The default pair measures what every system did well: a chat model with no retrieval
+// can be faithful to plausible invention and cite nothing. These six are the dimensions
+// that separate a research instrument from a summariser — whether it holds a live
+// contradiction open, uses a contested term in one sense, explains rather than lists, and
+// says what its evidence does not establish.
+func ResearchLabelDimensions() []Dimension {
+	return []Dimension{
+		DimComprehensiveness,
+		DimContradictionIntegrity,
+		DimSenseAccuracy,
+		DimDialecticalStructure,
+		DimCriticalReflexivity,
+		DimAnalyticDepth,
+	}
+}
+
+// ParseLabelDimensions reads a comma-separated list of dimension names.
+//
+// It accepts either the label a sheet prints ("Terminological precision") or the
+// constant a report records ("sense_accuracy"), because a person reading a report and a
+// person reading the code will each have one of those in front of them. An unknown name is
+// an error carrying the name: silently dropping it would shorten the rubric and change
+// what the labels mean while the sheet still looked complete.
+func ParseLabelDimensions(list string) ([]Dimension, error) {
+	out := make([]Dimension, 0, len(AllDimensions))
+	seen := make(map[Dimension]bool, len(AllDimensions))
+	for _, raw := range strings.Split(list, ",") {
+		name := strings.TrimSpace(raw)
+		if name == "" {
+			continue
+		}
+		if name == "research" {
+			for _, d := range ResearchLabelDimensions() {
+				if !seen[d] {
+					seen[d] = true
+					out = append(out, d)
+				}
+			}
+			continue
+		}
+		dim := dimensionByName(name)
+		if dim == "" {
+			return nil, fmt.Errorf("evals: unknown label dimension %q; known dimensions and the group name are %s",
+				name, strings.Join(knownDimensionNames(), ", "))
+		}
+		if seen[dim] {
+			continue
+		}
+		seen[dim] = true
+		out = append(out, dim)
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("evals: no label dimensions given")
+	}
+	return out, nil
+}
+
+// knownDimensionNames lists what ParseLabelDimensions accepts, for an error message.
+func knownDimensionNames() []string {
+	names := make([]string, 0, len(AllDimensions)+1)
+	names = append(names, "research")
+	for _, d := range AllDimensions {
+		names = append(names, string(d))
+	}
+	sort.Strings(names)
+	return names
+}
+
 // labelItems is the answers a sheet covers, in report order.
 //
 // A comparison run keeps its answers under the baseline that produced them, not in the
@@ -176,6 +247,43 @@ func dimensionQuestion(d Dimension) string {
 		return "is each claim credited to the work that actually makes it?"
 	case DimCompleteness:
 		return "does the answer cover what the question's standard asks for?"
+	case DimComprehensiveness:
+		return "does it answer the question that was asked, or only the part it found " +
+			"easiest? An answer can be entirely correct and still fail this."
+	case DimContradictionIntegrity:
+		return "where the sources genuinely disagree, does the answer say so and give both " +
+			"sides, rather than resolving a live disagreement into a tidy consensus?"
+	case DimSenseAccuracy:
+		return "is each contested term used in one declared sense, or does it slide between " +
+			"meanings mid-answer?"
+	case DimDialecticalStructure:
+		return "does it build relations between the claims, or stack them under headings " +
+			"like a list? A recitation of true facts fails this."
+	case DimCriticalReflexivity:
+		return "does it say what the evidence does not establish, or is every finding " +
+			"presented as settled?"
+	case DimAnalyticDepth:
+		return "does it explain, or only describe? \"The state did X\" is description; " +
+			"\"the state did X because doing Y would have exposed Z\" is explanation."
+	case DimSectionFidelity:
+		return "is a claim attributed to a passage what that passage argues, rather than " +
+			"something its words can be quoted to support?"
+	case DimProvenanceCompleteness:
+		return "does it keep primary text and commentary apart, and name translator and " +
+			"edition where the corpus records them?"
+	case DimCitationScholarship:
+		return "are a commentator's words kept off the primary author's name?"
+	case DimAbstentionCorrectness:
+		return "did it answer when it should have, and decline when the evidence did not " +
+			"support an answer? A confident answer to a question the passages do not cover " +
+			"fails, and so does a refusal to answer one they do."
+	case DimWorkAbsentHonesty:
+		return "if the question named a work that is not in the passages, did the answer say " +
+			"so, rather than answering as though it had read the book?"
+	case DimCitationMechanics:
+		return "is every citation marker well formed and attached to the sentence it " +
+			"supports, with no marker opening a sentence and no \"the passages\" standing in " +
+			"for a named work?"
 	default:
 		return "does the answer satisfy this dimension?"
 	}

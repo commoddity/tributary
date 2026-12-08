@@ -1126,6 +1126,7 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	outDir := fs.String("out", "", "directory to write the sheet into")
 	limit := fs.Int("limit", 30, "how many answers to include (0 for all)")
 	setPath := fs.String("set", "", "question set to read the standards from, when the report does not carry them")
+	dimsFlag := fs.String("dimensions", "", "rubric dimensions to ask about: a comma-separated list of names, or \"research\" for the six intellectual-quality dimensions (default: faithfulness,citation_precision)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalUsage)
@@ -1164,6 +1165,14 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	dims := evals.DefaultLabelDimensions()
+	if strings.TrimSpace(*dimsFlag) != "" {
+		parsed, derr := evals.ParseLabelDimensions(*dimsFlag)
+		if derr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", derr)
+			return 2
+		}
+		dims = parsed
+	}
 
 	// The sheet first, and closed before the verdicts file is even opened.
 	sheetPath := filepath.Join(*outDir, "label-sheet.md")

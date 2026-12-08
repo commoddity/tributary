@@ -107,6 +107,12 @@ func ParseFilledSheet(sheet string) (Labels, []string, error) {
 // read by a person and "Faithfulness" and "faithfulness" are the same dimension.
 func dimensionByName(label string) Dimension {
 	want := strings.ToLower(strings.TrimSpace(strings.TrimRight(label, ": ")))
+	// The established name in the literature for what this codebase stores as
+	// sense_accuracy. A person told to score "terminological precision" must be able to
+	// type that and be understood, rather than corrected into our internal name.
+	if want == "terminological precision" {
+		return DimSenseAccuracy
+	}
 	for _, d := range AllDimensions {
 		if strings.ToLower(DimensionLabel(d)) == want || strings.ToLower(string(d)) == want {
 			return d
