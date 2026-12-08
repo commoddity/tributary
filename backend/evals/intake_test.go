@@ -1,0 +1,240 @@
+package evals
+
+import (
+	"strings"
+	"testing"
+
+	"go.yaml.in/yaml/v4"
+)
+
+// fence is the triple-backtick delimiter the intake sheet uses. Building it rather than
+// embedding it keeps this file's own string literals simple.
+var fence = strings.Repeat("`", 3)
+
+// intakeSheet builds a filled-in sheet in the shape question-intake.md asks for.
+func intakeSheet() string {
+	lines := []string{
+		"# Questions for the research assistant",
+		"",
+		"Some instructions the parser must ignore.",
+		"",
+		"---",
+		"",
+		"## Question 1",
+		"",
+		"**Your question.**",
+		"",
+		fence,
+		"why is much of Africa still poor despite decades of independence",
+		fence,
+		"",
+		"**What a good answer would have to contain** for you to come away satisfied. Two or three",
+		"sentences.",
+		"",
+		fence,
+		"It has to engage the underdevelopment argument rather than list causes. I would want it",
+		"to name the mechanisms it means, and to distinguish what the sources argue from what is",
+		"settled fact.",
+		fence,
+		"",
+		"**Where you would look**, if you have an idea. A guess, not a requirement.",
+		"",
+		fence,
+		"I would expect this in Rodney, maybe Amin.",
+		fence,
+		"",
+		"---",
+		"",
+		"## Question 2",
+		"",
+		"**Your question.**",
+		"",
+		fence,
+		`What does "settler colonialism" let you see that "colonialism" does not?`,
+		fence,
+		"",
+		"**What a good answer would have to contain.**",
+		"",
+		fence,
+		"It should give the analytic content, not just the phrase, and name the cases it applies",
+		"to.",
+		fence,
+		"",
+		"## Question 3",
+		"",
+		"**Your question.**",
+		"",
+		fence,
+		fence,
+		"",
+		"**What a good answer would have to contain.**",
+		"",
+		fence,
+		fence,
+		"",
+		"## Anything else",
+		"",
+		fence,
+		"I nearly asked about something I thought you would not have.",
+		fence,
+	}
+	return strings.Join(lines, "\n")
+}
+
+// TestParseQuestionIntake_readsTheSheet is the whole contract: the person's question becomes
+// the question, and their standard becomes the notes, in their own words.
+func TestParseQuestionIntake_readsTheSheet(t *testing.T) {
+	got, problems, err := ParseQuestionIntake(intakeSheet())
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	// Two answered questions; the third is blank and must not be imported.
+	if len(got) != 2 {
+		t.Fatalf("got %d questions, want 2: %+v", len(got), got)
+	}
+	if !strings.Contains(got[0].Question, "why is much of Africa still poor") {
+		t.Fatalf("question 1 is %q", got[0].Question)
+	}
+	if !strings.Contains(got[0].Standard, "underdevelopment argument") {
+		t.Fatalf("question 1's standard is %q", got[0].Standard)
+	}
+	if !strings.Contains(got[0].Where, "Rodney") {
+		t.Fatalf("question 1's where is %q", got[0].Where)
+	}
+	if len(problems) != 0 {
+		t.Fatalf("unexpected problems: %v", problems)
+	}
+}
+
+// TestParseQuestionIntake_dropsABlankQuestion stops an empty row from becoming a question with
+// no text, which would fail the set contract later with a misleading error.
+func TestParseQuestionIntake_dropsABlankQuestion(t *testing.T) {
+	got, _, err := ParseQuestionIntake(intakeSheet())
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	for _, q := range got {
+		if strings.TrimSpace(q.Question) == "" {
+			t.Fatal("a blank question was imported")
+		}
+	}
+}
+
+// TestParseQuestionIntake_reportsAQuestionWithoutAStandard is the one thing it will not
+// silently accept: notes are what the judge scores against, so a question without a standard
+// would be scored against nothing and pass by default.
+func TestParseQuestionIntake_reportsAQuestionWithoutAStandard(t *testing.T) {
+	lines := []string{
+		"## Question 1",
+		"",
+		"**Your question.**",
+		"",
+		fence,
+		"Is there a real disagreement about the peasantry?",
+		fence,
+		"",
+		"**What a good answer would have to contain.**",
+		"",
+		fence,
+		fence,
+	}
+	got, problems, err := ParseQuestionIntake(strings.Join(lines, "\n"))
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d questions", len(got))
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0], "no standard") {
+		t.Fatalf("problems = %v, want one about a missing standard", problems)
+	}
+}
+
+// TestParseQuestionIntake_isForgivingAboutProse keeps the parser usable by somebody who sends
+// an email instead of the template: unfenced prose under a heading still counts.
+func TestParseQuestionIntake_isForgivingAboutProse(t *testing.T) {
+	sheet := strings.Join([]string{
+		"**Your question.** Why does capital concentrate?",
+		"",
+		"**What a good answer would have to contain.** It should name the mechanism, not just the",
+		"tendency.",
+	}, "\n")
+	got, _, err := ParseQuestionIntake(sheet)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d questions: %+v", len(got), got)
+	}
+	if !strings.Contains(got[0].Question, "capital concentrate") {
+		t.Fatalf("question = %q", got[0].Question)
+	}
+	if !strings.Contains(got[0].Standard, "name the mechanism") {
+		t.Fatalf("standard = %q", got[0].Standard)
+	}
+}
+
+// TestIntakeToSet_isJudgingOnly is the decision that keeps a guess out of the answer key. The
+// author's "where I would look" was written before seeing the corpus, so treating it as gold
+// would decide in advance that the answer must be found there.
+func TestIntakeToSet_isJudgingOnly(t *testing.T) {
+	got, _, err := ParseQuestionIntake(intakeSheet())
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	set := IntakeToSet("imported", got)
+
+	if !set.JudgingOnly {
+		t.Fatal("the imported set is not judging-only, so its questions would need gold")
+	}
+	for _, q := range set.Questions {
+		if len(q.Gold) != 0 {
+			t.Fatalf("%s has gold %v, but a guessed location is not an answer key", q.ID, q.Gold)
+		}
+		if strings.TrimSpace(q.Notes) == "" {
+			t.Fatalf("%s has no notes", q.ID)
+		}
+	}
+	// And it must actually load, which is the point of building a Set rather than a list.
+	raw, merr := yaml.Marshal(set)
+	if merr != nil {
+		t.Fatalf("marshal: %v", merr)
+	}
+	if _, err := Parse(raw); err != nil {
+		t.Fatalf("the imported set does not load: %v", err)
+	}
+}
+
+// TestIntakeToSet_recordsTheGuessAsAGuess keeps the author's guessed location visible to a
+// reader without the judge treating it as a requirement.
+func TestIntakeToSet_recordsTheGuessAsAGuess(t *testing.T) {
+	got, _, err := ParseQuestionIntake(intakeSheet())
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	set := IntakeToSet("imported", got)
+
+	notes := set.Questions[0].Notes
+	if !strings.Contains(notes, "Rodney") {
+		t.Fatalf("the author's guess was dropped: %q", notes)
+	}
+	if !strings.Contains(notes, "guess") {
+		t.Fatalf("the guess is not marked as one, so a judge may score against it: %q", notes)
+	}
+}
+
+// TestQuestionSlug_isReadableAndUnique keeps ids findable in a review document, and stops two
+// questions with the same opening words from colliding.
+func TestQuestionSlug_isReadableAndUnique(t *testing.T) {
+	first := questionSlug("Why is much of Africa still poor?", 1)
+	if !strings.Contains(first, "africa") {
+		t.Fatalf("the slug %q carries no identifying word", first)
+	}
+	set := IntakeToSet("s", []IntakeQuestion{
+		{Question: "Why is much of Africa still poor?", Standard: "a"},
+		{Question: "Why is much of Africa still poor?", Standard: "b"},
+	})
+	if set.Questions[0].ID == set.Questions[1].ID {
+		t.Fatalf("two questions share the id %q", set.Questions[0].ID)
+	}
+}

@@ -35,6 +35,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval publish-check --report FILE --set PATH
        tributary eval label-sheet --report FILE --out DIR [--set PATH]
        tributary eval reader-review --report FILE --out FILE [--limit N]
+       tributary eval question-import --sheet FILE --out FILE [--name NAME]
        tributary eval label-import --sheet FILE --out FILE
        tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
 
@@ -75,6 +76,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalLabelSheet(args[1:], stdout, stderr)
 	case "reader-review":
 		return evalReaderReview(args[1:], stdout, stderr)
+	case "question-import":
+		return evalQuestionImport(args[1:], stdout, stderr)
 	case "label-import":
 		return evalLabelImport(args[1:], stdout, stderr)
 	case "compare":
@@ -1190,6 +1193,75 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	}
 	_, _ = fmt.Fprintf(stdout, "sheet:    %s\nverdicts: %s\n\nOpen the sheet. Do not open the verdicts file until your own are written.\n",
 		sheetPath, verdictsPath)
+	return 0
+}
+
+// evalQuestionImport turns a filled-in question intake sheet into a runnable set.
+//
+// Without it the ask in question-intake.md stops one step short: somebody has to hand-write
+// YAML before a person's questions can be run, which is where a question gets mistyped and a
+// standard gets dropped. The set it writes is judging-only, because the author's guessed
+// location was written before seeing the corpus and is not an answer key.
+func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval question-import", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	sheetPath := fs.String("sheet", "", "filled-in question-intake.md")
+	outPath := fs.String("out", "", "question set YAML to write")
+	name := fs.String("name", "reader-questions", "name for the set")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*sheetPath) == "" || strings.TrimSpace(*outPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import needs --sheet and --out\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*sheetPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", err)
+		return 1
+	}
+	questions, problems, err := evals.ParseQuestionIntake(string(raw))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	// Problems print before anything is written, because a person needs to know which
+	// questions still lack a standard while the sheet is open in front of them.
+	if len(problems) > 0 {
+		_, _ = fmt.Fprintf(stderr, "%d question(s) need attention:\n", len(problems))
+		for _, p := range problems {
+			_, _ = fmt.Fprintf(stderr, "  %s\n", p)
+		}
+		_, _ = fmt.Fprintf(stderr,
+			"\nA question without a standard is scored against nothing, so filling these in "+
+				"matters more than adding more questions.\n")
+	}
+	set := evals.IntakeToSet(*name, questions)
+	body, err := yaml.Marshal(set)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: marshal set: %v\n", err)
+		return 1
+	}
+	// Validate what we are about to write rather than trusting the builder.
+	if _, err := evals.Parse(body); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: the imported set is not valid: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(*outPath, body, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write set: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "set: %s (%d question(s), judging-only)\n\nRun it with:\n  "+
+		"tributary eval run --set %s --max-cost 2.00\n", *outPath, len(set.Questions), *outPath)
 	return 0
 }
 
