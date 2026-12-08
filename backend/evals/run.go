@@ -76,7 +76,11 @@ type Passage struct {
 	PublishedAt string   `json:"published_at,omitempty"`
 	Section     []string `json:"section,omitempty"`
 	Truncated   bool     `json:"truncated,omitempty"`
-	Text        string   `json:"text"`
+	// DeepLink is the URL a reader follows to reach this passage in its work. It is counted
+	// separately from the section path because a citation can be locatable by link without
+	// naming a chapter, and the two failures need different fixes.
+	DeepLink string `json:"deep_link,omitempty"`
+	Text     string `json:"text"`
 }
 
 // Options describes one run.

@@ -190,6 +190,7 @@ func (r Report) Markdown() string {
 
 	r.Calibration.writeMarkdown(&b)
 	r.Comparison.writeMarkdown(&b)
+	writeCitationResolvability(&b, CitationResolvabilityOfAll(r.allAnswers()))
 
 	b.WriteString("## Failures by dimension\n\n")
 	failed := r.FailedDimensions()
@@ -533,6 +534,36 @@ func (r Report) judgedByClass() []classRow {
 		return out[i].Class < out[j].Class
 	})
 	return out
+}
+
+// writeCitationResolvability renders the structural citation check.
+//
+// This is the check a benchmark can report without a rubric: whether a citation resolves to a
+// place a reader can open. It is counted in code from the citation payload, so unlike every
+// judged dimension it cannot be argued with by a model, and it distinguishes a suite whose
+// faithfulness score rests on checkable citations from one whose does not.
+func writeCitationResolvability(b *strings.Builder, c CitationResolvability) {
+	if c.Total == 0 {
+		return
+	}
+	b.WriteString("## Do the citations resolve?\n\n")
+	b.WriteString("| Check | Citations | Rate |\n| --- | --- | --- |\n")
+	fmt.Fprintf(b, "| Named a section or chapter | %d/%d | %.0f%% |\n", c.WithSection, c.Total, 100*c.Rate())
+	fmt.Fprintf(b, "| Carried a link a reader can follow | %d/%d | %.0f%% |\n",
+		c.WithLink, c.Total, 100*rateOf(c.WithLink, c.Total))
+	fmt.Fprintf(b, "| Had stored text to check the claim against | %d/%d | %.0f%% |\n",
+		c.WithText, c.Total, 100*rateOf(c.WithText, c.Total))
+	b.WriteString("\nCounted in code from the citation payload, not judged. A citation naming only a " +
+		"title sends a reader to a whole book; one naming a section sends them to the argument. " +
+		"This is the check that holds whether the prose around it is any good.\n\n")
+}
+
+// rateOf is a proportion guarded against a zero denominator.
+func rateOf(n, total int) float64 {
+	if total == 0 {
+		return 0
+	}
+	return float64(n) / float64(total)
 }
 
 // writeJudgedByClass renders the per-class judged table.

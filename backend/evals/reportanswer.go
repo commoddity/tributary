@@ -183,6 +183,7 @@ func reportSourcesToPassagesResolved(rep report.Report, resolve SourceText) []Pa
 			PublishedAt: published,
 			Section:     src.SectionPath,
 			Truncated:   src.Truncated,
+			DeepLink:    src.DeepLink,
 			Text:        text,
 		})
 	}
