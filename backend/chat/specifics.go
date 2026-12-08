@@ -24,7 +24,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"unicode"
+
+	"github.com/commoddity/tributary/backend/reading"
 )
 
 // UngroundedKind names what sort of specific an answer asserted without support.
@@ -72,14 +73,6 @@ func UngroundedSpecifics(answer string, passages []Passage) []Ungrounded {
 	// only difference is where the passage broke a line.
 	joined := strings.Join(textsOf(passages), " ")
 	haystack := squash(joined)
-	// A second, punctuation-blind comparison. An answer quoting a span mid-sentence ends
-	// it with the punctuation of its own sentence — "…service of a higher unity," where
-	// the source reads "…service of a higher unity." — and the words are verbatim. A
-	// containment test that includes the trailing comma reports the whole quotation as
-	// invented, and a reader who checks it by eye finds the passage and dismisses the
-	// check. Measured on one run it was 20 of 80 quotations, which is enough noise to
-	// bury the real findings.
-	looseHaystack := looseText(joined)
 	seen := make(map[string]bool, 8)
 	out := make([]Ungrounded, 0, 4)
 
@@ -107,8 +100,7 @@ func UngroundedSpecifics(answer string, passages []Passage) []Ungrounded {
 		if strings.Count(q, " ")+1 < minQuoteWords {
 			continue
 		}
-		if !strings.Contains(haystack, squash(q)) &&
-			!strings.Contains(looseHaystack, looseText(q)) {
+		if !reading.QuoteAppears(q, joined) {
 			add(UngroundedQuote, q)
 		}
 	}
@@ -125,39 +117,10 @@ func UngroundedSpecifics(answer string, passages []Passage) []Ungrounded {
 	return out
 }
 
-// squash normalises text for containment: case, punctuation and every run of
-// whitespace, including the line breaks a passage contains and a quotation does not.
+// squash normalises text for containment: case, punctuation and every run of whitespace,
+// including the line breaks a passage contains and a quotation does not.
 func squash(s string) string {
-	return strings.Join(strings.Fields(NormalizeQuote(s)), " ")
-}
-
-// looseText reduces text to lowercase letters, digits and single spaces.
-//
-// It exists for the second-chance quotation test, where the only difference between a
-// verbatim quote and a reported one is boundary punctuation or an apostrophe: an answer
-// writes "the colonist's," for a source's "the colonists,". Removing punctuation also means
-// "won't" and "wont" compare equal, which is the right trade here — this comparison can only
-// ever excuse a quotation, and the strict comparison runs first.
-func looseText(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	space := false
-	for _, r := range strings.ToLower(NormalizeQuote(s)) {
-		switch {
-		// An apostrophe is dropped rather than treated as a break, so "colonist's"
-		// compares equal to "colonists": that difference is an extraction artefact, not a
-		// different word.
-		case r == '\'' || r == '\u02bc':
-			continue
-		case unicode.IsLetter(r) || unicode.IsDigit(r):
-			b.WriteRune(r)
-			space = false
-		case !space:
-			b.WriteByte(' ')
-			space = true
-		}
-	}
-	return strings.TrimSpace(b.String())
+	return strings.Join(strings.Fields(reading.NormalizeQuote(s)), " ")
 }
 
 func textsOf(passages []Passage) []string {

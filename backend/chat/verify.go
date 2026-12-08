@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/commoddity/tributary/backend/reading"
 )
 
 // CitationRef is one citation parsed from an answer.
@@ -115,79 +117,6 @@ func overlaps(found []positioned, start, end int) bool {
 	return false
 }
 
-// NormalizeQuote folds case, whitespace, quote variants and line-break
-// hyphenation for substring checks.
-//
-// The hyphenation fold is not cosmetic. Books in the corpus were extracted from
-// PDFs, where a word broken across a line keeps the hyphen: "liv-ing",
-// "ob-jectification". A model tidying a quotation writes "living", and the
-// substring test then rejected a correct quotation and dropped the citation.
-// One answer lost every one of its quotes this way. Folding "x-y" to "xy" on
-// both sides makes the check about the words rather than about the extraction.
-//
-// A genuine hyphen ("use-value") is folded to the same place on both sides, so a
-// correctly copied compound still matches; the fold only ever joins, never
-// splits, so it cannot make two different words equal.
-func NormalizeQuote(s string) string {
-	s = strings.TrimSpace(s)
-	s = strings.Map(func(r rune) rune {
-		switch r {
-		case '"', '\u2018', '\u2019', '\u201c', '\u201d':
-			return -1
-		case '\u00a0':
-			return ' '
-		}
-		return r
-	}, s)
-	s = strings.ToLower(s)
-	s = foldLineBreakHyphens(s)
-	return strings.Join(strings.Fields(s), " ")
-}
-
-// foldLineBreakHyphens removes a hyphen that joins two letters, which covers the
-// PDF line-break case and genuine compounds alike. It runs after lowercasing and
-// before whitespace collapsing, so a hyphen next to a newline is handled the same
-// way as one inside a word.
-func foldLineBreakHyphens(s string) string {
-	var b strings.Builder
-	b.Grow(len(s))
-	runes := []rune(s)
-	for i := 0; i < len(runes); i++ {
-		r := runes[i]
-		if r != '-' {
-			b.WriteRune(r)
-			continue
-		}
-		// Keep a leading or trailing dash, and a dash between non-letters such as
-		// a number range: only a letter-dash-letter join is a broken word.
-		var prev, next rune
-		if i > 0 {
-			prev = runes[i-1]
-		}
-		if i+1 < len(runes) {
-			next = runes[i+1]
-		}
-		// The next rune may be a newline in the extracted text; look past it for
-		// the decision, but let whitespace collapsing deal with the break.
-		j := i + 1
-		for j < len(runes) && (runes[j] == '\n' || runes[j] == '\r') {
-			j++
-		}
-		if j < len(runes) {
-			next = runes[j]
-		}
-		if isLetter(prev) && isLetter(next) {
-			continue
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-func isLetter(r rune) bool {
-	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z')
-}
-
 // ParseCitations finds citation spans outside fenced code blocks, in either
 // order: marker-then-quote or quote-then-marker.
 func ParseCitations(answer string) []CitationRef {
@@ -226,7 +155,11 @@ func Verify(answer string, passages []Passage) (ok []VerifiedCitation, bad []Dro
 			bad = append(bad, DroppedCitation{Ref: ref, Reason: "unknown_passage"})
 			continue
 		}
-		if ref.Quoted() && !strings.Contains(NormalizeQuote(p.Text), NormalizeQuote(ref.Quote)) {
+		// The comparison lives in backend/reading/quote.go, because a research job and an
+		// evaluation check the same thing and were disagreeing about punctuation: a
+		// quotation ending "…unity," against a source reading "…unity." was accepted by one
+		// and rejected here.
+		if ref.Quoted() && !reading.QuoteAppears(ref.Quote, p.Text) {
 			bad = append(bad, DroppedCitation{Ref: ref, Reason: "quote_not_found"})
 			continue
 		}

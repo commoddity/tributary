@@ -14,10 +14,10 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/commoddity/tributary/backend/chat"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/search"
 )
 
@@ -915,12 +915,17 @@ type evidenceItem struct {
 	Note    string `json:"note"`
 }
 
+// quoteIn reports whether a harvested quotation genuinely appears in its chunk.
+//
+// This is the check that decides whether a sub-question kept usable evidence, so a false
+// negative silently discards a correct quotation and reports the question as unanswered. It
+// used to compare NormalizeQuote outputs with strings.Contains, which folds case, whitespace
+// and quote variants but not punctuation: a model writing "…higher unity," for a passage
+// reading "…higher unity." failed, and the evidence was dropped. The loose comparison exists
+// so a representation difference cannot cost a citation; it still requires every word in
+// order, so it cannot accept a different sentence.
 func quoteIn(quote, passage string) bool {
-	q := chat.NormalizeQuote(quote)
-	if q == "" {
-		return false
-	}
-	return strings.Contains(chat.NormalizeQuote(passage), q)
+	return reading.QuoteAppears(quote, passage)
 }
 
 func evidenceOf(sub string, hit search.Hit, item evidenceItem) store.Evidence {

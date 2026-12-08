@@ -22,8 +22,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/commoddity/tributary/backend/chat"
 	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/reading"
 )
 
 // ClaimVerdict is what happened to one claim.
@@ -335,7 +335,7 @@ func parseClaimReply(claim, raw string, byN map[int]Passage) ClaimResult {
 		out.Note = "judge claimed support without quoting a sentence"
 		return out
 	}
-	if !strings.Contains(claimSquash(p.Text), claimSquash(out.Quote)) {
+	if !reading.QuoteAppears(out.Quote, p.Text) {
 		out.Verdict = ClaimUnverifiable
 		out.Note = "the quoted sentence is not in the passage the judge named"
 		return out
@@ -347,12 +347,3 @@ func parseClaimReply(claim, raw string, byN map[int]Passage) ClaimResult {
 // claimFigurePattern matches a closed assertion: a year, a decimal, a grouped count or a
 // percentage. A bare small integer is prose ("two mechanisms") and is not scored.
 var claimFigurePattern = regexp.MustCompile(`\b(\d{4}|\d[\d,]*\.\d+|\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?%)\b`)
-
-// claimSquash normalises text for a containment test: case, punctuation and every run of
-// whitespace, because a passage wraps across lines and a quotation does not.
-//
-// chat.NormalizeQuote handles the punctuation and case; the field join handles the
-// wrapping, which is the part that produced false findings when it was missing.
-func claimSquash(s string) string {
-	return strings.Join(strings.Fields(chat.NormalizeQuote(s)), " ")
-}
