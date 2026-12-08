@@ -490,9 +490,16 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 	// The same answers that were judged were also retrieved, so the run can say
 	// whether the gold was supplied. A judged score without that comparison cannot
 	// distinguish bad retrieval from bad generation.
-	if recall, ok := retrievalOf(d.set, out.Answers, d.st); ok {
-		out.Recall = recall
-		out.NDCG, out.MRR = 0, 0
+	//
+	// Only for a baseline that retrieves. An ungrounded arm has no passages, so
+	// computing recall for it returns zero and the report printed "0.000" beside a note
+	// saying it was never asked to retrieve — a zero about nothing, in the one row that
+	// should show dashes.
+	if b.ScoresRetrieval() {
+		if recall, ok := retrievalOf(d.set, out.Answers, d.st); ok {
+			out.Recall = recall
+			out.NDCG, out.MRR = 0, 0
+		}
 	}
 	return out, nil
 }
