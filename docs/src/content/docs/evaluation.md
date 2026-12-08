@@ -136,6 +136,35 @@ Three states are distinct and the report keeps them distinct:
 
 A labels file that names a question the set does not have, or a dimension that question is not scored on, is a load error. So is a verdict with no reason. A half-filled file is not an error: unjudged rows are dropped, and the report compares only what was actually judged.
 
+## Asking a reader, rather than calibrating a judge
+
+Calibration answers "does the judge agree with a person". It needs several raters, a rubric held in mind across many answers, and enough volume for agreement to mean something. One operator is none of those, and the question a single reader can actually answer is a different one: **was this answer any use?**
+
+Two commands serve that, and neither produces a pass rate.
+
+### Questions written before seeing the corpus
+
+A question set built by searching the corpus for documents that score well, then writing questions covering them, validates the set against the set — a high score is the expected outcome and a hole cannot be found. The set has to come from the subject matter.
+
+```bash
+tributary eval question-import \
+  --sheet backend/evals/out/labelling/question-intake.md \
+  --out   backend/evals/out/reader-questions.yaml
+tributary eval run --set backend/evals/out/reader-questions.yaml --max-cost 2.00
+```
+
+The intake sheet asks for a question, the standard a good answer would have to meet, and optionally where the author would look. The imported set is **judging-only**: the guessed location was written before seeing the library, so treating it as gold would decide in advance that the answer must be found there. A question that comes back without a standard is reported rather than imported, because the notes are what the judge scores against and a question scored against nothing passes by default.
+
+### A few answers, reviewed by hand
+
+```bash
+tributary eval reader-review --report <report.json> --out review.md
+```
+
+Three answers by default, four plain questions each, and one citation to spot-check by hand rather than every passage. It carries no dimension names, no machine verdict and no pass rate: a reader shown the rubric starts scoring in our vocabulary instead of reporting what they thought.
+
+Its most useful questions are about capability rather than quality — what the tool should be able to do that it cannot, and what had to be done by hand. Those are specifications, and they are the input the follow-up and research-method features need.
+
 ## Baselines and sweeps
 
 `--baselines` compares Tributary against alternatives in one report. The names are a closed set, and an unknown one is an error rather than a silently skipped arm.
@@ -154,6 +183,10 @@ Every baseline answers over **the corpus this instance holds**. There is no adap
 tributary eval run --set backend/evals/sample/questions.yaml \
   --baselines research,grounded,plain_llm --max-cost 2.00
 ```
+
+**A comparison only compares what both arms measured.** The report's per-baseline judged column pools every verdict, and the arms are scored on different rubrics by design, so those pooled percentages are not comparable with each other. A `#### Comparable on every baseline` table follows with only the dimensions every arm was scored on — for a `grounded` versus `plain_llm` run that is completeness and abstention — and names the dimensions it excluded and which arms carried them.
+
+This matters because the pooled figure is misleading in the flattering direction: a run that scored 79% of 140 grounded verdicts against 78% of 40 ungrounded ones reads as "the corpus adds nothing", when the two arms answered different questionnaires. Read the shared-dimension table, not the headline.
 
 ### Sweeps
 
