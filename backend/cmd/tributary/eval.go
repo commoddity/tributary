@@ -34,6 +34,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval labels --set PATH [--out FILE]
        tributary eval publish-check --report FILE --set PATH
        tributary eval label-sheet --report FILE --out DIR [--set PATH]
+       tributary eval reader-review --report FILE --out FILE [--limit N]
        tributary eval label-import --sheet FILE --out FILE
        tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
 
@@ -72,6 +73,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalPublishCheck(args[1:], stdout, stderr)
 	case "label-sheet":
 		return evalLabelSheet(args[1:], stdout, stderr)
+	case "reader-review":
+		return evalReaderReview(args[1:], stdout, stderr)
 	case "label-import":
 		return evalLabelImport(args[1:], stdout, stderr)
 	case "compare":
@@ -1187,6 +1190,59 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	}
 	_, _ = fmt.Fprintf(stdout, "sheet:    %s\nverdicts: %s\n\nOpen the sheet. Do not open the verdicts file until your own are written.\n",
 		sheetPath, verdictsPath)
+	return 0
+}
+
+// evalReaderReview writes the short review document a single reader fills in.
+//
+// It is deliberately not the labelling sheet. That document measures whether the
+// automatic judge agrees with a person, which needs several raters and a rubric held in
+// mind across many answers. The question one operator can actually answer is whether an
+// answer was any use, and the doc asks only that.
+func evalReaderReview(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval reader-review", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json from a judged run")
+	outPath := fs.String("out", "", "file to write the review doc to")
+	limit := fs.Int("limit", 0, "how many answers to include (0 for the default of three)")
+	passageChars := fs.Int("passage-chars", 0, "how much of each cited passage to show (0 for the default)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reader-review flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reader-review needs --report and --out\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var report evals.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	doc := evals.ReaderReviewDoc(evals.ReaderReviewSettings{
+		Report:       report,
+		Limit:        *limit,
+		PassageChars: *passageChars,
+	})
+	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(*outPath, []byte(doc), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write review: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "review: %s\n\nAnswer in it and send it back. Stop early if you get bored — "+
+		"an honest three is worth more than a tired ten.\n", *outPath)
 	return 0
 }
 
