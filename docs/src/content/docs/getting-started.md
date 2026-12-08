@@ -32,7 +32,7 @@ Manual steps:
 make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
-go run ./backend/cmd/tributary migrate --config tributary.yaml
+go -C backend run ./cmd/tributary migrate --config tributary.yaml
 ```
 
 To start from an empty database — after a bad import, or before a measured one —
@@ -63,7 +63,7 @@ difference between the volume, a database, and the legacy bind-mount directory.
 ```bash
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./backend/cmd/tributary serve --config tributary.yaml
+  go -C backend run ./cmd/tributary serve --config tributary.yaml
 ```
 
 `GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus an access token from the configured issuer, and each route needs one permission. `serve` refuses to start without `identity.issuer` and `identity.audience`; the [local auth setup](/tributary/self-hosting/auth/) page shows how to run the auth server and mint a token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
@@ -81,7 +81,7 @@ make stack-up
 docker compose -f docker/compose/compose.yaml stop tributary
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable'
 export TRIBUTARY_AUTH__PUSH_TOKEN=<an access token with ingest:write>
-go run ./backend/cmd/tributary migrate --config tributary.yaml
+go -C backend run ./cmd/tributary migrate --config tributary.yaml
 ```
 
 This targets `test_evals`, not `development`: the sample corpus never belongs in
@@ -94,7 +94,7 @@ In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.m
 go run ./scripts/fakeembed
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./backend/cmd/tributary serve --config tributary.yaml
+  go -C backend run ./cmd/tributary serve --config tributary.yaml
 ```
 
 Then push the corpus (thirteen contract JSON files, one line per document on stdout):
