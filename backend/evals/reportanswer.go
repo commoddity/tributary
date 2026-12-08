@@ -34,12 +34,30 @@ import (
 // prose. Nothing is invented: a report that cited nothing produces an answer with no passages,
 // and the judge is then scoring an argument with no evidence behind it, which is the finding.
 func ReportToAnswer(q Question, rep report.Report) Answer {
+	return ReportToAnswerWithSources(q, rep, nil)
+}
+
+// SourceText resolves a cited chunk to the text the writer actually read.
+//
+// Without it the judge is given only the quotation the writer chose for each source — a
+// sentence or two — while the writer was working from a whole section. That is a measurement
+// defect, not a strictness setting: the judge then reports a claim as unsupported because the
+// evidence it was shown is a fragment, and a well-grounded report scores as unfaithful. A
+// measured run read 99-character passages and failed faithfulness on a report whose claims were
+// in the sections those fragments came from.
+//
+// Returning an empty string means the text is unavailable, in which case the stored quotation is
+// used and labelled as a fragment.
+type SourceText func(documentID, chunkID int64) (string, bool)
+
+// ReportToAnswerWithSources converts a report, resolving each cited source to its full text.
+func ReportToAnswerWithSources(q Question, rep report.Report, resolve SourceText) Answer {
 	return Answer{
 		QuestionID: q.ID,
 		Kind:       q.Kind,
 		Question:   q.Question,
 		Text:       RenderReportForJudge(rep),
-		Passages:   reportSourcesToPassages(rep),
+		Passages:   reportSourcesToPassagesResolved(rep, resolve),
 	}
 }
 
@@ -123,13 +141,19 @@ func writeReportBlocks(b *strings.Builder, blocks []report.Block) {
 	}
 }
 
-// reportSourcesToPassages turns a report's sources into judge-facing passages.
+// reportSourcesToPassagesResolved turns a report's sources into judge-facing passages.
 //
 // The number is the footnote index, one-based, so a marker [3] in the report's prose is
 // checked against source 3. That correspondence is the whole point: the judge is asked whether
 // a cited passage supports the claim, and a renumbering would silently attach every claim to
 // the wrong source.
-func reportSourcesToPassages(rep report.Report) []Passage {
+//
+// When resolve is given, each source is expanded to the passage the citation actually points
+// at — the text a reader sees when they click it — rather than the fragment the writer chose
+// to quote. A judge shown only the fragment reports a well-grounded claim as unsupported
+// because the evidence it was given was a sentence out of a section, and a measured run failed
+// faithfulness on a report whose claims were in those sections.
+func reportSourcesToPassagesResolved(rep report.Report, resolve SourceText) []Passage {
 	if len(rep.Sources) == 0 {
 		return nil
 	}
@@ -138,6 +162,16 @@ func reportSourcesToPassages(rep report.Report) []Passage {
 		published := ""
 		if src.PublishedAt != nil {
 			published = src.PublishedAt.UTC().Format("2006-01-02")
+		}
+		text := ""
+		full := false
+		if resolve != nil {
+			if got, ok := resolve(src.DocumentID, src.ChunkID); ok {
+				text, full = got, true
+			}
+		}
+		if !full {
+			text = quotedOrTitle(src)
 		}
 		out = append(out, Passage{
 			Number:      i + 1,
@@ -149,13 +183,16 @@ func reportSourcesToPassages(rep report.Report) []Passage {
 			PublishedAt: published,
 			Section:     src.SectionPath,
 			Truncated:   src.Truncated,
-			// The report stores the quotation the writer actually used, which is what the
-			// claim rests on. It is shorter than the source and is labelled as such by
-			// Truncated, so a judge is not told that a fragment is the whole passage.
-			Text: quotedOrTitle(src),
+			Text:        text,
 		})
 	}
 	return out
+}
+
+// reportSourcesToPassages is the no-resolver form, kept so a report can be converted without a
+// database when the caller only needs the structure.
+func reportSourcesToPassages(rep report.Report) []Passage {
+	return reportSourcesToPassagesResolved(rep, nil)
 }
 
 // quotedOrTitle returns the evidence a claim rests on.

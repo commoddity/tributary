@@ -669,7 +669,34 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 			continue
 		}
 
-		ans := evals.ReportToAnswer(q, rep)
+		// Expand each cited source to the passage the citation points at, not the fragment
+		// the writer quoted. The writer reads clippings of roughly 600 characters and writes
+		// from those, but a reader who clicks a citation gets the whole passage, and the judge
+		// is checking what the citation can support. A measured run judged a report against
+		// 174-character fragments of 1,896-character passages and failed faithfulness on claims
+		// that were in the sections those fragments came from.
+		texts := map[int64]string{}
+		ids := make([]int64, 0, len(rep.Sources))
+		for _, src := range rep.Sources {
+			if src.ChunkID > 0 {
+				ids = append(ids, src.ChunkID)
+			}
+		}
+		if len(ids) > 0 {
+			rows, terr := d.st.ListChunkTexts(ctx, ids)
+			if terr != nil {
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: source text unavailable, judging on quoted fragments: %v", q.ID, terr))
+			}
+			for _, row := range rows {
+				texts[row.ID] = row.Text
+			}
+		}
+		resolve := func(_ int64, chunkID int64) (string, bool) {
+			t, ok := texts[chunkID]
+			return t, ok && strings.TrimSpace(t) != ""
+		}
+
+		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
 		// Claims are not judged per-report: a report has far more of them than an answer, and
 		// its passages are the sources it cited rather than everything the job read, so a
 		// claim resting on an uncited passage would be reported as unsupported when the
@@ -1157,8 +1184,31 @@ func evalDryRun(set evals.Set, setPath, outDir string, maxCost float64, stdout i
 	_, _ = fmt.Fprintf(stdout, "Retrieval scoring: %d question(s) searched, %d with nothing to find.\n", answerable, skipped)
 	_, _ = fmt.Fprintf(stdout, "  %d query embedding call(s), plus one rerank per search when a reranker is configured.\n\n", answerable)
 
-	_, _ = fmt.Fprintf(stdout, "Answering and judging: 2 model calls per question, so %d call(s).\n", 2*len(set.Questions))
-	_, _ = fmt.Fprintf(stdout, "  Prompt cost depends on retrieved section length, which is unknown until retrieval runs.\n\n")
+	// A research question is not one model call. A job plans, harvests each sub-question with
+	// tool calls, writes and then reviews — hundreds of calls, bounded by the job budget rather
+	// than by a per-call estimate. Reporting "2 model calls per question" for a research set was
+	// wrong by two orders of magnitude, which is worse than no estimate: it invites an operator
+	// to start a run they would not have authorised.
+	research := 0
+	for _, q := range set.Questions {
+		if q.Mode == evals.ModeResearch {
+			research++
+		}
+	}
+	if research > 0 && research < len(set.Questions) {
+		_, _ = fmt.Fprintf(stdout, "Answering and judging: %d grounded question(s) at 2 model calls each = %d call(s),\n",
+			len(set.Questions)-research, 2*(len(set.Questions)-research))
+		_, _ = fmt.Fprintf(stdout, "  and %d research question(s) as full jobs, each bounded by research.job_budget_usd.\n",
+			research)
+		_, _ = fmt.Fprintf(stdout, "  Prompt cost depends on retrieved section length, which is unknown until retrieval runs.\n\n")
+	} else if research > 0 {
+		_, _ = fmt.Fprintf(stdout, "Answering and judging: %d research job(s), each planning, harvesting, writing and\n", research)
+		_, _ = fmt.Fprintf(stdout, "  reviewing. A job is hundreds of model calls and is bounded by research.job_budget_usd,\n")
+		_, _ = fmt.Fprintf(stdout, "  not by a per-call estimate. The cap below is what limits the bill.\n\n")
+	} else {
+		_, _ = fmt.Fprintf(stdout, "Answering and judging: 2 model calls per question, so %d call(s).\n", 2*len(set.Questions))
+		_, _ = fmt.Fprintf(stdout, "  Prompt cost depends on retrieved section length, which is unknown until retrieval runs.\n\n")
+	}
 
 	_, _ = fmt.Fprintf(stdout, "Cost is bounded by --max-cost $%.2f. The run stops before the next\nquestion once that is reached, and skipped questions are named in the report.\n", maxCost)
 	_, _ = fmt.Fprintln(stdout, "\nNo model was called.")
