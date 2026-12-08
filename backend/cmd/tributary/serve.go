@@ -287,7 +287,21 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 		Config: research.DefaultHarvest(), Log: logx.WithComponent(handler, "research"),
 		SkipRerank: !cfg.ResearchRerank,
 	}
-	writer := research.WriteDeps{Model: mdl, Loader: prompts.Loader{}, Store: st}
+	writer := research.WriteDeps{
+		Model: mdl, Loader: prompts.Loader{}, Store: st,
+		// The writer reads the passage a citation points at, not only the sentence the
+		// harvest clipped. The stored quote averages under 200 characters and the chunk it
+		// came from over 1,800, so a writer given only the sentence makes claims about an
+		// argument it cannot see — and the citation then fails against the section a reader
+		// would open when they click it.
+		PassageText: func(ctx context.Context, chunkID int64) (string, bool) {
+			texts, err := st.ListChunkTexts(ctx, []int64{chunkID})
+			if err != nil || len(texts) == 0 {
+				return "", false
+			}
+			return texts[0].Text, true
+		},
+	}
 	return &research.Service{
 		Engine: &research.Engine{
 			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,

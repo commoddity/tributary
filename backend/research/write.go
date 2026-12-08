@@ -46,6 +46,7 @@ type writeDraft struct {
 }
 
 // WriteDeps is what the writer needs.
+// WriteDeps is what the writer needs.
 type WriteDeps struct {
 	Model   model.Model
 	Loader  prompts.Loader
@@ -55,7 +56,25 @@ type WriteDeps struct {
 	// carried into the report so a thin report says why it is thin.
 	Unanswered []string
 	Method     func(name string) (string, map[string]string)
+	// PassageText resolves a cited chunk to the text the writer should read.
+	//
+	// The harvest stores the sentence a sub-question relied on, which averages under 200
+	// characters, while the chunk it came from averages over 1,800. A writer given only the
+	// sentence writes claims about the wider argument it cannot see, and a measured run failed
+	// faithfulness, citation precision and section fidelity on eight of eight reports because
+	// the cited sentence did not contain the claim it was attached to.
+	//
+	// Nil falls back to the stored quote, which is what happened before this existed.
+	PassageText func(ctx context.Context, chunkID int64) (string, bool)
 }
+
+// evidenceContextChars bounds how much of a chunk the writer reads per source.
+//
+// A job can harvest seventy rows; at full chunk length that is over 130,000 characters of
+// evidence in one prompt, which crowds out the instructions and the sub-questions. This is
+// enough to carry the argument a claim rests on and small enough that seventy of them still
+// fit.
+const evidenceContextChars = 2000
 
 // ReportStore persists and reads reports.
 type ReportStore interface {
@@ -106,7 +125,17 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	}
 	b.WriteString("\nEvidence (cite the id):\n")
 	for _, row := range rows {
-		fmt.Fprintf(&b, "\n[%d] %s · %s\n%s\n", row.ChunkID, row.SourceName, row.Title, clip(row.Quote, 600))
+		// The passage the citation points at, not only the sentence the sub-question relied
+		// on. A writer shown a 174-character fragment writes claims about an argument it
+		// cannot see, and the citation then fails against the section a reader would open.
+		text := row.Quote
+		if d.PassageText != nil {
+			if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
+				text = full
+			}
+		}
+		fmt.Fprintf(&b, "\n[%d] %s · %s\n%s\n", row.ChunkID, row.SourceName, row.Title,
+			clip(text, evidenceContextChars))
 	}
 
 	promptText := b.String()
