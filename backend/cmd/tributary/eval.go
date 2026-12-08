@@ -697,6 +697,10 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		}
 
 		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
+		// Keep the report itself, so a person can read what the judge scored. A rubric
+		// percentage does not say whether a reader would use the answer, and without the
+		// document the run cannot produce anything a human can check that against.
+		ans.Report = &rep
 		// Claims are not judged per-report: a report has far more of them than an answer, and
 		// its passages are the sources it cited rather than everything the job read, so a
 		// claim resting on an uncited passage would be reported as unsupported when the

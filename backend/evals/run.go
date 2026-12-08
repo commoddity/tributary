@@ -12,6 +12,7 @@ import (
 	"github.com/commoddity/tributary/backend/chat"
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/search"
 )
 
@@ -48,7 +49,14 @@ type Answer struct {
 	// measurement that reliably catches an answer reproducing a document it was not
 	// given, because such a claim has nothing checkable behind it.
 	Claims *ClaimReport `json:"claims,omitempty"`
-	Err    string       `json:"error,omitempty"`
+	// Report is the finished research report this answer was judged from, when the answer came
+	// from a research job rather than an engine call.
+	//
+	// It is kept because a score says a report satisfied a rubric and does not say whether a
+	// reader would find it useful. Without the report itself the run cannot produce anything a
+	// person can read, and the only evidence about usefulness stays a number produced by a model.
+	Report *report.Report `json:"report,omitempty"`
+	Err    string         `json:"error,omitempty"`
 }
 
 // Passage is the evaluation-side view of one supplied passage, keeping only what
