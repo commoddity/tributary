@@ -34,6 +34,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval labels --set PATH [--out FILE]
        tributary eval publish-check --report FILE --set PATH
        tributary eval label-sheet --report FILE --out DIR [--set PATH]
+       tributary eval label-import --sheet FILE --out FILE
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -70,6 +71,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalPublishCheck(args[1:], stdout, stderr)
 	case "label-sheet":
 		return evalLabelSheet(args[1:], stdout, stderr)
+	case "label-import":
+		return evalLabelImport(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0
@@ -1172,5 +1175,69 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	}
 	_, _ = fmt.Fprintf(stdout, "sheet:    %s\nverdicts: %s\n\nOpen the sheet. Do not open the verdicts file until your own are written.\n",
 		sheetPath, verdictsPath)
+	return 0
+}
+
+// evalLabelImport turns a filled-in sheet into the labels file calibration reads.
+//
+// This is the step that keeps a person in Markdown: without it the workflow ends by asking
+// them to hand-write YAML, which is where a question id gets mistyped and a verdict ends up
+// compared against the wrong answer.
+func evalLabelImport(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval label-import", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	sheetPath := fs.String("sheet", "", "filled-in label-sheet.md")
+	outPath := fs.String("out", "", "labels file to write (default: labels.yaml beside the sheet)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-import flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*sheetPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-import needs --sheet\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*sheetPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", err)
+		return 1
+	}
+	labels, problems, err := evals.ParseFilledSheet(string(raw))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	// Problems are printed before anything is written, because a person needs to know which
+	// lines are still blank while the sheet is still open in front of them.
+	if len(problems) > 0 {
+		_, _ = fmt.Fprintf(stderr, "%d line(s) still to do:\n", len(problems))
+		for _, p := range problems {
+			_, _ = fmt.Fprintf(stderr, "  %s\n", p)
+		}
+	}
+	target := *outPath
+	if target == "" {
+		target = filepath.Join(filepath.Dir(*sheetPath), "labels.yaml")
+	}
+	body, err := yaml.Marshal(labels)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: encode labels: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(target, body, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write labels: %v\n", err)
+		return 1
+	}
+	verdicts := 0
+	for _, a := range labels.Answers {
+		verdicts += len(a.Verdicts)
+	}
+	_, _ = fmt.Fprintf(stdout, "labels: %s (%d answers, %d verdicts)\n", target, len(labels.Answers), verdicts)
+	if len(problems) > 0 {
+		_, _ = fmt.Fprintln(stdout, "written, but incomplete: finish the lines listed above and run this again.")
+	}
 	return 0
 }
