@@ -356,7 +356,17 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 			ClaimA: contradiction.ClaimA, EvidenceA: a, ClaimB: contradiction.ClaimB, EvidenceB: b, Note: contradiction.Note,
 		})
 	}
-	rep.OpenQuestions = draft.OpenQuestions
+	// Open questions go through the same id rewriting as the prose.
+	//
+	// They were copied verbatim, so a report shipped questions containing raw evidence ids —
+	// "which chapter contains the passage in [3944]" — while every marker in the prose had been
+	// renumbered to a footnote. A reader cannot resolve a chunk id, and the judge read them as
+	// citations pointing at nothing.
+	for _, question := range draft.OpenQuestions {
+		if rewritten := rewriteIDs(question, c); strings.TrimSpace(rewritten) != "" {
+			rep.OpenQuestions = append(rep.OpenQuestions, rewritten)
+		}
+	}
 	rep.Sources = c.sources()
 	// A report that leaned on the paragraph arrays for most of its citations is
 	// not following the contract, and the marker placement is a guess rather than
