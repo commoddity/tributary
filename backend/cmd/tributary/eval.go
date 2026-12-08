@@ -1065,6 +1065,10 @@ func evalCompare(
 		},
 		Comparison: cmp,
 	}
+	// Compute the totals before writing. Without this the header printed
+	// "0 scored, 0 failed" and "Dimensions: 0/0 passed" for a comparison run whose baselines
+	// carried real judgements — the numbers were in the file but the summary contradicted them.
+	doc.Finish()
 	if err := doc.Write(d.outDir); err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
 		return 1

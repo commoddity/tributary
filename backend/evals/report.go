@@ -73,7 +73,7 @@ func (r *Report) finish() {
 	r.PassCount = 0
 	r.Failed = 0
 	r.RetriedJudgements = 0
-	for _, a := range r.Questions {
+	for _, a := range r.allAnswers() {
 		if a.JudgementAttempts > 1 {
 			r.RetriedJudgements++
 		}
@@ -86,6 +86,26 @@ func (r *Report) finish() {
 	}
 }
 
+// allAnswers is every answer the report holds, including the ones a caller judged itself and
+// stored under a comparison baseline.
+//
+// The research arm produces its reports inside the research service, so it cannot go through
+// Runner.Run; its judgements live under Comparison.Baselines[].Answers. A summary that counted
+// only r.Questions reported "0 scored, 0 failed" and "Dimensions: 0/0 passed" for a run whose
+// comparison table listed a real judged score, which reads as a broken run rather than a
+// measured one.
+func (r Report) allAnswers() []Answer {
+	if r.Comparison == nil {
+		return r.Questions
+	}
+	out := make([]Answer, 0, len(r.Questions))
+	out = append(out, r.Questions...)
+	for _, b := range r.Comparison.Baselines {
+		out = append(out, b.Answers...)
+	}
+	return out
+}
+
 // Finish computes the run's totals. Exported so a report read back from disk can
 // be re-scored without re-running the questions.
 func (r *Report) Finish() { r.finish() }
@@ -93,9 +113,13 @@ func (r *Report) Finish() { r.finish() }
 // FailedDimensions aggregates failures by dimension, which is the number that
 // says what to fix next: a run where provenance fails on every theory question
 // points somewhere different from one where only analytic depth does.
+//
+// Comparison answers are included: a research run judges inside the comparison, so counting
+// only r.Questions reported every dimension as zero failures while the comparison table beside
+// it listed eleven.
 func (r Report) FailedDimensions() map[Dimension]int {
 	out := make(map[Dimension]int, len(AllDimensions))
-	for _, a := range r.Questions {
+	for _, a := range r.allAnswers() {
 		for _, d := range a.Judgement.Failed() {
 			out[d]++
 		}
