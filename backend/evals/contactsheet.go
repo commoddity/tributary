@@ -42,6 +42,11 @@ func DefaultLabelDimensions() []Dimension {
 }
 
 // labelItems is the answers a sheet covers, in report order.
+//
+// A comparison run keeps its answers under the baseline that produced them, not in the
+// top-level list, so both shapes are read. A sheet built from a comparison run used to come
+// out empty for that reason, which is worse than a wrong sheet: it looks like a task with
+// nothing to do.
 func labelItems(r Report, limit int) []Answer {
 	out := make([]Answer, 0, len(r.Questions))
 	for _, a := range r.Questions {
@@ -49,6 +54,16 @@ func labelItems(r Report, limit int) []Answer {
 			continue
 		}
 		out = append(out, a)
+	}
+	if len(out) == 0 && r.Comparison != nil {
+		for _, b := range r.Comparison.Baselines {
+			for _, a := range b.Answers {
+				if a.Err != "" || len(a.Judgement.Verdicts) == 0 {
+					continue
+				}
+				out = append(out, a)
+			}
+		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].QuestionID < out[j].QuestionID })
 	if limit > 0 && len(out) > limit {

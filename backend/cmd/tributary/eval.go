@@ -33,7 +33,7 @@ import (
 const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval labels --set PATH [--out FILE]
        tributary eval publish-check --report FILE --set PATH
-       tributary eval label-sheet --report FILE --out DIR
+       tributary eval label-sheet --report FILE --out DIR [--set PATH]
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -1119,6 +1119,7 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	reportPath := fs.String("report", "", "report.json from a judged run")
 	outDir := fs.String("out", "", "directory to write the sheet into")
 	limit := fs.Int("limit", 30, "how many answers to include (0 for all)")
+	setPath := fs.String("set", "", "question set to read the standards from, when the report does not carry them")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalUsage)
@@ -1140,6 +1141,17 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	if err := json.Unmarshal(raw, &report); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
 		return 1
+	}
+	// A report written before the set was recorded in it still has answers worth
+	// labelling. Reading the standards from the set file keeps an older run usable
+	// rather than forcing a paid re-run only to get the notes into the report.
+	if len(report.QuestionSet) == 0 && strings.TrimSpace(*setPath) != "" {
+		set, serr := evals.Load(*setPath)
+		if serr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", serr)
+			return 1
+		}
+		report.QuestionSet = set.Questions
 	}
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)

@@ -88,3 +88,31 @@ func TestLabelSheet_limitIsHonoured(t *testing.T) {
 		t.Fatal("limit not honoured: a second answer was included")
 	}
 }
+
+// TestLabelSheet_readsAComparisonRun is the defect that produced an empty sheet.
+//
+// A comparison run stores its answers under the baseline that produced them, so a sheet
+// reading only the top-level list came out with zero answers — which looks like a task with
+// nothing to do rather than a bug.
+func TestLabelSheet_readsAComparisonRun(t *testing.T) {
+	r := Report{
+		Set:         "s",
+		QuestionSet: []Question{{ID: "q1", Question: "What happened?", Notes: "It must name the year."}},
+		Comparison: &Comparison{Baselines: []BaselineResult{{
+			Baseline: BaselineGrounded,
+			Answers: []Answer{{
+				QuestionID: "q1",
+				Text:       "The agency acted in 2026 [1].",
+				Passages:   []Passage{{Number: 1, Title: "A Source", Text: "The agency acted in 2026."}},
+				Judgement:  Judgement{Verdicts: []Verdict{{Dimension: DimFaithfulness, Pass: true, Note: "ok"}}},
+			}},
+		}}},
+	}
+	sheet := LabelSheet(r, DefaultLabelDimensions(), 30)
+	if !strings.Contains(sheet, "Answers to judge: **1**") {
+		t.Fatalf("the sheet did not read the comparison's answers:\n%s", sheet)
+	}
+	if !strings.Contains(sheet, "The agency acted") {
+		t.Error("the sheet does not contain the answer text")
+	}
+}
