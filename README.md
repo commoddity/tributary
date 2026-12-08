@@ -148,7 +148,7 @@ backend/                 Go server
   server/                HTTP routes and mounting
   prompts/               Dotprompt files and the loader
   schemas/               document.v1.json
-  evals/                 eval package, theory/, gitignored out/
+  evals/                 eval package, sample/, theory/, gitignored out/
   openapi.yaml
 frontend/                Vue app
 docker/
