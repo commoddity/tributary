@@ -73,3 +73,24 @@ func TestCompareMarkdown_saysWhenItCannotTell(t *testing.T) {
 		t.Errorf("an inconclusive comparison was not stated as such:\n%s", md)
 	}
 }
+
+// TestDistinguishable_oneRunCanNeverConclude is a defect this file had in its first form.
+//
+// A group of one run has no measured spread, so its spread is zero and any difference looked
+// "distinguishable". That is the exact error the file exists to prevent, and it would have
+// reported a single-run comparison as a finding — the mistake that produced two wrong
+// conclusions earlier in this feature.
+func TestDistinguishable_oneRunCanNeverConclude(t *testing.T) {
+	one := Summarise("one run", []RunSample{sample("a", 0.817)})
+	two := Summarise("two runs", []RunSample{sample("b", 0.850), sample("c", 0.867)})
+	if Distinguishable(one, two, func(s Summary) Range { return s.Recall }) {
+		t.Fatal("a single-run group was compared as though it had a spread")
+	}
+	if !NeedsRepeat(one, func(s Summary) Range { return s.Recall }) {
+		t.Fatal("a single-run group was not reported as needing repeats")
+	}
+	md := CompareMarkdown([]Summary{one, two}, "recall@5", func(s Summary) Range { return s.Recall })
+	if !strings.Contains(md, "ran once") {
+		t.Errorf("the comparison does not say the group needs repeats:\n%s", md)
+	}
+}

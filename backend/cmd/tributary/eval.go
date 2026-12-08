@@ -35,6 +35,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval publish-check --report FILE --set PATH
        tributary eval label-sheet --report FILE --out DIR [--set PATH]
        tributary eval label-import --sheet FILE --out FILE
+       tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -73,6 +74,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalLabelSheet(args[1:], stdout, stderr)
 	case "label-import":
 		return evalLabelImport(args[1:], stdout, stderr)
+	case "compare":
+		return evalCompareRuns(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0
@@ -1240,4 +1243,109 @@ func evalLabelImport(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stdout, "written, but incomplete: finish the lines listed above and run this again.")
 	}
 	return 0
+}
+
+// groupFlag collects repeated --group LABEL=DIR values.
+type groupFlag []string
+
+func (g *groupFlag) String() string { return strings.Join(*g, ",") }
+
+func (g *groupFlag) Set(v string) error {
+	*g = append(*g, v)
+	return nil
+}
+
+// evalCompareRuns reports ranges across several runs and says whether two groups differ.
+//
+// A single run is a sample, not a value: the same retrieval configuration run four times
+// returned recall@5 in a range of 0.017, because the remote reranker orders the same passages
+// differently each call, and judged runs vary further still because generation is sampled.
+// Naming the noise is the point of this command — a difference smaller than the spread is not
+// a finding, and saying so is more useful than printing two numbers side by side.
+func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval compare", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var groups groupFlag
+	fs.Var(&groups, "group", "LABEL=DIR, where DIR holds one or more report.json files; repeatable")
+	metricName := fs.String("metric", "recall@5", "which metric to compare: recall@5, ndcg, mrr or judged")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval compare flags: %v\n", err)
+		return 2
+	}
+	if len(groups) < 2 {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval compare needs at least two --group LABEL=DIR\n\n%s", evalUsage)
+		return 2
+	}
+
+	summaries := make([]evals.Summary, 0, len(groups))
+	for _, g := range groups {
+		label, dir, ok := strings.Cut(g, "=")
+		if !ok || strings.TrimSpace(label) == "" || strings.TrimSpace(dir) == "" {
+			_, _ = fmt.Fprintf(stderr, "tributary: --group %q is not LABEL=DIR\n", g)
+			return 2
+		}
+		samples, err := readReports(dir)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return 1
+		}
+		if len(samples) == 0 {
+			_, _ = fmt.Fprintf(stderr, "tributary: no report.json under %s\n", dir)
+			return 1
+		}
+		summaries = append(summaries, evals.Summarise(label, samples))
+	}
+
+	var metric func(evals.Summary) evals.Range
+	switch *metricName {
+	case "recall@5", "":
+		metric = func(s evals.Summary) evals.Range { return s.Recall }
+	case "ndcg":
+		metric = func(s evals.Summary) evals.Range { return s.NDCG }
+	case "mrr":
+		metric = func(s evals.Summary) evals.Range { return s.MRR }
+	case "judged":
+		metric = func(s evals.Summary) evals.Range { return s.Judged }
+	default:
+		_, _ = fmt.Fprintf(stderr, "tributary: unknown --metric %q\n", *metricName)
+		return 2
+	}
+	_, _ = fmt.Fprint(stdout, evals.CompareMarkdown(summaries, *metricName, metric))
+	return 0
+}
+
+// readReports loads every report.json under dir, one tree deep.
+func readReports(dir string) ([]evals.RunSample, error) {
+	var out []evals.RunSample
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", dir, err)
+	}
+	// A directory that is itself a run has report.json in it.
+	if raw, err := os.ReadFile(filepath.Join(dir, "report.json")); err == nil {
+		var r evals.Report
+		if err := json.Unmarshal(raw, &r); err == nil {
+			out = append(out, evals.SampleOf(filepath.Base(dir), r))
+		}
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "report.json"))
+		if err != nil {
+			continue
+		}
+		var r evals.Report
+		if err := json.Unmarshal(raw, &r); err != nil {
+			continue
+		}
+		out = append(out, evals.SampleOf(e.Name(), r))
+	}
+	evals.SortSamples(out)
+	return out, nil
 }
