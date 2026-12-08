@@ -455,17 +455,36 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if gerr != nil {
 			return kept, dropped, gerr
 		}
-		// A truncated shortlist is not "nothing is relevant". Read the
-		// highest-ranked candidates instead of answering []: the search already
-		// ordered them, the top few are the best available guess, and an empty
-		// answer here becomes a missing section in the report. A sub-question that
-		// dies on a budget error is worse than one that reads the best of what was
-		// found.
+		// A truncated shortlist is not "nothing is relevant", and it is not a verdict
+		// either: the model was still reasoning when it hit the ceiling. Measured across
+		// two runs, every truncation had reasoning_tokens exactly equal to max_tokens, so
+		// the budget — not the judgement — was the limit. Retry once with double, the same
+		// way stage two does, because falling back to the top hits silently substitutes
+		// search order for the judgement this call exists to make.
 		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
+			d.logInfo("research_harvest", "outcome", "shortlist_retry", "job_id", job.ID.String(),
+				"sub_question", sub.ID, "prompt_chars", len(shortlist),
+				"max_tokens", shortlistTokens(len(shortlist)),
+				"reasoning_tokens", choice.Usage.ReasoningTokens)
+			choice, gerr = d.Model.Generate(ctx, model.GenerateRequest{
+				Messages:   []model.Message{{Role: "user", Content: shortlist}},
+				MaxTokens:  shortlistTokens(len(shortlist)) * 2,
+				Role:       model.RoleUtility,
+				AllowShort: true,
+			})
+			if gerr != nil {
+				return kept, dropped, gerr
+			}
+		}
+		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
+			// Still truncated at double the budget, so read the highest-ranked
+			// candidates rather than losing the sub-question: the search already
+			// ordered them, the top few are the best available guess, and an empty
+			// answer here becomes a missing section in the report.
 			fallback := topHits(resp.Hits)
 			d.logInfo("research_harvest", "outcome", "shortlist_truncated", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "prompt_chars", len(shortlist),
-				"max_tokens", shortlistTokens(len(shortlist)),
+				"max_tokens", shortlistTokens(len(shortlist))*2,
 				"reasoning_tokens", choice.Usage.ReasoningTokens, "fallback", len(fallback))
 			if len(fallback) > 0 {
 				readKept, readDropped, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback)
