@@ -36,7 +36,7 @@ questions:
       Bimala, and what does Nikhil see in that change that Bimala cannot?
     kind: comparative
     class: work_in_corpus
-    mode: grounded
+    mode: research
     content_types: [book]
     difficulty: hard
     gold:
@@ -59,7 +59,7 @@ questions:
       and why does the town read his intentions differently?
     kind: lookup
     class: work_in_corpus
-    mode: grounded
+    mode: research
     content_types: [book]
     difficulty: medium
     gold:
@@ -248,7 +248,7 @@ questions:
       revolutionaries into something else?
     kind: temporal
     class: general
-    mode: grounded
+    mode: research
     content_types: [book]
     difficulty: medium
     gold:
@@ -271,7 +271,7 @@ questions:
       about the reception of The Home and the World?
     kind: unanswerable
     class: general
-    mode: grounded
+    mode: research
     content_types: [book]
     difficulty: medium
     gold:
