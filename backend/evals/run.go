@@ -452,6 +452,10 @@ type judgeParseError struct{ err error }
 func (e judgeParseError) Error() string { return e.err.Error() }
 func (e judgeParseError) Unwrap() error { return e.err }
 
+// SumUsage adds two usage snapshots. Exported for a caller that sums the usage of
+// several calls it made itself, such as a control generator.
+func SumUsage(a, b model.Usage) model.Usage { return usageSum(a, b) }
+
 // usageSum adds two usage snapshots, so a retried call is priced for both
 // attempts. Pricing only the successful one would let a run of malformed
 // judgements overshoot its cap by the number of retries.

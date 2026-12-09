@@ -171,11 +171,14 @@ func buildControl(q Question, a Answer, sourceReport string, spec deterministicC
 	return c
 }
 
-// cloneAnswer copies an answer through JSON.
+// CloneAnswer copies an answer through JSON.
 //
 // Assigning the slices would share their backing arrays, and a transform would then
 // edit the original: the control would look correct and the report it came from
 // would silently change under every other measurement in the run.
+func CloneAnswer(a Answer) (Answer, error) { return cloneAnswer(a) }
+
+// cloneAnswer copies an answer through JSON.
 func cloneAnswer(a Answer) (Answer, error) {
 	raw, err := json.Marshal(a)
 	if err != nil {

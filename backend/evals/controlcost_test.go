@@ -1,0 +1,86 @@
+package evals_test
+
+import (
+	"math"
+	"testing"
+
+	"github.com/commoddity/tributary/backend/config"
+	"github.com/commoddity/tributary/backend/evals"
+	"github.com/commoddity/tributary/backend/model"
+)
+
+// TestEstimateControlsJudge_handComputed pins the estimator against arithmetic done
+// by hand, because a dry-run whose number is wrong is a cap the operator approved on
+// false information.
+//
+// With $1 per million input tokens, $2 per million output and $2 per million
+// reasoning, one call at 3,600 input characters is:
+//
+//	1,000 input  × $1/1e6 = $0.001
+//	  800 output × $2/1e6 = $0.0016
+//	17,500 reason × $2/1e6 = $0.035
+//
+// so $0.0376 a call, and two items over three repeats is $0.2256.
+func TestEstimateControlsJudge_handComputed(t *testing.T) {
+	prices := model.NewPriceTable([]config.PriceRow{{
+		Provider: "fake", Model: "m",
+		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
+	}})
+	for _, tt := range []struct {
+		name  string
+		items int
+		reps  int
+		want  float64
+	}{
+		{name: "one item, one repeat", items: 1, reps: 1, want: 0.0376},
+		{name: "two items, three repeats", items: 2, reps: 3, want: 0.2256},
+		{name: "nothing to judge", items: 0, reps: 3, want: 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := evals.EstimateControlsJudge(prices, "fake", "m", tt.items, tt.reps, 3_600, 0)
+			if math.Abs(got.TotalUSD-tt.want) > 1e-9 {
+				t.Fatalf("estimate = %v, want %v", got.TotalUSD, tt.want)
+			}
+			if got.Calls != tt.items*tt.reps {
+				t.Fatalf("calls = %d, want %d", got.Calls, tt.items*tt.reps)
+			}
+		})
+	}
+}
+
+// TestEstimateControlsJudge_chargesEachReadingCall pins that the split rubric's
+// estimate is not the single-call estimate: three reading calls are three more rows
+// on the bill, and a cap set from the single-call figure would be reached early.
+func TestEstimateControlsJudge_chargesEachReadingCall(t *testing.T) {
+	prices := model.NewPriceTable([]config.PriceRow{{
+		Provider: "fake", Model: "m",
+		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
+	}})
+	single := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 0)
+	split := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 3)
+	if split.TotalUSD <= single.TotalUSD {
+		t.Fatalf("split estimate %v is not above the single-call %v", split.TotalUSD, single.TotalUSD)
+	}
+	if split.Calls != single.Calls {
+		t.Fatalf("calls changed with the reading dimensions: %d vs %d", split.Calls, single.Calls)
+	}
+}
+
+// TestEstimateGenerate_handComputed pins the rewrite estimate the same way.
+//
+// One call at 3,600 input characters bills $0.001 input, $0.0016 output and
+// 15,000 reasoning tokens at $2/1e6 is $0.03, so $0.0326 a call.
+func TestEstimateGenerate_handComputed(t *testing.T) {
+	prices := model.NewPriceTable([]config.PriceRow{{
+		Provider: "fake", Model: "m",
+		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
+	}})
+	got := evals.EstimateGenerate(prices, "fake", "m", 14, 3, 3_600)
+	want := 42 * 0.0326
+	if math.Abs(got.TotalUSD-want) > 1e-9 {
+		t.Fatalf("estimate = %v, want %v", got.TotalUSD, want)
+	}
+	if got.Calls != 42 {
+		t.Fatalf("calls = %d, want 42", got.Calls)
+	}
+}

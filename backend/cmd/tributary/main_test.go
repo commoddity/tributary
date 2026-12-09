@@ -88,6 +88,27 @@ func TestRun(t *testing.T) {
 		{name: "unknown", args: []string{"frobnicate"}, code: 2, stderr: "tributary: unknown command \"frobnicate\"\n\n" + usageText},
 		{name: "eval no subcommand", args: []string{"eval"}, code: 2, stderrHas: "tributary: eval needs a subcommand"},
 		{name: "eval unknown subcommand", args: []string{"eval", "nope"}, code: 2, stderrHas: `tributary: unknown eval command "nope"`},
+		{
+			// A controls directory holds report text, so it may only be written under
+			// the ignored output directory even when the source set is public.
+			name: "eval controls make refuses a tracked output directory",
+			args: []string{"eval", "controls", "make", "--report", "r.json", "--out", "docs"},
+			code: 2, stderrHas: "may only be written under",
+		},
+		{
+			// Generation spends money, so it needs a cap before anything else happens.
+			name: "eval controls make needs a cap to generate",
+			args: []string{"eval", "controls", "make", "--report", "r.json",
+				"--out", "backend/evals/out/controls/x", "--generate", "--max-cost", "0"},
+			code: 2, stderrHas: "positive --max-cost",
+		},
+		{
+			name: "eval controls make needs a report",
+			args: []string{"eval", "controls", "make", "--out", "backend/evals/out/controls/x"},
+			code: 2, stderrHas: "needs at least one --report",
+		},
+		{name: "eval controls needs a subcommand", args: []string{"eval", "controls"}, code: 2,
+			stderrHas: "eval controls needs a subcommand"},
 		{name: "eval help", args: []string{"eval", "--help"}, code: 0, stdoutHas: "question set YAML (required)"},
 		{name: "eval run needs a set", args: []string{"eval", "run"}, code: 2, stderrHas: "tributary: eval run needs --set"},
 		{
