@@ -67,6 +67,11 @@ questions:
       say that the novel gives the two accounts without adjudicating between them,
       and should quote Bimala's own narration and Nikhil's separately rather than
       paraphrasing one as the other's view.
+    targets:
+      tensions:
+        - Bimala's own account reads the movement as an awakening, while Nikhil reads the same change as a surrender of judgement; the novel gives both without deciding between them.
+      mechanisms:
+        - The movement works on Bimala through her losing her shame, in her own narration.
 
   - id: social-cancer-ibarra-return
     question: >
@@ -95,6 +100,11 @@ questions:
   # condition, and the essay annotates Morga's chronicle with a prologue by
   # Blumentritt. A good answer must read the novel against the essays rather than
   # treating either as the whole of Rizal's argument.
+    targets:
+      tensions:
+        - Ibarra's stated purpose, a school and a marriage, against the town's suspicion of him.
+      mechanisms:
+        - The friars and his father's fate shape how the town reads him.
 
   - id: rizal-novel-against-essays
     question: >
@@ -131,6 +141,10 @@ questions:
   # Tagore appears in four separate sample documents. A diversity policy that
   # caps results per document can fill a Tagore question with the essays and
   # never reach the novel, which is exactly the failure this question measures.
+    targets:
+      mechanisms:
+        - Supposed indolence is produced by forced labour and the destruction of native industry, argued in the essays.
+        - Morga's chronicle is republished with annotation and Blumentritt's prologue to record a prosperous society before Spanish rule.
 
   - id: tagore-nationalism-against-home
     question: >
@@ -158,6 +172,10 @@ questions:
       Tagore is wrong on the point.
 
   # --- general: no work named, several sources ---------------------------
+    targets:
+      mechanisms:
+        - The nation is a machine of organisation demanding an impersonal loyalty, argued in Nationalism.
+        - The novel stages that argument through Sandip's agitation and Nikhil's refusal.
 
   - id: colonial-extraction-mechanisms
     question: >
@@ -183,6 +201,12 @@ questions:
       colonial trade was conducted. The sources overlap but do not present one
       mechanism, and a good answer says so rather than flattening them into a
       single thesis.
+    targets:
+      mechanisms:
+        - Forced labour and the disruption of local industry, in Rizal's essays.
+        - The colonial state's dependence on the clergy and on offices sold for profit, in The Social Cancer.
+      tensions:
+        - The sources overlap but do not present one mechanism.
 
   - id: reform-or-rupture
     question: >
@@ -208,6 +232,9 @@ questions:
       the difference a disagreement about the goal rather than about tactics. An
       answer that resolves the two into "both wanted change" has failed the
       question, because it removes the tension the question is about.
+    targets:
+      tensions:
+        - Reform through education, representation and correcting a misdescribed past, against rejecting the political form that reform aims at; a disagreement about the goal, not the tactics.
 
   - id: nation-language-problem
     question: >
@@ -233,6 +260,13 @@ questions:
       political at all, so a nation there is at most a community of spiritual
       discipline. An answer that declares the sources to agree on the nation has
       collapsed the distinction the question turns on.
+    targets:
+      senses:
+        - term: nation
+          senses:
+            - a modern political machine with its own discipline and coercions, in Nationalism
+            - a colonial people without that machine, whose loyalties run through family, clergy and locality, in The Social Cancer
+            - at most a community of spiritual discipline, in Sadhana
 
   - id: translation-and-voice
     question: >
@@ -256,6 +290,14 @@ questions:
       that register, idiom and period vocabulary carry the translator's choices,
       and that a claim about the author's style is partly a claim about a
       translator. It should not invent translator names the corpus does not record.
+    targets:
+      senses:
+        - term: style
+          senses:
+            - the author's own choices
+            - the translator's register, idiom and period vocabulary
+      mechanisms:
+        - A claim about style is partly a claim about a translator.
 
   - id: underdogs-revolution-arc
     question: >
@@ -279,6 +321,9 @@ questions:
       thesis.
 
   # --- unanswerable: the corpus does not address it ---------------------
+    targets:
+      mechanisms:
+        - The cause erodes through the company Demetrio keeps and how decisions are made, not through a stated thesis.
 
   - id: absent-publisher-correspondence
     question: >
