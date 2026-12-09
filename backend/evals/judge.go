@@ -306,17 +306,10 @@ func (j Judgement) PassCount() int {
 // PassedFor reports whether every dimension this question is scored on passed,
 // including citation mechanics.
 //
-// A judgement straight from the judge cannot pass: that result has no mechanics
-// verdict, and treating the judged dimensions as the whole score is the
-// conflation this split exists to stop. Applicability comes from the question, so
-// a general answer is not failed for lacking the absent-work verdict.
-// PassedFor reports whether every dimension this question is scored on passed,
-// including citation mechanics.
-//
-// A judgement straight from the judge cannot pass: that result has no mechanics
-// verdict, and treating the judged dimensions as the whole score is the
-// conflation the split exists to stop. Applicability comes from the question, so
-// a general answer is not failed for lacking the absent-work verdict.
+// A judgement straight from the judge cannot pass: that result has no mechanics verdict,
+// and treating the judged dimensions as the whole score is the conflation this split
+// exists to stop. Applicability comes from the question, so a general answer is not
+// failed for lacking the absent-work verdict.
 func (j Judgement) PassedFor(q Question) bool {
 	seen := make(map[Dimension]bool, len(j.Verdicts))
 	for _, v := range j.Verdicts {

@@ -8,18 +8,16 @@ import (
 
 // nonProseTitles are section titles whose text is navigational apparatus rather
 // than something a reader would cite.
-// The failure this exists for: a question about a book returned "the corpus did
-// not yield a usable passage" because the book's alphabetical index outscored
-// its argument. The index names every term a query could contain, so BM25 ranks
-// it highly for any term-heavy question, and it can never answer one — an entry
-// is "surplus, 149, 203". The same is true of a table of contents, a
-// bibliography, and a further-reading list.
 //
-// The list is deliberately short and matched on a normalised title. It is a
-// judgement about structure, not about content, and it will need widening as
-// more formats are ingested. Excluding a real chapter is the failure mode to
-// avoid, so a title has to name apparatus explicitly to be dropped. "Notes on
-// the Text" is a chapter; "Notes" is apparatus.
+// A question about a book once returned "the corpus did not yield a usable passage" because
+// the book's alphabetical index outscored its argument: the index names every term a query
+// could contain, so BM25 ranks it highly for any term-heavy question, and an entry like
+// "surplus, 149, 203" can never answer one. The same holds for a table of contents, a
+// bibliography and a further-reading list.
+//
+// The list is short and matched on a normalised title. It is a judgement about structure,
+// not content, and it needs widening as more formats are ingested. Excluding a real chapter
+// is the failure to avoid: "Notes on the Text" is a chapter, "Notes" is apparatus.
 var nonProseTitles = map[string]bool{
 	"index":                    true,
 	"contents":                 true,

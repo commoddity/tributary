@@ -127,15 +127,14 @@ func rangeOf(samples []RunSample, pick func(RunSample) float64) Range {
 
 // Distinguishable reports whether two groups differ by more than their own spread.
 //
-// The test is deliberately crude and deliberately conservative: the gap between the group
-// means must exceed the larger of the two spreads. A real significance test would need more
-// samples than a handful of eval runs can afford, and the failure this guards against — a
-// difference the size of the noise reported as a finding — is caught by a crude test.
+// The test is crude and conservative on purpose: the gap between the group means must
+// exceed the larger spread. A real significance test needs more samples than a handful of
+// eval runs can afford, and this still catches the failure it guards against — a difference
+// the size of the noise reported as a finding.
 //
 // **A group of one run has no measured spread**, so its spread is zero and any difference
-// would look distinguishable. That is the exact error this file exists to prevent, so a
-// group with fewer than two runs can never be distinguished from anything: the answer is
-// "not enough runs", not "different".
+// would look distinguishable. That is the exact error this file exists to prevent, so fewer
+// than two runs means "not enough runs", not "different".
 func Distinguishable(a, b Summary, metric func(Summary) Range) bool {
 	ra, rb := metric(a), metric(b)
 	if ra.Samples < 2 || rb.Samples < 2 {

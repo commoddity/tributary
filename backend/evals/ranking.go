@@ -28,17 +28,11 @@ type VariantScore struct {
 
 // RankVariants orders variants best-first by quality per dollar.
 //
-// The rules, in order:
-//
-//  1. A variant with no recorded cost is not treated as free. Its spend was not
-//     measured, and ranking it first would recommend exactly the configuration
-//     nobody priced. It sorts after every priced variant with a non-zero score.
-//  2. A variant that scored nothing sorts last regardless of cost: free and wrong is
-//     still wrong.
-//  3. Otherwise compare quality per dollar, descending.
-//  4. Ties break on name ascending, so two runs over the same numbers agree.
-//
-// The input is not modified; the result is a new slice.
+// In order: a variant with no recorded cost is not treated as free, because ranking it first
+// recommends exactly the configuration nobody priced, so it sorts after every priced variant
+// with a non-zero score. A variant that scored nothing sorts last regardless of cost. Then
+// quality per dollar, descending. Ties break on name ascending so two runs agree. The input
+// is not modified.
 func RankVariants(in []VariantScore) []VariantScore {
 	out := append([]VariantScore(nil), in...)
 	for i := range out {
