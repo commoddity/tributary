@@ -29,6 +29,10 @@ type RunSample struct {
 	// JudgedVerdicts is how many verdicts the rate was computed over.
 	JudgedVerdicts int     `json:"judged_verdicts"`
 	CostUSD        float64 `json:"cost_usd"`
+	// PerQuestion is each question's pass rate, so a pooled figure cannot hide a question
+	// that swings while the rest are stable. Measured overnight: a pooled spread of 0.217
+	// concealed four stable questions and one that moved 7 of 15 dimensions.
+	PerQuestion map[string]float64 `json:"per_question,omitempty"`
 }
 
 // Range is the spread of one metric across samples.
@@ -51,6 +55,8 @@ type Summary struct {
 	MRR     Range       `json:"mrr"`
 	Judged  Range       `json:"judged"`
 	Cost    Range       `json:"cost_usd"`
+	// PerQuestion is each question's pass rate across the runs, keyed by question id.
+	PerQuestion map[string]Range `json:"per_question,omitempty"`
 }
 
 // SampleOf extracts one report's headline figures.
@@ -68,17 +74,27 @@ func SampleOf(name string, r Report) RunSample {
 	if r.Comparison != nil {
 		for _, b := range r.Comparison.Baselines {
 			pass, total := 0, 0
+			per := make(map[string]float64, len(b.Answers))
 			for _, a := range b.Answers {
+				qPass, qTotal := 0, 0
 				for _, v := range a.Judgement.Verdicts {
 					total++
+					qTotal++
 					if v.Pass {
 						pass++
+						qPass++
 					}
+				}
+				if qTotal > 0 {
+					per[a.QuestionID] = float64(qPass) / float64(qTotal)
 				}
 			}
 			if total > 0 {
 				out.Judged = float64(pass) / float64(total)
 				out.JudgedVerdicts += total
+			}
+			if len(per) > 0 {
+				out.PerQuestion = per
 			}
 			out.CostUSD += b.CostUSD
 			// A baseline that also retrieved carries the retrieval figures, so a
@@ -105,6 +121,39 @@ func Summarise(label string, samples []RunSample) Summary {
 	out.MRR = rangeOf(samples, func(s RunSample) float64 { return s.MRR })
 	out.Judged = rangeOf(samples, func(s RunSample) float64 { return s.Judged })
 	out.Cost = rangeOf(samples, func(s RunSample) float64 { return s.CostUSD })
+	out.PerQuestion = perQuestionRanges(samples)
+	return out
+}
+
+// perQuestionRanges summarises each question across the group, keeping only questions that
+// appear in at least two runs. A question seen once has no spread, and printing 0.000 beside
+// it would claim it is perfectly stable.
+func perQuestionRanges(samples []RunSample) map[string]Range {
+	byQuestion := make(map[string][]float64)
+	for _, s := range samples {
+		for q, rate := range s.PerQuestion {
+			byQuestion[q] = append(byQuestion[q], rate)
+		}
+	}
+	out := make(map[string]Range, len(byQuestion))
+	for q, rates := range byQuestion {
+		if len(rates) < 2 {
+			continue
+		}
+		r := Range{Min: rates[0], Max: rates[0], Samples: len(rates)}
+		sum := 0.0
+		for _, v := range rates {
+			if v < r.Min {
+				r.Min = v
+			}
+			if v > r.Max {
+				r.Max = v
+			}
+			sum += v
+		}
+		r.Mean = sum / float64(len(rates))
+		out[q] = r
+	}
 	return out
 }
 
@@ -136,15 +185,7 @@ func rangeOf(samples []RunSample, pick func(RunSample) float64) Range {
 // would look distinguishable. That is the exact error this file exists to prevent, so fewer
 // than two runs means "not enough runs", not "different".
 func Distinguishable(a, b Summary, metric func(Summary) Range) bool {
-	ra, rb := metric(a), metric(b)
-	if ra.Samples < 2 || rb.Samples < 2 {
-		return false
-	}
-	gap := ra.Mean - rb.Mean
-	if gap < 0 {
-		gap = -gap
-	}
-	return gap > ra.Spread() && gap > rb.Spread()
+	return distinguishableRanges(metric(a), metric(b))
 }
 
 // NeedsRepeat reports a group that cannot support any conclusion because it was run once.
@@ -152,42 +193,145 @@ func NeedsRepeat(s Summary, metric func(Summary) Range) bool {
 	return metric(s).Samples < 2
 }
 
+// distinguishableRanges is the comparison itself, on figures already computed. The rule lives
+// here and nowhere else: CompareMarkdown has the ranges in hand and must not restate it.
+func distinguishableRanges(a, b Range) bool {
+	if a.Samples < 2 || b.Samples < 2 {
+		return false
+	}
+	gap := a.Mean - b.Mean
+	if gap < 0 {
+		gap = -gap
+	}
+	return gap > a.Spread() && gap > b.Spread()
+}
+
+// groupView is one group's figures, computed once.
+type groupView struct {
+	label       string
+	rng         Range
+	cost        float64
+	needsRepeat bool
+}
+
+// viewGroups reads every group's metric a single time.
+//
+// The pairwise report below asks the same questions about the same group n-1 times, and
+// metric() walks every sample on each call. Reading once keeps that work linear instead of
+// quadratic; the pair loop itself stays quadratic because it emits one line per pair, and a
+// map cannot change that — there are n(n-1)/2 findings to write.
+func viewGroups(groups []Summary, metric func(Summary) Range) []groupView {
+	views := make([]groupView, len(groups))
+	for i, g := range groups {
+		r := metric(g)
+		views[i] = groupView{label: g.Label, rng: r, cost: g.Cost.Mean, needsRepeat: r.Samples < 2}
+	}
+	return views
+}
+
 // CompareMarkdown renders a comparison of groups, stating plainly whether the difference
 // survives the noise.
 func CompareMarkdown(groups []Summary, metricName string, metric func(Summary) Range) string {
 	var b strings.Builder
+	views := viewGroups(groups, metric)
+
 	b.WriteString("## Comparison with repeats\n\n")
 	fmt.Fprintf(&b, "Metric: %s. A group is one configuration run several times.\n\n", metricName)
 	b.WriteString("| Configuration | Runs | Min | Max | Mean | Spread | Cost/run |\n")
 	b.WriteString("| --- | --- | --- | --- | --- | --- | --- |\n")
-	for _, g := range groups {
-		r := metric(g)
+	for _, v := range views {
 		fmt.Fprintf(&b, "| %s | %d | %.3f | %.3f | %.3f | %.3f | $%.4f |\n",
-			g.Label, r.Samples, r.Min, r.Max, r.Mean, r.Spread(), g.Cost.Mean)
+			v.label, v.rng.Samples, v.rng.Min, v.rng.Max, v.rng.Mean, v.rng.Spread(), v.cost)
 	}
 	b.WriteString("\n")
-	for _, g := range groups {
-		if NeedsRepeat(g, metric) {
+	for _, v := range views {
+		if v.needsRepeat {
 			fmt.Fprintf(&b, "- **%s ran once.** One run is a sample, not a value: it cannot show a spread, "+
-				"so no difference involving it can be called an effect. Run it at least twice more.\n", g.Label)
+				"so no difference involving it can be called an effect. Run it at least twice more.\n", v.label)
 		}
 	}
-	for i := 0; i < len(groups); i++ {
-		for j := i + 1; j < len(groups); j++ {
-			if NeedsRepeat(groups[i], metric) || NeedsRepeat(groups[j], metric) {
+	for i, a := range views {
+		for _, other := range views[i+1:] {
+			if a.needsRepeat || other.needsRepeat {
 				continue
 			}
-			if Distinguishable(groups[i], groups[j], metric) {
+			if distinguishableRanges(a.rng, other.rng) {
 				fmt.Fprintf(&b, "- **%s vs %s: distinguishable.** The gap between the means is larger than either group's spread.\n",
-					groups[i].Label, groups[j].Label)
+					a.label, other.label)
 				continue
 			}
 			fmt.Fprintf(&b, "- **%s vs %s: not distinguishable.** The difference is within the run-to-run spread; "+
 				"more repeats or a larger set is needed before this can be called an effect.\n",
-				groups[i].Label, groups[j].Label)
+				a.label, other.label)
 		}
 	}
+	writePerQuestion(&b, groups)
 	return b.String()
+}
+
+// questionNames is the union of every group's questions, sorted.
+//
+// The union matters: reading only the first group dropped a question that a later
+// configuration had measured, so the table silently showed fewer questions than the run held.
+func questionNames(groups []Summary) []string {
+	seen := make(map[string]struct{})
+	for _, g := range groups {
+		for q := range g.PerQuestion {
+			seen[q] = struct{}{}
+		}
+	}
+	names := make([]string, 0, len(seen))
+	for q := range seen {
+		names = append(names, q)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// writePerQuestion prints each question's spread across the repeats.
+//
+// A pooled rate answers "is the system stable", which is the wrong question: measured
+// overnight, four questions held within one verdict and one moved seven, and the pooled
+// number reported only that something was unstable. This table says which.
+func writePerQuestion(b *strings.Builder, groups []Summary) {
+	if len(groups) == 0 {
+		return
+	}
+	names := questionNames(groups)
+	if len(names) == 0 {
+		return
+	}
+
+	b.WriteString("\n### Per question\n\n")
+	b.WriteString("A pooled rate hides which question moves. This is the same data read one question at a time.\n\n")
+	b.WriteString("| Question |")
+	for _, g := range groups {
+		fmt.Fprintf(b, " %s min–max |", g.Label)
+	}
+	b.WriteString(" Spread |\n| --- |")
+	for range groups {
+		b.WriteString(" --- |")
+	}
+	b.WriteString(" --- |\n")
+	for _, q := range names {
+		fmt.Fprintf(b, "| %s |", q)
+		worst := 0.0
+		// One cell per group is the table's contract, so this walk is output-bound; the
+		// per-group lookup is a map read and cannot be made cheaper.
+		for _, g := range groups {
+			r, ok := g.PerQuestion[q]
+			if !ok {
+				b.WriteString(" — |")
+				continue
+			}
+			fmt.Fprintf(b, " %.0f–%.0f%% |", 100*r.Min, 100*r.Max)
+			if sp := r.Spread(); sp > worst {
+				worst = sp
+			}
+		}
+		fmt.Fprintf(b, " %.0f pt |\n", 100*worst)
+	}
+	b.WriteString("\n")
 }
 
 // SortSamples orders samples by name so a rendered table never depends on input order.

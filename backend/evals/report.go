@@ -118,6 +118,63 @@ func (r Report) allAnswers() []Answer {
 // be re-scored without re-running the questions.
 func (r *Report) Finish() { r.finish() }
 
+// sourcingCluster is the dimensions that move together when an answer cites the wrong work.
+//
+// Measured on five overnight repeats: every failing run of r04 showed faithfulness,
+// citation_precision, attribution_correctness, provenance_completeness, section_fidelity and
+// citation_scholarship failing at once, and the judge's own notes named one cause each time —
+// "cites [3] for a claim about Capital, but [3] is from Marx's Value, Price and Profit". Six
+// rows in a failure table implies six defects and sends a reader to six places.
+var sourcingCluster = []Dimension{
+	DimFaithfulness, DimCitationPrecision, DimAttributionCorrectness,
+	DimProvenanceCompleteness, DimSectionFidelity, DimCitationScholarship,
+}
+
+// sourcingThreshold is how many of the cluster must fail on one answer before it is read as
+// one error rather than several. Four of six is a majority: a single unlucky verdict on an
+// otherwise sound answer is not a collapse, and the measured failures hit all six.
+const sourcingThreshold = 4
+
+// SourcingCollapse counts answers whose failure pattern is one source-identity error.
+//
+// One per answer, not per verdict: the number this reports is "how many reports cited the
+// wrong work", which is the thing a person can act on.
+func (r Report) SourcingCollapse() int {
+	n := 0
+	for _, a := range r.allAnswers() {
+		failures := 0
+		for _, d := range sourcingCluster {
+			for _, v := range a.Judgement.Verdicts {
+				if v.Dimension == d && !v.Pass {
+					failures++
+					break
+				}
+			}
+		}
+		if failures >= sourcingThreshold {
+			n++
+		}
+	}
+	return n
+}
+
+// writeSourcingCollapse states the grouped reading above the per-dimension table.
+//
+// The individual verdicts stay below: this line does not replace the evidence, it says how to
+// read it. Nothing is hidden and nothing is recounted, because a reader checking the judge's
+// reasons still needs each one.
+func writeSourcingCollapse(b *strings.Builder, r Report) {
+	n := r.SourcingCollapse()
+	if n == 0 {
+		return
+	}
+	fmt.Fprintf(b, "**%d report(s) show one sourcing failure, not %d separate defects.** ",
+		n, len(sourcingCluster))
+	b.WriteString("Faithfulness, citation precision, attribution, provenance, section fidelity and " +
+		"citation scholarship move together when a claim is cited to the wrong work. Read that " +
+		"cluster as one error and fix where the writer learns what it is citing.\n\n")
+}
+
 // FailedDimensions aggregates failures by dimension, which is the number that
 // says what to fix next: a run where provenance fails on every theory question
 // points somewhere different from one where only analytic depth does.
@@ -201,6 +258,7 @@ func (r Report) Markdown() string {
 	writeCitationResolvability(&b, CitationResolvabilityOfAll(r.allAnswers()))
 
 	b.WriteString("## Failures by dimension\n\n")
+	writeSourcingCollapse(&b, r)
 	failed := r.FailedDimensions()
 	b.WriteString("| Dimension | Failed |\n| --- | --- |\n")
 	for _, d := range AllDimensions {
