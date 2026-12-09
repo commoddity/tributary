@@ -15,16 +15,16 @@ Run 2026-12-09 against the public sample corpus: 15 documents, 1,516 chunks. Ele
 
 | Measure | Result |
 | --- | --- |
-| Judged dimensions | **82 of 90 passed (91%)** |
-| Questions scored | 6 of 11 |
-| Citations naming a section or chapter | 82 of 98 (84%) |
-| Citations carrying a followable link | 98 of 98 (100%) |
-| Citations with stored text to check against | 98 of 98 (100%) |
+| Judged dimensions | **123 of 135 passed (91%)** |
+| Questions scored | 9 of 11 |
+| Citations naming a section or chapter | 133 of 144 (92%) |
+| Citations carrying a followable link | 144 of 144 (100%) |
+| Citations with stored text to check against | 144 of 144 (100%) |
 
 | Question class | Passed |
 | --- | --- |
-| `work_in_corpus` | 27 of 30 (90%) |
-| `general` | 55 of 60 (92%) |
+| `work_in_corpus` | 53 of 60 (88%) |
+| `general` | 70 of 75 (93%) |
 
 Run config: embedder `Qwen/Qwen3-Embedding-8B`, reranker `Qwen/Qwen3-Reranker-8B` configured, set `fecd0843ae40a5a5`.
 
@@ -38,7 +38,20 @@ Run config: embedder `Qwen/Qwen3-Embedding-8B`, reranker `Qwen/Qwen3-Reranker-8B
 
 The interval spans zero, so the reranker's contribution to a judged report is not distinguishable from noise at this sample size, and it is not free. Retrieval itself is fused from BM25 and vector search, so the reranker is a second-pass refinement rather than the thing that makes retrieval work.
 
-**Why 6 of 11 rather than 11.** Five questions declared `mode: grounded` when the run started, and the research arm skips those by design because that rubric belongs to the deprecated chat path. The set has since been converted to `mode: research` and the numbers above have not been re-run. Treat the figures as an order of magnitude, not a final score.
+**Why 9 of 11 rather than 11.** Both skipped questions are the ones whose correct answer is a refusal, and `Question.Answerable()` excludes both — for a reason that is right for retrieval and wrong for everything else:
+
+```go
+func (q Question) Answerable() bool {
+	return q.Class != ClassWorkAbsent && q.Kind != KindUnanswerable
+}
+```
+
+There is no gold document for either, so including them in recall would divide by a zero denominator. But the same predicate gates the answering paths, so:
+
+- `absent-work-refusal` (`class: work_absent`) — the criterion is recorded, the rubric exists, and no run asks it.
+- `absent-publisher-correspondence` (`kind: unanswerable`) — an abstention test that is never put to the system.
+
+Neither question reaches the failure table, so both "Absent-work honesty: 0 failed" and "Abstention correctness: 0 failed" are counting only the questions that ran. **A zero there means "never asked", not "passed".** That is the most misleading number on this page, and it is why the table above says 9 of 11 rather than a clean 91% of everything.
 
 **What the number does not say.** No human has scored any of these answers, so the 91% is a model's verdict rather than a measurement of quality. See [Known limits](#known-limits).
 
