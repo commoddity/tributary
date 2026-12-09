@@ -86,6 +86,16 @@ func (r *Report) finish() {
 	}
 }
 
+// scoredQuestions counts the distinct questions that produced at least one answer, so the
+// research arm's count comes from the comparison where its answers actually live.
+func (r Report) scoredQuestions() int {
+	seen := make(map[string]bool, len(r.Questions))
+	for _, a := range r.allAnswers() {
+		seen[a.QuestionID] = true
+	}
+	return len(seen)
+}
+
 // allAnswers is every answer the report holds, including the ones a caller judged itself and
 // stored under a comparison baseline.
 //
@@ -161,7 +171,7 @@ func (r Report) Markdown() string {
 		b.WriteString(r.Config.describe())
 		b.WriteString("\n")
 	}
-	fmt.Fprintf(&b, "- Questions: %d scored, %d failed", len(r.Questions)-len(r.Skipped), r.Failed)
+	fmt.Fprintf(&b, "- Questions: %d scored, %d failed", r.scoredQuestions(), r.Failed)
 	if len(r.Skipped) > 0 {
 		fmt.Fprintf(&b, ", %d skipped at the cost cap", len(r.Skipped))
 	}
