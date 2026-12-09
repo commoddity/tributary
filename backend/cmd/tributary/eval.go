@@ -666,9 +666,16 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 	// not against a notional budget per question.
 	for _, q := range d.set.Questions {
 		if !q.Answerable() || q.Mode != evals.ModeResearch {
-			// The research arm answers research-shaped questions. A grounded question
-			// is reported as skipped rather than answered by the wrong arm.
-			out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not research", q.ID, q.Mode))
+			// The research arm answers research-shaped questions, and an unanswerable one is
+			// not sent to any arm. The two reasons are reported separately: a single message
+			// saying "mode is research not research" told a reader nothing about why a
+			// question in the set had not run.
+			switch {
+			case !q.Answerable():
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q is not answerable", q.ID, q.Class))
+			default:
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not %q", q.ID, q.Mode, evals.ModeResearch))
+			}
 			continue
 		}
 		if spent >= maxCost {
