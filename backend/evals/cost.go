@@ -37,6 +37,42 @@ func UnpricedModels(prices model.PriceTable, refs []ModelRef) []string {
 	return out
 }
 
+// RequireReasoningPrices refuses a run whose models bill reasoning tokens at
+// zero.
+//
+// A judge emits thousands of reasoning tokens per call — measured at about 17,400
+// against 760 output tokens on stored research judgements — so a price row with
+// only input and output rates leaves roughly 70% of each call's billable tokens
+// unpriced. The cap then reads a fraction of the bill and never fires. A model
+// with no row at all is RequirePrices' to refuse, so it is skipped here.
+func RequireReasoningPrices(prices model.PriceTable, refs []ModelRef) error {
+	seen := make(map[string]struct{}, len(refs))
+	var unpriced []string
+	for _, ref := range refs {
+		key := model.Key(ref.Provider, ref.Model)
+		row, ok := prices[key]
+		if !ok {
+			continue
+		}
+		if row.ReasoningPerMtok > 0 {
+			continue
+		}
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		unpriced = append(unpriced, key)
+	}
+	if len(unpriced) == 0 {
+		return nil
+	}
+	sort.Strings(unpriced)
+	return fmt.Errorf(
+		"evals: %s price reasoning at zero, but the judge bills thousands of reasoning tokens per call; "+
+			"add reasoning_per_mtok to each models.prices row (DeepSeek bills reasoning at the output rate)",
+		strings.Join(unpriced, ", "))
+}
+
 // RequirePrices refuses a run whose models cannot be priced.
 //
 // The cap is only meaningful if spend is measured, and spend is only measured if
