@@ -250,6 +250,10 @@ func CompareMarkdown(groups []Summary, metricName string, metric func(Summary) R
 				"so no difference involving it can be called an effect. Run it at least twice more.\n", v.label)
 		}
 	}
+	// One line per pair, and a pair is a finding: three configurations make three comparisons,
+	// not a summary of them. So this stays pairwise — n(n-1)/2 is the table's contract, and a
+	// map on pairs would only trade an ordered read for an unordered one. The figures are
+	// already computed by viewGroups, so each comparison is a few float operations.
 	for i, a := range views {
 		for _, other := range views[i+1:] {
 			if a.needsRepeat || other.needsRepeat {
