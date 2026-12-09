@@ -27,10 +27,20 @@ func chatSteps(o harnessOpts) []model.FakeStep {
 			steps = append(steps, model.FakeStep{Text: j, Provider: "fake", Model: "m",
 				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
 		}
-		return steps
+		return appendClaimSteps(steps, o)
 	}
-	return append(steps, model.FakeStep{Text: o.judge, Provider: "fake", Model: "m",
-		Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+	return appendClaimSteps(append(steps, model.FakeStep{Text: o.judge, Provider: "fake", Model: "m",
+		Usage: model.Usage{InputTokens: 500, OutputTokens: 200}}), o)
+}
+
+// appendClaimSteps scripts the per-claim replies after the judge replies. A test
+// that sets none leaves the per-claim pass to run dry, as the existing fixtures do.
+func appendClaimSteps(steps []model.FakeStep, o harnessOpts) []model.FakeStep {
+	for _, r := range o.claimReplies {
+		steps = append(steps, model.FakeStep{Text: r, Provider: "fake", Model: "m",
+			Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+	}
+	return steps
 }
 
 // q1 is the research-mode general question the harness fixtures use, so a test
@@ -71,8 +81,11 @@ type harnessOpts struct {
 	// judgeSequence scripts several judge replies in order, so a test can make
 	// the first malformed and the second complete. It overrides judge.
 	judgeSequence []string
-	retriever     search.Retriever
-	maxCost       evals.USD
+	// claimReplies scripts the per-claim replies that follow the judge reply. With
+	// none, the per-claim pass runs dry and Claims stays nil.
+	claimReplies []string
+	retriever    search.Retriever
+	maxCost      evals.USD
 }
 
 // newHarness builds a runner whose answer and judge calls are both scripted.

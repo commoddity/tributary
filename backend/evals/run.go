@@ -35,6 +35,11 @@ type Answer struct {
 	Provider  string      `json:"provider"`
 	Model     string      `json:"model"`
 	JudgeCost model.Usage `json:"judge_usage"`
+	// JudgeProvider and JudgeModel name what judged the answer. A research answer
+	// has no provider or model of its own, so without these the judge bill prices
+	// at nothing and the cap cannot see it.
+	JudgeProvider string `json:"judge_provider,omitempty"`
+	JudgeModel    string `json:"judge_model,omitempty"`
 	// JudgementAttempts is how many judge calls this answer took. A malformed
 	// reply is retried once, so two means the judge failed first time.
 	JudgementAttempts int `json:"judgement_attempts,omitempty"`
@@ -183,18 +188,21 @@ func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClai
 	out.Kind = q.Kind
 	out.Question = q.Question
 
-	judgement, usage, attempts, err := r.judge(ctx, q, out.Text, out.Passages)
-	out.JudgementAttempts = attempts
-	out.JudgeCost = usage
+	res, err := r.judge(ctx, q, out.Text, out.Passages)
+	out.JudgementAttempts = res.attempts
+	out.JudgeCost = res.usage
+	out.JudgeProvider, out.JudgeModel = res.provider, res.modelName
 	if err != nil {
 		out.Err = err.Error()
 		return out
 	}
-	out.Judgement = judgement
+	out.Judgement = res.judgement
 
 	if withClaims {
 		if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
-			if rep, cerr := r.judgeClaims(ctx, q, claims, out.Passages); cerr == nil {
+			rep, cu, cerr := r.judgeClaims(ctx, q, claims, out.Passages)
+			out.JudgeCost = usageSum(out.JudgeCost, cu)
+			if cerr == nil {
 				out.Claims = rep
 			}
 		}
@@ -209,17 +217,33 @@ func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClai
 	return out
 }
 
+// judgePricing names the model a judge bill belongs to.
+//
+// A research answer was written by a job, so its own Provider/Model are empty;
+// pricing its judge bill there produced $0 for every stored research run and kept
+// the judge spend invisible to the cap. The judge fields win when set, and the
+// answer's own model remains the fallback for a grounded answer judged by its
+// writer.
+func judgePricing(a Answer) (provider, modelName string) {
+	if a.JudgeProvider != "" || a.JudgeModel != "" {
+		return a.JudgeProvider, a.JudgeModel
+	}
+	return a.Provider, a.Model
+}
+
 // Cost prices one answer's spend, including the judge call, so a caller that
 // produces its own answers can report what they cost.
 func Cost(a Answer, prices model.PriceTable) float64 {
+	jp, jm := judgePricing(a)
 	return a.Usage.WithCost(prices, a.Provider, a.Model).USD +
-		a.JudgeCost.WithCost(prices, a.Provider, a.Model).USD
+		a.JudgeCost.WithCost(prices, jp, jm).USD
 }
 
 // cost prices one answer's spend, including the judge call.
 func (r *Runner) cost(a Answer) float64 {
+	jp, jm := judgePricing(a)
 	total := a.Usage.WithCost(r.opts.Prices, a.Provider, a.Model).USD +
-		a.JudgeCost.WithCost(r.opts.Prices, a.Provider, a.Model).USD
+		a.JudgeCost.WithCost(r.opts.Prices, jp, jm).USD
 	return total
 }
 
@@ -277,22 +301,25 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 			out.Attribution[issue.Reason]++
 		}
 	}
-	judgement, usage, attempts, err := r.judge(ctx, q, out.Text, out.Passages)
-	out.JudgementAttempts = attempts
+	res, err := r.judge(ctx, q, out.Text, out.Passages)
+	out.JudgementAttempts = res.attempts
 	// A failed judge call still billed tokens, so its usage is recorded before the
 	// error is returned. Dropping it would hide the spend from the cap, and with a
 	// retry that is two unpriced calls per failure.
-	out.JudgeCost = usage
+	out.JudgeCost = res.usage
+	out.JudgeProvider, out.JudgeModel = res.provider, res.modelName
 	if err != nil {
 		out.Err = err.Error()
 		return out
 	}
-	out.Judgement = judgement
+	out.Judgement = res.judgement
 
 	// The per-claim pass runs after the rubric judgement, on the same passages. It costs
 	// one model call per claim, so it is bounded by maxClaimsPerAnswer.
 	if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
-		if rep, cerr := r.judgeClaims(ctx, q, claims, out.Passages); cerr == nil {
+		rep, cu, cerr := r.judgeClaims(ctx, q, claims, out.Passages)
+		out.JudgeCost = usageSum(out.JudgeCost, cu)
+		if cerr == nil {
 			out.Claims = rep
 		}
 	}
@@ -325,14 +352,15 @@ func (r *Runner) runUngrounded(ctx context.Context, q Question, out Answer) Answ
 	out.Provider = resp.Provider
 	out.Model = resp.Model
 
-	judgement, usage, attempts, err := r.judgeUngrounded(ctx, q, out.Text)
-	out.JudgementAttempts = attempts
-	out.JudgeCost = usage
+	res, err := r.judgeUngrounded(ctx, q, out.Text)
+	out.JudgementAttempts = res.attempts
+	out.JudgeCost = res.usage
+	out.JudgeProvider, out.JudgeModel = res.provider, res.modelName
 	if err != nil {
 		out.Err = err.Error()
 		return out
 	}
-	out.Judgement = judgement
+	out.Judgement = res.judgement
 
 	// No per-claim pass. It verifies a quote against a supplied passage, and this arm
 	// has none by design, so running it here would mark every claim unsupported for a
@@ -355,11 +383,22 @@ func ungroundedPrompt(question string) string {
 	return b.String()
 }
 
+// judgeResult is one judged dimension's outcome plus what produced it. The model
+// names come from the response rather than the chain's first hop, because a
+// failover hop can answer and the bill follows the model that answered.
+type judgeResult struct {
+	judgement Judgement
+	usage     model.Usage
+	attempts  int
+	provider  string
+	modelName string
+}
+
 // judgeUngrounded scores a no-retrieval answer.
-func (r *Runner) judgeUngrounded(ctx context.Context, q Question, answer string) (Judgement, model.Usage, int, error) {
+func (r *Runner) judgeUngrounded(ctx context.Context, q Question, answer string) (judgeResult, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_judge_ungrounded.prompt")
 	if err != nil {
-		return Judgement{}, model.Usage{}, 0, err
+		return judgeResult{}, err
 	}
 	body := strings.ReplaceAll(tmpl, "{{question}}", q.Question)
 	body = strings.ReplaceAll(body, "{{class}}", string(q.Class))
@@ -378,21 +417,27 @@ func (r *Runner) judgeUngrounded(ctx context.Context, q Question, answer string)
 		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_judge_ungrounded.prompt")},
 	}
 	var usage model.Usage
+	provider, modelName := "", ""
 	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
 		resp, gerr := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
+		// The model that answered is recorded even on failure: a failed call is
+		// billed too, and a research answer has no model of its own to bill it to.
+		provider, modelName = resp.Provider, resp.Model
 		if gerr != nil {
-			return Judgement{}, usage, attempt, fmt.Errorf("evals: judge call: %w", gerr)
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName},
+				fmt.Errorf("evals: judge call: %w", gerr)
 		}
 		j, perr := ParseUngroundedJudgement(resp.Text, q)
 		if perr == nil {
-			return j, usage, attempt, nil
+			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName}, nil
 		}
 		if !ShouldRetryJudgement(req, perr) || attempt == maxJudgeAttempts {
-			return Judgement{}, usage, attempt, perr
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName}, perr
 		}
 	}
-	return Judgement{}, usage, maxJudgeAttempts, fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
+	return judgeResult{usage: usage, attempts: maxJudgeAttempts, provider: provider, modelName: modelName},
+		fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
 }
 
 // judgeParseError marks a judge reply that arrived but did not satisfy the
@@ -444,10 +489,10 @@ func isJudgementParseError(err error) bool {
 		strings.Contains(msg, "judge returned unknown dimension")
 }
 
-func (r *Runner) judge(ctx context.Context, q Question, answer string, passages []Passage) (Judgement, model.Usage, int, error) {
+func (r *Runner) judge(ctx context.Context, q Question, answer string, passages []Passage) (judgeResult, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_judge.prompt")
 	if err != nil {
-		return Judgement{}, model.Usage{}, 0, err
+		return judgeResult{}, err
 	}
 	body := strings.ReplaceAll(tmpl, "{{question}}", q.Question)
 	body = strings.ReplaceAll(body, "{{kind}}", string(q.Kind))
@@ -473,23 +518,29 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	// way, so a run where the judge keeps failing is visible rather than merely
 	// slow.
 	var usage model.Usage
+	provider, modelName := "", ""
 	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
 		resp, err := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
+		// A failed judge call is still billed, and a research answer has no model
+		// of its own, so the answering model is recorded here for pricing.
+		provider, modelName = resp.Provider, resp.Model
 		if err != nil {
-			return Judgement{}, usage, attempt, fmt.Errorf("evals: judge call: %w", err)
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName},
+				fmt.Errorf("evals: judge call: %w", err)
 		}
 		j, perr := ParseJudgementFor(resp.Text, q)
 		if perr == nil {
-			return j, usage, attempt, nil
+			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName}, nil
 		}
 		if !ShouldRetryJudgement(req, perr) || attempt == maxJudgeAttempts {
-			return Judgement{}, usage, attempt, perr
+			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName}, perr
 		}
 		r.log().Warn("eval_judge_retry",
 			slog.String("question", q.ID), slog.Int("attempt", attempt), slog.String("error_class", perr.Error()))
 	}
-	return Judgement{}, usage, maxJudgeAttempts, fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
+	return judgeResult{usage: usage, attempts: maxJudgeAttempts, provider: provider, modelName: modelName},
+		fmt.Errorf("evals: judge failed after %d attempts", maxJudgeAttempts)
 }
 
 // maxJudgeAttempts is one call plus one retry.

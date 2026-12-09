@@ -261,6 +261,13 @@ Recorded on branch `T56-evaluation-proof` at `0c99189`, before any paid run.
 - The public-set judged run and any sweep.
 - The research arm, which is the expensive one.
 
+### Reliable-metrics plan: reconciliation at S96
+
+- HEAD `e2352de` (S96) with a clean tree; the next slice is S97.
+- Every defect the plan names for Phases 0–3 was re-verified as present, so no slice was skipped.
+- The public input is `public-sample-full` (9 answers); with the private research set that is 14 originals for the control baseline.
+- Human survey and booklet responses are still outstanding and do not block Phases 0–5.
+
 ## Files Modified
 
 Product:

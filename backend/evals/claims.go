@@ -231,10 +231,14 @@ func properNounPrefixes(s string) []string {
 //
 // claims is capped by the caller. The return is a report, never an error for a single
 // bad judgement: one unverifiable claim should not fail an otherwise measured answer.
-func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, passages []Passage) (*ClaimReport, error) {
+//
+// The usage is returned separately because every claim is a billed call, including a
+// retry after a provider error; dropping it left the judge bill undercounting the
+// per-claim pass entirely.
+func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, passages []Passage) (*ClaimReport, model.Usage, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_claim.prompt")
 	if err != nil {
-		return nil, err
+		return nil, model.Usage{}, err
 	}
 	role := r.opts.JudgeRole
 	if role == "" {
@@ -245,6 +249,7 @@ func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, p
 	for _, p := range passages {
 		byN[p.Number] = p
 	}
+	var usage model.Usage
 	for _, claim := range claims {
 		body := strings.ReplaceAll(tmpl, "{{question}}", q.Question)
 		body = strings.ReplaceAll(body, "{{claim}}", claim)
@@ -256,8 +261,9 @@ func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, p
 			Extra:      map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_claim.prompt")},
 			AllowShort: true,
 		})
+		usage = usageSum(usage, resp.Usage)
 		if gerr != nil {
-			return report, fmt.Errorf("evals: claim judge call: %w", gerr)
+			return report, usage, fmt.Errorf("evals: claim judge call: %w", gerr)
 		}
 		res := parseClaimReply(claim, resp.Text, byN)
 		report.Claims = append(report.Claims, res)
@@ -273,7 +279,7 @@ func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, p
 		}
 	}
 	report.Judged = len(report.Claims)
-	return report, nil
+	return report, usage, nil
 }
 
 // parseClaimReply decodes one claim judgement and checks its evidence.

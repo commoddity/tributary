@@ -1107,6 +1107,13 @@ func evalCompare(
 		},
 		Comparison: cmp,
 	}
+	// A comparison builds its answers per arm, so there is no chain at the end to ask
+	// which judge scored them. Reading it off the answers is what lets the report name
+	// its judge, and Publishable refuses a judged report that names none.
+	doc.Config.JudgeProvider, doc.Config.JudgeModel = doc.JudgeOf()
+	doc.Config.JudgeRole = string(model.RoleUtility)
+	doc.Config.JudgePromptVersion, _ = internprompts.Loader{}.Version("eval_judge.prompt")
+	doc.JudgePrompt = doc.Config.JudgePromptVersion
 	// Compute the totals before writing. Without this the header printed
 	// "0 scored, 0 failed" and "Dimensions: 0/0 passed" for a comparison run whose baselines
 	// carried real judgements — the numbers were in the file but the summary contradicted them.

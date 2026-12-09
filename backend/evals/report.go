@@ -118,6 +118,20 @@ func (r Report) allAnswers() []Answer {
 // be re-scored without re-running the questions.
 func (r *Report) Finish() { r.finish() }
 
+// JudgeOf names the first judge that scored any answer in the report.
+//
+// A comparison run builds its answers per arm, so there is no single chain to ask
+// at the end; the answers carry their judge. The first non-empty pair is enough
+// because one run uses one judge role.
+func (r Report) JudgeOf() (provider, model string) {
+	for _, a := range r.allAnswers() {
+		if a.JudgeProvider != "" || a.JudgeModel != "" {
+			return a.JudgeProvider, a.JudgeModel
+		}
+	}
+	return "", ""
+}
+
 // sourcingCluster is the dimensions that move together when an answer cites the wrong work.
 //
 // Measured on five overnight repeats: every failing run of r04 showed faithfulness,
