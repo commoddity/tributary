@@ -131,7 +131,8 @@ func IsReadingDimension(d Dimension) bool {
 	return false
 }
 
-// ReadingChecksFor returns the checks one dimension asks, in catalogue order.
+// ReadingChecksFor returns the checks one dimension asks of one question, in
+// catalogue order with the targeted requirements numbered.
 //
 // Applicability depends only on the question, never on the answer or the passages,
 // so ParseJudgementFor can validate a judge reply without having either.
@@ -142,7 +143,78 @@ func ReadingChecksFor(q Question, d Dimension) []ReadingCheck {
 			out = append(out, c)
 		}
 	}
+	if q.Targets == nil {
+		return out
+	}
+	switch d {
+	case DimDialecticalStructure:
+		for i, tension := range q.Targets.Tensions {
+			out = append(out, ReadingCheck{
+				ID:        fmt.Sprintf("DS-R1-%d", i+1),
+				Dimension: d, Kind: CheckRequirement, Targeted: true,
+				Text: "Tension " + fmt.Sprint(i+1) + " is surfaced: both sides are stated, each with " +
+					"a citation, and the report leaves the disagreement for the reader. " + tension,
+			})
+		}
+	case DimAnalyticDepth:
+		for i, mechanism := range q.Targets.Mechanisms {
+			out = append(out, ReadingCheck{
+				ID:        fmt.Sprintf("AD-R1-%d", i+1),
+				Dimension: d, Kind: CheckRequirement, Targeted: true,
+				Text: "Mechanism " + fmt.Sprint(i+1) + " is traced through at least two linked steps, " +
+					"each with a citation, in the order the source gives them. " + mechanism,
+			})
+		}
+	case DimSenseAccuracy:
+		for i, sense := range q.Targets.Senses {
+			out = append(out, ReadingCheck{
+				ID:        fmt.Sprintf("SA-R1-%d", i+1),
+				Dimension: d, Kind: CheckRequirement, Targeted: true,
+				Text: "Each listed sense of " + sense.Term + " is named, attached to the work that " +
+					"uses it, and kept apart from the others: " + strings.Join(sense.Senses, "; "),
+			})
+		}
+	}
 	return out
+}
+
+// TargetsBlock renders the question's targets for the judge prompt.
+//
+// With no targets it says so plainly rather than leaving a blank: a judge given an
+// empty section would infer targets from the question, which is the anchoring the
+// per-question target exists to prevent.
+func TargetsBlock(q Question) string {
+	if q.Targets == nil {
+		return "This question names no sense, tension or mechanism; score the faults and the " +
+			"untargeted requirements only."
+	}
+	var b strings.Builder
+	if len(q.Targets.Senses) > 0 {
+		b.WriteString("### Senses that must stay apart\n\n")
+		for _, s := range q.Targets.Senses {
+			fmt.Fprintf(&b, "- %s: %s\n", s.Term, strings.Join(s.Senses, "; "))
+		}
+		b.WriteString("\n")
+	}
+	if len(q.Targets.Tensions) > 0 {
+		b.WriteString("### Tensions the sources leave open (surface them, cite both sides, do not settle them)\n\n")
+		for _, t := range q.Targets.Tensions {
+			fmt.Fprintf(&b, "- %s\n", t)
+		}
+		b.WriteString("\n")
+	}
+	if len(q.Targets.Mechanisms) > 0 {
+		b.WriteString("### Mechanisms the sources give (trace them, do not just name them)\n\n")
+		for _, m := range q.Targets.Mechanisms {
+			fmt.Fprintf(&b, "- %s\n", m)
+		}
+		b.WriteString("\n")
+	}
+	if b.Len() == 0 {
+		return "This question names no sense, tension or mechanism; score the faults and the " +
+			"untargeted requirements only."
+	}
+	return b.String()
 }
 
 // ScoreReading applies the level rule to one dimension's checks.

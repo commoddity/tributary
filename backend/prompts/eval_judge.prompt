@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v8
+  version: v9
 ---
 You are scoring one answer produced by a retrieval system over a corpus of
 political economy. You are given the question, the standard a good answer must
@@ -221,6 +221,10 @@ Expected behaviour: {{expected_behaviour}}
 ## What a good answer must contain
 
 {{notes}}
+
+## What this question specifically tests
+
+{{targets}}
 
 {{must_cite}}
 

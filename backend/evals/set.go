@@ -123,6 +123,25 @@ type GoldItem struct {
 	ChunkOrdinals []int `yaml:"chunk_ordinals" json:"chunk_ordinals,omitempty"`
 }
 
+// Targets names what a question is actually testing, so the reading dimensions can
+// ask a check about this question rather than about good reports in general.
+//
+// A question that puts a word in two senses cannot be scored on sense accuracy by a
+// rubric that only asks "is the terminology used consistently?": the judge has to know
+// which senses the question puts in play. These are written by a person and reviewed,
+// because a criterion invented per answer is not a standard.
+type Targets struct {
+	Senses     []SenseTarget `yaml:"senses"`
+	Tensions   []string      `yaml:"tensions"`
+	Mechanisms []string      `yaml:"mechanisms"`
+}
+
+// SenseTarget is one term the question keeps apart in two or more senses.
+type SenseTarget struct {
+	Term   string   `yaml:"term"`
+	Senses []string `yaml:"senses"`
+}
+
 // Question is one entry in a question set.
 type Question struct {
 	ID       string `yaml:"id"`
@@ -151,6 +170,11 @@ type Question struct {
 	// MustCite names works or authors whose voice the answer must keep apart
 	// from commentary. Optional.
 	MustCite []string `yaml:"must_cite"`
+	// Targets names the senses, tensions and mechanisms this question tests, so the
+	// reading dimensions ask about this question rather than about good reports in
+	// general. Optional: a question with none is scored on the named faults alone and
+	// reports itself untargeted.
+	Targets *Targets `yaml:"targets"`
 	// Flags marks a question as needing something the harness cannot supply.
 	Flags []string `yaml:"flags"`
 }
@@ -252,8 +276,47 @@ func Parse(raw []byte) (Set, error) {
 		if strings.TrimSpace(q.Notes) == "" {
 			return Set{}, fmt.Errorf("%s: missing notes, which are what the judge scores against", where)
 		}
+		if err := validateTargets(where, q.Targets); err != nil {
+			return Set{}, err
+		}
 	}
 	return set, nil
+}
+
+// validateTargets rejects a target a judge could not act on.
+//
+// A sense target needs at least two senses, because one sense is not a distinction;
+// an empty string names nothing to look for, and a judge given one would have to
+// invent the content of the check.
+func validateTargets(where string, t *Targets) error {
+	if t == nil {
+		return nil
+	}
+	for i, s := range t.Senses {
+		if strings.TrimSpace(s.Term) == "" {
+			return fmt.Errorf("%s: sense target %d has no term", where, i+1)
+		}
+		if len(s.Senses) < 2 {
+			return fmt.Errorf("%s: sense target %q needs at least two senses, or it names no distinction",
+				where, s.Term)
+		}
+		for j, sense := range s.Senses {
+			if strings.TrimSpace(sense) == "" {
+				return fmt.Errorf("%s: sense target %q has an empty sense %d", where, s.Term, j+1)
+			}
+		}
+	}
+	for i, tension := range t.Tensions {
+		if strings.TrimSpace(tension) == "" {
+			return fmt.Errorf("%s: tension %d is empty", where, i+1)
+		}
+	}
+	for i, mechanism := range t.Mechanisms {
+		if strings.TrimSpace(mechanism) == "" {
+			return fmt.Errorf("%s: mechanism %d is empty", where, i+1)
+		}
+	}
+	return nil
 }
 
 // validateBehaviour requires a work_absent question to declare which acceptable

@@ -13,7 +13,8 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// to another score produced by the same rubric. Bumping this is a
 		// deliberate act that invalidates earlier reports.
 		// v8 answers the three reading dimensions one named check at a time.
-		"eval_judge.prompt": "v8",
+		// v9 adds the question's own senses, tensions and mechanisms to that list.
+		"eval_judge.prompt": "v9",
 		// The ungrounded rubric is a separate prompt because it judges an answer
 		// that had no sources at all. Pinned for the same reason.
 		"eval_judge_ungrounded.prompt": "v1",

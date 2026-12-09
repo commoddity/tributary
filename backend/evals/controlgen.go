@@ -295,7 +295,7 @@ func (r *Runner) generateOne(
 	body = strings.ReplaceAll(body, "{{question}}", q.Question)
 	// The targets block arrives with the per-question targets, so until then the
 	// rewrite is told only what the question asks.
-	body = strings.ReplaceAll(body, "{{targets}}", "")
+	body = strings.ReplaceAll(body, "{{targets}}", TargetsBlock(q))
 	body = strings.ReplaceAll(body, "{{blocks}}", encoded)
 	req := model.GenerateRequest{
 		Role:     role,

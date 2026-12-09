@@ -508,6 +508,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	body = strings.ReplaceAll(body, "{{mode}}", string(q.Mode))
 	body = strings.ReplaceAll(body, "{{expected_behaviour}}", string(q.ExpectedBehaviour))
 	body = strings.ReplaceAll(body, "{{notes}}", q.Notes)
+	body = strings.ReplaceAll(body, "{{targets}}", TargetsBlock(q))
 	body = strings.ReplaceAll(body, "{{must_cite}}", mustCiteBlock(q.MustCite))
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(passages))
 	body = strings.ReplaceAll(body, "{{answer}}", answer)

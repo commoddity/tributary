@@ -18,6 +18,21 @@
 # `chunk_ordinals` are optional. Leaving them out scores the document only, which
 # is the right choice while a question's answer could sit in more than one section.
 #
+# `targets` is optional and names what a question specifically tests, so the
+# reading dimensions ask about this question rather than about good reports in
+# general. Three keys:
+#
+#   targets:
+#     senses:
+#       - term: nation            # a term the question keeps apart
+#         senses: ["...", "..."]  # at least two, each a distinct sense
+#     tensions: ["..."]           # disagreements the sources leave open
+#     mechanisms: ["..."]         # causal chains the sources give
+#
+# Each entry is one content-bearing claim, not a topic: "X because Y, in work W"
+# rather than "discusses X". A question with no targets is scored on the named
+# faults alone and reports itself untargeted, which is honest but weaker.
+#
 # Composition follows the intent's shares: roughly 30% work_in_corpus, 10%
 # work_absent, 60% general.
 
