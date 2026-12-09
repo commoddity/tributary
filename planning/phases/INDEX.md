@@ -25,6 +25,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
 | F11 | Research methods as distinct flows | vertical user paths (one question, three methods, three shapes) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T67 |
 | F12 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F12.md`](../intents/F12.md) | T68–T70 |
+| F13 | Ingested books say what they are | horizontal layers (EPUB structure → named chapters → a citation a reader recognises) | [`planning/intents/F13.md`](../intents/F13.md) | T71–T73 |
 
 ## Tasks
 
@@ -99,7 +100,10 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T67 | F11 | [F11 proof](./T67-f11-proof.md) | Pending | T66 | T68 | L8 | One question, three methods, three shapes |
 | T68 | F12 | [Source upload](./T68-source-upload.md) | Pending | T67 | T69 | L4 | Upload endpoint, extraction reuse, the no-fetch decision |
 | T69 | F12 | [Ingest from the checkpoint](./T69-ingest-from-checkpoint.md) | Pending | T68 | T70 | L7 | Add a missing work where it was discovered |
-| T70 | F12 | [F12 proof](./T70-f12-proof.md) | Pending | T69 | — | L8 | Missing work → add it → cite it, no shell |
+| T70 | F12 | [F12 proof](./T70-f12-proof.md) | Pending | T69 | T71 | L8 | Missing work → add it → cite it, no shell |
+| T71 | F13 | [EPUB structure](./T71-epub-structure.md) | Pending | — | T72 | L3 | Read the TOC; name sections; drop front matter |
+| T72 | F13 | [Per-section attribution](./T72-section-attribution.md) | Pending | T71 | T73 | L3 | A compilation records the work it reproduces |
+| T73 | F13 | [F13 proof](./T73-f13-proof.md) | Pending | T72 | — | L8 | Three named works re-imported with named chapters |
 
 ## Slice shape
 
@@ -129,4 +133,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F12.md` (F11 and F12 proposed).
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F13.md` (F11, F12 and F13 proposed).
