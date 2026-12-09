@@ -215,6 +215,24 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	draft, err := parseDraft(resp.Text)
+	// A report cut off at the ceiling is retried once at double the budget, as the shortlist
+	// stage does. Measured: two of five reports were lost this way and the engine's retry
+	// re-sent the same budget into the same wall. A refusal is not retried — it would fail
+	// again — so the finish reason decides.
+	if err != nil && resp.FinishReason == "length" {
+		bigger := writeTokens(len(promptText)) * 2
+		if bigger > 32_000 {
+			bigger = 32_000
+		}
+		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
+			Messages:  []model.Message{{Role: "user", Content: promptText}},
+			MaxTokens: bigger, Role: model.RoleChat, AllowShort: true,
+		}); serr == nil && again.FinishReason != "length" {
+			if redraft, perr := parseDraft(again.Text); perr == nil {
+				draft, err = redraft, nil
+			}
+		}
+	}
 	if err != nil {
 		return report.Report{}, err
 	}
