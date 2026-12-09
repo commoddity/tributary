@@ -512,6 +512,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(passages))
 	body = strings.ReplaceAll(body, "{{answer}}", answer)
 	body = strings.ReplaceAll(body, "{{dimensions}}", dimensionList(JudgeDimensionsFor(q)))
+	body = strings.ReplaceAll(body, "{{reading_checks}}", ReadingChecksPrompt(q))
 	role := r.opts.JudgeRole
 	if role == "" {
 		role = model.RoleUtility
@@ -538,6 +539,12 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 				fmt.Errorf("evals: judge call: %w", err)
 		}
 		j, perr := ParseJudgementFor(resp.Text, q)
+		if perr == nil {
+			// The reading dimensions' levels are computed here rather than asked of the
+			// judge: the judge reports which checks are present and quotes the text, and
+			// this verifies each quote against the answer it actually read.
+			j, perr = applyReadingLevels(j, q, answer)
+		}
 		if perr == nil {
 			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName}, nil
 		}

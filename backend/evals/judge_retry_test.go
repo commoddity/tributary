@@ -102,11 +102,7 @@ type errParse struct{}
 func (errParse) Error() string { return "evals: judge did not score \"faithfulness\"" }
 
 // judgeJSONFor builds a complete judgement for one question.
-func judgeJSONFor(q evals.Question) string {
-	dims := evals.JudgeDimensionsFor(q)
-	parts := make([]string, 0, len(dims))
-	for _, d := range dims {
-		parts = append(parts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
-	}
-	return `{"verdicts":[` + strings.Join(parts, ",") + `],"summary":"s"}`
-}
+//
+// It delegates to the harness fixture so a reading dimension gets the checks the
+// catalogue asks for rather than one holistic pass, which the parser now rejects.
+func judgeJSONFor(q evals.Question) string { return judgeJSONForTest(q) }

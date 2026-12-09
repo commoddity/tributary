@@ -12,7 +12,8 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// The judge rubric's version is pinned because a score is only comparable
 		// to another score produced by the same rubric. Bumping this is a
 		// deliberate act that invalidates earlier reports.
-		"eval_judge.prompt": "v7",
+		// v8 answers the three reading dimensions one named check at a time.
+		"eval_judge.prompt": "v8",
 		// The ungrounded rubric is a separate prompt because it judges an answer
 		// that had no sources at all. Pinned for the same reason.
 		"eval_judge_ungrounded.prompt": "v1",

@@ -72,6 +72,27 @@ func TestComparableDimensions_returnsOnlyTheSharedSet(t *testing.T) {
 	}
 }
 
+// TestComparableDimensions_skipsLeveledDimensions is the guard on pooling two
+// different constructs: the research arm scores a reading dimension from quoted
+// checks and the plain-model arm scores it as one verdict with no sources, so a
+// shared name is not a shared measurement.
+func TestComparableDimensions_skipsLeveledDimensions(t *testing.T) {
+	c := &Comparison{Baselines: []BaselineResult{
+		{Dimensions: map[Dimension]*DimensionAgreement{
+			DimAnalyticDepth: {Compared: 20, Agreed: 12},
+			DimFaithfulness:  {Compared: 20, Agreed: 12},
+		}},
+		{Dimensions: map[Dimension]*DimensionAgreement{
+			DimAnalyticDepth: {Compared: 20, Agreed: 11},
+			DimFaithfulness:  {Compared: 20, Agreed: 11},
+		}},
+	}}
+	got := c.comparableDimensions()
+	if len(got) != 1 || got[0] != DimFaithfulness {
+		t.Fatalf("got %v, want [%s]: a leveled dimension must not be pooled", got, DimFaithfulness)
+	}
+}
+
 // TestComparableDimensions_isEmptyWhenNothingIsShared stops a single-arm report from
 // claiming a comparison: with one baseline there is no shared dimension to report, and a
 // table of one arm's own rubric would look like a verdict.

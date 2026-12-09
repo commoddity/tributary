@@ -56,13 +56,58 @@ func q1() evals.Question {
 func judgeJSON() string {
 	// The harness answers in research mode by default, so the strictest rubric is
 	// the one these fixtures must satisfy.
-	verdicts := make([]string, 0, 16)
-	for _, d := range evals.JudgeDimensionsFor(evals.Question{
+	return judgeJSONForTest(evals.Question{
 		Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
-	}) {
+	})
+}
+
+// judgeJSONForTest builds a complete judgement for a question's judged dimensions.
+//
+// A reading dimension is answered with a verdict per named check, never with one
+// pass, so this emits the checks the catalogue asks for. Every fault is absent and
+// each always-requirement is present, quoting the harness answer so code verifies
+// the quote and the dimension reaches level 3.
+func judgeJSONForTest(q evals.Question) string {
+	verdicts := make([]string, 0, 16)
+	for _, d := range evals.JudgeDimensionsFor(q) {
+		if evals.IsReadingDimension(d) {
+			verdicts = append(verdicts, readingVerdictJSON(q, d))
+			continue
+		}
 		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
 	}
 	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
+}
+
+// harnessAnswerQuote is a sentence the default harness answer contains, so a check
+// that quotes it is verified by code rather than dropped.
+const harnessAnswerQuote = "An answer that is long enough to be accepted"
+
+// readingVerdictJSON builds one reading dimension's check verdicts.
+func readingVerdictJSON(q evals.Question, d evals.Dimension) string {
+	checks := make([]string, 0, 6)
+	for _, c := range evals.ReadingChecksFor(q, d) {
+		present := c.Kind == evals.CheckRequirement
+		quote := ""
+		if present {
+			quote = harnessAnswerQuote
+		}
+		checks = append(checks, `{"id":"`+c.ID+`","present":`+boolJSON(present)+
+			`,"quote":"`+quote+`","note":"ok"}`)
+	}
+	return `{"dimension":"` + string(d) + `","checks":[` + strings.Join(checks, ",") + `],"note":"ok"}`
+}
+
+// readingVerdictForTest is the same shape for a test that does not use the harness.
+func readingVerdictForTest(q evals.Question, d evals.Dimension) string {
+	return readingVerdictJSON(q, d)
+}
+
+func boolJSON(v bool) string {
+	if v {
+		return "true"
+	}
+	return "false"
 }
 
 // harness is one fully wired runner over scripted fakes.

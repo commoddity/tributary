@@ -45,12 +45,20 @@ func (b BaselineResult) Retrieves() bool { return len(b.Recall) > 0 }
 // percentage compares two rubrics and produces a number that looks like a verdict on the
 // system. With no shared dimension the result is empty: a table of one arm's own rubric
 // would read as a comparison.
+//
+// A leveled dimension is skipped even when both arms scored it. The research arm scores
+// analytic depth from quoted checks and the plain-model arm scores it as one verdict with
+// no sources, so the two are different constructs behind one name; pooling them would
+// compare the rubrics rather than the systems.
 func (c *Comparison) comparableDimensions() []Dimension {
 	if len(c.Baselines) < 2 {
 		return nil
 	}
 	var shared []Dimension
 	for _, d := range AllDimensions {
+		if IsReadingDimension(d) {
+			continue
+		}
 		present := 0
 		for _, b := range c.Baselines {
 			if got, ok := b.Dimensions[d]; ok && got.Compared > 0 {

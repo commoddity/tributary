@@ -119,11 +119,20 @@ func TestLoad_shippedTheorySet(t *testing.T) {
 
 // validJudgement is a complete research-mode judgement: the full judged rubric is
 // the strictest contract, so a fixture that satisfies it satisfies every question.
+//
+// A reading dimension is answered with a verdict per named check rather than one
+// holistic pass, and each requirement quotes the harness answer so code verifies it.
+// Section fidelity is the deliberately failing dimension: it is not a reading
+// dimension, so one plain verdict is its whole shape.
 func validJudgement() string {
 	q := evals.Question{Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch}
 	dims := evals.JudgeDimensionsFor(q)
 	verdicts := make([]string, 0, len(dims))
 	for _, d := range dims {
+		if evals.IsReadingDimension(d) {
+			verdicts = append(verdicts, readingVerdictForTest(q, d))
+			continue
+		}
 		pass := "true"
 		note := "holds"
 		if d == evals.DimSectionFidelity {
@@ -137,13 +146,18 @@ func validJudgement() string {
 
 func TestParseJudgement(t *testing.T) {
 	t.Run("valid", func(t *testing.T) {
+		q := evals.Question{Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch}
 		j, err := evals.ParseJudgement(validJudgement())
 		if err != nil {
 			t.Fatalf("ParseJudgement: %v", err)
 		}
-		judged := len(evals.JudgeDimensionsFor(evals.Question{
-			Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
-		}))
+		// The reading dimensions' levels are computed from their checks against the
+		// answer, which is what the runner does after parsing.
+		j, err = evals.ScoreJudgement(j, q, harnessAnswerQuote)
+		if err != nil {
+			t.Fatalf("ScoreJudgement: %v", err)
+		}
+		judged := len(evals.JudgeDimensionsFor(q))
 		if j.PassCount() != judged-1 {
 			t.Fatalf("pass count = %d, want %d", j.PassCount(), judged-1)
 		}
@@ -218,14 +232,17 @@ func TestParseJudgement(t *testing.T) {
 	})
 
 	t.Run("a judge result without mechanics does not pass", func(t *testing.T) {
+		q := evals.Question{Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch}
 		raw := strings.ReplaceAll(validJudgement(), `"pass":false`, `"pass":true`)
 		j, err := evals.ParseJudgement(raw)
 		if err != nil {
 			t.Fatalf("ParseJudgement: %v", err)
 		}
-		judged := evals.JudgeDimensionsFor(evals.Question{
-			Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
-		})
+		j, err = evals.ScoreJudgement(j, q, harnessAnswerQuote)
+		if err != nil {
+			t.Fatalf("ScoreJudgement: %v", err)
+		}
+		judged := evals.JudgeDimensionsFor(q)
 		if j.PassCount() != len(judged) {
 			t.Fatalf("pass count = %d, want %d (every judged dimension passes here)", j.PassCount(), len(judged))
 		}

@@ -9,9 +9,17 @@ import (
 
 // judgeReply builds a complete judgement for the dimensions a question is scored
 // on, so a test that changes one dimension does not have to restate the rest.
+//
+// A reading dimension is answered with a verdict per named check rather than one
+// holistic pass. The failing dimension is failed by making its requirement absent,
+// which is the shape the check contract uses for "does not hold".
 func judgeReply(dims []evals.Dimension, failing evals.Dimension) string {
 	parts := make([]string, 0, len(dims))
 	for _, d := range dims {
+		if evals.IsReadingDimension(d) {
+			parts = append(parts, readingVerdictForTest(evals.Question{}, d))
+			continue
+		}
 		pass := "true"
 		if d == failing {
 			pass = "false"

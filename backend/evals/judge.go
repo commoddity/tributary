@@ -198,7 +198,10 @@ func UngroundedJudgeDimensions(q Question) []Dimension {
 // the answer against sources it never received, which is precisely the comparison
 // the baseline exists to avoid.
 func ParseUngroundedJudgement(raw string, q Question) (Judgement, error) {
-	return parseJudgementAgainst(raw, UngroundedJudgeDimensions(q))
+	// readingChecks is false: the plain-model arm keeps a pass/fail analytic_depth.
+	// It has no sources to quote, so a check-with-quote contract would fail it for
+	// the absence of evidence rather than for anything it wrote.
+	return parseJudgementAgainst(raw, q, UngroundedJudgeDimensions(q), false)
 }
 
 // JudgeDimensionsFor returns the dimensions the judge must return: every
@@ -282,6 +285,19 @@ type Verdict struct {
 	// where it can. A verdict without a reason cannot be argued with, so the
 	// judge is required to give one.
 	Note string `json:"note"`
+	// Level is 1 to 3 for a dimension scored from reading checks, and 0 for a
+	// dimension judged as one holistic verdict. Pass is Level == 3 where it is set,
+	// so a caller reading only Pass still reads the stricter of the two.
+	Level int `json:"level,omitempty"`
+	// Checks is the evidence behind a reading level: one entry per check the
+	// dimension asked, each with the quote code verified.
+	Checks []CheckResult `json:"checks,omitempty"`
+	// Untargeted marks a dimension where no question-specific target applied, so the
+	// level rests on faults alone and is not evidence about the targets.
+	Untargeted bool `json:"untargeted,omitempty"`
+	// UnverifiedQuotes counts quotes the judge offered that are not in the answer.
+	// A non-zero count is a finding about the judge rather than about the report.
+	UnverifiedQuotes int `json:"unverified_quotes,omitempty"`
 }
 
 // Judgement is one answer's scored result.
@@ -381,14 +397,16 @@ func ParseJudgement(raw string) (Judgement, error) {
 // it found hard would report a better score than the answer earned. Citation
 // mechanics is not accepted from the judge; the runner attaches it.
 func ParseJudgementFor(raw string, q Question) (Judgement, error) {
-	return parseJudgementAgainst(raw, JudgeDimensionsFor(q))
+	return parseJudgementAgainst(raw, q, JudgeDimensionsFor(q), true)
 }
 
 // parseJudgementAgainst is the shared contract check for one rubric.
 //
 // Both the grounded/research rubric and the ungrounded baseline rubric go through
 // this function, so the rules a judgement must satisfy cannot drift between them.
-func parseJudgementAgainst(raw string, required []Dimension) (Judgement, error) {
+// readingChecks says whether a reading dimension is answered with a verdict per
+// named check: the sourced rubric requires it, and the plain-model arm does not.
+func parseJudgementAgainst(raw string, q Question, required []Dimension, readingChecks bool) (Judgement, error) {
 	var out Judgement
 	trimmed := stripFence(strings.TrimSpace(raw))
 	if err := json.Unmarshal([]byte(trimmed), &out); err != nil {
@@ -399,7 +417,7 @@ func parseJudgementAgainst(raw string, required []Dimension) (Judgement, error) 
 		wanted[d] = true
 	}
 	seen := make(map[Dimension]bool, len(out.Verdicts))
-	for _, v := range out.Verdicts {
+	for i, v := range out.Verdicts {
 		if v.Dimension == DimCitationMechanics {
 			return Judgement{}, fmt.Errorf("evals: judge scored %q, which is counted in code", v.Dimension)
 		}
@@ -413,6 +431,14 @@ func parseJudgementAgainst(raw string, required []Dimension) (Judgement, error) 
 			return Judgement{}, fmt.Errorf("evals: judge scored %q twice", v.Dimension)
 		}
 		seen[v.Dimension] = true
+		if IsReadingDimension(v.Dimension) && readingChecks {
+			checked, err := checkReadingVerdict(v, ReadingChecksFor(q, v.Dimension))
+			if err != nil {
+				return Judgement{}, err
+			}
+			out.Verdicts[i] = checked
+			continue
+		}
 		if strings.TrimSpace(v.Note) == "" {
 			return Judgement{}, fmt.Errorf("evals: judge gave no reason for %q", v.Dimension)
 		}
@@ -423,6 +449,112 @@ func parseJudgementAgainst(raw string, required []Dimension) (Judgement, error) 
 		}
 	}
 	return out, nil
+}
+
+// checkReadingVerdict enforces the check contract for one reading dimension.
+//
+// A reading dimension is answered with a verdict per named check and never with a
+// single pass, because a holistic verdict is exactly what let these three dimensions
+// pass on every stored report. Every present check must carry a quote for code to
+// verify, and every check the catalogue asks must appear once.
+//
+// Each error names the missing or malformed check and uses a phrase
+// ShouldRetryJudgement recognises, so a malformed reply is retried rather than
+// failing the answer outright.
+func checkReadingVerdict(v Verdict, catalogue []ReadingCheck) (Verdict, error) {
+	if len(v.Checks) == 0 {
+		return Verdict{}, fmt.Errorf(
+			"evals: judge did not score check %q on %q: it returned no checks", v.Dimension, v.Dimension)
+	}
+	if strings.TrimSpace(v.Note) == "" {
+		return Verdict{}, fmt.Errorf("evals: judge gave no reason for %q", v.Dimension)
+	}
+	known := make(map[string]bool, len(catalogue))
+	for _, c := range catalogue {
+		known[c.ID] = true
+	}
+	seen := make(map[string]bool, len(v.Checks))
+	for _, c := range v.Checks {
+		if strings.TrimSpace(c.ID) == "" {
+			return Verdict{}, fmt.Errorf("evals: judge did not score check %q on %q: an id was empty",
+				"", v.Dimension)
+		}
+		if !known[c.ID] {
+			return Verdict{}, fmt.Errorf("evals: judge scored unknown check %q on %q", c.ID, v.Dimension)
+		}
+		if seen[c.ID] {
+			return Verdict{}, fmt.Errorf("evals: judge scored check %q on %q twice", c.ID, v.Dimension)
+		}
+		seen[c.ID] = true
+		if c.Present && strings.TrimSpace(c.Quote) == "" {
+			return Verdict{}, fmt.Errorf(
+				"evals: judge did not score check %q on %q: present with no quote", c.ID, v.Dimension)
+		}
+	}
+	for _, c := range catalogue {
+		if !seen[c.ID] {
+			return Verdict{}, fmt.Errorf("evals: judge did not score check %q on %q", c.ID, v.Dimension)
+		}
+	}
+	return v, nil
+}
+
+// ScoreJudgement computes the reading levels of a parsed judgement.
+//
+// Parsing cannot do this: a level depends on whether each quote is really in the
+// answer, and the parser has no answer. A judgement straight from the parser
+// therefore has no reading level and does not pass those dimensions — which is the
+// honest state, since nothing has verified its evidence yet.
+func ScoreJudgement(j Judgement, q Question, answerText string) (Judgement, error) {
+	return applyReadingLevels(j, q, answerText)
+}
+
+// applyReadingLevels computes the level of every reading dimension from its checks.
+//
+// The level is code's decision, not the judge's: the judge reports which checks are
+// present and quotes the text, and this function verifies each quote and applies the
+// rule. Pass is Level == 3, so a caller reading only Pass reads the stricter answer.
+func applyReadingLevels(j Judgement, q Question, answerText string) (Judgement, error) {
+	out := j
+	for i, v := range out.Verdicts {
+		if !IsReadingDimension(v.Dimension) {
+			continue
+		}
+		checks := ReadingChecksFor(q, v.Dimension)
+		if err := checkReadingCoverage(v, checks); err != nil {
+			return Judgement{}, err
+		}
+		level, verified, unverified, untargeted := ScoreReading(checks, v.Checks, answerText)
+		v.Level = level
+		v.Pass = level == 3
+		v.Checks = verified
+		v.UnverifiedQuotes = unverified
+		v.Untargeted = untargeted
+		out.Verdicts[i] = v
+	}
+	return out, nil
+}
+
+// checkReadingCoverage rejects a reply that scored an unknown check or skipped one,
+// naming the offending id in a phrase the retry rule recognises.
+func checkReadingCoverage(v Verdict, checks []ReadingCheck) error {
+	known := make(map[string]bool, len(checks))
+	for _, c := range checks {
+		known[c.ID] = true
+	}
+	seen := make(map[string]bool, len(v.Checks))
+	for _, c := range v.Checks {
+		if !known[c.ID] {
+			return fmt.Errorf("evals: judge scored unknown check %q on %q", c.ID, v.Dimension)
+		}
+		seen[c.ID] = true
+	}
+	for _, c := range checks {
+		if !seen[c.ID] {
+			return fmt.Errorf("evals: judge did not score check %q on %q", c.ID, v.Dimension)
+		}
+	}
+	return nil
 }
 
 func knownDimension(d Dimension) bool {
