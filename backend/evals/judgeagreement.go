@@ -27,6 +27,11 @@ type JudgeAgreement struct {
 	PerDimension map[Dimension]float64
 	// Errors is judge calls that failed outright, which are neither stable nor unstable.
 	Errors int
+	// ratings keeps each item's pass/fail sequence per dimension, so stability can be
+	// stated as a chance-corrected Fleiss kappa rather than a raw share. A dimension
+	// that passes on every run has 100% agreement and no measurable stability, and the
+	// kappa is where that shows.
+	ratings map[Dimension][][]bool
 }
 
 // Agreement is the share of verdicts that were identical across every run, 0..1.
@@ -67,6 +72,19 @@ func (a *JudgeAgreement) AddVerdict(d Dimension, passes []bool) {
 	} else {
 		a.PerDimension[d] = modal
 	}
+	if a.ratings == nil {
+		a.ratings = make(map[Dimension][][]bool)
+	}
+	a.ratings[d] = append(a.ratings[d], append([]bool(nil), passes...))
+}
+
+// Kappa returns the chance-corrected stability of one dimension across its items.
+//
+// Raw agreement cannot separate a steady instrument from one that passes
+// everything. A dimension whose every run passes reports 100% agreement and no
+// measurable stability, which Defined false states.
+func (a JudgeAgreement) Kappa(d Dimension) Kappa {
+	return FleissKappa(a.ratings[d])
 }
 
 // RenderJudgeAgreement states the instrument's noise floor.
@@ -93,17 +111,25 @@ func RenderJudgeAgreement(a JudgeAgreement) string {
 
 	if len(a.PerDimension) > 0 {
 		b.WriteString("### By dimension\n\n")
-		b.WriteString("| Dimension | Agreement |\n| --- | --- |\n")
+		b.WriteString("| Dimension | Agreement | Kappa |\n| --- | --- | --- |\n")
 		dims := make([]Dimension, 0, len(a.PerDimension))
 		for d := range a.PerDimension {
 			dims = append(dims, d)
 		}
 		sort.Slice(dims, func(i, j int) bool { return a.PerDimension[dims[i]] < a.PerDimension[dims[j]] })
 		for _, d := range dims {
-			fmt.Fprintf(&b, "| %s | %.0f%% |\n", DimensionLabel(d), 100*a.PerDimension[d])
+			k := a.Kappa(d)
+			kappa := NoVariation
+			if k.Defined {
+				kappa = fmt.Sprintf("%.2f", k.Value)
+			}
+			fmt.Fprintf(&b, "| %s | %.0f%% | %s |\n", DimensionLabel(d), 100*a.PerDimension[d], kappa)
 		}
 		b.WriteString("\nThe lowest rows are the dimensions a re-run is most likely to change, " +
 			"so they are the ones to weight least in a small comparison.\n\n")
+		b.WriteString("Kappa is agreement after subtracting what a constant verdict would earn by " +
+			"chance. A dimension that passes on every run shows 100% agreement and no kappa, " +
+			"because a verdict that never varies is not a measurement.\n\n")
 	}
 
 	b.WriteString("## How to use this number\n\n")

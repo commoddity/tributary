@@ -28,6 +28,17 @@ type DimensionAgreement struct {
 	// argument rather than check a word, and which the intent says to treat as
 	// less reliable than faithfulness.
 	LowerConfidence bool `json:"lower_confidence,omitempty"`
+	// Kappa is chance-corrected agreement. Raw percent cannot separate a measuring
+	// instrument from a lenient one: a judge that passes everything agrees with a
+	// person who passes everything.
+	Kappa float64 `json:"kappa"`
+	// KappaDefined is false where every verdict on both sides was the same, which
+	// makes kappa's denominator zero. The report says so rather than printing 100%.
+	KappaDefined bool `json:"kappa_defined"`
+	// HumanPassRate and JudgePassRate are each side's share of passes, so a reader
+	// can see a saturation the kappa cannot show.
+	HumanPassRate float64 `json:"human_pass_rate"`
+	JudgePassRate float64 `json:"judge_pass_rate"`
 }
 
 // AgreementReport aggregates a calibration comparison.
@@ -80,6 +91,9 @@ func Agreement(human, judge map[string]Judgement) *AgreementReport {
 		Dimensions:      make(map[Dimension]*DimensionAgreement),
 	}
 	agreed, compared := 0, 0
+	// Pairs are collected per dimension in the sorted-id order the loop runs, so
+	// the kappa a dimension reports does not depend on map iteration.
+	pairs := make(map[Dimension]*dimensionPairs)
 	ids := make([]string, 0, len(human))
 	for id := range human {
 		ids = append(ids, id)
@@ -110,11 +124,26 @@ func Agreement(human, judge map[string]Judgement) *AgreementReport {
 				da.Agreed++
 				agreed++
 			}
+			p := pairs[dim]
+			if p == nil {
+				p = &dimensionPairs{}
+				pairs[dim] = p
+			}
+			p.human = append(p.human, hp)
+			p.judge = append(p.judge, jp)
 		}
 	}
-	for _, da := range out.Dimensions {
+	for dim, da := range out.Dimensions {
 		if da.Compared > 0 {
 			da.Agreement = float64(da.Agreed) / float64(da.Compared)
+		}
+		if p := pairs[dim]; p != nil {
+			k := CohenKappa(p.human, p.judge)
+			da.Kappa = k.Value
+			da.KappaDefined = k.Defined
+			if len(k.PassRates) == 2 {
+				da.HumanPassRate, da.JudgePassRate = k.PassRates[0], k.PassRates[1]
+			}
 		}
 	}
 	if compared > 0 {
@@ -122,6 +151,13 @@ func Agreement(human, judge map[string]Judgement) *AgreementReport {
 	}
 	sort.Strings(out.UnmatchedLabels)
 	return out
+}
+
+// dimensionPairs keeps the paired verdicts one dimension was compared on, in the
+// order the answers were walked, so its kappa is stable across runs.
+type dimensionPairs struct {
+	human []bool
+	judge []bool
 }
 
 func verdictMap(j Judgement) map[Dimension]bool {

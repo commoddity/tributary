@@ -419,16 +419,24 @@ func (a *AgreementReport) writeMarkdown(b *strings.Builder) {
 		return
 	}
 	fmt.Fprintf(b, "Overall agreement: %.0f%%.\n\n", 100*a.Overall)
-	b.WriteString("| Dimension | Compared | Agreed | Agreement | Reliability |\n")
-	b.WriteString("| --- | --- | --- | --- | --- |\n")
+	b.WriteString("| Dimension | Compared | Agreed | Agreement | Kappa | Reliability |\n")
+	b.WriteString("| --- | --- | --- | --- | --- | --- |\n")
 	for _, d := range a.SortedDimensions() {
 		v := a.Dimensions[d]
 		reliability := "measured"
 		if v.LowerConfidence {
 			reliability = "lower confidence — the judge is reading an argument, not a quotation"
 		}
-		fmt.Fprintf(b, "| %s | %d | %d | %.0f%% | %s |\n", DimensionLabel(d), v.Compared, v.Agreed, 100*v.Agreement, reliability)
+		kappa := NoVariation
+		if v.KappaDefined {
+			kappa = fmt.Sprintf("%.2f", v.Kappa)
+		}
+		fmt.Fprintf(b, "| %s | %d | %d | %.0f%% | %s | %s |\n",
+			DimensionLabel(d), v.Compared, v.Agreed, 100*v.Agreement, kappa, reliability)
 	}
+	b.WriteString("\nKappa is agreement after subtracting what a constant verdict would earn by " +
+		"chance. A dimension both sides always pass shows 100% agreement and no kappa, because " +
+		"a verdict that never varies is not a measurement.\n\n")
 	b.WriteString("\nFaithfulness and citation precision are checks against the cited text. " +
 		"Section fidelity, sense accuracy, dialectical structure, comprehensiveness and critical " +
 		"reflexivity ask the judge to judge an argument, so their agreement is a weaker warrant.\n\n")
