@@ -28,6 +28,16 @@ Run 2026-12-09 against the public sample corpus: 15 documents, 1,516 chunks. Ele
 
 Run config: embedder `Qwen/Qwen3-Embedding-8B`, reranker `Qwen/Qwen3-Reranker-8B` configured, set `fecd0843ae40a5a5`.
 
+### Why the research reranker is off
+
+`research.rerank` defaults to `false`, and a measurement rather than a preference decides it. Round 4 paired six questions with the reranker on and off:
+
+- Mean judged-score change: **+6.7 percentage points**, 95% confidence interval **−6.8 to +20.2**, t = 0.97.
+- Correlation between a question's starting score and its change: **−1.00**. The weakest questions improved and the strongest declined, which is regression to the mean rather than an effect.
+- Cost: **+31 seconds per question**, 102 rerank calls at about 1.8 seconds each.
+
+The interval spans zero, so the reranker's contribution to a judged report is not distinguishable from noise at this sample size, and it is not free. Retrieval itself is fused from BM25 and vector search, so the reranker is a second-pass refinement rather than the thing that makes retrieval work.
+
 **Why 6 of 11 rather than 11.** Five questions declared `mode: grounded` when the run started, and the research arm skips those by design because that rubric belongs to the deprecated chat path. The set has since been converted to `mode: research` and the numbers above have not been re-run. Treat the figures as an order of magnitude, not a final score.
 
 **What the number does not say.** No human has scored any of these answers, so the 91% is a model's verdict rather than a measurement of quality. See [Known limits](#known-limits).
