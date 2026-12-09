@@ -34,6 +34,14 @@ type GenerateRequest struct {
 	StructuredSchema string
 	Tools            []string
 	Extra            map[string]any
+	// Temperature and Seed are pointers because unset and zero are different requests:
+	// nil sends neither parameter and leaves the provider's default in place, which is what
+	// every existing caller relies on. Zero is a deliberate choice to send temperature 0.
+	//
+	// Neither is a determinism switch. Measured elsewhere and worth expecting here: logit
+	// drift, batch and hardware variation persist at temperature 0, so a repeat still varies.
+	Temperature *float64
+	Seed        *int64
 	// AllowShort skips the near-empty check. It exists for a structured call
 	// whose whole valid answer may be a few characters — a shortlist of ids, or
 	// an empty JSON array meaning "nothing here". Without it the chain treats a

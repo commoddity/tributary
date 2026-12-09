@@ -33,11 +33,26 @@ func (b *RawBackend) Generate(ctx context.Context, modelID string, req GenerateR
 	if req.MaxTokens > 0 {
 		params.MaxTokens = openai.Int(int64(req.MaxTokens))
 	}
+	applySampling(&params, req)
 	resp, err := b.client.Chat.Completions.New(ctx, params)
 	if err != nil {
 		return GenerateResponse{}, err
 	}
 	return b.toResponse(resp, modelID), nil
+}
+
+// applySampling copies the optional sampling controls onto a request.
+//
+// One function for both call paths so Generate and Stream cannot diverge: a temperature
+// applied to the blocking call and forgotten on the streaming one would make the same job
+// behave differently depending on which path ran.
+func applySampling(params *openai.ChatCompletionNewParams, req GenerateRequest) {
+	if req.Temperature != nil {
+		params.Temperature = openai.Float(*req.Temperature)
+	}
+	if req.Seed != nil {
+		params.Seed = openai.Int(*req.Seed)
+	}
 }
 
 // Stream collects SSE chunks from the v3 client.
@@ -49,6 +64,7 @@ func (b *RawBackend) Stream(ctx context.Context, modelID string, req GenerateReq
 	if req.MaxTokens > 0 {
 		params.MaxTokens = openai.Int(int64(req.MaxTokens))
 	}
+	applySampling(&params, req)
 	stream := b.client.Chat.Completions.NewStreaming(ctx, params)
 	var tokens []string
 	var acc openai.ChatCompletionAccumulator
