@@ -94,8 +94,8 @@ github.com/go-pdfkit/reader v0.22.0 h1:n/kUmsxq/colpcjANtTnWBVufsoxkGdiTYNJkkkIR
 github.com/go-pdfkit/reader v0.22.0/go.mod h1:aNiWBqKC1okVwZejagS3vgE18gc3hTw2c5VCi1LN/Sw=
 github.com/go-richdoc/html v0.3.0 h1:FQ5PLPxm0BCqIk1TN1cMWe8OuZ3zERlAQuy5nrrng4E=
 github.com/go-richdoc/html v0.3.0/go.mod h1:biWjnhG33uVmY6Z/jEy0zu86WFI73kiQ3uhIUW3Nrrk=
-github.com/go-richdoc/richdoc v0.7.0 h1:vhHypa0y26ulrOz6Aw1RIzeLjSMsFJyU1SzK5jd90lg=
-github.com/go-richdoc/richdoc v0.7.0/go.mod h1:RhxAcqwoUg1pnTYCiRdKILzOZwOmraO0dMJI4N6yY70=
+github.com/go-richdoc/richdoc v0.10.0 h1:+BsIDF1iX1QNzk96uMX6VbsVmiGwXoabFdBkI+01UBQ=
+github.com/go-richdoc/richdoc v0.10.0/go.mod h1:zZIyjS9RnUk0qC9kz1cTZsQHdbBZlKSMXWsTZOEeowc=
 github.com/go-shiori/dom v0.0.0-20230515143342-73569d674e1c h1:wpkoddUomPfHiOziHZixGO5ZBS73cKqVzZipfrLmO1w=
 github.com/go-shiori/dom v0.0.0-20230515143342-73569d674e1c/go.mod h1:oVDCh3qjJMLVUSILBRwrm+Bc6RNXGZYtoh9xdvf1ffM=
 github.com/go-simd/highway v0.0.14 h1:O3HPG00qgLGlrQyYBlMGyLYsuzZrqHA4+XNptPjV5gs=
