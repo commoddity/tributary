@@ -274,7 +274,9 @@ func researchService(cfg config.Config, st *store.Store, retriever search.Retrie
 	}
 	var mdl model.Model
 	if chain != nil {
-		mdl = chain
+		// Research gets its own view of the chain, so research.temperature reaches the
+		// research steps and not the chat path that shares the same chain.
+		mdl = model.WithSampling(chain, cfg.ResearchTemperature, nil)
 	}
 	var ground research.FacetLister
 	if retriever != nil {

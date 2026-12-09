@@ -77,6 +77,7 @@ research:
   job_budget_usd: 0.25   # 0.05..2, reserved when a job is created
   rerank: false         # research searches use fused order; the reranker costs ~10s per query
   lease_ttl: 30s         # 5s..120s, how long a worker holds a job
+  temperature: ""        # 0..2, sent on every research model call; empty keeps the provider default
 reading:
   transcript_pad: 120s
 links:
