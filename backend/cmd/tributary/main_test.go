@@ -107,6 +107,15 @@ func TestRun(t *testing.T) {
 			args: []string{"eval", "controls", "make", "--out", "backend/evals/out/controls/x"},
 			code: 2, stderrHas: "needs at least one --report",
 		},
+		{
+			// The deterministic build reads no model of any kind. A config that does
+			// not load must therefore not stop it: requiring one would make a free,
+			// offline step depend on keys it never uses.
+			name: "eval controls make builds without a loadable config",
+			args: []string{"eval", "controls", "make", "--config", "missing.yaml",
+				"--report", "does-not-exist.json", "--out", "backend/evals/out/controls/x"},
+			code: 1, stderrHas: "evals: read report",
+		},
 		{name: "eval controls needs a subcommand", args: []string{"eval", "controls"}, code: 2,
 			stderrHas: "eval controls needs a subcommand"},
 		{

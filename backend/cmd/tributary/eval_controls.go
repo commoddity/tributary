@@ -145,16 +145,16 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "originals: %d (%s)\ndeterministic controls: %d built, %d skipped\n",
 		counts.originals, strings.Join(counts.perReport, ", "), counts.built, counts.skipped)
 
-	cfg, err := config.Load(config.PathFromFlag(*configFlag))
-	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
-		return 1
-	}
-	handler := logx.NewHandler(stderr, cfg.LogLevel)
-	log := logx.WithComponent(handler, "eval")
-
-	transformCount := 0
+	// The deterministic build reads no model of any kind, so it must not need a
+	// config, a key or a database. Only --generate loads configuration.
 	if *generate {
+		cfg, cfgErr := config.Load(config.PathFromFlag(*configFlag))
+		if cfgErr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", cfgErr)
+			return 1
+		}
+		handler := logx.NewHandler(stderr, cfg.LogLevel)
+		log := logx.WithComponent(handler, "eval")
 		refs, rerr := roleRefs(cfg, model.RoleUtility)
 		if rerr != nil {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", rerr)
@@ -169,7 +169,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 			return 2
 		}
-		transformCount = len(evals.GeneratedTransforms())
+		transformCount := len(evals.GeneratedTransforms())
 		est := evals.EstimateGenerate(prices, refs[0].Provider, refs[0].Model,
 			counts.originals, transformCount, counts.promptChars)
 		_, _ = fmt.Fprintf(stdout, "generation: %s\n", evals.DescribeCost(est))
