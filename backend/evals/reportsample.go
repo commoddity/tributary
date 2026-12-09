@@ -67,10 +67,9 @@ func SamplesFromAnswer(answers []Answer) []ReportSample {
 // PickSpread chooses reports to show a reader, spread across the score range rather than the
 // best or the worst.
 //
-// Three reports that all scored 15/15 tell a reader less than one strong, one middling and one
-// weak: the point of reading them is to see where the system is good and where it is not, and a
-// sample of the best cases cannot show that. With fewer than three available it returns what
-// there is.
+// Three reports that all scored 15/15 tell a reader less than one strong, one middling and
+// one weak: the point of reading them is to see where the system is good and where it is
+// not. With fewer than three available it returns what there is.
 func PickSpread(samples []ReportSample, want int) []ReportSample {
 	if want <= 0 {
 		want = 3

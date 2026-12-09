@@ -64,6 +64,16 @@ CI runs. `make verify` does not include them, and a pull request opened on
 `verify` alone can fail those jobs. Do not open the pull request while
 `make verify-all` is red.
 
+## Comments
+
+A comment states what the code cannot say: a measured limit, a failure mode that
+would come back, why the obvious shape is wrong. One line is the default; three
+is a long comment. If it needs more, the code should be split.
+
+Never a narrative of how the code got here, a restatement of the next line, or a
+justification for the change. Never a feature or task id, a person, an
+organisation, or a past session. Git holds history; a reader cannot open those.
+
 ## Stop and ask (irreversible)
 
 Pause for an explicit human yes before: auth/authorization changes, destructive

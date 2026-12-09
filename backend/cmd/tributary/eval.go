@@ -590,16 +590,13 @@ func terminalJobState(state string) bool {
 // driveResearchJob advances one job to a terminal state and reports what stopped it.
 //
 // The three outcomes are distinct on purpose: completed, failed, and "still running
-// when the bound was hit". Collapsing the last into either of the others is how a
-// stuck job would be counted as a finished one.
+// when the bound was hit". Collapsing the last into either of the others counts a
+// stuck job as a finished one.
 //
-// Approval happens inside the loop as well as before it. The pre-loop call covers the ordinary
-// path, where a job is planned by the time the loop starts. The in-loop call covers a retry: a
-// planner that returns a plan cut off at its output budget is retried, and the retry lands the
-// job back in `awaiting_review`, which the pre-loop approval cannot cover because at that point
-// there was no plan to approve. A measured run lost a whole question this way — the job sat in
-// `awaiting_review` with no evidence, the loop reported "stalled", and the question was recorded
-// as skipped rather than failed.
+// Approval happens inside the loop as well as before it, because a planner whose plan
+// was cut off at its output budget is retried and the retry lands back in
+// `awaiting_review` with no plan for the pre-loop approval to have covered. Without
+// the in-loop call a measured run recorded the question as skipped rather than failed.
 func driveResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
 	if err := driver.Approve(ctx, owner, job.ID); err != nil {
 		return "", fmt.Errorf("approve: %w", err)
@@ -643,14 +640,9 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 // evalResearchBaseline drives one real research job per question and judges its report,
 // which is the product's primary arm.
 //
-// The plan checkpoint is waived by calling Approve in-process. It is deliberately
-// not exposed as an HTTP route for this: an auto-approve path reachable from the
-// product would let a reader skip the review the checkpoint exists for.
-//
-// A finished job's report is loaded and judged, not merely counted. Before this the arm
-// recorded cost and completion only, so every judged number in the project described the chat
-// engine — a component that is being deleted — and nothing measured whether a report was any
-// good.
+// The plan checkpoint is waived by calling Approve in-process rather than through an HTTP
+// route: an auto-approve reachable from the product would let a reader skip the review the
+// checkpoint exists for.
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	driver := researchServiceDriver{svc: researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}

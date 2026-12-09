@@ -5,7 +5,7 @@ import (
 	"sync"
 )
 
-// UsageRecorder persists usage events (F05 implements the real ledger).
+// UsageRecorder persists usage events to the ledger.
 type UsageRecorder interface {
 	Record(ctx context.Context, rec UsageRecord) error
 }

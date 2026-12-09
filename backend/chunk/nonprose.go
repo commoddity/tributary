@@ -17,10 +17,9 @@ import (
 //
 // The list is deliberately short and matched on a normalised title. It is a
 // judgement about structure, not about content, and it will need widening as
-// more formats are ingested: see the F08 note in planning/phases. Excluding a
-// real chapter is the failure mode to avoid, so a title has to name apparatus
-// explicitly to be dropped. "Notes on the Text" is a chapter; "Notes" is
-// apparatus.
+// more formats are ingested. Excluding a real chapter is the failure mode to
+// avoid, so a title has to name apparatus explicitly to be dropped. "Notes on
+// the Text" is a chapter; "Notes" is apparatus.
 var nonProseTitles = map[string]bool{
 	"index":                    true,
 	"contents":                 true,

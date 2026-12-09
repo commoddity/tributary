@@ -41,12 +41,10 @@ func (b BaselineResult) Retrieves() bool { return len(b.Recall) > 0 }
 // comparableDimensions returns the dimensions every baseline was scored on, in report order.
 //
 // A comparison may only compare what both arms measured. A grounded arm is scored on the
-// citation dimensions and an ungrounded one is not, by design, so pooling every verdict into
-// one percentage compares two different rubrics and produces a number that looks like a
-// verdict on the system.
-//
-// With no shared dimension the result is empty: a table of one arm's own rubric would read as
-// a comparison of the arms.
+// citation dimensions and an ungrounded one is not, so pooling every verdict into one
+// percentage compares two rubrics and produces a number that looks like a verdict on the
+// system. With no shared dimension the result is empty: a table of one arm's own rubric
+// would read as a comparison.
 func (c *Comparison) comparableDimensions() []Dimension {
 	if len(c.Baselines) < 2 {
 		return nil

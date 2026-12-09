@@ -1,13 +1,12 @@
 // Reading a filled-in labelling sheet back into labels.
 //
-// Without this the workflow stops one step short: a person fills in a Markdown sheet and
-// then has to hand-write YAML before calibration can use it. That reintroduces the friction
-// the sheet exists to remove, and hand-written YAML is where a question id gets mistyped and
-// a verdict is compared against the wrong answer.
+// Without it a person fills in a Markdown sheet and then hand-writes YAML, which
+// reintroduces the friction the sheet exists to remove and is where a question id gets
+// mistyped and a verdict compared against the wrong answer.
 //
-// The parser is deliberately strict in one direction: an unfinished verdict is reported as a
-// problem and dropped, never defaulted. A blank line is a task still to do, and treating it
-// as a pass would manufacture agreement nobody expressed.
+// Strict in one direction: an unfinished verdict is reported as a problem and dropped,
+// never defaulted. A blank line is a task still to do, and treating it as a pass would
+// manufacture agreement nobody expressed.
 package evals
 
 import (

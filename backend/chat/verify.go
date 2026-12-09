@@ -43,13 +43,10 @@ type DroppedCitation struct {
 //	"quoted span" [1]     evidence, then the marker
 //	[1]                   a bare pointer
 //
-// All three name the same passage. Recognising only the first order silently
-// dropped every citation in an answer written the second way — a measured
-// synthesis had 57 markers and verified zero of them, so the UI rendered the
-// markers as grey unlinked text. The third form is what synthesis needs: a
-// claim in the model's own words, checked against a passage, without the
-// passage being reprinted. The model has no reason to prefer one order or one
-// form, so the parser must accept what it writes rather than what we expected.
+// All three name the same passage. Recognising only the first order silently dropped
+// every citation in an answer written the second way — a measured synthesis had 57
+// markers and verified zero. The bare form is what synthesis needs: a claim in the
+// model's own words, checked against a passage, without reprinting it.
 var (
 	citeMarkerFirst = regexp.MustCompile(`\[(\d+)\]\s+(?:"|“)(.*?)(?:"|”)`)
 	citeQuoteFirst  = regexp.MustCompile(`(?:"|“)(.*?)(?:"|”)\s*\[(\d+)\]`)
@@ -207,24 +204,14 @@ func atoi(s string) int {
 // denseCitations renumbers an answer's markers in reading order, returning the
 // rewritten answer and the passage-slot to answer-number map.
 //
-// The model is given passages 1..n and cites whichever ones it needs, so a real
-// answer reads "[1] [3] [4] [6]" with 2 and 5 belonging to passages it never
-// used. A reader has no way to follow that: the numbers are an internal
-// vocabulary, not a sequence. Here the first passage the answer actually cites
-// becomes [1], the next becomes [2], and so on.
+// The model is given passages 1..n and cites whichever it needs, so an answer reads
+// "[1] [3] [4] [6]" and a reader cannot follow the gaps. Here the first passage the
+// answer actually cites becomes [1].
 //
-// Only references that passed verification are renumbered. A marker whose quote
-// could not be found in the passage it named has no source behind it, so it is
-// **removed** from the prose.
-//
-// Leaving it was the old behaviour and it was wrong. A marker that is dropped from
-// the citation list but kept in the text points at nothing: a reader sees "[9]" beside
-// a list that ends at [7], and a judge asked whether the answer reads its sources
-// faithfully reports the answer as citing passages that do not support it. Measured on
-// a 40-question set: 27 of 40 answers failed faithfulness, and in the case inspected
-// the judge's stated reason was exactly this. A claim whose only citation was
-// unsupported becomes an uncited claim, which is honest and visible; a claim attached
-// to a phantom number is neither.
+// Only verified references are renumbered, and an unverified marker is removed: a
+// reader seeing "[9]" beside a list ending at [7] reads it as citing a passage that does
+// not support the claim. An uncited claim is honest and visible; a phantom number is
+// neither.
 func denseCitations(draft string, passages []Passage, ok []VerifiedCitation) (string, map[int]int) {
 	if len(ok) == 0 {
 		return draft, map[int]int{}

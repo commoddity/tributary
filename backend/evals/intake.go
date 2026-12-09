@@ -1,20 +1,12 @@
 // Importing questions written by a person into a runnable set.
 //
-// The brief asks people for their own questions and the standard a good answer would have to
-// meet. What comes back is prose in a markdown file, and without this step the workflow stops
-// short: somebody has to hand-write YAML before the questions can be run, which is where a
-// question gets mistyped and a standard gets dropped.
+// What comes back from the brief is prose in a markdown file; without this step somebody
+// hand-writes YAML, which is where a question gets mistyped and a standard gets dropped.
 //
-// Two decisions shape the result.
-//
-// First, the set is judging-only. A person's "where I would look" is a guess made before
-// seeing the corpus, and turning a guess into gold would decide in advance that the answer
-// must be found there. Gold is a retrieval-scoring convenience; a question written to find
-// out whether the system is any use is scored on how the answer reads.
-//
-// Second, the person's words are kept whole. The question becomes the question and the
-// standard becomes the notes, because the notes are what the judge scores against — a
-// paraphrase of somebody's standard is no longer their standard.
+// The set is judging-only: a person's "where I would look" is a guess made before seeing
+// the corpus, and turning a guess into gold decides in advance that the answer must be
+// found there. Their words are kept whole, because a paraphrase of somebody's standard is
+// no longer their standard.
 package evals
 
 import (
@@ -216,13 +208,12 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 
 // IntakeToSet turns imported questions into a judging-only set.
 //
-// kind is assigned rather than inferred, because a person writing a question does not think
-// in our taxonomy and guessing would put a wrong label on the report. The rubric depends on
-// class and mode, not kind, so nothing is scored differently for it.
+// kind is assigned rather than inferred, because a person writing a question does not
+// think in this taxonomy and guessing puts a wrong label on the report. The rubric
+// depends on class and mode, not kind, so nothing is scored differently for it.
 //
-// An "anything else" note is carried into the description rather than dropped. It is often
-// the most direct statement of what a person wanted that the tool cannot do, and the fields
-// above have nowhere to put it.
+// An "anything else" note is carried into the description rather than dropped: it is
+// often the most direct statement of what a person wanted that the tool cannot do.
 func IntakeToSet(name string, questions []IntakeQuestion) Set {
 	description := "Questions written by a reader before seeing the corpus, with the standard " +
 		"a good answer would have to meet. Judging-only: no gold, because the point is how " +

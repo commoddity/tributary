@@ -1,13 +1,12 @@
 // Whether a report's citations resolve to a place a reader can open.
 //
-// This is the check a benchmark can report without needing a rubric: a count of references
-// resolving to a named chapter or section, against zero for a system with no retrieval. It is a
-// property of the citation payload, not of the prose, so it is counted in code and cannot be
-// argued with by a model.
+// This is the check a benchmark can report without a rubric: a count of references
+// resolving to a named chapter or section. It is a property of the citation payload, not
+// of the prose, so code counts it and no model can argue with it.
 //
-// The distinction it makes is real. A citation that names a work and a page-range is checkable; a
-// citation that names only a title sends a reader to a whole book. A suite that reports a high
-// faithfulness score while half its citations resolve to nothing is reporting the wrong thing.
+// A citation naming a work and a page-range is checkable; one naming only a title sends a
+// reader to a whole book. A suite reporting high faithfulness while half its citations
+// resolve to nothing is reporting the wrong thing.
 package evals
 
 import "strings"

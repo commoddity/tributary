@@ -1,24 +1,14 @@
 // Judging a research report.
 //
-// Until this file existed the evaluation could not score the only path the product ships. The
-// research baseline started a job, waited for it to reach "done", and recorded cost and
-// completion — it never loaded the report and never called the judge. Every judged number in
-// the project was therefore about the chat engine, which is being deleted.
+// A report is not an answer, so the adapter keeps three things a judge needs and
+// concatenated prose would lose:
 //
-// A report is not an answer, and the adapter has to respect the difference:
-//
-//   - A report is structured. Sections answer sub-questions, contradictions carry a source on
-//     each side, and open questions are claims about what the evidence could not settle. A
-//     judge shown only concatenated prose could not tell whether a contradiction was reported
-//     or quietly resolved, which is the dimension most specific to this product.
-//   - A report's citations are footnote numbers into its own Sources list, not passage ids.
-//     The adapter keeps that numbering, so a claim citing [3] is checked against source 3.
-//   - A report may honestly report less than it was asked. Unanswered sub-questions and a
-//     partial flag are not failures; hiding them would be. They are rendered so the judge can
-//     see them and score abstention against them.
-//
-// The text rendering is deliberate: it is what a reader would see, in the order they would
-// read it, because the dimensions being scored are about how the argument reads.
+//   - Structure: which section answers which sub-question, and whether a contradiction
+//     was reported or quietly resolved. That is the dimension most specific to this product.
+//   - Footnote numbering into the report's own Sources list, so a claim citing [3] is
+//     checked against source 3.
+//   - Honest gaps: unanswered sub-questions and the partial flag are rendered rather than
+//     hidden, so abstention is scored against them instead of reading as success.
 package evals
 
 import (
@@ -39,15 +29,12 @@ func ReportToAnswer(q Question, rep report.Report) Answer {
 
 // SourceText resolves a cited chunk to the text the writer actually read.
 //
-// Without it the judge is given only the quotation the writer chose for each source — a
-// sentence or two — while the writer was working from a whole section. That is a measurement
-// defect, not a strictness setting: the judge then reports a claim as unsupported because the
-// evidence it was shown is a fragment, and a well-grounded report scores as unfaithful. A
-// measured run read 99-character passages and failed faithfulness on a report whose claims were
-// in the sections those fragments came from.
+// Without it the judge gets only the quotation the writer chose for each source — a
+// sentence or two — while the writer worked from a whole section, so a well-grounded
+// claim reads as unsupported: a measured run judged 99-character passages and failed
+// faithfulness on a report whose claims were in those sections.
 //
-// Returning an empty string means the text is unavailable, in which case the stored quotation is
-// used and labelled as a fragment.
+// An empty string means the text is unavailable: the stored quotation is used.
 type SourceText func(documentID, chunkID int64) (string, bool)
 
 // ReportToAnswerWithSources converts a report, resolving each cited source to its full text.
@@ -143,16 +130,12 @@ func writeReportBlocks(b *strings.Builder, blocks []report.Block) {
 
 // reportSourcesToPassagesResolved turns a report's sources into judge-facing passages.
 //
-// The number is the footnote index, one-based, so a marker [3] in the report's prose is
-// checked against source 3. That correspondence is the whole point: the judge is asked whether
-// a cited passage supports the claim, and a renumbering would silently attach every claim to
-// the wrong source.
+// The number is the footnote index, one-based, so a marker [3] in the prose is checked
+// against source 3. A renumbering would silently attach every claim to the wrong source.
 //
-// When resolve is given, each source is expanded to the passage the citation actually points
-// at — the text a reader sees when they click it — rather than the fragment the writer chose
-// to quote. A judge shown only the fragment reports a well-grounded claim as unsupported
-// because the evidence it was given was a sentence out of a section, and a measured run failed
-// faithfulness on a report whose claims were in those sections.
+// When resolve is given, each source is expanded to the passage the citation points at —
+// the text a reader sees when they click it — rather than the fragment the writer chose
+// to quote.
 func reportSourcesToPassagesResolved(rep report.Report, resolve SourceText) []Passage {
 	if len(rep.Sources) == 0 {
 		return nil

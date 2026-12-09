@@ -1,22 +1,13 @@
 // Checking that an answer's specifics come from its passages.
 //
 // The failure this exists for is not invention. The model has published web text in its
-// training data, including text in this corpus. When retrieval misses a document the
-// model can still reproduce that document's headline and standfirst accurately, from
-// memory. Nothing marks it as unsourced, and a quote check cannot see it because no
-// quote is attached to a marker.
+// training data, including text in this corpus, so when retrieval misses a document it
+// can reproduce that document's headline accurately from memory. Nothing marks it as
+// unsourced and no quote is attached, so a quote check cannot see it.
 //
-// The first attempt checked every proper noun and every quotation. Measured on 40
-// answers it flagged 39 of them, and the flags were mostly noise: possessives
-// ("Mészáros's"), sentence openings ("Separately"), and titles that were present in the
-// corpus but outside the excerpt the model was given. A check that fires on everything
-// is not a check.
-//
-// What is left is the one property that can be established with certainty from the
-// evidence alone: **a number the passages do not contain**. A figure is a closed
-// assertion — a year, a count, a percentage — and a passage either states the digits or
-// it does not. Names and titles are open-ended, and a passage's excerpt legitimately
-// omits the title of the work it is quoting. Dates and figures do not have that excuse.
+// Checking every proper noun and quotation does not work: measured on 40 answers it
+// flagged 39, mostly noise. What is left is a number the passages do not contain — a
+// figure is a closed assertion, where a title's absence proves nothing.
 package chat
 
 import (

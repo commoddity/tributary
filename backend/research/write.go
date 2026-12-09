@@ -118,13 +118,13 @@ type WriteDeps struct {
 	Method     func(name string) (string, map[string]string)
 	// PassageText resolves a cited chunk to the text the writer should read.
 	//
-	// The harvest stores the sentence a sub-question relied on, which averages under 200
-	// characters, while the chunk it came from averages over 1,800. A writer given only the
-	// sentence writes claims about the wider argument it cannot see, and a measured run failed
-	// faithfulness, citation precision and section fidelity on eight of eight reports because
-	// the cited sentence did not contain the claim it was attached to.
+	// The harvest stores the sentence a sub-question relied on, averaging under 200
+	// characters, while the chunk it came from averages over 1,800. A writer given only
+	// the sentence writes claims about an argument it cannot see: eight of eight reports
+	// in a measured run failed faithfulness, citation precision and section fidelity
+	// because the cited sentence did not contain the claim it was attached to.
 	//
-	// Nil falls back to the stored quote, which is what happened before this existed.
+	// Nil falls back to the stored quote.
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
 }
 
@@ -201,18 +201,12 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	promptText := b.String()
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: promptText}},
-		// The answer is one JSON object, and a model that reasons before writing
-		// spends most of a small budget on reasoning: the earlier 3000 was
-		// entirely consumed, the text came back empty, and the chain reported
-		// "near-empty answer" — which retried writing until the job looked
-		// wedged. The parser below decides whether the object is usable, so the
-		// length floor is not this caller's guard.
-		//
-		// Scaling with the prompt, not a flat 8,000. A flat budget worked until a
-		// job harvested from two works: 63 rows of evidence made the reasoning
-		// longer, the JSON was cut off at the same ceiling, and every one of the
-		// three attempts failed with a truncated report. The harvest already sizes
-		// its budgets this way for the same reason.
+		// The answer is one JSON object, and a model that reasons first spends a small
+		// budget on reasoning: 3,000 was consumed entirely, the text came back empty,
+		// and the caller retried until the job looked wedged. Scaling with the prompt
+		// rather than a flat 8,000, because 63 rows of evidence made the reasoning
+		// longer and cut the JSON off at the same ceiling on all three attempts.
+		// Whether the object is usable is the parser's call, not this caller's.
 		MaxTokens:  writeTokens(len(promptText)),
 		Role:       model.RoleChat,
 		AllowShort: true,
@@ -310,23 +304,12 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	return draft, nil
 }
 
-// sourcesOf indexes the stored evidence by chunk id, in no particular order.
-//
-// Numbering is deliberately not done here. Footnote numbers are assigned in
-// reading order by the citer, because the evidence rows arrive sorted by
-// sub-question and chunk id — an order with no relation to the order a reader
-// meets the citations. Numbering from it produced [1] [3] [4] [6] with the gaps
-// in the middle of a paragraph, and a report whose numbers could not be followed.
 // writeTokens sizes the writer's output budget from its prompt.
 //
-// The report is the largest thing any call produces — sections, a synthesis,
-// contradictions, each with an evidence list — and it grows with the evidence it
-// is given. A flat budget truncated the JSON on a two-work harvest, which the
-// parser reports as "unexpected end of JSON input" and the job retries into the
-// same wall.
-//
-// The cap matches the harvest's, so one pathological prompt cannot ask for an
-// unbounded completion. 16,000 is generous for a report and still a bound.
+// The report is the largest thing any call produces and grows with the evidence. A
+// flat budget truncated the JSON on a two-work harvest, which parses as "unexpected
+// end of JSON input" and retried into the same wall. The cap matches the harvest's so
+// one pathological prompt cannot ask for an unbounded completion.
 func writeTokens(promptChars int) int {
 	n := 8_000 + promptChars
 	if n > 16_000 {
@@ -335,6 +318,13 @@ func writeTokens(promptChars int) int {
 	return n
 }
 
+// sourcesOf indexes the stored evidence by chunk id, in no particular order.
+//
+// Numbering is deliberately not done here. Footnote numbers are assigned in
+// reading order by the citer, because the evidence rows arrive sorted by
+// sub-question and chunk id — an order with no relation to the order a reader
+// meets the citations. Numbering from it produced [1] [3] [4] [6] with the gaps
+// in the middle of a paragraph, and a report whose numbers could not be followed.
 func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 	out := make(map[int64]report.Source, len(rows))
 	for _, row := range rows {
@@ -355,11 +345,9 @@ func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 
 // citer assigns dense footnote numbers in the order the reader meets them.
 //
-// One citer spans the whole report — summary, then each section, then the
-// synthesis, then the contradictions — so [1] is the first passage the report
-// cites and [N] is the last, with nothing skipped. Evidence that is never cited
-// holds no number and never reaches the sources list: a reader following the
-// markers must be able to read them as a sequence.
+// One citer spans the whole report, so [1] is the first passage cited and [N] the last
+// with nothing skipped. Evidence that is never cited holds no number and never reaches
+// the sources list: a reader following markers must be able to read them as a sequence.
 type citer struct {
 	rows    map[int64]report.Source
 	order   []int64
@@ -396,16 +384,11 @@ func (c *citer) sources() []report.Source {
 
 // assemble validates the draft against stored evidence and builds the model.
 //
-// The prose carries its own markers. The model writes the evidence id in place,
-// straight after the claim, and `placeMarkers` turns each into its dense number;
-// where a paragraph arrived with none, the paragraph's own evidence array is
-// appended at the end of its last sentence so a claim is still sourced. A
-// paragraph whose citations resolve to nothing is dropped rather than presented
-// as sourced, and a contradiction without a citation on each side goes with it.
-//
-// Sources are numbered from the citations the report actually makes, so the
-// list holds exactly the passages a reader can follow — nothing read-but-unused,
-// and no gaps in the sequence.
+// The model writes the evidence id in place and `placeMarkers` turns each into its
+// dense number; a paragraph that arrived with none gets its evidence array appended to
+// its last sentence. A paragraph whose citations resolve to nothing is dropped, as is a
+// contradiction without a citation on each side. Sources are numbered from the
+// citations actually made, so the list has no read-but-unused entry and no gaps.
 func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64]report.Source) (report.Report, error) {
 	c := newCiter(rows)
 	rep := report.Report{Question: job.Question, Method: job.Method}

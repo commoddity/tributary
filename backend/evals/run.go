@@ -39,15 +39,12 @@ type Answer struct {
 	// reply is retried once, so two means the judge failed first time.
 	JudgementAttempts int `json:"judgement_attempts,omitempty"`
 	// Ungrounded lists specifics the answer asserted that none of its supplied passages
-	// contain: names, headlines and figures. The failure this catches is reproduction
-	// from the model's memory of published text rather than invention, so it is accurate
-	// and reads as sourced. A quote check cannot see it, because nothing is quoted;
-	// checking that every specific appears in the evidence can.
+	// contain: names, headlines and figures. The failure it catches is reproduction from
+	// the model's memory of published text, which is accurate and reads as sourced, so a
+	// quote check cannot see it — nothing is quoted.
 	Ungrounded []chat.Ungrounded `json:"ungrounded,omitempty"`
 	// Claims is the per-claim check: each claim either has a passage sentence quoted in
-	// its support — verified in code — or is reported as unsupported. This is the only
-	// measurement that reliably catches an answer reproducing a document it was not
-	// given, because such a claim has nothing checkable behind it.
+	// its support — verified in code — or is reported as unsupported.
 	Claims *ClaimReport `json:"claims,omitempty"`
 	// Report is the finished research report this answer was judged from, when the answer came
 	// from a research job rather than an engine call.
@@ -129,10 +126,9 @@ func NewRunner(opts Options) *Runner {
 
 // Run answers and judges every question, stopping when the cost cap is reached.
 //
-// The cap is checked before each question, not only at the start: a set of
-// twenty questions at eight cents each would otherwise overshoot a two-dollar
-// cap by sixty cents, and the point of a cap is that the operator can predict
-// the bill.
+// The cap is checked before each question, not only at the start: twenty questions at
+// eight cents each would overshoot a two-dollar cap by sixty cents, and the point of a
+// cap is a predictable bill.
 //
 // Progress is reported through OnQuestion as each question finishes. A run over
 // a real corpus takes minutes per question (retrieval, then a long generation,
@@ -175,16 +171,13 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 
 // JudgeAnswer scores an answer that was produced elsewhere.
 //
-// The research arm needs this: a report is written by a whole job inside the research service,
-// so the evaluation never generates it and cannot use Run. Without an entry point here the
-// research path could only be measured on cost and completion, which is what happened — every
-// judged number in the project was about the chat engine, and the chat engine is being
-// deleted.
+// The research arm needs this: a report is written by a whole job inside the research
+// service, so the evaluation never generates it and cannot use Run.
 //
-// The per-claim pass is optional because it costs one model call per claim. A report has many
-// more claims than an answer, and its passages are the report's own sources rather than
-// everything the job read, so a claim check that quotes a source the writer never cited would
-// report a defect the evidence cannot settle. Callers that want it opt in.
+// The per-claim pass is optional because it costs one model call per claim. A report has
+// far more claims than an answer, and its passages are the report's own sources, so a
+// claim check quoting a source the writer never cited would report a defect the evidence
+// cannot settle.
 func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClaims bool) Answer {
 	out := a
 	out.Kind = q.Kind

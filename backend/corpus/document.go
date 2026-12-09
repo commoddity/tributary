@@ -11,7 +11,7 @@ import (
 )
 
 // DocumentFromItem assembles a contract document from a resolved item and its
-// extracted body, so T41 only has to serialise it. Metadata overrides on the
+// extracted body; the caller only has to serialise it. Metadata overrides on the
 // item win over anything an adapter guessed.
 func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 	if body.IsEmpty() {

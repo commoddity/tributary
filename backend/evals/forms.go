@@ -1,17 +1,12 @@
 // Importing questions from a hosted form's CSV export.
 //
-// A Google Form or any other form service exports one row per respondent, with the question
-// titles as column headers. That is a different shape from the markdown intake sheet in
-// intake.go, and the difference matters: a sheet holds one person's questions, while a CSV
-// holds every respondent's, so a row has to become several questions and the author has to
-// travel with each one.
+// A CSV holds one row per respondent, unlike the markdown intake sheet in intake.go, so a
+// row becomes several questions and the author travels with each.
 //
-// The header matching is deliberately loose. A form built by hand will produce titles like
-// "Question 1", "Question 2", "Question 10" — and Google appends nothing useful when a title
-// repeats — so positional guessing is more reliable than exact matching. What the importer
-// insists on is the grouping: a question with no standard is reported as a problem rather than
-// imported, because notes are what the judge scores against and a question scored against
-// nothing passes by default.
+// Header matching is loose: hand-built forms produce "Question 1" and repeated titles, so
+// positional guessing beats exact matching. What it does insist on is grouping — a
+// question with no standard is reported as a problem rather than imported, because a
+// question scored against nothing passes by default.
 package evals
 
 import (

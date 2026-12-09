@@ -1,16 +1,13 @@
 // Per-claim judging.
 //
-// The rubric judge scores eight dimensions at once over a whole answer. That makes it
-// cheap and it cannot catch the failure we measured: an answer reproducing a document
-// from the model's memory of published text. Such a claim cites nothing checkable and
-// sounds exactly like a sourced one, so a judge asked "is this faithful?" has nothing to
-// test and tends to agree with the prose.
+// The rubric judge scores eight dimensions at once over a whole answer. That is cheap but
+// it cannot catch one failure: an answer reproducing a document from the model's memory
+// of published text. Such a claim cites nothing checkable and sounds exactly like a
+// sourced one, so a judge asked "is this faithful?" has nothing to test.
 //
-// This file inverts the question. One claim at a time, the judge must either name the
-// passage and quote the sentence that supports the claim, or say plainly that no
-// passage does. **Code then checks the quote exists.** A judgement whose quote is not in
-// the passage it names is a failed judgement, not a verdict — that is the whole point,
-// because it makes the judge's answer falsifiable instead of persuasive.
+// Here the judge must name the passage and quote the supporting sentence, or say that
+// none does. **Code then checks the quote exists**, which makes the judgement falsifiable
+// instead of persuasive.
 package evals
 
 import (
@@ -103,16 +100,13 @@ var abbreviations = map[string]bool{
 
 // splitSentences cuts prose into sentences.
 //
-// A cut happens at terminal punctuation only when the next non-space character begins a
-// sentence and the punctuation is not part of something else. Three cases are excluded
-// because each produced a false finding in a measured run or would:
+// A stop ends a sentence only when the next non-space character begins one, so three
+// cases stay whole because each produced a false finding in a measured run or would:
+// a digit before the stop ("99.1%", "1.5 million"), a known abbreviation ("e.g.",
+// "U.S."), and a single capital letter before it (an initial like "J. Smith").
 //
-//   - a digit before the stop, so "99.1%" and "1.5 million" stay whole;
-//   - a known abbreviation before it, so "e.g." and "U.S." stay inside their sentence;
-//   - a single capital letter before it, so an initial such as "J. Smith" does not split.
-//
-// Text with no terminal punctuation is one sentence, not zero: an answer that ends without
-// a full stop still makes a claim.
+// Text with no terminal punctuation is one sentence, not zero: an answer that ends
+// without a full stop still makes a claim.
 func splitSentences(text string) []string {
 	var out []string
 	runes := []rune(text)

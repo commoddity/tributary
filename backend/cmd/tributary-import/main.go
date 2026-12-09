@@ -1,8 +1,7 @@
 // Command tributary-import imports a corpus into a running Tributary instance.
 //
 // It is a separate binary from the server on purpose: fetching and extracting
-// happen here, so the server keeps its no-fetch property. See
-// planning/intents/F06.md.
+// happen here, so the server keeps its no-fetch property.
 package main
 
 import (

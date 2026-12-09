@@ -1,26 +1,10 @@
 // A short review document that a reader fills in, for one answer batch.
 //
-// This replaces two instruments that were wrong for their job in opposite directions.
-//
-// The calibration sheet asked for fourteen dimensions across thirty answers, inlined every
-// passage (a 1.4 MB file), and produced a document nobody finished carefully. A rushed label
-// is worse than no label, because it looks like data.
-//
-// The first version of this document then over-corrected: it asked only prose questions about
-// usefulness, which is the right question for a reader but produces nothing a calibration can
-// read. The publishing gate still requires labelled answers, so that version could never
-// satisfy it.
-//
-// This one asks both, in one pass through one answer. The reader is already reading it; a
-// verdict line per dimension costs seconds where a second session would cost a week of
-// goodwill. Order matters: the verdicts come first and are judged against the standard and the
-// cited passage, and the usefulness prose comes after, because a reader who has just said "this
-// was useful" will judge the dimensions generously.
-//
-// Two things it deliberately does not do. It shows no machine verdict, so the verdicts stay
-// independent. And it prints the cited passage as fully as it fits rather than a fixed snippet:
-// a truncated passage can hide a verbatim quotation, which would produce a false faithfulness
-// failure, and a false failure in the calibration is worse than a missing one.
+// It asks for verdicts and for prose in one pass. Verdicts come first because a
+// reader who has just said "this was useful" judges the dimensions generously.
+// It shows no machine verdict, so the verdicts stay independent, and prints the
+// cited passage as fully as it fits: a truncated passage can hide a verbatim
+// quotation and produce a false faithfulness failure.
 package evals
 
 import (
@@ -60,16 +44,11 @@ const DefaultSpotCheckChars = 4000
 
 // DefaultReviewDimensions is the rubric a reader scores.
 //
-// Only dimensions a reader can judge from the answer and the standard are here. Faithfulness,
-// citation precision, attribution correctness, provenance and section fidelity all require
-// seeing every passage the answer was given, and a review document can print one without
-// becoming the 1.4 MB sheet nobody finished. Asking a reader to judge faithfulness from a
-// single passage would make their verdict a different question from the judge's, and comparing
-// two different questions produces a number that looks like agreement and is not.
-//
-// The six that remain are the ones that separate a research instrument from a summariser: every
-// system names the categories, and the weaker ones smooth contradictions into consensus, average
-// a term's senses, and settle everything.
+// Only dimensions a reader can judge from the answer and the standard are here.
+// Faithfulness, citation precision, attribution, provenance and section fidelity all
+// need every passage the answer was given, and a reader judging faithfulness from one
+// passage would be answering a different question from the judge — two different
+// questions do not produce agreement, only the appearance of it.
 func DefaultReviewDimensions() []Dimension {
 	return []Dimension{
 		DimComprehensiveness,

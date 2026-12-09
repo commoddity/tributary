@@ -27,17 +27,11 @@ type titleResolver interface {
 
 // expectedSources previews the works a plan will draw on.
 //
-// The plan can only name works the model happened to think of, and for a survey
-// question it names none: the whole corpus is the subject. The card then showed
-// one book (or nothing) beside a note saying the search was not limited to it,
-// and the report went on to cite thirty-eight works. Honest, and useless for the
-// decision the checkpoint exists to support.
-//
-// So this runs the plan's own ideas through the index. One query, no rerank, a
-// handful of results: it is the same retrieval the harvest will do, which is what
-// makes the preview a prediction rather than a second opinion. Skipping the
-// reranker keeps it to local work — a remote ranking call per concept would put a
-// second of model latency in front of a checkpoint that is supposed to appear at
+// A survey plan names no works, so the card showed one book (or nothing) beside a
+// note saying the search was not limited to it, while the report went on to cite
+// thirty-eight. So this runs the plan's own ideas through the index: same retrieval
+// the harvest will do, one query, no rerank — a remote ranking call per concept
+// would put a second of model latency in front of a checkpoint meant to appear at
 // once.
 func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
@@ -112,11 +106,9 @@ const previewCandidates = 8
 // planIsScoped reports whether the harvest will be confined to the plan's named
 // works.
 //
-// One predicate, used twice: the harvest calls it through resolveScope to decide
-// what to search, and the plan card calls it to decide what to promise. Two
-// separate checks would eventually disagree, and the disagreement would be the
-// card promising a closed set while the search ranged over the whole corpus —
-// which is exactly the report a reader would not trust.
+// One predicate, used twice: the harvest calls it through resolveScope to decide what
+// to search, and the plan card to decide what to promise. Separate checks would drift
+// into the card promising a closed set while the search ranged over the whole corpus.
 func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
 	resolver, ok := s.Harvest.Store.(titleResolver)
 	if !ok {
@@ -128,20 +120,11 @@ func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
 // resolveScope decides whether a sub-question's searches are confined to the
 // works the plan named.
 //
-// It returns a scope only when the corpus holds EVERY work the plan named. The
-// scope is a filter: it excludes everything else, articles included. So a plan
-// naming four books of which the corpus holds one used to confine six
-// sub-questions to that single book — a reader asking for a synthesis across
-// several works got a report on one of them, with no articles at all, and the
-// only signal was "works it will read" listing three absences.
-//
-// When any named work is missing, the plan is a survey: the reader asked about a
-// topic and the model proposed some books it knows, not a request to read those
-// exact volumes. Corpus-wide search is then the honest reading, and the missing
-// titles still show on the card so the reader can see what the library lacks.
-//
-// A plan naming nothing (or nothing the corpus holds) stays unscoped for the same
-// reason: the whole corpus is the subject.
+// It scopes only when the corpus holds EVERY named work. The scope is a filter that
+// excludes everything else including articles, so scoping to one of four named works
+// would answer a request for a synthesis with one book and no articles. When any work is
+// missing the plan is a survey — the reader asked about a topic and the model guessed
+// titles — so corpus-wide search is the honest reading.
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
 	named := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {
@@ -162,12 +145,9 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	// Two held works is the floor, whether or not the rest are missing.
 	//
 	// Scoping to a single document is what produced a report citing one book for a
-	// question about six. But abandoning the scope entirely whenever one name is
-	// absent threw away the depth the scope exists for: a held book gets 24 passages
-	// instead of 6, and the held works are the ones the reader can actually be
-	// answered from. Two is the smallest number that is a comparison rather than a
-	// monograph, so a plan whose only held work is one book stays corpus-wide and
-	// the search finds its own comparators.
+	// question about six. But abandoning the scope whenever one name is absent threw away
+	// the depth it exists for: a held book gets 24 passages instead of 6. Two is the
+	// smallest number that is a comparison rather than a monograph.
 	if len(found) < minScopedWorks {
 		return nil
 	}
@@ -385,15 +365,13 @@ type UserTurnWriter interface {
 	AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error
 }
 
-// ensureConversation returns the thread a job should write into, creating one
-// when the caller asked from chat but had no conversation yet. Without this a
-// research question sent from a fresh chat produced a job with no thread, so the
-// plan and report had nowhere to appear.
+// ensureConversation returns the thread a job writes into, creating one when the caller
+// asked from chat with no conversation yet; otherwise the plan and report had nowhere to
+// appear.
 //
-// The question is written as the user's turn here, not left to the client. The
-// chat view reloads the thread to pick up the plan, and a reload replaces the
-// optimistic bubble with whatever the server stored — so an empty user turn
-// made the question vanish the moment the first result arrived.
+// The question is written as the user's turn here, not left to the client. The chat view
+// reloads the thread to pick up the plan and a reload replaces the optimistic bubble with
+// whatever the server stored, so an empty user turn made the question vanish.
 func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID, question string) (uuid.UUID, error) {
 	if s.Conversations == nil {
 		return uuid.Nil, nil
@@ -524,11 +502,10 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 // reviewStep asks for gaps. With gaps, rounds left and budget, the job goes
 // back to harvesting with that list. Otherwise it is done.
 //
-// Unsupported claims are folded into the same list. The reviewer names both what is missing and
-// what the evidence does not back, and only the first was acted on: a report could ship a claim
-// the reviewer had already flagged as unsupported, and the flag was thrown away. Sending both
-// back to the harvest is the right repair for either — an unsupported claim needs evidence it
-// does not have, and if none is found the writer drops it rather than asserting it again.
+// Unsupported claims are folded into the same list. The reviewer names both what is missing
+// and what the evidence does not back, and only the first was acted on: a report could ship a
+// claim already flagged unsupported. Sending both back to the harvest repairs either — an
+// unsupported claim needs evidence it does not have, and with none the writer drops it.
 func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Done}, nil
@@ -713,13 +690,10 @@ func (s *Service) MethodSummaries() []map[string]string {
 }
 
 // UpdatePlan replaces a plan that is awaiting review. The caller sends the
-// version it read, and the same validator the planner uses checks the edit.
-// UpdatePlan replaces a plan that is awaiting review. The caller sends the
 // revision it read, and the same validator the planner uses checks the edit.
 //
 // The plan turn is refreshed afterwards, or the card keeps rendering the plan
-// from before the edit — the exact bug the edit path had, still live on this
-// route until now.
+// from before the edit.
 func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan Plan) (View, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
@@ -750,16 +724,13 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 }
 
 // EditPlan applies a change a person described in words to a plan awaiting
-// review, and reports what changed. The model rewrites the plan; the same
-// validator the planner uses checks the result, so a reply cannot smuggle in an
-// invalid plan, and the diff is shown rather than the plan silently mutating.
+// review, and reports what changed. The model rewrites the plan and the planner's own
+// validator checks the result, so a reply cannot smuggle in an invalid plan; the diff
+// is shown rather than the plan silently mutating.
 //
-// method, when non-empty, sets the plan's method before the rewrite. It is a
-// separate parameter rather than an instruction because "use the compare-sources
-// method" routed through the model was the same trap the old "Change something"
-// button fell into: the request looked successful and the plan came back
-// unchanged. A chosen method is a fact, not a suggestion, so the server applies
-// it and the model only re-drafts the questions under it.
+// method, when non-empty, sets the plan's method before the rewrite. A separate
+// parameter rather than an instruction, because "use the compare-sources method"
+// routed through the model looked successful and came back unchanged.
 func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (View, string, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
@@ -804,12 +775,10 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	default:
 		// A method change on its own rewrites the questions under the new method.
 		//
-		// It goes through RevisePlan rather than a fresh DraftPlan: the plan
-		// already holds the concepts and relations, and only the questions depend
-		// on the method. A re-draft threw them away and asked the model to
-		// rebuild from the question text, which is a second full planning call —
-		// measured at 45 seconds, and one of them failed outright with a plan that
-		// did not validate, surfacing as a 500 with no reason.
+		// Through RevisePlan rather than a fresh DraftPlan: the plan already holds the
+		// concepts and relations and only the questions depend on the method. A
+		// re-draft is a second full planning call — measured at 45 seconds — and one
+		// failed with a plan that did not validate, surfacing as a 500 with no reason.
 		revised, err = RevisePlan(ctx, s.Model, s.Loader, current, methodSwitchInstruction(method), s.MethodNames)
 		if err != nil {
 			return View{}, "", fmt.Errorf("research: switch method: %w", err)

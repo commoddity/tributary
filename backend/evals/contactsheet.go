@@ -1,19 +1,10 @@
 // Building a contact sheet for human labelling.
 //
-// Calibration needs a person to judge answers independently of the machine. The failure
-// mode is not dishonesty, it is anchoring: reading the judge's verdict first turns the
-// task into agreeing or disagreeing, and agreement measured that way is a measure of
-// suggestibility.
-//
-// So the sheet is split into two files. The first holds only what a person needs to judge
-// — the question, the standard, the answer and the passages — and is a plain Markdown file
-// with a blank verdict for each item. The second holds the judge's verdicts. The first file
-// is written complete before the second is created, so nothing in the working document can
-// reveal the machine's opinion.
-//
-// That is a structural guarantee rather than an instruction: a person can ignore a
-// sentence asking them not to peek, but they cannot read a verdict that is in a different
-// file they have not opened.
+// Calibration needs a person to judge independently of the machine, and the
+// failure mode is anchoring rather than dishonesty. So the sheet is two files:
+// one with the question, standard, answer and passages, and a separate one with
+// the judge's verdicts, written only after the first is complete. A person can
+// ignore an instruction not to peek; they cannot read a file they never opened.
 package evals
 
 import (
@@ -42,13 +33,13 @@ func DefaultLabelDimensions() []Dimension {
 }
 
 // ResearchLabelDimensions is the six-dimension rubric a research report is judged on
-// when a person is scoring its intellectual quality rather than its citations alone.
+// when a person scores its intellectual quality rather than its citations alone.
 //
 // The default pair measures what every system did well: a chat model with no retrieval
-// can be faithful to plausible invention and cite nothing. These six are the dimensions
-// that separate a research instrument from a summariser — whether it holds a live
-// contradiction open, uses a contested term in one sense, explains rather than lists, and
-// says what its evidence does not establish.
+// can be faithful to plausible invention and cite nothing. These six separate a research
+// instrument from a summariser — whether it holds a live contradiction open, uses a
+// contested term in one sense, explains rather than lists, and says what its evidence
+// does not establish.
 func ResearchLabelDimensions() []Dimension {
 	return []Dimension{
 		DimComprehensiveness,

@@ -28,7 +28,7 @@ const (
 	StatusWriting   StatusPhase = "writing"
 )
 
-// Event is a typed engine event for streaming to T21.
+// Event is a typed engine event for streaming to the client.
 type Event struct {
 	Type        EventKind       `json:"type"`
 	Phase       StatusPhase     `json:"phase,omitempty"`

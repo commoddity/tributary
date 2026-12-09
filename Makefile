@@ -105,7 +105,7 @@ sqlc-generate:
 	@if $(GO) tool sqlc generate -f $(SQLC_CONFIG) 2>/dev/null; then :; else \
 		echo "go tool sqlc failed; installing pinned sqlc $(SQLC_VERSION)"; \
 		GOBIN=$(SQLC_BIN_DIR) $(GO) install github.com/sqlc-dev/sqlc/cmd/sqlc@$(SQLC_VERSION) && \
-		$(SQLC_BIN_DIR)/sqlc generate -f $(SQLC_CONFIG); \
+		cd backend && $(SQLC_BIN_DIR)/sqlc generate -f $(SQLC_CONFIG); \
 	fi
 
 # sqlc regenerates the query bindings and the schema ERD together so a migration

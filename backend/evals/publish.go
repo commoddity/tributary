@@ -46,12 +46,8 @@ func Publishable(r Report, setPath string) error {
 	}
 
 	// A research row that reports judged dimensions must have the answers behind them.
-	//
-	// The original rule refused any dimensions on the research arm, because the arm counted
-	// completion and never called a judge — so dimensions could only have come from a later
-	// change that added the claim without measuring it. The arm now loads each finished
-	// job's report and judges it, so the invariant is narrower and more useful: a dimension
-	// with no judged answers under it is a score nothing produced.
+	// The arm now loads each finished job's report and judges it, so the invariant is: a
+	// dimension with no judged answers under it is a score nothing produced.
 	if r.Comparison != nil {
 		for _, b := range r.Comparison.Baselines {
 			if b.Baseline != BaselineResearch {

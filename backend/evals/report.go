@@ -89,11 +89,9 @@ func (r *Report) finish() {
 // allAnswers is every answer the report holds, including the ones a caller judged itself and
 // stored under a comparison baseline.
 //
-// The research arm produces its reports inside the research service, so it cannot go through
-// Runner.Run; its judgements live under Comparison.Baselines[].Answers. A summary that counted
-// only r.Questions reported "0 scored, 0 failed" and "Dimensions: 0/0 passed" for a run whose
-// comparison table listed a real judged score, which reads as a broken run rather than a
-// measured one.
+// The research arm writes its reports inside the research service, so its judgements live
+// under Comparison.Baselines[].Answers. A summary counting only r.Questions reported "0
+// scored, 0 failed" for a run whose comparison table listed a real judged score.
 func (r Report) allAnswers() []Answer {
 	if r.Comparison == nil {
 		return r.Questions
@@ -357,12 +355,12 @@ func (a *AgreementReport) writeMarkdown(b *strings.Builder) {
 // writeMarkdown renders the retrieval scores and, per question, what the ranking
 // actually picked.
 //
-// Breakdowns are maps, so each is sorted before it is printed: iterating one directly
-// would make two runs over identical results produce different files.
+// Breakdowns are maps, so each is sorted before printing: iterating one directly would
+// make two runs over identical results produce different files.
 //
 // The per-question ranking is the difference between a score and a diagnosis: a bare
 // recall figure says a run failed, while the ranking says which document displaced the
-// right one. On a real failure that is the whole finding.
+// right one.
 func (s *Scores) writeMarkdown(b *strings.Builder) {
 	b.WriteString("## Retrieval\n\n")
 	fmt.Fprintf(b, "%d question(s) scored; %d excluded because they have nothing to find.\n\n",
@@ -487,16 +485,13 @@ func (r classRow) Rate() float64 {
 
 // judgedByClass aggregates judged verdicts per question class.
 //
-// The product's worst defect was a fully ingested work reported as having no usable passage,
-// and a pooled judged score hides that behind a healthy average: the class with the failure
-// is averaged against classes that answer fine. The retrieval section splits by class for
-// this reason and the judged section has to match, or the requirement is met in half the
-// report.
+// A pooled judged score hides a class-level failure behind a healthy average: the class
+// with the defect is averaged against classes that answer fine. The retrieval section
+// splits by class for this reason, so the judged section has to match.
 //
-// A class with no answers is omitted rather than shown as a zero, because a zero row reads as
-// total failure rather than as "not measured". An answer whose question is not in QuestionSet
-// is dropped: an old report may predate the field, and attributing a verdict to a guessed
-// class would invent the number the table exists to report.
+// A class with no answers is omitted rather than shown as a zero, because a zero row
+// reads as total failure rather than as "not measured". An answer whose question is not
+// in QuestionSet is dropped rather than guessed into a class.
 func (r Report) judgedByClass() []classRow {
 	classOf := make(map[string]Class, len(r.QuestionSet))
 	for _, q := range r.QuestionSet {
