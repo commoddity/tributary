@@ -39,6 +39,7 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval question-import --sheet FILE --out FILE [--name NAME]
        tributary eval question-import --csv FILE   --out FILE [--name NAME]
        tributary eval label-import --sheet FILE --out FILE
+       tributary eval replay --job ID [--reps N] [--temperature T]
        tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
@@ -84,6 +85,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalQuestionImport(args[1:], stdout, stderr)
 	case "label-import":
 		return evalLabelImport(args[1:], stdout, stderr)
+	case "replay":
+		return evalReplay(args[1:], stdout, stderr)
 	case "compare":
 		return evalCompareRuns(args[1:], stdout, stderr)
 	case "-h", "--help":
