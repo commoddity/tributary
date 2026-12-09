@@ -165,8 +165,13 @@ func writeReviewAnswer(b *strings.Builder, r Report, n int, a Answer, dims []Dim
 // readerAnswers returns the answers to show, in a stable order.
 //
 // A comparison run keeps its answers under the baseline that produced them, so both shapes are
-// read. The grounded arm is preferred when both are present: the review is about what a reader
-// would actually receive, and the plain arm exists only as a comparison.
+// read. The arm a reader would actually receive is preferred over the plain one: research is
+// the product path and grounded is the chat path it replaced, so either is a real answer while
+// plain_llm exists only as a comparison.
+//
+// Restricting this to the grounded arm produced a document reading "Answers: 0" above a run
+// holding twelve, because the research arm writes under its own baseline. An empty review
+// document is worse than a low score: it says the run produced nothing.
 func readerAnswers(r Report, limit int) []Answer {
 	out := make([]Answer, 0, len(r.Questions))
 	for _, a := range r.Questions {
@@ -177,7 +182,11 @@ func readerAnswers(r Report, limit int) []Answer {
 	}
 	if len(out) == 0 && r.Comparison != nil {
 		for _, b := range r.Comparison.Baselines {
-			if b.Baseline != BaselineGrounded {
+			// A real answer a reader would receive: one that scores answers and did not
+			// answer without retrieval. Retrieves() is the wrong test here — it keys on
+			// recall, which the research arm has none of, so it skipped the product path
+			// and left the document empty.
+			if !b.Baseline.ScoresAnswers() || b.Baseline.Ungrounded() {
 				continue
 			}
 			for _, a := range b.Answers {
