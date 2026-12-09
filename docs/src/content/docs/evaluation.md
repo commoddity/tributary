@@ -9,6 +9,29 @@ Retrieval metrics, answer judging, calibration, baselines and model sweeps are b
 
 **Research is the only path this product ships, and it is the path the evaluation measures.** `--baselines research` drives a real research job per question and judges the report it writes. Chat was removed from the product in F07; `backend/chat` is deprecated and no question set should declare `mode: grounded`, because that rubric is what will be deleted.
 
+## Latest public-set results
+
+Run 2026-12-09 against the public sample corpus: 15 documents, 1,516 chunks. Eleven questions, all `mode: research`.
+
+| Measure | Result |
+| --- | --- |
+| Judged dimensions | **82 of 90 passed (91%)** |
+| Questions scored | 6 of 11 |
+| Citations naming a section or chapter | 82 of 98 (84%) |
+| Citations carrying a followable link | 98 of 98 (100%) |
+| Citations with stored text to check against | 98 of 98 (100%) |
+
+| Question class | Passed |
+| --- | --- |
+| `work_in_corpus` | 27 of 30 (90%) |
+| `general` | 55 of 60 (92%) |
+
+Run config: embedder `Qwen/Qwen3-Embedding-8B`, reranker `Qwen/Qwen3-Reranker-8B` configured, set `fecd0843ae40a5a5`.
+
+**Why 6 of 11 rather than 11.** Five questions declared `mode: grounded` when the run started, and the research arm skips those by design because that rubric belongs to the deprecated chat path. The set has since been converted to `mode: research` and the numbers above have not been re-run. Treat the figures as an order of magnitude, not a final score.
+
+**What the number does not say.** No human has scored any of these answers, so the 91% is a model's verdict rather than a measurement of quality. See [Known limits](#known-limits).
+
 ## Two kinds of run
 
 `tributary eval run` scores an answer set, and `--retrieval-only` scores retrieval alone. The second makes no model call at all, so it needs no provider and costs only the query embedding (and a rerank, if one is configured).
