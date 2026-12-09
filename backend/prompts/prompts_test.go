@@ -17,6 +17,10 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// that had no sources at all. Pinned for the same reason.
 		"eval_judge_ungrounded.prompt": "v1",
 		"eval_claim.prompt":            "v2",
+		// The control rewriter turns a stored report into a known-bad copy. Its
+		// version is pinned because a later rewrite has to be the same rewrite to be
+		// comparable with the controls an earlier run judged.
+		"eval_control.prompt": "v1",
 	}
 	var l Loader
 	for name, version := range want {
