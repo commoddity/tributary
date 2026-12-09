@@ -268,6 +268,37 @@ Recorded on branch `T56-evaluation-proof` at `0c99189`, before any paid run.
 - The public input is `public-sample-full` (9 answers); with the private research set that is 14 originals for the control baseline.
 - Human survey and booklet responses are still outstanding and do not block Phases 0–5.
 
+### Reliable-metrics plan: progress and resume point
+
+Committed on `T56-evaluation-proof`:
+
+- S97 price every judge call at the model that judged it.
+- S98 refuse a run whose reasoning tokens would be priced at zero.
+- S99 kappa, with "no variation: cannot assess" where a dimension never varies.
+- S100 deterministic known-bad controls.
+- S101 model-written controls with code-checked invariants.
+- S102 `eval controls make`, with the spot-check sheet and confirmations file.
+- S103 per-dimension validation: sensitivity by class, stability, off-target, status.
+- S104 `eval controls judge`, `summarise` and `compare`.
+- S105 `make build-binary` writes where the CLI reads it; it was writing `backend/dist/`, which left `dist/tributary` stale.
+- S106 the deterministic build needs no model configuration.
+- S107 control cost is priced per call, not per set.
+- S108 reading checks, levels and quote verification, in `eval_judge` v8.
+- S109 per-question targets, in `eval_judge` v9.
+
+Measured so far, on `backend/evals/out/controls/baseline-set`:
+
+- 14 originals (9 public, 5 private research) and 48 deterministic controls, 8 skipped for recorded reasons: 3 with no contradiction, 2 citing one document, 3 with too few causal sentences.
+- 42 model-written controls, 0 skipped, **$0.138** actual against a $0.245 estimate.
+- Baseline judging: 312 calls (104 items × 3 repeats), estimate **$2.03**, cap $3. Results land in `backend/evals/out/controls/baseline-set/baseline/`. The run was still in progress when this note was written; if that directory is absent, re-run the same command.
+
+Next, in plan order: read the baseline's `controls.md`, finish 2.3 (one call per reading dimension, `eval_reading` v1 and `eval_judge` v10), then 2.4 anchors, then the Phase 3 citation work.
+
+Two things need the operator before they can finish:
+
+- **Target drafts.** The `targets` key and its checks are built and tested, but no question in `backend/evals/sample/questions.yaml` carries targets yet. The plan's §6.3 lists the drafts; they need review before being written, and the private set's targets belong in the gitignored set file.
+- **Confirmations.** `confirmations.yaml` needs a yes or no per generated control. Until analytic depth and sense accuracy have five `yes` entries each, their sensitivity is unreviewed and cannot validate them.
+
 ## Files Modified
 
 Product:
