@@ -128,6 +128,27 @@ type WriteDeps struct {
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
 }
 
+// evidenceProvenance is the line telling the writer what a passage is: author, kind, date and
+// section. The judge is handed these fields and told to use them — a passage whose kind is
+// `book` is primary text, an `article` discussing that theorist is commentary — while the
+// writer was given only source and title, so it could not answer the question it is scored on.
+func evidenceProvenance(row store.EvidenceRow) string {
+	parts := make([]string, 0, 4)
+	if len(row.Authors) > 0 {
+		parts = append(parts, strings.Join(row.Authors, ", "))
+	}
+	if row.Kind != "" {
+		parts = append(parts, row.Kind)
+	}
+	if row.PublishedAt != nil {
+		parts = append(parts, row.PublishedAt.UTC().Format("2006"))
+	}
+	if path := strings.Join(row.SectionPath, " > "); strings.TrimSpace(path) != "" {
+		parts = append(parts, path)
+	}
+	return strings.Join(parts, " · ")
+}
+
 // evidenceContextChars bounds how much of a chunk the writer reads per source.
 //
 // A job can harvest seventy rows; at full chunk length that is over 130,000 characters of
@@ -194,8 +215,15 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 				text = full
 			}
 		}
-		fmt.Fprintf(&b, "\n[%d] %s · %s\n%s\n", row.ChunkID, row.SourceName, row.Title,
-			clip(text, evidenceContextChars))
+		fmt.Fprintf(&b, "\n[%d] %s · %s\n", row.ChunkID, row.SourceName, row.Title)
+		if prov := evidenceProvenance(row); prov != "" {
+			fmt.Fprintf(&b, "%s\n", prov)
+		}
+		if len(text) > evidenceContextChars {
+			fmt.Fprintf(&b, "%s (clipped)\n", clip(text, evidenceContextChars))
+		} else {
+			fmt.Fprintf(&b, "%s\n", text)
+		}
 	}
 
 	promptText := b.String()
