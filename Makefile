@@ -168,7 +168,9 @@ build:
 
 build-binary:
 	@mkdir -p "$(DIST)"
-	CGO_ENABLED=0 $(GO) build -o "$(DIST)/$(BINARY)" $(MAIN_PKG)
+	# An absolute path: GO runs with -C backend, so a relative -o would land inside
+	# backend/ and leave the dist/tributary the CLI commands run stale.
+	CGO_ENABLED=0 $(GO) build -o "$(CURDIR)/$(DIST)/$(BINARY)" $(MAIN_PKG)
 
 # Multi-platform binaries (not part of `verify` — run explicitly for releases).
 build-all:
@@ -176,7 +178,7 @@ build-all:
 	@set -e; \
 	for goos in $(GOOS_LIST); do \
 	  for goarch in $(GOARCH_LIST); do \
-	    out="$(DIST)/$(BINARY)-$${goos}-$${goarch}"; \
+	    out="$(CURDIR)/$(DIST)/$(BINARY)-$${goos}-$${goarch}"; \
 	    echo "→ $$out"; \
 	    GOOS=$${goos} GOARCH=$${goarch} CGO_ENABLED=0 \
 	      $(GO) build -trimpath -ldflags="-s -w" -o "$$out" $(MAIN_PKG); \
