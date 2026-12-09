@@ -104,6 +104,31 @@ func TestReportSourcesToPassages_saysWhenThereIsNoQuote(t *testing.T) {
 	}
 }
 
+// TestReportToAnswer_carriesTheLinkAndSection checks that a report source's locator survives
+// the conversion. Without it the citation-resolvability count reads zero for a run whose
+// stored sources all have a deep link, which is what happened when the field was added.
+func TestReportToAnswer_carriesTheLinkAndSection(t *testing.T) {
+	rep := report.Report{Sources: []report.Source{{
+		ChunkID: 11, DocumentID: 7, Title: "A Work",
+		SectionPath: []string{"Part I", "Chapter 2"},
+		DeepLink:    "https://example.org/read#a",
+		Quote:       "It named a relation.",
+	}}}
+	ps := reportSourcesToPassages(rep)
+	if len(ps) != 1 {
+		t.Fatalf("got %d passages", len(ps))
+	}
+	if ps[0].DeepLink != "https://example.org/read#a" {
+		t.Fatalf("deep link = %q, want the source's", ps[0].DeepLink)
+	}
+	if len(ps[0].Section) != 2 || ps[0].Section[1] != "Chapter 2" {
+		t.Fatalf("section = %v, want the source's path", ps[0].Section)
+	}
+	if got := CitationResolvabilityOf(Answer{Passages: ps}); got.WithLink != 1 || got.WithSection != 1 {
+		t.Fatalf("resolvability = %+v, want one citation with a link and a section", got)
+	}
+}
+
 // TestReportToAnswer_carriesTheQuestionAndKind keeps the answer attached to the question it
 // answers, so a report cannot be scored against another question's standard.
 func TestReportToAnswer_carriesTheQuestionAndKind(t *testing.T) {
