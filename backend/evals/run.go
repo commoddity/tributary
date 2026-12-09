@@ -670,5 +670,26 @@ func (r *Runner) log() *slog.Logger {
 	return slog.Default()
 }
 
+// judgeRole is the role a judgement is requested under, defaulting as judge does.
+func (r *Runner) judgeRole() model.Role {
+	if r.opts.JudgeRole == "" {
+		return model.RoleUtility
+	}
+	return r.opts.JudgeRole
+}
+
+// promptVersions records the version of every prompt a judged answer reads, so a
+// stored result can be told apart from one produced by another rubric.
+func (r *Runner) promptVersions() map[string]string {
+	names := []string{"eval_judge.prompt", "eval_claim.prompt"}
+	out := make(map[string]string, len(names))
+	for _, name := range names {
+		if v := judgeVersion(r.opts.Prompts, name); v != "" {
+			out[name] = v
+		}
+	}
+	return out
+}
+
 // Now is the run's timestamp source, replaceable in tests.
 var Now = time.Now

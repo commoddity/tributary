@@ -109,6 +109,34 @@ func TestRun(t *testing.T) {
 		},
 		{name: "eval controls needs a subcommand", args: []string{"eval", "controls"}, code: 2,
 			stderrHas: "eval controls needs a subcommand"},
+		{
+			// A judged run spends money, so it needs a cap before anything else.
+			name: "eval controls judge needs a cap",
+			args: []string{"eval", "controls", "judge", "--controls", "backend/evals/out/controls/x", "--label", "baseline"},
+			code: 2, stderrHas: "positive --max-cost",
+		},
+		{
+			// An even repeat count cannot decide a tie, and a tie counts as a failure.
+			name: "eval controls judge refuses an even rep count",
+			args: []string{"eval", "controls", "judge", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline", "--max-cost", "1", "--reps", "2"},
+			code: 2, stderrHas: "should be odd",
+		},
+		{
+			name: "eval controls judge needs a label",
+			args: []string{"eval", "controls", "judge", "--controls", "backend/evals/out/controls/x", "--max-cost", "1"},
+			code: 2, stderrHas: "needs --label",
+		},
+		{
+			name: "eval controls compare needs both labels",
+			args: []string{"eval", "controls", "compare", "--controls", "backend/evals/out/controls/x", "--a", "baseline"},
+			code: 2, stderrHas: "needs --controls, --a and --b",
+		},
+		{
+			name: "eval controls summarise needs a label",
+			args: []string{"eval", "controls", "summarise", "--controls", "backend/evals/out/controls/x"},
+			code: 2, stderrHas: "needs --controls and --label",
+		},
 		{name: "eval help", args: []string{"eval", "--help"}, code: 0, stdoutHas: "question set YAML (required)"},
 		{name: "eval run needs a set", args: []string{"eval", "run"}, code: 2, stderrHas: "tributary: eval run needs --set"},
 		{

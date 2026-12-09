@@ -11,6 +11,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -19,18 +20,34 @@ import (
 	"github.com/commoddity/tributary/backend/logx"
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
+	"go.yaml.in/yaml/v4"
 )
 
-const controlsUsage = `Usage: tributary eval controls make --report FILE [--report FILE ...] --out DIR [flags]
+const controlsUsage = `Usage: tributary eval controls make    --report FILE [--report FILE ...] --out DIR [flags]
+       tributary eval controls judge   --controls DIR --label NAME [flags]
+       tributary eval controls summarise --controls DIR --label NAME [--confirmations FILE]
+       tributary eval controls compare --controls DIR --a LABEL --b LABEL
 
-Builds known-bad copies of stored reports, for measuring whether the judge can fail.
+Builds known-bad copies of stored reports, judges them, and decides whether each
+dimension can fail.
 
-  --report FILE     report.json of a judged run; repeatable (required)
-  --out DIR         controls directory (must be under ` + evals.PrivateOutDir + `)
-  --generate        add model-written controls (costs money; needs --max-cost)
-  --max-cost USD    stop before exceeding this spend (default 0, which refuses --generate)
-  --config PATH     config file (env TRIBUTARY_CONFIG, default tributary.yaml)
-  --dry-run         print the item and call counts and the estimate, then exit
+  make --report FILE   report.json of a judged run; repeatable (required)
+       --out DIR       controls directory (must be under ` + evals.PrivateOutDir + `)
+       --generate      add model-written controls (costs money; needs --max-cost)
+       --max-cost USD  stop before exceeding this spend (default 0, which refuses --generate)
+
+  judge --controls DIR   controls directory from 'make' (required)
+        --label NAME     step name for this measurement, such as baseline (required)
+        --reps N         how many times to judge each item (default 3)
+        --set PATH       question set to override targets and notes; repeatable
+        --judge-role R   model role used for judging (chat or utility, default utility)
+        --max-cost USD   stop before exceeding this spend (required)
+        --dry-run        print the item and call counts and the estimate, then exit
+
+  summarise  recomputes the validation from stored results; no model call.
+  compare    prints two labels side by side, for the keep-or-revert rule.
+
+  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
 
 // evalControls dispatches the controls subcommands.
@@ -42,6 +59,12 @@ func evalControls(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "make":
 		return evalControlsMake(args[1:], stdout, stderr)
+	case "judge":
+		return evalControlsJudge(args[1:], stdout, stderr)
+	case "summarise":
+		return evalControlsSummarise(args[1:], stdout, stderr)
+	case "compare":
+		return evalControlsCompare(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, controlsUsage)
 		return 0
@@ -310,4 +333,294 @@ func (m *multiFlag) Set(v string) error {
 	}
 	*m = append(*m, v)
 	return nil
+}
+
+func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval controls judge", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	configFlag := fs.String("config", "", "config file")
+	controlsDir := fs.String("controls", "", "controls directory from 'make'")
+	label := fs.String("label", "", "step name for this measurement")
+	reps := fs.Int("reps", 3, "how many times to judge each item")
+	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
+	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
+	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
+	setFlags := multiFlag{}
+	fs.Var(&setFlags, "set", "question set to override targets and notes (repeatable)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, controlsUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge flags: %v\n", err)
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval controls judge does not take arguments")
+		return 2
+	}
+	if strings.TrimSpace(*controlsDir) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge needs --controls\n\n%s", controlsUsage)
+		return 2
+	}
+	if strings.TrimSpace(*label) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge needs --label\n\n%s", controlsUsage)
+		return 2
+	}
+	if *reps < 1 {
+		_, _ = fmt.Fprintln(stderr, "tributary: --reps must be at least 1")
+		return 2
+	}
+	if *reps%2 == 0 {
+		_, _ = fmt.Fprintln(stderr,
+			"tributary: --reps should be odd; a tie counts as a failure, so an even count decides nothing")
+		return 2
+	}
+	if *maxCost <= 0 {
+		_, _ = fmt.Fprintln(stderr,
+			"tributary: eval controls judge needs a positive --max-cost, so the bill cannot run away")
+		return 2
+	}
+
+	set, err := evals.ReadControlSet(*controlsDir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if len(set.Originals) == 0 {
+		_, _ = fmt.Fprintf(stderr, "tributary: %s holds no originals to judge\n", *controlsDir)
+		return 1
+	}
+	if len(setFlags) > 0 {
+		sets := make([]evals.Set, 0, len(setFlags))
+		for _, path := range setFlags {
+			s, serr := evals.Load(path)
+			if serr != nil {
+				_, _ = fmt.Fprintf(stderr, "tributary: %v\n", serr)
+				return 1
+			}
+			sets = append(sets, s)
+		}
+		var missing []string
+		set, missing = evals.ApplySetOverride(set, sets)
+		if len(missing) > 0 {
+			_, _ = fmt.Fprintf(stderr,
+				"tributary: %d question(s) are not in the --set files and keep their stored metadata: %s\n",
+				len(missing), strings.Join(missing, ", "))
+		}
+	}
+
+	cfg, err := config.Load(config.PathFromFlag(*configFlag))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	prices := model.NewPriceTable(cfg.Models.Prices)
+	role := model.Role(*judgeRole)
+	refs, err := roleRefs(cfg, role)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 2
+	}
+	if err := evals.RequirePrices(prices, refs); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 2
+	}
+	if err := evals.RequireReasoningPrices(prices, refs); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 2
+	}
+	items := len(set.Originals) + usableControls(set)
+	est := evals.EstimateControlsJudge(prices, refs[0].Provider, refs[0].Model,
+		items, *reps, setPromptChars(set), 0)
+	_, _ = fmt.Fprintf(stdout, "items: %d original(s) + %d control(s) × %d repeat(s)\n",
+		len(set.Originals), usableControls(set), *reps)
+	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n", refs[0].Provider, refs[0].Model, evals.DescribeCost(est))
+	if *dryRun {
+		_, _ = fmt.Fprintln(stdout, "dry run: no model call was made")
+		return 0
+	}
+	if est.TotalUSD > *maxCost {
+		_, _ = fmt.Fprintf(stderr,
+			"tributary: the estimate $%.4f exceeds --max-cost $%.2f; raise the cap\n", est.TotalUSD, *maxCost)
+		return 2
+	}
+
+	handler := logx.NewHandler(stderr, cfg.LogLevel)
+	log := logx.WithComponent(handler, "eval")
+	ctx := context.Background()
+	chain, cerr := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+	if cerr != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", cerr)
+		return 1
+	}
+	runner := evals.NewRunner(evals.Options{
+		Chain: chain, Prompts: internprompts.Loader{}, Log: log,
+		Prices:    prices,
+		MaxCost:   evals.USD(*maxCost),
+		JudgeRole: role,
+	})
+	results, jerr := evals.JudgeControlRun(ctx, runner, evals.ControlJudgeRequest{
+		Set: set, Label: *label, Reps: *reps, Prices: prices, MaxCost: *maxCost, Log: log,
+		OnItem: func(done, total int, itemID string, cost float64) {
+			_, _ = fmt.Fprintf(stdout, "[%d/%d] %-48s $%.4f\n", done, total, itemID, cost)
+		},
+	})
+	if jerr != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge: %v\n", jerr)
+		return 1
+	}
+	results.SetOverride = []string(setFlags)
+	if err := evals.WriteControlResults(*controlsDir, *label, set, results); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	log.Info("eval_controls_done",
+		"label", *label, "items", items, "reps", *reps,
+		"cost_usd", results.CostUSD, "partial", results.Partial)
+	_, _ = fmt.Fprintf(stdout, "results: %s\nsummary: %s\n",
+		filepath.Join(*controlsDir, *label, evals.ResultsFile),
+		filepath.Join(*controlsDir, *label, evals.SummaryFile))
+	return 0
+}
+
+func evalControlsSummarise(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval controls summarise", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	controlsDir := fs.String("controls", "", "controls directory")
+	label := fs.String("label", "", "step name to summarise")
+	confirmationsPath := fs.String("confirmations", "", "confirmations file (default the set's own)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, controlsUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls summarise flags: %v\n", err)
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval controls summarise does not take arguments")
+		return 2
+	}
+	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*label) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls summarise needs --controls and --label\n\n%s", controlsUsage)
+		return 2
+	}
+	set, err := evals.ReadControlSet(*controlsDir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	results, err := evals.ReadControlResults(*controlsDir, *label)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	confirmations, err := readConfirmations(*controlsDir, *confirmationsPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	// No model call: the confirmations arrive after the paid run, and this is how a
+	// late yes changes a reported status without re-judging anything.
+	results.Validation = evals.SummariseControls(set, results.Results, confirmations)
+	if err := evals.WriteControlResults(*controlsDir, *label, set, results); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprint(stdout, evals.RenderControls(*label, set, results))
+	return 0
+}
+
+func evalControlsCompare(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval controls compare", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	controlsDir := fs.String("controls", "", "controls directory")
+	aLabel := fs.String("a", "", "label to compare from")
+	bLabel := fs.String("b", "", "label to compare to")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, controlsUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls compare flags: %v\n", err)
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval controls compare does not take arguments")
+		return 2
+	}
+	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*aLabel) == "" || strings.TrimSpace(*bLabel) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls compare needs --controls, --a and --b\n\n%s", controlsUsage)
+		return 2
+	}
+	sets := make(map[string]evals.ControlResults, 2)
+	for _, label := range []string{*aLabel, *bLabel} {
+		got, err := evals.ReadControlResults(*controlsDir, label)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return 1
+		}
+		sets[label] = got
+	}
+	doc := evals.RenderControlComparison(*aLabel, sets[*aLabel].Validation, *bLabel, sets[*bLabel].Validation)
+	path := filepath.Join(*controlsDir, "compare-"+*aLabel+"-"+*bLabel+".md")
+	if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write comparison: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "comparison: %s\n\n", path)
+	_, _ = fmt.Fprint(stdout, doc)
+	return 0
+}
+
+// readConfirmations prefers an explicit file, so an operator can try a set of
+// answers without editing the one beside the controls.
+func readConfirmations(controlsDir, path string) (map[string]string, error) {
+	if strings.TrimSpace(path) == "" {
+		return evals.ReadConfirmations(controlsDir)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read confirmations: %w", err)
+	}
+	var doc struct {
+		Controls map[string]string `yaml:"controls"`
+	}
+	if err := yaml.Unmarshal(raw, &doc); err != nil {
+		return nil, fmt.Errorf("parse confirmations: %w", err)
+	}
+	out := make(map[string]string, len(doc.Controls))
+	for id, answer := range doc.Controls {
+		out[id] = strings.ToLower(strings.TrimSpace(answer))
+	}
+	return out, nil
+}
+
+// usableControls counts the controls that carry an answer.
+func usableControls(set evals.ControlSet) int {
+	n := 0
+	for _, c := range set.Items {
+		if c.Answer != nil && c.SkippedReason == "" {
+			n++
+		}
+	}
+	return n
+}
+
+// setPromptChars estimates the rendered prompt for one item. The judge prompt is a
+// fixed template plus the answer and its passages, so the answer and passages are
+// what vary.
+func setPromptChars(set evals.ControlSet) int {
+	total := 0
+	for _, a := range set.Originals {
+		total += len(a.Text) + passageChars(a.Passages)
+	}
+	for _, c := range set.Items {
+		if c.Answer == nil {
+			continue
+		}
+		total += len(c.Answer.Text) + passageChars(c.Answer.Passages)
+	}
+	return total
 }
