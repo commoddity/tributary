@@ -171,7 +171,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		}
 		transformCount := len(evals.GeneratedTransforms())
 		est := evals.EstimateGenerate(prices, refs[0].Provider, refs[0].Model,
-			counts.originals, transformCount, counts.promptChars)
+			counts.originals, transformCount, evals.PerItemChars(counts.promptChars, counts.originals))
 		_, _ = fmt.Fprintf(stdout, "generation: %s\n", evals.DescribeCost(est))
 		if *dryRun {
 			_, _ = fmt.Fprintln(stdout, "dry run: no model call was made")
@@ -432,7 +432,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	}
 	items := len(set.Originals) + usableControls(set)
 	est := evals.EstimateControlsJudge(prices, refs[0].Provider, refs[0].Model,
-		items, *reps, setPromptChars(set), 0)
+		items, *reps, evals.PerItemChars(setPromptChars(set), items), 0)
 	_, _ = fmt.Fprintf(stdout, "items: %d original(s) + %d control(s) × %d repeat(s)\n",
 		len(set.Originals), usableControls(set), *reps)
 	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n", refs[0].Provider, refs[0].Model, evals.DescribeCost(est))

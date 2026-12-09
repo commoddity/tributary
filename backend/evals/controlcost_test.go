@@ -84,3 +84,30 @@ func TestEstimateGenerate_handComputed(t *testing.T) {
 		t.Fatalf("calls = %d, want 42", got.Calls)
 	}
 }
+
+// TestEstimate_growsWithCallsNotWithTheTotalPrompt pins the defect a set total
+// caused: the figure is computed per call and multiplied by the call count, so a
+// total passed through it was multiplied by the item count twice. Measured on the
+// real set, that turned about $0.07 into $1.02.
+func TestEstimate_growsWithCallsNotWithTheTotalPrompt(t *testing.T) {
+	prices := model.NewPriceTable([]config.PriceRow{{
+		Provider: "fake", Model: "m",
+		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
+	}})
+	const perItem = 3_600
+	one := evals.EstimateGenerate(prices, "fake", "m", 1, 3, perItem)
+	many := evals.EstimateGenerate(prices, "fake", "m", 14, 3, perItem)
+	if math.Abs(many.TotalUSD-14*one.TotalUSD) > 1e-9 {
+		t.Fatalf("fourteen originals cost %v, want fourteen times one (%v)", many.TotalUSD, 14*one.TotalUSD)
+	}
+
+	// Passing the whole set's characters as one item's is the mistake to avoid: the
+	// helper divides by the item count first.
+	total := 14 * perItem
+	if got := evals.PerItemChars(total, 14); got != perItem {
+		t.Fatalf("PerItemChars = %d, want %d", got, perItem)
+	}
+	if evals.PerItemChars(total, 0) != 0 {
+		t.Fatal("zero items should give zero characters")
+	}
+}

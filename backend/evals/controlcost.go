@@ -55,33 +55,47 @@ func EstimateJudgeOne(prices model.PriceTable, provider, name string, inputChars
 
 // EstimateControlsJudge prices a judged controls run: every item, every repeat.
 //
-// inputChars is the rendered prompt as it would actually be sent, summed over the
-// items, so a report with long passages is not priced like a short answer.
+// inputCharsPerItem is one item's rendered prompt, not the whole set: the figure is
+// priced per call and then multiplied by the number of calls, so passing a set total
+// would multiply it by the item count again.
 // readingDims is zero until the reading dimensions have their own calls.
-func EstimateControlsJudge(prices model.PriceTable, provider, name string, items, reps, inputChars, readingDims int) CostBasis {
+func EstimateControlsJudge(prices model.PriceTable, provider, name string, items, reps, inputCharsPerItem, readingDims int) CostBasis {
 	calls := items * reps
-	total := EstimateJudgeOne(prices, provider, name, inputChars, readingDims) * float64(calls)
+	total := EstimateJudgeOne(prices, provider, name, inputCharsPerItem, readingDims) * float64(calls)
 	return CostBasis{
 		Calls:      calls,
 		Basis:      fmt.Sprintf("%d item(s) × %d repeat(s), main call%s", items, reps, readingSuffix(readingDims)),
 		TotalUSD:   total,
-		InputChars: inputChars,
+		InputChars: inputCharsPerItem,
 	}
 }
 
 // EstimateGenerate prices the model-written controls: one call per original per
 // generated transform, with no retry allowance, so a broken rewrite shows as a skip
 // rather than an approved bill.
-func EstimateGenerate(prices model.PriceTable, provider, name string, originals, transforms, inputChars int) CostBasis {
+//
+// inputCharsPerItem is one original's blocks, for the same reason as above.
+func EstimateGenerate(prices model.PriceTable, provider, name string, originals, transforms, inputCharsPerItem int) CostBasis {
 	calls := originals * transforms
-	in := float64(inputChars) / charsPerToken
+	in := float64(inputCharsPerItem) / charsPerToken
 	usage := model.Usage{InputTokens: int(in), OutputTokens: generatorOutput, ReasoningTokens: generatorReasoning}
 	return CostBasis{
 		Calls:      calls,
 		Basis:      fmt.Sprintf("%d original(s) × %d generated transform(s); no retry allowance", originals, transforms),
 		TotalUSD:   float64(calls) * usage.WithCost(prices, provider, name).USD,
-		InputChars: inputChars,
+		InputChars: inputCharsPerItem,
 	}
+}
+
+// PerItemChars converts a set's total prompt characters into one item's average.
+//
+// Every estimate is priced per call, so a total passed straight in is multiplied by
+// the item count a second time. Measured: that turned a $0.07 estimate into $1.02.
+func PerItemChars(total, items int) int {
+	if items <= 0 {
+		return 0
+	}
+	return total / items
 }
 
 func readingSuffix(readingDims int) string {
