@@ -31,6 +31,7 @@ const controlsUsage = `Usage: tributary eval controls make    --report FILE [--r
        tributary eval controls summarise --controls DIR --label NAME [--confirmations FILE]
        tributary eval controls compare --controls DIR --a LABEL --b LABEL
        tributary eval controls sheet   --controls DIR
+       tributary eval controls score   --controls DIR --label NAME
 
 Builds known-bad copies of stored reports, judges them, and decides whether each
 dimension can fail.
@@ -54,6 +55,8 @@ dimension can fail.
   compare    prints two labels side by side, for the keep-or-revert rule.
   sheet      re-renders spot-check.md and confirmations.yaml without a model call,
              keeping any answers already written.
+  score      builds a label from the text alone, scoring the dimensions code counts.
+             No model call, so it costs nothing.
 
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
@@ -75,6 +78,8 @@ func evalControls(args []string, stdout, stderr io.Writer) int {
 		return evalControlsCompare(args[1:], stdout, stderr)
 	case "sheet":
 		return evalControlsSheet(args[1:], stdout, stderr)
+	case "score":
+		return evalControlsScore(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, controlsUsage)
 		return 0
@@ -836,6 +841,53 @@ func evalControlsSheet(args []string, stdout, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "spot check: %s\nconfirmations: %s\n",
 		filepath.Join(*controlsDir, evals.SpotCheckFile),
 		filepath.Join(*controlsDir, evals.ConfirmationsFile))
+	return 0
+}
+
+func evalControlsScore(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval controls score", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	controlsDir := fs.String("controls", "", "controls directory")
+	label := fs.String("label", "", "step name for this measurement")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, controlsUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls score flags: %v\n", err)
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval controls score does not take arguments")
+		return 2
+	}
+	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*label) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls score needs --controls and --label\n\n%s", controlsUsage)
+		return 2
+	}
+	set, err := evals.ReadControlSet(*controlsDir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	// No model call: the count reads the text, so the same label is free to produce and
+	// free to re-produce after a rule change.
+	results, err := evals.ScoreCodeDimensions(set, *label)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	confirmations, err := readConfirmations(*controlsDir, "")
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	results.Validation = evals.SummariseControls(set, results.Results, confirmations)
+	if err := evals.WriteControlResults(*controlsDir, *label, set, results); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprint(stdout, evals.RenderControls(*label, set, results))
 	return 0
 }
 
