@@ -1,6 +1,6 @@
 # T57 — Operator command tree
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F09
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T56
@@ -20,20 +20,22 @@ Replace the three operator mains with two binaries. `tributary` keeps `serve` an
 | 2026-12-04 | created | — | Pending | stub seeded from the confirmed intent | |
 | 2026-12-10 | revised | Pending | Pending | two binaries; Cobra tree is `backend/cli`; import subcommands land here | operator |
 | 2026-12-10 | planned | Pending | Planned | execution plan filled | task-1-plan |
+| 2026-12-10 | executed | Planned | InProgress | six product slices landed | task-2-execute |
+| 2026-12-10 | completed | InProgress | Done | verify green; close-out | task-3-complete |
 
 ## Requirements
 
-- [ ] `backend/cmd` contains only `tributary` and `tributary-cli`. `tributary-cli/main.go` is `os.Exit(cli.Execute(...))`. The tree is `backend/cli`, one file per command, `NewRoot` per call, `RunE`, no `init()` registration (F09 D1, D2, D4, D5)
-- [ ] `github.com/spf13/cobra` v1.10.2 is a direct require. No Viper and no cobra-cli. The default `completion` command stays (F09 D3, Constraint)
-- [ ] `tributary` accepts only `serve` and `version`. Help exits 0. Any other command exits 2 as one `tributary:` line (F09 D11)
-- [ ] `tributary-cli import manifest <path>`, `export <url>`, and `sync <url>` use the flags and mutual-exclusion groups in F09 D7. Go checks in F09 D8 keep their meaning. `--kind` is not `MarkFlagRequired`
-- [ ] `eval` and its children, `migrate`, `push <path>`, `embed check`, `erd` / `erd --check`, and `version` / `--version` keep today's flags, defaults, and exit codes. Push's missing token stays 1. The error prefix is `tributary-cli:` (F09 D6, D9)
-- [ ] Help exits 0 on stdout. A bad command or flag exits 2 as one line and does not reprint the help. `SilenceUsage` and `SilenceErrors` are set (F09 D5, D6)
-- [ ] `newEmbedder`, `newRetriever`, and `newRetrieverWithKeep` live in `backend/stack`. Serve and eval both call them. `search` does not import `config` (F09 D10)
-- [ ] A command leaves its old main in the same commit that adds it to `tributary-cli`. Fetching does not move into `cmd/tributary` (F09 D1, Constraint)
-- [ ] `make erd`, `scripts/quickstart.sh`, `scripts/dev-up.sh`, and `scripts/stepwise-evals.sh` call `tributary-cli` (F09 D9)
-- [ ] README, `docs/src/content/docs/reference/cli.md`, the evaluation page, getting started, architecture, `planning/FUTURE.md`, and any other tracked sentence that names `tributary-import`, `cmd/erdgen`, or `tributary migrate|push|eval|embed` as the way to run that command, name the new binaries. ADR 0032 supersedes 0031. The layout line in `.cursor/rules/general.mdc` and the pipeline bullet in `.cursor/rules/corpus-import.mdc` match the tree (F09 Success)
-- [ ] Every command has a help test and a bad-flag test. Every import and push flag rule has a table row. Success paths inject the runner and do not open the network (F09 D14)
+- [x] `backend/cmd` contains only `tributary` and `tributary-cli`. `tributary-cli/main.go` is `os.Exit(cli.Execute(...))`. The tree is `backend/cli`, one file per command, `NewRoot` per call, `RunE`, no `init()` registration (F09 D1, D2, D4, D5)
+- [x] `github.com/spf13/cobra` v1.10.2 is a direct require. No Viper and no cobra-cli. The default `completion` command stays (F09 D3, Constraint)
+- [x] `tributary` accepts only `serve` and `version`. Help exits 0. Any other command exits 2 as one `tributary:` line (F09 D11)
+- [x] `tributary-cli import manifest <path>`, `export <url>`, and `sync <url>` use the flags and mutual-exclusion groups in F09 D7. Go checks in F09 D8 keep their meaning. `--kind` is not `MarkFlagRequired`
+- [x] `eval` and its children, `migrate`, `push <path>`, `embed check`, `erd` / `erd --check`, and `version` / `--version` keep today's flags, defaults, and exit codes. Push's missing token stays 1. The error prefix is `tributary-cli:` (F09 D6, D9)
+- [x] Help exits 0 on stdout. A bad command or flag exits 2 as one line and does not reprint the help. `SilenceUsage` and `SilenceErrors` are set (F09 D5, D6)
+- [x] `newEmbedder`, `newRetriever`, and `newRetrieverWithKeep` live in `backend/stack`. Serve and eval both call them. `search` does not import `config` (F09 D10)
+- [x] A command leaves its old main in the same commit that adds it to `tributary-cli`. Fetching does not move into `cmd/tributary` (F09 D1, Constraint)
+- [x] `make erd`, `scripts/quickstart.sh`, `scripts/dev-up.sh`, and `scripts/stepwise-evals.sh` call `tributary-cli` (F09 D9)
+- [x] README, `docs/src/content/docs/reference/cli.md`, the evaluation page, getting started, architecture, `planning/FUTURE.md`, and any other tracked sentence that names `tributary-import`, `cmd/erdgen`, or `tributary migrate|push|eval|embed` as the way to run that command, name the new binaries. ADR 0032 supersedes 0031. The layout line in `.cursor/rules/general.mdc` and the pipeline bullet in `.cursor/rules/corpus-import.mdc` match the tree (F09 Success)
+- [x] Every command has a help test and a bad-flag test. Every import and push flag rule has a table row. Success paths inject the runner and do not open the network (F09 D14)
 
 ## Implementation Plan
 
@@ -123,16 +125,16 @@ Replace the three operator mains with two binaries. `tributary` keeps `serve` an
 
 ## Acceptance Criteria
 
-- [ ] `backend/cmd` is `tributary` and `tributary-cli` only, and the tree matches F09 D4 and D7
-- [ ] Exit codes match F09 D6 and D9, including push's missing token at 1 and import's at 2
-- [ ] Serve and eval construct the retriever through `backend/stack`
-- [ ] README, the CLI reference, the evaluation page, `planning/FUTURE.md`, the scripts, and the two spokes describe the binaries that run
-- [ ] ADR 0032 supersedes 0031
-- [ ] Tests added or updated for new behavior, with no network and no paid API
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F09 T57 Sn One sentence.`
+- [x] `backend/cmd` is `tributary` and `tributary-cli` only, and the tree matches F09 D4 and D7
+- [x] Exit codes match F09 D6 and D9, including push's missing token at 1 and import's at 2
+- [x] Serve and eval construct the retriever through `backend/stack`
+- [x] README, the CLI reference, the evaluation page, `planning/FUTURE.md`, the scripts, and the two spokes describe the binaries that run
+- [x] ADR 0032 supersedes 0031
+- [x] Tests added or updated for new behavior, with no network and no paid API
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F09 T57 Sn One sentence.`
 
 ## Definition of Done
 
@@ -143,17 +145,23 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green on branch `T57-operator-commands` at close-out (golangci-lint, `go test ./...`, frontend test + build, `tributary-cli erd --check`).
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+`backend/stack/`, `backend/cli/`, `backend/cmd/tributary/` (serve-only), `backend/cmd/tributary-cli/`, `backend/corpus/run_test.go`, docs (CLI reference, architecture, evaluation, ADR 0032), `planning/FUTURE.md`, scripts, rules spokes, `tributary.example.yaml`, `Makefile`.
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | F09 T57 S1 Record the F09 operator CLI planning revisions. | 90481ea |
+| S2 | F09 T57 S2 Add stack constructors shared by serve and eval. | 23cc28f |
+| S3 | F09 T57 S3 Restrict the server binary and add tributary-cli. | 55dbdf2 |
+| S4 | F09 T57 S4 Update docs scripts and rules for the two binaries. | b71eb52 |
+| S5 | F09 T57 S5 Finish CLI reference docs ADR 0032 and Cobra import tests. | 7e50114 |
+| S6 | F09 T57 S6 Update the evaluation page for tributary-cli eval. | 3cd4a71 |
+| S7 | F09 T57 S7 Record close-out for the operator command tree. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -167,12 +175,14 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. `go -C backend run ./cmd/tributary migrate` — exit 2; stderr is one `tributary:` line naming an unknown command.
+2. `go -C backend run ./cmd/tributary-cli migrate --help` — exit 0; stdout mentions `--config`.
+3. `go -C backend run ./cmd/tributary-cli import --help` — exit 0; lists `manifest`, `export`, and `sync`.
+4. `make erd-check` — exit 0; ERD matches migrations.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: nothing to capture — mechanical binary split and doc sweep. Import JSON stderr lines and their proof tests are T58/T59.
 
 ## Reality notes
 

@@ -143,4 +143,4 @@ Subject machine check:
 
 ## Reality notes
 
-*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
+T57 wired `corpus.RunOptions.Log`, batch and unchanged lines in `run.go`, and `logx` on `import_run.go`. T58 still owes stderr documentation on the CLI reference, tests for batch/unchanged levels, and confirmation the plain-text failure dump is gone.
