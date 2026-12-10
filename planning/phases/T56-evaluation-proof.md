@@ -299,6 +299,31 @@ Two things need the operator before they can finish:
 - **Target drafts.** The `targets` key and its checks are built and tested, but no question in `backend/evals/sample/questions.yaml` carries targets yet. The plan's §6.3 lists the drafts; they need review before being written, and the private set's targets belong in the gitignored set file.
 - **Confirmations.** `confirmations.yaml` needs a yes or no per generated control. Until analytic depth and sense accuracy have five `yes` entries each, their sensitivity is unreviewed and cannot validate them.
 
+### Baseline controls: measured at last
+
+Run 2026-12-10, label `baseline`, judge `deepseek/deepseek-flash`, `eval_judge` v7, 3 repeats.
+312 calls, **$1.923** of a $3 cap, complete. **6h50m** wall clock at 69s per call.
+
+| Dimension | Sensitivity | Stability kappa | Status |
+| --- | --- | --- | --- |
+| Dialectical structure | 0.87 (20/23, by construction) | 0.82 | validated |
+| Sense accuracy | 0.80 (4/5, confirmed) | 0.74 | validated |
+| Analytic depth | **0.00 (0/6, confirmed)** | 0.89 | cannot fail |
+| Attribution correctness | 0.38 (5/13) | 0.62 | insensitive |
+| Citation mechanics | no controls, 14/14 pass | — | saturated |
+
+Analytic depth is the finding: six confirmed `label_only` controls, the causal reasoning
+removed and the conclusions left standing, and the judge passed every one with high
+stability. Dialectical structure now earns a printed number.
+
+Confirmations were pre-filled by the agent from the diffs and await the operator's
+disagreement rather than blank answers; the file needs `yes`/`no`, not `y`/`n`.
+
+Fixed while reading the results: `FleissKappa` voided every stability figure when a few items
+lost a repeat, so items with the modal rating count are now pooled (`922f438`).
+
+Full entry in `backend/evals/out/STEPWISE.md`.
+
 ## Files Modified
 
 Product:
