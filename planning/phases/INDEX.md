@@ -26,6 +26,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F11 | Research methods as distinct flows | vertical user paths (one question, three methods, three shapes) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T67 |
 | F12 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F12.md`](../intents/F12.md) | T68–T70 |
 | F13 | Ingested books say what they are | horizontal layers (EPUB structure → named chapters → a citation a reader recognises) | [`planning/intents/F13.md`](../intents/F13.md) | T71–T73 |
+| F14 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`planning/intents/F14.md`](../intents/F14.md) | T74–T76 |
 
 ## Tasks
 
@@ -104,6 +105,9 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T71 | F13 | [EPUB structure](./T71-epub-structure.md) | Pending | — | T72 | L3 | Read the TOC; name sections; drop front matter |
 | T72 | F13 | [Per-section attribution](./T72-section-attribution.md) | Pending | T71 | T73 | L3 | A compilation records the work it reproduces |
 | T73 | F13 | [F13 proof](./T73-f13-proof.md) | Pending | T72 | — | L8 | Three named works re-imported with named chapters |
+| T74 | F14 | [Peer question intake](./T74-peer-question-intake.md) | Pending | — | T75 | L4 | A peer's question enters the set with its own words |
+| T75 | F14 | [Unanchored grading](./T75-unanchored-grading.md) | Pending | T74 | T76 | L7 | A grade is recorded before any verdict is visible |
+| T76 | F14 | [F14 proof](./T76-f14-proof.md) | Pending | T75 | — | L8 | 30 human grades published as calibrated agreement |
 
 ## Slice shape
 
@@ -133,4 +137,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F13.md` (F11, F12 and F13 proposed).
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F14.md` (F11, F12, F13 and F14 proposed).
