@@ -217,10 +217,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fontsource/aboreto@npm:^5.3.0":
-  version: 5.3.0
-  resolution: "@fontsource/aboreto@npm:5.3.0"
-  checksum: 10c0/b7b8fabcfd9c92ef038edf58b10a46219c27934c180c29f43e8975bfa65ca42378b041a825aea6dab7f07dc298e6f1eb67c24f8e18917abde41fe6c9eec4e857
+"@fontsource/aboreto@npm:^5.3.1":
+  version: 5.3.1
+  resolution: "@fontsource/aboreto@npm:5.3.1"
+  checksum: 10c0/9f091eeb342687330d989131be4a3603b30e9888a3c175e7e13af8708943fb17622b0d7dda0fb2fd5e4094d238323a01fccf8ee2ff03e23b6ed8dd74f403d959
   languageName: node
   linkType: hard
 
@@ -5379,7 +5379,7 @@ __metadata:
   resolution: "tributary-web@workspace:."
   dependencies:
     "@fontsource-variable/chivo": "npm:^5.3.0"
-    "@fontsource/aboreto": "npm:^5.3.0"
+    "@fontsource/aboreto": "npm:^5.3.1"
     "@lucide/vue": "npm:^1.86.0"
     "@playwright/test": "npm:1.65.2"
     "@stream-markdown/code": "npm:2.2.0"
