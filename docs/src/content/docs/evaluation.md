@@ -293,10 +293,10 @@ Two numbers are recorded for each, and they are not interchangeable.
 
 | Track | What it answers | Today |
 | --- | --- | --- |
-| **Instrument** | Can we trust the ruler? The share of deliberately broken reports the judge fails. | Dialectical structure **1.00**, citation mechanics **1.00**, analytic depth **0.75**, sense accuracy **0.60** (unvalidated: off-target 0.25) |
-| **Product** | Is the app still good? The share of real reports that passed. | 10 of 14 dialectical, 9 of 14 citation mechanics, 7 of 14 analytic depth, 11 of 14 sense accuracy |
+| **Instrument** | Can we trust the ruler? The share of deliberately broken reports the judge fails. | Analytic depth **1.00**, citation mechanics **1.00**, dialectical structure **1.00** (stability 0.55, unvalidated), sense accuracy **0.40** (unvalidated) |
+| **Product** | Is the app still good? The share of real reports that passed. | 8 of 14 analytic depth, 9 of 14 citation mechanics, 11 of 14 dialectical structure, 12 of 14 sense accuracy |
 
-Measured under `eval_judge` v10 and `eval_reading` v2, label `split`, 3 repeats. Every figure above is a rate over small integers — 14 reports, 5 to 12 controls — so treat a one-report change as noise rather than a trend.
+Measured under `eval_judge` v10 and `eval_reading` v3, label `post-fix`, 3 repeats. Every figure above is a rate over small integers — 14 reports, 5 to 12 controls — so treat a one-report change as noise rather than a trend.
 
 `backend/evals/floor.yaml` is the tracked record: the figure, the floor, the stability kappa, the off-target rate, the target, and the note saying what closes the gap. It holds aggregate numbers only.
 
@@ -328,10 +328,22 @@ Only `regressed` and `instrument-drift` fail. An unvalidated dimension should no
 A floor says whether you slipped, not how to improve. `floor gap` answers the second question from stored controls:
 
 ```text
-dialectical_structure   0.87 measured   0.95 target   gap 0.08
-  11 by-construction controls, 9 detected, 2 missed
-  missed  decide_contradiction  3 reps: pass, pass, pass   DS-F2 was not triggered
-  => tightening DS-F2 is the shortest path to the target.
+analytic_depth   1.00 measured   1.00 target   gap 0.00
+  6 usable control(s), 6 detected, 0 missed
+
+  nothing was missed at this label
+```
+
+When a dimension is unvalidated the gap says so before listing anything, because its
+misses are diagnostic rather than a to-do list:
+
+```text
+dialectical_structure   1.00 measured   1.00 target   gap 0.00
+  12 usable control(s), 12 detected, 0 missed
+
+  BLOCKED: unvalidated: stability kappa 0.55 is below 0.60
+  The misses below are diagnostic: they show what the check does not see,
+  not a list of things to fix.
 ```
 
 That names a check id you can edit, so the work is "tighten DS-F2" rather than "improve dialectics". Read the gap, edit the check, run controls, run `controls compare`, then `floor check` and `floor set`. A label judged before the reading checks existed (eval_judge v7) carries only a pass or fail, and the gap says so rather than implying it has a per-check target.
@@ -339,8 +351,8 @@ That names a check id you can edit, so the work is "tighten DS-F2" rather than "
 ## Known limits
 
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
-- **Analytic depth is measured, and the product does not always pass it.** The instrument validates at 0.75 confirmed sensitivity with kappa 0.82 on purpose-built bad cases. On the stored reports it passes 7 of 14; the six failures are reports that do not trace the mechanism their question names. That is a finding about the reports, not about the ruler — but it means "deep" is a measured claim with a mixed result, not a claim already met.
-- **Sense accuracy has no valid floor.** Its instrument fails the off-target check: a quarter of the controls aimed at *other* dimensions also fail it, so it is partly measuring a different construct. Its 0.60 confirmed sensitivity is weak, and half of the `colloquial_sense` rewrites explain the term rather than shift its sense, so they cannot trigger the fault by design.
+- **Analytic depth validates, and the product does not always pass it.** The instrument is at 1.00 confirmed sensitivity with kappa 0.82 on purpose-built bad cases. On the stored reports it passes 8 of 14; the six failures are reports that do not trace the mechanism their question names. That is a finding about the reports, not about the ruler — so "deep" is a measured claim with a mixed result, not a claim already met.
+- **Dialectical structure and sense accuracy have no valid floor today.** Dialectical structure catches every control (1.00) but its verdicts now vary across repeats (kappa 0.55), because the transform that carries the depth control also flattens relations between claims and the judge has to weigh both. Sense accuracy catches 0.40 of five confirmed controls; with five controls one miss moves the rate twenty points, so the figure needs more confirmed controls before it settles.
 - **The public-set numbers cannot be produced locally yet.** `eval run` scores the sample question set against whatever corpus the database holds. The local database holds the operator's own library, not the sample corpus, so a public-set run scores the questions against the wrong sources and fails on completeness for that reason. `make samples-push` needs an `ingest:write` token.
 - **A saturated instrument supports no claim.** Before the controls, all four dimensions passed 100% of stored reports. That figure looked like evidence and was evidence of nothing. A documented capability needs a dimension with a validated instrument behind it.
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
