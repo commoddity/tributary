@@ -412,6 +412,8 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	dimensionFlags := multiFlag{}
 	fs.Var(&dimensionFlags, "dimension",
 		"only judge this reading dimension (repeatable); empty judges all three")
+	samplePer := fs.Int("sample-per-dimension", 0,
+		"judge at most this many controls per dimension; 0 judges every control")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
@@ -517,7 +519,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 2
 	}
-	items := len(set.Originals) + usableControls(set)
+	items := evals.SampledItemCount(set, *samplePer, dimensions)
 	// Each item now costs one main call plus one per reading dimension, so the estimate
 	// has to know how many reading dimensions this run will actually make.
 	readingDims := averageReadingDimensions(set)
@@ -537,8 +539,8 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	if est.Calls > 0 {
 		perCall = est.TotalUSD / float64(est.Calls)
 	}
-	_, _ = fmt.Fprintf(stdout, "items: %d original(s) + %d control(s) × %d repeat(s)\n",
-		len(set.Originals), usableControls(set), *reps)
+	_, _ = fmt.Fprintf(stdout, "items: %d of %d original(s) + %d control(s) × %d repeat(s)\n",
+		items, len(set.Originals), usableControls(set), *reps)
 	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n",
 		refs[0].Provider, refs[0].Model, evals.DescribeCost(est))
 	// Printed before any spend, because the instrument that produces the numbers is
@@ -585,8 +587,9 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	})
 	results, jerr := evals.JudgeControlRun(ctx, runner, evals.ControlJudgeRequest{
 		Set: set, Label: *label, Reps: *reps, Prices: prices, MaxCost: *maxCost, Log: log,
-		Concurrency: *concurrency,
-		Dimensions:  dimensions,
+		Concurrency:        *concurrency,
+		Dimensions:         dimensions,
+		SamplePerDimension: *samplePer,
 		// The cap must count calls in flight, not only calls that have settled: a
 		// concurrent run otherwise launches a whole slate past the limit before any
 		// of them reports its cost.

@@ -54,6 +54,14 @@ type ControlJudgeRequest struct {
 	// depth can fail should pay for one. The main call is unavoidable — it answers the
 	// other dimensions at once — so this halves the bill at best.
 	Dimensions []Dimension
+	// SamplePerDimension keeps at most this many usable controls for each dimension a
+	// control targets, in id order, so a run can measure a dimension without judging
+	// every control built for it.
+	//
+	// The validation threshold is five controls, and a corpus can produce dozens: the
+	// stored set has 28 for analytic depth alone. Seven is enough for a stable figure
+	// and a quarter of the bill. Zero keeps every control.
+	SamplePerDimension int
 	// MaxCost stops the run once spend reaches it. Zero means no cap, which the CLI
 	// refuses; the library allows it so a test can run without one.
 	MaxCost float64
@@ -103,6 +111,10 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 	}
 	out.Judge = JudgeRecord{Role: string(r.judgeRole()), PromptVersions: r.promptVersions()}
 	items := controlItems(req.Set)
+	items = filterToDimensions(req.Set, items, req.Dimensions)
+	if req.SamplePerDimension > 0 {
+		items = sampleItems(req.Set, items, req.SamplePerDimension)
+	}
 	total := reps * len(items)
 	byID := make(map[string]Question, len(req.Set.Questions))
 	for _, q := range req.Set.Questions {
@@ -251,6 +263,99 @@ func controlItems(set ControlSet) []judgedItem {
 	for _, id := range ids {
 		c := byID[id]
 		out = append(out, judgedItem{ID: c.ID, QuestionID: c.QuestionID, Answer: *c.Answer})
+	}
+	return out
+}
+
+// SampledItemCount is how many items a run will judge with the given sampling, so the
+// estimate and the run agree about the bill. A discrepancy between them would be the
+// same class of mistake as reading a cost estimate as a time estimate.
+func SampledItemCount(set ControlSet, samplePerDimension int, only []Dimension) int {
+	items := controlItems(set)
+	items = filterToDimensions(set, items, only)
+	if samplePerDimension > 0 {
+		items = sampleItems(set, items, samplePerDimension)
+	}
+	return len(items)
+}
+
+// filterToDimensions drops controls aimed at dimensions this run is not measuring.
+//
+// Judging a sense-accuracy control while measuring only analytic depth does produce an
+// analytic-depth verdict on it, but that is off-target evidence for a dimension already
+// covered by its own controls: it triples the item count to learn nothing new.
+func filterToDimensions(set ControlSet, items []judgedItem, only []Dimension) []judgedItem {
+	if len(only) == 0 {
+		return items
+	}
+	wanted := make(map[Dimension]bool, len(only))
+	for _, d := range only {
+		wanted[d] = true
+	}
+	byID := make(map[string]Control, len(set.Items))
+	for _, c := range set.Items {
+		byID[c.ID] = c
+	}
+	out := make([]judgedItem, 0, len(items))
+	for _, item := range items {
+		c, isControl := byID[item.ID]
+		if !isControl {
+			// An original is always judged: it is the baseline the controls are read
+			// against.
+			out = append(out, item)
+			continue
+		}
+		for _, d := range c.Targets {
+			if wanted[d] {
+				out = append(out, item)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// sampleItems keeps the originals and at most n controls per dimension, in id order.
+//
+// The validation threshold is five controls and a corpus can produce dozens: the stored
+// set has 28 for analytic depth alone. Seven is enough for a stable figure and a quarter
+// of the bill. Id order rather than a random sample, so two runs of the same controls
+// judge the same items and the label stays reproducible.
+func sampleItems(set ControlSet, items []judgedItem, n int) []judgedItem {
+	byID := make(map[string]Control, len(set.Items))
+	for _, c := range set.Items {
+		byID[c.ID] = c
+	}
+	kept := make(map[Dimension]int, len(readingDimensions)+4)
+	out := make([]judgedItem, 0, len(items))
+	for _, item := range items {
+		c, isControl := byID[item.ID]
+		if !isControl {
+			// An original is always judged: it is the baseline the controls are read
+			// against, and dropping one would make an item's verdict uninterpretable.
+			out = append(out, item)
+			continue
+		}
+		if len(c.Targets) == 0 {
+			out = append(out, item)
+			continue
+		}
+		// A control counts against every dimension it targets, so the cap is per
+		// dimension rather than per control.
+		over := false
+		for _, d := range c.Targets {
+			if kept[d] >= n {
+				over = true
+				break
+			}
+		}
+		if over {
+			continue
+		}
+		for _, d := range c.Targets {
+			kept[d]++
+		}
+		out = append(out, item)
 	}
 	return out
 }
