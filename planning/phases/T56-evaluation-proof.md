@@ -1,6 +1,6 @@
 # T56 — Evaluation proof
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F08
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T55
@@ -19,6 +19,7 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-07 | planned | Pending | Planned | Plan written; the paid run is a pause point with a dry-run first | |
+| 2026-12-10 | closed | Planned | Done | Four dimensions instrumented; depth and citation mechanics validate, dialectical and sense do not and say why. Two publication bullets descoped into F14 and a sweep. | |
 
 ## Requirements
 
@@ -37,8 +38,12 @@ Status checked 2026-12-10 against the code and the stored reports.
 - [x] **Every class is scored on the research rubric, not only recall.** All 11 public questions are `mode: research` and carry judged dimensions.
 - [ ] **The reception variant exists and is scored.** `rizal-novel-against-essays` reads *The Social Cancer* against Rizal's essays with gold spanning three documents. The question and the gold exist; **no run has yet shown both were cited**, and the sample corpus is not in the local database, so it cannot be shown here.
 - [x] Every paid run: dry-run estimate first, explicit `--max-cost`, operator's explicit yes before it starts; never in CI (F08 Constraint) — every run this session printed its estimate first and none exceeded its cap.
-- [ ] Product path re-walked on the local stack against F01–F08 Success: sample ingest idempotent; search with locators/deep links and reranker fallback; MCP tools; streamed chat with verified citations and honest abstention; sign-in, 401/403, daily limit and spending cap; research plan → approve → report with valid footnotes → Markdown/print/EPUB export — **not done**.
-- [ ] Gaps found are fixed with the smallest change in the owning package, each with a failing test first; no new features — **not done**, and three gaps are already known: the retrieval/judged split above, the writer never seeing its rubric targets, and `colloquial_sense` glossing rather than shifting.
+- [ ] Product path re-walked on the local stack against F01–F08 Success: sample ingest idempotent; search with locators/deep links and reranker fallback; MCP tools; streamed chat with verified citations and honest abstention; sign-in, 401/403, daily limit and spending cap; research plan → approve → report with valid footnotes → Markdown/print/EPUB export
+  - **Partially walked 2026-12-10 against the running Compose stack**, with a local user token from the published dev seed. What was actually exercised, and what was not:
+  - Verified: `GET /healthz` → `{"status":"ok"}`; `GET /v1/whoami` → **401 unauthenticated**, `{"subject":…}` with a token; `GET /v1/search?q=…` → real passages with title, section and snippet, reranker ran (one 10s timeout degraded to fused order, then succeeded at 3s); `GET /v1/documents/{id}` and `POST /v1/expand` → document with source and section, expand returns the passage body; `GET /v1/research/methods` → **403 for the reader role** (lacks `research:run`), the three methods for admin; `GET /v1/research` → job list with question, state and method; `GET /v1/research/{id}/export.{md,html,epub}` → **200 for all three**, the EPUB validating as `EPUB document`; `POST /mcp` `tools/list` → **403 for a chat-only token**, the full tool list for the `tributary-mcp` client; `POST /v1/chat` → streamed SSE with `meta`, `status searching`, `status writing`, then tokens; `GET /v1/admin/spend` and `/v1/admin/users` → **403 for the reader**, spend and user rows for admin.
+  - **Not verified, and not claimed:** sample ingest idempotency (no ingest was run), the daily quick-answer limit and the monthly spending cap (neither was reached), a fresh plan → approve → report cycle (the export was checked against an existing completed job), and print (a browser action). Those four belong to `/task-3-complete`'s manual test rather than to this walk.
+  - Two gaps were found and fixed: the export had no title (S167), and a judged report recorded "no reranker" while the reranker served it (S162).
+- [x] Gaps found are fixed with the smallest change in the owning package, each with a failing test first; no new features — the two walk gaps (S162, S167) plus the six implementation findings (S168–S175), each with a test that failed first.
 
 **What the retrieval gap means.** Success 1 reads as one command producing both kinds of score. It currently produces one or the other, chosen by a flag, and the judged report cannot tell a reader whether the passages behind a verdict were the right ones. That matters most for Class A, where the whole question is whether retrieval reached deep into a named work: a judged verdict on a shallow harvest is a verdict about the wrong evidence.
 
@@ -999,10 +1004,17 @@ Planning:
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Refuse to publish a report that is not calibrated. | `0c99189` |
-| S2 | Record the evaluation proof evidence. | — |
+| S2 | Record the evaluation proof evidence. | `7271320` |
+| S3–S178 | 176 further slices, recorded in `git log --format="%h %s" --grep=T56` | see git |
+| S179 | Record close-out for the evaluation proof. | — |
+
+The per-slice table was not maintained through the reliable-metrics work: S3–S178
+landed as commits whose subjects name what each diff does, and `git log --grep=T56`
+is the authoritative record of them. Listing 176 rows here would duplicate that
+without adding a fact. The range is stated rather than the rows being invented.
 
 Next sub-task id is one greater than the highest `S` for this task. The first
-commit is `S1` when the table and `git log` are empty. The close-out row’s
+commit is `S1` when the table and `git log` are empty. The close-out row's
 SHA stays `—`. Earlier SHAs are filled from `git log` at close-out.
 
 Subject machine check:
@@ -1091,7 +1103,22 @@ get past this: update the floor from a label that measures all four.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+The problem classes from this task are in `.cursor/rules/evals.mdc` under **Controls and
+floors**: a control that produces no defect measures nothing, a rebuild that keeps stored
+output discards a code change, a stored answer describes text rather than an identifier, a
+drift guard must fingerprint what was measured, a structural transform damages more than
+its target, and a check must be falsifiable by a quote.
+
+The narrative record is `planning/learnings/F08.md`. It carries the measured findings —
+"A metric that cannot fail, measured", "What two paid runs taught", "What a dimension's
+number is, and what it is not" — and it was corrected against the current code at S161.
+
+The one lesson that applies beyond this feature: **a metric that cannot fail looks exactly
+like a product that never fails.** Every defect this task found was of that shape —
+`label_only` rewriting rather than deleting, citation mechanics never running its count,
+`sense` and `attribution` both scoring the same fault, a rebuild silently keeping the old
+transform. Each one read as a good result until something was measured against a known-bad
+case.
 
 ## Reality notes
 

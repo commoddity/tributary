@@ -87,7 +87,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T53 | F08 | [Eval runner](./T53-eval-runner.md) | ✅ | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
 | T54 | F08 | [Answer judging](./T54-answer-judging.md) | ✅ | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
 | T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | ✅ | T54 | T56 | L7 | Plain LLM, grounded and research baselines, sweeps, reports |
-| T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | InProgress | T55 | T57 | L8 | Holistic proof of F08 and of the product |
+| T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | ✅ | T55 | T57 | L8 | Holistic proof of F08 and of the product |
 | T57 | F09 | [Import subcommands](./T57-import-subcommands.md) | Pending | T56 | T58 | L6 | Cobra `manifest`, `export`, `sync`. May start after T43 with human approval |
 | T58 | F09 | [Import run logs](./T58-import-run-logs.md) | Pending | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
 | T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | T60 | L8 | Holistic proof of F09 |
