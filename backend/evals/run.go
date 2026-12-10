@@ -283,11 +283,32 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 
 	// Mechanics is counted from the prose rather than asked of the judge, so a report cannot
 	// score itself generously on the one dimension a count can settle.
+	countAttribution(&out)
 	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
 		out.Attribution[chat.ReasonLeader],
 		out.Attribution[chat.ReasonVagueSubject],
 	))
 	return out
+}
+
+// countAttribution records the counts behind the citation-mechanics verdict.
+//
+// Run counted these and JudgeAnswerWith did not, so every answer that arrived already
+// written — every control, every research report, which is the primary arm — scored the
+// dimension with both counts at zero and passed it. Measured on label `baseline`: 307 of
+// 312 results passed and none failed, including the controls built to move a citation to
+// the wrong work. The count belongs beside the text it reads, not beside the code that
+// generated it.
+func countAttribution(a *Answer) {
+	a.Attribution = nil
+	issues := chat.AttributionIssues(a.Text)
+	if len(issues) == 0 {
+		return
+	}
+	a.Attribution = make(map[string]int, len(issues))
+	for _, issue := range issues {
+		a.Attribution[issue.Reason]++
+	}
 }
 
 // judgePricing names the model a judge bill belongs to.
