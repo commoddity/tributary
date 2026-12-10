@@ -266,10 +266,12 @@ func ControlSetDigest(set ControlSet) string {
 // so a rebuild reproduces the deterministic controls without changing what was
 // judged.
 //
-// A control is kept only when the generator prompt version matches. A different
-// version is a different rewrite brief, so keeping the old text would silently mix
-// two generations in one label — and a person's confirmation of the old text would
-// then apply to text they never read.
+// Only a model-written control is kept, and only when the generator prompt version
+// matches. A deterministic control carries no generator version, so comparing two empty
+// versions kept the old text whenever the transform's code changed: a rewrite of
+// `strip_causal` was silently discarded and its fourteen confirmations survived against
+// prose the operator had never seen. A control with no version is code output, and a
+// rebuild is the only way it can change.
 //
 // A transform absent from the new build is carried forward untouched rather than
 // dropped. Regenerating one transform — which is what a brief change to one control
@@ -290,7 +292,7 @@ func keepGenerated(fresh, previous []Control) []Control {
 	}
 	out := make([]Control, 0, len(fresh)+len(previous))
 	for _, c := range fresh {
-		if c.Kind == ControlNeedsConfirmation {
+		if c.Kind == ControlNeedsConfirmation && c.GeneratorVersion != "" {
 			if kept, ok := held[c.ID]; ok && kept.GeneratorVersion == c.GeneratorVersion {
 				out = append(out, kept)
 				continue

@@ -131,7 +131,10 @@ func TestWriteControlSet_keepsGeneratedControls(t *testing.T) {
 		Kind:    evals.ControlNeedsConfirmation,
 		Targets: []evals.Dimension{evals.DimAnalyticDepth},
 		Term:    "kept-from-the-first-build",
-		Answer:  &broken,
+		// A model-written control carries the brief that wrote it. The empty version is
+		// reserved for code output, which a rebuild must always replace.
+		GeneratorVersion: "v4",
+		Answer:           &broken,
 	}
 	first := evals.ControlSet{
 		Questions: []evals.Question{neutralQuestion()},
@@ -148,7 +151,9 @@ func TestWriteControlSet_keepsGeneratedControls(t *testing.T) {
 		Kind:    evals.ControlNeedsConfirmation,
 		Targets: []evals.Dimension{evals.DimAnalyticDepth},
 		Term:    "second-build",
-		Answer:  &broken,
+		// Same brief, so the stored text is kept rather than replaced.
+		GeneratorVersion: "v4",
+		Answer:           &broken,
 	}
 	second := evals.ControlSet{
 		Questions: []evals.Question{neutralQuestion()},
