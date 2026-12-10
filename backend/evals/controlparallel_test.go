@@ -266,6 +266,30 @@ var _ model.Caller = expensiveCaller{}
 
 // TestJudgeControlRun_recordsItsOwnDuration is what makes the next estimate able to
 // report hours instead of leaving the operator to guess.
+// TestJudgeControlRun_recordsEveryPromptItReads is the drift guard's input.
+//
+// eval_reading.prompt is where the depth verdict now comes from, but it is not read by
+// the main judge call, so it was easy to leave out of the recorded set. A comparison
+// that could not see it would call a v1-reading label and a v2-reading label the same
+// instrument.
+func TestJudgeControlRun_recordsEveryPromptItReads(t *testing.T) {
+	set := parallelSet()
+	runner := dispatchRunner(t, 0, neutralQuestion())
+	got, err := evals.JudgeControlRun(t.Context(), runner, evals.ControlJudgeRequest{
+		Set: set, Label: "instrument", Reps: 1, Concurrency: 1,
+		Prices: model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m"}}),
+	})
+	if err != nil {
+		t.Fatalf("JudgeControlRun: %v", err)
+	}
+	// One of these is what each kind of call reads, including the reading call.
+	for _, name := range []string{"eval_judge.prompt", "eval_reading.prompt", "eval_claim.prompt"} {
+		if _, ok := got.Judge.PromptVersions[name]; !ok {
+			t.Fatalf("%s is not recorded; recorded: %v", name, got.Judge.PromptVersions)
+		}
+	}
+}
+
 func TestJudgeControlRun_recordsItsOwnDuration(t *testing.T) {
 	set := parallelSet()
 	q := neutralQuestion()

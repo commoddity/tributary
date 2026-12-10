@@ -197,7 +197,10 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		transformCount := len(evals.GeneratedTransforms())
-		est := evals.EstimateGenerate(prices, refs[0].Provider, refs[0].Model,
+		// Priced at the sheet in force now, so the estimate agrees with the window the
+		// dry run prints. Without this it quotes peak rates off-peak and overstates the
+		// bill by half.
+		est := evals.EstimateGenerate(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model,
 			counts.originals, transformCount, evals.PerItemChars(counts.promptChars, counts.originals))
 		_, _ = fmt.Fprintf(stdout, "generation: %s\n", evals.DescribeCost(est))
 		if *dryRun {
@@ -579,7 +582,9 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	if len(dimensions) > 0 {
 		readingDims = len(dimensions)
 	}
-	est := evals.EstimateControlsJudge(prices, refs[0].Provider, refs[0].Model,
+	// Priced at the sheet in force now, so the estimate agrees with the window the dry
+	// run prints. Without this it quotes peak rates off-peak and overstates by half.
+	est := evals.EstimateControlsJudge(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model,
 		items, *reps, evals.PerItemChars(setPromptChars(set), items), readingDims)
 	// The time projection comes from a previously measured label, when one exists. A
 	// cost estimate answers "how much"; this answers "how long", which is the question

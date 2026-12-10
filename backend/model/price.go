@@ -97,6 +97,33 @@ func (t PriceTable) WithWindows(windows []config.PriceWindow) PriceTable {
 	return out
 }
 
+// ResolvedAt returns a flat table priced for one instant.
+//
+// Each row's peak fields are replaced by the sheet in force at `at`, and the window
+// list is dropped, so a caller that prices with WithCost — which has no time of its
+// own — gets the right answer. That matters for estimates: the dry run prints which
+// window it is in, and an estimate priced at the other sheet would disagree with its
+// own banner by a factor of two.
+func (t PriceTable) ResolvedAt(at time.Time) PriceTable {
+	out := PriceTable{rates: make(map[string]config.PriceRow, len(t.rates))}
+	for key, row := range t.rates {
+		rates, ok := t.SheetAt(row.Provider, row.Model, at)
+		if !ok {
+			out.rates[key] = row
+			continue
+		}
+		out.rates[key] = config.PriceRow{
+			Provider:           row.Provider,
+			Model:              row.Model,
+			InputPerMtok:       rates.InputPerMtok,
+			OutputPerMtok:      rates.OutputPerMtok,
+			ReasoningPerMtok:   rates.ReasoningPerMtok,
+			CachedInputPerMtok: rates.CachedInputPerMtok,
+		}
+	}
+	return out
+}
+
 // peakApplies reports whether any configured window covers this instant.
 //
 // The provider bills the rate in force when the request arrives, not when it finishes,

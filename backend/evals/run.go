@@ -759,8 +759,13 @@ func (r *Runner) judgeRole() model.Role {
 
 // promptVersions records the version of every prompt a judged answer reads, so a
 // stored result can be told apart from one produced by another rubric.
+//
+// eval_reading.prompt belongs here even though the main call does not read it: since
+// the reading dimensions moved to their own calls, that prompt is where the depth
+// verdict comes from, and a comparison that ignored it would call two different
+// instruments comparable.
 func (r *Runner) promptVersions() map[string]string {
-	names := []string{"eval_judge.prompt", "eval_claim.prompt"}
+	names := []string{"eval_judge.prompt", "eval_reading.prompt", "eval_claim.prompt"}
 	out := make(map[string]string, len(names))
 	for _, name := range names {
 		if v := judgeVersion(r.opts.Prompts, name); v != "" {
