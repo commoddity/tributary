@@ -21,7 +21,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F06 | Corpus import | horizontal layers | [`planning/intents/F06.md`](../intents/F06.md) | T39–T44 |
 | F07 | Research mode | vertical user paths (question → plan review → cited report → export) | [`planning/intents/F07.md`](../intents/F07.md) | T45–T52 |
 | F08 | Evaluation | horizontal layers | [`planning/intents/F08.md`](../intents/F08.md) | T53–T56 |
-| F09 | Import CLI | horizontal layers | [`planning/intents/F09.md`](../intents/F09.md) | T57–T59 |
+| F09 | Operator CLI | horizontal layers | [`planning/intents/F09.md`](../intents/F09.md) | T57–T59 |
 | F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
 | F11 | Research methods as distinct flows | vertical user paths (one question, three methods, three shapes) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T67 |
 | F12 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F12.md`](../intents/F12.md) | T68–T70 |
@@ -88,9 +88,9 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T54 | F08 | [Answer judging](./T54-answer-judging.md) | ✅ | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
 | T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | ✅ | T54 | T56 | L7 | Plain LLM, grounded and research baselines, sweeps, reports |
 | T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | ✅ | T55 | T57 | L8 | Holistic proof of F08 and of the product |
-| T57 | F09 | [Import subcommands](./T57-import-subcommands.md) | Pending | T56 | T58 | L6 | Cobra `manifest`, `export`, `sync`. May start after T43 with human approval |
+| T57 | F09 | [Operator command tree](./T57-operator-commands.md) | InProgress | T56 | T58 | L6 | `tributary` serves; `tributary-cli` is the Cobra tree. Deletes `tributary-import` and `erdgen` |
 | T58 | F09 | [Import run logs](./T58-import-run-logs.md) | Pending | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
-| T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | T60 | L8 | Holistic proof of F09 |
+| T59 | F09 | [Operator CLI proof](./T59-cli-proof.md) | Pending | T58 | T60 | L8 | Both binaries, import log, `backend/cli` coverage |
 | T60 | F10 | [Evidence provenance](./T60-evidence-provenance.md) | Pending | T59 | T61 | L3 | Path: report → web sources. Web rows, provenance, citation fields |
 | T61 | F10 | [Web search](./T61-web-search.md) | Pending | T60 | T62 | L5 | Path: report → web sources. Search API client, labelled section, call billing |
 | T62 | F10 | [Two follow-up actions](./T62-followup-actions.md) | Pending | T61 | T63 | L7 | Path: report → follow-up panel. Action choice, tickable still-open questions, focus-work picker. Reuses backend/chat |
@@ -114,7 +114,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 - **Horizontal layers** — libraries, CLIs, and infrastructure. Each layer is true before the next exists.
 - **Vertical user paths** — products whose proof is a user action. One path through the stack, ordered by Depends-on, each path provable on its own. Name the path in Notes.
 
-`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56. On 2026-12-04 the import command line was appended as F09 (T57–T59). Existing rows were not renumbered.
+`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56. On 2026-12-04 the import command line was appended as F09 (T57–T59). On 2026-12-10 F09 was revised in place, still T57–T59: `tributary` only serves, and `tributary-cli` is the one Cobra binary for every other command. Existing rows were not renumbered.
 
 ## Layer legend
 

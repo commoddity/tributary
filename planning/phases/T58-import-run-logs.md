@@ -11,22 +11,24 @@
 
 ## Description
 
-Make a run's stderr JSON `slog` at `log.level` from the config file. Item failures, acknowledged batches, and unchanged skips are log lines. The plain-text failure list goes away so a log shipper sees one JSON object per line. The human summary on stdout stays. It follows T57 because the lines are emitted by the command tree that task introduces, and it is the logging half of F09 rather than part of the command parser.
+Make an import run's stderr JSON `slog` at `log.level` from the config file. Item failures, acknowledged batches, and unchanged skips are log lines. The plain-text failure list goes away so a log shipper sees one JSON object per line. The human summary on stdout stays. It follows T57 because the lines are emitted by `tributary-cli import`, and it is the logging half of F09 rather than part of the command parser.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-04 | created | — | Pending | stub seeded from the confirmed intent | |
+| 2026-12-10 | revised | Pending | Pending | log path is `backend/cli` import, not `cmd/tributary-import` | operator |
 
 ## Requirements
 
-- [ ] The importer logger is `logx.NewHandler` at `cfg.LogLevel` with component `corpus-import`. There is no `--log-level` flag (F09 D6, Out of scope)
-- [ ] `corpus.RunOptions` takes an optional `*slog.Logger`. Nil discards, so existing corpus tests stay quiet (F09 D6)
-- [ ] Each reported item failure is one error line: position, external id, stage, outcome `failed`, operation and error class set to the stage. The detail is the operator string the failure list already prints. The plain-text dump is not written (F09 D6, D7)
-- [ ] Each acknowledged batch is one info line of counts. An unchanged fingerprint is debug: position, external id, stage, outcome `unchanged` (F09 D7)
-- [ ] The existing run and sync lines stay: outcomes `completed`, `failed`, `interrupted`, `started`, `stopped`, each failure naming the operation and error class (F09 D7)
+- [ ] The importer logger is `logx.NewHandler` at `cfg.LogLevel` with component `corpus-import`. There is no `--log-level` flag (F09 D12)
+- [ ] `corpus.RunOptions` takes an optional `*slog.Logger`. Nil discards, so existing corpus tests stay quiet (F09 D13)
+- [ ] Each reported item failure is one error line: position, external id, stage, outcome `failed`, operation and error class set to the stage. The detail is the operator string the failure list already prints. The plain-text dump is not written (F09 D12, D13)
+- [ ] Each acknowledged batch is one info line of counts. An unchanged fingerprint is debug: position, external id, stage, outcome `unchanged` (F09 D13)
+- [ ] The existing run and sync lines stay: outcomes `completed`, `failed`, `interrupted`, `started`, `stopped`, each failure naming the operation and error class (F09 D13)
 - [ ] No line includes a title, a locator, a body, or the push token (F09 Constraint)
+- [ ] The CLI reference describes stderr as that JSON stream, if a sentence still says the plain-text failure list
 
 ## Implementation Plan
 
@@ -34,11 +36,12 @@ Make a run's stderr JSON `slog` at `log.level` from the config file. Item failur
 
 ### High-level notes (bootstrap)
 
-- Files: `backend/cmd/tributary-import/run.go`, `backend/corpus/run.go`, tests beside each.
+- Files: the import run path in `backend/cli`, `backend/corpus/run.go`, tests beside each. The command package is `backend/cli` after T57, not `backend/cmd/tributary-import`.
 - Spokes: `go.mdc` (slog JSON, component, outcome, operation, error class), `corpus-import.mdc` (never log text, title, or source URL). Observability checklist applies: this is a long-running path.
 - Pitfall: some fetch errors already contain a hostname. Do not add a URL, a title, or a body field. Do not widen what the failure string contains.
 - Pitfall: logging every unchanged item at info floods a re-run. Unchanged is debug.
-- Reference: `planning/intents/F09.md` (D6, D7).
+- Pitfall: a usage error happens before a run log exists. It stays one `tributary-cli:` line (F09 D12).
+- Reference: `planning/intents/F09.md` (D12, D13).
 
 ## Execution plan (filled by /task-1-plan)
 
@@ -83,13 +86,14 @@ Make a run's stderr JSON `slog` at `log.level` from the config file. Item failur
 - A run with a failing extractor and a JSON handler produces one object per failure with `component`, `position`, `external_id`, `stage`, and `outcome`, and the recorded line has no title and no URL.
 - A batch send logs counts at info. An unchanged item logs only when the handler level is debug.
 - Nil logger: existing corpus tests still pass and write nothing.
+- A CLI test injects the logger and asserts the same fields, with no network.
 - Commands: `make verify`
 - Behavior changes: a test that fails before the production edit
 
 ## Acceptance Criteria
 
-- [ ] Stderr for a run is JSON `slog` at `log.level`, component `corpus-import`
-- [ ] Failures, batches, and unchanged skips match F09 D7, and the plain-text failure list is gone
+- [ ] Stderr for an import run is JSON `slog` at `log.level`, component `corpus-import`
+- [ ] Failures, batches, and unchanged skips match F09 D13, and the plain-text failure list is gone
 - [ ] Stdout is still `Result.Summary()`
 - [ ] Tests added or updated for new behavior
 - [ ] `make verify` green
