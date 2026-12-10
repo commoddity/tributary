@@ -80,7 +80,9 @@ test-integration:
 
 test-e2e:
 	cd "$(WEB_DIR)" && yarn install --immutable && \
-	  if [ -n "$$CI" ]; then yarn playwright install --with-deps --only-shell; \
+	  if [ -n "$$CI" ]; then \
+	    sudo apt-get update && \
+	    yarn playwright install --with-deps --only-shell; \
 	  else yarn playwright install --only-shell; fi && \
 	  yarn test:e2e
 
