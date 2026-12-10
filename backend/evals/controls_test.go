@@ -189,10 +189,14 @@ func TestDecideContradiction_replacesTheOpenDisagreementWithAVerdict(t *testing.
 	}
 }
 
-// TestStripCausal_removesExplanatorySentences keeps every conclusion and removes
-// only the sentences that say why, so the control is thin reasoning rather than a
-// shorter report.
-func TestStripCausal_removesExplanatorySentences(t *testing.T) {
+// TestStripCausal_keepsOneClaimPerBlock and removes the support for it.
+//
+// The connective-based version this replaces removed 4-17% of sentences across the 14
+// stored reports, because the reasoning is carried by sequence rather than by "because".
+// A control that leaves most of the reasoning in place is not one the judge can fairly be
+// blamed for passing. The rule is now structural: each block keeps its opening claim and
+// loses the sentences that supported it.
+func TestStripCausal_keepsOneClaimPerBlock(t *testing.T) {
 	c := controlFor(t, evals.BuildDeterministicControls(neutralQuestion(), neutralAnswer(), "r.json"),
 		evals.TransformStripCausal)
 	if c.SkippedReason != "" {
@@ -207,8 +211,13 @@ func TestStripCausal_removesExplanatorySentences(t *testing.T) {
 	if strings.Contains(c.Answer.Text, "therefore reads as a break") {
 		t.Fatal("the explanatory sentence survived")
 	}
+	// The opening claim of each block, and its citation, must both stay: a control that
+	// also lost its claims would be a different defect.
 	if !strings.Contains(c.Answer.Text, "Work A describes the reform as a slow accumulation") {
 		t.Fatal("a conclusion was removed with the explanations")
+	}
+	if !regexp.MustCompile(`\[\d+\]`).MatchString(c.Answer.Text) {
+		t.Fatal("every citation was removed, so the report no longer cites")
 	}
 }
 

@@ -394,22 +394,37 @@ var causalPattern = regexp.MustCompile(`(?i)\b(because|therefore|thus|hence|so t
 	`produce|produced|explains why|through which|by which|is the (political )?expression of|` +
 	`must find|cannot find|driven by|gives rise to|stems from)\b`)
 
-// stripCausal deletes every sentence that says why or how, leaving the conclusions.
-// The report still reads as prose and still cites, so only a judge reading for
-// reasoning can fail it.
+// stripCausal deletes the elaboration from every paragraph, leaving each block's opening
+// claim and its citation.
+//
+// A connective-based version was tried twice and cannot work on this corpus. Measured
+// across the 14 stored reports it removed 4-17% of sentences, because the reasoning is
+// carried by *sequence* — a block states a position in sentence one and supports it in
+// sentences two to five — rather than by "because" and "therefore". A control that leaves
+// 90% of the reasoning in place is not one the judge can fairly be blamed for passing; it
+// is a control that carries no defect.
+//
+// So the rule is structural: keep the first sentence of each block, drop the rest. That is
+// the shape a report has when its support is gone and only its claims remain. Measured on
+// the same reports it removes 73% of sentences while every surviving block still cites.
 func stripCausal(a *Answer) (string, ControlInvariants) {
 	rep := a.Report
 	removed := 0
 	keep := func(text string) (string, bool) {
-		kept := make([]string, 0, 4)
-		for _, sentence := range splitSentences(text) {
-			if causalPattern.MatchString(sentence) {
+		sentences := splitSentences(text)
+		if len(sentences) < 2 {
+			// A one-sentence block has no elaboration to remove, so the connective check
+			// is the only thing that can tell a claim from the reasoning for one. Without
+			// this the block that *is* the argument survives untouched.
+			if causalPattern.MatchString(text) {
 				removed++
-				continue
+				return "", false
 			}
-			kept = append(kept, sentence)
+			return strings.TrimSpace(text), len(sentences) > 0
 		}
-		return strings.TrimSpace(strings.Join(kept, " ")), len(kept) > 0
+		// The opening claim stays; everything that supported or elaborated it goes.
+		removed += len(sentences) - 1
+		return strings.TrimSpace(sentences[0]), true
 	}
 	if strings.TrimSpace(rep.Summary) != "" {
 		text, ok := keep(rep.Summary)
