@@ -407,7 +407,35 @@ and what would count as a result.
 as a relative comparison against the plain-model arm, where DeepResearch Bench's largest
 ablation was relative scoring discriminating where isolation scoring saturated.
 
-### Baseline controls: measured at last
+### Off-peak regeneration of the generated controls
+
+Run 2026-12-10 10:25–10:32 UTC, off-peak, `eval_control.prompt` v2, generator
+`deepseek/deepseek-flash`, concurrency 6.
+
+**42 built, 0 skipped. $0.262 actual against a $0.4617 estimate. 6.6 minutes.**
+
+Concurrency is why. `eval controls make` rewrote sequentially, one whole report per
+call, and measured 79s per call: 42 calls would have run most of an hour. It now takes
+`--concurrency` (default 4) with the cap counting calls in flight, the same shape as
+`judge` (S120). Sequential would have been ~55 minutes.
+
+The set now holds 14 originals and 98 control entries, 92 of them built and 6 skipped
+with recorded reasons: 14 each of `stack_by_source`, `decide_contradiction`,
+`strip_causal`, `misattribute_citation`, `label_only`, `colloquial_sense` and
+`merge_senses`. Nine of the fourteen questions carry a `Mechanisms` target, which is what
+makes the depth requirements scoreable; the other five report themselves untargeted.
+
+**The `label_only` batch is uneven, and that is the thing to read the sheet for.**
+Measured against the originals, the 14 rewrites keep 22% of the strict causal
+connectives (65 → 14) at length ratios 0.89–0.99. For comparison the deterministic
+`strip_causal` keeps 28% (65 → 18), so the model-written version removes at least as
+much as the sentence-deleting transform does. But the spread is wide: `nation-language-problem`
+goes to 0%, while `r03-unequal-exchange-development` keeps 3 of 3 and reads as a thesaurus
+pass over a list of causes rather than a trace with the reasoning deleted. Those are the
+entries to answer `no` on; confirming them would ask the judge to detect a defect that
+is not there.
+
+
 
 Run 2026-12-10, label `baseline`, judge `deepseek/deepseek-flash`, `eval_judge` v7, 3 repeats.
 312 calls, **$1.923** of a $3 cap, complete. **6h50m** wall clock at 69s per call.
