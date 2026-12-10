@@ -188,6 +188,16 @@ Persistent flags on `import` (all subcommands):
 The token is `TRIBUTARY_AUTH__PUSH_TOKEN` and must carry `ingest:write`. Exit 0
 when every item landed, 1 when any item failed, 2 on usage or configuration.
 
+### Stderr during import
+
+While a run is in progress, stderr is one JSON object per line from `slog`, at
+the `log.level` in the config file, with component `corpus-import`. Item
+failures are error lines with position, `external_id`, stage, and outcome
+`failed`. Each acknowledged batch is an info line with counts. An unchanged
+fingerprint is a debug line only, so a quiet re-run at the default info level
+does not flood stderr. Stdout stays the human summary above; there is no
+plain-text failure dump at the end.
+
 ### The state directory, and why the import is safe to repeat
 
 The state directory is where the importer's idempotency lives. It holds three
