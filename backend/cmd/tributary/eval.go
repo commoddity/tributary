@@ -303,6 +303,15 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	report.Config.JudgeRole = *judgeRole
 	report.Config.JudgePromptVersion = judgeVersion
 	report.Config.SetQuestions = len(set.Questions)
+	// What retrieved the passages. Without these the report prints "no reranker"
+	// beside a run the reranker served, so a reader cannot tell what produced the
+	// evidence a verdict is about.
+	report.Config.EmbeddingModel = cfg.EmbedModel
+	report.Config.Reranker = cfg.RerankModel
+	report.Config.RetrievalLimit = evals.DeepestCutoff()
+	report.Config.Keep = cfg.SearchKeep
+	report.Config.MaxPerDocument = cfg.SearchMaxPerDocument
+	report.Config.SetPathHash = evals.HashFilePath(*setPath)
 
 	// Calibration is optional: a set with no labels file is judged but not
 	// calibrated, and the report says so rather than implying reliability it never
