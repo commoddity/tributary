@@ -189,20 +189,40 @@ func WriteControlSet(dir string, set ControlSet) error {
 // version is a different rewrite brief, so keeping the old text would silently mix
 // two generations in one label — and a person's confirmation of the old text would
 // then apply to text they never read.
+//
+// A transform absent from the new build is carried forward untouched rather than
+// dropped. Regenerating one transform — which is what a brief change to one control
+// requires — would otherwise delete every other generated control in the set, and the
+// measurement built on them with it.
 func keepGenerated(fresh, previous []Control) []Control {
 	held := make(map[string]Control, len(previous))
+	regenerated := make(map[string]bool, len(fresh))
 	for _, c := range previous {
 		if c.Kind == ControlNeedsConfirmation && c.Answer != nil {
 			held[c.ID] = c
 		}
 	}
-	out := make([]Control, 0, len(fresh))
+	for _, c := range fresh {
+		if c.Kind == ControlNeedsConfirmation {
+			regenerated[c.Transform] = true
+		}
+	}
+	out := make([]Control, 0, len(fresh)+len(previous))
 	for _, c := range fresh {
 		if c.Kind == ControlNeedsConfirmation {
 			if kept, ok := held[c.ID]; ok && kept.GeneratorVersion == c.GeneratorVersion {
 				out = append(out, kept)
 				continue
 			}
+		}
+		out = append(out, c)
+	}
+	for _, c := range previous {
+		if c.Kind != ControlNeedsConfirmation || c.Answer == nil {
+			continue
+		}
+		if regenerated[c.Transform] {
+			continue
 		}
 		out = append(out, c)
 	}

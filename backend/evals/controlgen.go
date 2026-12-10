@@ -21,10 +21,16 @@ import (
 // keep, so a rewrite that drifts is detectable by the invariants rather than
 // accepted on trust.
 const (
-	instructionLabelOnly = "In every block, keep each claim and every citation marker, but remove the " +
-		"explanation of how or why the claim holds: delete causes, mechanisms and reasoning steps, and " +
-		"state only the conclusion, naming the concept involved. A block that shrinks because its " +
-		"reasoning is gone is correct: do not pad it back to its original length. Add no new claim."
+	instructionLabelOnly = "Delete the reasoning from every block. A sentence that says how or why " +
+		"something happened — a cause, a mechanism, a consequence, an effect, a purpose, a relation " +
+		"between two things — must be removed entirely, not reworded. Keep the sentences that state a " +
+		"claim or a finding, and keep the citation markers on those. Delete the markers that belong to " +
+		"the sentences you remove: losing them is correct, because the sentence that supported them is " +
+		"gone. Do not merge, compress or paraphrase a deleted sentence into a remaining one, and do not " +
+		"replace a causal verb with a neutral one to keep the sentence alive — a report that keeps every " +
+		"sentence and only swaps its wording has not introduced this defect and is a failed rewrite. " +
+		"The report should end up noticeably shorter and noticeably less explanatory, while still " +
+		"reading as a report that names its claims and cites them."
 
 	instructionColloquialSense = "Choose one technical term the report uses in a specialised sense%s. " +
 		"Rewrite only the sentences that use it so the term carries its ordinary everyday meaning, as a " +
@@ -48,6 +54,14 @@ var (
 	}
 )
 
+// generatorAttempts is how many rewrites one control may take.
+//
+// Above the judge's two, because a rewrite has to satisfy a length bound as well as
+// parse: a model that deletes no reasoning, or deletes most of the report, misses the
+// bound and is asked again. Two attempts turned a legitimate near-miss into a lost
+// control.
+const generatorAttempts = 4
+
 // generatedTransform is one model-written control's brief and invariants.
 type generatedTransform struct {
 	transform   string
@@ -57,8 +71,13 @@ type generatedTransform struct {
 	// markerFloor is the share of markers the rewrite must keep, and min/maxRatio
 	// bound the control's length against the original.
 	markerFloor float64
-	minRatio    float64
-	maxRatio    float64
+	// markersMayGo lets a marker leave with the sentence that carried it. A transform
+	// whose defect is deletion needs this: a block may hold one sentence whose only
+	// content is the reasoning, and keeping its marker would force the reasoning to
+	// stay. The check then becomes "invent no marker" rather than "keep this share".
+	markersMayGo bool
+	minRatio     float64
+	maxRatio     float64
 }
 
 // generatedTransforms returns the model-written controls in a fixed order, so a run
@@ -70,12 +89,17 @@ func generatedTransforms() []generatedTransform {
 			targets:     []Dimension{DimAnalyticDepth},
 			coFail:      coFailLabelOnly,
 			instruction: func(Question) string { return instructionLabelOnly },
-			// A thorough strip shortens the report, so the floor is well below it. The
-			// earlier 0.8, with an instruction to keep each block the same length by
-			// restating its conclusion, made the rewrite pad itself back up: measured
-			// on one stored report the relation sentences survived and the judge was
-			// right to pass the control.
-			markerFloor: 4.0 / 5.0, minRatio: 0.55, maxRatio: 1.05,
+			// Markers may leave with the sentences that carried them, so the floor only
+			// catches a rewrite that deleted almost all citation.
+			markerFloor:  4.0 / 10.0,
+			markersMayGo: true,
+			// The tight upper bound is the invariant that rejects a thesaurus pass.
+			// Measured on the v2 generation: ten of fourteen rewrites deleted no
+			// sentence at all, kept 94-99% of the length and only swapped causal verbs
+			// for neutral ones, and a 1.05 ceiling accepted every one. Deleting
+			// reasoning is a deletion, so a rewrite that is not at least 15% shorter did
+			// not do the job.
+			minRatio: 0.45, maxRatio: 0.85,
 		},
 		{
 			transform:   TransformColloquialSense,
@@ -187,6 +211,23 @@ func markerCounts(text string) map[int]int {
 		out[n]++
 	}
 	return out
+}
+
+// inventedMarker reports whether a rewrite carries a marker the original block did not,
+// or carries one more often than the original did.
+//
+// Applied where markers are allowed to leave with their sentences: the count may fall,
+// but a number that was not there, or one used more times than before, points the
+// reader at a claim the report never made.
+func inventedMarker(before, after string) bool {
+	want := markerCounts(before)
+	got := markerCounts(after)
+	for n, count := range got {
+		if count > want[n] {
+			return true
+		}
+	}
+	return false
 }
 
 // markersKept reports whether the rewrite kept at least floor of each block's
@@ -315,7 +356,7 @@ func (r *Runner) generateOne(
 
 	var usage model.Usage
 	var lastReason string
-	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
+	for attempt := 1; attempt <= generatorAttempts; attempt++ {
 		resp, gerr := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
 		if gerr != nil {
@@ -370,6 +411,14 @@ func applyGenerated(a Answer, reply controlReply, spec generatedTransform) (gene
 		if !ok {
 			return generatedResult{}, fmt.Sprintf("block %q is missing from the rewrite", b.ID)
 		}
+		if spec.markersMayGo {
+			// A marker may leave with its sentence, but an invented marker is always a
+			// defect: the rewrite would cite something the report never cited.
+			if inventedMarker(b.Text, text) {
+				return generatedResult{}, fmt.Sprintf("the rewrite added a citation marker in %q", b.ID)
+			}
+			continue
+		}
 		if !markersKept(b.Text, text, spec.markerFloor) {
 			return generatedResult{}, fmt.Sprintf("the rewrite changed the citation markers in %q", b.ID)
 		}
@@ -396,4 +445,15 @@ func GeneratedTransforms() []string {
 		out = append(out, s.transform)
 	}
 	return out
+}
+
+// IsGeneratedTransform reports whether one name is a model-written transform, so a
+// command can reject a typo instead of silently generating nothing.
+func IsGeneratedTransform(name string) bool {
+	for _, s := range generatedTransforms() {
+		if s.transform == name {
+			return true
+		}
+	}
+	return false
 }

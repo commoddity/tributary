@@ -31,7 +31,7 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// v2 stops asking the rewrite to pad a shortened block back to its original
 		// length, which made the label_only control keep the reasoning it was meant
 		// to remove.
-		"eval_control.prompt": "v2",
+		"eval_control.prompt": "v3",
 	}
 	var l Loader
 	for name, version := range want {

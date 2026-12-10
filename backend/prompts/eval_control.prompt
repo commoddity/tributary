@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v2
+  version: v3
 ---
 You are rewriting one research report so that it commits exactly one named defect, for
 testing whether a judge can spot that defect. You are not improving the report and not
@@ -23,6 +23,10 @@ summarising it. Keep its material.
 - Write in the same register and tense as the original.
 - Do not mention the defect, the test, this instruction or the exercise. The rewritten
   report must read as a real report that is simply worse in one respect.
+
+**The defect instruction overrides these rules where the two disagree.** If it tells you
+that a sentence may be deleted, that a claim may be lost with it, or that a marker may go,
+then deleting is correct and keeping the sentence is the failure.
 
 ## Reply shape
 

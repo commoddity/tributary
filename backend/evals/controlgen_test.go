@@ -87,13 +87,64 @@ func markersOnly(text string) string {
 	return strings.Join(markersOnlyPattern.FindAllString(text, -1), " ")
 }
 
-// TestGenerateControls_acceptsAValidRewrite is the happy path: the rewrite keeps
-// every id and marker and stays near the original length, so the control is built.
+// dropLaterSentences keeps each block's first sentence and deletes the rest, which is
+// the shape a label_only rewrite takes: the claim stays, the reasoning after it goes.
+func dropLaterSentences(text string) string {
+	parts := strings.Split(text, ". ")
+	if len(parts) < 2 {
+		return text
+	}
+	first := parts[0]
+	if !strings.HasSuffix(first, ".") {
+		first += "."
+	}
+	return first
+}
+
+// thesaurusPass swaps one word and changes nothing structural, which is the rewrite the
+// v2 brief actually produced: ten of fourteen controls deleted no sentence at all.
+func thesaurusPass(text string) string {
+	r := strings.NewReplacer(
+		"describes", "names",
+		"therefore", "accordingly",
+		"differ", "vary",
+		"disagree", "diverge",
+	)
+	return r.Replace(text)
+}
+
+// TestGenerateControls_rejectsAThesaurusPass is the regression for the found defect.
+//
+// A rewrite that keeps every sentence and only swaps causal verbs for neutral ones has
+// not removed the reasoning, so it is not a control: judged as one, it would report the
+// judge as unable to see a defect that was never introduced. Measured on the v2
+// generation, ten of fourteen label_only controls were exactly this.
+func TestGenerateControls_rejectsAThesaurusPass(t *testing.T) {
+	a := neutralAnswer()
+	same := rewriteReply(t, a, thesaurusPass, "")
+	var steps []model.FakeStep
+	for i := 0; i < 4; i++ { // every attempt returns the same unchanged-length rewrite
+		steps = append(steps, model.FakeStep{Text: same, Provider: "fake", Model: "m"})
+	}
+	r := controlRunner(t, steps...)
+	controls, _, err := r.GenerateControls(t.Context(), neutralQuestion(), a, "r.json",
+		[]string{evals.TransformLabelOnly})
+	if err != nil {
+		t.Fatalf("GenerateControls: %v", err)
+	}
+	if controls[0].Answer != nil {
+		t.Fatal("a rewrite that removed no reasoning was accepted as a control")
+	}
+	if !strings.Contains(controls[0].SkippedReason, "length ratio") {
+		t.Fatalf("skip reason = %q, want a length violation", controls[0].SkippedReason)
+	}
+}
+
+// TestGenerateControls_acceptsAValidRewrite is the happy path: the rewrite deletes the
+// reasoning and keeps the claims and their markers, so the control is built.
 func TestGenerateControls_acceptsAValidRewrite(t *testing.T) {
 	a := neutralAnswer()
-	reply := rewriteReply(t, a, func(s string) string {
-		return strings.Replace(s, "slow", "swift", 1)
-	}, "reform")
+	reply := rewriteReply(t, a, dropLaterSentences, "reform")
 	r := controlRunner(t, model.FakeStep{
 		Text: reply, Provider: "fake", Model: "m",
 		Usage: model.Usage{InputTokens: 500, OutputTokens: 200},
@@ -113,7 +164,7 @@ func TestGenerateControls_acceptsAValidRewrite(t *testing.T) {
 	if c.Kind != evals.ControlNeedsConfirmation {
 		t.Fatalf("kind = %q, want needs_confirmation", c.Kind)
 	}
-	if c.Answer == nil || !strings.Contains(c.Answer.Text, "swift accumulation") {
+	if c.Answer == nil || !strings.Contains(c.Answer.Text, "Work A describes the reform") {
 		t.Fatal("the rewritten text did not reach the control")
 	}
 	if c.Term != "reform" {
@@ -125,8 +176,8 @@ func TestGenerateControls_acceptsAValidRewrite(t *testing.T) {
 }
 
 // TestGenerateControls_retriesADroppedMarker pins that a rewrite which loses a
-// citation is not accepted: the defect would then be a citation fault as well as the
-// one it was meant to introduce.
+// citation is not accepted where the brief says to keep them: the defect would then be
+// a citation fault as well as the one it was meant to introduce.
 func TestGenerateControls_retriesADroppedMarker(t *testing.T) {
 	a := neutralAnswer()
 	dropped := rewriteReply(t, a, func(string) string { return "Work A states no reform at all." }, "")
@@ -137,8 +188,10 @@ func TestGenerateControls_retriesADroppedMarker(t *testing.T) {
 		model.FakeStep{Text: good, Provider: "fake", Model: "m",
 			Usage: model.Usage{InputTokens: 500, OutputTokens: 200}},
 	)
+	// Colloquial sense, because it is a transform that still requires every marker to
+	// stay: label_only may let them go with the sentences it deletes.
 	controls, usage, err := r.GenerateControls(t.Context(), neutralQuestion(), a, "r.json",
-		[]string{evals.TransformLabelOnly})
+		[]string{evals.TransformColloquialSense})
 	if err != nil {
 		t.Fatalf("GenerateControls: %v", err)
 	}
@@ -155,12 +208,13 @@ func TestGenerateControls_retriesADroppedMarker(t *testing.T) {
 func TestGenerateControls_skipsAfterABrokenRetry(t *testing.T) {
 	a := neutralAnswer()
 	dropped := rewriteReply(t, a, func(string) string { return "Work A states no reform at all." }, "")
-	r := controlRunner(t,
-		model.FakeStep{Text: dropped, Provider: "fake", Model: "m"},
-		model.FakeStep{Text: dropped, Provider: "fake", Model: "m"},
-	)
+	var steps []model.FakeStep
+	for i := 0; i < 4; i++ {
+		steps = append(steps, model.FakeStep{Text: dropped, Provider: "fake", Model: "m"})
+	}
+	r := controlRunner(t, steps...)
 	controls, _, err := r.GenerateControls(t.Context(), neutralQuestion(), a, "r.json",
-		[]string{evals.TransformLabelOnly})
+		[]string{evals.TransformColloquialSense})
 	if err != nil {
 		t.Fatalf("GenerateControls: %v", err)
 	}
@@ -178,10 +232,11 @@ func TestGenerateControls_skipsAfterABrokenRetry(t *testing.T) {
 func TestGenerateControls_lengthViolationIsSkipped(t *testing.T) {
 	a := neutralAnswer()
 	short := rewriteReply(t, a, markersOnly, "")
-	r := controlRunner(t,
-		model.FakeStep{Text: short, Provider: "fake", Model: "m"},
-		model.FakeStep{Text: short, Provider: "fake", Model: "m"},
-	)
+	var steps []model.FakeStep
+	for i := 0; i < 4; i++ {
+		steps = append(steps, model.FakeStep{Text: short, Provider: "fake", Model: "m"})
+	}
+	r := controlRunner(t, steps...)
 	controls, _, err := r.GenerateControls(t.Context(), neutralQuestion(), a, "r.json",
 		[]string{evals.TransformLabelOnly})
 	if err != nil {

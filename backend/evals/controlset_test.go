@@ -177,6 +177,77 @@ func TestWriteControlSet_keepsGeneratedControls(t *testing.T) {
 	}
 }
 
+// TestWriteControlSet_keepsTransformsItDidNotRegenerate is the regression for a rebuild
+// that silently deleted the rest of the set.
+//
+// Changing one transform's brief regenerates that transform only. The old code kept a
+// previous control only when the fresh build contained one with the same id, so every
+// control of an unregenerated transform vanished — along with any measurement built on
+// it, and any confirmation a person had written.
+func TestWriteControlSet_keepsTransformsItDidNotRegenerate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "controls")
+	a := neutralAnswer()
+	broken, err := evals.CloneAnswer(a)
+	if err != nil {
+		t.Fatalf("clone: %v", err)
+	}
+	kept := evals.Control{
+		ID: "q-neutral/merge_senses", QuestionID: "q-neutral", Transform: evals.TransformMergeSenses,
+		Kind:    evals.ControlNeedsConfirmation,
+		Targets: []evals.Dimension{evals.DimSenseAccuracy},
+		Term:    "kept-sense-control",
+		Answer:  &broken,
+	}
+	first := evals.ControlSet{
+		Questions: []evals.Question{neutralQuestion()},
+		Originals: []evals.Answer{a},
+		Items:     []evals.Control{kept},
+	}
+	if err := evals.WriteControlSet(dir, first); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+
+	// The rebuild regenerates label_only only, which is what a brief change to one
+	// transform requires.
+	fresh := evals.Control{
+		ID: "q-neutral/label_only", QuestionID: "q-neutral", Transform: evals.TransformLabelOnly,
+		Kind:    evals.ControlNeedsConfirmation,
+		Targets: []evals.Dimension{evals.DimAnalyticDepth},
+		Term:    "regenerated",
+		Answer:  &broken,
+	}
+	second := evals.ControlSet{
+		Questions: []evals.Question{neutralQuestion()},
+		Originals: []evals.Answer{a},
+		Items:     []evals.Control{fresh},
+	}
+	if err := evals.WriteControlSet(dir, second); err != nil {
+		t.Fatalf("second write: %v", err)
+	}
+	back, err := evals.ReadControlSet(dir)
+	if err != nil {
+		t.Fatalf("ReadControlSet: %v", err)
+	}
+	var foundKept, foundFresh bool
+	for _, c := range back.Items {
+		switch c.ID {
+		case "q-neutral/merge_senses":
+			foundKept = true
+			if c.Term != "kept-sense-control" {
+				t.Fatalf("an unregenerated control was replaced: term = %q", c.Term)
+			}
+		case "q-neutral/label_only":
+			foundFresh = true
+		}
+	}
+	if !foundKept {
+		t.Fatal("a control of a transform that was not regenerated disappeared")
+	}
+	if !foundFresh {
+		t.Fatal("the regenerated control did not land")
+	}
+}
+
 // TestRenderSpotCheck_statesNoVerdict keeps the review honest: a sheet that says
 // which answer is worse would be confirming itself rather than asking a person.
 func TestRenderSpotCheck_statesNoVerdict(t *testing.T) {

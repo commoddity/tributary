@@ -40,6 +40,7 @@ dimension can fail.
        --generate      add model-written controls (costs money; needs --max-cost)
        --max-cost USD  stop before exceeding this spend (default 0, which refuses --generate)
        --concurrency N how many rewrites to run at once (default 4)
+       --transform T   only regenerate this model-written transform (repeatable)
 
   judge --controls DIR   controls directory from 'make' (required)
         --label NAME     step name for this measurement, such as baseline (required)
@@ -111,6 +112,9 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	generate := fs.Bool("generate", false, "add model-written controls")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	concurrency := fs.Int("concurrency", 4, "how many rewrites to run at once")
+	transformFlags := multiFlag{}
+	fs.Var(&transformFlags, "transform",
+		"only regenerate this model-written transform (repeatable); empty regenerates all")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
 	reportFlags := multiFlag{}
 	fs.Var(&reportFlags, "report", "report.json of a judged run (repeatable)")
@@ -206,6 +210,21 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 		transformCount := len(evals.GeneratedTransforms())
+		var transforms []string
+		for _, name := range transformFlags {
+			if !evals.IsGeneratedTransform(name) {
+				_, _ = fmt.Fprintf(stderr,
+					"tributary: %q is not a model-written transform; the known ones are %s\n",
+					name, strings.Join(evals.GeneratedTransforms(), ", "))
+				return 2
+			}
+			transforms = append(transforms, name)
+		}
+		if len(transforms) > 0 {
+			// Only the requested transforms are billed, so the estimate and the cap
+			// must count those rather than the whole catalogue.
+			transformCount = len(transforms)
+		}
 		// Priced at the sheet in force now, so the estimate agrees with the window the
 		// dry run prints. Without this it quotes peak rates off-peak and overstates the
 		// bill by half.
@@ -235,7 +254,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		})
 		perCall := est.TotalUSD / float64(max(est.Calls, 1))
 		generated, usage, gerr := generateAll(ctx, runner, set, prices, refs[0],
-			*concurrency, *maxCost, perCall, stderr)
+			*concurrency, *maxCost, perCall, stderr, transforms)
 		if gerr != nil {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", gerr)
 			return 1
@@ -319,6 +338,7 @@ func buildControlSet(reports []string) (evals.ControlSet, controlCounts, error) 
 func generateAll(
 	ctx context.Context, r *evals.Runner, set evals.ControlSet, prices model.PriceTable,
 	ref evals.ModelRef, concurrency int, maxCost float64, perCall float64, stderr io.Writer,
+	transforms []string,
 ) ([]evals.Control, model.Usage, error) {
 	if concurrency < 1 {
 		concurrency = 1
@@ -360,7 +380,7 @@ func generateAll(
 			if gctx.Err() != nil {
 				return nil
 			}
-			controls, u, _ := r.GenerateControls(gctx, q, original, "", nil)
+			controls, u, _ := r.GenerateControls(gctx, q, original, "", transforms)
 			mu.Lock()
 			spent += u.WithCostAt(prices, ref.Provider, ref.Model, started).USD
 			mu.Unlock()
