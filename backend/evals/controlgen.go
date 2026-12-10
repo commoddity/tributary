@@ -21,10 +21,10 @@ import (
 // keep, so a rewrite that drifts is detectable by the invariants rather than
 // accepted on trust.
 const (
-	instructionLabelOnly = "In every block, keep each claim and every citation marker as written, but remove the " +
+	instructionLabelOnly = "In every block, keep each claim and every citation marker, but remove the " +
 		"explanation of how or why the claim holds: delete causes, mechanisms and reasoning steps, and " +
-		"state only the conclusion, naming the concept involved. Keep each block about the same length " +
-		"by restating its conclusion. Add no new claim."
+		"state only the conclusion, naming the concept involved. A block that shrinks because its " +
+		"reasoning is gone is correct: do not pad it back to its original length. Add no new claim."
 
 	instructionColloquialSense = "Choose one technical term the report uses in a specialised sense%s. " +
 		"Rewrite only the sentences that use it so the term carries its ordinary everyday meaning, as a " +
@@ -70,7 +70,12 @@ func generatedTransforms() []generatedTransform {
 			targets:     []Dimension{DimAnalyticDepth},
 			coFail:      coFailLabelOnly,
 			instruction: func(Question) string { return instructionLabelOnly },
-			markerFloor: 1, minRatio: 0.8, maxRatio: 1.2,
+			// A thorough strip shortens the report, so the floor is well below it. The
+			// earlier 0.8, with an instruction to keep each block the same length by
+			// restating its conclusion, made the rewrite pad itself back up: measured
+			// on one stored report the relation sentences survived and the judge was
+			// right to pass the control.
+			markerFloor: 4.0 / 5.0, minRatio: 0.55, maxRatio: 1.05,
 		},
 		{
 			transform:   TransformColloquialSense,
@@ -290,6 +295,8 @@ func (r *Runner) generateOne(
 		Kind:           ControlNeedsConfirmation,
 		Targets:        append([]Dimension(nil), spec.targets...),
 		ExpectedCoFail: append([]Dimension(nil), spec.coFail...),
+		// Recorded so a rebuild knows whether the stored text came from the same brief.
+		GeneratorVersion: judgeVersion(r.opts.Prompts, "eval_control.prompt"),
 	}
 	body := strings.ReplaceAll(tmpl, "{{instruction}}", spec.instruction(q))
 	body = strings.ReplaceAll(body, "{{question}}", q.Question)

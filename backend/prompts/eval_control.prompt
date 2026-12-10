@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v1
+  version: v2
 ---
 You are rewriting one research report so that it commits exactly one named defect, for
 testing whether a judge can spot that defect. You are not improving the report and not

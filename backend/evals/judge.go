@@ -544,7 +544,43 @@ func checkReadingVerdict(v Verdict, catalogue []ReadingCheck) (Verdict, error) {
 			return Verdict{}, fmt.Errorf("evals: judge did not score check %q on %q", c.ID, v.Dimension)
 		}
 	}
+	if err := checkMutuallyExclusive(v); err != nil {
+		return Verdict{}, err
+	}
 	return v, nil
+}
+
+// checkMutuallyExclusive rejects a reply that asserts both halves of a complementary
+// pair.
+//
+// AD-F1 says no paragraph anywhere traces the reasoning a passage gives, and AD-R2 says
+// at least one paragraph does. Both present is a contradiction, not a nuanced finding,
+// and the first version of this catalogue produced exactly that on 12 of 21 items:
+// the judge faulted a report for having no chain while quoting the chain it found. A
+// contradictory reply is retried, because it is a broken judgement rather than a
+// verdict about the report.
+func checkMutuallyExclusive(v Verdict) error {
+	present := make(map[string]bool, len(v.Checks))
+	for _, c := range v.Checks {
+		if c.Present {
+			present[c.ID] = true
+		}
+	}
+	pairs := [][2]string{
+		// "no paragraph traces reasoning" against "at least one paragraph does".
+		{"AD-F1", "AD-R2"},
+		// "the body is a sequence of summaries and no sentence relates a claim" against
+		// "at least one sentence relates two claims".
+		{"DS-F1", "DS-R2"},
+	}
+	for _, pair := range pairs {
+		if present[pair[0]] && present[pair[1]] {
+			return fmt.Errorf(
+				"evals: judge scored check %q and %q on %q, which cannot both be true",
+				pair[0], pair[1], v.Dimension)
+		}
+	}
+	return nil
 }
 
 // ScoreJudgement computes the reading levels of a parsed judgement.

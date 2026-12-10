@@ -81,17 +81,14 @@ var readingCatalogue = []ReadingCheck{
 	},
 	{
 		ID: "AD-F1", Dimension: DimAnalyticDepth, Kind: CheckHardFault,
-		Text: "Label without chain: the report names a concept, mechanism or relation and moves " +
-			"on, where its cited passages give the reasoning behind it.",
+		Text: "No chain anywhere: no paragraph in the report traces the reasoning a cited passage " +
+			"gives, so concepts, mechanisms and relations are named and dropped. This is a property " +
+			"of the whole report: one sentence that states what a cited passage says, and cites it, " +
+			"is not this fault even when it does not re-narrate the passage's reasoning.",
 	},
 	{
 		ID: "AD-F2", Dimension: DimAnalyticDepth, Kind: CheckSoftFault,
 		Text: "Restatement: a paragraph restates a passage without saying how it bears on the question.",
-	},
-	{
-		ID: "AD-F3", Dimension: DimAnalyticDepth, Kind: CheckSoftFault,
-		Text: "Unmarked own step: the report adds a step of reasoning that no cited passage gives, " +
-			"and does not mark it as its own inference.",
 	},
 	{
 		ID: "AD-R2", Dimension: DimAnalyticDepth, Kind: CheckRequirement,

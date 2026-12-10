@@ -146,6 +146,11 @@ func WriteControlSet(dir string, set ControlSet) error {
 // keepGenerated replaces a generated control's answer with the one already on disk,
 // so a rebuild reproduces the deterministic controls without changing what was
 // judged.
+//
+// A control is kept only when the generator prompt version matches. A different
+// version is a different rewrite brief, so keeping the old text would silently mix
+// two generations in one label — and a person's confirmation of the old text would
+// then apply to text they never read.
 func keepGenerated(fresh, previous []Control) []Control {
 	held := make(map[string]Control, len(previous))
 	for _, c := range previous {
@@ -156,7 +161,7 @@ func keepGenerated(fresh, previous []Control) []Control {
 	out := make([]Control, 0, len(fresh))
 	for _, c := range fresh {
 		if c.Kind == ControlNeedsConfirmation {
-			if kept, ok := held[c.ID]; ok {
+			if kept, ok := held[c.ID]; ok && kept.GeneratorVersion == c.GeneratorVersion {
 				out = append(out, kept)
 				continue
 			}

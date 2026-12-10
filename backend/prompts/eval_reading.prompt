@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v1
+  version: v2
 ---
 You are scoring ONE dimension of one research report: **{{dimension}}**.
 

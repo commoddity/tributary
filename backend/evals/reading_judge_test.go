@@ -16,7 +16,112 @@ func readingQuestion() evals.Question {
 	}
 }
 
-// TestJudgeReading_retriesAMissingCheck is the contract that keeps a malformed reply
+// TestCheckReading_rejectsComplementaryChecksBothPresent stops the contradiction the
+// first catalogue produced: the judge faulted a report for having no chain while
+// quoting the chain it found, on 12 of 21 items.
+func TestCheckReading_rejectsComplementaryChecksBothPresent(t *testing.T) {
+	q := readingQuestion()
+	cases := []struct {
+		name string
+		dim  evals.Dimension
+		both [2]string
+	}{
+		{name: "depth: no chain and a chain", dim: evals.DimAnalyticDepth,
+			both: [2]string{"AD-F1", "AD-R2"}},
+		{name: "dialectical: stacking and a relation", dim: evals.DimDialecticalStructure,
+			both: [2]string{"DS-F1", "DS-R2"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			checks := evals.ReadingChecksFor(q, tc.dim)
+			parts := make([]string, 0, len(checks))
+			for _, c := range checks {
+				// Both halves of the pair present, every other check absent.
+				present := c.ID == tc.both[0] || c.ID == tc.both[1]
+				quote := ""
+				if present {
+					quote = answerText
+				}
+				parts = append(parts, `{"id":"`+c.ID+`","present":`+boolJSON(present)+
+					`,"quote":"`+quote+`","note":"n"}`)
+			}
+			raw := `{"dimension":"` + string(tc.dim) + `","checks":[` + strings.Join(parts, ",") + `],"note":"n"}`
+			full := `{"verdicts":[` + raw + `],"summary":"s"}`
+			_, perr := evals.ParseJudgementFor(full, q)
+			if perr == nil {
+				t.Fatalf("%s and %s were both accepted", tc.both[0], tc.both[1])
+			}
+			if !strings.Contains(perr.Error(), "cannot both be true") {
+				t.Fatalf("error = %v, want it to name the contradiction", perr)
+			}
+			// A contradiction is a broken judgement, so it is retried rather than
+			// failing the answer outright.
+			if !evals.ShouldRetryJudgement(model.GenerateRequest{}, perr) {
+				t.Fatalf("error %q is not retried", perr)
+			}
+		})
+	}
+}
+
+// TestCheckReading_acceptsOneHalfOfEachPair keeps the guard from rejecting a valid
+// reply: exactly one of the pair present is the shape a real verdict has.
+func TestCheckReading_acceptsOneHalfOfEachPair(t *testing.T) {
+	q := readingQuestion()
+	for _, tt := range []struct {
+		dim     evals.Dimension
+		present string
+	}{
+		{evals.DimAnalyticDepth, "AD-F1"},
+		{evals.DimAnalyticDepth, "AD-R2"},
+		{evals.DimDialecticalStructure, "DS-F1"},
+		{evals.DimDialecticalStructure, "DS-R2"},
+	} {
+		t.Run(string(tt.dim)+"/"+tt.present, func(t *testing.T) {
+			// A complete judgement needs every judged dimension, so the reply is built
+			// from the fixture and then this dimension's checks are replaced.
+			raw := judgeJSONFor(q)
+			checks := evals.ReadingChecksFor(q, tt.dim)
+			parts := make([]string, 0, len(checks))
+			for _, c := range checks {
+				present := c.ID == tt.present
+				quote := ""
+				if present {
+					quote = answerText
+				}
+				parts = append(parts, `{"id":"`+c.ID+`","present":`+boolJSON(present)+
+					`,"quote":"`+quote+`","note":"n"}`)
+			}
+			want := `{"dimension":"` + string(tt.dim) + `","checks":[` +
+				strings.Join(parts, ",") + `],"note":"n"}`
+			got := `{"dimension":"` + string(tt.dim) + `","checks":[` +
+				readingChecksJSON(q, tt.dim) + `],"note":"ok"}`
+			if !strings.Contains(raw, got) {
+				t.Fatalf("fixture shape changed; cannot substitute:\n%s", got)
+			}
+			raw = strings.Replace(raw, got, want, 1)
+			if _, err := evals.ParseJudgementFor(raw, q); err != nil {
+				t.Fatalf("a valid reply was rejected: %v", err)
+			}
+		})
+	}
+}
+
+// readingChecksJSON is a dimension's fixture checks as they appear inside a verdict.
+func readingChecksJSON(q evals.Question, d evals.Dimension) string {
+	checks := make([]string, 0, 6)
+	for _, c := range evals.ReadingChecksFor(q, d) {
+		present := c.Kind == evals.CheckRequirement
+		quote := ""
+		if present {
+			quote = harnessAnswerQuote
+		}
+		checks = append(checks, `{"id":"`+c.ID+`","present":`+boolJSON(present)+
+			`,"quote":"`+quote+`","note":"ok"}`)
+	}
+	return strings.Join(checks, ",")
+}
+
+// TestJudgeReading_retriesAMissingCheck is the contract that keeps a malformed
 // from failing an answer: a reply missing one check id is a parse error whose text
 // the retry rule recognises, so the second attempt is used.
 func TestJudgeReading_retriesAMissingCheck(t *testing.T) {
@@ -110,9 +215,14 @@ func TestParseJudgementFor_aPresentCheckNeedsAQuote(t *testing.T) {
 func TestScoreJudgement_ignoresTheJudgesPass(t *testing.T) {
 	q := readingQuestion()
 	// A reply that claims a pass on every dimension while showing the stacking fault.
+	// DS-R2 must go absent too: "no sentence relates a claim" and "at least one does"
+	// cannot both be true, and the parser now rejects that pair.
 	raw := strings.Replace(judgeJSONFor(q),
 		`{"id":"DS-F1","present":false,"quote":"","note":"ok"}`,
 		`{"id":"DS-F1","present":true,"quote":"`+harnessAnswerQuote+`","note":"stacks"}`, 1)
+	raw = strings.Replace(raw,
+		`{"id":"DS-R2","present":true,"quote":"`+harnessAnswerQuote+`","note":"ok"}`,
+		`{"id":"DS-R2","present":false,"quote":"","note":"no relation"}`, 1)
 	raw = strings.Replace(raw, `"dimension":"dialectical_structure","checks"`,
 		`"dimension":"dialectical_structure","pass":true,"checks"`, 1)
 
@@ -161,8 +271,8 @@ func TestScoreJudgement_carriesTheVerifiedChecks(t *testing.T) {
 		if v.Dimension != evals.DimAnalyticDepth {
 			continue
 		}
-		if len(v.Checks) != 4 {
-			t.Fatalf("checks = %d, want the four analytic-depth checks", len(v.Checks))
+		if len(v.Checks) != 3 {
+			t.Fatalf("checks = %d, want the three analytic-depth checks", len(v.Checks))
 		}
 		if v.Level != 3 {
 			t.Fatalf("level = %d, want 3", v.Level)

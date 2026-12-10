@@ -126,7 +126,6 @@ func TestScoreReading_untargetedIsReported(t *testing.T) {
 	results := []evals.CheckResult{
 		result("AD-F1", false, ""),
 		result("AD-F2", false, ""),
-		result("AD-F3", false, ""),
 		result("AD-R2", true, answerText),
 	}
 	_, _, _, untargeted := evals.ScoreReading(checks, results, answerText)
@@ -144,7 +143,7 @@ func TestReadingChecksFor_coversEachDimensionOnce(t *testing.T) {
 		want      []string
 	}{
 		{evals.DimDialecticalStructure, []string{"DS-F1", "DS-F2", "DS-F3", "DS-R2"}},
-		{evals.DimAnalyticDepth, []string{"AD-F1", "AD-F2", "AD-F3", "AD-R2"}},
+		{evals.DimAnalyticDepth, []string{"AD-F1", "AD-F2", "AD-R2"}},
 		{evals.DimSenseAccuracy, []string{"SA-F1", "SA-F2", "SA-F3"}},
 	}
 	for _, tt := range tests {

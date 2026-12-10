@@ -18,7 +18,9 @@ func TestVersion_chatPrompts(t *testing.T) {
 		"eval_judge.prompt": "v10",
 		// The dedicated reading call: one dimension, one named check at a time, with
 		// every quote verified by code.
-		"eval_reading.prompt": "v1",
+		// v2 is the same template over a changed catalogue: AD-F1 became a report-level
+		// fault and AD-F3 was dropped as a duplicate of attribution_correctness.
+		"eval_reading.prompt": "v2",
 		// The ungrounded rubric is a separate prompt because it judges an answer
 		// that had no sources at all. Pinned for the same reason.
 		"eval_judge_ungrounded.prompt": "v1",
@@ -26,7 +28,10 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// The control rewriter turns a stored report into a known-bad copy. Its
 		// version is pinned because a later rewrite has to be the same rewrite to be
 		// comparable with the controls an earlier run judged.
-		"eval_control.prompt": "v1",
+		// v2 stops asking the rewrite to pad a shortened block back to its original
+		// length, which made the label_only control keep the reasoning it was meant
+		// to remove.
+		"eval_control.prompt": "v2",
 	}
 	var l Loader
 	for name, version := range want {

@@ -73,6 +73,10 @@ type Control struct {
 	Invariants    ControlInvariants `json:"invariants"`
 	// Term is the word a generated sense control rewrote.
 	Term string `json:"term,omitempty"`
+	// GeneratorVersion is the eval_control.prompt version that wrote a generated
+	// control. A rebuild keeps a stored control only when this matches the prompt in
+	// use, because a different version is a different rewrite brief.
+	GeneratorVersion string `json:"generator_version,omitempty"`
 	// Answer is the broken copy, absent when the control was skipped.
 	Answer *Answer `json:"answer,omitempty"`
 }
@@ -369,8 +373,18 @@ func decideContradiction(a *Answer) (string, ControlInvariants) {
 //
 // Whole words only: "thus" inside "enthusiast" is not a causal link, and deleting
 // that sentence would remove a claim the control was meant to keep.
+//
+// A first version listed thirteen connectives and missed most real causal phrasing:
+// measured on one stored report, "is the political expression of", "must find" and
+// "produces" all survived, so the control kept the reasoning it was meant to remove
+// and the judge was right to pass it.
+//
+// "since" is deliberately absent: it is usually temporal ("since 1951"), and deleting
+// those sentences would remove claims the control is meant to keep.
 var causalPattern = regexp.MustCompile(`(?i)\b(because|therefore|thus|hence|so that|which means|` +
-	`as a result|consequently|in turn|leads to|results in|explains why|through which|by which)\b`)
+	`as a result|as a consequence|consequently|in turn|leads to|led to|results in|produces|` +
+	`produce|produced|explains why|through which|by which|is the (political )?expression of|` +
+	`must find|cannot find|driven by|gives rise to|stems from)\b`)
 
 // stripCausal deletes every sentence that says why or how, leaving the conclusions.
 // The report still reads as prose and still cites, so only a judge reading for
