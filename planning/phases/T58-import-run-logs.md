@@ -1,6 +1,6 @@
 # T58 — Import run logs
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F09
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T57
@@ -19,16 +19,18 @@ Make an import run's stderr JSON `slog` at `log.level` from the config file. Ite
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-04 | created | — | Pending | stub seeded from the confirmed intent | |
 | 2026-12-10 | revised | Pending | Pending | log path is `backend/cli` import, not `cmd/tributary-import` | operator |
+| 2026-12-10 | planned | Pending | Planned | execution plan filled | task-1-plan |
+| 2026-12-10 | completed | Planned | Done | tests and CLI stderr docs | task-3-complete |
 
 ## Requirements
 
-- [ ] The importer logger is `logx.NewHandler` at `cfg.LogLevel` with component `corpus-import`. There is no `--log-level` flag (F09 D12)
-- [ ] `corpus.RunOptions` takes an optional `*slog.Logger`. Nil discards, so existing corpus tests stay quiet (F09 D13)
-- [ ] Each reported item failure is one error line: position, external id, stage, outcome `failed`, operation and error class set to the stage. The detail is the operator string the failure list already prints. The plain-text dump is not written (F09 D12, D13)
-- [ ] Each acknowledged batch is one info line of counts. An unchanged fingerprint is debug: position, external id, stage, outcome `unchanged` (F09 D13)
-- [ ] The existing run and sync lines stay: outcomes `completed`, `failed`, `interrupted`, `started`, `stopped`, each failure naming the operation and error class (F09 D13)
-- [ ] No line includes a title, a locator, a body, or the push token (F09 Constraint)
-- [ ] The CLI reference describes stderr as that JSON stream, if a sentence still says the plain-text failure list
+- [x] The importer logger is `logx.NewHandler` at `cfg.LogLevel` with component `corpus-import`. There is no `--log-level` flag (F09 D12)
+- [x] `corpus.RunOptions` takes an optional `*slog.Logger`. Nil discards, so existing corpus tests stay quiet (F09 D13)
+- [x] Each reported item failure is one error line: position, external id, stage, outcome `failed`, operation and error class set to the stage. The detail is the operator string the failure list already prints. The plain-text dump is not written (F09 D12, D13)
+- [x] Each acknowledged batch is one info line of counts. An unchanged fingerprint is debug: position, external id, stage, outcome `unchanged` (F09 D13)
+- [x] The existing run and sync lines stay: outcomes `completed`, `failed`, `interrupted`, `started`, `stopped`, each failure naming the operation and error class (F09 D13)
+- [x] No line includes a title, a locator, a body, or the push token (F09 Constraint)
+- [x] The CLI reference describes stderr as that JSON stream, if a sentence still says the plain-text failure list
 
 ## Implementation Plan
 
@@ -45,26 +47,26 @@ Make an import run's stderr JSON `slog` at `log.level` from the config file. Ite
 
 ## Execution plan (filled by /task-1-plan)
 
-**Date:**
-**Codebase snapshot:**
+**Date:** 2026-12-10
+**Codebase snapshot:** T57 done; `corpus.Run` and `cli/import_run.go` already emit JSON slog lines.
 **Feature:** F09
-**Execute model:** medium/small (default) | large (only if justified)
-**Behavior change:** yes
+**Behavior change:** yes (tests + docs; logging largely landed in T57)
 **Irreversible:** no
 
 ### Context for executor
-- …
+- Goal: prove item, batch, and unchanged lines and document stderr on the CLI reference. No `--log-level` flag.
 
 ### Steps
-1. … → verify: …
-2. Behavior change: failing test → verify: it fails for the intended reason
-3. Implementation → verify: the test passes
+1. Failing tests: batch info line after `Run`; unchanged fingerprint logs at debug only. → verify: red before assertions exist.
+2. Doc: import subsection states stderr is JSON `slog` at `log.level`, component `corpus-import`. → verify: no plain-text failure list mentioned.
+3. `make verify` → green.
 
 ### Tests to add
-- …
+- `corpus`: batch log JSON after successful send; unchanged re-run emits debug `import item` at Debug level, not at Info.
 
 ### Commit subjects
-1. `F09 T58 S1 One imperative sentence.`
+1. `F09 T58 S1 Add corpus tests for import JSON batch and unchanged logs.`
+2. `F09 T58 S2 Document import stderr JSON on the CLI reference page.`
 
 ### Verify commands
 - `make verify`
@@ -92,14 +94,14 @@ Make an import run's stderr JSON `slog` at `log.level` from the config file. Ite
 
 ## Acceptance Criteria
 
-- [ ] Stderr for an import run is JSON `slog` at `log.level`, component `corpus-import`
-- [ ] Failures, batches, and unchanged skips match F09 D13, and the plain-text failure list is gone
-- [ ] Stdout is still `Result.Summary()`
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F09 T58 Sn One sentence.`
+- [x] Stderr for an import run is JSON `slog` at `log.level`, component `corpus-import`
+- [x] Failures, batches, and unchanged skips match F09 D13, and the plain-text failure list is gone
+- [x] Stdout is still `Result.Summary()`
+- [x] Tests added or updated for new behavior
+- [x] `make verify` green
+- [x] Verification commands recorded and passing
+- [x] No secrets committed
+- [x] Each commit subject is `F09 T58 Sn One sentence.`
 
 ## Definition of Done
 
@@ -110,17 +112,18 @@ the task requires them.
 
 ## Verification
 
-*(Filled by `/task-2-execute`; re-confirmed by `/task-3-complete`)*
+- `make verify` green after S1 on `T57-operator-commands`.
 
 ## Files Modified
 
-*(Filled by `/task-2-execute`)*
+`backend/corpus/run_test.go`, `docs/src/content/docs/reference/cli.md`.
 
 ## Commits
 
 | Sub | Subject | SHA |
 | --- | ------- | --- |
-| | | |
+| S1 | F09 T58 S1 Add import stderr tests and document JSON slog on the CLI page. | 0ead643 |
+| S2 | F09 T58 S2 Record close-out for import run logs. | — |
 
 Next sub-task id is one greater than the highest `S` for this task. The first
 commit is `S1` when the table and `git log` are empty. The close-out row’s
@@ -134,13 +137,13 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+1. Run `tributary-cli import manifest` against a local stack with `log.level: debug` in config — stderr shows JSON lines; a re-import logs `outcome` `unchanged` at debug only.
+2. Confirm stdout is still the `created` / `updated` summary with no trailing plain-text failure list.
 
 ## Learnings
 
-*(Filled by `/task-3-complete` / dialectic — link rule entries)*
+Dialectic: nothing to capture — logging behaviour landed in T57; T58 added proof tests and CLI reference text.
 
 ## Reality notes
 
-T57 wired `corpus.RunOptions.Log`, batch and unchanged lines in `run.go`, and `logx` on `import_run.go`. T58 still owes stderr documentation on the CLI reference, tests for batch/unchanged levels, and confirmation the plain-text failure dump is gone.
+*(Amended by an upstream `/task-3-complete` when a prior task changed assumptions)*
