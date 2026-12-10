@@ -359,6 +359,9 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: encode floor: %v\n", err)
 		return 1
 	}
+	// The header is written from the constant, not kept in the file: this path rebuilds
+	// the file from the record, so a comment stored in it would be lost on every write.
+	raw = append([]byte(evals.FloorHeader), raw...)
 	path := floorPath(*floorFlag)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: create floor dir: %v\n", err)

@@ -348,6 +348,35 @@ func TestFloorCheck_onlyRegressionAndDriftFail(t *testing.T) {
 	}
 }
 
+// TestRenderFloor_productColumnShowsACount pins the unit in the product column.
+//
+// The record stores a rate, so printing it beside a denominator produced "0.79 of 14",
+// which reads as a fraction of fourteen rather than eleven of them. Measured on the
+// recorded floor, where every row showed a decimal where a count belongs.
+func TestRenderFloor_productColumnShowsACount(t *testing.T) {
+	f, err := evals.ParseFloor([]byte(validFloorYAML()))
+	if err != nil {
+		t.Fatalf("ParseFloor: %v", err)
+	}
+	answers, passed := 14, 11
+	for i := range f.Dimensions {
+		if f.Dimensions[i].Dimension != evals.DimDialecticalStructure {
+			continue
+		}
+		f.Dimensions[i].Product = &evals.FloorProduct{
+			PassRate: float64(passed) / float64(answers),
+			Answers:  answers,
+		}
+	}
+	doc := evals.RenderFloor(f)
+	if !strings.Contains(doc, "11 of 14") {
+		t.Fatalf("the product column does not show a count:\n%s", doc)
+	}
+	if strings.Contains(doc, "0.79 of 14") {
+		t.Fatalf("the product column printed a rate beside a denominator:\n%s", doc)
+	}
+}
+
 // TestRenderFloorReport_neverPrintsAFabricatedZero pins the rendering: an absent
 // measurement shows as a dash, because "0.00" for a dimension nobody measured reads
 // as a catastrophe rather than as an absence.

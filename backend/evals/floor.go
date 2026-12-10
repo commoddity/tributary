@@ -414,7 +414,11 @@ func RenderFloor(f Floor) string {
 		}
 		product := "not measured"
 		if d.Product != nil {
-			product = fmt.Sprintf("%.2f of %d", d.Product.PassRate, d.Product.Answers)
+			// The record stores a rate, not a count, so the count is recovered for the
+			// table. Printing the rate as "0.79 of 14" reads as a fraction of fourteen
+			// rather than eleven of them.
+			passed := int(math.Round(d.Product.PassRate * float64(d.Product.Answers)))
+			product = fmt.Sprintf("%d of %d", passed, d.Product.Answers)
 		}
 		target := "none"
 		if d.Target != nil {

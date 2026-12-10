@@ -14,69 +14,74 @@
 #               validated.
 #
 # A floor on an unvalidated dimension is refused, because it would claim a
-# measurement that cannot be trusted. Analytic depth has no floor for that reason.
+# measurement that cannot be trusted.
 version: 1
-recorded_at: "2026-12-10T01:24:00Z"
+recorded_at: "2026-12-10T15:38:12Z"
 instrument:
-  judge_provider: deepseek
-  judge_model: deepseek-flash
-  prompt_versions:
-    eval_judge.prompt: v7
-    eval_claim.prompt: v2
+    judge_provider: deepseek
+    judge_model: deepseek-flash
+    prompt_versions:
+        eval_claim.prompt: v2
+        eval_judge.prompt: v10
+        eval_reading.prompt: v2
 dimensions:
-  - dimension: dialectical_structure
-    label: baseline
-    instrument:
-      sensitivity: 0.87
-      min_sensitivity: 0.87
-      stability_kappa: 0.82
-      off_target: 0.07
-      status: validated
-    product:
-      pass_rate: 1.00
-      answers: 14
-      note: "saturated under the v7 rubric, so it is not yet a quality claim"
-    target:
-      sensitivity: 0.95
-      note: "20 of 23 by-construction controls are caught; the three misses are stacking and deciding controls the judge passed"
-  - dimension: sense_accuracy
-    label: baseline
-    instrument:
-      sensitivity: 0.80
-      min_sensitivity: 0.80
-      stability_kappa: 0.74
-      off_target: 0.02
-      status: validated
-    product:
-      pass_rate: 1.00
-      answers: 14
-      note: "saturated under the v7 rubric, so it is not yet a quality claim"
-    target:
-      sensitivity: 0.95
-      note: "4 of 5 confirmed rewrites are caught, and the private set's merge_senses controls carry most of this figure"
-  - dimension: analytic_depth
-    label: baseline
-    instrument:
-      sensitivity: 0.00
-      min_sensitivity: null
-      stability_kappa: 0.89
-      off_target: 0.06
-      status: "unvalidated: sensitivity 0.00 by construction, 0.00 confirmed"
-    target:
-      sensitivity: 0.80
-      note: "blocked: six confirmed controls had every causal explanation removed and the judge passed all six, so the check cannot see the defect yet"
-  - dimension: citation_mechanics
-    label: baseline
-    instrument:
-      sensitivity: 0.00
-      min_sensitivity: null
-      stability_kappa: 0.00
-      off_target: 0.00
-      status: "unvalidated: 0 by-construction and 0 confirmed control(s), need 5"
-    product:
-      pass_rate: 1.00
-      answers: 14
-      note: "counted in code and passed 14 of 14; it has no controls, so nothing yet shows it can fail"
-    target:
-      sensitivity: 0.80
-      note: "blocked: the layered citation audit and its controls do not exist yet"
+    - dimension: dialectical_structure
+      label: split
+      instrument:
+        sensitivity: 1
+        min_sensitivity: 1
+        stability_kappa: 0.75
+        off_target: 0.1
+        status: validated
+      product:
+        pass_rate: 0.7142857142857143
+        answers: 14
+        note: "measured under v10/v2; 10 of 14 reports pass, so this is a quality claim for the first time"
+      target:
+        sensitivity: 1
+        note: 12 of 12 by-construction controls are caught at sample 12
+    - dimension: sense_accuracy
+      label: split
+      instrument:
+        sensitivity: 0.6
+        min_sensitivity: null
+        stability_kappa: 0.74
+        off_target: 0.25
+        status: 'unvalidated: off-target rate 0.25 is above 0.20'
+      product:
+        pass_rate: 0.7857142857142857
+        answers: 14
+        note: "11 of 14 pass under v10/v2; unvalidated because the off-target rate is 0.25"
+      target:
+        sensitivity: 0.8
+        note: "3 of 5 confirmed rewrites caught. Off-target 0.25 means other dimensions' controls fail this one too, so the construct is not isolated yet"
+    - dimension: analytic_depth
+      label: split
+      instrument:
+        sensitivity: 0.75
+        min_sensitivity: 0.75
+        stability_kappa: 0.82
+        off_target: 0.03
+        status: validated
+      product:
+        pass_rate: 0.5
+        answers: 14
+        note: "7 of 14 pass under v10/v2. The six failures are all unmet AD-R1-n per-question targets, not the report-level fault"
+      target:
+        sensitivity: 0.9
+        note: "9 of 12 confirmed controls caught. Sensitivity is stable (kappa 0.82); the misses are strip_causal, not label_only"
+    - dimension: citation_mechanics
+      label: split
+      instrument:
+        sensitivity: 1
+        min_sensitivity: 1
+        stability_kappa: 1
+        off_target: 0
+        status: validated
+      product:
+        pass_rate: 0.6428571428571429
+        answers: 14
+        note: "9 of 14 pass. Counted in code, so the figure is exact rather than judged"
+      target:
+        sensitivity: 1
+        note: "12 of 12 lead_with_marker controls caught. Kappa is 1.00 because a deterministic count cannot disagree with itself"
