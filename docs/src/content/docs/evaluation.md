@@ -285,9 +285,60 @@ The Markdown report states the answer and judge prompt versions, the pass rate, 
 
 Failures by dimension is the number that says what to fix next: a run where provenance fails on every theory question points somewhere different from one where only analytic depth does.
 
+## Floors: the four dimensions that must not slip
+
+Four dimensions carry the product's claims: **dialectical structure**, **sense accuracy**, **analytic depth** and **citation mechanics**. They are named in code (`evals.KeyDimensions`) so a later feature cannot quietly drop one.
+
+Two numbers are recorded for each, and they are not interchangeable.
+
+| Track | What it answers | Today |
+| --- | --- | --- |
+| **Instrument** | Can we trust the ruler? The share of deliberately broken reports the judge fails. | Dialectical structure 0.87, sense accuracy 0.80, analytic depth 0.00, citation mechanics has no controls |
+| **Product** | Is the app still good? The share of real reports that passed. | 14 of 14 on every dimension under the v7 rubric, which is saturated and not yet a quality claim |
+
+`backend/evals/floor.yaml` is the tracked record: the figure, the floor, the stability kappa, the off-target rate, the target, and the note saying what closes the gap. It holds aggregate numbers only.
+
+```bash
+tributary eval floor show                                    # the record
+tributary eval floor check --controls DIR --label NAME       # compare a label; exit 1 on a regression
+tributary eval floor gap   --controls DIR --label NAME --dimension D
+tributary eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
+```
+
+`check` and `gap` make no model call: both sides are files. `make eval-floor FLOOR_LABEL=NAME` wraps the check.
+
+### The five states
+
+| State | Meaning | Fails a check |
+| --- | --- | --- |
+| `met` | At or above the floor. | No |
+| `regressed` | Below it. | **Yes** |
+| `instrument-drift` | Judged by a different model or prompt version, so the numbers are not comparable. | **Yes** |
+| `unmeasured` | The label has no figure for the dimension. | No, but printed: a missing measurement must not read as a pass |
+| `no-floor` | The dimension is unvalidated, so no floor was ever set. | No, but printed as a blocker |
+
+Only `regressed` and `instrument-drift` fail. An unvalidated dimension should not fail every check, but it should be impossible to forget: analytic depth prints `no-floor` on every run until a check that can detect a removed explanation exists.
+
+**A floor is never edited to match a number that came out low.** It moves only through `floor set --yes`, because a floor that follows the measurement measures nothing. `floor set` refuses to lower a floor without `--allow-lower`, so a smaller claim leaves a trace in git.
+
+### Improving a dimension
+
+A floor says whether you slipped, not how to improve. `floor gap` answers the second question from stored controls:
+
+```text
+dialectical_structure   0.87 measured   0.95 target   gap 0.08
+  11 by-construction controls, 9 detected, 2 missed
+  missed  decide_contradiction  3 reps: pass, pass, pass   DS-F2 was not triggered
+  => tightening DS-F2 is the shortest path to the target.
+```
+
+That names a check id you can edit, so the work is "tighten DS-F2" rather than "improve dialectics". Read the gap, edit the check, run controls, run `controls compare`, then `floor check` and `floor set`. A label judged before the reading checks existed (eval_judge v7) carries only a pass or fail, and the gap says so rather than implying it has a per-check target.
+
 ## Known limits
 
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
+- **Analytic depth is not measured.** Its instrument scored 0.00 on six controls whose causal explanations had been removed and whose conclusions and citations were left intact, at stability kappa 0.89. The judge is stable and blind to that defect. The floor file records no floor for it, and no page presents its pass rate as a quality claim until the check changes.
+- **A saturated instrument supports no claim.** Before the controls, all four dimensions passed 100% of stored reports. That figure looked like evidence and was evidence of nothing. A documented capability needs a dimension with a validated instrument behind it.
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
 - **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.
 - **Citation scholarship is one judgment.** Keeping a commentary off the primary author is not checked in code. Author, title, section and kind are rendered from the passage record, so the judge is not asked to score that typography.

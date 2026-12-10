@@ -15,6 +15,7 @@ package evals
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -167,7 +168,7 @@ func (f Floor) Validate() error {
 				"evals: floor for %q is set on an unvalidated instrument (%s); a floor implies the measurement can be trusted",
 				d.Dimension, d.Instrument.Status)
 		}
-		if d.Instrument.MinSensitivity != nil && *d.Instrument.MinSensitivity > d.Instrument.Sensitivity {
+		if d.Instrument.MinSensitivity != nil && round2(*d.Instrument.MinSensitivity) > round2(d.Instrument.Sensitivity) {
 			return fmt.Errorf(
 				"evals: %q has a floor of %.2f above its recorded sensitivity of %.2f, so it would fail on the run that recorded it",
 				d.Dimension, *d.Instrument.MinSensitivity, d.Instrument.Sensitivity)
@@ -333,7 +334,10 @@ func (f Floor) verdict(d Dimension, measured map[Dimension]DimensionValidation, 
 	}
 	value := bestSensitivity(got)
 	out.Measured = &value
-	if value < *record.Instrument.MinSensitivity {
+	// Compared at the precision the file records, not on the raw float: a figure of
+	// 20/23 is 0.8695, and a floor typed as 0.87 would otherwise report the run that
+	// recorded it as a regression.
+	if round2(value) < round2(*record.Instrument.MinSensitivity) {
 		out.State = FloorRegressed
 		out.Detail = fmt.Sprintf("%.2f is below the floor of %.2f", value, *record.Instrument.MinSensitivity)
 		return out
@@ -341,6 +345,15 @@ func (f Floor) verdict(d Dimension, measured map[Dimension]DimensionValidation, 
 	out.State = FloorMet
 	out.Detail = fmt.Sprintf("%.2f at or above the floor of %.2f", value, *record.Instrument.MinSensitivity)
 	return out
+}
+
+// round2 rounds to the precision a floor file records.
+//
+// Two decimal places is the unit the file speaks in, and a comparison that used more
+// precision than the file could express would call a run a regression against the
+// figure it produced.
+func round2(v float64) float64 {
+	return math.Round(v*100) / 100
 }
 
 // instrumentDrift names the first difference between the floor's recorded instrument
@@ -455,7 +468,11 @@ func RenderFloorReport(r FloorReport) string {
 			strings.Join(labels, ", "))
 	}
 	if !r.Fails() && len(r.Regressed()) == 0 {
-		b.WriteString("No dimension fell below its floor.\n")
+		if len(r.Blockers()) > 0 {
+			b.WriteString("No dimension fell below its floor. The dimensions with no floor are not being watched.\n")
+		} else {
+			b.WriteString("No dimension fell below its floor.\n")
+		}
 	}
 	return b.String()
 }

@@ -20,7 +20,7 @@ GOARCH_LIST ?= amd64 arm64
 .PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
-	db-create db-use db-list db-which db-count eval-retrieval eval-run
+	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
 
 help:
 	@echo "Targets:"
@@ -224,6 +224,8 @@ EVAL_DB ?= test_evals
 EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
 EVAL_SET ?= backend/evals/sample/questions.yaml
 EVAL_OUT ?= backend/evals/out
+EVAL_CONTROLS ?= backend/evals/out/controls/baseline-set
+FLOOR_FILE ?= backend/evals/floor.yaml
 BASELINES ?= grounded,plain_llm
 # Keys live in the gitignored .env.local, which `go run` does not read on its own.
 # Without it the embedder has no key and every search fails as `internal`, which
@@ -382,6 +384,30 @@ eval-retrieval:
 	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' TRIBUTARY_RERANK__PROVIDER=$(if $(filter 1,$(EVAL_RERANK)),$(EVAL_RERANK_PROVIDER),none) \
 		$(GO) run $(MAIN_PKG) eval run \
 		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
+
+# eval-floor compares a stored controls label against the tracked floor record. It
+# makes no model call and needs no database: both sides are files, which is what makes
+# it cheap enough to run on every local change.
+#
+# Paths are absolute because GO runs with -C backend, so a relative path would resolve
+# inside backend/ and miss the file.
+eval-floor:
+	@if [ -z '$(FLOOR_LABEL)' ]; then \
+		echo "eval-floor needs FLOOR_LABEL, for example: make eval-floor FLOOR_LABEL=split" >&2; \
+		exit 1; \
+	fi
+	$(GO) run $(MAIN_PKG) eval floor check \
+		--controls "$(CURDIR)/$(EVAL_CONTROLS)" --label $(FLOOR_LABEL) --floor "$(CURDIR)/$(FLOOR_FILE)"
+
+# eval-floor-gap names the controls standing between one dimension and its target.
+eval-floor-gap:
+	@if [ -z '$(FLOOR_LABEL)' ] || [ -z '$(FLOOR_DIMENSION)' ]; then \
+		echo "eval-floor-gap needs FLOOR_LABEL and FLOOR_DIMENSION" >&2; \
+		exit 1; \
+	fi
+	$(GO) run $(MAIN_PKG) eval floor gap \
+		--controls "$(CURDIR)/$(EVAL_CONTROLS)" --label $(FLOOR_LABEL) \
+		--dimension $(FLOOR_DIMENSION) --floor "$(CURDIR)/$(FLOOR_FILE)"
 
 # eval-run scores answers and judgments against EVAL_DB. It is a paid run, so it
 # takes an explicit cap and no default: a target that silently spent money would

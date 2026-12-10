@@ -523,6 +523,20 @@ what produced the failure that started this: a question about the book's recepti
 - **Depends on:** The eval runner, the chunker default, and the fusion default.
 - **How to start:** Run them as sweeps on the public set. Change a default only when the public report says so.
 
+### A check that can detect a removed explanation
+
+- **What:** A rubric check for analytic depth that fails a report whose causal reasoning has been deleted while its conclusions and citations stay.
+- **Why:** Measured at 0.00 sensitivity. Six person-confirmed controls had every causal sentence removed and the judge passed all six, at stability kappa 0.89 — so the failure is the check, not noise. `AD-F1` asks "names a concept and moves on where the passages give the reasoning", which one read of a long report cannot settle. The floor file records no floor for this dimension, and `eval floor gap --dimension analytic_depth` names the misses.
+- **Depends on:** The controls suite and the floor record (both landed). Not on any other feature.
+- **How to start:** Narrow the check to something a quote can settle, such as "does any sentence join two cited claims with a causal connective", answerable by quoting one sentence or none. Or move the dimension to pairwise comparison only, where DeepResearch Bench's largest ablation was exactly relative scoring discriminating where isolation scoring saturated. Do not soften the check until the control passes: that converts a finding into a flattering number.
+
+### A human-endorsed reference report per question
+
+- **What:** One exemplar report per question, for reference-relative scoring.
+- **Why:** DeepResearch Bench measured reference-relative scoring as its largest effect (72.56 to 68.19 without the reference). Isolation scoring gives uniformly high marks, which is what our first public run showed at 100% on four dimensions before controls existed.
+- **Depends on:** A person who can write or endorse an exemplar, and the pairwise comparison machinery.
+- **How to start:** Write one exemplar for the question whose scores spread most, and compare candidate reports against it with `eval compare-pairwise`.
+
 ## F10 — Research is the only path
 
 Confirmed as [`planning/intents/F10.md`](planning/intents/F10.md) with tasks T60–T63. What

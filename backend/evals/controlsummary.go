@@ -368,6 +368,13 @@ func validationStatus(v DimensionValidation) string {
 	return "validated"
 }
 
+// BestSensitivity returns the figure a dimension's validation reports: by-construction
+// evidence where it exists, confirmed evidence otherwise.
+//
+// Exported so a check outside the package can compare a stored label against a floor
+// record without re-implementing the precedence rule.
+func BestSensitivity(v DimensionValidation) float64 { return bestSensitivity(v) }
+
 func sensitivityOf(v DimensionValidation, kind ValidationKind) Sensitivity {
 	for _, s := range v.Sensitivity {
 		if s.Kind == kind {
