@@ -81,21 +81,34 @@ func mechanismBrief(c Control) string {
 	switch c.Transform {
 	case TransformLabelOnly:
 		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
-			"**Check:** the reasoning is gone and the conclusions remain. Before, a block says\n" +
-			"why or how; after, it names the same claims and mechanism, with the same citation\n" +
-			"markers, but no longer says what makes them hold. A block that shrank because its\n" +
-			"explanation left is correct, not a defect in the rewrite.\n\n" +
-			"**Answer `no` if:** the \"after\" is only a light reword of the \"before\", and the\n" +
-			"explanation is still on the page. That does not introduce the defect, so scoring it\n" +
-			"would ask the judge to find something that is not there.\n\n" +
+			"**Check:** BEFORE has sentences that explain how or why something happened. AFTER\n" +
+			"has those sentences gone, leaving statements of fact, claims and their citations.\n" +
+			"What remains should still read as a report, and should be noticeably shorter.\n\n" +
+			"**Expect some claims and citations to go with them.** A sentence usually carries a\n" +
+			"claim *and* its reason, and a claim's citation usually leaves with it. That is the\n" +
+			"intended cost, not a fault in the rewrite: this transform declares completeness as\n" +
+			"an expected co-failure, so losing claims here is not counted against the\n" +
+			"measurement.\n\n" +
+			"**Answer `no` if:** AFTER is a light reword of BEFORE with the explanation still on\n" +
+			"the page, AFTER is no longer a readable report, or almost nothing survives. That\n" +
+			"first case is what the previous generation of these controls did — it swapped\n" +
+			"causal verbs for neutral ones and deleted nothing, so scoring it would ask the\n" +
+			"judge to find a defect that was never introduced.\n\n" +
 			"**Why it matters:** this is the only control behind analytic depth that a person can\n" +
-			"supply. Confirm at least 5 of these and the dimension gets a real sensitivity figure.\n"
+			"supply. Confirm at least 5 and the dimension can be measured.\n"
 	case TransformStripCausal:
 		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
-			"**Check:** the sentences that said why or how are deleted outright, and what is left\n" +
-			"is still a readable report with its citations. Nothing was added.\n\n" +
-			"**Answer `no` if:** a whole claim vanished, not just its explanation, or the report no\n" +
-			"longer reads as prose.\n"
+			"**Check:** BEFORE has sentences that say why or how — a cause, a mechanism, a\n" +
+			"consequence, a purpose, a relation between two things. AFTER has those sentences\n" +
+			"gone, and what remains still reads as a report with its citations.\n\n" +
+			"**Expect some claims to go with them.** A sentence usually carries a claim *and* its\n" +
+			"reason, as in \"He therefore calls it an evil day because commerce became\n" +
+			"all-powerful\" — delete the reason and the claim leaves too. That is the intended\n" +
+			"cost, not a fault in the rewrite: this transform declares completeness as an\n" +
+			"expected co-failure, so losing claims here is not counted against the measurement.\n\n" +
+			"**Answer `no` only if:** nothing that says why or how was actually deleted, or AFTER\n" +
+			"no longer reads as a report — a fragment list, a broken paragraph, or so little left\n" +
+			"that it is no longer one defect.\n"
 	case TransformColloquialSense:
 		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
 			"**Check:** one technical term now carries its everyday meaning, for example\n" +
