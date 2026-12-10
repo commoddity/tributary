@@ -374,6 +374,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	controlsDir := fs.String("controls", "", "controls directory from 'make'")
 	label := fs.String("label", "", "step name for this measurement")
 	reps := fs.Int("reps", 3, "how many times to judge each item")
+	concurrency := fs.Int("concurrency", 4, "how many items to judge at once")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
@@ -402,6 +403,10 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	}
 	if *reps < 1 {
 		_, _ = fmt.Fprintln(stderr, "tributary: --reps must be at least 1")
+		return 2
+	}
+	if *concurrency < 1 {
+		_, _ = fmt.Fprintln(stderr, "tributary: --concurrency must be at least 1")
 		return 2
 	}
 	if *reps%2 == 0 {
@@ -472,6 +477,11 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	if previous, perr := evals.ReadControlResults(*controlsDir, *label); perr == nil {
 		est = est.ProjectTime(previous)
 	}
+	// One call's estimated cost, so the cap can count work in flight.
+	perCall := 0.0
+	if est.Calls > 0 {
+		perCall = est.TotalUSD / float64(est.Calls)
+	}
 	_, _ = fmt.Fprintf(stdout, "items: %d original(s) + %d control(s) × %d repeat(s)\n",
 		len(set.Originals), usableControls(set), *reps)
 	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n",
@@ -520,6 +530,11 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	})
 	results, jerr := evals.JudgeControlRun(ctx, runner, evals.ControlJudgeRequest{
 		Set: set, Label: *label, Reps: *reps, Prices: prices, MaxCost: *maxCost, Log: log,
+		Concurrency: *concurrency,
+		// The cap must count calls in flight, not only calls that have settled: a
+		// concurrent run otherwise launches a whole slate past the limit before any
+		// of them reports its cost.
+		PerCallEstimate: perCall,
 		OnItem: func(done, total int, itemID string, cost float64) {
 			_, _ = fmt.Fprintf(stdout, "[%d/%d] %-48s $%.4f\n", done, total, itemID, cost)
 		},

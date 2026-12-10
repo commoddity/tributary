@@ -14,9 +14,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/commoddity/tributary/backend/model"
+	"golang.org/x/sync/errgroup"
 )
 
 // ResultsFile is the judged results file inside a label directory.
@@ -47,6 +49,19 @@ type ControlJudgeRequest struct {
 	// MaxCost stops the run once spend reaches it. Zero means no cap, which the CLI
 	// refuses; the library allows it so a test can run without one.
 	MaxCost float64
+	// Concurrency is how many items are judged at once. One means sequential.
+	//
+	// The provider limit already permits several in flight, and a measured run took
+	// 69s per call with everything serialised: 312 calls spent six hours fifty
+	// minutes waiting. Judging is I/O-bound, so a handful of calls at once is nearly
+	// free in tokens and cuts the wall clock nearly proportionally.
+	Concurrency int
+	// PerCallEstimate is what one call is expected to cost, used only to hold the cap
+	// while calls are in flight. Without it a cap of $2 with four slots launches all
+	// four before any settles and spends $5: the check can only see work that has
+	// already finished. Zero falls back to checking settled spend alone, which is
+	// correct for a serial run.
+	PerCallEstimate float64
 	// OnItem is called after each item is judged, for progress.
 	OnItem func(done, total int, itemID string, cost float64)
 	// Log receives one line per item, so a long run is not silent.
@@ -59,80 +74,142 @@ type ControlJudgeRequest struct {
 // stops still covers every item at least once. That matters because a partial run's
 // sensitivity is still readable, while a run that stopped halfway through the item
 // list would silently cover one dimension and not another.
+//
+// Items within one repeat are judged concurrently, and the results are sorted by
+// (rep, item id) before returning. Two runs of the same controls therefore produce
+// byte-identical files whatever order the calls complete in, which is what makes a
+// stored label a measurement rather than a transcript.
 func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (ControlResults, error) {
 	reps := req.Reps
 	if reps < 1 {
 		reps = 1
 	}
+	// Timed from a monotonic instant, because RFC3339 timestamps are second-precision
+	// and a fast run would then measure zero seconds per call.
+	began := Now()
 	out := ControlResults{
 		Label:      req.Label,
 		Reps:       reps,
 		Thresholds: validationThresholds(),
-		StartedAt:  Now().UTC().Format(time.RFC3339),
+		StartedAt:  began.UTC().Format(time.RFC3339),
 	}
 	out.Judge = JudgeRecord{Role: string(r.judgeRole()), PromptVersions: r.promptVersions()}
-	total := reps * (len(req.Set.Originals) + len(req.Set.Items))
-	done := 0
+	items := controlItems(req.Set)
+	total := reps * len(items)
 	byID := make(map[string]Question, len(req.Set.Questions))
 	for _, q := range req.Set.Questions {
 		byID[q.ID] = q
 	}
 
+	var (
+		mu      sync.Mutex
+		results []ControlResult
+		spent   float64
+		// inFlight is how many calls have been launched and not yet settled. The cap
+		// counts them at the per-call estimate, because a check that could only see
+		// finished work would admit a whole slate of concurrent calls past the cap.
+		inFlight int
+		done     int
+		skipped  int
+	)
+	concurrency := req.Concurrency
+	if concurrency < 1 {
+		concurrency = 1
+	}
 	for rep := 1; rep <= reps; rep++ {
-		for _, item := range controlItems(req.Set) {
-			if err := ctx.Err(); err != nil {
-				return out, err
+		g, gctx := errgroup.WithContext(ctx)
+		// One repeat at a time, so the partial-run property holds: a cap that stops
+		// the run still leaves every item covered in the repeats that ran.
+		g.SetLimit(concurrency)
+		for _, item := range items {
+			if ctx.Err() != nil {
+				break
 			}
-			if req.MaxCost > 0 && out.CostUSD >= req.MaxCost {
-				out.Partial = true
+			mu.Lock()
+			projected := spent + float64(inFlight)*req.PerCallEstimate
+			overCap := req.MaxCost > 0 && projected >= req.MaxCost
+			if !overCap {
+				inFlight++
+			} else {
+				// Partial means an item was not judged at all.
+				skipped++
+			}
+			mu.Unlock()
+			if overCap {
 				continue
 			}
-			q, ok := byID[item.QuestionID]
-			if !ok {
-				out.Results = append(out.Results, ControlResult{
-					ItemID: item.ID, Rep: rep,
-					Err: fmt.Sprintf("no question %q in the control set", item.QuestionID),
-				})
+			g.Go(func() error {
+				defer func() {
+					mu.Lock()
+					inFlight--
+					mu.Unlock()
+				}()
+				if gctx.Err() != nil {
+					return nil
+				}
+				q, ok := byID[item.QuestionID]
+				if !ok {
+					mu.Lock()
+					results = append(results, ControlResult{
+						ItemID: item.ID, Rep: rep,
+						Err: fmt.Sprintf("no question %q in the control set", item.QuestionID),
+					})
+					done++
+					mu.Unlock()
+					return nil
+				}
+				scored := r.JudgeAnswer(gctx, q, item.Answer, false)
+				cost := Cost(scored, req.Prices)
+				res := ControlResult{
+					ItemID:     item.ID,
+					Rep:        rep,
+					Judgement:  scored.Judgement,
+					JudgeUsage: scored.JudgeCost,
+					Err:        scored.Err,
+				}
+				mu.Lock()
+				spent += cost
+				results = append(results, res)
+				if out.Judge.Provider == "" && out.Judge.Model == "" {
+					out.Judge.Provider, out.Judge.Model = scored.JudgeProvider, scored.JudgeModel
+				}
 				done++
-				continue
-			}
-			scored := r.JudgeAnswer(ctx, q, item.Answer, false)
-			cost := Cost(scored, req.Prices)
-			out.CostUSD += cost
-			// The judge is named by the answer that was judged, because a failover
-			// hop can answer and the record must name the model that billed.
-			if out.Judge.Provider == "" && out.Judge.Model == "" {
-				out.Judge.Provider, out.Judge.Model = scored.JudgeProvider, scored.JudgeModel
-			}
-			res := ControlResult{
-				ItemID:     item.ID,
-				Rep:        rep,
-				Judgement:  scored.Judgement,
-				JudgeUsage: scored.JudgeCost,
-				Err:        scored.Err,
-			}
-			out.Results = append(out.Results, res)
-			done++
-			if req.Log != nil {
-				req.Log.Info("eval_controls_item_done",
-					slog.String("item", item.ID), slog.Int("rep", rep),
-					slog.Float64("cost_usd", cost), slog.String("error_class", scored.Err))
-			}
-			if req.OnItem != nil {
-				req.OnItem(done, total, item.ID, cost)
-			}
+				n := done
+				mu.Unlock()
+				if req.Log != nil {
+					req.Log.Info("eval_controls_item_done",
+						slog.String("item", item.ID), slog.Int("rep", rep),
+						slog.Float64("cost_usd", cost), slog.String("error_class", scored.Err))
+				}
+				if req.OnItem != nil {
+					req.OnItem(n, total, item.ID, cost)
+				}
+				return nil
+			})
+		}
+		if err := g.Wait(); err != nil {
+			return out, err
 		}
 	}
+	out.Results = results
+	// Sorted so two runs of the same controls marshal identically, whatever order the
+	// concurrent calls finished in.
+	sort.SliceStable(out.Results, func(i, j int) bool {
+		if out.Results[i].Rep != out.Results[j].Rep {
+			return out.Results[i].Rep < out.Results[j].Rep
+		}
+		return out.Results[i].ItemID < out.Results[j].ItemID
+	})
+	out.CostUSD = spent
+	// Partial means an item was not judged at all, so a reader knows the file covers
+	// less than the set did.
+	out.Partial = skipped > 0
 	out.Validation = SummariseControls(req.Set, out.Results, nil)
 	out.EndedAt = Now().UTC().Format(time.RFC3339)
 	// The measured per-call time, so the next run is priced in hours as well as
 	// dollars. A cost estimate is not a time estimate.
 	if n := len(out.Results); n > 0 {
-		if started, err := time.Parse(time.RFC3339, out.StartedAt); err == nil {
-			if ended, err := time.Parse(time.RFC3339, out.EndedAt); err == nil {
-				out.SecondsPerCall = ended.Sub(started).Seconds() / float64(n)
-			}
-		}
+		out.SecondsPerCall = Now().Sub(began).Seconds() / float64(n)
 	}
 	return out, nil
 }

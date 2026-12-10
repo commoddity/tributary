@@ -2,6 +2,7 @@ package evals_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/commoddity/tributary/backend/config"
@@ -82,6 +83,40 @@ func TestEstimateGenerate_handComputed(t *testing.T) {
 	}
 	if got.Calls != 42 {
 		t.Fatalf("calls = %d, want 42", got.Calls)
+	}
+}
+
+// TestEstimate_projectsWallClockFromAMeasuredLabel is the guard on the mistake that
+// cost five hours: a cost estimate was read as a time estimate. The projection only
+// appears when a label actually measured how long a call took.
+func TestEstimate_projectsWallClockFromAMeasuredLabel(t *testing.T) {
+	prices := model.NewPriceTable([]config.PriceRow{{
+		Provider: "fake", Model: "m",
+		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
+	}})
+	est := evals.EstimateControlsJudge(prices, "fake", "m", 104, 3, 3_600, 0)
+
+	// Nothing measured yet: the estimate must say so rather than invent hours.
+	if got := est.Hours(); got != 0 {
+		t.Fatalf("hours = %v before any label measured a call, want 0", got)
+	}
+	if !strings.Contains(evals.DescribeCost(est), "wall clock unknown") {
+		t.Fatalf("the estimate does not admit it has no time basis:\n%s", evals.DescribeCost(est))
+	}
+
+	// Measured at the baseline's real rate: 312 calls in 6h50m is 78.8s each.
+	previous := evals.ControlResults{Label: "baseline", SecondsPerCall: 78.85}
+	projected := est.ProjectTime(previous)
+	wantHours := 312 * 78.85 / 3600
+	if diff := projected.Hours() - wantHours; diff > 0.001 || diff < -0.001 {
+		t.Fatalf("hours = %v, want %v", projected.Hours(), wantHours)
+	}
+	doc := evals.DescribeCost(projected)
+	if !strings.Contains(doc, "hour(s) of wall clock") {
+		t.Fatalf("the projection is not rendered:\n%s", doc)
+	}
+	if !strings.Contains(doc, `label "baseline"`) {
+		t.Fatalf("the projection does not say what measured it:\n%s", doc)
 	}
 }
 
