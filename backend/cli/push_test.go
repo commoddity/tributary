@@ -90,7 +90,7 @@ func TestPushErrors(t *testing.T) {
 	if code := pushCmd([]string{"--config", cfg, "missing"}, &stdout, &stderr); code != 1 {
 		t.Fatalf("no token code=%d", code)
 	}
-	if got := strings.TrimSpace(stderr.String()); got != "tributary-cli: push token is not configured" {
+	if got := strings.TrimSpace(stderr.String()); got != "tributary: push token is not configured" {
 		t.Fatalf("no token stderr = %q", got)
 	}
 }

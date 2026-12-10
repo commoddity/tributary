@@ -32,16 +32,16 @@ func (r *runtime) cmdErd() *cobra.Command {
 func erdRun(check bool, stdout, stderr io.Writer) int {
 	root, err := repoRoot()
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	model, err := erd.ParseDir(filepath.Join(root, "database", "migrations"))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	if len(model.Tables) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: no tables found in migrations\n")
+		_, _ = fmt.Fprintf(stderr, "tributary: no tables found in migrations\n")
 		return 1
 	}
 
@@ -50,7 +50,7 @@ func erdRun(check bool, stdout, stderr io.Writer) int {
 		if check {
 			same, err := erd.BlockMatches(target, body)
 			if err != nil {
-				_, _ = fmt.Fprintf(stderr, "tributary-cli: %s: %v\n", target, err)
+				_, _ = fmt.Fprintf(stderr, "tributary: %s: %v\n", target, err)
 				return 1
 			}
 			if !same {
@@ -61,11 +61,11 @@ func erdRun(check bool, stdout, stderr io.Writer) int {
 		}
 		wrote, err := erd.WriteBlock(target, body)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: %s: %v\n", target, err)
+			_, _ = fmt.Fprintf(stderr, "tributary: %s: %v\n", target, err)
 			return 1
 		}
 		if !wrote {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: %s: no %s/%s markers\n", target, erd.MarkerBegin, erd.MarkerEnd)
+			_, _ = fmt.Fprintf(stderr, "tributary: %s: no %s/%s markers\n", target, erd.MarkerBegin, erd.MarkerEnd)
 			return 1
 		}
 	}

@@ -1,4 +1,4 @@
-// Command tributary-cli runs operator tasks: import, eval, migrate, and the rest.
+// Command tributary-cli builds the operator CLI; invoke the binary as tributary.
 package main
 
 import (

@@ -18,11 +18,11 @@ func Execute(args []string, stdout, stderr io.Writer) int {
 		var exit *ExitError
 		if errors.As(err, &exit) {
 			if exit.Message != "" {
-				_, _ = fmt.Fprintf(stderr, "tributary-cli: %s\n", exit.Message)
+				_, _ = fmt.Fprintf(stderr, "tributary: %s\n", exit.Message)
 			}
 			return exit.Code
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 2
 	}
 	return 0
@@ -45,22 +45,34 @@ func NewRoot(opts RootOptions) *cobra.Command {
 		opts.Stderr = io.Discard
 	}
 	root := &cobra.Command{
-		Use:           "tributary-cli",
+		Use:           "tributary",
 		Short:         "Operator commands for Tributary",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
 	root.SetOut(opts.Stdout)
 	root.SetErr(opts.Stderr)
+	root.AddGroup(
+		&cobra.Group{ID: "corpus", Title: "Corpus and database"},
+		&cobra.Group{ID: "eval", Title: "Evaluation"},
+		&cobra.Group{ID: "tools", Title: "Tools"},
+	)
 
 	ctx := &runtime{opts: opts}
-	root.AddCommand(ctx.cmdVersion())
-	root.AddCommand(ctx.cmdMigrate())
-	root.AddCommand(ctx.cmdPush())
-	root.AddCommand(ctx.cmdEmbed())
-	root.AddCommand(ctx.cmdEval())
-	root.AddCommand(ctx.cmdErd())
-	root.AddCommand(ctx.cmdImport())
+	version := ctx.cmdVersion()
+	migrate := ctx.cmdMigrate()
+	migrate.GroupID = "corpus"
+	push := ctx.cmdPush()
+	push.GroupID = "corpus"
+	imp := ctx.cmdImport()
+	imp.GroupID = "corpus"
+	eval := ctx.cmdEval()
+	eval.GroupID = "eval"
+	embed := ctx.cmdEmbed()
+	embed.GroupID = "tools"
+	erd := ctx.cmdErd()
+	erd.GroupID = "tools"
+	root.AddCommand(version, migrate, push, imp, eval, embed, erd)
 
 	return root
 }

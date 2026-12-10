@@ -53,11 +53,11 @@ func migrateRun(args []string, stdout, stderr io.Writer) int {
 	}
 	cfg, err := config.Load(config.PathFromFlag(configPath))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	if cfg.DatabaseURL == "" {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: database url is not configured")
+		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured")
 		return 1
 	}
 
@@ -66,7 +66,7 @@ func migrateRun(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 	fail := func(class, msg string) int {
 		log.Error("migrate", "outcome", "failed", "operation", "migrate", "error_class", class)
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: migrate: %s\n", msg)
+		_, _ = fmt.Fprintf(stderr, "tributary: migrate: %s\n", msg)
 		return 1
 	}
 	target, err := migrations.Target()

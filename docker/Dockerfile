@@ -18,4 +18,3 @@ ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 ENV TRIBUTARY_CONFIG=/config/tributary.yaml
 EXPOSE 8080
 ENTRYPOINT ["/tributary"]
-CMD ["serve"]

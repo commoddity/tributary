@@ -15,7 +15,7 @@ import (
 	"github.com/commoddity/tributary/backend/logx"
 )
 
-const embedCheckUsage = `Usage: tributary-cli embed check [flags]
+const embedCheckUsage = `Usage: tributary embed check [flags]
 
   --config PATH         config file (env TRIBUTARY_CONFIG, default tributary.yaml)
   --local-base-url URL  local embedding base URL
@@ -23,23 +23,6 @@ const embedCheckUsage = `Usage: tributary-cli embed check [flags]
   --bulk-base-url URL   bulk embedding base URL
   --bulk-model ID       bulk model id
 `
-
-func embedCmd(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: embed needs a subcommand\n\n%s", embedCheckUsage)
-		return 2
-	}
-	switch args[0] {
-	case "check":
-		return embedCheck(args[1:], stdout, stderr)
-	case "-h", "--help":
-		_, _ = fmt.Fprint(stdout, embedCheckUsage)
-		return 0
-	default:
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: unknown embed command %q\n\n%s", args[0], embedCheckUsage)
-		return 2
-	}
-}
 
 func embedCheck(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("embed check", flag.ContinueOnError)
@@ -54,11 +37,11 @@ func embedCheck(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, embedCheckUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: embed check flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: embed check flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: embed check does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary: embed check does not take arguments")
 		return 2
 	}
 	required := []struct {
@@ -71,17 +54,17 @@ func embedCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, r := range required {
 		if r.val == "" {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: embed check: %s is required\n", r.name)
+			_, _ = fmt.Fprintf(stderr, "tributary: embed check: %s is required\n", r.name)
 			return 2
 		}
 	}
 	if _, err := embed.ParseBaseURL(*bulkURL); err != nil {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: embed check: invalid --bulk-base-url")
+		_, _ = fmt.Fprintln(stderr, "tributary: embed check: invalid --bulk-base-url")
 		return 2
 	}
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	handler := logx.NewHandler(stderr, cfg.LogLevel)
@@ -102,24 +85,24 @@ func embedCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	local, err := embed.New(settings(*localURL, *localModel, cfg.EmbedLocalAPIKey))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: embed check: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: embed check: %v\n", err)
 		return 1
 	}
 	bulk, err := embed.New(settings(*bulkURL, *bulkModel, cfg.EmbedBulkAPIKey))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: embed check: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: embed check: %v\n", err)
 		return 1
 	}
 	docs, queries, err := embed.CompatibilityTexts(cfg.EmbedMaxInputTokens)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: embed check: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: embed check: %v\n", err)
 		return 1
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	minCosine, err := embed.Check(ctx, local, bulk, docs, queries)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: embed check: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: embed check: %v\n", err)
 		return 1
 	}
 	pairs := len(docs) + len(queries)
@@ -131,7 +114,7 @@ func embedCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	enc := json.NewEncoder(stdout)
 	if err := enc.Encode(out); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: embed check: write result: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: embed check: write result: %v\n", err)
 		return 1
 	}
 	if !embed.Compatible(minCosine) {

@@ -22,7 +22,7 @@ func TestMigrate_unknownFlag(t *testing.T) {
 	if code != 2 {
 		t.Fatalf("code=%d", code)
 	}
-	if !strings.Contains(errb.String(), "tributary-cli:") {
+	if !strings.Contains(errb.String(), "tributary:") {
 		t.Fatalf("stderr=%q", errb.String())
 	}
 }

@@ -18,10 +18,10 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-const floorUsage = `Usage: tributary-cli eval floor show  [--floor FILE]
-       tributary-cli eval floor check --controls DIR --label NAME [flags]
-       tributary-cli eval floor gap   --controls DIR --label NAME --dimension D [flags]
-       tributary-cli eval floor set   --controls DIR --label NAME [flags]
+const floorUsage = `Usage: tributary eval floor show  [--floor FILE]
+       tributary eval floor check --controls DIR --label NAME [flags]
+       tributary eval floor gap   --controls DIR --label NAME --dimension D [flags]
+       tributary eval floor set   --controls DIR --label NAME [flags]
 
 Records what the four key dimensions measured, and compares a fresh label against it.
 
@@ -51,30 +51,6 @@ Records what the four key dimensions measured, and compares a fresh label agains
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
 
-// evalFloor dispatches the floor subcommands.
-func evalFloor(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor needs a subcommand\n\n%s", floorUsage)
-		return 2
-	}
-	switch args[0] {
-	case "show":
-		return evalFloorShow(args[1:], stdout, stderr)
-	case "check":
-		return evalFloorCheck(args[1:], stdout, stderr)
-	case "gap":
-		return evalFloorGap(args[1:], stdout, stderr)
-	case "set":
-		return evalFloorSet(args[1:], stdout, stderr)
-	case "-h", "--help":
-		_, _ = fmt.Fprint(stdout, floorUsage)
-		return 0
-	default:
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: unknown eval floor command %q\n\n%s", args[0], floorUsage)
-		return 2
-	}
-}
-
 // floorPath resolves the floor file: the flag, else the tracked default.
 func floorPath(flagValue string) string {
 	if strings.TrimSpace(flagValue) != "" {
@@ -98,7 +74,7 @@ func currentDigest(controlsDir string) string {
 func loadFloor(path string, stderr io.Writer) (evals.Floor, bool) {
 	floor, err := evals.LoadFloor(path)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return evals.Floor{}, false
 	}
 	return floor, true
@@ -113,11 +89,11 @@ func evalFloorShow(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, floorUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor show flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: eval floor show flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval floor show does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary: eval floor show does not take arguments")
 		return 2
 	}
 	floor, ok := loadFloor(floorPath(*floorFlag), stderr)
@@ -142,15 +118,15 @@ func evalFloorCheck(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, floorUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor check flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: eval floor check flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval floor check does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary: eval floor check does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*label) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor check needs --controls and --label\n\n%s", floorUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary: eval floor check needs --controls and --label\n\n%s", floorUsage)
 		return 2
 	}
 	floor, ok := loadFloor(floorPath(*floorFlag), stderr)
@@ -159,14 +135,14 @@ func evalFloorCheck(args []string, stdout, stderr io.Writer) int {
 	}
 	results, err := evals.ReadControlResults(*controlsDir, *label)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	// Confirmations are applied before the comparison: a person saying "no" removes a
 	// control from the evidence, which changes the figure the floor is checked against.
 	confirmations, cerr := readConfirmations(*controlsDir, "")
 	if cerr != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", cerr)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", cerr)
 		return 1
 	}
 	if len(confirmations) > 0 {
@@ -200,7 +176,7 @@ func evalFloorCheck(args []string, stdout, stderr io.Writer) int {
 func printProductFigures(stdout, stderr io.Writer, path string, floor evals.Floor) {
 	rates, err := evals.ReadReportDimensionRates(path)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return
 	}
 	_, _ = fmt.Fprintln(stdout, "## Product figures")
@@ -235,21 +211,21 @@ func evalFloorGap(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, floorUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor gap flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: eval floor gap flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval floor gap does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary: eval floor gap does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*label) == "" || strings.TrimSpace(*dimension) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor gap needs --controls, --label and --dimension\n\n%s", floorUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary: eval floor gap needs --controls, --label and --dimension\n\n%s", floorUsage)
 		return 2
 	}
 	d := evals.Dimension(*dimension)
 	if !evals.IsKeyDimension(d) {
 		_, _ = fmt.Fprintf(stderr,
-			"tributary-cli: --dimension must be one of the four key dimensions, not %q\n", *dimension)
+			"tributary: --dimension must be one of the four key dimensions, not %q\n", *dimension)
 		return 2
 	}
 	floor, ok := loadFloor(floorPath(*floorFlag), stderr)
@@ -258,17 +234,17 @@ func evalFloorGap(args []string, stdout, stderr io.Writer) int {
 	}
 	set, err := evals.ReadControlSet(*controlsDir)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	results, err := evals.ReadControlResults(*controlsDir, *label)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	confirmations, err := readConfirmations(*controlsDir, "")
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	got := floor.Gap(set, results, confirmations, d)
@@ -294,30 +270,30 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, floorUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor set flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: eval floor set flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval floor set does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary: eval floor set does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*label) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval floor set needs --controls and --label\n\n%s", floorUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary: eval floor set needs --controls and --label\n\n%s", floorUsage)
 		return 2
 	}
 	if !*yes {
 		_, _ = fmt.Fprintln(stderr,
-			"tributary-cli: eval floor set changes what \"worse\" means; pass --yes once you have read the figures")
+			"tributary: eval floor set changes what \"worse\" means; pass --yes once you have read the figures")
 		return 2
 	}
 	results, err := evals.ReadControlResults(*controlsDir, *label)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	confirmations, err := readConfirmations(*controlsDir, "")
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	if len(confirmations) > 0 {
@@ -327,7 +303,7 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 	}
 	floor, err := evals.FloorFromLabel(*label, results)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	// Targets and product notes are a person's judgement and cannot be derived from a
@@ -341,17 +317,17 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 	for _, spec := range targetFlags {
 		name, value, ok := strings.Cut(spec, "=")
 		if !ok {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: --target needs DIMENSION=0.95, got %q\n", spec)
+			_, _ = fmt.Fprintf(stderr, "tributary: --target needs DIMENSION=0.95, got %q\n", spec)
 			return 2
 		}
 		d := evals.Dimension(strings.TrimSpace(name))
 		if !evals.IsKeyDimension(d) {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: %q is not a key dimension\n", name)
+			_, _ = fmt.Fprintf(stderr, "tributary: %q is not a key dimension\n", name)
 			return 2
 		}
 		var parsed float64
 		if _, serr := fmt.Sscanf(strings.TrimSpace(value), "%f", &parsed); serr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: %q is not a number\n", value)
+			_, _ = fmt.Fprintf(stderr, "tributary: %q is not a number\n", value)
 			return 2
 		}
 		floor = evals.WithTarget(floor, d, parsed)
@@ -360,18 +336,18 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 	// cannot be compared against two different versions of itself.
 	if perr == nil && !*allowLower {
 		if err := evals.RefuseLoweredFloors(previous, floor); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
-			_, _ = fmt.Fprintln(stderr, "tributary-cli: a lower floor is a smaller claim; pass --allow-lower if that is deliberate")
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			_, _ = fmt.Fprintln(stderr, "tributary: a lower floor is a smaller claim; pass --allow-lower if that is deliberate")
 			return 2
 		}
 	}
 	if err := floor.Validate(); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	raw, err := yaml.Marshal(floor)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: encode floor: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: encode floor: %v\n", err)
 		return 1
 	}
 	// The header is written from the constant, not kept in the file: this path rebuilds
@@ -379,11 +355,11 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 	raw = append([]byte(evals.FloorHeader), raw...)
 	path := floorPath(*floorFlag)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: create floor dir: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: create floor dir: %v\n", err)
 		return 1
 	}
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: write floor: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: write floor: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "recorded %s as the floor in %s\n", *label, path)

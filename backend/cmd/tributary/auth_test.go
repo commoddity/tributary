@@ -1,8 +1,10 @@
 package main
 
 import (
+	"errors"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,17 +81,21 @@ func TestNewAuthenticator(t *testing.T) {
 	})
 }
 
-// TestServeRequiresIdentity proves serve exits before listening when the
+// TestServeRequiresIdentity proves the process exits before listening when the
 // identity settings are missing.
 func TestServeRequiresIdentity(t *testing.T) {
-	cfg := writeConfig(t)
-	var stdout, stderr strings.Builder
-	code := run([]string{"serve", "--config", cfg}, &stdout, &stderr)
-	if code != 1 {
-		t.Fatalf("code = %d, want 1", code)
+	if os.Getenv("RUN_TRIBUTARY_MAIN") == "1" {
+		main()
+		return
 	}
-	// Serve logs one startup line to stderr before refusing; the refusal is last.
-	lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+	cmd := exec.Command(os.Args[0], "-test.run=TestServeRequiresIdentity")
+	cmd.Env = append(os.Environ(), "RUN_TRIBUTARY_MAIN=1", "TRIBUTARY_CONFIG="+writeConfig(t))
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("exit = %v, output = %s", err, out)
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	if got := lines[len(lines)-1]; got != "tributary: identity.issuer is not configured" {
 		t.Fatalf("stderr last line = %q, want the issuer refusal", got)
 	}

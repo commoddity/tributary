@@ -347,6 +347,13 @@ func Load(path string) (Config, error) {
 	return load(path, os.Environ())
 }
 
+// Open loads the process config. The file is TRIBUTARY_CONFIG when set,
+// otherwise tributary.yaml, otherwise tributary.example.yaml. Environment
+// variables override the file.
+func Open() (Config, error) {
+	return Load(PathFromFlag(""))
+}
+
 // PathFromFlag returns the config path: the flag, else TRIBUTARY_CONFIG, else tributary.yaml.
 func PathFromFlag(flag string) string {
 	return pathFromFlag(flag, os.Environ())

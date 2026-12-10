@@ -17,14 +17,14 @@ import (
 func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer) int {
 	cacheDir, statePath, err := resolvePaths(opts)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 2
 	}
 	stateDir := filepath.Dir(statePath)
 
 	cfg, err := config.Load(config.PathFromFlag(opts.ConfigPath))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	log := logx.WithComponent(logx.NewHandler(stderr, cfg.LogLevel), "corpus-import")
@@ -97,7 +97,7 @@ func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer
 
 	if !opts.Sync {
 		if err := oneRun(ctx, opts.Full); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 			return 1
 		}
 		return 0
@@ -115,7 +115,7 @@ func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer
 		Location:       opts.Location,
 	}); err != nil {
 		log.Error("sync", "outcome", "failed", "operation", "sync", "error_class", "last_run")
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	log.Info("sync", "outcome", "stopped", "operation", "sync")

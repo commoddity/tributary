@@ -40,8 +40,8 @@ func TestCompose_webService(t *testing.T) {
 	if !contains(apiPorts, "127.0.0.1:8080:8080") {
 		t.Fatalf("tributary ports = %#v", apiPorts)
 	}
-	if got := seqValues(t, mapGet(mapGet(services, "tributary"), "command")); !contains(got, "serve") || len(got) != 1 {
-		t.Fatalf("tributary command = %#v", got)
+	if mapGet(mapGet(services, "tributary"), "command") != nil {
+		t.Fatal("tributary command should be unset; the image starts the API")
 	}
 	origin := "TRIBUTARY_API_ORIGIN"
 	webEnv := mapGet(web, "environment")

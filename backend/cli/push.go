@@ -30,30 +30,30 @@ func pushCmd(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, pushUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: push flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: push flags: %v\n", err)
 		return 2
 	}
 	if fl.NArg() != 1 {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: push requires exactly one path")
+		_, _ = fmt.Fprintln(stderr, "tributary: push requires exactly one path")
 		return 2
 	}
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 	if cfg.PushToken == "" {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: push token is not configured")
+		_, _ = fmt.Fprintln(stderr, "tributary: push token is not configured")
 		return 1
 	}
 	base, err := parsePushURL(*urlFlag)
 	if err != nil {
-		_, _ = fmt.Fprintln(stderr, "tributary-cli: push: url must be absolute http or https")
+		_, _ = fmt.Fprintln(stderr, "tributary: push: url must be absolute http or https")
 		return 2
 	}
 	docs, err := loadPushDocuments(fl.Arg(0), cfg.MaxDocumentBytes)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-cli: push: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary: push: %v\n", err)
 		return 1
 	}
 	markOversize(docs, cfg.MaxDocumentBytes)
@@ -74,7 +74,7 @@ func pushCmd(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintln(stdout, line)
 		}
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-cli: push: request failed\n")
+			_, _ = fmt.Fprintf(stderr, "tributary: push: request failed\n")
 			ok = false
 		}
 		if code != http.StatusOK || !batchOK {
@@ -254,7 +254,7 @@ func pushBatch(ctx context.Context, client *http.Client, base, token string, bat
 	return resp.StatusCode, lines, allOK, nil
 }
 
-const pushUsage = `Usage: tributary-cli push [--config PATH] [--url URL] <dir|file.json|file.jsonl>
+const pushUsage = `Usage: tributary push [--config PATH] [--url URL] <dir|file.json|file.jsonl>
 
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
   --url URL         ingest API base URL (default http://127.0.0.1:8080)
