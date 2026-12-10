@@ -339,6 +339,66 @@ completeness 2/7, and three others 1/7 each, all under the 0.20 threshold.
 **Not measured yet:** dialectical structure and sense accuracy under v10, because the probe
 restricted to one dimension to keep the bill small.
 
+### Runbook: the analytic-depth measurement, after the construct fix
+
+The probe above found two defects, both now fixed in code (`fe28065`). This is what to run
+and what would count as a result.
+
+**What changed**
+
+| | Before | After |
+| --- | --- | --- |
+| `AD-F1` | paragraph-level hard fault: one thin paragraph failed the report | report-level hard fault: no paragraph anywhere traces the reasoning |
+| `AD-F3` | soft fault: synthesis not marked as inference | **deleted** — `attribution_correctness` already scores exactly this |
+| `AD-F2` | soft fault | unchanged |
+| `AD-R2` | requirement | unchanged |
+| Contradiction guard | none | `AD-F1` with `AD-R2` present is rejected and retried, as is `DS-F1` with `DS-R2` |
+| `strip_causal` word list | 13 connectives, missed "produces" and "is the political expression of" | 24, covering the causal phrasing that escaped |
+| `label_only` instruction | keep each block's length by restating its conclusion | a block that shrinks because its reasoning is gone is correct |
+| `label_only` length floor | 0.80 | 0.55, so a thorough strip is not padded back up |
+
+**Two runs, both off-peak**
+
+1. **Regenerate the generated controls.** Required, not optional: the rebuild dropped all 42
+   v1-generated controls because their brief changed, and `label_only` is the primary
+   analytic-depth control.
+   ```bash
+   ./dist/tributary eval controls make \
+     --report backend/evals/out/public-sample-full/report.json \
+     --report backend/evals/out/stepwise/final-full/report.json \
+     --out backend/evals/out/controls/baseline-set --generate --max-cost 6
+   ```
+   42 calls, about **$0.46** off-peak. Afterwards, read `spot-check.md` and fill
+   `confirmations.yaml` with `yes`/`no` for at least five `label_only` entries. The old
+   confirmations were saved to `confirmations-v1-superseded.yaml`; they name controls that
+   no longer exist and must not be reused.
+
+2. **Probe the rewritten checks.**
+   ```bash
+   ./dist/tributary eval controls judge \
+     --controls backend/evals/out/controls/baseline-set --label ad-probe2 \
+     --reps 1 --max-cost 2 --dimension analytic_depth \
+     --sample-per-dimension 7 --concurrency 8
+   ```
+   42 calls, about **$0.74** off-peak.
+
+**What would count as the fix working**
+
+- Controls detected: **at least 6 of 7** (0.86). Below 0.60 confirmed means the checks no
+  longer see a removed explanation.
+- Real reports failing: **materially below 8 of 14**. Some genuine failures are expected and
+  welcome — the old rubric could not see depth at all — but a rate near 57% means the fault
+  is still firing on cited statements.
+- Zero replies where `AD-F1` and `AD-R2` are both present. The guard now rejects those, so a
+  non-zero count would mean the guard is not wired into this path.
+
+**If it works**, run three repeats for a stability figure:
+`--label ad-probe3 --reps 3 --max-cost 4`, 126 calls, about **$2.22** off-peak.
+
+**If it does not**, the remaining option is the one recorded in `FUTURE.md`: report depth only
+as a relative comparison against the plain-model arm, where DeepResearch Bench's largest
+ablation was relative scoring discriminating where isolation scoring saturated.
+
 ### Baseline controls: measured at last
 
 Run 2026-12-10, label `baseline`, judge `deepseek/deepseek-flash`, `eval_judge` v7, 3 repeats.
