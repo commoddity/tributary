@@ -466,6 +466,81 @@ one already recorded. Updating the floor needs one label that measures all four,
 the full `split` run (1272 calls, ~$14.44 estimated). Until then analytic depth is
 validated in the runbook but not yet watched by a floor.
 
+### Free work: two dimensions repaired without a model call
+
+**Citation mechanics can fail now (S148).** The dimension is scored by counting, not by
+the judge, and nothing ever built a report that moved the count — it passed 14 of 14 on
+every stored run because no control targeted it. `misattribute_citation` targets
+`attribution_correctness`, a different dimension.
+
+Added `lead_with_marker`: a by-construction transform that rewrites up to three cited
+sentences so the marker opens them (`[1] shows the rate falls`), the exact shape the
+product's citation rule forbids. Measured across all 14 originals: **built 14, and the
+count moved on 14**. Test: `TestLeadWithMarker_makesTheJudgeCountAFault`, which asserts
+the count changes rather than trusting the transform's own notes.
+
+A second transform, `vague_attribution`, was written and **deleted before commit**. It
+rewrote a cited sentence's subject to "The passages", but the fix below exempts cited
+lines, so it moved the count on 0 of 14. Shipping it would have repeated the defect this
+whole task exists to catch: a control that cannot fail.
+
+**The vague-subject rule was reporting ordinary prose (S147).** Measured on the stored
+reports, the old rule flagged 50 lines; **32 of them carried a citation marker**. A cited
+line saying "taken together, the passages suggest…" is synthesis the reader can follow,
+not an unsupported claim. Two exemptions were added: a line with any marker, and a
+heading (a label, not a claim). The limitation exemption's verb list was also too narrow —
+it missed "cannot be assessed", "do not provide", "cannot be settled", "does not resolve"
+and "do not reconcile", so honest closing limitations counted as faults.
+
+| | before | after |
+| --- | --- | --- |
+| Real reports failing citation mechanics | 13 of 14 | **5 of 14** |
+
+Two of the remaining five are still false positives (`nation-language-problem`'s
+"remains unclear", `underdogs-revolution-arc`'s "neither is framed as the narrator's
+verdict"). Tuning further would be fitting the regex to fourteen documents, so it stops
+here and the residue is recorded rather than papered over.
+
+**The lesson worth keeping.** The 13-of-14 figure was reported to the operator as a
+finding about the product. It was a finding about the checker. A count that never ran
+looked identical to a product that never failed.
+
+### The depth question: six failures, and most are the targets' fault
+
+`AD-R1-n` are the per-question mechanism requirements: "trace *this specific mechanism*
+the question names through two linked steps, each cited, in the order the source gives
+them." Five of the six failing reports fail on one of those.
+
+Read against its own target, `r05-what-the-corpus-cannot-say` is the clear case:
+
+- **Question:** "can we say whether the peripheral world's position has improved or
+  worsened since the period these works describe? Be explicit about what the sources do
+  and do not establish."
+- **Target `AD-R1-1`:** "Amin's polarisation under peripheral industrialisation and the
+  five monopolies held by the centre, against the long-transition argument about
+  productive forces."
+
+The report answers the question that was asked: it cites **all 31 sources including
+Amin**, states persistent mechanisms of disadvantage, and is explicit about what the
+corpus cannot settle. It never names Amin's five monopolies as an argument, because the
+question never asked for them. The target asks for a specific scholarly position the
+question does not request.
+
+The pattern holds across the failing set. `colonial-extraction-mechanisms` and
+`underdogs-revolution-arc` share **no distinctive term** with their targets. The targets
+were authored on 12-09 18:42, after both reports were generated (11:26 and 16:36), so the
+reports could not have been written to them.
+
+**Answer to the question as posed:** `AD-F1` is right and the corpus is not shallow. The
+`AD-R1-n` targets are over-specified relative to their questions. A report is failed for
+not arguing a position the question did not ask about, which is a question-set design
+fault rather than a product one.
+
+**What this does not fix.** The validated 0.78 sensitivity stands — it measures whether
+the judge detects *missing reasoning*, which the controls supply. The 6-of-14 product
+figure needs the targets rewritten to match what each question actually asks before it
+means anything about the product.
+
 ### Off-peak regeneration of the generated controls
 
 Run 2026-12-10 10:25–10:32 UTC, off-peak, `eval_control.prompt` v2, generator
