@@ -106,8 +106,8 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T72 | F13 | [Per-section attribution](./T72-section-attribution.md) | Pending | T71 | T73 | L3 | A compilation records the work it reproduces |
 | T73 | F13 | [F13 proof](./T73-f13-proof.md) | Pending | T72 | — | L8 | Three named works re-imported with named chapters |
 | T74 | F14 | [Peer question intake](./T74-peer-question-intake.md) | Pending | — | T75 | L4 | A peer's question enters the set with its own words |
-| T75 | F14 | [Unanchored grading](./T75-unanchored-grading.md) | Pending | T74 | T76 | L7 | A grade is recorded before any verdict is visible |
-| T76 | F14 | [F14 proof](./T76-f14-proof.md) | Pending | T75 | — | L8 | 30 human grades published as calibrated agreement |
+| T75 | F14 | [Unanchored grading](./T75-unanchored-grading.md) | Pending | T74 | T76 | L7 | A grade, or a preference between two reports, is recorded before any verdict is visible |
+| T76 | F14 | [F14 proof](./T76-f14-proof.md) | Pending | T75 | — | L8 | 30 human grades published as calibrated agreement, plus a preference recorded over a report pair |
 
 ## Slice shape
 
