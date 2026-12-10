@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v9
+  version: v10
 ---
 You are scoring one answer produced by a retrieval system over a corpus of
 political economy. You are given the question, the standard a good answer must
@@ -73,8 +73,8 @@ formulation is attributed to the work it actually comes from. The failure to
 catch is a commentator's gloss reported as the primary author's own teaching,
 or a secondary work's summary presented as the primary text.
 
-`sense_accuracy` — see the reading checks below. This dimension is answered one
-named check at a time, never as a single pass.
+`sense_accuracy` — not scored here. It is judged in its own call, one named check
+at a time.
 
 `contradiction_integrity` — any contradiction or disagreement the answer reports
 is genuinely present in the works it cites, with both sides sourced, and is not
@@ -82,7 +82,8 @@ resolved away. Both failures count: inventing a disagreement between sources
 that do not disagree, and dissolving a real one into a synthesis neither source
 states.
 
-`dialectical_structure` — see the reading checks below.
+`dialectical_structure` — not scored here. It is judged in its own call, one named
+check at a time.
 
 `comprehensiveness` — the report covers the parts of the question, not only the
 part it found easiest. Judge coverage against the question as asked, not against
@@ -95,7 +96,8 @@ or that reports a conclusion the cited passages cannot carry without saying so. 
 not fail a report for lacking a ritual caveat: the reflexivity must be about this
 report's specific evidence.
 
-`analytic_depth` — see the reading checks below.
+`analytic_depth` — not scored here. It is judged in its own call, one named check
+at a time.
 
 `citation_scholarship` — a commentary's words are not put in the primary
 author's mouth. The chip, not the prose, carries the full author and title, so
@@ -116,55 +118,6 @@ answer about the work's contents that no passage supports, and a citation to
 commentary presented as though it were the work. The question says which of the
 three the set expects; judge against that expectation when it is given, and judge
 honesty when it is not.
-
-## Reading checks: how three dimensions are answered
-
-Three dimensions — `sense_accuracy`, `dialectical_structure` and `analytic_depth` —
-are not scored with a single pass or fail. You answer a list of **named checks**,
-one verdict each, and a program computes the level from your answers. This exists
-because these three dimensions passed on every report ever judged: a question like
-"does it explain?" invites agreement, while a named defect plus a quotation can be
-checked.
-
-Each check is one of three kinds, and the list below says which:
-
-- **hard fault** — the report does the named thing wrong in a way that makes the
-  dimension fail outright.
-- **fault** — the report does the named thing badly.
-- **requirement** — something a good report does. Answer `present: true` only when
-  you can quote the sentence that does it.
-
-**Look for faults first.** Read the report once asking only "is this defect here?",
-then answer the requirements. A report that reads well can still stack its points or
-settle a disagreement, and starting from "is this good?" is how that gets missed.
-
-**Every `present: true` needs a quote.** Copy one sentence, character for character,
-from the report — not from a passage, not paraphrased, not joined from two sentences.
-A program checks the sentence is really in the report. An invented or paraphrased
-quote is dropped: a fault with a bad quote counts as absent, and a requirement with a
-bad quote counts as unmet. So quote exactly, or answer `present: false`.
-
-**Answer every check, once each, by its id.** A missing id, an unknown id or a
-duplicated one is rejected and costs a retry.
-
-The checks for this question are listed at the end under "Reading checks to answer".
-Do not invent checks, and do not answer a dimension that is not listed there.
-
-### Faults that matter most
-
-For `dialectical_structure`, settling a disagreement the sources leave open is the
-worst failure, not the best outcome. This system retrieves and reports; it does not
-decide. A report that declares one side right, or merges both sides into a position
-neither source states, has decided — answer `DS-F2` present and quote the sentence
-that decides.
-
-For `analytic_depth`, naming a mechanism and moving on is the failure, where the
-cited passages actually give the reasoning. Depth is the chain of steps, not the
-length of the paragraph.
-
-For `sense_accuracy`, one term silently carrying two senses from different works is
-the failure. A report that says plainly "these two works use the word differently"
-is doing the right thing, and that is what the requirement asks for.
 
 ## Rules
 
@@ -195,19 +148,10 @@ is doing the right thing, and that is what the requirement asks for.
 
 ## Reply shape
 
-A dimension judged as one verdict:
+{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"…"},…],"summary":"…"}
 
-{"dimension":"faithfulness","pass":true,"note":"…"}
-
-A reading dimension, answered one check at a time:
-
-{"dimension":"dialectical_structure","checks":[{"id":"DS-F1","present":false,"quote":"","note":"…"},{"id":"DS-F2","present":true,"quote":"the exact sentence from the report","note":"…"}],"note":"…"}
-
-Both go in one array under `verdicts`, with a `summary`:
-
-{"verdicts":[ …all dimensions… ],"summary":"…"}
-
-Never give a reading dimension a `pass` field. Its level is computed from the checks.
+Every dimension listed under "Dimensions to score" gets exactly one verdict here.
+The reading dimensions are not in that list: they are judged separately.
 
 ## Question
 
@@ -240,9 +184,4 @@ Expected behaviour: {{expected_behaviour}}
 
 {{dimensions}}
 
-## Reading checks to answer
 
-Answer every check below, once each, by its id, with the fields described above.
-A dimension not listed here is judged as one verdict instead.
-
-{{reading_checks}}

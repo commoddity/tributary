@@ -63,7 +63,7 @@ func TestJudgementRetryOnce(t *testing.T) {
 			questions: []evals.Question{q},
 			judgeSequence: []string{
 				partial,
-				judgeJSONFor(q),
+				mainJudgeJSONFor(q),
 			},
 		})
 		report, err := h.runner.Run(t.Context())

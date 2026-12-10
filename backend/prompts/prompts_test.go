@@ -14,7 +14,11 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// deliberate act that invalidates earlier reports.
 		// v8 answers the three reading dimensions one named check at a time.
 		// v9 adds the question's own senses, tensions and mechanisms to that list.
-		"eval_judge.prompt": "v9",
+		// v10 removes the reading dimensions entirely: each is judged in its own call.
+		"eval_judge.prompt": "v10",
+		// The dedicated reading call: one dimension, one named check at a time, with
+		// every quote verified by code.
+		"eval_reading.prompt": "v1",
 		// The ungrounded rubric is a separate prompt because it judges an answer
 		// that had no sources at all. Pinned for the same reason.
 		"eval_judge_ungrounded.prompt": "v1",

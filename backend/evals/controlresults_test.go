@@ -47,7 +47,7 @@ func controlJudgeRunner(t *testing.T, replies ...model.FakeStep) *evals.Runner {
 // neutralJudgeReply is one complete judgement of the neutral question's rubric.
 func neutralJudgeReply(t *testing.T) string {
 	t.Helper()
-	return judgeJSONFor(neutralQuestion())
+	return mainJudgeJSONFor(neutralQuestion())
 }
 
 // TestJudgeControlRun_judgesEveryItemAndRepeat pins that both originals and controls

@@ -59,12 +59,21 @@ func TestCost_pricesJudgeUsageAtTheModelThatJudged(t *testing.T) {
 // judged it, so a stored report can say which model produced its scores and the
 // bill can be priced at that model rather than at the writer's.
 func TestJudgeAnswer_recordsTheJudgeModel(t *testing.T) {
+	q := q1()
+	steps := []model.FakeStep{{
+		Text: judgeJSON(), Provider: "fake", Model: "m",
+		Usage: model.Usage{InputTokens: 500, OutputTokens: 200},
+	}}
+	// One reply per reading dimension follows the main call, with zero usage so the
+	// point of this test stays the judge's identity rather than the bill.
+	for _, d := range evals.ReadingDimensionsFor(q) {
+		steps = append(steps, model.FakeStep{
+			Text: readingVerdictForTest(q, d), Provider: "fake", Model: "m",
+		})
+	}
 	rec := &model.MemRecorder{}
 	chain := &model.Chain{
-		Chat: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{
-			Text: judgeJSON(), Provider: "fake", Model: "m",
-			Usage: model.Usage{InputTokens: 500, OutputTokens: 200},
-		}}, rec)}}},
+		Chat:     []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake(steps, rec)}}},
 		Recorder: rec,
 	}
 	r := evals.NewRunner(evals.Options{
@@ -74,7 +83,7 @@ func TestJudgeAnswer_recordsTheJudgeModel(t *testing.T) {
 		JudgeRole: model.RoleChat,
 	})
 
-	got := r.JudgeAnswer(t.Context(), q1(), evals.Answer{
+	got := r.JudgeAnswer(t.Context(), q, evals.Answer{
 		QuestionID: "q1",
 		Text:       "An answer that is long enough to be accepted [1].",
 		Passages:   []evals.Passage{{Number: 1, Title: "A", Text: "A passage."}},

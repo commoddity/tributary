@@ -298,28 +298,3 @@ func ReadingCheckBlock(checks []ReadingCheck) string {
 	}
 	return b.String()
 }
-
-// ReadingChecksPrompt renders every reading dimension's checks for one question.
-//
-// Only the dimensions the question is scored on appear, in AllDimensions order, so
-// the judge is never told about a check it must not answer.
-func ReadingChecksPrompt(q Question) string {
-	applicable := make(map[Dimension]bool, len(readingDimensions))
-	for _, d := range ApplicableDimensions(q) {
-		applicable[d] = true
-	}
-	var b strings.Builder
-	for _, d := range AllDimensions {
-		if !IsReadingDimension(d) || !applicable[d] {
-			continue
-		}
-		checks := ReadingChecksFor(q, d)
-		if len(checks) == 0 {
-			continue
-		}
-		fmt.Fprintf(&b, "### `%s`\n\n", d)
-		b.WriteString(ReadingCheckBlock(checks))
-		b.WriteString("\n")
-	}
-	return b.String()
-}

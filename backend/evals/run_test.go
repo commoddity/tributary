@@ -15,9 +15,9 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// chatSteps scripts one answer followed by the judge replies. The engine's
-// understand call is skipped for these short questions, so the first step is the
-// answer.
+// chatSteps scripts one answer, the main judge reply, then one reply per reading
+// dimension, then the per-claim replies. The order is the order the runner makes the
+// calls in, and the fake queue is strictly sequential.
 func chatSteps(o harnessOpts) []model.FakeStep {
 	steps := []model.FakeStep{
 		{Text: o.answer, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 1000, OutputTokens: 100}},
@@ -27,10 +27,37 @@ func chatSteps(o harnessOpts) []model.FakeStep {
 			steps = append(steps, model.FakeStep{Text: j, Provider: "fake", Model: "m",
 				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
 		}
-		return appendClaimSteps(steps, o)
+		return appendClaimSteps(appendReadingSteps(steps, o), o)
 	}
-	return appendClaimSteps(append(steps, model.FakeStep{Text: o.judge, Provider: "fake", Model: "m",
-		Usage: model.Usage{InputTokens: 500, OutputTokens: 200}}), o)
+	steps = append(steps, model.FakeStep{Text: o.judge, Provider: "fake", Model: "m",
+		Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+	return appendClaimSteps(appendReadingSteps(steps, o), o)
+}
+
+// appendReadingSteps scripts one reply per reading dimension the harness question is
+// scored on.
+//
+// The defaults carry zero usage on purpose: an exact-token assertion in another test
+// must not move because a call was added to the path. A test that scripts
+// readingReplies itself gets usage on those steps, so a test about billing can see
+// the reading calls priced.
+func appendReadingSteps(steps []model.FakeStep, o harnessOpts) []model.FakeStep {
+	if o.readingReplies != nil {
+		for _, r := range o.readingReplies {
+			steps = append(steps, model.FakeStep{Text: r, Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+		}
+		return steps
+	}
+	q := q1()
+	if len(o.questions) > 0 {
+		q = o.questions[0]
+	}
+	for _, d := range evals.ReadingDimensionsFor(q) {
+		steps = append(steps, model.FakeStep{Text: readingVerdictForTest(q, d),
+			Provider: "fake", Model: "m"})
+	}
+	return steps
 }
 
 // appendClaimSteps scripts the per-claim replies after the judge replies. A test
@@ -52,21 +79,36 @@ func q1() evals.Question {
 	}
 }
 
-// judgeJSON is a complete judgement, since a partial one is an error.
+// judgeJSON is the main judge call's reply for the harness question: every dimension
+// except the reading ones, which are answered in their own calls.
 func judgeJSON() string {
 	// The harness answers in research mode by default, so the strictest rubric is
 	// the one these fixtures must satisfy.
-	return judgeJSONForTest(evals.Question{
+	return mainJudgeJSONFor(evals.Question{
 		Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
 	})
 }
 
-// judgeJSONForTest builds a complete judgement for a question's judged dimensions.
+// mainJudgeJSONFor builds the main judge call's reply, which answers every dimension
+// except the reading ones.
 //
-// A reading dimension is answered with a verdict per named check, never with one
-// pass, so this emits the checks the catalogue asks for. Every fault is absent and
-// each always-requirement is present, quoting the harness answer so code verifies
-// the quote and the dimension reaches level 3.
+// The reading dimensions are judged in their own calls, so emitting them here would
+// be rejected as scoring a dimension this question is not scored on — and it would
+// also put the same dimension in the judgement twice.
+func mainJudgeJSONFor(q evals.Question) string {
+	verdicts := make([]string, 0, 16)
+	for _, d := range evals.MainJudgeDimensionsFor(q) {
+		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
+	}
+	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
+}
+
+// judgeJSONForTest builds a complete judgement in the single-call shape: every judged
+// dimension, with the reading ones answered check by check.
+//
+// This is the contract ParseJudgementFor enforces, and the shape the label skeleton
+// and contact sheet describe. The runner uses mainJudgeJSONFor plus one reading reply
+// per dimension instead.
 func judgeJSONForTest(q evals.Question) string {
 	verdicts := make([]string, 0, 16)
 	for _, d := range evals.JudgeDimensionsFor(q) {
@@ -126,11 +168,15 @@ type harnessOpts struct {
 	// judgeSequence scripts several judge replies in order, so a test can make
 	// the first malformed and the second complete. It overrides judge.
 	judgeSequence []string
-	// claimReplies scripts the per-claim replies that follow the judge reply. With
+	// claimReplies scripts the per-claim replies that follow the reading replies. With
 	// none, the per-claim pass runs dry and Claims stays nil.
 	claimReplies []string
-	retriever    search.Retriever
-	maxCost      evals.USD
+	// readingReplies scripts one reply per reading dimension, in AllDimensions order.
+	// Nil means valid zero-usage defaults built from the question, so an exact-token
+	// assertion elsewhere does not move because a call was added.
+	readingReplies []string
+	retriever      search.Retriever
+	maxCost        evals.USD
 }
 
 // newHarness builds a runner whose answer and judge calls are both scripted.

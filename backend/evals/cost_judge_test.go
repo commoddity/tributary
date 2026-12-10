@@ -47,7 +47,7 @@ func TestCost_coversARetriedJudgeCall(t *testing.T) {
 	partial := `{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"x"}],"summary":"s"}`
 	h := newHarness(t, harnessOpts{
 		questions:     []evals.Question{q},
-		judgeSequence: []string{partial, judgeJSONFor(q)},
+		judgeSequence: []string{partial, mainJudgeJSONFor(q)},
 	})
 	report, err := h.runner.Run(t.Context())
 	if err != nil {

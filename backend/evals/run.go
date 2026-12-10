@@ -178,6 +178,23 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 	return report, nil
 }
 
+// addReadingVerdicts judges each reading dimension in its own call and appends the
+// verdicts after the main call's.
+//
+// The level is computed in code from the checks, so a fluent report cannot talk its
+// way past a fault it wrote. A call that fails after its retry returns the error: an
+// answer whose reading dimension could not be scored is recorded as a judge error,
+// never silently scored, because a missing verdict would read as "no finding" rather
+// than "no measurement".
+func (r *Runner) addReadingVerdicts(ctx context.Context, q Question, a Answer, j *Judgement) (model.Usage, error) {
+	verdicts, usage, err := r.judgeReadingDimensions(ctx, q, a)
+	if err != nil {
+		return usage, err
+	}
+	j.Verdicts = append(j.Verdicts, verdicts...)
+	return usage, nil
+}
+
 // JudgeAnswer scores an answer that was produced elsewhere.
 //
 // The research arm needs this: a report is written by a whole job inside the research
@@ -201,6 +218,15 @@ func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClai
 		return out
 	}
 	out.Judgement = res.judgement
+
+	// One call per reading dimension, after the main call. Its usage is billed to the
+	// judge like everything else the judge did.
+	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement)
+	out.JudgeCost = usageSum(out.JudgeCost, readingUsage)
+	if rerr != nil {
+		out.Err = rerr.Error()
+		return out
+	}
 
 	if withClaims {
 		if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
@@ -317,6 +343,15 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 		return out
 	}
 	out.Judgement = res.judgement
+
+	// One call per reading dimension, before the per-claim pass, so the call order
+	// matches the plan: main call, reading calls, then per-claim calls.
+	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement)
+	out.JudgeCost = usageSum(out.JudgeCost, readingUsage)
+	if rerr != nil {
+		out.Err = rerr.Error()
+		return out
+	}
 
 	// The per-claim pass runs after the rubric judgement, on the same passages. It costs
 	// one model call per claim, so it is bounded by maxClaimsPerAnswer.
@@ -512,8 +547,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 	body = strings.ReplaceAll(body, "{{must_cite}}", mustCiteBlock(q.MustCite))
 	body = strings.ReplaceAll(body, "{{passages}}", FormatPassages(passages))
 	body = strings.ReplaceAll(body, "{{answer}}", answer)
-	body = strings.ReplaceAll(body, "{{dimensions}}", dimensionList(JudgeDimensionsFor(q)))
-	body = strings.ReplaceAll(body, "{{reading_checks}}", ReadingChecksPrompt(q))
+	body = strings.ReplaceAll(body, "{{dimensions}}", dimensionList(MainJudgeDimensionsFor(q)))
 	role := r.opts.JudgeRole
 	if role == "" {
 		role = model.RoleUtility
@@ -539,13 +573,7 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName},
 				fmt.Errorf("evals: judge call: %w", err)
 		}
-		j, perr := ParseJudgementFor(resp.Text, q)
-		if perr == nil {
-			// The reading dimensions' levels are computed here rather than asked of the
-			// judge: the judge reports which checks are present and quotes the text, and
-			// this verifies each quote against the answer it actually read.
-			j, perr = applyReadingLevels(j, q, answer)
-		}
+		j, perr := ParseMainJudgement(resp.Text, q)
 		if perr == nil {
 			return judgeResult{judgement: j, usage: usage, attempts: attempt, provider: provider, modelName: modelName}, nil
 		}

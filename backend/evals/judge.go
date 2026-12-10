@@ -204,6 +204,40 @@ func ParseUngroundedJudgement(raw string, q Question) (Judgement, error) {
 	return parseJudgementAgainst(raw, q, UngroundedJudgeDimensions(q), false)
 }
 
+// MainJudgeDimensionsFor returns the dimensions the main judge call answers.
+//
+// The three reading dimensions are excluded: each is judged in its own call, one
+// dimension per call, so a long report's rubric cannot be collapsed into a single
+// overall impression. That collapse is measurable — a direct overall judgement
+// correlated far worse with people than finer-grained questions did.
+func MainJudgeDimensionsFor(q Question) []Dimension {
+	all := JudgeDimensionsFor(q)
+	out := make([]Dimension, 0, len(all))
+	for _, d := range all {
+		if IsReadingDimension(d) {
+			continue
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// ReadingDimensionsFor returns the reading dimensions this question is scored on, in
+// AllDimensions order, so the calls run in a fixed sequence.
+func ReadingDimensionsFor(q Question) []Dimension {
+	applicable := make(map[Dimension]bool, len(readingDimensions))
+	for _, d := range ApplicableDimensions(q) {
+		applicable[d] = true
+	}
+	out := make([]Dimension, 0, len(readingDimensions))
+	for _, d := range AllDimensions {
+		if IsReadingDimension(d) && applicable[d] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // JudgeDimensionsFor returns the dimensions the judge must return: every
 // applicable dimension except the one counted in code.
 func JudgeDimensionsFor(q Question) []Dimension {
@@ -388,6 +422,16 @@ func ParseJudgement(raw string) (Judgement, error) {
 	return ParseJudgementFor(raw, Question{Kind: KindTheory, Class: ClassGeneral, Mode: ModeResearch})
 }
 
+// ParseMainJudgement decodes the main judge call's reply, which answers every
+// dimension except the reading ones.
+//
+// The reading dimensions are judged in their own calls, so a reply that also scored
+// one is an error rather than a bonus verdict: it would put the same dimension in the
+// judgement twice, and the second copy would not have been through the check contract.
+func ParseMainJudgement(raw string, q Question) (Judgement, error) {
+	return parseJudgementAgainst(raw, q, MainJudgeDimensionsFor(q), false)
+}
+
 // ParseJudgementFor decodes a judge reply and enforces the contract for one
 // question.
 //
@@ -396,6 +440,10 @@ func ParseJudgement(raw string) (Judgement, error) {
 // applicable dimension is always answered, and a judge that quietly skipped the one
 // it found hard would report a better score than the answer earned. Citation
 // mechanics is not accepted from the judge; the runner attaches it.
+//
+// This is the single-call contract where one reply carries the reading dimensions
+// too, which is what the fixtures and the label skeleton describe. The runner uses
+// ParseMainJudgement plus one call per reading dimension.
 func ParseJudgementFor(raw string, q Question) (Judgement, error) {
 	return parseJudgementAgainst(raw, q, JudgeDimensionsFor(q), true)
 }

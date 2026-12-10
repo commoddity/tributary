@@ -16,12 +16,12 @@ func readingQuestion() evals.Question {
 	}
 }
 
-// TestParseJudgementFor_retriesAMissingCheck is the contract that keeps a malformed
-// reply from failing an answer: a reply missing one check id is a parse error whose
-// text the retry rule recognises, so the second attempt is used.
-func TestParseJudgementFor_retriesAMissingCheck(t *testing.T) {
+// TestJudgeReading_retriesAMissingCheck is the contract that keeps a malformed reply
+// from failing an answer: a reply missing one check id is a parse error whose text
+// the retry rule recognises, so the second attempt is used.
+func TestJudgeReading_retriesAMissingCheck(t *testing.T) {
 	q := readingQuestion()
-	complete := judgeJSONFor(q)
+	complete := readingVerdictForTest(q, evals.DimDialecticalStructure)
 
 	// Drop the first check id out of the dialectical verdict.
 	broken := strings.Replace(complete, `{"id":"DS-F1",`, `{"id":"DS-F2",`, 1)
@@ -30,8 +30,15 @@ func TestParseJudgementFor_retriesAMissingCheck(t *testing.T) {
 	}
 
 	h := newHarness(t, harnessOpts{
-		questions:     []evals.Question{q},
-		judgeSequence: []string{broken, complete},
+		questions: []evals.Question{q},
+		// The main call succeeds, then sense accuracy, then dialectical structure is
+		// malformed and retried, then analytic depth.
+		readingReplies: []string{
+			readingVerdictForTest(q, evals.DimSenseAccuracy),
+			broken,
+			complete,
+			readingVerdictForTest(q, evals.DimAnalyticDepth),
+		},
 	})
 	report, err := h.runner.Run(t.Context())
 	if err != nil {
@@ -41,8 +48,24 @@ func TestParseJudgementFor_retriesAMissingCheck(t *testing.T) {
 	if ans.Err != "" {
 		t.Fatalf("answer error: %s", ans.Err)
 	}
-	if ans.JudgementAttempts != 2 {
-		t.Fatalf("attempts = %d, want 2: a repeated check id must be retried", ans.JudgementAttempts)
+	// One retry is recorded against the answer, which is how a run of malformed
+	// reading replies stays visible.
+	if ans.JudgementAttempts != 1 {
+		t.Fatalf("main attempts = %d, want 1: the reading retry is the reading call's",
+			ans.JudgementAttempts)
+	}
+	var found bool
+	for _, v := range ans.Judgement.Verdicts {
+		if v.Dimension != evals.DimDialecticalStructure {
+			continue
+		}
+		found = true
+		if v.Level != 3 {
+			t.Fatalf("dialectical level = %d, want 3 after the retry", v.Level)
+		}
+	}
+	if !found {
+		t.Fatal("no dialectical verdict was recorded")
 	}
 }
 
