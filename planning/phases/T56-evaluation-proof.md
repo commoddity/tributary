@@ -366,21 +366,29 @@ and what would count as a result.
    ./dist/tributary eval controls make \
      --report backend/evals/out/public-sample-full/report.json \
      --report backend/evals/out/stepwise/final-full/report.json \
-     --out backend/evals/out/controls/baseline-set --generate --max-cost 6
+     --out backend/evals/out/controls/baseline-set --generate --max-cost 6 \
+     --set backend/evals/sample/questions.yaml \
+     --set backend/evals/out/research-rubric-questions.yaml
    ```
-   42 calls, about **$0.46** off-peak. Afterwards, read `spot-check.md` and fill
-   `confirmations.yaml` with `yes`/`no` for at least five `label_only` entries. The old
-   confirmations were saved to `confirmations-v1-superseded.yaml`; they name controls that
-   no longer exist and must not be reused.
+   42 calls, about **$0.46** off-peak. The `--set` flags matter: without them the stored
+   questions carry no targets, because they come from a report written before targets
+   existed, and the judge run then measures the faults without the requirements.
+   Afterwards, read `spot-check.md` and fill `confirmations.yaml` with `yes`/`no` for at
+   least five `label_only` entries. The old confirmations were saved to
+   `confirmations-v1-superseded.yaml`; they name controls that no longer exist and must not
+   be reused.
 
 2. **Probe the rewritten checks.**
    ```bash
    ./dist/tributary eval controls judge \
      --controls backend/evals/out/controls/baseline-set --label ad-probe2 \
      --reps 1 --max-cost 2 --dimension analytic_depth \
-     --sample-per-dimension 7 --concurrency 8
+     --sample-per-dimension 7 --concurrency 8 \
+     --set backend/evals/sample/questions.yaml \
+     --set backend/evals/out/research-rubric-questions.yaml
    ```
-   42 calls, about **$0.74** off-peak.
+   42 calls, about **$0.62** off-peak. Both `--set` flags are mandatory: without them the run
+   refuses, because no question in the set carries targets for the dimension.
 
 **What would count as the fix working**
 
@@ -393,7 +401,7 @@ and what would count as a result.
   non-zero count would mean the guard is not wired into this path.
 
 **If it works**, run three repeats for a stability figure:
-`--label ad-probe3 --reps 3 --max-cost 4`, 126 calls, about **$2.22** off-peak.
+`--label ad-probe3 --reps 3 --max-cost 4`, 126 calls, about **$1.86** off-peak.
 
 **If it does not**, the remaining option is the one recorded in `FUTURE.md`: report depth only
 as a relative comparison against the plain-model arm, where DeepResearch Bench's largest
