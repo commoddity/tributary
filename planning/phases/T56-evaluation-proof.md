@@ -492,6 +492,80 @@ The general lesson, worth more than the bug: **a file a person writes must never
 regenerated from a template by a tool that also rebuilds the thing it describes.** The
 sheet is derived data; the answers are not, and the two live in the same directory.
 
+### The cheap path: two of four dimensions need no judgement at all
+
+The full 4-dimension run was priced at 1272 calls / ~$14.44 on the old control set. It
+is now 119 items, which is worse, because `lead_with_marker` added 14 controls. But most
+of that bill is avoidable, because **the four dimensions are not the same kind of
+measurement**:
+
+| Dimension | Controls | Kind | Needs a judge? | Needs a person? |
+| --- | --- | --- | --- | --- |
+| Dialectical structure | 28 | by construction | yes | **no** |
+| Analytic depth | 27 | needs confirmation | yes | yes (27 done) |
+| Sense accuracy | 28 | needs confirmation | yes | yes (0 done) |
+| Citation mechanics | 14 | by construction | **no** | **no** |
+
+**Citation mechanics is now free and validated (S153).** It counts two faults in the
+prose, so paying a judge to produce a number the same code computes was paying for a
+second opinion nobody needs. New `eval controls score` builds a label from the text alone:
+
+```
+| Citation mechanics | 9/14 | 1.00 (14/14) | none | 1.00 | 0.00 (91) | validated |
+```
+
+**$0.0000**, 357 results, 3 repeats. Every by-construction control is caught, kappa is
+1.00 because a deterministic count cannot disagree with itself, and 9 of 14 real reports
+pass. The fourth rubric is measured.
+
+That also explains why it read `14/14 pass, saturated` for so long: it was being scored
+as a side effect of a paid run, and nothing targeted it.
+
+**The minimum meaningful run** is therefore not the full sweep:
+
+| Run | Calls | Cost | Validates |
+| --- | --- | --- | --- |
+| `score` (done) | 0 | **$0.00** | citation mechanics |
+| dialectical only, sample 5, 3 reps | ~87 | **~$1.40** | dialectical (28 by-construction) |
+| analytic depth, sample 9, 3 reps (done) | 138 | $2.23 | analytic depth |
+| sense accuracy needs 10 confirmations before any run pays off | | | |
+
+A full `floor.yaml` update still needs one label carrying all four dimensions, and that
+is where the money goes. But the *decisions* do not: two dimensions can be validated for
+under $4, and one is free.
+
+### Targets rewritten to ask what the question asks (S152)
+
+Two defects, not one. Beyond over-specification, the check wraps every target in the same
+sentence:
+
+```161:162:backend/evals/reading.go
+				Text: "Mechanism " + fmt.Sprint(i+1) + " is traced through at least two linked steps, " +
+					"each with a citation, in the order the source gives them. " + mechanism,
+```
+
+**Seven of twelve targets were not chains at all.** `"A claim about style is partly a
+claim about a translator"` cannot be traced through two linked steps in any source's
+order, so it failed regardless of what the question asked. Every target is now a genuine
+causal sequence in the question's own vocabulary:
+
+- `r05` asked only whether the periphery's position has improved; the target demanded
+  "Amin's polarisation … and the five monopolies … against the long-transition argument".
+  Now: "Amin argues the periphery is held down by the five monopolies the centre retains,
+  **which is why** peripheral industrialisation produces polarisation rather than
+  convergence."
+- `translation-and-voice` now reads "Register, idiom and period vocabulary carry the
+  translator's choices, **so** a claim about the author's style is partly a claim about a
+  translator."
+
+The private set's targets live in the gitignored `research-rubric-questions.yaml` and were
+rewritten the same way.
+
+**This makes the earlier 6-of-14 figure obsolete rather than wrong.** It measured reports
+against targets authored after them and phrased as something the check could not accept.
+Re-measuring depth against the new targets is the next honest step, and it needs one paid
+run.
+
 ### Free work: two dimensions repaired without a model call
 
 **Citation mechanics can fail now (S148).** The dimension is scored by counting, not by
