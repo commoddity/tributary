@@ -299,6 +299,46 @@ Two things need the operator before they can finish:
 - **Target drafts.** The `targets` key and its checks are built and tested, but no question in `backend/evals/sample/questions.yaml` carries targets yet. The plan's §6.3 lists the drafts; they need review before being written, and the private set's targets belong in the gitignored set file.
 - **Confirmations.** `confirmations.yaml` needs a yes or no per generated control. Until analytic depth and sense accuracy have five `yes` entries each, their sensitivity is unreviewed and cannot validate them.
 
+### Analytic-depth probe: the checklist works and over-fires
+
+Run 2026-12-10, label `ad-probe`, judge `deepseek/deepseek-flash`, `eval_judge` v10 +
+`eval_reading` v1, **1 repeat**. 21 items, 42 calls, **$0.216** actual. 7 minutes.
+
+| | v7 holistic | v10 checks |
+| --- | --- | --- |
+| Analytic-depth controls detected | 0 of 6 (0.00) | **7 of 7 (1.00)** |
+| Real reports passing analytic depth | 14 of 14 | **6 of 14** |
+
+**Sensitivity is fixed.** Every analytic-depth control judged was caught at level 1 or 2. The
+fault checklist does what the positive rubric could not.
+
+**A new problem, of the same class.** Real reports now fail at 57%, and the cause is a design
+flaw rather than a finding: on **12 of 21 items** both `AD-F1` ("names a concept or mechanism and
+moves on") and `AD-R2` ("explains how or why by linking two cited steps") came back present with
+**verified** quotes. `AD-F1` is classified a hard fault, which caps the whole dimension at level 1,
+so one thin paragraph fails a 4,000-word report that elsewhere traces the reasoning. The other
+dimensions avoid this because their faults are report-level properties (stacking, deciding);
+`AD-F1` is paragraph-level and was promoted to a report-level verdict.
+
+Sample, a real report at level 1 with `AD-R2` met:
+
+- `AD-F1` present, verified: "names the trade/exploitation mechanism and moves on; it does not
+  trace the cited passage's reasoning"
+- `AD-R2` present, verified: "traces the cited source's causal reasoning, linking the absence of
+  China trade to tribute in goods"
+
+Both quotes verified, so the check is answerable and the classification is wrong.
+
+**Next: reword `AD-F1` as a report-level fault** ("no paragraph anywhere traces the reasoning a
+cited passage gives"), the same shape as `DS-F1`, which cannot fire on one stray paragraph. Then
+re-probe at one repeat ($0.22) before spending $1.47 on three.
+
+**Off-target is healthy**: the seven depth controls also failed citation_precision 2/7,
+completeness 2/7, and three others 1/7 each, all under the 0.20 threshold.
+
+**Not measured yet:** dialectical structure and sense accuracy under v10, because the probe
+restricted to one dimension to keep the bill small.
+
 ### Baseline controls: measured at last
 
 Run 2026-12-10, label `baseline`, judge `deepseek/deepseek-flash`, `eval_judge` v7, 3 repeats.
