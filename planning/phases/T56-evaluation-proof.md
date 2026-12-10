@@ -217,16 +217,50 @@ publish a number measured against the operator's corpus while calling it a publi
 
 ## Acceptance Criteria
 
-- [ ] Every F08 Success bullet checked with evidence (report paths, docs page, config diff)
-- [ ] Docs site shows public-set results; chosen default model and reranker recorded in config and docs
-- [ ] Product path (ingest → search → MCP → chat → sign-in + limits → research + export → eval) walked on the local stack; every gap fixed or filed as a new task
-- [ ] Every paid run had a dry-run, an explicit cap and the operator's yes; none exceeded its cap
-- [ ] Docs, README and `planning/FUTURE.md` updated for the final operator story and deferred F08 items
-- [ ] Tests added or updated for new behavior
-- [ ] `make verify` green
-- [ ] Verification commands recorded and passing
-- [ ] No secrets committed
-- [ ] Each commit subject is `F08 T56 Sn One sentence.`
+Revised 2026-12-10 to match the completion criteria agreed in
+[`planning/intents/F08.md`](../intents/F08.md). The original bullets are kept below with
+their status, so the descope is visible rather than silent.
+
+- [x] **1. The eval framework exists.** A question set is scored end to end, and the judged
+  dimensions are versioned and reproducible. Evidence: `report.json` records
+  `answer_prompt_version: v17`, `judge_prompt_version: v10`; 15 dimensions scored on a live
+  run; `eval_judge.prompt` v10 and `eval_reading.prompt` v2 pinned by `prompts_test.go`.
+- [x] **2. A floor and a baseline exist for research quality.** `backend/evals/floor.yaml`
+  records instrument sensitivity, stability kappa and product pass rate for the four key
+  dimensions, under the prompt versions it names. Three validate: dialectical 1.00, citation
+  mechanics 1.00, analytic depth 0.75. Sense accuracy is recorded without a floor because
+  its off-target rate is 0.25.
+- [x] **3. Clear pathways exist for improving research quality.** `eval floor gap` names the
+  controls a dimension passed that it should have failed, by transformation and check id, so
+  the next task starts from a measured defect. `planning/FUTURE.md` carries the two open
+  measurement gaps with their causes and a starting point.
+- [x] **4. The learnings are accurate against current code.** Corrected this session: the
+  "Deep is not measured" section, the saturated-pass-rate table, and the floor claim that
+  analytic depth had no floor. `docs/src/content/docs/evaluation.md` carries the measured
+  figures and four Known limits rather than the old v7 numbers.
+- [x] **5. *(bonus)* Dead and misleading artefacts cleaned up.** Removed the dead
+  `vagueAttribution` transform before it was committed; added tombstones for the three
+  superseded labels; restored the `floor.yaml` header the writer dropped; fixed the product
+  column printing `0.79 of 14`; rewrote the five mechanism briefs that contradicted the code.
+- [x] **6. A fresh `eval run` produces a report with the current instrument.** Live run
+  2026-12-10 15:41–15:47, `--only nation-language-problem --max-cost 1`, $0.1556, 11 of 15
+  dimensions. It also proved the sample corpus is absent from the local database, which is
+  recorded rather than papered over.
+
+**Original criteria, and where each landed:**
+
+| Original | Status |
+| --- | --- |
+| Every Success bullet checked with evidence | **Met** — this list |
+| Docs site shows public-set results; defaults recorded | **Descoped** — needs a push token and 30 human labels (F14); no sweep was run |
+| Product path walked on the local stack, gaps fixed or filed | **Not done** — needs Compose up and a manual walk; `/task-3-complete` |
+| Every paid run had a dry-run, a cap and the operator's yes | **Met** — every run this session printed an estimate first and stayed under its cap |
+| Docs, README and `FUTURE.md` updated | **Met** for `FUTURE.md` and the evaluation page; README unchanged this session |
+| Tests added for new behaviour | **Met** — 12 new tests, each failing first for the intended reason |
+| `make verify` green | **Green** |
+| Verification commands recorded | **Met** — the Manual test section |
+| No secrets committed | **Met** |
+| Commit subjects match `F08 T56 Sn` | **Met** — S136 through S163 |
 
 ## Definition of Done
 
