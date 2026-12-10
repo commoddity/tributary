@@ -694,6 +694,11 @@ func ToPassages(ps []chat.Passage) []Passage {
 			Number: p.Number, DocumentID: p.DocumentID, Title: p.Title, Authors: p.Authors, Kind: string(p.Kind),
 			SourceName: p.SourceName, PublishedAt: pub, Section: p.Locator.SectionPath,
 			Truncated: p.Truncated, Text: p.Text,
+			// DeepLink was dropped here, so the citation-resolvability check reported
+			// "0/4 carried a link" on every run while the product had supplied one.
+			// A check that always reports zero is the same class of defect as a
+			// dimension that always passes.
+			DeepLink: p.DeepLink,
 		})
 	}
 	return out
