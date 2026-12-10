@@ -71,7 +71,7 @@ questions:
       tensions:
         - Bimala's own account reads the movement as an awakening, while Nikhil reads the same change as a surrender of judgement; the novel gives both without deciding between them.
       mechanisms:
-        - The movement works on Bimala through her losing her shame, in her own narration.
+        - Sandip's Swadeshi movement changes Bimala by turning her shame into public ardour, which she narrates as her own awakening.
 
   - id: social-cancer-ibarra-return
     question: >
@@ -104,7 +104,7 @@ questions:
       tensions:
         - Ibarra's stated purpose, a school and a marriage, against the town's suspicion of him.
       mechanisms:
-        - The friars and his father's fate shape how the town reads him.
+        - The town reads Ibarra's intentions differently because the friars interpret his return and because his father's fate has already marked him, so his stated purpose is not what the town hears.
 
   - id: rizal-novel-against-essays
     question: >
@@ -143,8 +143,8 @@ questions:
   # never reach the novel, which is exactly the failure this question measures.
     targets:
       mechanisms:
-        - Supposed indolence is produced by forced labour and the destruction of native industry, argued in the essays.
-        - Morga's chronicle is republished with annotation and Blumentritt's prologue to record a prosperous society before Spanish rule.
+        - The essays argue that supposed indolence is produced by colonial policy, forced labour and the destruction of native industry, so it is a product of rule rather than a national character.
+        - Rizal republished Morga's chronicle with annotation and Blumentritt's prologue so that a record of a prosperous society before Spanish rule became available as evidence.
 
   - id: tagore-nationalism-against-home
     question: >
@@ -174,8 +174,8 @@ questions:
   # --- general: no work named, several sources ---------------------------
     targets:
       mechanisms:
-        - The nation is a machine of organisation demanding an impersonal loyalty, argued in Nationalism.
-        - The novel stages that argument through Sandip's agitation and Nikhil's refusal.
+        - Tagore argues the nation is a machine of organisation that demands impersonal loyalty, which is why India's problem is not to become a nation but to find a social form that does not require one.
+        - The novel dramatises that argument through Sandip's Swadeshi agitation and Nikhil's refusal of it, so the same position is staged in events rather than stated.
 
   - id: colonial-extraction-mechanisms
     question: >
@@ -203,8 +203,8 @@ questions:
       single thesis.
     targets:
       mechanisms:
-        - Forced labour and the disruption of local industry, in Rizal's essays.
-        - The colonial state's dependence on the clergy and on offices sold for profit, in The Social Cancer.
+        - Colonial rule extracted wealth by forcing labour and disrupting local industry, which Rizal's essays trace as the mechanism behind colonial enrichment.
+        - The colonial state extracted wealth through its dependence on the clergy and on offices sold for profit, which The Social Cancer shows as the mechanism holding the order together.
       tensions:
         - The sources overlap but do not present one mechanism.
 
@@ -297,7 +297,7 @@ questions:
             - the author's own choices
             - the translator's register, idiom and period vocabulary
       mechanisms:
-        - A claim about style is partly a claim about a translator.
+        - Register, idiom and period vocabulary carry the translator's choices, so a claim about the author's style is partly a claim about a translator.
 
   - id: underdogs-revolution-arc
     question: >
@@ -323,7 +323,7 @@ questions:
   # --- unanswerable: the corpus does not address it ---------------------
     targets:
       mechanisms:
-        - The cause erodes through the company Demetrio keeps and how decisions are made, not through a stated thesis.
+        - The fighters' revolutionary cause erodes as the campaign goes on, because the company Demetrio keeps and the way decisions are made turn the band into a body that fights for its own continuation.
 
   - id: absent-publisher-correspondence
     question: >
