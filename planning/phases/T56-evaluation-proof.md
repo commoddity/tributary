@@ -534,6 +534,69 @@ The general lesson, worth more than the bug: **a file a person writes must never
 regenerated from a template by a tool that also rebuilds the thing it describes.** The
 sheet is derived data; the answers are not, and the two live in the same directory.
 
+### The post-fix run: depth 0.75 to 1.00, and two dimensions lost their validation
+
+Run 2026-12-10, label `post-fix`, off-peak, 3 repeats, sample 12, `eval_judge` v10 +
+`eval_reading` **v3**. 74 items, 888 calls, **$11.296**, **53 minutes**, complete.
+
+Six findings were implemented first (S167–S175), so this measures the instrument *after*
+them, not the product.
+
+| Dimension | Before (split) | After (post-fix) | Status |
+| --- | --- | --- | --- |
+| Analytic depth | 0.75 | **1.00** (6/6 confirmed) | **validated** |
+| Citation mechanics | 1.00 | 1.00 (12/12 by construction) | **validated** |
+| Dialectical structure | 1.00, kappa 0.75 | 1.00, **kappa 0.55** | unvalidated: kappa below 0.60 |
+| Sense accuracy | 0.60, off-target 0.25 | 0.40, off-target 0.10 | unvalidated: sensitivity 0.40 |
+
+**Analytic depth is now perfect, and the structural `strip_causal` is why.** Before the
+fix the connective-based transform removed 4–17% of sentences, so the control still
+explained and the judge was right to pass it. The structural rule removes 57%. Every one
+of the six sampled controls is now caught in all three repeats.
+
+**But I caused a regression, and it is the same mistake in a new place.** Deleting each
+paragraph's support sentences also destroys the relations between claims, which is exactly
+what dialectical structure measures. All six `strip_causal` controls failed it, taking its
+off-target rate from 0.10 to 0.29 and costing the dimension its validation. The fix was to
+declare `DimDialecticalStructure` as a co-failure of `strip_causal` — the transform is
+doing that, not the judge confusing two dimensions — which brought off-target to 0.22.
+
+**0.22 still fails the 0.20 ceiling, and kappa fell to 0.55.** So the honest position is:
+
+- `strip_causal` is now a strong depth control and a *broad* one: it damages more than one
+  dimension at once. Its co-failure list is doing real work rather than documenting an
+  expectation.
+- Dialectical structure's stability dropped because the same transform now produces a
+  verdict that varies across repeats, which is the signature of a control that asks the
+  judge to weigh two things at once.
+- Sense accuracy fell from 0.60 to 0.40 because dropping SA-F3 removed a fault the judge
+  had been detecting, so two of the five confirmed controls now go undetected. The
+  operator's five confirmations still apply: the gloss fix changed the `colloquial_sense`
+  instruction but the controls it produced under the new brief were confirmed too, and the
+  sampler draws five confirmed ones at sample 12. What changed is how many of them the
+  judge catches, not how many are evidence.
+
+**A note on what the sense numbers can mean.** With five confirmed controls, one miss moves
+the rate 20 points, so 0.40 against 0.60 is two verdicts and not a trend. The dimension
+needs more confirmed controls, or a gentler sampling point, before its figure settles.
+
+**A separate bug found and fixed on the way (S174).** Rebuilding the set discarded the
+`strip_causal` rewrite entirely: `keepGenerated` compared generator versions, a code
+transform carries none, and two empty strings match. So a transform change was silently
+reverted while its fourteen confirmations survived against text nobody had read. Measured:
+the rebuilt control still removed 3% of sentences until the fix landed. `keepGenerated`
+now replaces any control with no generator version, because code output can only change
+through a rebuild.
+
+**The corpus problem is unchanged and still blocks the product claim.** A fresh live
+`eval run --only nation-language-problem` (S6 of this run's numbering, logged in the
+Criterion 6 section below) scored 11 of 15 dimensions and failed completeness,
+comprehensiveness, critical reflexivity and sense accuracy — every one because the supplied
+passages were Stalin, a Leninist curriculum, and two articles on Black nationalism rather
+than Tagore, Rizal and Sadhana. The sample corpus is not in the local database, so no run
+of the public set can measure the writer until `make samples-push` runs with an
+`ingest:write` token.
+
 ### Criterion 6: the live run works and proved the corpus is missing
 
 Run 2026-12-10 15:41–15:47, `eval run --only nation-language-problem --max-cost 1`, local
