@@ -460,6 +460,36 @@ lost a repeat, so items with the modal rating count are now pooled (`922f438`).
 
 Full entry in `backend/evals/out/STEPWISE.md`.
 
+### Citation mechanics counted zero and could not fail
+
+Found while answering a question about the confirmation order, so it was not planned
+work: `Runner.Run` counted the two mechanical citation faults and `JudgeAnswerWith` did
+not. Every answer that arrives already written — every control, every research report,
+which is the primary arm — therefore scored the dimension with both counts at zero and
+passed it.
+
+Measured on the stored reports, for free: **13 of 14 real reports fail citation
+mechanics** once the count actually runs. `leaders=0` on all fourteen, so the whole figure
+is the vague-subject rule — "the passages", "the sources", "the corpus" standing in for a
+named work. `r01-imperialism-two-senses` is the single pass.
+
+This is the second dimension of the four that looked finished and was not. The baseline's
+`14/14 pass` was not a saturated dimension; it was a dimension nobody had measured.
+`floor.yaml` records `pass_rate: 1.00 ... "counted in code and passed 14 of 14; it has no
+controls, so nothing yet shows it can fail"` — the note had the cause right and the number
+wrong.
+
+Fixed in S138 by moving the count beside the text it reads (`countAttribution`), called
+from both paths. Test: `TestJudgeAnswerWith_countsCitationMechanics`, which failed on the
+old code by passing a marker-led sentence.
+
+**Consequence for the stored labels.** The `baseline` label's 312 citation-mechanics
+verdicts were computed with the zero-count bug, so they are known-wrong and must not be
+recorded in a floor. A re-run recomputes them. The dimension still needs by-construction
+controls before its sensitivity means anything: the count can fail now, but nothing yet
+proves the judge-side checks agree with it.
+
+
 ## Files Modified
 
 Product:
