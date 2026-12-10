@@ -90,7 +90,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | ✅ | T55 | T57 | L8 | Holistic proof of F08 and of the product |
 | T57 | F09 | [Operator command tree](./T57-operator-commands.md) | ✅ | T56 | T58 | L6 | `tributary` serves; `tributary-cli` is the Cobra tree. Deletes `tributary-import` and `erdgen` |
 | T58 | F09 | [Import run logs](./T58-import-run-logs.md) | ✅ | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
-| T59 | F09 | [Operator CLI proof](./T59-cli-proof.md) | Pending | T58 | T60 | L8 | Both binaries, import log, `backend/cli` coverage |
+| T59 | F09 | [Operator CLI proof](./T59-cli-proof.md) | ✅ | T58 | T60 | L8 | Both binaries, import log, `backend/cli` coverage |
 | T60 | F10 | [Evidence provenance](./T60-evidence-provenance.md) | Pending | T59 | T61 | L3 | Path: report → web sources. Web rows, provenance, citation fields |
 | T61 | F10 | [Web search](./T61-web-search.md) | Pending | T60 | T62 | L5 | Path: report → web sources. Search API client, labelled section, call billing |
 | T62 | F10 | [Two follow-up actions](./T62-followup-actions.md) | Pending | T61 | T63 | L7 | Path: report → follow-up panel. Action choice, tickable still-open questions, focus-work picker. Reuses backend/chat |
