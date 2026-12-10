@@ -112,37 +112,16 @@ func LoadOriginals(path string) ([]Question, []Answer, error) {
 // controls.json, leaving controls.json itself untouched.
 //
 // Answers already in confirmations.yaml are carried across, so re-rendering the sheet
-// in a new order never costs a person the work they had done. Without that, the only
-// way to reorder the sheet would be a paid regeneration, which would also drop every
-// confirmation — the file is rebuilt blank.
+// in a new order never costs a person the work they had done.
 func RenderControlSheet(dir string) error {
 	set, err := ReadControlSet(dir)
-	if err != nil {
-		return err
-	}
-	previous, err := ReadConfirmations(dir)
 	if err != nil {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(dir, SpotCheckFile), []byte(RenderSpotCheck(set)), 0o644); err != nil {
 		return fmt.Errorf("evals: write %s: %w", SpotCheckFile, err)
 	}
-	doc := renderConfirmations(set)
-	for id, answer := range previous {
-		if answer == "" {
-			continue
-		}
-		// Only rewrite an id the set still holds, so a stale answer cannot resurrect a
-		// control that no longer exists.
-		if !strings.Contains(doc, "\n  "+id+":") {
-			continue
-		}
-		doc = strings.Replace(doc, "\n  "+id+": \"\"", "\n  "+id+": \""+answer+"\"", 1)
-	}
-	if err := os.WriteFile(filepath.Join(dir, ConfirmationsFile), []byte(doc), 0o644); err != nil {
-		return fmt.Errorf("evals: write %s: %w", ConfirmationsFile, err)
-	}
-	return nil
+	return writeConfirmations(dir, set)
 }
 
 // WriteControlSet writes controls.json, spot-check.md and confirmations.yaml.
@@ -174,8 +153,35 @@ func WriteControlSet(dir string, set ControlSet) error {
 	if err := os.WriteFile(filepath.Join(dir, SpotCheckFile), []byte(RenderSpotCheck(set)), 0o644); err != nil {
 		return fmt.Errorf("evals: write %s: %w", SpotCheckFile, err)
 	}
-	confirmations := renderConfirmations(set)
-	if err := os.WriteFile(filepath.Join(dir, ConfirmationsFile), []byte(confirmations), 0o644); err != nil {
+	// Answers already written are carried across. A rebuild changes which controls
+	// exist and the order they are read in; it does not change a person's reading of the
+	// ones that survived, and blanking them silently discards the only human judgement
+	// in the measurement.
+	if err := writeConfirmations(dir, set); err != nil {
+		return err
+	}
+	return nil
+}
+
+// writeConfirmations renders the yes/no file, keeping any answer already on disk.
+func writeConfirmations(dir string, set ControlSet) error {
+	doc := renderConfirmations(set)
+	previous, err := ReadConfirmations(dir)
+	if err != nil {
+		return err
+	}
+	for id, answer := range previous {
+		if answer == "" {
+			continue
+		}
+		// Only rewrite an id the set still holds, so a stale answer cannot resurrect a
+		// control that no longer exists.
+		if !strings.Contains(doc, "\n  "+id+":") {
+			continue
+		}
+		doc = strings.Replace(doc, "\n  "+id+": \"\"", "\n  "+id+": \""+answer+"\"", 1)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ConfirmationsFile), []byte(doc), 0o644); err != nil {
 		return fmt.Errorf("evals: write %s: %w", ConfirmationsFile, err)
 	}
 	return nil

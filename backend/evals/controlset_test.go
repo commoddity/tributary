@@ -248,6 +248,50 @@ func TestWriteControlSet_keepsTransformsItDidNotRegenerate(t *testing.T) {
 	}
 }
 
+// TestWriteControlSet_keepsAnswersAlreadyWritten is the regression for a rebuild that
+// blanked a person's review.
+//
+// `make` rewrites confirmations.yaml from the template on every run. It used to do so
+// unconditionally, so rebuilding the set — which a new transform requires — silently
+// discarded every yes and no. The confirmations are the only human judgement in the
+// measurement, and there is no way to recover them from the file once blanked.
+func TestWriteControlSet_keepsAnswersAlreadyWritten(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "controls")
+	a := neutralAnswer()
+	broken, err := evals.CloneAnswer(a)
+	if err != nil {
+		t.Fatalf("clone: %v", err)
+	}
+	item := evals.Control{
+		ID: "q-neutral/label_only", QuestionID: "q-neutral", Transform: evals.TransformLabelOnly,
+		Kind:    evals.ControlNeedsConfirmation,
+		Targets: []evals.Dimension{evals.DimAnalyticDepth},
+		Answer:  &broken,
+	}
+	set := evals.ControlSet{
+		Questions: []evals.Question{neutralQuestion()},
+		Originals: []evals.Answer{a},
+		Items:     []evals.Control{item},
+	}
+	if err := evals.WriteControlSet(dir, set); err != nil {
+		t.Fatalf("first write: %v", err)
+	}
+	doc := "controls:\n  q-neutral/label_only: \"yes\"\n"
+	if err := os.WriteFile(filepath.Join(dir, evals.ConfirmationsFile), []byte(doc), 0o644); err != nil {
+		t.Fatalf("write confirmations: %v", err)
+	}
+	if err := evals.WriteControlSet(dir, set); err != nil {
+		t.Fatalf("second write: %v", err)
+	}
+	got, err := evals.ReadConfirmations(dir)
+	if err != nil {
+		t.Fatalf("ReadConfirmations: %v", err)
+	}
+	if got["q-neutral/label_only"] != "yes" {
+		t.Fatalf("a rebuild blanked the review: %v", got)
+	}
+}
+
 // TestRenderSpotCheck_statesNoVerdict keeps the review honest: a sheet that says
 // which answer is worse would be confirming itself rather than asking a person.
 func TestRenderSpotCheck_statesNoVerdict(t *testing.T) {
