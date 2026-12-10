@@ -444,7 +444,14 @@ func mustJSON(t *testing.T, v any) string {
 func (m *memStore) Get(_ context.Context, id uuid.UUID) (store.ResearchJob, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return *m.jobs[id], nil
+	job, ok := m.jobs[id]
+	if !ok {
+		// The real store returns ErrResearchJobNotFound, and a fake that panics
+		// instead hides every caller's not-found path: the export handler's 404 was
+		// untested until a lookup on a missing id took the whole test binary down.
+		return store.ResearchJob{}, store.ErrResearchJobNotFound
+	}
+	return *job, nil
 }
 
 func (m *memStore) Effects(_ context.Context, id uuid.UUID) (int, error) {

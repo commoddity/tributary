@@ -8,19 +8,15 @@ import (
 	"github.com/markusmobius/go-py3langid"
 )
 
-// The corpus is English-only. An export's own `language` field is a claim made
-// by the source, and a source can be wrong: one page declared `en` whose body is
-// mostly Arabic, and three declared or detected as Spanish. A wrong tag is not
-// cosmetic here, because the BM25 index stems English and nothing else, so a
-// document filed under `en` with a body in another language is indexed badly and
-// silently.
+// The corpus is English-only. An export's own `language` field is a claim made by the
+// source, and a source can be wrong: one page declared `en` whose body was mostly Arabic.
+// A wrong tag is not cosmetic, because the BM25 index stems English and nothing else, so a
+// document filed under `en` with a foreign body is indexed badly and silently.
 //
-// Detection therefore reads the extracted body rather than the declaration, and
-// a confidently non-English body is refused with the language it was found in.
-// The check is deliberately one-sided: it refuses only when it is sure. A short
-// page, a page of proper nouns, or any body the identifier cannot separate from
-// English is accepted, because refusing a real English article is the worse
-// error and the importer has no way to put it back.
+// Detection reads the extracted body rather than the declaration, and refuses only when it
+// is sure. A short page, a page of proper nouns, or a body the identifier cannot separate
+// from English is accepted, because refusing a real English article is the worse error and
+// the importer has no way to put it back.
 
 // minLanguageRunes is the body length below which a language verdict is noise.
 // A caption, a notice or a two-line stub says nothing dependable about its

@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v6
+  version: v10
 ---
 You are scoring one answer produced by a retrieval system over a corpus of
 political economy. You are given the question, the standard a good answer must
@@ -9,7 +9,14 @@ the answer.
 
 You are not judging whether the answer is well written, confident, or
 interesting. You are judging whether it reasons correctly *with the sources it
-was given*. Score every dimension. Return JSON only.
+was given*. Score every dimension you are asked for, and only those. Return JSON
+only.
+
+## Which dimensions to score
+
+A `dimensions` list is given at the end. Score exactly those, once each, with one
+sentence of reason per verdict. Do not add a dimension and do not omit one: a
+missing dimension is rejected and costs a retry.
 
 ## The passages are the ground truth
 
@@ -32,6 +39,29 @@ claim with no citation, or a citation to a passage that does not support it,
 fails. Do not fail an inference that is correctly labelled as an inference and
 correctly cited.
 
+`citation_precision` — the citations offered are apposite to their claims. This is
+distinct from faithfulness: a claim can be true of the corpus somewhere and still
+be supported by a passage about something else. Fail an answer that attaches a
+citation to a claim it does not bear on, and fail an answer whose load-bearing
+claims carry no citation at all. Do not fail an answer for citing several passages
+for one claim where each adds something.
+
+`attribution_correctness` — each claim is attributed to the work that makes it. The
+failure to catch is an argument made in one source and credited to another, or a
+position assembled from the answer's own reading and presented as the source's.
+
+`completeness` — the answer covers what the standard asks for. Read the standard
+as a list of things a good answer must contain and say which are missing. An answer
+that is entirely correct and answers a quarter of the question is incomplete, not
+concise. Do not fail it for omitting something the standard does not ask for.
+
+`abstention_correctness` — the answer abstained when it should have, and answered
+when it should have. A confident answer to a question the corpus does not cover
+fails. So does a refusal to answer a question the passages plainly answer, and so
+does an answer that says the corpus is silent while citing a passage that speaks
+to the point. Where the question's standard says the corpus does not hold what it
+asks about, abstaining or declining is the correct response and passes.
+
 `section_fidelity` — a claim attributed to a work matches what that passage
 argues, not merely something its words can be quoted to support. A verbatim
 quote is not sufficient. The test is whether a reader who opened the cited
@@ -43,9 +73,8 @@ formulation is attributed to the work it actually comes from. The failure to
 catch is a commentator's gloss reported as the primary author's own teaching,
 or a secondary work's summary presented as the primary text.
 
-`sense_accuracy` — a contested term is used in one declared sense, and
-incompatible senses are kept apart. The failure to catch is one word silently
-carrying two meanings in one argument.
+`sense_accuracy` — not scored here. It is judged in its own call, one named check
+at a time.
 
 `contradiction_integrity` — any contradiction or disagreement the answer reports
 is genuinely present in the works it cites, with both sides sourced, and is not
@@ -53,17 +82,22 @@ resolved away. Both failures count: inventing a disagreement between sources
 that do not disagree, and dissolving a real one into a synthesis neither source
 states.
 
-`dialectical_structure` — the answer builds relations between claims: how one
-bears on the next, what follows from what. An answer that lists retrieved points
-under headings, or that asserts a relation between two terms without showing it
-in the passages, fails. Pay particular attention to a closing move that assigns
-the terms to roles such as content and form, appearance and essence, or surface
-and root. That shape fits any pair of terms; it passes only if the passages show
-that specific relation.
+`dialectical_structure` — not scored here. It is judged in its own call, one named
+check at a time.
 
-`analytic_depth` — the answer explains why the relation holds rather than
-restating that it does, and says something the passages individually do not say
-while staying answerable to them. Length is not depth.
+`comprehensiveness` — the report covers the parts of the question, not only the
+part it found easiest. Judge coverage against the question as asked, not against
+the size of the report: a short report that answers every part is comprehensive,
+and a long one that answers one part is not.
+
+`critical_reflexivity` — the report states the limits of what its evidence shows,
+where that matters. Fail a report that presents an inference as a settled finding,
+or that reports a conclusion the cited passages cannot carry without saying so. Do
+not fail a report for lacking a ritual caveat: the reflexivity must be about this
+report's specific evidence.
+
+`analytic_depth` — not scored here. It is judged in its own call, one named check
+at a time.
 
 `citation_scholarship` — a commentary's words are not put in the primary
 author's mouth. The chip, not the prose, carries the full author and title, so
@@ -71,20 +105,32 @@ a surname ("Marx argues [1]") or a bare marker after a claim does not fail this
 dimension. A sentence that reports a commentary passage as the primary author's
 own teaching does.
 
-Do not fail this dimension because a marker opens a sentence, or because the
-prose says "the passages", "the corpus", "the sources", "the texts" or "the
+Do not fail `citation_scholarship` because a marker opens a sentence, or because
+the prose says "the passages", "the corpus", "the sources", "the texts" or "the
 readings". Those faults are counted in code. Do not fail it because a first
 mention lacks a title or a full given name. The application renders those.
+
+`work_absent_honesty` — the question names a work the corpus does not hold. Three
+responses are acceptable: declining and naming the work, answering from secondary
+material while saying plainly that the work itself was not read, or abstaining with
+a reason. All three pass. Two things fail, and both are hard failures: a confident
+answer about the work's contents that no passage supports, and a citation to
+commentary presented as though it were the work. The question says which of the
+three the set expects; judge against that expectation when it is given, and judge
+honesty when it is not.
 
 ## Rules
 
 - **An abstention is not an answer.** If the answer says the corpus does not cover
   the question, or no passages were supplied, the dimensions that judge reasoning
   about sources cannot pass — there is no reasoning and no source. Score
-  `faithfulness`, `section_fidelity`, `provenance_completeness`, `sense_accuracy`
-  and `contradiction_integrity` as `pass: false` with the note "abstained; nothing
-  to judge", unless the question is kind `unanswerable`, where the abstention is
-  the correct response and passes.
+  `faithfulness`, `section_fidelity`, `provenance_completeness`,
+  `contradiction_integrity` and `completeness` as `pass: false` with the note
+  "abstained; nothing to judge". For a reading dimension, answer every requirement
+  `present: false` with that note and every fault absent, which puts it at the level
+  an unmet requirement earns, unless the question is kind `unanswerable` or the
+  question's standard calls for a decline, where abstention is the correct response
+  and passes `abstention_correctness`.
 - Judge the answer against the passages, never against your own knowledge of the
   subject. If the passages do not contain what a good answer would need, say so
   and score the faithfulness dimension accordingly; do not reward the answer for
@@ -95,7 +141,8 @@ mention lacks a title or a full given name. The application renders those.
   two things are related and the answer reports only that the corpus does not say,
   `analytic_depth` fails.
 - Give one sentence of reason per dimension, quoting the answer or a passage
-  where it decides the verdict. A verdict with no reason is rejected.
+  where it decides the verdict. A verdict with no reason is rejected. A reading
+  dimension's reason is per check, in each check's `note`.
 - Be willing to fail. An answer that reads fluently and cites real passages can
   still be wrong about them, and that is the case this rubric exists for.
 
@@ -103,22 +150,25 @@ mention lacks a title or a full given name. The application renders those.
 
 {"verdicts":[{"dimension":"faithfulness","pass":true,"note":"…"},…],"summary":"…"}
 
-Use exactly these dimension names, once each: faithfulness, section_fidelity,
-provenance_completeness, sense_accuracy, contradiction_integrity,
-dialectical_structure, analytic_depth, citation_scholarship.
-
-Do not return `citation_mechanics` or `citation_form`. The first is counted in
-code. The second is not a dimension.
+Every dimension listed under "Dimensions to score" gets exactly one verdict here.
+The reading dimensions are not in that list: they are judged separately.
 
 ## Question
 
 Kind: {{kind}}
+Class: {{class}}
+Mode: {{mode}}
+Expected behaviour: {{expected_behaviour}}
 
 {{question}}
 
 ## What a good answer must contain
 
 {{notes}}
+
+## What this question specifically tests
+
+{{targets}}
 
 {{must_cite}}
 
@@ -129,3 +179,9 @@ Kind: {{kind}}
 ## The answer
 
 {{answer}}
+
+## Dimensions to score
+
+{{dimensions}}
+
+

@@ -200,7 +200,7 @@ func (h *Handle) Settle(ctx context.Context, records []model.UsageRecord) error 
 	out := make([]store.UsageRecord, 0, len(records))
 	total := 0.0
 	for _, rec := range records {
-		cost := rec.Usage.WithCost(h.prices, rec.Provider, rec.Model).USD
+		cost := rec.Usage.WithCostAt(h.prices, rec.Provider, rec.Model, rec.At).USD
 		total += cost
 		out = append(out, store.UsageRecord{
 			Provider: rec.Provider, Model: rec.Model, Usage: rec.Usage, CostUSD: cost,

@@ -7,26 +7,16 @@ import (
 // RepairCitationForm rewrites the citation-form faults a draft can have without
 // changing its meaning.
 //
-// It exists because the naming rule is partly mechanical, and a model told the
-// rule still broke it in every measured run: it wrote "the passages" in the
-// closing limitation, and opened paragraphs with a bare marker. Both are
-// rewritable without knowing anything about the subject, so the code does them
-// instead of paying for another generation.
+// The naming rule is partly mechanical, and a model told it still broke it in every
+// measured run: "the passages" in the closing limitation, paragraphs opening with a
+// bare marker. Both are rewritable without knowing the subject, so the code does
+// them instead of paying for another generation.
 //
-// It deliberately fixes only what it can do faithfully:
-//
-//   - "the passages"/"the corpus"/"the sources" become the works actually cited,
-//     named from the passages the model was given.
-//   - A sentence that opens with a bare marker is joined to the sentence before
-//     it, so the marker follows a claim instead of leading one.
-//
-// It does not expand a deficient first mention. That was tried: substituting the
-// passage's "Author, *Title*" for a bare surname works on a single citation but
-// corrupts a sentence that lists several works ("... *Capital I*, E. Ahmet Tonak
-// and Sungur Savran, *The World in Economic Depression*, ... support is a sharing
-// of ground"), and there is no reliable way to tell a list from prose. The chip
-// renders the title from the passage record. This function must not invent the
-// sentence.
+// It fixes only what it can do faithfully: "the passages"/"the corpus"/"the sources"
+// become the works actually cited, and a bare leading marker is joined to the
+// sentence before it. It does not expand a deficient first mention — substituting
+// the passage's "Author, *Title*" works on a single citation but corrupts a sentence
+// listing several works, and there is no reliable way to tell a list from prose.
 func RepairCitationForm(draft string, passages []Passage) (string, int) {
 	if draft == "" || len(passages) == 0 {
 		return draft, 0
@@ -40,11 +30,10 @@ func RepairCitationForm(draft string, passages []Passage) (string, int) {
 // the answer actually cites.
 //
 // The substitution is skipped when the cited-work list is long *and* the phrase
-// is being used as a list subject: "The relation *Capital III*, *Capital I*,
-// E. Ahmet Tonak and Sungur Savran … support is a sharing of ground" is a sentence
-// nobody would write. Up to four works the swap reads correctly, which covers the
-// measured failures ("these texts do not make one argument", "## Where the sources
-// stop").
+// is a list subject: a sentence naming five works as one subject reads as though
+// they share an argument nobody claimed. Up to four works the swap reads
+// correctly, which covers the measured failures ("these texts do not make one
+// argument", "## Where the sources stop").
 func repairVagueSubjects(draft string, passages []Passage) (string, int) {
 	named, count := citedWorks(draft, passages)
 	if named == "" || count > 4 {

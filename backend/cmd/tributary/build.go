@@ -30,12 +30,27 @@ func newEmbedder(cfg config.Config) (*embed.Client, error) {
 // measuring a system nobody runs. Keeping construction in one place is what
 // makes that true rather than intended.
 func newRetriever(cfg config.Config, st *store.Store, emb *embed.Client, handler slog.Handler) (search.Retriever, error) {
+	return newRetrieverWithKeep(cfg, st, emb, handler, 0)
+}
+
+// newRetrieverWithKeep builds the retriever with an optional larger keep.
+//
+// keepOverride exists for evaluation. A run measures recall at 5, 10 and 20, and
+// the search service rejects a request whose limit exceeds its configured keep —
+// so scoring at twenty is impossible unless the keep is raised for that run.
+// Raising it here rather than lowering the measurement keeps recall@20 meaning
+// what it says.
+func newRetrieverWithKeep(cfg config.Config, st *store.Store, emb *embed.Client, handler slog.Handler, keepOverride int) (search.Retriever, error) {
 	if st == nil {
 		return nil, nil
 	}
+	keep := cfg.SearchKeep
+	if keepOverride > keep {
+		keep = keepOverride
+	}
 	settings := search.Settings{
 		BM25Limit: cfg.SearchBM25Limit, VectorLimit: cfg.SearchVectorLimit, RRFK: cfg.SearchRRFK,
-		Keep: cfg.SearchKeep, MaxPerDocument: cfg.SearchMaxPerDocument, MaxPerSource: cfg.SearchMaxPerSource,
+		Keep: keep, MaxPerDocument: cfg.SearchMaxPerDocument, MaxPerSource: cfg.SearchMaxPerSource,
 		MaxQueryBytes: cfg.SearchMaxQueryBytes, TranscriptPad: cfg.ReadingTranscriptPad,
 		DenyHosts: cfg.LinksDenyHosts, RerankCandidates: cfg.SearchRerankCandidates,
 		RerankTimeout: cfg.RerankTimeout,

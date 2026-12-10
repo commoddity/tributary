@@ -32,7 +32,8 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 	if err != nil {
 		return Plan{}, err
 	}
-	prompt := text + "\n\nQuestion:\n" + question + "\nMethod: " + method + "\nTopics:\n" + facetLines(facets)
+	prompt := text + "\n\nQuestion:\n" + question + "\nMethod: " + method +
+		"\nWhat the library holds:\n" + facetLines(facets)
 	plan, err := completePlan(ctx, m, prompt, methods)
 	if err == nil {
 		plan.Version = version
@@ -49,8 +50,13 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 
 func completePlan(ctx context.Context, m model.Model, prompt string, methods []string) (Plan, error) {
 	resp, err := m.Generate(ctx, model.GenerateRequest{
-		Messages:  []model.Message{{Role: "user", Content: prompt}},
-		MaxTokens: 12_000,
+		Messages: []model.Message{{Role: "user", Content: prompt}},
+		// A plan naming several works needs room for a concept per work, a relation per pair
+		// and a gloss on each. At 12,000 a question about the Gaza war and a second source ran
+		// out mid-object, the retry landed in awaiting_review, and the question was lost. The
+		// plan is the cheapest call in a job, so the budget is generous on purpose: a truncated
+		// plan wastes the whole harvest.
+		MaxTokens: 24_000,
 		Role:      model.RoleUtility,
 		// A structured caller: the answer is one JSON object, and ParsePlan
 		// decides whether the shape is usable. Without this the chat length
@@ -128,6 +134,16 @@ func facetLines(facets search.Facets) string {
 		b.WriteString("- ")
 		b.WriteString(source.Name)
 		b.WriteByte('\n')
+	}
+	// Kinds decide what a plan may ask for. Measured: the planner requested "what criteria
+	// do historians of political thought use" for a question whose corpus holds two primary
+	// texts and no reception studies, because it was told the corpus's topics and sources
+	// but never that it records books rather than commentary about them.
+	if len(facets.Kinds) > 0 {
+		b.WriteString("\nWhat the library holds, by kind:\n")
+		for _, k := range facets.Kinds {
+			fmt.Fprintf(&b, "- %s: %d\n", k.Kind, k.Count)
+		}
 	}
 	if b.Len() == 0 {
 		return "(none)\n"

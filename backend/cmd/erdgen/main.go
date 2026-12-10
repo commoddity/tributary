@@ -12,8 +12,8 @@
 //
 // Usage:
 //
-//	go run ./backend/cmd/erdgen            # rewrite the diagram everywhere it is embedded
-//	go run ./backend/cmd/erdgen -check     # exit 1 if any file is out of date
+//	go -C backend run ./cmd/erdgen            # rewrite the diagram everywhere it is embedded
+//	go -C backend run ./cmd/erdgen -check     # exit 1 if any file is out of date
 package main
 
 import (
@@ -34,7 +34,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	model, err := erd.ParseDir(filepath.Join(root, "backend", "database", "migrations"))
+	model, err := erd.ParseDir(filepath.Join(root, "database", "migrations"))
 	if err != nil {
 		fail(err)
 	}
@@ -86,7 +86,7 @@ func fencedMermaid(diagram string) string {
 // targets are the files that embed the diagram.
 func targets(root string) []string {
 	return []string{
-		filepath.Join(root, "docs", "src", "content", "docs", "reference", "schema.md"),
+		filepath.Join(root, "..", "docs", "src", "content", "docs", "reference", "schema.md"),
 	}
 }
 

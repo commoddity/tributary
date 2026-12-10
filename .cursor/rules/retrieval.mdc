@@ -25,6 +25,6 @@ Index/query syntax: `paradedb.mdc`. Reranker API: `reranker.mdc`. MCP: `mcp-go-s
   - `no_external_original`: full text if no `canonical_url`.
   - `all`: full text.
 - Deep links never target deny-listed hosts.
-- The OpenAPI document matches the router (test). Log timings and counts; query text only at debug.
+- `backend/openapi.yaml` matches `server.Mount` except routes in `api.OpenAPIExcludedRoutes` (`TestRoutesMatchSpec` in `make verify`). Log timings and counts; query text only at debug.
 
 <!-- last-verified: 2026-12 -->

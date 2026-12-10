@@ -16,7 +16,6 @@ import (
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/logx"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -33,7 +32,7 @@ func newTestServer(t *testing.T, buf *bytes.Buffer) *server.Server {
 		Auth:            authtest.DevToken(token),
 		Ready:           []server.ReadyCheck{server.NotConfigured("db")},
 	})
-	router.MountShell(s)
+	server.Mount(s, server.Deps{})
 	return s
 }
 
@@ -105,7 +104,7 @@ func TestMountShellWithoutAuthenticator(t *testing.T) {
 			t.Fatal("MountShell accepted a nil authenticator")
 		}
 	}()
-	router.MountShell(server.New(server.Options{Handler: slog.DiscardHandler}))
+	server.Mount(server.New(server.Options{Handler: slog.DiscardHandler}), server.Deps{})
 }
 
 func TestWhoamiForbidden(t *testing.T) {
@@ -114,7 +113,7 @@ func TestWhoamiForbidden(t *testing.T) {
 		Handler: logx.NewHandler(&logs, slog.LevelInfo),
 		Auth:    authtest.Token(token),
 	})
-	router.MountShell(s)
+	server.Mount(s, server.Deps{})
 	req := httptest.NewRequest(http.MethodGet, "/v1/whoami", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
@@ -283,7 +282,7 @@ func TestReadyz(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			s := server.New(server.Options{Handler: logx.NewHandler(&logs, slog.LevelInfo), Auth: authtest.DevToken(token), Ready: tt.checks})
-			router.MountShell(s)
+			server.Mount(s, server.Deps{})
 			rec := httptest.NewRecorder()
 			s.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 			if rec.Code != tt.status {

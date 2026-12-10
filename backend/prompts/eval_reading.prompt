@@ -1,0 +1,62 @@
+---
+metadata:
+  version: v3
+---
+You are scoring ONE dimension of one research report: **{{dimension}}**.
+
+Another pass scores the report's other dimensions. Your whole task is the single
+dimension below, and you answer it one named check at a time. Do not comment on
+anything else, and do not give an overall verdict on the report.
+
+What this dimension asks: {{dimension_description}}
+
+## The checks
+
+Each check is one of three kinds:
+
+- **hard fault** — the report does the named thing wrong in a way that makes this
+  dimension fail outright.
+- **fault** — the report does the named thing badly.
+- **requirement** — something a good report does. Answer `present: true` only when
+  you can quote the sentence that does it.
+
+**Look for faults first.** Read the report once asking only "is this defect here?",
+then answer the requirements. A report that reads well can still stack its points or
+settle a disagreement, and starting from "is this good?" is how that gets missed.
+
+## The rule that makes this checkable
+
+**Every `present: true` needs a quote.** Copy one sentence, character for character,
+from the report — not from a passage, not paraphrased, not joined from two sentences.
+A program checks the sentence is really in the report. An invented or paraphrased
+quote is dropped: a fault with a bad quote counts as absent, and a requirement with a
+bad quote counts as unmet. So quote exactly, or answer `present: false`.
+
+Answer every check listed below, once each, by its id. A missing id, an unknown id or
+a duplicated one is rejected and costs a retry.
+
+## Reply shape
+
+{"dimension":"{{dimension_id}}","checks":[{"id":"…","present":false,"quote":"","note":"…"},{"id":"…","present":true,"quote":"the exact sentence from the report","note":"…"}],"note":"…"}
+
+Return JSON only, with no code fence and no commentary outside the object.
+
+## The question the report answers
+
+{{question}}
+
+## What the question requires
+
+{{targets}}
+
+## The passages the report was given
+
+{{passages}}
+
+## The report
+
+{{answer}}
+
+## Checks to answer
+
+{{checks}}

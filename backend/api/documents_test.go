@@ -16,7 +16,6 @@ import (
 	"github.com/commoddity/tributary/backend/contract"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/reading"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -254,7 +253,8 @@ func TestFacets(t *testing.T) {
 func serveAPI(t *testing.T, token string, fake *search.FakeRetriever, pol policy.Settings, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	srv := server.New(server.Options{Auth: authtest.DevToken(token), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	router.MountRetrieval(srv, api.Deps{Retriever: fake, Policy: pol, Keep: 12, Log: slog.New(slog.DiscardHandler)})
+	retrieval := api.Deps{Retriever: fake, Policy: pol, Keep: 12, Log: slog.New(slog.DiscardHandler)}
+	server.Mount(srv, server.Deps{Retrieval: &retrieval})
 	var reader *strings.Reader
 	if body == "" {
 		reader = strings.NewReader("")

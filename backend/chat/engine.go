@@ -30,6 +30,16 @@ type Engine struct {
 	// reconstructing them afterwards from citation events would miss every
 	// passage the answer quoted without citing. It must not block.
 	OnPassages func([]Passage)
+	// OnRenumber, when set, receives the passage-slot to answer-marker map after
+	// citations are renumbered.
+	//
+	// An answer's markers are dense and in reading order, while the passages were
+	// supplied under the model's own slot numbers. A reader never sees the slots, so
+	// the answer is right and the slots are an internal vocabulary — but an evaluator
+	// reading the answer beside the slot-numbered passages will attribute every claim
+	// to the wrong source. This map is how a judge is given the numbering the answer
+	// actually used. It must not block.
+	OnRenumber func(map[int]int)
 }
 
 // NewEngine returns an engine with defaults applied.
@@ -115,6 +125,9 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	// meets them in sequence. The passage slots the model was given are its
 	// private vocabulary and frequently skip.
 	draft, dense := denseCitations(draft, passages, ok)
+	if e.OnRenumber != nil {
+		e.OnRenumber(dense)
+	}
 
 	if warnFallback {
 		_ = emit(Event{Type: EventWarning, Message: "provider_fallback"})
@@ -230,21 +243,15 @@ func (e *Engine) generateDraft(ctx context.Context, tmpl, version, question stri
 
 // formatPassages renders the numbered context the answer model reads.
 //
-// Each passage is labelled with what it is, not just where it sits. A retrieved
-// corpus mixes primary texts with commentary, textbooks and journalism, and an
-// unlabelled block makes them interchangeable: a summary of Marx and Marx read
-// the same, and a work quoting Marx can be mistaken for Marx himself. The label
-// gives the model the one fact it cannot recover from the text — who is
-// speaking — so attribution is a reading of the block rather than a guess from
-// prose style.
+// Each passage is labelled with what it is, not just where it sits. A retrieved corpus mixes
+// primary texts with commentary, textbooks and journalism, and an unlabelled block makes them
+// interchangeable: a summary of Marx and Marx read the same. The label gives the model the one
+// fact it cannot recover from the text — who is speaking.
 //
-// A truncated passage says so, because Locator names the whole section while
-// Text is a window inside it. Without the marker a model reasonably treats a
-// partial chapter as the author's complete argument on the point.
-//
-// The label is for reading. The bibliographic form the reader sees — author,
-// title, section, kind — is rendered from this same record by the chip and the
-// footnote. The model cites the passage number and does not compose that line.
+// A truncated passage says so, because Locator names the whole section while Text is a window
+// inside it; without the marker a partial chapter reads as the author's complete argument. The
+// label is for the model only: the chip and the footnote render the reader's citation from the
+// same record, and the model never composes that line.
 func formatPassages(ps []Passage) string {
 	var b strings.Builder
 	for _, p := range ps {

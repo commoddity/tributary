@@ -67,7 +67,10 @@ irreversible step on your own. A plan too vague to follow returns `REPLAN`.
    reason, then write the code that makes it pass. Renames and scaffolding
    still need tests when they add behavior; they do not need a red run first.
 4. **Run `make verify`** before each commit and before claiming acceptance.
-   Auto-fix first. Remaining failures block the commit.
+   Auto-fix first. Remaining failures block the commit. When the slice adds or
+   changes HTTP routes (`backend/server/routes.go` or handler registration),
+   update `backend/openapi.yaml` in the same slice. `TestRoutesMatchSpec` is
+   part of `make verify`.
 5. **Verify tooling presence (hard abort).** Before claiming acceptance:
    - Root `Makefile` with a `verify` target that runs lint + test (+ build when
      the Makefile wires build)

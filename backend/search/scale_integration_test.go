@@ -226,7 +226,7 @@ func loadScaleMetadata(t *testing.T) (scaleMetadata, error) {
 func ensureScaleDatabase(ctx context.Context) (string, error) {
 	base := os.Getenv("TEST_DATABASE_URL")
 	if base == "" {
-		base = "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable"
+		base = "postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable"
 	}
 	u, err := neturl.Parse(base)
 	if err != nil {

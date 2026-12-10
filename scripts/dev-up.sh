@@ -22,7 +22,12 @@ else
 	export DEV_ACTIVE_CONFIG=tributary.example.yaml
 fi
 export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
-export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable}"
+# The corpus database. This export is what the host-side `migrate` below uses, and
+# compose interpolates the same name from the environment, so both sides of the
+# stack come from one variable. Setting TRIBUTARY_DB__URL directly still wins for
+# the migration but does not move the container; set TRIBUTARY_DB_NAME for that.
+export TRIBUTARY_DB_NAME="${TRIBUTARY_DB_NAME:-development}"
+export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/$TRIBUTARY_DB_NAME?sslmode=disable}"
 export CGO_ENABLED="${CGO_ENABLED:-0}"
 
 if [[ ! -f "$TRIBUTARY_CONFIG" ]]; then
@@ -41,7 +46,7 @@ echo "→ database (Compose db only)"
 make stack-db
 
 echo "→ migrate"
-go run ./backend/cmd/tributary migrate --config "$TRIBUTARY_CONFIG"
+go -C backend run ./cmd/tributary migrate --config "$TRIBUTARY_CONFIG"
 
 wait_http() {
 	local url=$1 tries=$2

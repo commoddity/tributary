@@ -59,15 +59,17 @@ func TestEstimate(t *testing.T) {
 			want:        1000 * 0.28 / 1e6,
 		},
 		{
-			name:        "a missing price row estimates zero",
-			prices:      model.PriceTable{},
+			name:        "an empty table estimates zero",
+			prices:      model.NewPriceTable(nil),
 			maxOutput:   1000,
 			promptBytes: 4000,
 			want:        0,
 		},
 		{
-			name:        "a nil table estimates zero",
-			prices:      nil,
+			// A zero table, which a caller gets by not configuring prices at all, must
+			// not panic or price anything.
+			name:        "a zero table estimates zero",
+			prices:      model.PriceTable{},
 			maxOutput:   1000,
 			promptBytes: 4000,
 			want:        0,

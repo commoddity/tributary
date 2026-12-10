@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 )
 
 const minAnswerRunes = 16
@@ -33,6 +34,10 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 	if len(hops) == 0 {
 		return GenerateResponse{}, ErrNotConfigured
 	}
+	// Timed before the call, because a provider bills the rate in force when the
+	// request arrives rather than when it finishes. A call that starts at 03:59 UTC
+	// and runs for two minutes is a peak call for its whole length.
+	started := time.Now().UTC()
 	var lastErr error
 	for i, hop := range hops {
 		if hop.Limit != nil {
@@ -54,7 +59,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 			}
 			continue
 		}
-		c.record(ctx, req.Role, resp, req)
+		c.record(ctx, req.Role, resp, req, started)
 		resp.ProviderFallback = i > 0
 		return resp, nil
 	}
@@ -70,6 +75,9 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 	if len(hops) == 0 {
 		return nil, ErrNotConfigured
 	}
+	// Timed before the call, for the same reason as Generate: the rate in force when
+	// the request arrives is the one billed.
+	started := time.Now().UTC()
 	var lastErr error
 	for i, hop := range hops {
 		if hop.Limit != nil {
@@ -109,7 +117,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 		}
 		wrapped := &chainStream{
 			ctx: ctx, head: first, headErr: err, inner: stream,
-			chain: c, role: req.Role, providerFallback: i > 0,
+			chain: c, role: req.Role, providerFallback: i > 0, started: started,
 		}
 		return wrapped, nil
 	}
@@ -158,7 +166,7 @@ func (c *Chain) shouldFailover(ctx context.Context, req GenerateRequest, resp Ge
 	return false, nil
 }
 
-func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, req GenerateRequest) {
+func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, req GenerateRequest, at time.Time) {
 	if c.Recorder == nil {
 		return
 	}
@@ -167,6 +175,7 @@ func (c *Chain) record(ctx context.Context, role Role, resp GenerateResponse, re
 		Provider: resp.Provider,
 		Model:    resp.Model,
 		Role:     role,
+		At:       at,
 	}
 	if req.Extra != nil {
 		if v, ok := req.Extra["prompt_version"].(string); ok {
@@ -185,6 +194,8 @@ type chainStream struct {
 	chain            *Chain
 	role             Role
 	providerFallback bool
+	// started is when the request was made, which decides the price sheet.
+	started time.Time
 }
 
 func (s *chainStream) Next(ctx context.Context) (string, error) {
@@ -210,6 +221,6 @@ func (s *chainStream) Complete() GenerateResponse {
 		resp.Text = s.head + resp.Text
 	}
 	resp.ProviderFallback = s.providerFallback
-	s.chain.record(s.ctx, s.role, resp, GenerateRequest{Role: s.role})
+	s.chain.record(s.ctx, s.role, resp, GenerateRequest{Role: s.role}, s.started)
 	return resp
 }

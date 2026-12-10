@@ -18,7 +18,6 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/prompts"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/usage"
@@ -68,7 +67,7 @@ func chatDeps(t *testing.T, limiter api.ChatLimiter) api.ChatDeps {
 func postChat(t *testing.T, deps api.ChatDeps) *httptest.ResponseRecorder {
 	t.Helper()
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	router.MountChat(srv, deps)
+	server.Mount(srv, server.Deps{Chat: &deps})
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat", strings.NewReader(`{"message":"question long enough"}`))
 	req.Header.Set("Authorization", "Bearer dev-token")
 	req.Header.Set("Content-Type", "application/json")
@@ -163,8 +162,9 @@ func TestPostChat_searchUnaffectedByLimit(t *testing.T) {
 	// A refusing limiter must not touch the retrieval routes at all.
 	limiter := &fakeLimiter{reserveErr: &usage.LimitReachedError{Limit: usage.LimitCap, ResetAt: time.Now()}}
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	router.MountChat(srv, chatDeps(t, limiter))
-	router.MountRetrieval(srv, api.Deps{Keep: 4})
+	chat := chatDeps(t, limiter)
+	retrieval := api.Deps{Keep: 4}
+	server.Mount(srv, server.Deps{Chat: &chat, Retrieval: &retrieval})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/search?q=pigeons", nil)
 	req.Header.Set("Authorization", "Bearer dev-token")

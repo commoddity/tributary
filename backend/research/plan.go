@@ -287,8 +287,7 @@ func Validate(plan Plan, methods []string) error {
 	// compare-sources is the one method whose name makes a promise the plan can
 	// visibly break: it says the report sets sources beside each other, and a plan
 	// with one work cannot. Every other method describes a shape of writing rather
-	// than a minimum input, so this is the only such rule; F11 explores making
-	// methods fully divergent flows instead of adding requirements one at a time.
+	// than a minimum input, so this is the only such rule.
 	//
 	// Sources here counts named works, not "the corpus". A plan with no named work
 	// searches everything, which is a legitimate comparison between whatever the

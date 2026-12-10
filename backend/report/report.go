@@ -89,6 +89,22 @@ func (r Report) FootnoteOf(n int) (Source, bool) {
 	return r.Sources[n-1], true
 }
 
+// citedClaim places a footnote marker before the claim's terminal punctuation.
+//
+// "- It rose. [1] Against: …" reads as a sentence that opens with a number, and it
+// leaves ambiguous whether the citation supports the claim or the clause after it.
+// The marker belongs inside the sentence it supports, the same shape the prose uses.
+func citedClaim(claim string, n int) string {
+	claim = strings.TrimSpace(claim)
+	trimmed := strings.TrimRight(claim, ".!?")
+	if trimmed == "" {
+		// Punctuation only, or empty: keeping the marker is still better than dropping
+		// the citation, so it goes after whatever text there is.
+		trimmed = claim
+	}
+	return fmt.Sprintf("%s [%d].", trimmed, n)
+}
+
 // Markdown renders the report with [^n] markers and one definition each.
 func (r Report) Markdown() string {
 	var b strings.Builder
@@ -120,7 +136,7 @@ func (r Report) Markdown() string {
 	if len(r.Contradictions) > 0 {
 		b.WriteString("## Contradictions\n\n")
 		for _, c := range r.Contradictions {
-			fmt.Fprintf(&b, "- %s [%d] Against: %s [%d]", c.ClaimA, c.EvidenceA, c.ClaimB, c.EvidenceB)
+			fmt.Fprintf(&b, "- %s Against: %s", citedClaim(c.ClaimA, c.EvidenceA), citedClaim(c.ClaimB, c.EvidenceB))
 			if c.Note != "" {
 				fmt.Fprintf(&b, " — %s", c.Note)
 			}

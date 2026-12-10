@@ -9,7 +9,7 @@ alwaysApply: true
 
 Provider-agnostic RAG chat and research service over a mixed-media corpus
 (articles, books, podcast/video transcripts) with passage-level citations. One Go
-1.27 binary (`tributary`, module `github.com/commoddity/tributary`,
+1.27 binary (`tributary`, module `github.com/commoddity/tributary/backend`,
 `CGO_ENABLED=0`) + one Postgres (ParadeDB image: `pg_search` BM25 + `pgvector`) +
 external OpenAI-compatible model/embedding APIs. The Vue web app is its own
 image. Starlight docs site in `docs/`. Local Compose runs the database, the
@@ -64,6 +64,16 @@ CI runs. `make verify` does not include them, and a pull request opened on
 `verify` alone can fail those jobs. Do not open the pull request while
 `make verify-all` is red.
 
+## Comments
+
+A comment states what the code cannot say: a measured limit, a failure mode that
+would come back, why the obvious shape is wrong. One line is the default; three
+is a long comment. If it needs more, the code should be split.
+
+Never a narrative of how the code got here, a restatement of the next line, or a
+justification for the change. Never a feature or task id, a person, an
+organisation, or a past session. Git holds history; a reader cannot open those.
+
 ## Stop and ask (irreversible)
 
 Pause for an explicit human yes before: auth/authorization changes, destructive
@@ -103,7 +113,8 @@ never waives this.
 
 `/build-entire-feature Fnn` (whole feature, autonomous) · `/task-1-plan` ·
 `/task-2-execute` · `/task-3-complete` · `/dialectic-of-cognition` ·
-`/audit-rules` · `/grill-me` · `/setup-tasks`. Done = acceptance criteria +
+`/audit-rules` · `/grill-me` · `/setup-tasks` · `/target-floor` (raise a
+measured eval floor). Done = acceptance criteria +
 `planning/checklists/definition-of-done.md`.
 
 ## Spoke routing
@@ -116,7 +127,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 
 | Paths | Spoke |
 | --- | --- |
-| `**/*.go`, `go.mod`, `go.sum`, `.golangci.yml`, `Makefile` | `go.mdc` |
+| `**/*.go`, `backend/go.mod`, `backend/go.sum`, `.golangci.yml`, `Makefile` | `go.mdc` |
 | `backend/config/**`, `tributary.example.yaml` | `yaml.mdc`, `go.mdc` |
 | `backend/database/migrations/**`, `backend/database/queries/**`, `backend/database/sqlc/sqlc.yaml`, `backend/database/store/**` | `database.mdc`, `paradedb.mdc`, `pgvector-go.mdc` |
 | `backend/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |

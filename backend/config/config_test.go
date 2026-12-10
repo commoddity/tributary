@@ -23,7 +23,7 @@ func TestLoad(t *testing.T) {
 		EmbedQueryInstruction: "Given a research question, retrieve passages that answer it",
 		SearchBM25Limit:       100, SearchVectorLimit: 100, SearchRRFK: 60, SearchRerankCandidates: 40,
 		SearchKeep: 12, SearchMaxPerDocument: 3, SearchMaxPerSource: 4, SearchMaxQueryBytes: 2000,
-		ChatContextBudgetTokens: 64000, ChatMinPassages: 3,
+		ChatContextBudgetTokens: 16000, ChatMinPassages: 3,
 		ResearchJobBudgetUSD: 0.25, ResearchLeaseTTL: 30 * time.Second,
 		ReadingTranscriptPad: 120 * time.Second,
 		DisplayFullText:      policy.QuotesOnly, DisplayQuoteWords: policy.DefaultQuoteWords,
@@ -65,6 +65,21 @@ func TestLoad(t *testing.T) {
 				UtilityChain: []ChainEntry{{Provider: "deepseek", Model: "deepseek-flash"}},
 				Providers:    map[string]ProviderConfig{"deepseek": {Kind: "deepseek", Implementation: "genkit"}},
 				Limits:       map[string]LimitConfig{"deepseek": {Concurrency: 4, RequestsPerMinute: 60}},
+				Prices: []PriceRow{{
+					Provider: "deepseek", Model: "deepseek-flash",
+					InputPerMtok: 0.30, OutputPerMtok: 1.20, ReasoningPerMtok: 1.20,
+					CachedInputPerMtok: 0.006,
+					OffPeak: &PriceRates{
+						InputPerMtok: 0.15, OutputPerMtok: 0.60, ReasoningPerMtok: 0.60,
+						CachedInputPerMtok: 0.003,
+					},
+				}},
+				// The provider's peak hours, so a run prices each call at the sheet in
+				// force when it arrived.
+				PriceWindows: []PriceWindow{
+					{Name: "peak", StartHour: 1, EndHour: 4, Weekdays: []int{1, 2, 3, 4, 5}},
+					{Name: "peak", StartHour: 6, EndHour: 10, Weekdays: []int{1, 2, 3, 4, 5}},
+				},
 			}
 		})},
 		{

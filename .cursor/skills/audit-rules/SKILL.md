@@ -85,6 +85,7 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Audience split:** named deps live in `.cursor/rules/*.mdc` spokes; README
   links to spokes/docs, not a full dep table (flag spokes missing for a new lib as `GAP`)
 - **Docs sync:** `docs.mdc` says a page that states a command, flag, config key, route, status, exit code, or default changes in the same change that makes the statement false. `/task-3-complete`, `/dialectic-of-cognition`, and `/build-entire-feature` each run that check. A missing check is `GAP`. When this audit runs, compare `docs/`, `README.md`, and `planning/FUTURE.md` with the code they name and flag a stale statement as `STALE`. Do not rewrite the page.
+- **OpenAPI parity:** `retrieval.mdc` requires `backend/openapi.yaml` to match `server.Mount` except `api.OpenAPIExcludedRoutes`, enforced by `TestRoutesMatchSpec` in `make verify`. Skills that close tasks must call out OpenAPI updates when routes change. A route change with no corresponding skill or DoD mention is `GAP`.
 - **README:** `README.md` does not name a feature id, a task id, or a path under `planning/`. The one exception is a short Turboplan note linking to `https://github.com/commoddity/turboplan`. A feature-status table, any other `planning/` reference, or a missing Turboplan note is `GAP`. A dependency encyclopedia table in the README is `GAP` (use spokes + docs).
 - **Methodology v2:** hub missing `turboplan-methodology: 2` is `GAP`. Dialectic
   skill missing the `turboplan:disposition` marker is `GAP`. A sentence that

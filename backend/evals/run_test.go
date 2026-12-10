@@ -15,26 +15,168 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// judgeJSON is a complete judgement, since a partial one is an error.
+// chatSteps scripts one answer, the main judge reply, then one reply per reading
+// dimension, then the per-claim replies. The order is the order the runner makes the
+// calls in, and the fake queue is strictly sequential.
+func chatSteps(o harnessOpts) []model.FakeStep {
+	steps := []model.FakeStep{
+		{Text: o.answer, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 1000, OutputTokens: 100}},
+	}
+	if len(o.judgeSequence) > 0 {
+		for _, j := range o.judgeSequence {
+			steps = append(steps, model.FakeStep{Text: j, Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+		}
+		return appendClaimSteps(appendReadingSteps(steps, o), o)
+	}
+	steps = append(steps, model.FakeStep{Text: o.judge, Provider: "fake", Model: "m",
+		Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+	return appendClaimSteps(appendReadingSteps(steps, o), o)
+}
+
+// appendReadingSteps scripts one reply per reading dimension the harness question is
+// scored on.
+//
+// The defaults carry zero usage on purpose: an exact-token assertion in another test
+// must not move because a call was added to the path. A test that scripts
+// readingReplies itself gets usage on those steps, so a test about billing can see
+// the reading calls priced.
+func appendReadingSteps(steps []model.FakeStep, o harnessOpts) []model.FakeStep {
+	if o.readingReplies != nil {
+		for _, r := range o.readingReplies {
+			steps = append(steps, model.FakeStep{Text: r, Provider: "fake", Model: "m",
+				Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+		}
+		return steps
+	}
+	q := q1()
+	if len(o.questions) > 0 {
+		q = o.questions[0]
+	}
+	for _, d := range evals.ReadingDimensionsFor(q) {
+		steps = append(steps, model.FakeStep{Text: readingVerdictForTest(q, d),
+			Provider: "fake", Model: "m"})
+	}
+	return steps
+}
+
+// appendClaimSteps scripts the per-claim replies after the judge replies. A test
+// that sets none leaves the per-claim pass to run dry, as the existing fixtures do.
+func appendClaimSteps(steps []model.FakeStep, o harnessOpts) []model.FakeStep {
+	for _, r := range o.claimReplies {
+		steps = append(steps, model.FakeStep{Text: r, Provider: "fake", Model: "m",
+			Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
+	}
+	return steps
+}
+
+// q1 is the research-mode general question the harness fixtures use, so a test
+// can ask whether a judgement covered that question's rubric.
+func q1() evals.Question {
+	return evals.Question{
+		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral,
+		Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y.",
+	}
+}
+
+// judgeJSON is the main judge call's reply for the harness question: every dimension
+// except the reading ones, which are answered in their own calls.
 func judgeJSON() string {
-	verdicts := make([]string, 0, len(evals.JudgeDimensions))
-	for _, d := range evals.JudgeDimensions {
+	// The harness answers in research mode by default, so the strictest rubric is
+	// the one these fixtures must satisfy.
+	return mainJudgeJSONFor(evals.Question{
+		Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
+	})
+}
+
+// mainJudgeJSONFor builds the main judge call's reply, which answers every dimension
+// except the reading ones.
+//
+// The reading dimensions are judged in their own calls, so emitting them here would
+// be rejected as scoring a dimension this question is not scored on — and it would
+// also put the same dimension in the judgement twice.
+func mainJudgeJSONFor(q evals.Question) string {
+	verdicts := make([]string, 0, 16)
+	for _, d := range evals.MainJudgeDimensionsFor(q) {
 		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
 	}
 	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
 }
 
+// judgeJSONForTest builds a complete judgement in the single-call shape: every judged
+// dimension, with the reading ones answered check by check.
+//
+// This is the contract ParseJudgementFor enforces, and the shape the label skeleton
+// and contact sheet describe. The runner uses mainJudgeJSONFor plus one reading reply
+// per dimension instead.
+func judgeJSONForTest(q evals.Question) string {
+	verdicts := make([]string, 0, 16)
+	for _, d := range evals.JudgeDimensionsFor(q) {
+		if evals.IsReadingDimension(d) {
+			verdicts = append(verdicts, readingVerdictJSON(q, d))
+			continue
+		}
+		verdicts = append(verdicts, `{"dimension":"`+string(d)+`","pass":true,"note":"ok"}`)
+	}
+	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
+}
+
+// harnessAnswerQuote is a sentence the default harness answer contains, so a check
+// that quotes it is verified by code rather than dropped.
+const harnessAnswerQuote = "An answer that is long enough to be accepted"
+
+// readingVerdictJSON builds one reading dimension's check verdicts.
+func readingVerdictJSON(q evals.Question, d evals.Dimension) string {
+	checks := make([]string, 0, 6)
+	for _, c := range evals.ReadingChecksFor(q, d) {
+		present := c.Kind == evals.CheckRequirement
+		quote := ""
+		if present {
+			quote = harnessAnswerQuote
+		}
+		checks = append(checks, `{"id":"`+c.ID+`","present":`+boolJSON(present)+
+			`,"quote":"`+quote+`","note":"ok"}`)
+	}
+	return `{"dimension":"` + string(d) + `","checks":[` + strings.Join(checks, ",") + `],"note":"ok"}`
+}
+
+// readingVerdictForTest is the same shape for a test that does not use the harness.
+func readingVerdictForTest(q evals.Question, d evals.Dimension) string {
+	return readingVerdictJSON(q, d)
+}
+
+func boolJSON(v bool) string {
+	if v {
+		return "true"
+	}
+	return "false"
+}
+
 // harness is one fully wired runner over scripted fakes.
 type harness struct {
 	runner *evals.Runner
+	// chain and engine expose the scripted fakes so a test can build a runner with
+	// different Options over the same script.
+	chain  *model.Chain
+	engine *chat.Engine
 }
 
 type harnessOpts struct {
 	questions []evals.Question
 	answer    string
 	judge     string
-	retriever search.Retriever
-	maxCost   evals.USD
+	// judgeSequence scripts several judge replies in order, so a test can make
+	// the first malformed and the second complete. It overrides judge.
+	judgeSequence []string
+	// claimReplies scripts the per-claim replies that follow the reading replies. With
+	// none, the per-claim pass runs dry and Claims stays nil.
+	claimReplies []string
+	// readingReplies scripts one reply per reading dimension, in AllDimensions order.
+	// Nil means valid zero-usage defaults built from the question, so an exact-token
+	// assertion elsewhere does not move because a call was added.
+	readingReplies []string
+	retriever      search.Retriever
+	maxCost        evals.USD
 }
 
 // newHarness builds a runner whose answer and judge calls are both scripted.
@@ -79,15 +221,13 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
 			{Text: `{"rewrites":[]}`, Repeat: true, Provider: "fake", Model: "m"},
 		}, rec)}}},
-		Chat: []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
-			{Text: o.answer, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 1000, OutputTokens: 100}},
-			{Text: o.judge, Provider: "fake", Model: "m", Usage: model.Usage{InputTokens: 500, OutputTokens: 200}},
-		}, rec)}}},
+		Chat:     []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake(chatSteps(o), rec)}}},
 		Recorder: rec,
 	}
 	engine := chat.NewEngine(retriever, chain, nil, 12)
 	var loader prompts.Loader
-	return &harness{runner: evals.NewRunner(evals.Options{
+	h := &harness{chain: chain, engine: engine}
+	h.runner = evals.NewRunner(evals.Options{
 		Set:       evals.Set{Name: "s", Questions: o.questions},
 		Engine:    engine,
 		Chain:     chain,
@@ -95,14 +235,15 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		Prices:    model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m", InputPerMtok: 1, OutputPerMtok: 2}}),
 		MaxCost:   o.maxCost,
 		JudgeRole: model.RoleChat,
-	})}
+	})
+	return h
 }
 
 // TestRunner_scoresAndReports runs one question end to end over fakes.
 func TestRunner_scoresAndReports(t *testing.T) {
 	h := newHarness(t, harnessOpts{
 		questions: []evals.Question{{
-			ID: "q1", Kind: evals.KindTheory, Question: "What is X?",
+			ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?",
 			Notes: "It must say Y.", MustCite: []string{"Marx"},
 		}},
 	})
@@ -117,14 +258,14 @@ func TestRunner_scoresAndReports(t *testing.T) {
 	if ans.Err != "" {
 		t.Fatalf("answer error: %s", ans.Err)
 	}
-	if !ans.Judgement.Passed() {
+	if !ans.Judgement.PassedFor(q1()) {
 		t.Fatalf("judgement did not pass: %+v", ans.Judgement)
 	}
 	if ans.Text == "" {
 		t.Fatal("answer text was not captured")
 	}
-	if report.PassCount != len(evals.AllDimensions) {
-		t.Fatalf("pass count = %d, want %d", report.PassCount, len(evals.AllDimensions))
+	if want := len(evals.ApplicableDimensions(q1())); report.PassCount != want {
+		t.Fatalf("pass count = %d, want %d (the dimensions a general research question is scored on)", report.PassCount, want)
 	}
 	if !hasVerdict(ans.Judgement, evals.DimCitationMechanics, true) {
 		t.Fatalf("mechanics verdict missing: %+v", ans.Judgement.Verdicts)
@@ -148,7 +289,7 @@ func TestRunner_preservesPassages(t *testing.T) {
 		},
 	}
 	h := newHarness(t, harnessOpts{
-		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
 		retriever: retriever,
 	})
 	report, err := h.runner.Run(t.Context())
@@ -172,7 +313,7 @@ func TestRunner_preservesPassages(t *testing.T) {
 // scores, which is the text a reader would see.
 func TestRunner_citationMechanicsFailsIndependently(t *testing.T) {
 	h := newHarness(t, harnessOpts{
-		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
 		answer:    "The rate falls for a reason that is long enough to cite. [1] shows the same movement in the accounts here.",
 	})
 	report, err := h.runner.Run(t.Context())
@@ -189,7 +330,7 @@ func TestRunner_citationMechanicsFailsIndependently(t *testing.T) {
 	if !hasVerdict(ans.Judgement, evals.DimCitationScholarship, true) {
 		t.Fatalf("scholarship should stay the judge's pass: %+v", ans.Judgement.Verdicts)
 	}
-	if ans.Judgement.Passed() {
+	if ans.Judgement.PassedFor(q1()) {
 		t.Fatal("a mechanics failure must fail the question")
 	}
 	if ans.Attribution[chat.ReasonLeader] < 1 {
@@ -212,8 +353,9 @@ func hasVerdict(j evals.Judgement, d evals.Dimension, pass bool) bool {
 func TestRunner_judgeErrorIsRecorded(t *testing.T) {
 	partial := `{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"ok"}],"summary":"s"}`
 	h := newHarness(t, harnessOpts{
-		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Question: "What is X?", Notes: "Y."}},
-		judge:     partial,
+		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
+		// A partial reply is retried once, so the script needs both attempts.
+		judgeSequence: []string{partial, partial},
 	})
 	report, err := h.runner.Run(t.Context())
 	if err != nil {
@@ -238,8 +380,8 @@ func TestRunner_judgeErrorIsRecorded(t *testing.T) {
 func TestRunner_costCapStopsRun(t *testing.T) {
 	h := newHarness(t, harnessOpts{
 		questions: []evals.Question{
-			{ID: "q1", Kind: evals.KindTheory, Question: "A?", Notes: "Y."},
-			{ID: "q2", Kind: evals.KindTheory, Question: "B?", Notes: "Y."},
+			{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "A?", Notes: "Y."},
+			{ID: "q2", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "B?", Notes: "Y."},
 		},
 		// One answer costs 0.0012 and one judge call 0.0009, so a small cap is
 		// spent after the first question.

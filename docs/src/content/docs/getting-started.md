@@ -31,21 +31,30 @@ Manual steps:
 ```bash
 make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
-export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
-go run ./backend/cmd/tributary migrate --config tributary.yaml
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
+go -C backend run ./cmd/tributary migrate --config tributary.yaml
 ```
 
 To start from an empty database — after a bad import, or before a measured one —
 use the database targets rather than deleting the Docker volume:
 
 ```bash
-make db-count                   # documents, chunks, providers
-make db-reset                   # drop + recreate + migrate `tributary`
-make db-reset DB=tributary_corpus   # a disposable database, sample corpus untouched
+make db-list        # every database, with its document count
+make db-count       # documents, chunks, providers in the current database
+make db-reset       # drop + recreate + migrate `development`
+make db-reset DB=test_evals   # rebuild the sample corpus from scratch
 ```
 
 `db-reset` never removes the volume and never touches a directory on the host.
-It asks for confirmation: type the database name, not `y`.
+It asks for confirmation: type the database name, not `y`. It also refuses
+`development` — the database holding your own corpus — unless you pass
+`ALLOW_DEV_WIPE=yes`, so a reset aimed at the sample set cannot take your data
+with it.
+
+The local server holds separate databases: `development` for your corpus,
+`test_evals` for the committed sample corpus, and `test_ci` for tests. Evals read
+`test_evals` and refuse `development`, so a measurement can never be taken
+against your real data by accident.
 The [local stack](/tributary/self-hosting/#starting-clean) page explains the
 difference between the volume, a database, and the legacy bind-mount directory.
 
@@ -54,7 +63,7 @@ difference between the volume, a database, and the legacy bind-mount directory.
 ```bash
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./backend/cmd/tributary serve --config tributary.yaml
+  go -C backend run ./cmd/tributary serve --config tributary.yaml
 ```
 
 `GET /healthz` returns 200 when the process is up. `GET /readyz` returns 200 with check `db` set to `ok` once `migrate` has run. Before that it is 503 with `migrations_pending`. With an empty `TRIBUTARY_DB__URL` it is 503 with `not_configured`. The [command line](/tributary/reference/cli/) page lists the `migrate` exit codes. Protected routes expect `Authorization: Bearer` plus an access token from the configured issuer, and each route needs one permission. `serve` refuses to start without `identity.issuer` and `identity.audience`; the [local auth setup](/tributary/self-hosting/auth/) page shows how to run the auth server and mint a token. The keys are listed on the [configuration](/tributary/reference/configuration/) page.
@@ -70,10 +79,14 @@ To load every sample document on a local stack:
 ```bash
 make stack-up
 docker compose -f docker/compose/compose.yaml stop tributary
-export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
+export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable'
 export TRIBUTARY_AUTH__PUSH_TOKEN=<an access token with ingest:write>
-go run ./backend/cmd/tributary migrate --config tributary.yaml
+go -C backend run ./cmd/tributary migrate --config tributary.yaml
 ```
+
+This targets `test_evals`, not `development`: the sample corpus never belongs in
+the database holding your own data. `make eval-load` is the shorter path — it
+uses `EVAL_DB`, refuses `development`, and calls the same `push`.
 
 In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.model` to `fake-sample`, and `embed.endpoint_label` to `fake-sample`. Start the local fake embedder and `serve` from source in separate terminals:
 
@@ -81,7 +94,7 @@ In `tributary.yaml` set `embed.base_url` to `http://127.0.0.1:8099/v1`, `embed.m
 go run ./scripts/fakeembed
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./backend/cmd/tributary serve --config tributary.yaml
+  go -C backend run ./cmd/tributary serve --config tributary.yaml
 ```
 
 Then push the corpus (thirteen contract JSON files, one line per document on stdout):

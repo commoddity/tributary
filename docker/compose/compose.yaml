@@ -7,7 +7,12 @@ services:
     environment:
       POSTGRES_USER: tributary
       POSTGRES_PASSWORD: tributary
-      POSTGRES_DB: tributary
+      # The bootstrap database only. It must be a name no workflow uses as a
+      # corpus: `development` holds the operator's data and `test_evals` the
+      # sample set, and both are created explicitly rather than relying on the
+      # image's default. This keeps `POSTGRES_DB` from ever being the thing a
+      # careless `db-reset` targets.
+      POSTGRES_DB: postgres
     command:
       - postgres
       - -c
@@ -18,7 +23,7 @@ services:
       - tributary-db:/var/lib/postgresql
     shm_size: "1gb"
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "tributary", "-d", "tributary"]
+      test: ["CMD", "pg_isready", "-U", "tributary", "-d", "postgres"]
       interval: 2s
       timeout: 5s
       retries: 30
@@ -31,7 +36,10 @@ services:
       db:
         condition: service_healthy
     environment:
-      TRIBUTARY_DB__URL: postgres://tributary:tributary@db:5432/tributary?sslmode=disable
+      # The developer's corpus. The name comes from TRIBUTARY_DB_NAME so the
+      # host-side `migrate` in scripts/dev-up.sh and this container cannot end up
+      # pointing at different databases; both default to `development`.
+      TRIBUTARY_DB__URL: postgres://tributary:tributary@db:5432/${TRIBUTARY_DB_NAME:-development}?sslmode=disable
       TRIBUTARY_HTTP__LISTEN: 0.0.0.0:8080
     ports:
       - "127.0.0.1:8080:8080"

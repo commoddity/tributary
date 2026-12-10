@@ -14,7 +14,6 @@ import (
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/mcp"
 	"github.com/commoddity/tributary/backend/policy"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -23,10 +22,11 @@ func TestHTTP(t *testing.T) {
 	srv := server.New(server.Options{
 		Listen: "127.0.0.1:8080", Auth: authtest.DevToken("dev-token"), Handler: slog.DiscardHandler,
 	})
-	router.MountMCP(srv, mcp.Options{
+	opts := mcp.Options{
 		Retriever: sc, Policy: policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60},
 		Keep: 12, Name: "tributary", Instructions: instructions, Log: slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{MCP: &opts})
 	if !contains(srv.Patterns(), "POST /mcp") {
 		t.Fatalf("patterns %v", srv.Patterns())
 	}
@@ -83,10 +83,11 @@ func TestHTTPForbidden(t *testing.T) {
 		Listen: "127.0.0.1:8080", Handler: slog.DiscardHandler,
 		Auth: authtest.Token("chat-only", auth.ChatUse),
 	})
-	router.MountMCP(srv, mcp.Options{
+	opts := mcp.Options{
 		Retriever: sc, Policy: policy.Settings{FullText: policy.QuotesOnly, QuoteWords: 60},
 		Keep: 12, Name: "tributary", Instructions: instructions, Log: slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{MCP: &opts})
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 

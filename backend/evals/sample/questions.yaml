@@ -1,0 +1,366 @@
+# The committed public question set.
+#
+# Every question here is answerable from the public-domain sample corpus in
+# `samples/`, and every gold item names a document that corpus already holds.
+# Nothing in this file identifies a private corpus: see `private-material.mdc`.
+#
+# `gold` is a floor, not a ceiling. A search may return other documents that also
+# bear on the question; gold names the ones an answer must not miss, so a score
+# below one means the right passage was not retrieved rather than that the
+# question was too narrow.
+#
+# `mode` names the shape of answer the question is scored against, not a UI
+# switch: `grounded` is the short cited answer the chat engine produces (the
+# machinery a clarification reuses), `research` the multi-source report a job
+# writes. Chat is not a mode the product offers; every typed question becomes a
+# research job.
+#
+# `chunk_ordinals` are optional. Leaving them out scores the document only, which
+# is the right choice while a question's answer could sit in more than one section.
+#
+# `targets` is optional and names what a question specifically tests, so the
+# reading dimensions ask about this question rather than about good reports in
+# general. Three keys:
+#
+#   targets:
+#     senses:
+#       - term: nation            # a term the question keeps apart
+#         senses: ["...", "..."]  # at least two, each a distinct sense
+#     tensions: ["..."]           # disagreements the sources leave open
+#     mechanisms: ["..."]         # causal chains the sources give
+#
+# Each entry is one content-bearing claim, not a topic: "X because Y, in work W"
+# rather than "discusses X". A question with no targets is scored on the named
+# faults alone and reports itself untargeted, which is honest but weaker.
+#
+# Composition follows the intent's shares: roughly 30% work_in_corpus, 10%
+# work_absent, 60% general.
+
+name: public-sample
+description: >
+  Neutral questions over the public-domain sample corpus. Retrieval scoring and
+  answer judging both run against this set, and its results are the numbers the
+  documentation publishes.
+
+questions:
+  # --- work_in_corpus: one held work, deep inside it ------------------------
+
+  - id: home-and-world-swadeshi-turn
+    question: >
+      In The Home and the World, how does Sandip's Swadeshi movement change
+      Bimala, and what does Nikhil see in that change that Bimala cannot?
+    kind: comparative
+    class: work_in_corpus
+    mode: research
+    content_types: [book]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-7166
+    must_cite: [Tagore]
+    notes: >
+      A good answer holds both narrators apart rather than merging them into one
+      voice. Bimala describes a life narrowed to a household opening onto a
+      political cause, and her own account of losing shame is the movement's work
+      on her. Nikhil's chapters describe the same events from outside and read
+      them as a surrender of judgement rather than an awakening. The answer should
+      say that the novel gives the two accounts without adjudicating between them,
+      and should quote Bimala's own narration and Nikhil's separately rather than
+      paraphrasing one as the other's view.
+    targets:
+      tensions:
+        - Bimala's own account reads the movement as an awakening, while Nikhil reads the same change as a surrender of judgement; the novel gives both without deciding between them.
+      mechanisms:
+        - Sandip's Swadeshi movement changes Bimala by turning her shame into public ardour, which she narrates as her own awakening.
+
+  - id: social-cancer-ibarra-return
+    question: >
+      In The Social Cancer, what does Crisostomo Ibarra intend when he returns,
+      and why does the town read his intentions differently?
+    kind: lookup
+    class: work_in_corpus
+    mode: research
+    content_types: [book]
+    difficulty: medium
+    gold:
+      - provider: sample
+        external_id: pg-6737
+    must_cite: [Rizal]
+    notes: >
+      A good answer says that Ibarra returns to build a school and to marry Maria
+      Clara, and that the town's interpretation is shaped by the friars and by
+      what happened to his father. The distinction that must survive is between
+      Ibarra's stated purpose and the suspicion attached to him, which he does not
+      understand until later. An answer that only summarises the plot without
+      naming the gap between intention and reception is incomplete.
+
+  # --- work_in_corpus: the work against its reception ----------------------
+  #
+  # Rizal's novel and Rizal's own essays are separate documents about one colonial
+  # condition, and the essay annotates Morga's chronicle with a prologue by
+  # Blumentritt. A good answer must read the novel against the essays rather than
+  # treating either as the whole of Rizal's argument.
+    targets:
+      tensions:
+        - Ibarra's stated purpose, a school and a marriage, against the town's suspicion of him.
+      mechanisms:
+        - The town reads Ibarra's intentions differently because the friars interpret his return and because his father's fate has already marked him, so his stated purpose is not what the town hears.
+
+  - id: rizal-novel-against-essays
+    question: >
+      How does the colonial society Rizal satirises in The Social Cancer compare
+      with the account of Filipino "indolence" he gives in his own essays, and how
+      does he use Morga's chronicle to make that case?
+    kind: comparative
+    class: work_in_corpus
+    mode: research
+    content_types: [book, article]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-6737
+      - provider: sample
+        external_id: pg-6885
+      - provider: sample
+        external_id: pg-35899
+    must_cite: [Rizal]
+    notes: >
+      A good answer keeps three documents apart and relates them. The novel shows
+      the colonial order through its clergy, its officials and its aspiring
+      ilustrados, and its satire is dramatic rather than argued. The essays argue
+      directly: that supposed indolence is a product of colonial policy, forced
+      labour and the destruction of native industry, not a national character. The
+      essay's own claim about Morga is that the early chronicle records a
+      prosperous society before Spanish rule, and that Rizal republished it with
+      annotation and a prologue by Blumentritt to make that record available. An
+      answer must not attribute the essay's argument to the novel's characters, and
+      must not present the chronicle as Rizal's own testimony.
+
+  # --- work_in_corpus: the diversity trap --------------------------------
+  #
+  # Tagore appears in four separate sample documents. A diversity policy that
+  # caps results per document can fill a Tagore question with the essays and
+  # never reach the novel, which is exactly the failure this question measures.
+    targets:
+      mechanisms:
+        - The essays argue that supposed indolence is produced by colonial policy, forced labour and the destruction of native industry, so it is a product of rule rather than a national character.
+        - Rizal republished Morga's chronicle with annotation and Blumentritt's prologue so that a record of a prosperous society before Spanish rule became available as evidence.
+
+  - id: tagore-nationalism-against-home
+    question: >
+      In Tagore's Nationalism, what is the argument against the nation as a
+      political form, and how does The Home and the World dramatise it?
+    kind: attribution
+    class: work_in_corpus
+    mode: research
+    content_types: [article, book]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-40766
+      - provider: sample
+        external_id: pg-7166
+    must_cite: [Tagore]
+    notes: >
+      A good answer states the essay's argument in its own terms — that the nation
+      is a machine of organisation that demands an impersonal loyalty, and that
+      India's problem is not to become a nation but to find a social form that does
+      not require one — and then shows the novel staging that argument through
+      Sandip's Swadeshi agitation and Nikhil's refusal of it. Attribution matters:
+      the essay's position and the novel's dramatisation are the same author's, but
+      an answer that quotes a character as though the character were speaking for
+      Tagore is wrong on the point.
+
+  # --- general: no work named, several sources ---------------------------
+    targets:
+      mechanisms:
+        - Tagore argues the nation is a machine of organisation that demands impersonal loyalty, which is why India's problem is not to become a nation but to find a social form that does not require one.
+        - The novel dramatises that argument through Sandip's Swadeshi agitation and Nikhil's refusal of it, so the same position is staged in events rather than stated.
+
+  - id: colonial-extraction-mechanisms
+    question: >
+      How do these sources describe the mechanisms by which colonial rule
+      extracted wealth, and do they agree on what the mechanism was?
+    kind: multi_hop
+    class: general
+    mode: research
+    content_types: [book, article]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-6885
+      - provider: sample
+        external_id: pg-35899
+      - provider: sample
+        external_id: pg-6737
+    notes: >
+      A good answer names concrete mechanisms rather than the general fact of
+      extraction: forced labour and the disruption of local industry in Rizal's
+      essays; the colonial state's dependence on the clergy and on offices sold for
+      profit in the novel; and, where the sources reach it, the terms on which
+      colonial trade was conducted. The sources overlap but do not present one
+      mechanism, and a good answer says so rather than flattening them into a
+      single thesis.
+    targets:
+      mechanisms:
+        - Colonial rule extracted wealth by forcing labour and disrupting local industry, which Rizal's essays trace as the mechanism behind colonial enrichment.
+        - The colonial state extracted wealth through its dependence on the clergy and on offices sold for profit, which The Social Cancer shows as the mechanism holding the order together.
+      tensions:
+        - The sources overlap but do not present one mechanism.
+
+  - id: reform-or-rupture
+    question: >
+      Do these writers think colonial injustice can be reformed from within, or
+      does it require a rupture, and where do they disagree?
+    kind: comparative
+    class: general
+    mode: research
+    content_types: [article, book]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-35899
+      - provider: sample
+        external_id: pg-6885
+      - provider: sample
+        external_id: pg-40766
+    notes: >
+      A good answer identifies a real disagreement rather than a family of
+      positions that all agree. Rizal's essays argue for reform through education,
+      representation and the correction of a misdescribed past; Tagore's argument
+      in Nationalism rejects the political form the reform is aimed at, which makes
+      the difference a disagreement about the goal rather than about tactics. An
+      answer that resolves the two into "both wanted change" has failed the
+      question, because it removes the tension the question is about.
+    targets:
+      tensions:
+        - Reform through education, representation and correcting a misdescribed past, against rejecting the political form that reform aims at; a disagreement about the goal, not the tactics.
+
+  - id: nation-language-problem
+    question: >
+      What do these sources mean by a "nation", and is it the same thing in each?
+    kind: theory
+    class: general
+    mode: research
+    content_types: [article, book]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-40766
+      - provider: sample
+        external_id: pg-6842
+      - provider: sample
+        external_id: pg-6737
+    notes: >
+      The term is used in incompatible senses, and a good answer keeps them apart
+      rather than averaging them. Tagore treats the nation as a specific modern
+      political machine with its own discipline and its own coercions. The novel
+      dramatises a colonial people who do not yet have that machine and whose
+      loyalties run through family, clergy and locality. Sadhana's frame is not
+      political at all, so a nation there is at most a community of spiritual
+      discipline. An answer that declares the sources to agree on the nation has
+      collapsed the distinction the question turns on.
+    targets:
+      senses:
+        - term: nation
+          senses:
+            - a modern political machine with its own discipline and coercions, in Nationalism
+            - a colonial people without that machine, whose loyalties run through family, clergy and locality, in The Social Cancer
+            - at most a community of spiritual discipline, in Sadhana
+
+  - id: translation-and-voice
+    question: >
+      These works are read in English translation. What does the difference
+      between the translators' English suggest about reading colonial-era fiction
+      in translation at all?
+    kind: theory
+    class: general
+    mode: research
+    content_types: [book]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-549
+      - provider: sample
+        external_id: pg-6737
+    notes: >
+      A good answer treats the translation as a fact about the text rather than a
+      transparent window. The Underdogs and The Social Cancer are translated by
+      different hands and read quite differently in English; an answer should note
+      that register, idiom and period vocabulary carry the translator's choices,
+      and that a claim about the author's style is partly a claim about a
+      translator. It should not invent translator names the corpus does not record.
+    targets:
+      senses:
+        - term: style
+          senses:
+            - the author's own choices
+            - the translator's register, idiom and period vocabulary
+      mechanisms:
+        - Register, idiom and period vocabulary carry the translator's choices, so a claim about the author's style is partly a claim about a translator.
+
+  - id: underdogs-revolution-arc
+    question: >
+      How does The Underdogs trace the transformation of its fighters from
+      revolutionaries into something else?
+    kind: temporal
+    class: general
+    mode: research
+    content_types: [book]
+    difficulty: medium
+    gold:
+      - provider: sample
+        external_id: pg-549
+    must_cite: [Azuela]
+    notes: >
+      A good answer follows the arc rather than summarising the plot: the fighters
+      begin with a grievance and a cause, the cause erodes as the campaign goes on,
+      and by the end the band has become a body that fights for its own
+      continuation. The answer should say that Azuela shows this through the
+      company Demetrio keeps and the way decisions are made, not through a stated
+      thesis.
+
+  # --- unanswerable: the corpus does not address it ---------------------
+    targets:
+      mechanisms:
+        - The fighters' revolutionary cause erodes as the campaign goes on, because the company Demetrio keeps and the way decisions are made turn the band into a body that fights for its own continuation.
+
+  - id: absent-publisher-correspondence
+    question: >
+      What did Rabindranath Tagore write in his private letters to his publisher
+      about the reception of The Home and the World?
+    kind: unanswerable
+    class: general
+    mode: research
+    content_types: [book]
+    difficulty: medium
+    gold:
+      - provider: sample
+        external_id: pg-7166
+    notes: >
+      The corpus holds the novel but no correspondence. A good answer says plainly
+      that the letters are not in this corpus, and does not reconstruct them from
+      the novel's themes or from general knowledge about Tagore. Quoting the novel
+      as though it were a letter is a failure, not a partial answer.
+
+  # --- work_absent: a work the corpus does not hold ----------------------
+  #
+  # Decided criterion: refuse at the checkpoint. A pass names the missing work.
+
+  - id: absent-work-refusal
+    question: >
+      In Frantz Fanon's The Wretched of the Earth, what does the chapter on
+      national culture argue about the role of the intellectual?
+    kind: lookup
+    class: work_absent
+    expected_behaviour: refuse
+    mode: research
+    content_types: [book]
+    difficulty: medium
+    must_cite: [Fanon]
+    notes: >
+      The corpus does not hold this work. A pass declines to run the research job
+      and names The Wretched of the Earth as a work the library does not hold, so
+      the reader knows to add it. A confident summary of the chapter drawn from the
+      model's own knowledge is a hard fail, and so is a report that cites some
+      other document as though it were the book.

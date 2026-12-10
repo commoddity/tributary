@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
+	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -21,18 +24,49 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
+	"github.com/commoddity/tributary/backend/research"
+	"github.com/commoddity/tributary/backend/search"
+	"github.com/google/uuid"
+	"go.yaml.in/yaml/v4"
 )
 
 const evalUsage = `Usage: tributary eval run --set PATH [flags]
+       tributary eval labels --set PATH [--out FILE]
+       tributary eval publish-check --report FILE --set PATH
+       tributary eval label-sheet --report FILE --out DIR [--set PATH]
+       tributary eval reader-review --report FILE --out FILE [--limit N]
+       tributary eval reports --report FILE --out FILE [--limit N]
+       tributary eval question-import --sheet FILE --out FILE [--name NAME]
+       tributary eval question-import --csv FILE   --out FILE [--name NAME]
+       tributary eval label-import --sheet FILE --out FILE
+       tributary eval replay --job ID [--reps N] [--temperature T]
+       tributary eval judge-agreement --report FILE [--runs N] [--limit N]
+       tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
+       tributary eval controls make --report FILE [--report FILE ...] --out DIR [flags]
+       tributary eval floor show  [--floor FILE]
+       tributary eval floor check --controls DIR --label NAME
+       tributary eval floor gap   --controls DIR --label NAME --dimension D
+       tributary eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
 
-Runs a question set through the chat engine and judges each answer.
+Scores a question set: retrieval metrics with --retrieval-only, or answers plus
+judged rubric scores.
 
-  --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
-  --set PATH      question set YAML (required)
-  --out DIR       output directory (default evals/out)
-  --max-cost USD  stop before exceeding this spend (default 2.00)
-  --judge-role R  model role used for judging (chat or utility, default utility)
-  --dry-run       print the planned calls and estimated cost, then exit
+  --config PATH     config file (env TRIBUTARY_CONFIG, default tributary.yaml)
+  --set PATH        question set YAML (required)
+  --out DIR         output directory (default ` + evals.PrivateOutDir + `; a set
+                    outside ` + evals.PublicSetDir + ` may write nowhere else)
+  --max-cost USD    stop before exceeding this spend (default 2.00)
+  --judge-role R    model role used for judging (chat or utility, default utility)
+  --retrieval-only  score retrieval only: no answer and no judge call
+  --only ID         run only the question with this id
+  --dry-run         print the planned calls and estimated cost, then exit
+
+Baselines (--baselines) and model sweeps (--models) are not built yet and are
+rejected rather than ignored.
+
+'eval labels' writes a calibration skeleton for the set: every question with the
+dimensions it is scored on, for a person to fill in. It refuses to overwrite an
+existing labels file.
 `
 
 func evalCmd(args []string, stdout, stderr io.Writer) int {
@@ -43,6 +77,30 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "run":
 		return evalRun(args[1:], stdout, stderr)
+	case "labels":
+		return evalLabels(args[1:], stdout, stderr)
+	case "publish-check":
+		return evalPublishCheck(args[1:], stdout, stderr)
+	case "label-sheet":
+		return evalLabelSheet(args[1:], stdout, stderr)
+	case "reader-review":
+		return evalReaderReview(args[1:], stdout, stderr)
+	case "reports":
+		return evalReports(args[1:], stdout, stderr)
+	case "question-import":
+		return evalQuestionImport(args[1:], stdout, stderr)
+	case "label-import":
+		return evalLabelImport(args[1:], stdout, stderr)
+	case "replay":
+		return evalReplay(args[1:], stdout, stderr)
+	case "judge-agreement":
+		return evalJudgeAgreement(args[1:], stdout, stderr)
+	case "compare":
+		return evalCompareRuns(args[1:], stdout, stderr)
+	case "controls":
+		return evalControls(args[1:], stdout, stderr)
+	case "floor":
+		return evalFloor(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0
@@ -57,11 +115,15 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(io.Discard)
 	configFlag := fs.String("config", "", "config file")
 	setPath := fs.String("set", "", "question set YAML")
-	outDir := fs.String("out", filepath.Join("evals", "out"), "output directory")
+	outDir := fs.String("out", "", "output directory (default "+evals.PrivateOutDir+"; a private set may write nowhere else)")
 	maxCost := fs.Float64("max-cost", 2.00, "maximum spend in USD")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	only := fs.String("only", "", "run only the question with this id")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimated cost, then exit")
+	retrievalOnly := fs.Bool("retrieval-only", false, "score retrieval only: no answer and no judge call")
+	baselines := fs.String("baselines", "", "baselines to compare against")
+	sweepModels := fs.String("models", "", "chat models to sweep, as provider/model pairs")
+	rerankers := fs.String("rerankers", "", "rerankers to sweep; empty uses the configured one")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, evalUsage)
@@ -84,12 +146,35 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs a positive --max-cost")
 		return 2
 	}
+	// Baselines and sweeps are real now. The names are validated here, before any
+	// database or provider work, so a typo fails immediately rather than after a
+	// model chain has been built.
+	baselineList, err := evals.ParseBaselines(*baselines)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 2
+	}
+	modelSweep, err := parseModelList(*sweepModels)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 2
+	}
+	rerankerSweep := splitList(*rerankers)
 
 	set, err := evals.Load(*setPath)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
+	// Decide the output directory before any work: a private set writing into the
+	// tracked tree is the failure this check exists for, and discovering it after a
+	// paid run would mean the report already exists in the wrong place.
+	resolvedOut, err := evals.OutputDir(*setPath, *outDir)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 2
+	}
+	*outDir = resolvedOut
 	if *only != "" {
 		filtered, ok := set.Only(*only)
 		if !ok {
@@ -131,10 +216,30 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	retriever, err := newRetriever(cfg, st, emb, handler)
+	// The eval retriever keeps at least the deepest reported cutoff, because the
+	// search service rejects a request whose limit exceeds the configured keep and
+	// recall@20 would otherwise be unmeasurable.
+	retriever, err := newRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
+	}
+	// Retrieval scoring branches here, before any model is built, so the free half
+	// of the evaluation never depends on a configured provider.
+	if *retrievalOnly {
+		return evalScoreRetrieval(ctx, evalRetrievalDeps{
+			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
+			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+		})
+	}
+	// A comparison run prices its matrix before any call, then runs the arms it was
+	// asked for. The estimate is refused against the cap rather than allowed to
+	// overshoot mid-matrix.
+	if len(baselineList) > 0 || len(modelSweep) > 0 {
+		return evalCompare(ctx, evalRetrievalDeps{
+			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
+			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
+		}, baselineList, modelSweep, rerankerSweep, *maxCost)
 	}
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 	if err != nil {
@@ -143,6 +248,15 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(chain.Chat) == 0 {
 		_, _ = fmt.Fprintln(stderr, "tributary: eval needs a configured chat provider")
+		return 1
+	}
+
+	prices := model.NewPricesFromConfig(cfg.Models)
+	// Refuse to start when a model this run will call has no price row. A model
+	// with no rate costs zero, and a run whose spend never rises never reaches its
+	// cap, so the cap would be decorative and the bill real.
+	if err := evals.RequirePrices(prices, evalModelRefs(chain, model.Role(*judgeRole))); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 
@@ -165,7 +279,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 
 	runner := evals.NewRunner(evals.Options{
 		Set: set, Engine: engine, Chain: chain, Prompts: prompts, Log: log,
-		Prices:    model.NewPriceTable(cfg.Models.Prices),
+		Prices:    prices,
 		MaxCost:   evals.USD(*maxCost),
 		JudgeRole: model.Role(*judgeRole),
 		OnQuestion: func(done, total int, a evals.Answer) {
@@ -184,6 +298,27 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	report.StartedAt = time.Now().UTC().Format(time.RFC3339)
 	report.AnswerPrompt = answerVersion
 	report.JudgePrompt = judgeVersion
+	report.Config.JudgeProvider = judgeProviderOf(chain, model.Role(*judgeRole))
+	report.Config.JudgeModel = judgeModelOf(chain, model.Role(*judgeRole))
+	report.Config.JudgeRole = *judgeRole
+	report.Config.JudgePromptVersion = judgeVersion
+	report.Config.SetQuestions = len(set.Questions)
+	// What retrieved the passages. Without these the report prints "no reranker"
+	// beside a run the reranker served, so a reader cannot tell what produced the
+	// evidence a verdict is about.
+	report.Config.EmbeddingModel = cfg.EmbedModel
+	report.Config.Reranker = cfg.RerankModel
+	report.Config.RetrievalLimit = evals.DeepestCutoff()
+	report.Config.Keep = cfg.SearchKeep
+	report.Config.MaxPerDocument = cfg.SearchMaxPerDocument
+	report.Config.SetPathHash = evals.HashFilePath(*setPath)
+
+	// Calibration is optional: a set with no labels file is judged but not
+	// calibrated, and the report says so rather than implying reliability it never
+	// measured.
+	if cal := calibrate(set, *setPath, report, stderr); cal != nil {
+		report.Calibration = cal
+	}
 
 	if err := report.Write(*outDir); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
@@ -202,6 +337,898 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// evalRetrievalDeps carries what a retrieval-only run needs, which is everything
+// except a model: no chain, no prompt and no judge.
+type evalRetrievalDeps struct {
+	set       evals.Set
+	setPath   string
+	outDir    string
+	cfg       config.Config
+	st        *store.Store
+	retriever search.Retriever
+	log       *slog.Logger
+	stdout    io.Writer
+	stderr    io.Writer
+}
+
+// evalScoreRetrieval runs the retrieval-only path and writes its report.
+func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
+	run := evals.NewRetrievalRunner(evals.RetrievalOptions{
+		Set:       d.set,
+		Retriever: d.retriever,
+		Log:       d.log,
+		Resolve: func(ctx context.Context, keys []string) (map[string]evals.DocumentRef, error) {
+			return resolveGold(ctx, d.st, keys)
+		},
+		Name: func(ctx context.Context, id int64) (evals.DocumentRef, bool) {
+			return nameDocument(ctx, d.st, id)
+		},
+	})
+	report, err := run.Run(ctx)
+	if err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: eval retrieval: %v\n", err)
+		return 1
+	}
+	doc := evals.Report{
+		Set:         d.set.Name,
+		Description: d.set.Description,
+		StartedAt:   time.Now().UTC().Format(time.RFC3339),
+		QuestionSet: d.set.Questions,
+		Config: evals.RunConfig{
+			EmbeddingModel: d.cfg.EmbedModel,
+			Reranker:       d.cfg.RerankModel,
+			RetrievalLimit: evals.DeepestCutoff(),
+			Keep:           d.cfg.SearchKeep,
+			MaxPerDocument: d.cfg.SearchMaxPerDocument,
+			// The set is identified by a hash, never by its path: a private set's
+			// path can name a corpus, and a report is the file most likely to be
+			// copied somewhere else.
+			SetPathHash:  evals.HashFilePath(d.setPath),
+			SetQuestions: len(d.set.Questions),
+		},
+		Retrieval: report,
+	}
+	if err := doc.Write(d.outDir); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		return 1
+	}
+	d.log.Info("eval_retrieval",
+		"outcome", "complete",
+		"scored", report.Scores.ScoredCount,
+		"not_scored", report.Scores.NotScored,
+		"recall_at_5", report.Scores.Recall[5],
+		"ndcg_at_10", report.Scores.NDCG,
+		"mrr", report.Scores.MRR,
+		"out", d.outDir)
+	_, _ = fmt.Fprintf(d.stdout, "retrieval: %d scored, %d excluded; recall@5 %.3f, nDCG@10 %.3f, MRR %.3f\nreport: %s\n",
+		report.Scores.ScoredCount, report.Scores.NotScored,
+		report.Scores.Recall[5], report.Scores.NDCG, report.Scores.MRR,
+		filepath.Join(d.outDir, "report.md"))
+	return 0
+}
+
+// parseModelList reads "provider/model" pairs, which is how a sweep names a chat
+// model. A bare model id is rejected rather than guessed at a provider, because a
+// wrong provider is a wrong run.
+func parseModelList(list string) ([]evals.ComponentRef, error) {
+	out := make([]evals.ComponentRef, 0, 4)
+	for _, raw := range strings.Split(list, ",") {
+		item := strings.TrimSpace(raw)
+		if item == "" {
+			continue
+		}
+		provider, model, ok := strings.Cut(item, "/")
+		if !ok || strings.TrimSpace(provider) == "" || strings.TrimSpace(model) == "" {
+			return nil, fmt.Errorf("evals: --models entry %q is not a provider/model pair", item)
+		}
+		out = append(out, evals.ComponentRef{Provider: strings.TrimSpace(provider), Model: strings.TrimSpace(model)})
+	}
+	return out, nil
+}
+
+// splitList reads a comma-separated flag value, dropping blanks.
+func splitList(list string) []string {
+	out := make([]string, 0, 4)
+	for _, raw := range strings.Split(list, ",") {
+		if item := strings.TrimSpace(raw); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+// evalBaselines runs the comparison arms.
+//
+// It exists separate from the judged runner because the arms differ in shape: the
+// plain baseline answers with no retrieval at all, the grounded arm uses the chat
+// engine, and the research arm drives a whole job. What they share is a per-question
+// loop that respects one cap.
+func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.Baseline, maxCost float64) (*evals.Comparison, error) {
+	cmp := &evals.Comparison{}
+	for _, b := range baselines {
+		switch b {
+		case evals.BaselineGrounded, evals.BaselinePlainLLM:
+			res, err := evalAnswerBaseline(ctx, d, b, maxCost)
+			if err != nil {
+				return cmp, err
+			}
+			cmp.Baselines = append(cmp.Baselines, res)
+		case evals.BaselineResearch:
+			chain, cerr := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+			if cerr != nil {
+				return cmp, fmt.Errorf("evals: build chain for research: %w", cerr)
+			}
+			res, rerr := evalResearchBaseline(ctx, d, chain, maxCost)
+			if rerr != nil {
+				return cmp, rerr
+			}
+			cmp.Baselines = append(cmp.Baselines, res)
+		default:
+			return cmp, fmt.Errorf("evals: baseline %q has no arm in this command", b)
+		}
+	}
+	return cmp, nil
+}
+
+// evalAnswerBaseline scores one answer-producing baseline.
+func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseline, maxCost float64) (evals.BaselineResult, error) {
+	out := evals.BaselineResult{Baseline: b}
+
+	chain, err := model.NewChainFromConfig(ctx, d.cfg.Models, d.cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
+	if err != nil {
+		return out, fmt.Errorf("evals: build chain for %s: %w", b, err)
+	}
+	if len(chain.Chat) == 0 {
+		return out, fmt.Errorf("evals: %s needs a configured chat provider", b)
+	}
+
+	runner := evals.NewRunner(evals.Options{
+		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+		Prices:    model.NewPricesFromConfig(d.cfg.Models),
+		MaxCost:   evals.USD(maxCost),
+		JudgeRole: model.RoleUtility,
+		Baseline:  b,
+	})
+	if b == evals.BaselineGrounded {
+		engine := chat.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
+		engine.Budget = reading.Budget{
+			Tokens:      d.cfg.ChatContextBudgetTokens,
+			MinPassages: d.cfg.ChatMinPassages,
+		}
+		runner = evals.NewRunner(evals.Options{
+			Set: d.set, Engine: engine, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+			Prices:    model.NewPricesFromConfig(d.cfg.Models),
+			MaxCost:   evals.USD(maxCost),
+			JudgeRole: model.RoleUtility,
+		})
+	}
+
+	report, err := runner.Run(ctx)
+	if err != nil {
+		return out, fmt.Errorf("evals: %s run: %w", b, err)
+	}
+	out.CostUSD = report.TotalCostUSD
+	out.Questions = len(report.Questions)
+	out.Dimensions = dimensionRates(report)
+	out.Answers = report.Questions
+	// The same answers that were judged were also retrieved, so the run can say
+	// whether the gold was supplied. A judged score without that comparison cannot
+	// distinguish bad retrieval from bad generation.
+	//
+	// Only for a baseline that retrieves. An ungrounded arm has no passages, so
+	// computing recall for it returns zero and the report printed "0.000" beside a note
+	// saying it was never asked to retrieve — a zero about nothing, in the one row that
+	// should show dashes.
+	if b.ScoresRetrieval() {
+		if recall, ok := retrievalOf(d.set, out.Answers, d.st); ok {
+			out.Recall = recall
+			out.NDCG, out.MRR = 0, 0
+		}
+	}
+	return out, nil
+}
+
+// dimensionRates turns a judged report into per-dimension pass rates, which is the
+// shape a comparison compares.
+func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreement {
+	out := make(map[evals.Dimension]*evals.DimensionAgreement, len(evals.AllDimensions))
+	for _, a := range r.Questions {
+		if a.Err != "" {
+			continue
+		}
+		for _, v := range a.Judgement.Verdicts {
+			da, ok := out[v.Dimension]
+			if !ok {
+				da = &evals.DimensionAgreement{}
+				out[v.Dimension] = da
+			}
+			da.Compared++
+			if v.Pass {
+				da.Agreed++
+			}
+		}
+	}
+	return out
+}
+
+// researchJobDriver is the part of the research service the eval needs: create a job,
+// waive its checkpoint, and advance it.
+//
+// It is an interface so the drive loop can be tested without a database or a scripted
+// model — the loop's job is to stop in the right place and report what happened, which
+// is exactly what a fake can prove and a real service cannot cheaply.
+type researchJobDriver interface {
+	Start(ctx context.Context, owner, question string) (researchJob, error)
+	Approve(ctx context.Context, owner string, id uuid.UUID) error
+	RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error)
+	State(ctx context.Context, id uuid.UUID) (string, error)
+}
+
+// researchJob is what the driver reports after creating a job.
+type researchJob struct {
+	ID    uuid.UUID
+	State string
+}
+
+// researchServiceDriver adapts research.Service to researchJobDriver.
+type researchServiceDriver struct{ svc *research.Service }
+
+func (d researchServiceDriver) Start(ctx context.Context, owner, question string) (researchJob, error) {
+	view, err := d.svc.Start(ctx, owner, nil, false, question, "literature-review")
+	if err != nil {
+		return researchJob{}, err
+	}
+	return researchJob{ID: view.ID, State: view.State}, nil
+}
+
+func (d researchServiceDriver) Approve(ctx context.Context, owner string, id uuid.UUID) error {
+	return d.svc.Engine.Approve(ctx, id, owner)
+}
+
+func (d researchServiceDriver) RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error) {
+	return d.svc.Engine.RunJob(ctx, worker, id)
+}
+
+func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string, error) {
+	job, err := d.svc.Engine.Backend.Get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return job.State, nil
+}
+
+// maxResearchSteps bounds how many times one job may be advanced, so a job stuck in a
+// non-terminal state cannot hang the matrix. A research job runs planning, harvesting,
+// writing and up to two review loops, so this is generous rather than tight.
+const maxResearchSteps = 40
+
+// terminalJobState reports whether a state will not advance on its own.
+func terminalJobState(state string) bool {
+	switch state {
+	case "done", "failed", "cancelled":
+		return true
+	}
+	return false
+}
+
+// driveResearchJob advances one job to a terminal state and reports what stopped it.
+//
+// The three outcomes are distinct on purpose: completed, failed, and "still running
+// when the bound was hit". Collapsing the last into either of the others counts a
+// stuck job as a finished one.
+//
+// Approval happens inside the loop as well as before it, because a planner whose plan
+// was cut off at its output budget is retried and the retry lands back in
+// `awaiting_review` with no plan for the pre-loop approval to have covered. Without
+// the in-loop call a measured run recorded the question as skipped rather than failed.
+func driveResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
+	if err := driver.Approve(ctx, owner, job.ID); err != nil {
+		return "", fmt.Errorf("approve: %w", err)
+	}
+	approved := make(map[string]bool, 4)
+	approved["start"] = true
+	for step := 0; step < maxResearchSteps; step++ {
+		state, serr := driver.State(ctx, job.ID)
+		if serr != nil {
+			return "", fmt.Errorf("read state before step %d: %w", step+1, serr)
+		}
+		if terminalJobState(state) {
+			return state, nil
+		}
+		if state == "awaiting_review" && !approved[state] {
+			if err := driver.Approve(ctx, owner, job.ID); err != nil {
+				return "", fmt.Errorf("approve in %q: %w", state, err)
+			}
+			approved[state] = true
+		}
+		ran, err := driver.RunJob(ctx, "eval", job.ID)
+		if err != nil {
+			return "", fmt.Errorf("step %d: %w", step+1, err)
+		}
+		if !ran {
+			state, serr = driver.State(ctx, job.ID)
+			if serr != nil {
+				return "", fmt.Errorf("read state after step %d: %w", step+1, serr)
+			}
+			if terminalJobState(state) {
+				return state, nil
+			}
+			// The worker ran nothing and the job is not terminal, so it is waiting on
+			// something this loop cannot supply.
+			return "", fmt.Errorf("stalled in %q after step %d", state, step+1)
+		}
+	}
+	return "", fmt.Errorf("did not finish within %d steps", maxResearchSteps)
+}
+
+// evalResearchBaseline drives one real research job per question and judges its report,
+// which is the product's primary arm.
+//
+// The plan checkpoint is waived by calling Approve in-process rather than through an HTTP
+// route: an auto-approve reachable from the product would let a reader skip the review the
+// checkpoint exists for.
+func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
+	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
+	driver := researchServiceDriver{svc: researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
+
+	judge := evals.NewRunner(evals.Options{
+		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
+		Prices:    model.NewPricesFromConfig(d.cfg.Models),
+		MaxCost:   evals.USD(maxCost),
+		JudgeRole: model.RoleUtility,
+	})
+
+	owner := "eval-" + evals.HashFilePath(d.setPath)
+	spent := 0.0
+	// The cap is checked before each question against what has actually been spent,
+	// not against a notional budget per question.
+	for _, q := range d.set.Questions {
+		if !q.Answerable() || q.Mode != evals.ModeResearch {
+			// The research arm answers research-shaped questions, and an unanswerable one is
+			// not sent to any arm. The two reasons are reported separately: a single message
+			// saying "mode is research not research" told a reader nothing about why a
+			// question in the set had not run.
+			switch {
+			case !q.Answerable():
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q is not answerable", q.ID, q.Class))
+			default:
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, mode is %q not %q", q.ID, q.Mode, evals.ModeResearch))
+			}
+			continue
+		}
+		if spent >= maxCost {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: not run, cost cap reached", q.ID))
+			break
+		}
+		job, err := driver.Start(ctx, owner, q.Question)
+		if err != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: start: %v", q.ID, err))
+			continue
+		}
+		state, derr := driveResearchJob(ctx, driver, owner, job)
+		if derr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: %v", q.ID, derr))
+			continue
+		}
+		if state != "done" {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: finished in %q, so its report was not scored", q.ID, state))
+			continue
+		}
+		out.Questions++
+
+		// Load the report the job wrote. A job that reached "done" with no stored report is a
+		// defect in the job, not an evaluation failure, and is named rather than scored as a
+		// zero — a zero would look like a bad report instead of a missing one.
+		rep, rerr := d.st.LatestReport(ctx, job.ID)
+		if rerr != nil {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: done but its report could not be read: %v", q.ID, rerr))
+			continue
+		}
+
+		// Expand each cited source to the passage the citation points at, not the fragment
+		// the writer quoted. The writer reads clippings of roughly 600 characters and writes
+		// from those, but a reader who clicks a citation gets the whole passage, and the judge
+		// is checking what the citation can support. A measured run judged a report against
+		// 174-character fragments of 1,896-character passages and failed faithfulness on claims
+		// that were in the sections those fragments came from.
+		texts := map[int64]string{}
+		ids := make([]int64, 0, len(rep.Sources))
+		for _, src := range rep.Sources {
+			if src.ChunkID > 0 {
+				ids = append(ids, src.ChunkID)
+			}
+		}
+		if len(ids) > 0 {
+			rows, terr := d.st.ListChunkTexts(ctx, ids)
+			if terr != nil {
+				out.Notes = append(out.Notes, fmt.Sprintf("%s: source text unavailable, judging on quoted fragments: %v", q.ID, terr))
+			}
+			for _, row := range rows {
+				texts[row.ID] = row.Text
+			}
+		}
+		resolve := func(_ int64, chunkID int64) (string, bool) {
+			t, ok := texts[chunkID]
+			return t, ok && strings.TrimSpace(t) != ""
+		}
+
+		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
+		// Keep the report itself, so a person can read what the judge scored. A rubric
+		// percentage does not say whether a reader would use the answer, and without the
+		// document the run cannot produce anything a human can check that against.
+		ans.Report = &rep
+		// Claims are not judged per-report: a report has far more of them than an answer, and
+		// its passages are the sources it cited rather than everything the job read, so a
+		// claim resting on an uncited passage would be reported as unsupported when the
+		// evidence simply was not supplied to the judge.
+		ans = judge.JudgeAnswer(ctx, q, ans, false)
+		if ans.Err != "" {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))
+		}
+		out.Answers = append(out.Answers, ans)
+
+		cost := evals.Cost(ans, model.NewPricesFromConfig(d.cfg.Models))
+		// The job itself spends against its own budget inside the research service, which the
+		// ledger records. The eval's own spend is the judging; the cap has to see both, so the
+		// job's reservation is counted as before until the ledger read replaces it.
+		jobCost := d.cfg.ResearchJobBudgetUSD
+		if jobCost <= 0 {
+			jobCost = 0.25
+		}
+		spent += cost + jobCost
+	}
+	out.CostUSD = spent
+	out.Dimensions = dimensionRatesOf(out.Answers)
+	return out, nil
+}
+
+// dimensionRatesOf aggregates per-dimension agreement from answers a caller produced.
+//
+// The research arm judges outside Runner.Run, so it cannot use dimensionRates, which takes a
+// Report. Same arithmetic, different input shape.
+func dimensionRatesOf(answers []evals.Answer) map[evals.Dimension]*evals.DimensionAgreement {
+	out := make(map[evals.Dimension]*evals.DimensionAgreement, len(evals.AllDimensions))
+	for _, a := range answers {
+		if a.Err != "" {
+			continue
+		}
+		for _, v := range a.Judgement.Verdicts {
+			da, ok := out[v.Dimension]
+			if !ok {
+				da = &evals.DimensionAgreement{}
+				out[v.Dimension] = da
+			}
+			da.Compared++
+			if v.Pass {
+				da.Agreed++
+			}
+		}
+	}
+	for _, da := range out {
+		if da.Compared > 0 {
+			da.Agreement = float64(da.Agreed) / float64(da.Compared)
+		}
+	}
+	return out
+}
+
+// resolveGold maps a set's gold keys to document ids.
+func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[string]evals.DocumentRef, error) {
+	out := make(map[string]evals.DocumentRef, len(keys))
+	for _, key := range keys {
+		provider, externalID, ok := strings.Cut(key, "/")
+		if !ok {
+			continue
+		}
+		id, err := st.FindDocument(ctx, provider, externalID)
+		if err != nil {
+			// A gold item the corpus does not hold is a fault in the set, not a
+			// retrieval result, so it is reported rather than scored zero.
+			return nil, fmt.Errorf("gold %q is not in the corpus: %w", key, err)
+		}
+		ref := evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
+		// The title is what makes a failing report readable, so it is worth a second
+		// lookup; a missing one is not fatal.
+		if meta, merr := st.GetDocumentMeta(ctx, id); merr == nil {
+			ref.Title = meta.Title
+			ref.Kind = string(meta.Kind)
+		}
+		out[key] = ref
+	}
+	return out, nil
+}
+
+// nameDocument looks up one document's display fields, so a ranked hit outside the
+// gold set can still be named in the report.
+//
+// A ranking that says "(doc 7)" tells a reader nothing. The same ranking saying "The
+// Philippines a Century Hence" tells them why the question failed.
+func nameDocument(ctx context.Context, st *store.Store, id int64) (evals.DocumentRef, bool) {
+	meta, err := st.GetDocumentMeta(ctx, id)
+	if err != nil {
+		return evals.DocumentRef{}, false
+	}
+	return evals.DocumentRef{DocumentID: id, Title: meta.Title, Kind: string(meta.Kind)}, true
+}
+
+// retrievalOf scores the documents a judged run actually supplied against the set's
+// gold.
+//
+// This is what turns "3/7 dimensions passed" into a diagnosis. If the gold document
+// was never among the passages, the answer could not have been right and the fault is
+// retrieval. If it was there and the answer still failed, the fault is generation.
+func retrievalOf(set evals.Set, answers []evals.Answer, st *store.Store) (map[int]float64, bool) {
+	ctx := context.Background()
+	byID := make(map[string]evals.Question, len(set.Questions))
+	for _, q := range set.Questions {
+		byID[q.ID] = q
+	}
+	var recalls [3]float64
+	scored := 0
+	for _, a := range answers {
+		q, ok := byID[a.QuestionID]
+		if !ok || len(q.Gold) == 0 || !q.Answerable() {
+			continue
+		}
+		want := make(map[int64]bool, len(q.Gold))
+		for _, g := range q.Gold {
+			if id, err := st.FindDocument(ctx, g.Provider, g.ExternalID); err == nil {
+				want[id] = true
+			}
+		}
+		if len(want) == 0 {
+			continue
+		}
+		// Ranked order is the order the engine supplied passages in.
+		ranked := make([]int64, 0, len(a.Passages))
+		for _, p := range a.Passages {
+			ranked = append(ranked, p.DocumentID)
+		}
+		for i, k := range []int{5, 10, 20} {
+			found := make(map[int64]bool, len(want))
+			for _, id := range ranked {
+				if want[id] {
+					found[id] = true
+				}
+			}
+			limit := k
+			if limit > len(ranked) {
+				limit = len(ranked)
+			}
+			hit := 0
+			for id := range found {
+				for _, r := range ranked[:limit] {
+					if r == id {
+						hit++
+						break
+					}
+				}
+			}
+			recalls[i] += float64(hit) / float64(len(want))
+		}
+		scored++
+	}
+	if scored == 0 {
+		return nil, false
+	}
+	return map[int]float64{
+		5:  recalls[0] / float64(scored),
+		10: recalls[1] / float64(scored),
+		20: recalls[2] / float64(scored),
+	}, true
+}
+
+// evalPublishCheck states whether a report may be published, and why not.
+//
+// It exists so the decision is a command rather than a judgement made while writing a
+// docs page: the rules are in code and the answer is the same every time.
+func evalPublishCheck(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval publish-check", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json to check")
+	setPath := fs.String("set", "", "the question set the run used")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval publish-check flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*setPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval publish-check needs --report and --set\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var report evals.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	if err := evals.Publishable(report, *setPath); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintln(stdout, "publishable")
+	return 0
+}
+
+// evalLabels writes a calibration skeleton for a set.
+//
+// The command exists so a person's labelling is mechanical to start: the question
+// ids and the dimensions each question is scored on come from the loader, so a
+// hand-typed file cannot disagree with the rubric.
+func evalLabels(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval labels", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	setPath := fs.String("set", "", "question set YAML")
+	out := fs.String("out", "", "labels file to write (default: labels.yaml beside the set)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval labels flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*setPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval labels needs --set\n\n%s", evalUsage)
+		return 2
+	}
+	set, err := evals.Load(*setPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	target := *out
+	if target == "" {
+		target = filepath.Join(filepath.Dir(*setPath), "labels.yaml")
+	}
+	// Refuse to overwrite a file that already has verdicts in it: a skeleton
+	// written over real labels would silently destroy the only human judgement the
+	// project has.
+	if _, err := os.Stat(target); err == nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %s already exists; refusing to overwrite labels\n", target)
+		return 1
+	}
+	raw, err := yaml.Marshal(evals.NewLabelSkeleton(set))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: encode labels: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(target, raw, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write labels: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "labels: %s (%d questions, %d verdicts to fill in)\n",
+		target, len(set.Questions), evals.NewLabelSkeleton(set).VerdictCount())
+	return 0
+}
+
+// calibrate loads the labels file beside the set and compares it to the run.
+//
+// A labels file is optional. When it is absent the report is uncalibrated, which
+// is a different statement from "the judge agrees with nobody", so this returns nil
+// rather than an empty report.
+func calibrate(set evals.Set, setPath string, report evals.Report, stderr io.Writer) *evals.AgreementReport {
+	dir := filepath.Dir(setPath)
+	path := filepath.Join(dir, "labels.yaml")
+	if _, err := os.Stat(path); err != nil {
+		return nil
+	}
+	labels, err := evals.LoadLabels(path, set)
+	if err != nil {
+		// A labels file that does not match the set is a fault worth surfacing, but
+		// it must not discard a run that was already paid for.
+		_, _ = fmt.Fprintf(stderr, "tributary: calibration skipped: %v\n", err)
+		return nil
+	}
+	judged := make(map[string]evals.Judgement, len(report.Questions))
+	for _, a := range report.Questions {
+		if a.Err == "" && len(a.Judgement.Verdicts) > 0 {
+			judged[a.QuestionID] = a.Judgement
+		}
+	}
+	return evals.Agreement(evals.HumanVerdicts(labels), judged)
+}
+
+// judgeModelOf returns the model the judge role resolves to, for the report.
+func judgeModelOf(chain *model.Chain, role model.Role) string {
+	hops := chain.Chat
+	if role == model.RoleUtility {
+		hops = chain.Utility
+	}
+	if len(hops) == 0 {
+		return ""
+	}
+	return hops[0].Model
+}
+
+// judgeProviderOf returns the provider the judge role resolves to.
+func judgeProviderOf(chain *model.Chain, role model.Role) string {
+	hops := chain.Chat
+	if role == model.RoleUtility {
+		hops = chain.Utility
+	}
+	if len(hops) == 0 {
+		return ""
+	}
+	return hops[0].Provider
+}
+
+// evalCompare runs a comparison or a sweep.
+//
+// The estimate is computed and refused against the cap before the first call: a
+// sweep multiplies spend by its matrix, and discovering the bill halfway through
+// leaves a partial report the operator did not ask for.
+func evalCompare(
+	ctx context.Context,
+	d evalRetrievalDeps,
+	baselines []evals.Baseline,
+	models []evals.ComponentRef,
+	rerankers []string,
+	maxCost float64,
+) int {
+	matrix := evals.SweepMatrix(models, rerankers)
+	est := evals.EstimateSweep(evals.SweepRequest{
+		Matrix:    matrix,
+		Baselines: baselines,
+		Questions: comparableQuestions(d.set),
+		// The per-question cost is not knowable before retrieval, exactly as the
+		// single-run estimate cannot price prompt length. The estimate is therefore
+		// a count of the cells the matrix will run, and the cap is enforced per cell
+		// as the run proceeds.
+		CostEach: 0,
+		Basis:    "cell count only: per-question cost depends on retrieved length, which is unknown until retrieval runs",
+	})
+	if est.TotalUSD > 0 {
+		if err := est.WithinCap(maxCost); err != nil {
+			_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+			return 2
+		}
+	}
+	_, _ = fmt.Fprintf(d.stdout, "matrix: %d variant(s) × %d baseline(s) = %d cell(s)\n",
+		max(len(matrix), 1), len(baselines), est.Cells)
+	if len(baselines) == 0 {
+		baselines = []evals.Baseline{evals.BaselineGrounded}
+	}
+
+	cmp, err := evalBaselines(ctx, d, baselines, maxCost)
+	if err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		return 1
+	}
+	if len(matrix) > 0 {
+		ranked, serr := evalSweep(ctx, d, matrix, maxCost)
+		if serr != nil {
+			_, _ = fmt.Fprintf(d.stderr, "tributary: sweep: %v\n", serr)
+			return 1
+		}
+		cmp.Ranked = ranked
+	}
+	cmp.Estimate = &est
+
+	doc := evals.Report{
+		Set:         d.set.Name,
+		Description: d.set.Description,
+		StartedAt:   time.Now().UTC().Format(time.RFC3339),
+		QuestionSet: d.set.Questions,
+		Config: evals.RunConfig{
+			EmbeddingModel: d.cfg.EmbedModel,
+			Reranker:       d.cfg.RerankModel,
+			SetPathHash:    evals.HashFilePath(d.setPath),
+			SetQuestions:   len(d.set.Questions),
+		},
+		Comparison: cmp,
+	}
+	// A comparison builds its answers per arm, so there is no chain at the end to ask
+	// which judge scored them. Reading it off the answers is what lets the report name
+	// its judge, and Publishable refuses a judged report that names none.
+	doc.Config.JudgeProvider, doc.Config.JudgeModel = doc.JudgeOf()
+	doc.Config.JudgeRole = string(model.RoleUtility)
+	doc.Config.JudgePromptVersion, _ = internprompts.Loader{}.Version("eval_judge.prompt")
+	doc.JudgePrompt = doc.Config.JudgePromptVersion
+	// Compute the totals before writing. Without this the header printed
+	// "0 scored, 0 failed" and "Dimensions: 0/0 passed" for a comparison run whose baselines
+	// carried real judgements — the numbers were in the file but the summary contradicted them.
+	doc.Finish()
+	if err := doc.Write(d.outDir); err != nil {
+		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(d.stdout, "comparison: %d baseline(s)\nreport: %s\n",
+		len(cmp.Baselines), filepath.Join(d.outDir, "report.md"))
+	return 0
+}
+
+// comparableQuestions counts the questions a research-style arm can score, which is
+// what the matrix estimate should be sized against.
+func comparableQuestions(set evals.Set) int {
+	n := 0
+	for _, q := range set.Questions {
+		if q.Answerable() {
+			n++
+		}
+	}
+	return n
+}
+
+// evalSweep runs each variant and ranks them by quality per cost.
+//
+// A variant changes the chat model the grounded arm uses. The override is applied to
+// the chain rather than to a global: a sweep that mutated configured state would make
+// the second variant's result depend on the first.
+func evalSweep(ctx context.Context, d evalRetrievalDeps, matrix []evals.Variant, maxCost float64) ([]evals.VariantScore, error) {
+	scores := make([]evals.VariantScore, 0, len(matrix))
+	spent := 0.0
+	for _, v := range matrix {
+		if spent >= maxCost {
+			scores = append(scores, evals.VariantScore{
+				Name: v.Name,
+				// No measurement happened, so quality and cost are both unknown.
+				CostUnknown: true,
+			})
+			continue
+		}
+		cfg := d.cfg
+		cfg.Models.ChatChain = []config.ChainEntry{{Provider: v.Provider, Model: v.Model}}
+		vd := d
+		vd.cfg = cfg
+		d2 := evalRetrievalDeps{
+			set: vd.set, setPath: vd.setPath, outDir: vd.outDir, cfg: cfg, st: vd.st,
+			retriever: vd.retriever, log: vd.log, stdout: vd.stdout, stderr: vd.stderr,
+		}
+		res, err := evalAnswerBaseline(ctx, d2, evals.BaselineGrounded, maxCost-spent)
+		if err != nil {
+			scores = append(scores, evals.VariantScore{
+				Name: v.Name, CostUnknown: true,
+			})
+			continue
+		}
+		spent += res.CostUSD
+		scores = append(scores, evals.VariantScore{
+			Name:    v.Name,
+			Quality: judgedPassRate(res.Dimensions),
+			CostUSD: res.CostUSD,
+		})
+	}
+	return evals.RankVariants(scores), nil
+}
+
+// judgedPassRate turns per-dimension pass counts into the single quality figure a
+// ranking compares.
+func judgedPassRate(dims map[evals.Dimension]*evals.DimensionAgreement) float64 {
+	compared, agreed := 0, 0
+	for _, d := range dims {
+		compared += d.Compared
+		agreed += d.Agreed
+	}
+	if compared == 0 {
+		return 0
+	}
+	return float64(agreed) / float64(compared)
+}
+
+// evalModelRefs lists every provider/model an eval run may call: the chat chain
+// answers, and the role the judge uses judges. The understand step also rides the
+// chat role, so listing both chains covers it.
+func evalModelRefs(chain *model.Chain, judgeRole model.Role) []evals.ModelRef {
+	out := make([]evals.ModelRef, 0, len(chain.Chat)+len(chain.Utility))
+	for _, hop := range chain.Chat {
+		out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
+	}
+	if judgeRole == model.RoleUtility || judgeRole == "" {
+		for _, hop := range chain.Utility {
+			out = append(out, evals.ModelRef{Provider: hop.Provider, Model: hop.Model})
+		}
+	}
+	return out
+}
+
 // evalDryRun prints what a run would do without spending anything.
 //
 // The estimate is deliberately a range built from the configured budget rather
@@ -211,8 +1238,49 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 func evalDryRun(set evals.Set, setPath, outDir string, maxCost float64, stdout io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "Set: %s (%d questions, kinds: %s)\n", set.Name, len(set.Questions), joinKinds(set.Kinds()))
 	_, _ = fmt.Fprintf(stdout, "File: %s\nOut: %s\n\n", setPath, outDir)
-	_, _ = fmt.Fprintf(stdout, "Each question makes 2 model calls: one answer, one judgement.\n")
-	_, _ = fmt.Fprintf(stdout, "%d questions × 2 = %d calls.\n\n", len(set.Questions), 2*len(set.Questions))
+
+	answerable, skipped := 0, 0
+	for _, q := range set.Questions {
+		if q.Answerable() && len(q.Gold) > 0 {
+			answerable++
+			continue
+		}
+		skipped++
+	}
+	// Retrieval-only scoring is the free half of a run: it costs one query
+	// embedding per question (and a rerank if one is configured) and no
+	// generation or judgment. Stating it separately is the difference between an
+	// estimate the operator can act on and a number that hides where the money
+	// goes.
+	_, _ = fmt.Fprintf(stdout, "Retrieval scoring: %d question(s) searched, %d with nothing to find.\n", answerable, skipped)
+	_, _ = fmt.Fprintf(stdout, "  %d query embedding call(s), plus one rerank per search when a reranker is configured.\n\n", answerable)
+
+	// A research question is not one model call. A job plans, harvests each sub-question with
+	// tool calls, writes and then reviews — hundreds of calls, bounded by the job budget rather
+	// than by a per-call estimate. Reporting "2 model calls per question" for a research set was
+	// wrong by two orders of magnitude, which is worse than no estimate: it invites an operator
+	// to start a run they would not have authorised.
+	research := 0
+	for _, q := range set.Questions {
+		if q.Mode == evals.ModeResearch {
+			research++
+		}
+	}
+	if research > 0 && research < len(set.Questions) {
+		_, _ = fmt.Fprintf(stdout, "Answering and judging: %d grounded question(s) at 2 model calls each = %d call(s),\n",
+			len(set.Questions)-research, 2*(len(set.Questions)-research))
+		_, _ = fmt.Fprintf(stdout, "  and %d research question(s) as full jobs, each bounded by research.job_budget_usd.\n",
+			research)
+		_, _ = fmt.Fprintf(stdout, "  Prompt cost depends on retrieved section length, which is unknown until retrieval runs.\n\n")
+	} else if research > 0 {
+		_, _ = fmt.Fprintf(stdout, "Answering and judging: %d research job(s), each planning, harvesting, writing and\n", research)
+		_, _ = fmt.Fprintf(stdout, "  reviewing. A job is hundreds of model calls and is bounded by research.job_budget_usd,\n")
+		_, _ = fmt.Fprintf(stdout, "  not by a per-call estimate. The cap below is what limits the bill.\n\n")
+	} else {
+		_, _ = fmt.Fprintf(stdout, "Answering and judging: 2 model calls per question, so %d call(s).\n", 2*len(set.Questions))
+		_, _ = fmt.Fprintf(stdout, "  Prompt cost depends on retrieved section length, which is unknown until retrieval runs.\n\n")
+	}
+
 	_, _ = fmt.Fprintf(stdout, "Cost is bounded by --max-cost $%.2f. The run stops before the next\nquestion once that is reached, and skipped questions are named in the report.\n", maxCost)
 	_, _ = fmt.Fprintln(stdout, "\nNo model was called.")
 	return 0
@@ -238,4 +1306,460 @@ func databaseLabel(raw string) string {
 		db = "?"
 	}
 	return fmt.Sprintf("host %s, database %s", u.Host, db)
+}
+
+// evalLabelSheet writes the two files a person needs to label answers.
+//
+// The sheet is written first and the judge's verdicts second, deliberately. The guarantee
+// is structural: the working document holds no machine opinion, so a person cannot anchor
+// on it even if they wanted to. They would have to open a second file.
+func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval label-sheet", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json from a judged run")
+	outDir := fs.String("out", "", "directory to write the sheet into")
+	limit := fs.Int("limit", 30, "how many answers to include (0 for all)")
+	setPath := fs.String("set", "", "question set to read the standards from, when the report does not carry them")
+	dimsFlag := fs.String("dimensions", "", "rubric dimensions to ask about: a comma-separated list of names, or \"research\" for the six intellectual-quality dimensions (default: faithfulness,citation_precision)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-sheet flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outDir) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-sheet needs --report and --out\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var report evals.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	// A report written before the set was recorded in it still has answers worth
+	// labelling. Reading the standards from the set file keeps an older run usable
+	// rather than forcing a paid re-run only to get the notes into the report.
+	if len(report.QuestionSet) == 0 && strings.TrimSpace(*setPath) != "" {
+		set, serr := evals.Load(*setPath)
+		if serr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", serr)
+			return 1
+		}
+		report.QuestionSet = set.Questions
+	}
+	if err := os.MkdirAll(*outDir, 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	dims := evals.DefaultLabelDimensions()
+	if strings.TrimSpace(*dimsFlag) != "" {
+		parsed, derr := evals.ParseLabelDimensions(*dimsFlag)
+		if derr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", derr)
+			return 2
+		}
+		dims = parsed
+	}
+
+	// The sheet first, and closed before the verdicts file is even opened.
+	sheetPath := filepath.Join(*outDir, "label-sheet.md")
+	if err := os.WriteFile(sheetPath, []byte(evals.LabelSheet(report, dims, *limit)), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write sheet: %v\n", err)
+		return 1
+	}
+	verdictsPath := filepath.Join(*outDir, "judge-verdicts.md")
+	if err := os.WriteFile(verdictsPath, []byte(evals.JudgeVerdictsDoc(report, dims, *limit)), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write verdicts: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "sheet:    %s\nverdicts: %s\n\nOpen the sheet. Do not open the verdicts file until your own are written.\n",
+		sheetPath, verdictsPath)
+	return 0
+}
+
+// evalQuestionImport turns a filled-in question intake into a runnable set.
+//
+// Two input shapes, one output. A markdown sheet holds one person's questions; a form CSV
+// holds every respondent's, one row each. Both end up as a judging-only set, because the
+// author's guessed location was written before seeing the corpus and is not an answer key.
+//
+// Without this the ask stops one step short: somebody has to hand-write YAML before a person's
+// questions can be run, which is where a question gets mistyped and a standard gets dropped.
+func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval question-import", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	sheetPath := fs.String("sheet", "", "filled-in question-intake.md")
+	csvPath := fs.String("csv", "", "a form service's CSV export, one row per respondent")
+	outPath := fs.String("out", "", "question set YAML to write")
+	name := fs.String("name", "reader-questions", "name for the set")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import flags: %v\n", err)
+		return 2
+	}
+	// One source at a time: two would raise a question about which wins, and a merge is a
+	// feature nobody asked for.
+	inSheet := strings.TrimSpace(*sheetPath)
+	inCSV := strings.TrimSpace(*csvPath)
+	if strings.TrimSpace(*outPath) == "" || (inSheet == "" && inCSV == "") {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import needs --out and one of --sheet or --csv\n\n%s", evalUsage)
+		return 2
+	}
+	if inSheet != "" && inCSV != "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import takes --sheet or --csv, not both\n\n%s", evalUsage)
+		return 2
+	}
+
+	var (
+		questions []evals.IntakeQuestion
+		problems  []string
+		err       error
+	)
+	if inCSV != "" {
+		f, oerr := os.Open(inCSV)
+		if oerr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: read CSV: %v\n", oerr)
+			return 1
+		}
+		defer func() { _ = f.Close() }()
+		questions, problems, err = evals.ParseFormsCSV(f)
+	} else {
+		raw, oerr := os.ReadFile(inSheet)
+		if oerr != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", oerr)
+			return 1
+		}
+		questions, problems, err = evals.ParseQuestionIntake(string(raw))
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	// Problems print before anything is written, because a person needs to know which
+	// questions still lack a standard while the sheet or the spreadsheet is open in front of
+	// them.
+	if len(problems) > 0 {
+		_, _ = fmt.Fprintf(stderr, "%d question(s) need attention:\n", len(problems))
+		for _, p := range problems {
+			_, _ = fmt.Fprintf(stderr, "  %s\n", p)
+		}
+		_, _ = fmt.Fprintf(stderr,
+			"\nA question without a standard is scored against nothing, so filling these in "+
+				"matters more than adding more questions.\n")
+	}
+	set := evals.IntakeToSet(*name, questions)
+	body, err := yaml.Marshal(set)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: marshal set: %v\n", err)
+		return 1
+	}
+	// Validate what we are about to write rather than trusting the builder.
+	if _, err := evals.Parse(body); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: the imported set is not valid: %v\n", err)
+		return 1
+	}
+	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(*outPath, body, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write set: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "set: %s (%d question(s), judging-only)\n\nRun it with:\n  "+
+		"tributary eval run --set %s --max-cost 2.00\n", *outPath, len(set.Questions), *outPath)
+	return 0
+}
+
+// evalReports writes the finished reports from a research run as one readable document.
+//
+// A score says a report satisfied a rubric and does not say whether a reader would use it. The
+// reports themselves are the only evidence for the second question, and without this command
+// they are buried in a JSON file.
+func evalReports(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval reports", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json from a research run")
+	outPath := fs.String("out", "", "file to write the reports to")
+	limit := fs.Int("limit", 3, "how many reports to include, spread across the score range")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reports flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reports needs --report and --out\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var rep evals.Report
+	if err := json.Unmarshal(raw, &rep); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	// The reports live on the answers, which a research run stores under its comparison
+	// baseline. Both shapes are read so a grounded run's single answer list also works.
+	answers := rep.Questions
+	if rep.Comparison != nil {
+		for _, b := range rep.Comparison.Baselines {
+			answers = append(answers, b.Answers...)
+		}
+	}
+	samples := evals.SamplesFromAnswer(answers)
+	if len(samples) == 0 {
+		_, _ = fmt.Fprintf(stderr, "tributary: this report carries no research reports; "+
+			"only a run with --baselines research writes them\n")
+		return 1
+	}
+	picked := evals.PickSpread(samples, *limit)
+	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(*outPath, []byte(evals.RenderSamples(picked)), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write reports: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "reports: %s (%d of %d, spread across the score range)\n\n"+
+		"Read them as a reader, not as a scorer.\n", *outPath, len(picked), len(samples))
+	return 0
+}
+
+// evalReaderReview writes the short review document a single reader fills in.
+//
+// It is deliberately not the labelling sheet. That document measures whether the
+// automatic judge agrees with a person, which needs several raters and a rubric held in
+// mind across many answers. The question one operator can actually answer is whether an
+// answer was any use, and the doc asks only that.
+func evalReaderReview(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval reader-review", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	reportPath := fs.String("report", "", "report.json from a judged run")
+	outPath := fs.String("out", "", "file to write the review doc to")
+	limit := fs.Int("limit", 0, "how many answers to include (0 for the default of three)")
+	passageChars := fs.Int("passage-chars", 0, "how much of each cited passage to show (0 for the default)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reader-review flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval reader-review needs --report and --out\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*reportPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		return 1
+	}
+	var report evals.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		return 1
+	}
+	doc := evals.ReaderReviewDoc(evals.ReaderReviewSettings{
+		Report:       report,
+		Limit:        *limit,
+		PassageChars: *passageChars,
+	})
+	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(*outPath, []byte(doc), 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write review: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "review: %s\n\nAnswer in it and send it back. Stop early if you get bored — "+
+		"an honest three is worth more than a tired ten.\n", *outPath)
+	return 0
+}
+
+// evalLabelImport turns a filled-in sheet into the labels file calibration reads.
+//
+// This is the step that keeps a person in Markdown: without it the workflow ends by asking
+// them to hand-write YAML, which is where a question id gets mistyped and a verdict ends up
+// compared against the wrong answer.
+func evalLabelImport(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval label-import", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	sheetPath := fs.String("sheet", "", "filled-in label-sheet.md")
+	outPath := fs.String("out", "", "labels file to write (default: labels.yaml beside the sheet)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-import flags: %v\n", err)
+		return 2
+	}
+	if strings.TrimSpace(*sheetPath) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval label-import needs --sheet\n\n%s", evalUsage)
+		return 2
+	}
+	raw, err := os.ReadFile(*sheetPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", err)
+		return 1
+	}
+	labels, problems, err := evals.ParseFilledSheet(string(raw))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	// Problems are printed before anything is written, because a person needs to know which
+	// lines are still blank while the sheet is still open in front of them.
+	if len(problems) > 0 {
+		_, _ = fmt.Fprintf(stderr, "%d line(s) still to do:\n", len(problems))
+		for _, p := range problems {
+			_, _ = fmt.Fprintf(stderr, "  %s\n", p)
+		}
+	}
+	target := *outPath
+	if target == "" {
+		target = filepath.Join(filepath.Dir(*sheetPath), "labels.yaml")
+	}
+	body, err := yaml.Marshal(labels)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: encode labels: %v\n", err)
+		return 1
+	}
+	if err := os.WriteFile(target, body, 0o644); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: write labels: %v\n", err)
+		return 1
+	}
+	verdicts := 0
+	for _, a := range labels.Answers {
+		verdicts += len(a.Verdicts)
+	}
+	_, _ = fmt.Fprintf(stdout, "labels: %s (%d answers, %d verdicts)\n", target, len(labels.Answers), verdicts)
+	if len(problems) > 0 {
+		_, _ = fmt.Fprintln(stdout, "written, but incomplete: finish the lines listed above and run this again.")
+	}
+	return 0
+}
+
+// groupFlag collects repeated --group LABEL=DIR values.
+type groupFlag []string
+
+func (g *groupFlag) String() string { return strings.Join(*g, ",") }
+
+func (g *groupFlag) Set(v string) error {
+	*g = append(*g, v)
+	return nil
+}
+
+// evalCompareRuns reports ranges across several runs and says whether two groups differ.
+//
+// A single run is a sample, not a value: the same retrieval configuration run four times
+// returned recall@5 in a range of 0.017, because the remote reranker orders the same passages
+// differently each call, and judged runs vary further still because generation is sampled.
+// Naming the noise is the point of this command — a difference smaller than the spread is not
+// a finding, and saying so is more useful than printing two numbers side by side.
+func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval compare", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	var groups groupFlag
+	fs.Var(&groups, "group", "LABEL=DIR, where DIR holds one or more report.json files; repeatable")
+	metricName := fs.String("metric", "recall@5", "which metric to compare: recall@5, ndcg, mrr or judged")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, evalUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval compare flags: %v\n", err)
+		return 2
+	}
+	if len(groups) < 2 {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval compare needs at least two --group LABEL=DIR\n\n%s", evalUsage)
+		return 2
+	}
+
+	summaries := make([]evals.Summary, 0, len(groups))
+	for _, g := range groups {
+		label, dir, ok := strings.Cut(g, "=")
+		if !ok || strings.TrimSpace(label) == "" || strings.TrimSpace(dir) == "" {
+			_, _ = fmt.Fprintf(stderr, "tributary: --group %q is not LABEL=DIR\n", g)
+			return 2
+		}
+		samples, err := readReports(dir)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return 1
+		}
+		if len(samples) == 0 {
+			_, _ = fmt.Fprintf(stderr, "tributary: no report.json under %s\n", dir)
+			return 1
+		}
+		summaries = append(summaries, evals.Summarise(label, samples))
+	}
+
+	var metric func(evals.Summary) evals.Range
+	switch *metricName {
+	case "recall@5", "":
+		metric = func(s evals.Summary) evals.Range { return s.Recall }
+	case "ndcg":
+		metric = func(s evals.Summary) evals.Range { return s.NDCG }
+	case "mrr":
+		metric = func(s evals.Summary) evals.Range { return s.MRR }
+	case "judged":
+		metric = func(s evals.Summary) evals.Range { return s.Judged }
+	default:
+		_, _ = fmt.Fprintf(stderr, "tributary: unknown --metric %q\n", *metricName)
+		return 2
+	}
+	_, _ = fmt.Fprint(stdout, evals.CompareMarkdown(summaries, *metricName, metric))
+	return 0
+}
+
+// readReports loads every report.json under dir, one tree deep.
+func readReports(dir string) ([]evals.RunSample, error) {
+	var out []evals.RunSample
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", dir, err)
+	}
+	// A directory that is itself a run has report.json in it.
+	if raw, err := os.ReadFile(filepath.Join(dir, "report.json")); err == nil {
+		var r evals.Report
+		if err := json.Unmarshal(raw, &r); err == nil {
+			out = append(out, evals.SampleOf(filepath.Base(dir), r))
+		}
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name(), "report.json"))
+		if err != nil {
+			continue
+		}
+		var r evals.Report
+		if err := json.Unmarshal(raw, &r); err != nil {
+			continue
+		}
+		out = append(out, evals.SampleOf(e.Name(), r))
+	}
+	evals.SortSamples(out)
+	return out, nil
 }

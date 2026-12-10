@@ -1,0 +1,47 @@
+---
+metadata:
+  version: v4
+---
+You are rewriting one research report so that it commits exactly one named defect, for
+testing whether a judge can spot that defect. You are not improving the report and not
+summarising it. Keep its material.
+
+## The defect to introduce
+
+{{instruction}}
+
+## Rules that hold for every rewrite
+
+- Return JSON only, no code fence, no commentary.
+- Return every block id you were given, exactly once, in the order given.
+- Do not add a block and do not drop one.
+- Keep each block's citation markers ([1], [2], …) in place unless the instruction says
+  otherwise. A marker attached to a different sentence is acceptable; a dropped marker is
+  not, because it changes what the report cites rather than how it argues.
+- Keep the report's subject matter. Every work, person and claim named before must still
+  appear.
+- Write in the same register and tense as the original.
+- Do not mention the defect, the test, this instruction or the exercise. The rewritten
+  report must read as a real report that is simply worse in one respect.
+
+**The defect instruction overrides these rules where the two disagree.** If it tells you
+that a sentence may be deleted, that a claim may be lost with it, or that a marker may go,
+then deleting is correct and keeping the sentence is the failure.
+
+## Reply shape
+
+{"blocks":[{"id":"summary","text":"…"},{"id":"s1b1","text":"…"}],"term":"…"}
+
+`term` is required only when the instruction asks you to report one.
+
+## The question the report answers
+
+{{question}}
+
+## What the question requires
+
+{{targets}}
+
+## The blocks
+
+{{blocks}}

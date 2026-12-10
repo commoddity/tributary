@@ -10,16 +10,12 @@ import (
 
 // A response body is not always the text the server meant to send.
 //
-// Go's transport decompresses gzip only when the response carries a
-// Content-Encoding header. A site behind a caching layer can serve gzip bytes
-// with that header stripped, and the transport then hands the caller the
-// compressed stream as if it were the body. Extraction sees bytes that are
-// not HTML, the html parser salvages whatever text it can, and a body-gate that
-// only counts letters accepts the wreckage: a real corpus run stored one page as
-// 116 chunks of gzip, with the gzip magic still at the front of the first chunk.
-//
-// Sniffing the container is the fix, not trusting the header. The magic bytes
-// are unambiguous, and a legitimate HTML page never starts with them.
+// Go's transport decompresses gzip only when the response carries a Content-Encoding
+// header. A caching layer can serve gzip bytes with that header stripped, so extraction
+// sees bytes that are not HTML, the parser salvages what it can, and a gate that only
+// counts letters accepts the wreckage: a real run stored one page as 116 chunks of gzip.
+// Sniffing the container is the fix, not trusting the header — the magic bytes are
+// unambiguous and no HTML page starts with them.
 
 // maxDecodedBytes bounds what a compressed body may expand to, so a small
 // gzip bomb cannot turn a 64 MB limit into an unbounded allocation.

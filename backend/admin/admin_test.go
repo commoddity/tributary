@@ -14,7 +14,6 @@ import (
 	"github.com/commoddity/tributary/backend/auth"
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/identity"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/server"
 )
 
@@ -70,7 +69,8 @@ func newServer(t *testing.T, dir admin.UserDirectory, usage admin.UsageReader) *
 	srv := server.New(server.Options{
 		Handler: slog.DiscardHandler, Auth: authtest.Token("admin-token", auth.AdminManage),
 	})
-	router.MountAdmin(srv, admin.Deps{Directory: dir, Usage: usage})
+	read := admin.Deps{Directory: dir, Usage: usage}
+	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Read: &read}})
 	return srv
 }
 
@@ -139,7 +139,8 @@ func TestAdminRequiresPermission(t *testing.T) {
 	srv := server.New(server.Options{
 		Handler: slog.DiscardHandler, Auth: authtest.Token("chat-only", auth.ChatUse),
 	})
-	router.MountAdmin(srv, admin.Deps{Directory: dir, Usage: usage})
+	read := admin.Deps{Directory: dir, Usage: usage}
+	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Read: &read}})
 
 	if rec := get(t, srv, "/v1/admin/users", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("no token = %d, want 401", rec.Code)

@@ -23,6 +23,51 @@ func writeConfig(t *testing.T) string {
 	return path
 }
 
+// privateSetPath writes a minimal valid set outside the public sample directory,
+// so the output guard treats it as private material.
+func privateSetPath(t *testing.T) string {
+	t.Helper()
+	const body = `name: private
+questions:
+  - id: q1
+    question: What does the work argue?
+    kind: lookup
+    class: general
+    gold:
+      - provider: sample
+        external_id: pg-7166
+    notes: It must name the argument.
+`
+	path := filepath.Join(t.TempDir(), "questions.yaml")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// tempControlsDir writes a control set whose questions carry no targets, which is the
+// shape a set built from a report written before targets existed has.
+func tempControlsDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	set := `{
+  "source_reports": ["r.json"],
+  "created_at": "2026-01-01T00:00:00Z",
+  "questions": [
+    {"ID": "q1", "Question": "What is X?", "Kind": "theory", "Class": "general",
+     "Mode": "research", "Notes": "y", "Targets": null}
+  ],
+  "originals": [
+    {"question_id": "q1", "text": "An answer that is long enough to be accepted [1]."}
+  ],
+  "items": []
+}`
+	if err := os.WriteFile(filepath.Join(dir, "controls.json"), []byte(set), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestRun(t *testing.T) {
 	const usageText = usage
 	checkFlags := []string{"--config", "", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1", "--bulk-model", "m"}
@@ -66,7 +111,111 @@ func TestRun(t *testing.T) {
 		{name: "unknown", args: []string{"frobnicate"}, code: 2, stderr: "tributary: unknown command \"frobnicate\"\n\n" + usageText},
 		{name: "eval no subcommand", args: []string{"eval"}, code: 2, stderrHas: "tributary: eval needs a subcommand"},
 		{name: "eval unknown subcommand", args: []string{"eval", "nope"}, code: 2, stderrHas: `tributary: unknown eval command "nope"`},
-		{name: "eval help", args: []string{"eval", "--help"}, code: 0, stdoutHas: "--set PATH      question set YAML"},
+		{
+			// A controls directory holds report text, so it may only be written under
+			// the ignored output directory even when the source set is public.
+			name: "eval controls make refuses a tracked output directory",
+			args: []string{"eval", "controls", "make", "--report", "r.json", "--out", "docs"},
+			code: 2, stderrHas: "may only be written under",
+		},
+		{
+			// Generation spends money, so it needs a cap before anything else happens.
+			name: "eval controls make needs a cap to generate",
+			args: []string{"eval", "controls", "make", "--report", "r.json",
+				"--out", "backend/evals/out/controls/x", "--generate", "--max-cost", "0"},
+			code: 2, stderrHas: "positive --max-cost",
+		},
+		{
+			name: "eval controls make needs a report",
+			args: []string{"eval", "controls", "make", "--out", "backend/evals/out/controls/x"},
+			code: 2, stderrHas: "needs at least one --report",
+		},
+		{
+			// The deterministic build reads no model of any kind. A config that does
+			// not load must therefore not stop it: requiring one would make a free,
+			// offline step depend on keys it never uses.
+			name: "eval controls make builds without a loadable config",
+			args: []string{"eval", "controls", "make", "--config", "missing.yaml",
+				"--report", "does-not-exist.json", "--out", "backend/evals/out/controls/x"},
+			code: 1, stderrHas: "evals: read report",
+		},
+		{name: "eval controls needs a subcommand", args: []string{"eval", "controls"}, code: 2,
+			stderrHas: "eval controls needs a subcommand"},
+		{name: "eval floor needs a subcommand", args: []string{"eval", "floor"}, code: 2,
+			stderrHas: "eval floor needs a subcommand"},
+		{name: "eval floor unknown subcommand", args: []string{"eval", "floor", "nope"}, code: 2,
+			stderrHas: `unknown eval floor command "nope"`},
+		{
+			// A missing floor file is a read failure, not a pass: a check that cannot
+			// find its record has not checked anything.
+			name: "eval floor show needs the file to exist",
+			args: []string{"eval", "floor", "show", "--floor", "does-not-exist.yaml"},
+			code: 1, stderrHas: "read floor",
+		},
+		{
+			name: "eval floor check needs controls and a label",
+			args: []string{"eval", "floor", "check", "--controls", "backend/evals/out/controls/x"},
+			code: 2, stderrHas: "needs --controls and --label",
+		},
+		{
+			// The gap only works one dimension at a time, because naming everything at
+			// once is a wall of text nobody acts on.
+			name: "eval floor gap needs a dimension",
+			args: []string{"eval", "floor", "gap", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline"},
+			code: 2, stderrHas: "needs --controls, --label and --dimension",
+		},
+		{
+			name: "eval floor gap refuses a dimension outside the four",
+			args: []string{"eval", "floor", "gap", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline", "--dimension", "faithfulness"},
+			code: 2, stderrHas: "four key dimensions",
+		},
+		{
+			// Writing the record changes what "worse" means, so it is deliberate.
+			name: "eval floor set needs an explicit yes",
+			args: []string{"eval", "floor", "set", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline"},
+			code: 2, stderrHas: "changes what",
+		},
+		{
+			// A judged run spends money, so it needs a cap before anything else.
+			name: "eval controls judge needs a cap",
+			args: []string{"eval", "controls", "judge", "--controls", "backend/evals/out/controls/x", "--label", "baseline"},
+			code: 2, stderrHas: "positive --max-cost",
+		},
+		{
+			// An even repeat count cannot decide a tie, and a tie counts as a failure.
+			name: "eval controls judge refuses an even rep count",
+			args: []string{"eval", "controls", "judge", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline", "--max-cost", "1", "--reps", "2"},
+			code: 2, stderrHas: "should be odd",
+		},
+		{
+			name: "eval controls judge needs a label",
+			args: []string{"eval", "controls", "judge", "--controls", "backend/evals/out/controls/x", "--max-cost", "1"},
+			code: 2, stderrHas: "needs --label",
+		},
+		{
+			// A control set built from a stored report carries the questions that report
+			// recorded, and a report written before targets existed records none. The run
+			// would then measure the faults without the requirements and print a figure.
+			name: "eval controls judge refuses an untargeted measurement",
+			args: []string{"eval", "controls", "judge", "--controls", tempControlsDir(t),
+				"--label", "x", "--max-cost", "1", "--dimension", "analytic_depth"},
+			code: 2, stderrHas: "carries targets for",
+		},
+		{
+			name: "eval controls compare needs both labels",
+			args: []string{"eval", "controls", "compare", "--controls", "backend/evals/out/controls/x", "--a", "baseline"},
+			code: 2, stderrHas: "needs --controls, --a and --b",
+		},
+		{
+			name: "eval controls summarise needs a label",
+			args: []string{"eval", "controls", "summarise", "--controls", "backend/evals/out/controls/x"},
+			code: 2, stderrHas: "needs --controls and --label",
+		},
+		{name: "eval help", args: []string{"eval", "--help"}, code: 0, stdoutHas: "question set YAML (required)"},
 		{name: "eval run needs a set", args: []string{"eval", "run"}, code: 2, stderrHas: "tributary: eval run needs --set"},
 		{
 			// A missing cap is the one thing this command must never allow: an
@@ -76,6 +225,36 @@ func TestRun(t *testing.T) {
 			stderrHas: "tributary: eval run needs a positive --max-cost",
 		},
 		{name: "eval run missing file", args: []string{"eval", "run", "--set", "does-not-exist.yaml"}, code: 1, stderrHas: "evals: read set"},
+		{
+			// A set outside the public sample directory is private material, and
+			// its report may only be written under the ignored output directory.
+			name:      "eval run refuses a private report in the tracked tree",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--out", "docs"},
+			code:      2,
+			stderrHas: "is private, so its report may only be written under",
+		},
+		{
+			// A baseline name that is not one of the four is rejected by name, before
+			// any database or provider work.
+			name:      "eval run rejects an unknown baseline",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--baselines", "quick"},
+			code:      2,
+			stderrHas: `unknown baseline "quick"`,
+		},
+		{
+			// A bare model id is not guessed at a provider.
+			name:      "eval run rejects a model that is not a provider/model pair",
+			args:      []string{"eval", "run", "--set", privateSetPath(t), "--models", "just-a-model"},
+			code:      2,
+			stderrHas: "is not a provider/model pair",
+		},
+		{name: "eval labels needs a set", args: []string{"eval", "labels"}, code: 2, stderrHas: "eval labels needs --set"},
+		{
+			name:      "eval labels missing set file",
+			args:      []string{"eval", "labels", "--set", "does-not-exist.yaml"},
+			code:      1,
+			stderrHas: "evals: read set",
+		},
 		{name: "embed no subcommand", args: []string{"embed"}, code: 2, stderrHas: "tributary: embed needs a subcommand"},
 		{name: "embed unknown subcommand", args: []string{"embed", "nope"}, code: 2, stderrHas: "tributary: unknown embed command \"nope\""},
 		{name: "embed help", args: []string{"embed", "--help"}, code: 0, stdoutHas: "--local-base-url URL  local embedding base URL"},

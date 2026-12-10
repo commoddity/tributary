@@ -48,24 +48,38 @@ var (
 	vagueSubject = regexp.MustCompile(`(?i)\b(the|these|those|both)\s+(passages?|corpus|sources?|readings?|texts?)\b`)
 	// limitingSentence recognises the closing "what the corpus does not establish"
 	// move, where speaking of the corpus as a whole is accurate.
-	limitingSentence = regexp.MustCompile(`(?i)\b(does not|do not|not|never|cannot)\b.*\b(establish|show|support|contain|cover|say|settle|give)\b`)
+	//
+	// The verb list has to cover how a report actually states a limit. Measured on the
+	// stored reports, a narrower list missed "cannot be assessed", "do not provide",
+	// "cannot be settled", "does not resolve" and "do not reconcile", so seven honest
+	// limitations still counted as citation faults.
+	limitingSentence = regexp.MustCompile(`(?i)\b(does not|do not|not|never|cannot|unable to|insufficient)\b` +
+		`.*\b(establish|show|support|contain|cover|say|settle|give|assess|provide|resolve|` +
+		`reconcile|explain|supply|test|determine|confirm|decide|answer|judge)`)
 	// checkedSources matches "the texts I have checked" and similar, which states
 	// what was searched rather than hiding a name. Replacing it with titles would
 	// make the sentence false.
 	checkedSources = regexp.MustCompile(`(?i)\b(the|these|those)\s+(texts?|sources?|works?)\s+(I|we)\s+(have\s+)?(checked|searched|read|examined)\b`)
+	// anyMarker matches a citation marker anywhere on a line.
+	//
+	// A line that carries one is synthesis: the reader can follow the link, so "these
+	// passages suggest" is not an unsupported claim. Measured on the stored reports,
+	// 32 of 50 lines this rule flagged cited a marker, which made the dimension
+	// report 13 of 14 real reports as failing on ordinary prose.
+	anyMarker = regexp.MustCompile(`\[\d{1,9}\]`)
 )
 
 // AttributionIssues reports where an answer breaks the citation naming rule.
 //
-// Only the mechanical part is checked in code: a marker must not open a
-// sentence. Whether the first mention of a work gives the author in full and the
-// title, and later mentions the surname alone, is a judgment about prose that a
-// substring check cannot make — the judge scores that, and this function must not
-// pretend to.
+// Two faults are mechanical enough for a substring check: a marker must not open a
+// sentence, and an uncited line must not say "the passages" where a work belongs.
+// Whether the first mention of a work gives the author in full and the title, and
+// later mentions the surname alone, is a judgment about prose that a substring check
+// cannot make — the judge scores that, and this function must not pretend to.
 //
 // The check exists because the prompt alone did not hold: an answer passed
-// verification with every marker valid while opening sentences with "[1]" and
-// "[2]" throughout, which is exactly the shape readers objected to.
+// verification with every marker valid while opening sentences with "[1]" and "[2]"
+// throughout, which is exactly the shape readers objected to.
 func AttributionIssues(answer string) []AttributionIssue {
 	var out []AttributionIssue
 	inFence := false
@@ -78,9 +92,8 @@ func AttributionIssues(answer string) []AttributionIssue {
 		if inFence || trim == "" {
 			continue
 		}
-		// A heading may carry a marker as a label, but it is still prose for the
-		// vague-subject rule: "## Where the sources part company" is the same fault
-		// as the same words in a sentence.
+		// A heading may carry a marker as a label, and it names what follows rather
+		// than making a claim, so neither rule counts it.
 		isHeading := headingLine.MatchString(line)
 		if !isHeading {
 			if m := leaderPattern.FindStringSubmatch(trim); m != nil {
@@ -101,7 +114,13 @@ func AttributionIssues(answer string) []AttributionIssue {
 				}
 			}
 		}
-		if vagueSubject.MatchString(line) && !limitingSentence.MatchString(line) && !checkedSources.MatchString(line) {
+		// The vague-subject rule only counts a line with no citation on it. A cited
+		// line is synthesis the reader can follow, and counting those made the check
+		// report ordinary prose as a citation fault.
+		if !isHeading && !anyMarker.MatchString(line) &&
+			vagueSubject.MatchString(line) &&
+			!limitingSentence.MatchString(line) &&
+			!checkedSources.MatchString(line) {
 			out = append(out, AttributionIssue{Reason: ReasonVagueSubject})
 		}
 	}

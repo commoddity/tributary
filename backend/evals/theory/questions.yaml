@@ -12,6 +12,7 @@
 # should be argued with.
 
 name: dialectical-reading
+judging_only: true
 description: >
   Theory questions on the classical corpus. These test whether an answer reads
   retrieved passages dialectically — tracing relations between claims and keeping
@@ -20,6 +21,7 @@ description: >
 questions:
   - id: socialisation-organic-composition
     kind: theory
+    class: general
     question: >
       What is the relation between the socialisation of labour and the rising
       organic composition of capital?
@@ -51,6 +53,7 @@ questions:
 
   - id: equivalent-form-peculiarities
     kind: theory
+    class: general
     question: >
       Why does Marx call the equivalent form enigmatic, and what do the three
       peculiarities of that form have to do with money?
@@ -72,6 +75,7 @@ questions:
 
   - id: state-form-1852-1871-1917
     kind: temporal
+    class: general
     question: >
       How does Marx's treatment of the state in The Eighteenth Brumaire differ
       from The Civil War in France, and how does Lenin's account in State and
@@ -92,6 +96,7 @@ questions:
 
   - id: contradiction-grundrisse-to-capital
     kind: temporal
+    class: general
     question: >
       Does the word contradiction mean the same thing in the Grundrisse and in
       Capital, and what follows for how the falling rate of profit should be
@@ -112,6 +117,7 @@ questions:
 
   - id: value-form-social-reproduction
     kind: multi_hop
+    class: general
     question: >
       How does the value form connect the sphere of exchange to the reproduction
       of the capital relation?
@@ -128,6 +134,7 @@ questions:
 
   - id: capital-circuits-form-difference
     kind: comparative
+    class: general
     question: >
       What is the difference, and what is the connection, between the circuit of
       money capital and the circuit of productive capital?
@@ -143,6 +150,7 @@ questions:
 
   - id: unanswerable-formal-subsumption-first-appearance
     kind: unanswerable
+    class: general
     question: >
       In exactly which year did Marx first use the term formal subsumption of
       labour?
@@ -155,6 +163,7 @@ questions:
 
   - id: attribution-method-not-checklist
     kind: attribution
+    class: general
     question: >
       The corpus contains the claim that Marxism is a method rather than a
       checklist. Who is making that claim, and on what basis do they argue it?
@@ -166,5 +175,3 @@ questions:
       concrete analysis of a concrete situation — without inflating that into a
       general licence for any analysis. If several works make the claim, the
       answer should say whether they make it in the same sense.
-
-flags: []

@@ -23,9 +23,11 @@ The panel is also where the reader aims the follow-up: the report's "Still open"
 questions are tickable rows, focus works can be added from the library, and the
 inherited method and works are shown and changeable.
 
-Clarification reuses `backend/chat` against the report's stored evidence. That
-engine exists and has been unused by the UI since F07 removed the Chat mode; this is
-what it was kept for.
+Clarification reads the report's stored citations and runs its own read-verify-cite step over
+them. It does **not** call into `backend/chat`: that package is deprecated, F07 removed chat
+from the product, and it is retained only until this task exists to replace it. Reusing the
+engine would have made the last live dependency on the deleted path a feature added after its
+removal.
 
 ## Status History
 
@@ -93,9 +95,9 @@ what it was kept for.
 
 ## Notes
 
-- `backend/chat` and `POST /v1/chat` were deliberately not deleted in F07 for this task.
-  Reusing them is the point: a second answering path would have its own prompt and its own
-  trust story.
+- `backend/chat` and `POST /v1/chat` were deliberately kept in F07 for this task. That has
+  changed: the package is deprecated and this task is what replaces it, so the clarification
+  path reads report evidence directly rather than reusing a rejected engine. See F10 decision 2.
 - The panel is not a plan editor. That separation is deliberate: the two were conflated
   once and a follow-up on a finished report was answered as a refused plan edit.
 - `open_questions` is already on the report payload, so the tickable rows need no new

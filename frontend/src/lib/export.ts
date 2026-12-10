@@ -42,7 +42,19 @@ const fallbackName: Record<ExportKind, string> = {
  * can say why instead of leaving the reader with a failed download.
  */
 export async function downloadExport(url: string, kind: ExportKind): Promise<void> {
-  const res = await fetch(url, { headers: authHeaders() })
+  let res: Response
+  try {
+    res = await fetch(url, { headers: authHeaders() })
+  } catch {
+    // A transport failure has no status and no body: the browser could not reach
+    // the server at all. It reaches the reader as "Failed to fetch", which names
+    // nothing they can act on, so it is turned into a sentence here.
+    throw new APIError(
+      0,
+      'network',
+      'Could not reach the server. It may be restarting, or the tab may have lost its connection; reload and try again.',
+    )
+  }
   if (!res.ok) {
     throw await readExportError(res)
   }
@@ -58,10 +70,17 @@ export async function downloadExport(url: string, kind: ExportKind): Promise<voi
     if (kind === 'html') {
       // A new tab, then released: the tab keeps its own reference to the
       // document, and holding the blob any longer would leak it.
-      const opened = window.open(objectURL, '_blank', 'noopener')
+      //
+      // Opened without `noopener` on purpose. That feature makes window.open
+      // return null even when the tab opened, so the null check below reported
+      // "the browser blocked the print tab" for every successful click. The
+      // opener is dropped on the returned window instead, which is the same
+      // guarantee and leaves null meaning what it says.
+      const opened = window.open(objectURL, '_blank')
       if (opened === null) {
         throw new APIError(0, 'popup_blocked', 'The browser blocked the print tab. Allow pop-ups for this site.')
       }
+      opened.opener = null
       return
     }
     const link = document.createElement('a')

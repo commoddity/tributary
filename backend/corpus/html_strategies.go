@@ -50,18 +50,12 @@ func (s trafilaturaStrategy) Extract(ctx context.Context, page *HTMLPage) (strin
 	return res.ContentText, nil
 }
 
-// DefaultHTMLStrategies is the ladder: precise, then permissive, then the middle
-// ground.
+// DefaultHTMLStrategies is the ladder: precise, then recall, then balanced.
 //
-// The order is not cosmetic. FavorPrecision finds the article on an ordinary CMS
-// page without help. FavorRecall is the rescue for templates where precision's
-// heuristics find nothing at all, and it is also the rung most likely to return
-// a sidebar, so the gate must run before it can win. Balanced sits last because
-// it is the least predictable of the three: it is neither a strict filter nor a
-// wide net, so it is tried only when both clear judgements have failed.
-//
-// A future strategy (a fragment hydrator, a browser render) appends here. The
-// ladder is data, so adding one needs no change to the pipeline.
+// The order is load-bearing. FavorPrecision finds the article on an ordinary CMS page.
+// FavorRecall rescues templates where precision finds nothing, and is the rung most likely
+// to return a sidebar, so the gate must run before it can win. Balanced is tried only when
+// both clear judgements have failed. A new strategy appends here: the ladder is data.
 var DefaultHTMLStrategies = []HTMLStrategy{
 	trafilaturaStrategy{
 		name:            "precise",

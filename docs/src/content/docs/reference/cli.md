@@ -12,7 +12,7 @@ The binary is `tributary`. No arguments, `help`, `-h`, and `--help` print the ve
 ```bash
 TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
 TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go run ./backend/cmd/tributary serve --config tributary.yaml
+  go -C backend run ./cmd/tributary serve --config tributary.yaml
 ```
 
 ## migrate
@@ -20,8 +20,8 @@ TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
 `tributary migrate` applies the database migrations embedded in the binary to the database at `TRIBUTARY_DB__URL`. Rerunning it when nothing is pending changes nothing and exits 0. `--config` sets the YAML path, as for `serve`. `serve` never applies migrations.
 
 ```bash
-TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable' \
-  go run ./backend/cmd/tributary migrate --config tributary.yaml
+TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable' \
+  go -C backend run ./cmd/tributary migrate --config tributary.yaml
 ```
 
 | Exit | Meaning |
@@ -36,7 +36,7 @@ TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmo
 
 ```bash
 TRIBUTARY_EMBED__BULK_API_KEY="$TRIBUTARY_EMBED__BULK_API_KEY" \
-  go run ./backend/cmd/tributary embed check --config tributary.yaml \
+  go -C backend run ./cmd/tributary embed check --config tributary.yaml \
   --local-base-url 'http://127.0.0.1:11434/v1' \
   --local-model 'qwen3-embedding:0.6b-fp16' \
   --bulk-base-url 'https://api.deepinfra.com/v1/openai' \
@@ -298,4 +298,4 @@ because the two systems' clocks disagree.
 
 ## Later commands
 
-Retrieval metrics, baselines and model sweeps are not built yet; `tributary eval run` currently answers and judges a question set. See [Evaluation](/tributary/evaluation/).
+`tributary eval run` scores a question set two ways: retrieval, with `--retrieval-only` (recall, nDCG and MRR, no model call), and answers plus judgments with the judge rubric. Baselines and model sweeps are not built yet, and the flags that would select them are rejected rather than ignored. See [Evaluation](/tributary/evaluation/).

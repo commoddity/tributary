@@ -483,8 +483,8 @@ type UpdateResearchPlanTurnParams struct {
 // and survives a reload.
 //
 // The card renders the stored payload, which is written once when the plan is
-// drafted. An edit changed the job's plan and left the turn alone, so the reader
-// saw "I did not change the questions" over a card that had not changed either.
+// drafted. An edit that changed the job's plan and left the turn alone showed the
+// old questions back to the reader after a reload.
 // Scoped by job id rather than message id: the caller knows which job it edited,
 // and looking the message up by that job is one statement instead of two.
 func (q *Queries) UpdateResearchPlanTurn(ctx context.Context, arg UpdateResearchPlanTurnParams) (int64, error) {

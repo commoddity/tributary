@@ -145,10 +145,10 @@ Apache License 2.0. See [LICENSE](LICENSE).
 backend/                 Go server
   cmd/                   tributary, tributary-import, erdgen
   database/              queries/, sqlc/, migrations/, store/
-  router/                HTTP route registration
+  server/                HTTP routes and mounting
   prompts/               Dotprompt files and the loader
   schemas/               document.v1.json
-  evals/                 eval package, theory/, gitignored out/
+  evals/                 eval package, sample/, theory/, gitignored out/
   openapi.yaml
 frontend/                Vue app
 docker/

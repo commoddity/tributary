@@ -113,6 +113,11 @@ type Config struct {
 	// default: ranking candidates through a remote model cost ten seconds a
 	// query and pushed the harvest past its lease.
 	ResearchRerank bool
+	// ResearchTemperature, when set, is sent on every model call a research job makes.
+	// Nil means unset and leaves the provider's default in place, which is what every
+	// configuration before this expected. Zero is a deliberate choice, not the absence of
+	// one, so this is a pointer and the config key defaults to empty rather than "0".
+	ResearchTemperature *float64
 
 	WebAuth WebAuthConfig
 
@@ -143,7 +148,7 @@ var allowed = map[string][]string{
 	},
 	"reading":  {"transcript_pad"},
 	"chat":     {"context_budget_tokens", "min_passages"},
-	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "rerank"},
+	"research": {"method_dirs", "job_budget_usd", "lease_ttl", "rerank", "temperature"},
 	"links":    {"deny_hosts"},
 	"display":  {"full_text", "quote_words"},
 	"rerank":   {"provider", "model", "base_url", "timeout", "max_doc_tokens", "max_query_tokens", "instruction"},
@@ -194,6 +199,7 @@ var envKeys = map[string]string{
 	"TRIBUTARY_RESEARCH__JOB_BUDGET_USD":       "research.job_budget_usd",
 	"TRIBUTARY_RESEARCH__LEASE_TTL":            "research.lease_ttl",
 	"TRIBUTARY_RESEARCH__RERANK":               "research.rerank",
+	"TRIBUTARY_RESEARCH__TEMPERATURE":          "research.temperature",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
@@ -252,12 +258,13 @@ var defaults = map[string]string{
 	"search.max_per_document":      "3",
 	"search.max_per_source":        "4",
 	"search.max_query_bytes":       "2000",
-	"chat.context_budget_tokens":   "64000",
+	"chat.context_budget_tokens":   "16000",
 	"chat.min_passages":            "3",
 	"research.method_dirs":         "",
 	"research.job_budget_usd":      "0.25",
 	"research.lease_ttl":           "30s",
 	"research.rerank":              "false",
+	"research.temperature":         "",
 	"reading.transcript_pad":       "120s",
 	"links.deny_hosts":             "",
 	"display.full_text":            string(policy.QuotesOnly),
@@ -742,11 +749,35 @@ func loadResearch(cfg *Config, values map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("config: invalid research.rerank")
 	}
+	temp, err := optionalTemperature(values["research.temperature"])
+	if err != nil {
+		return fmt.Errorf("config: invalid research.temperature: %w", err)
+	}
 	cfg.ResearchMethodDirs = dirs
 	cfg.ResearchJobBudgetUSD = budget
 	cfg.ResearchLeaseTTL = lease
 	cfg.ResearchRerank = rerank
+	cfg.ResearchTemperature = temp
 	return nil
+}
+
+// optionalTemperature parses a setting whose absence is meaningful.
+//
+// An empty value means unset and returns nil, which leaves the provider's default in place.
+// The alternative — defaulting to a number — would make "not configured" indistinguishable
+// from temperature 0, and those are different requests.
+func optionalTemperature(raw string) (*float64, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return nil, err
+	}
+	if v < 0 || v > 2 {
+		return nil, fmt.Errorf("%v is outside 0..2", v)
+	}
+	return &v, nil
 }
 
 func methodDirs(raw string) ([]string, error) {

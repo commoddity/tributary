@@ -18,18 +18,16 @@ import (
 
 // DeepInfra serving is not one OpenAI-compatible surface.
 //
-// Its chat and embedding routes speak the OpenAI API, so those clients are a
-// base URL and a model id. Rerank is the exception: it is served from the native
-// inference route, one path per model, with its own request and response shape.
-// That is why this is a separate client rather than a second base URL.
+// Its chat and embedding routes speak the OpenAI API, so those clients are a base URL and a
+// model id. Rerank is served from the native inference route, one path per model with its
+// own request and response shape, so this is its own client:
 //
 //	POST {base}/inference/{model}
 //	{"queries": ["..."], "documents": ["...", "..."]}
 //	{"scores": [0.94, 0.01], "input_tokens": 348}
 //
-// The scores are positional: element i is document i's score. There is no index
-// field to map, so a short or long list is a malformed response rather than
-// something to reconcile.
+// The scores are positional: element i is document i's. A short or long list is a malformed
+// response, not something to reconcile.
 
 // deepInfraRequest is the native inference body. A single query is broadcast
 // across every document, which is the shape this caller always sends.

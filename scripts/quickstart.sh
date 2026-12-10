@@ -241,7 +241,10 @@ step_db() {
 	make stack-db
 	local _
 	for _ in $(seq 1 60); do
-		if docker compose -f docker/compose/compose.yaml exec -T db pg_isready -U tributary -d tributary >/dev/null 2>&1; then
+		# pg_isready reports whether the *server* accepts connections; it answers
+		# the same for a database that does not exist, so `-d postgres` is the
+		# honest target. Whether `development` exists is `make db-list`'s question.
+		if docker compose -f docker/compose/compose.yaml exec -T db pg_isready -U tributary -d postgres >/dev/null 2>&1; then
 			return 0
 		fi
 		sleep 1
@@ -250,8 +253,9 @@ step_db() {
 	return 1
 }
 step_migrate() {
-	export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable'
-	go run ./backend/cmd/tributary migrate --config tributary.local.yaml
+	export TRIBUTARY_DB_NAME="${TRIBUTARY_DB_NAME:-development}"
+	export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/$TRIBUTARY_DB_NAME?sslmode=disable}"
+	go -C backend run ./cmd/tributary migrate --config tributary.local.yaml
 }
 step_up() { make dev-up-auth; }
 step_samples() {

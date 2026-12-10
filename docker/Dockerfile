@@ -1,12 +1,13 @@
 # golang 1.27, index digest from the library/golang tag 1.27 on 2026-12-01
 FROM golang:1.27@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS build
 
-WORKDIR /src
-COPY go.mod go.sum ./
+WORKDIR /src/backend
+COPY backend/go.mod backend/go.sum ./
 RUN go mod download
-COPY . .
+COPY backend/ .
+COPY tributary.example.yaml /src/tributary.example.yaml
 ENV CGO_ENABLED=0
-RUN go build -trimpath -ldflags="-s -w" -o /out/tributary ./backend/cmd/tributary
+RUN go build -trimpath -ldflags="-s -w" -o /out/tributary ./cmd/tributary
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

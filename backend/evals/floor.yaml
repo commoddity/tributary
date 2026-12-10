@@ -1,0 +1,88 @@
+# The recorded state of the four key dimensions.
+#
+# Updated only when a measured change is accepted, never edited to match a number
+# that came out low. `tributary eval floor check` compares a stored label against
+# this record; `tributary eval floor gap` names the controls standing between the
+# figure here and its target.
+#
+# Two figures per dimension, and they are not interchangeable:
+#
+#   instrument  the judge's own sensitivity — the share of deliberately broken
+#               reports it fails. This is what "can we trust the ruler" means.
+#   product     the share of real reports that passed. This is what "is the app
+#               still good" means, and it only counts where the instrument is
+#               validated.
+#
+# A floor on an unvalidated dimension is refused, because it would claim a
+# measurement that cannot be trusted.
+version: 1
+recorded_at: "2026-12-10T17:28:08Z"
+instrument:
+    judge_provider: deepseek
+    judge_model: deepseek-flash
+    prompt_versions:
+        eval_claim.prompt: v2
+        eval_judge.prompt: v10
+        eval_reading.prompt: v3
+    controls_digest: c0ab374ec8da890e
+dimensions:
+    - dimension: dialectical_structure
+      label: post-fix
+      instrument:
+        sensitivity: 1
+        min_sensitivity: null
+        stability_kappa: 0.55
+        off_target: 0.22
+        status: 'unvalidated: stability kappa 0.55 is below 0.60'
+      product:
+        pass_rate: 0.7857142857142857
+        answers: 14
+        note: measured under v10/v2; 10 of 14 reports pass, so this is a quality claim for the first time
+      target:
+        sensitivity: 1
+        note: 12 of 12 by-construction controls are caught at sample 12
+    - dimension: sense_accuracy
+      label: post-fix
+      instrument:
+        sensitivity: 0.4
+        min_sensitivity: null
+        stability_kappa: 0.83
+        off_target: 0.1
+        status: 'unvalidated: sensitivity 0.00 by construction, 0.40 confirmed'
+      product:
+        pass_rate: 0.8571428571428571
+        answers: 14
+        note: 11 of 14 pass under v10/v2; unvalidated because the off-target rate is 0.25
+      target:
+        sensitivity: 0.8
+        note: 3 of 5 confirmed rewrites caught. Off-target 0.25 means other dimensions' controls fail this one too, so the construct is not isolated yet
+    - dimension: analytic_depth
+      label: post-fix
+      instrument:
+        sensitivity: 1
+        min_sensitivity: 1
+        stability_kappa: 0.82
+        off_target: 0.06
+        status: validated
+      product:
+        pass_rate: 0.5714285714285714
+        answers: 14
+        note: 7 of 14 pass under v10/v2. The six failures are all unmet AD-R1-n per-question targets, not the report-level fault
+      target:
+        sensitivity: 1
+        note: 9 of 12 confirmed controls caught. Sensitivity is stable (kappa 0.82); the misses are strip_causal, not label_only
+    - dimension: citation_mechanics
+      label: post-fix
+      instrument:
+        sensitivity: 1
+        min_sensitivity: 1
+        stability_kappa: 1
+        off_target: 0.02
+        status: validated
+      product:
+        pass_rate: 0.6428571428571429
+        answers: 14
+        note: 9 of 14 pass. Counted in code, so the figure is exact rather than judged
+      target:
+        sensitivity: 1
+        note: 12 of 12 lead_with_marker controls caught. Kappa is 1.00 because a deterministic count cannot disagree with itself

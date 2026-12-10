@@ -124,4 +124,46 @@ describe('downloadExport', () => {
       'error instead of the file',
     )
   })
+
+  // A transport failure has no status and no body. It used to surface as
+  // "Failed to fetch", which tells the reader nothing they can act on.
+  it('turns a dropped connection into a sentence the reader can act on', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch')
+      }),
+    )
+    await expect(downloadExport('/v1/research/job-1/export.html', 'html')).rejects.toThrow(
+      'Could not reach the server',
+    )
+  })
+
+  // window.open with the `noopener` feature returns null even when the tab
+  // opened, so the null check reported "the browser blocked the print tab" for
+  // every successful click. The opener is dropped on the returned window instead.
+  it('opens the print tab without treating a successful open as blocked', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(new Blob(['<html></html>']), { status: 200 })),
+    )
+    const opened: { url: string; features: string | undefined; opener: unknown }[] = []
+    const windowStub = {
+      open: (url: string, _target: string, features?: string) => {
+        const created = { url, features, opener: {} as unknown }
+        opened.push(created)
+        return created
+      },
+    }
+    vi.stubGlobal('window', { ...windowStub, ...globalThis.window })
+    vi.stubGlobal('open', windowStub.open)
+
+    await downloadExport('/v1/research/job-1/export.html', 'html')
+
+    expect(opened).toHaveLength(1)
+    // The feature that made the null check lie must not be requested.
+    expect(opened[0]!.features ?? '').not.toContain('noopener')
+    // The guarantee is kept: the opened page cannot reach back through opener.
+    expect(opened[0]!.opener).toBeNull()
+  })
 })

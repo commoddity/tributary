@@ -6,18 +6,14 @@ import (
 	"strings"
 )
 
-// Validating extracted text is not one check but several, because "garbage"
-// arrives in different shapes and each shape has a different cause:
+// Validating extracted text is several checks, because "garbage" arrives in different
+// shapes and each has a different cause: a page that never had a body (too short), an
+// extraction that found the menu (overlaps the chrome), page furniture (link-dense,
+// list-like), a consent or paywall interstitial (boilerplate sentences), a redirect or
+// error page (wrong document).
 //
-//   - a page that never had a body in the HTML -> too short
-//   - an extraction that found the menu -> overlaps the chrome
-//   - an extraction that found the page furniture -> link-dense, list-like
-//   - a consent or paywall interstitial -> boilerplate sentences
-//   - a redirect or error page -> wrong document entirely
-//
-// Every check reports its own reason. A single combined score would hide which
-// of these happened, and that distinction is what tells us which strategy or
-// site to look at next.
+// Each check reports its own reason. A combined score would hide which one happened, and
+// that distinction is what says which strategy or site to look at next.
 
 // Issue is one reason a candidate body was refused.
 type Issue struct {

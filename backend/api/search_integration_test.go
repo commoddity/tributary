@@ -30,7 +30,6 @@ import (
 	"github.com/commoddity/tributary/backend/embed"
 	"github.com/commoddity/tributary/backend/ingest"
 	"github.com/commoddity/tributary/backend/policy"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -106,7 +105,7 @@ func searchHandler(t *testing.T, st *store.Store, mode policy.Mode) http.Handler
 	srv := server.New(server.Options{
 		Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil),
 	})
-	router.MountRetrieval(srv, api.Deps{
+	retrieval := api.Deps{
 		Retriever: search.New(st, embed.NewFake(queryInstruction), nil, search.Settings{
 			BM25Limit: 100, VectorLimit: 100, RRFK: 60, Keep: 12,
 			MaxPerDocument: 3, MaxPerSource: 4, MaxQueryBytes: 2000,
@@ -114,7 +113,8 @@ func searchHandler(t *testing.T, st *store.Store, mode policy.Mode) http.Handler
 		Policy: policy.Settings{FullText: mode, QuoteWords: 60},
 		Keep:   12,
 		Log:    slog.New(slog.DiscardHandler),
-	})
+	}
+	server.Mount(srv, server.Deps{Retrieval: &retrieval})
 	return srv.Handler()
 }
 
@@ -206,7 +206,7 @@ func openAPISearchDB(t *testing.T) (*store.Store, string) {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
-		url = "postgres://tributary:tributary@127.0.0.1:5432/tributary?sslmode=disable"
+		url = "postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable"
 	}
 	st, err := store.Open(t.Context(), url)
 	if err != nil {

@@ -60,75 +60,6 @@ func TestVerify(t *testing.T) {
 	}
 }
 
-func TestNormalizeQuote(t *testing.T) {
-	got := NormalizeQuote("  Alpha   “Bravo”  ")
-	want := "alpha bravo"
-	if got != want {
-		t.Fatalf("got %q want %q", got, want)
-	}
-}
-
-// TestNormalizeQuote_hyphenation is the regression for valid quotations being
-// dropped because the corpus keeps PDF line-break hyphens.
-//
-// Books were extracted from PDFs, where a word broken across a line keeps the
-// hyphen: "liv-ing". A model tidying the quotation writes "living", which used
-// to fail the substring test and drop a correct citation.
-func TestNormalizeQuote_hyphenation(t *testing.T) {
-	tests := []struct {
-		name    string
-		passage string
-		quote   string
-		want    bool
-	}{
-		{
-			name:    "a tidied quote matches hyphenated text",
-			passage: "objectified labour confronts liv-ing labour within the process",
-			quote:   "objectified labour confronts living labour",
-			want:    true,
-		},
-		{
-			name:    "a quote keeping the hyphen also matches",
-			passage: "objectified labour confronts liv-ing labour within the process",
-			quote:   "objectified labour confronts liv-ing labour",
-			want:    true,
-		},
-		{
-			name:    "a hyphenated quote matches clean text",
-			passage: "the real subsumption of labor to capital",
-			quote:   "the real sub-sumption of labor",
-			want:    true,
-		},
-		{
-			name:    "a genuine compound still matches itself",
-			passage: "the use-value of the commodity",
-			quote:   "the use-value of the commodity",
-			want:    true,
-		},
-		{
-			name:    "folding does not make different words equal",
-			passage: "objectified labour confronts living labour",
-			quote:   "objectified labour confronts leaving labour",
-			want:    false,
-		},
-		{
-			name:    "a number range keeps its dash and still matches",
-			passage: "the years 1861-63 saw the manuscripts",
-			quote:   "the years 1861-63",
-			want:    true,
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := strings.Contains(NormalizeQuote(tt.passage), NormalizeQuote(tt.quote))
-			if got != tt.want {
-				t.Fatalf("contains = %v, want %v\n passage: %q\n quote: %q",
-					got, tt.want, NormalizeQuote(tt.passage), NormalizeQuote(tt.quote))
-			}
-		})
-	}
-}
-
 func TestParseCitations(t *testing.T) {
 	cites := ParseCitations(`One [1] "x" and [2] "y" more`)
 	if len(cites) != 2 || cites[0].N != 1 || cites[1].Quote != "y" {
@@ -212,9 +143,15 @@ func TestDenseCitationsSkipNoNumber(t *testing.T) {
 	}
 }
 
-// TestDenseCitationsLeaveAnUnverifiedMarkerAlone proves a marker with no source
-// behind it is not handed a number the citation list will never contain.
-func TestDenseCitationsLeaveAnUnverifiedMarkerAlone(t *testing.T) {
+// TestDenseCitationsRemoveAnUnverifiedMarker proves a marker with no source behind it
+// is removed from the prose.
+//
+// The earlier rule kept it, on the reasoning that it should not be handed a number the
+// citation list would never contain. That was half the fix: the marker still pointed at
+// a passage the reader could not find, and an eval over 40 questions showed judges
+// reporting exactly that as an unfaithful answer. Removing it leaves an uncited claim,
+// which is visible and honest, instead of a claim attached to a phantom number.
+func TestDenseCitationsRemoveAnUnverifiedMarker(t *testing.T) {
 	passages := []Passage{
 		{Number: 1, Text: "Alpha."},
 		{Number: 2, Text: "Bravo."},
@@ -226,8 +163,11 @@ func TestDenseCitationsLeaveAnUnverifiedMarkerAlone(t *testing.T) {
 		t.Fatalf("bad = %+v", bad)
 	}
 	out, dense := denseCitations(draft, passages, ok)
-	if !strings.Contains(out, "Invented claim [2]") {
-		t.Fatalf("an unverified marker was renumbered: %q", out)
+	if strings.Contains(out, "[2]") {
+		t.Fatalf("an unverified marker survived: %q", out)
+	}
+	if !strings.Contains(out, "Invented claim") {
+		t.Fatalf("the claim itself must stay, only its marker goes: %q", out)
 	}
 	if dense[2] != 0 {
 		t.Fatalf("a dropped marker got a number: %+v", dense)

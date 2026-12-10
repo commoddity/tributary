@@ -316,23 +316,13 @@ func (s *Store) ListResearchJobs(ctx context.Context, owner string, limit int) (
 	return out, nil
 }
 
-// UpdateResearchPlan replaces the plan of a job awaiting review. The caller
-// sends the version it read; a different stored version is ErrStalePlan.
-// UpdateResearchPlan replaces a plan awaiting review, guarded by the version the
-// caller read.
+// UpdateResearchPlan replaces a plan awaiting review, guarded by the revision the
+// caller read. A different stored revision is ErrStalePlan.
 //
-// method is the method the plan now uses. It is passed explicitly rather than
-// parsed out of the JSON here because the column and the JSON are two separate
-// truths to the API — `viewOf` returns the column — and a plan revised to a
-// different method used to leave the column saying the old one. Parsing the JSON
-// would work, but it would make the store responsible for a contract it does not
-// otherwise read; the caller already knows the method it just wrote.
-// UpdateResearchPlan replaces the plan of a job awaiting review, guarded by the
-// revision the caller read. A different stored revision is ErrStalePlan.
-//
-// expectedRevision is the integer the reader was given. It replaces an earlier
-// guard on `plan->>'version'`, which compared the plan *prompt's* metadata
-// string — constant for the life of a job, so it never caught a concurrent edit.
+// method is passed explicitly rather than parsed out of the JSON: the column and the JSON are
+// separate truths to the API, and a revised plan used to leave the column on the old method.
+// expectedRevision is the integer the reader was given, not the plan prompt's metadata string,
+// which is constant for a job's life and so could never catch a concurrent edit.
 func (s *Store) UpdateResearchPlan(
 	ctx context.Context, id uuid.UUID, expectedRevision int, plan []byte, method string,
 ) (ResearchJob, error) {
@@ -567,27 +557,18 @@ type DocumentTitle struct {
 	SourceName string
 }
 
-// ResolveDocumentTitles maps each title the plan named to the document that is
-// that work.
+// ResolveDocumentTitles maps each title the plan named to the document that is that work.
 //
-// A question that names a book should be answered from the book, not from the
-// articles written about it. An exact case-insensitive match is tried first,
-// because it is unambiguous.
+// A question naming a book should be answered from the book, not from the articles about
+// it. An exact case-insensitive match is tried first, then a substring match accepted only
+// when exactly one document matches: a model that has never seen the corpus shortens a
+// title to the part a person says aloud, and an exact-only rule dropped that work entirely
+// — never scoped, never read, cited once while the card promised two.
 //
-// It then falls back to a substring match, accepted only when exactly one
-// document matches. The plan is written by a model that has never seen this
-// corpus and shortens a title to the part a person says aloud — "Collected
-// Essays" for "Collected Essays: A Selection". An
-// exact-only rule dropped that work: it was never scoped, so the harvest never
-// read it, and the report cited one source while the card had promised two.
-//
-// Uniqueness is what keeps this safe. A substring that matches two works is not a
-// resolution, it is a question, and this returns no match rather than guessing.
-// The search scope is the one place a wrong pick is invisible: the job would read
-// a book nobody asked for and cite it.
-//
-// The author and year come from the document row rather than from the plan: the
-// model names the work, and the corpus knows when it was published.
+// Uniqueness is what keeps this safe. A substring matching two works is not a resolution,
+// and the search scope is the one place a wrong pick is invisible. Author and year come
+// from the document row, not the plan: the model names the work, the corpus knows when it
+// was published.
 func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]DocumentTitle, error) {
 	out := make(map[string]DocumentTitle, len(titles))
 	q := db.New(s.pool)

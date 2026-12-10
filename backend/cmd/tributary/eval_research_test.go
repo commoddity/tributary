@@ -1,0 +1,176 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+// fakeDriver scripts a research job's states so the drive loop can be tested without
+// a database. The loop's whole job is to stop in the right place, which is exactly
+// what a scripted sequence proves and a real service proves slowly.
+type fakeDriver struct {
+	states  []string
+	step    int
+	approve error
+	runErr  error
+	// ranNothingAt makes RunJob report "no work" at that step, which is what a stalled
+	// job looks like.
+	ranNothingAt int
+	// approvals counts how many times the loop waived the plan checkpoint, so a test can
+	// assert a retried plan was released rather than left waiting.
+	approvals int
+}
+
+func (f *fakeDriver) Start(context.Context, string, string) (researchJob, error) {
+	return researchJob{ID: uuid.New(), State: "planning"}, nil
+}
+
+func (f *fakeDriver) Approve(context.Context, string, uuid.UUID) error {
+	f.approvals++
+	return f.approve
+}
+
+func (f *fakeDriver) RunJob(context.Context, string, uuid.UUID) (bool, error) {
+	if f.runErr != nil {
+		return false, f.runErr
+	}
+	if f.ranNothingAt == f.step+1 {
+		return false, nil
+	}
+	if f.step < len(f.states) {
+		f.step++
+	}
+	return true, nil
+}
+
+func (f *fakeDriver) State(context.Context, uuid.UUID) (string, error) {
+	if f.step == 0 || f.step > len(f.states) {
+		return "planning", nil
+	}
+	return f.states[f.step-1], nil
+}
+
+// TestDriveResearchJob_completes is the happy path: approving then running until
+// "done" returns that state.
+func TestDriveResearchJob_completes(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting", "writing", "reviewing", "done"}}
+	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+	if state != "done" {
+		t.Fatalf("state = %q, want done", state)
+	}
+}
+
+// TestDriveResearchJob_reportsAFailedJobDistinctly records that a job ending in
+// "failed" is not silently treated as a completed one.
+func TestDriveResearchJob_reportsAFailedJobDistinctly(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting", "failed"}}
+	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+	if state != "failed" {
+		t.Fatalf("state = %q, want failed", state)
+	}
+}
+
+// TestDriveResearchJob_stalledJobIsAnError is the bug this test exists for: the
+// original loop broke out of the bound and returned no error, so a job stuck in a
+// non-terminal state was counted as finished.
+func TestDriveResearchJob_stalledJobIsAnError(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting", "writing"}, ranNothingAt: 2}
+	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err == nil {
+		t.Fatal("a job that ran nothing and is not terminal must be an error")
+	}
+	if !strings.Contains(err.Error(), "stalled") {
+		t.Fatalf("error = %q, want it to say the job stalled", err)
+	}
+}
+
+// TestDriveResearchJob_boundedRecordsTheBound checks the other stopping condition:
+// a job that keeps advancing but never terminates is reported as not finishing, not
+// as finishing.
+func TestDriveResearchJob_boundedRecordsTheBound(t *testing.T) {
+	states := make([]string, 0, maxResearchSteps+5)
+	for i := 0; i < maxResearchSteps+5; i++ {
+		states = append(states, "harvesting")
+	}
+	d := &fakeDriver{states: states}
+	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err == nil {
+		t.Fatal("a job that never terminates must be an error")
+	}
+	if !strings.Contains(err.Error(), "did not finish") {
+		t.Fatalf("error = %q", err)
+	}
+}
+
+// TestDriveResearchJob_propagatesAnApproveFailure checks that a refused checkpoint
+// waiver stops the job with that reason rather than looking like a stuck one.
+func TestDriveResearchJob_propagatesAnApproveFailure(t *testing.T) {
+	d := &fakeDriver{approve: errors.New("not the owner")}
+	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "awaiting_review"})
+	if err == nil || !strings.Contains(err.Error(), "approve") {
+		t.Fatalf("error = %q, want an approve failure", err)
+	}
+}
+
+// TestDriveResearchJob_approvesAgainAfterAPlanRetry is the regression for a question lost in a
+// measured run.
+//
+// A planner that returns a plan cut off at its output budget is retried, and the retry lands the
+// job back in `awaiting_review`. The loop approved once before it started, when there was no plan
+// to approve, so the retry sat unreviewed: the job had no evidence, the loop reported "stalled",
+// and the question was recorded as skipped rather than failed. One question in twelve disappeared
+// this way and nothing in the report said so.
+func TestDriveResearchJob_approvesAgainAfterAPlanRetry(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting", "awaiting_review", "harvesting", "done"}}
+	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err != nil {
+		t.Fatalf("drive: %v", err)
+	}
+	if state != "done" {
+		t.Fatalf("state = %q, want done", state)
+	}
+	// One approval for the first plan, one for the retry: anything less means the retry was
+	// never released.
+	if d.approvals < 2 {
+		t.Fatalf("approved %d time(s), want at least 2 (the second plan was never approved)", d.approvals)
+	}
+}
+
+// TestDriveResearchJob_propagatesAStepFailure checks that a failing step is reported
+// with its step number, so a retry loop is diagnosable from the report.
+func TestDriveResearchJob_propagatesAStepFailure(t *testing.T) {
+	d := &fakeDriver{states: []string{"harvesting"}, runErr: errors.New("model unavailable")}
+	_, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
+	if err == nil {
+		t.Fatal("expected an error")
+	}
+	if !strings.Contains(err.Error(), "model unavailable") || !strings.Contains(err.Error(), "step") {
+		t.Fatalf("error = %q", err)
+	}
+}
+
+// TestTerminalJobState pins which states will not advance. A new state added to the
+// research machine must be classified deliberately rather than assumed runnable.
+func TestTerminalJobState(t *testing.T) {
+	terminal := []string{"done", "failed", "cancelled"}
+	for _, s := range terminal {
+		if !terminalJobState(s) {
+			t.Errorf("%q should be terminal", s)
+		}
+	}
+	for _, s := range []string{"planning", "awaiting_review", "harvesting", "writing", "reviewing"} {
+		if terminalJobState(s) {
+			t.Errorf("%q must not be terminal", s)
+		}
+	}
+}

@@ -26,6 +26,7 @@ is the same bar.
 - [ ] The slice works with the layers it depends on
 - [ ] Config, migrations, and feature boundaries are accounted for
 - [ ] Public interfaces stay compatible, or the break is an explicit decision in the intent file
+- [ ] When HTTP routes changed, `backend/openapi.yaml` was updated to match `server.Mount` (excluding `api.OpenAPIExcludedRoutes`); `go -C backend test ./api/ -run TestRoutesMatchSpec` passes
 
 ## Documentation
 

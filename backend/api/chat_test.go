@@ -25,7 +25,6 @@ import (
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/usage"
@@ -185,7 +184,7 @@ func testChatEngineWithHit(t *testing.T, answer string, hit search.Hit) *chat.En
 func serveChat(t *testing.T, deps api.ChatDeps) *server.Server {
 	t.Helper()
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	router.MountChat(srv, deps)
+	server.Mount(srv, server.Deps{Chat: &deps})
 	return srv
 }
 

@@ -25,6 +25,8 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F10 | Research is the only path | vertical user paths (report → clarification → cited answer; report → research further) | [`planning/intents/F10.md`](../intents/F10.md) | T60–T63 |
 | F11 | Research methods as distinct flows | vertical user paths (one question, three methods, three shapes) | [`planning/intents/F11.md`](../intents/F11.md) | T64–T67 |
 | F12 | Ingest your own sources | vertical user paths (missing work → add it → cite it) | [`planning/intents/F12.md`](../intents/F12.md) | T68–T70 |
+| F13 | Ingested books say what they are | horizontal layers (EPUB structure → named chapters → a citation a reader recognises) | [`planning/intents/F13.md`](../intents/F13.md) | T71–T73 |
+| F14 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`planning/intents/F14.md`](../intents/F14.md) | T74–T76 |
 
 ## Tasks
 
@@ -82,10 +84,10 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T50 | F07 | [Report synthesis](./T50-report-synthesis.md) | ✅ | T49 | T51 | L5 | Path: question → report. Footnotes, contradictions, bounded self-review |
 | T51 | F07 | [Report export](./T51-report-export.md) | ✅ | T50 | T52 | L7 | Path: question → report. Markdown, print page, EPUB |
 | T52 | F07 | [Research proof](./T52-research-proof.md) | ✅ | T51 | T53 | L8 | Holistic proof of F07 |
-| T53 | F08 | [Eval runner](./T53-eval-runner.md) | Pending | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
-| T54 | F08 | [Answer judging](./T54-answer-judging.md) | Pending | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
-| T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | Pending | T54 | T56 | L7 | Plain LLM, external search adapter, sweeps, reports |
-| T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | Pending | T55 | T57 | L8 | Holistic proof of F08 and of the product |
+| T53 | F08 | [Eval runner](./T53-eval-runner.md) | ✅ | T52 | T54 | L3 | Format, runner, retrieval metrics, public set (may start after T18 with human approval) |
+| T54 | F08 | [Answer judging](./T54-answer-judging.md) | ✅ | T53 | T55 | L5 | Rubric judge, calibration, cost cap |
+| T55 | F08 | [Baseline comparison](./T55-baseline-comparison.md) | ✅ | T54 | T56 | L7 | Plain LLM, grounded and research baselines, sweeps, reports |
+| T56 | F08 | [Evaluation proof](./T56-evaluation-proof.md) | ✅ | T55 | T57 | L8 | Holistic proof of F08 and of the product |
 | T57 | F09 | [Import subcommands](./T57-import-subcommands.md) | Pending | T56 | T58 | L6 | Cobra `manifest`, `export`, `sync`. May start after T43 with human approval |
 | T58 | F09 | [Import run logs](./T58-import-run-logs.md) | Pending | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
 | T59 | F09 | [Import CLI proof](./T59-import-cli-proof.md) | Pending | T58 | T60 | L8 | Holistic proof of F09 |
@@ -99,7 +101,13 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T67 | F11 | [F11 proof](./T67-f11-proof.md) | Pending | T66 | T68 | L8 | One question, three methods, three shapes |
 | T68 | F12 | [Source upload](./T68-source-upload.md) | Pending | T67 | T69 | L4 | Upload endpoint, extraction reuse, the no-fetch decision |
 | T69 | F12 | [Ingest from the checkpoint](./T69-ingest-from-checkpoint.md) | Pending | T68 | T70 | L7 | Add a missing work where it was discovered |
-| T70 | F12 | [F12 proof](./T70-f12-proof.md) | Pending | T69 | — | L8 | Missing work → add it → cite it, no shell |
+| T70 | F12 | [F12 proof](./T70-f12-proof.md) | Pending | T69 | T71 | L8 | Missing work → add it → cite it, no shell |
+| T71 | F13 | [EPUB structure](./T71-epub-structure.md) | Pending | — | T72 | L3 | Read the TOC; name sections; drop front matter |
+| T72 | F13 | [Per-section attribution](./T72-section-attribution.md) | Pending | T71 | T73 | L3 | A compilation records the work it reproduces |
+| T73 | F13 | [F13 proof](./T73-f13-proof.md) | Pending | T72 | — | L8 | Three named works re-imported with named chapters |
+| T74 | F14 | [Peer question intake](./T74-peer-question-intake.md) | Pending | — | T75 | L4 | A peer's question enters the set with its own words |
+| T75 | F14 | [Unanchored grading](./T75-unanchored-grading.md) | Pending | T74 | T76 | L7 | A grade, or a preference between two reports, is recorded before any verdict is visible |
+| T76 | F14 | [F14 proof](./T76-f14-proof.md) | Pending | T75 | — | L8 | 30 human grades published as calibrated agreement, plus a preference recorded over a report pair |
 
 ## Slice shape
 
@@ -129,4 +137,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F12.md` (F11 and F12 proposed).
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F14.md` (F11, F12, F13 and F14 proposed).

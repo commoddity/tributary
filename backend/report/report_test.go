@@ -78,6 +78,35 @@ func TestMarkdownMarksAPartialReport(t *testing.T) {
 	}
 }
 
+// TestContradictionsCiteWithoutOpeningASentence pins the shape the citation check
+// requires: a marker closing a claim's full stop reads as a sentence that opens with a
+// number, and it also leaves ambiguous whether the citation supports the claim or the
+// "Against" clause. The marker belongs before the stop.
+func TestContradictionsCiteWithoutOpeningASentence(t *testing.T) {
+	md := sample().Markdown()
+	if strings.Contains(md, ". [1]") || strings.Contains(md, ". [2]") {
+		t.Fatalf("a contradiction marker follows a full stop:\n%s", md)
+	}
+	if !strings.Contains(md, "It rose [1].") || !strings.Contains(md, "It fell [2].") {
+		t.Fatalf("contradiction claims do not carry their own markers:\n%s", md)
+	}
+}
+
+func TestContradictionsSurviveAClaimThatAlreadyEndsInPunctuation(t *testing.T) {
+	r := sample()
+	r.Contradictions = []Contradiction{{
+		ClaimA: "Did it rise?", EvidenceA: 1,
+		ClaimB: "It fell!", EvidenceB: 2,
+	}}
+	md := r.Markdown()
+	if strings.Contains(md, "? [1]") || strings.Contains(md, "! [2]") {
+		t.Fatalf("a marker follows terminal punctuation:\n%s", md)
+	}
+	if !strings.Contains(md, "Did it rise [1].") || !strings.Contains(md, "It fell [2].") {
+		t.Fatalf("a claim lost its marker:\n%s", md)
+	}
+}
+
 func TestFootnoteOfBounds(t *testing.T) {
 	r := sample()
 	if _, ok := r.FootnoteOf(0); ok {

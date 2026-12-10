@@ -23,7 +23,6 @@ import (
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
-	"github.com/commoddity/tributary/backend/router"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
 )
@@ -49,10 +48,11 @@ func TestChatPersistence(t *testing.T) {
 	}
 	eng := chat.NewEngine(fake, chain, slog.New(slog.DiscardHandler), 4)
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	router.MountChat(srv, api.ChatDeps{
+	chat := api.ChatDeps{
 		Engine: eng, Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
 		MaxMessageBytes: 2000, Prompts: prompts.Loader{},
-	})
+	}
+	server.Mount(srv, server.Deps{Chat: &chat})
 	req := httptest.NewRequest(http.MethodPost, "/v1/chat", strings.NewReader(`{"message":"question long enough"}`))
 	req.Header.Set("Authorization", "Bearer dev-token")
 	req.Header.Set("Content-Type", "application/json")

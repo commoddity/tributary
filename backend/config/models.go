@@ -18,6 +18,9 @@ type ModelsConfig struct {
 	Providers    map[string]ProviderConfig
 	Limits       map[string]LimitConfig
 	Prices       []PriceRow
+	// PriceWindows name the intervals in which the peak sheet applies. Empty means
+	// the peak sheet applies at every hour.
+	PriceWindows []PriceWindow
 }
 
 // ChainEntry is one step in an ordered provider chain.
@@ -40,6 +43,11 @@ type LimitConfig struct {
 }
 
 // PriceRow is one row in the configurable price table.
+//
+// The four fields are the peak sheet. A provider that charges less outside peak hours
+// supplies OffPeak as well, and which sheet applies is decided per call from the
+// PriceWindow list rather than from a constant in code: the same run can straddle a
+// boundary, and a rate fixed at startup would price half of it wrong.
 type PriceRow struct {
 	Provider           string
 	Model              string
@@ -47,35 +55,55 @@ type PriceRow struct {
 	OutputPerMtok      float64
 	ReasoningPerMtok   float64
 	CachedInputPerMtok float64
+	// OffPeak is the discounted sheet. Nil means the provider charges the same rate
+	// all day.
+	OffPeak *PriceRates
 }
 
+// PriceRates is one sheet's four rates, used for a discounted window.
+type PriceRates struct {
+	InputPerMtok       float64
+	OutputPerMtok      float64
+	ReasoningPerMtok   float64
+	CachedInputPerMtok float64
+}
+
+// PriceWindow is one interval in which the peak sheet applies.
+//
+// Weeks and hours are config because they are the provider's published terms, not a
+// property of this program: a provider may move its boundaries, and a run must be
+// priced by the terms in force when the call was made.
+type PriceWindow struct {
+	// Name is what a report prints, for example "peak".
+	Name string
+	// StartHour and EndHour are UTC hours, half-open: [Start, End).
+	StartHour int
+	EndHour   int
+	// Weekdays are time.Weekday numbers in UTC. Empty means every day.
+	Weekdays []int
+}
+
+// Implementation names an adapter, not a vendor. Which vendors exist is model's
+// question, answered in backend/model/providers.go: config validates the shape of a
+// declaration, and the chain builder refuses a kind it cannot reach with a message
+// naming the ones it can.
 const (
-	providerDeepSeek         = "deepseek"
-	providerKimi             = "kimi"
-	providerZai              = "zai"
-	providerOpenAICompatible = "openai_compatible"
-	providerAnthropic        = "anthropic"
-	providerGoogleGenAI      = "googlegenai"
-	implGenkit               = "genkit"
-	implRaw                  = "raw"
+	implGenkit = "genkit"
+	implRaw    = "raw"
 )
 
-const providerFake = "fake"
-
-var providerKinds = map[string]bool{
-	providerDeepSeek: true, providerKimi: true, providerZai: true,
-	providerOpenAICompatible: true, providerAnthropic: true, providerGoogleGenAI: true,
-	providerFake: true,
-}
-
-var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices"}
+var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices", "price_windows"}
 
 var providerKeys = []string{"kind", "base_url", "implementation"}
 var limitKeys = []string{"concurrency", "requests_per_minute"}
 var priceKeys = []string{
 	"provider", "model", "input_per_mtok", "output_per_mtok",
-	"reasoning_per_mtok", "cached_input_per_mtok",
+	"reasoning_per_mtok", "cached_input_per_mtok", "off_peak",
 }
+var offPeakKeys = []string{
+	"input_per_mtok", "output_per_mtok", "reasoning_per_mtok", "cached_input_per_mtok",
+}
+var priceWindowKeys = []string{"name", "start_hour", "end_hour", "weekdays"}
 var chainKeys = []string{"provider", "model"}
 
 func parseModelsSection(body *yaml.Node) (ModelsConfig, error) {
@@ -108,6 +136,8 @@ func parseModelsSection(body *yaml.Node) (ModelsConfig, error) {
 			cfg.Limits, err = parseLimits(val)
 		case "prices":
 			cfg.Prices, err = parsePrices(val)
+		case "price_windows":
+			cfg.PriceWindows, err = parsePriceWindows(val)
 		}
 		if err != nil {
 			return ModelsConfig{}, err
@@ -220,7 +250,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 			impl = val.Value
 		}
 	}
-	if kind == "" || !providerKinds[kind] {
+	if strings.TrimSpace(kind) == "" {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s.kind", path)
 	}
 	if impl == "" {
@@ -229,17 +259,15 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 	if impl != implGenkit && impl != implRaw {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s.implementation", path)
 	}
-	if kind == providerOpenAICompatible {
-		if strings.TrimSpace(baseURL) == "" {
-			return ProviderConfig{}, fmt.Errorf("config: invalid %s.base_url", path)
-		}
+	// Any provider may override its endpoint, and that is the point: a proxy, a
+	// regional host or a self-hosted gateway should need a config edit, not a code
+	// change. What is checked is that the value is a usable base URL.
+	if baseURL != "" {
 		parsed, err := embed.ParseBaseURL(baseURL)
 		if err != nil {
 			return ProviderConfig{}, fmt.Errorf("config: invalid %s.base_url", path)
 		}
 		baseURL = parsed
-	} else if baseURL != "" {
-		return ProviderConfig{}, fmt.Errorf("config: invalid %s.base_url", path)
 	}
 	return ProviderConfig{Kind: kind, BaseURL: baseURL, Implementation: impl}, nil
 }
@@ -334,6 +362,15 @@ func parsePriceRow(n *yaml.Node) (PriceRow, error) {
 		if !contains(priceKeys, key) {
 			return PriceRow{}, fmt.Errorf("config: unknown key %q", "models.prices."+key)
 		}
+		// off_peak is a nested sheet, so the scalar guard below does not apply to it.
+		if key == "off_peak" {
+			r, err := parseRateSheet(val, "models.prices.off_peak")
+			if err != nil {
+				return PriceRow{}, err
+			}
+			row.OffPeak = &r
+			continue
+		}
 		if val.Kind != yaml.ScalarNode || isNull(val) {
 			return PriceRow{}, fmt.Errorf("config: invalid models.prices.%s", key)
 		}
@@ -363,6 +400,125 @@ func parsePriceRow(n *yaml.Node) (PriceRow, error) {
 		return PriceRow{}, fmt.Errorf("config: invalid models.prices")
 	}
 	return row, nil
+}
+
+// parseRateSheet reads one discounted sheet: the same four rates as a price row.
+func parseRateSheet(n *yaml.Node, path string) (PriceRates, error) {
+	if n.Kind != yaml.MappingNode {
+		return PriceRates{}, fmt.Errorf("config: invalid %s", path)
+	}
+	var out PriceRates
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key, val := n.Content[i].Value, n.Content[i+1]
+		if seen[key] {
+			return PriceRates{}, fmt.Errorf("config: duplicate key %q", path+"."+key)
+		}
+		seen[key] = true
+		if !contains(offPeakKeys, key) {
+			return PriceRates{}, fmt.Errorf("config: unknown key %q", path+"."+key)
+		}
+		f, err := rateValue(val, path+"."+key)
+		if err != nil {
+			return PriceRates{}, err
+		}
+		switch key {
+		case "input_per_mtok":
+			out.InputPerMtok = f
+		case "output_per_mtok":
+			out.OutputPerMtok = f
+		case "reasoning_per_mtok":
+			out.ReasoningPerMtok = f
+		case "cached_input_per_mtok":
+			out.CachedInputPerMtok = f
+		}
+	}
+	return out, nil
+}
+
+// rateValue reads one non-negative rate.
+func rateValue(val *yaml.Node, path string) (float64, error) {
+	if val.Kind != yaml.ScalarNode || isNull(val) {
+		return 0, fmt.Errorf("config: invalid %s", path)
+	}
+	f, err := strconv.ParseFloat(val.Value, 64)
+	if err != nil || f < 0 || math.IsNaN(f) {
+		return 0, fmt.Errorf("config: invalid %s", path)
+	}
+	return f, nil
+}
+
+// parsePriceWindows reads the intervals in which the peak sheet applies.
+func parsePriceWindows(n *yaml.Node) ([]PriceWindow, error) {
+	if isNull(n) {
+		return nil, nil
+	}
+	if n.Kind != yaml.SequenceNode {
+		return nil, fmt.Errorf("config: invalid models.price_windows")
+	}
+	var out []PriceWindow
+	for _, item := range n.Content {
+		w, err := parsePriceWindow(item)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, nil
+}
+
+func parsePriceWindow(n *yaml.Node) (PriceWindow, error) {
+	const path = "models.price_windows"
+	if n.Kind != yaml.MappingNode {
+		return PriceWindow{}, fmt.Errorf("config: invalid %s", path)
+	}
+	var w PriceWindow
+	seen := map[string]bool{}
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		key, val := n.Content[i].Value, n.Content[i+1]
+		if seen[key] {
+			return PriceWindow{}, fmt.Errorf("config: duplicate key %q", path+"."+key)
+		}
+		seen[key] = true
+		if !contains(priceWindowKeys, key) {
+			return PriceWindow{}, fmt.Errorf("config: unknown key %q", path+"."+key)
+		}
+		switch key {
+		case "name":
+			w.Name = val.Value
+		case "start_hour", "end_hour":
+			if val.Kind != yaml.ScalarNode || isNull(val) {
+				return PriceWindow{}, fmt.Errorf("config: invalid %s.%s", path, key)
+			}
+			var h int
+			if _, err := fmt.Sscanf(val.Value, "%d", &h); err != nil || h < 0 || h > 24 {
+				return PriceWindow{}, fmt.Errorf("config: invalid %s.%s", path, key)
+			}
+			if key == "start_hour" {
+				w.StartHour = h
+			} else {
+				w.EndHour = h
+			}
+		case "weekdays":
+			if val.Kind != yaml.SequenceNode {
+				return PriceWindow{}, fmt.Errorf("config: invalid %s.weekdays", path)
+			}
+			for _, day := range val.Content {
+				var d int
+				if _, err := fmt.Sscanf(day.Value, "%d", &d); err != nil || d < 0 || d > 6 {
+					return PriceWindow{}, fmt.Errorf("config: invalid %s.weekdays", path)
+				}
+				w.Weekdays = append(w.Weekdays, d)
+			}
+		}
+	}
+	if strings.TrimSpace(w.Name) == "" {
+		return PriceWindow{}, fmt.Errorf("config: invalid %s: a window needs a name", path)
+	}
+	if w.EndHour <= w.StartHour {
+		return PriceWindow{}, fmt.Errorf("config: invalid %s %q: end_hour must be after start_hour", path, w.Name)
+	}
+	return w, nil
 }
 
 func validateModels(cfg ModelsConfig) error {
