@@ -976,17 +976,25 @@ func (s *Service) Cancel(ctx context.Context, owner string, id uuid.UUID) (View,
 }
 
 func (s *Service) own(ctx context.Context, owner string, id uuid.UUID) error {
+	_, err := s.ownJob(ctx, owner, id)
+	return err
+}
+
+// ownJob is own, returning the job so a caller that needs its fields does not fetch
+// it twice. A second Get would also re-check ownership, which reads as diligence but
+// is really two places that could disagree.
+func (s *Service) ownJob(ctx context.Context, owner string, id uuid.UUID) (store.ResearchJob, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
-		return ErrNotFound
+		return store.ResearchJob{}, ErrNotFound
 	}
 	if err != nil {
-		return err
+		return store.ResearchJob{}, err
 	}
 	if job.Owner != owner {
-		return ErrNotFound
+		return store.ResearchJob{}, ErrNotFound
 	}
-	return nil
+	return job, nil
 }
 
 func (s *Service) lister() CheckpointStore  { return s.Store }
@@ -1005,13 +1013,22 @@ func (s *Service) Subscribe(jobID string) (<-chan Event, func()) {
 
 // Export returns the stored report for rendering.
 func (s *Service) Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error) {
-	if err := s.own(ctx, owner, id); err != nil {
+	job, err := s.ownJob(ctx, owner, id)
+	if err != nil {
 		return report.Report{}, err
 	}
 	if s.Writer.Store == nil {
 		return report.Report{}, store.ErrReportNotFound
 	}
-	return s.Writer.Store.LatestReport(ctx, id)
+	rep, err := s.Writer.Store.LatestReport(ctx, id)
+	if err != nil {
+		return report.Report{}, err
+	}
+	// The stored revision carries the argument, not the question it answers. Without
+	// this every export opened with an empty "# " heading and an empty <title>, so a
+	// reader of a downloaded report could not tell what it was a report about.
+	rep.Question = job.Question
+	return rep, nil
 }
 
 // Report returns the stored report, with the same ownership rule as the job.
