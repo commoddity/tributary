@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/commoddity/tributary/backend/chat"
 	"github.com/commoddity/tributary/backend/evals"
 	"github.com/commoddity/tributary/backend/report"
 )
@@ -326,5 +327,37 @@ func TestControls_areDeterministic(t *testing.T) {
 	}
 	if string(first) != string(second) {
 		t.Fatal("two builds of the same report produced different controls")
+	}
+}
+
+// TestLeadWithMarker_makesTheJudgeCountAFault is the regression for a dimension with
+// no controls.
+//
+// Citation mechanics is scored by counting, not by the judge, and nothing used to build
+// a report that broke the count: the dimension passed 14 of 14 on every stored run
+// because the count never found anything. A control is only evidence if the count
+// actually moves, so this asserts the movement rather than the transform's notes.
+func TestLeadWithMarker_makesTheJudgeCountAFault(t *testing.T) {
+	a := neutralAnswer()
+	c := controlFor(t, evals.BuildDeterministicControls(neutralQuestion(), a, "r.json"),
+		evals.TransformLeadWithMarker)
+	if c.SkippedReason != "" {
+		t.Fatalf("control was skipped: %s", c.SkippedReason)
+	}
+	if c.Kind != evals.ControlByConstruction {
+		t.Fatalf("kind = %q, want by_construction", c.Kind)
+	}
+	if len(c.Targets) != 1 || c.Targets[0] != evals.DimCitationMechanics {
+		t.Fatalf("targets = %v, want citation_mechanics", c.Targets)
+	}
+	before := len(chat.AttributionIssues(a.Text))
+	after := len(chat.AttributionIssues(c.Answer.Text))
+	if after <= before {
+		t.Fatalf("issues %d -> %d: the control did not make the count fail", before, after)
+	}
+	// One defect per control, so the report is not a different document.
+	const most = 4
+	if after > before+most {
+		t.Fatalf("issues %d -> %d: the control carries more than one defect", before, after)
 	}
 }

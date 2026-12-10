@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/report"
@@ -37,6 +38,7 @@ const (
 	TransformDecideContradiction  = "decide_contradiction"
 	TransformStripCausal          = "strip_causal"
 	TransformMisattributeCitation = "misattribute_citation"
+	TransformLeadWithMarker       = "lead_with_marker"
 	TransformLabelOnly            = "label_only"
 	TransformColloquialSense      = "colloquial_sense"
 	TransformMergeSenses          = "merge_senses"
@@ -134,6 +136,12 @@ func BuildDeterministicControls(q Question, a Answer, sourceReport string) []Con
 			targets:   []Dimension{DimAttributionCorrectness},
 			coFail:    append([]Dimension(nil), sourcingCluster...),
 			apply:     misattributeCitation,
+		},
+		{
+			transform: TransformLeadWithMarker,
+			kind:      ControlByConstruction,
+			targets:   []Dimension{DimCitationMechanics},
+			apply:     leadWithMarker,
 		},
 	}
 	out := make([]Control, 0, len(specs))
@@ -531,4 +539,90 @@ func misattributeCitation(a *Answer) (string, ControlInvariants) {
 		MarkersKept: true,
 		Notes:       fmt.Sprintf("%d citation(s) moved to another work", changed),
 	}
+}
+
+// leadWithMarker rewrites sentences so the citation marker opens them: the shape a
+// reader objected to, `[1] shows the rate falls`, where the sentence says nothing
+// until the reader clicks.
+//
+// This is the defect citation_mechanics is scored from, and nothing used to build it.
+// The dimension passed 14 of 14 for a year's worth of runs because no control ever
+// made it fail.
+func leadWithMarker(a *Answer) (string, ControlInvariants) {
+	rep := a.Report
+	changed := 0
+	// moveMarker finds a cited sentence and swaps its marker to the front.
+	moveMarker := func(sentence string) (string, bool) {
+		markers := distinctSorted(markersOf(sentence))
+		if len(markers) == 0 {
+			return sentence, false
+		}
+		first := fmt.Sprintf("[%d]", markers[0])
+		trimmed := strings.TrimSpace(sentence)
+		if strings.HasPrefix(trimmed, first) {
+			return sentence, false
+		}
+		if !strings.Contains(trimmed, first) {
+			return sentence, false
+		}
+		// Strip the marker from wherever it sits, then open with it.
+		body := strings.Replace(trimmed, first, "", 1)
+		body = strings.Join(strings.Fields(body), " ")
+		if body == "" {
+			return sentence, false
+		}
+		return first + " " + lowerFirst(body), true
+	}
+	rewrite := func(blocks []report.Block) []report.Block {
+		out := make([]report.Block, 0, len(blocks))
+		for _, block := range blocks {
+			sentences := splitSentences(block.Text)
+			touched := false
+			for i, sentence := range sentences {
+				if changed >= maxCitationDefects {
+					break
+				}
+				if ns, ok := moveMarker(sentence); ok {
+					sentences[i] = ns
+					touched = true
+					changed++
+				}
+			}
+			if !touched {
+				out = append(out, block)
+				continue
+			}
+			out = append(out, rebuildBlock(sentences))
+		}
+		return out
+	}
+	for i := range rep.Sections {
+		rep.Sections[i].Blocks = rewrite(rep.Sections[i].Blocks)
+	}
+	rep.Synthesis = rewrite(rep.Synthesis)
+	if changed == 0 {
+		return "no cited sentence could be reopened with its marker", ControlInvariants{}
+	}
+	return "", ControlInvariants{
+		MarkersKept: true,
+		Notes:       fmt.Sprintf("%d sentence(s) now open with a marker", changed),
+	}
+}
+
+// maxCitationDefects bounds how many sentences a citation transform edits, so the
+// control carries one defect rather than becoming a different report.
+const maxCitationDefects = 3
+
+// lowerFirst lowercases the first letter, so a reordered sentence does not open with a
+// capital mid-clause.
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	r := []rune(s)
+	if !unicode.IsUpper(r[0]) {
+		return s
+	}
+	r[0] = unicode.ToLower(r[0])
+	return string(r)
 }
