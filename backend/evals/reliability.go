@@ -59,20 +59,42 @@ func CohenKappa(a, b []bool) Kappa {
 
 // FleissKappa measures agreement across raters on a fixed set of items.
 //
-// Every item needs the same number of ratings, at least two: item i rated three
-// times and item j rated twice cannot be pooled, because the chance agreement a
-// single item contributes depends on how many times it was rated. A run that lost a
-// call mid-way therefore reports undefined rather than a figure it cannot defend.
+// Fleiss's formula needs every item rated the same number of times, because the
+// chance agreement one item contributes depends on that count. Rather than refusing
+// the whole pool when a few items lost a repeat, the items rated the modal number of
+// times are pooled and the rest are dropped: measured on the baseline controls, five
+// judge errors out of 104 items otherwise left every dimension's stability undefined.
+// N reports how many items were used, so a reader can see what was dropped.
 func FleissKappa(items [][]bool) Kappa {
 	if len(items) < 1 || len(items[0]) < 2 {
 		return Kappa{}
 	}
-	n := len(items[0])
+	counts := make(map[int]int, 4)
 	for _, item := range items {
-		if len(item) != n {
-			return Kappa{N: len(items)}
+		counts[len(item)]++
+	}
+	// The modal rating count that is at least two; ties break towards the larger, so
+	// a complete run is never mistaken for a partial one.
+	best, bestN := 0, 0
+	for k, v := range counts {
+		if k < 2 {
+			continue
+		}
+		if v > bestN || (v == bestN && k > best) {
+			best, bestN = k, v
 		}
 	}
+	if best == 0 {
+		return Kappa{N: len(items)}
+	}
+	kept := make([][]bool, 0, bestN)
+	for _, item := range items {
+		if len(item) == best {
+			kept = append(kept, item)
+		}
+	}
+	items = kept
+	n := best
 	total := 0
 	trueTotal := 0
 	sumP := 0.0

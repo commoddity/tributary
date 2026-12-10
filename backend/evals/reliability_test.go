@@ -94,11 +94,17 @@ func TestFleissKappa(t *testing.T) {
 			items: [][]bool{{true}, {false}},
 		},
 		{
-			name: "unequal rating counts are undefined",
+			// A few items that lost a repeat are dropped and the modal rating count
+			// is pooled. Measured on the baseline controls, five judge errors out of
+			// 104 items otherwise left every dimension's stability undefined.
+			name: "an item with a missing repeat is dropped, not fatal",
 			items: [][]bool{
 				{true, true, true},
+				{false, false, false},
+				{true, true, false},
 				{false, false},
 			},
+			want: 0.55, defined: true,
 		},
 	}
 	for _, tt := range tests {
