@@ -52,6 +52,7 @@ func RenderSpotCheck(set ControlSet) string {
 			}
 			fmt.Fprintf(&b, "\n---\n\n# %s (%d entries)\n\n", c.Transform, count)
 			b.WriteString(mechanismBrief(c))
+			b.WriteString("\n")
 		}
 		written++
 		fmt.Fprintf(&b, "## %d. `%s` on %s\n\n", written, c.Transform, c.QuestionID)
