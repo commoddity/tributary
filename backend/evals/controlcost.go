@@ -38,12 +38,15 @@ type CostBasis struct {
 	Basis      string  `json:"basis"`
 	TotalUSD   float64 `json:"total_usd"`
 	InputChars int     `json:"input_chars"`
-	// SecondsPerCall and the projection below are set only when a previous label
-	// recorded how long a judged item took. A cost estimate is not a time estimate:
+	// SecondsPerItem and the projection below are set only when a previous label
+	// recorded how long one judged item took. A cost estimate is not a time estimate:
 	// 312 judge calls were once approved on a 43s/call figure taken from generation
 	// calls and took 69s each, which is the difference between one hour and seven.
-	SecondsPerCall float64 `json:"seconds_per_call,omitempty"`
+	SecondsPerItem float64 `json:"seconds_per_item,omitempty"`
 	BasisSeconds   string  `json:"basis_seconds,omitempty"`
+	// Items is how many items the run will judge, which is what the measured duration
+	// is per. Calls includes the reading calls, so it is larger than Items.
+	Items int `json:"items,omitempty"`
 }
 
 // ProjectTime fills the time basis from a previously measured label.
@@ -51,21 +54,25 @@ type CostBasis struct {
 // It reports nothing when no label has recorded its duration, rather than guessing:
 // an invented hours figure would be exactly the mistake this field exists to prevent.
 func (c CostBasis) ProjectTime(from ControlResults) CostBasis {
-	if from.SecondsPerCall <= 0 || c.Calls <= 0 {
+	if from.SecondsPerCall <= 0 || c.Items <= 0 {
 		return c
 	}
-	c.SecondsPerCall = from.SecondsPerCall
+	c.SecondsPerItem = from.SecondsPerCall
 	c.BasisSeconds = fmt.Sprintf("%.0fs per judged item, measured on label %q",
 		from.SecondsPerCall, from.Label)
 	return c
 }
 
 // Hours is the projected wall clock, or zero when nothing measured it.
+//
+// Priced per item rather than per call because the measurement is per item: a judged
+// item costs one main call plus one per reading dimension, and multiplying the item
+// duration by the call count would triple the projection.
 func (c CostBasis) Hours() float64 {
-	if c.SecondsPerCall <= 0 || c.Calls <= 0 {
+	if c.SecondsPerItem <= 0 || c.Items <= 0 {
 		return 0
 	}
-	return float64(c.Calls) * c.SecondsPerCall / 3600
+	return float64(c.Items) * c.SecondsPerItem / 3600
 }
 
 // EstimateJudgeOne prices one judged item: the main call plus, when the rubric has
@@ -86,15 +93,21 @@ func EstimateJudgeOne(prices model.PriceTable, provider, name string, inputChars
 // inputCharsPerItem is one item's rendered prompt, not the whole set: the figure is
 // priced per call and then multiplied by the number of calls, so passing a set total
 // would multiply it by the item count again.
-// readingDims is zero until the reading dimensions have their own calls.
+//
+// readingDims is how many reading dimensions the average item is scored on. Since each
+// one is now its own call, this is what turns "one call per item" into four, and an
+// estimate that ignored it would understate the bill by about two thirds.
 func EstimateControlsJudge(prices model.PriceTable, provider, name string, items, reps, inputCharsPerItem, readingDims int) CostBasis {
-	calls := items * reps
-	total := EstimateJudgeOne(prices, provider, name, inputCharsPerItem, readingDims) * float64(calls)
+	callsPerItem := 1 + readingDims
+	calls := items * reps * callsPerItem
+	total := EstimateJudgeOne(prices, provider, name, inputCharsPerItem, readingDims) * float64(items*reps)
 	return CostBasis{
-		Calls:      calls,
-		Basis:      fmt.Sprintf("%d item(s) × %d repeat(s), main call%s", items, reps, readingSuffix(readingDims)),
+		Calls: calls,
+		Basis: fmt.Sprintf("%d item(s) × %d repeat(s), main call%s",
+			items, reps, readingSuffix(readingDims)),
 		TotalUSD:   total,
 		InputChars: inputCharsPerItem,
+		Items:      items * reps,
 	}
 }
 

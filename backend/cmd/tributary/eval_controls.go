@@ -349,6 +349,40 @@ func promptVersions(loader internprompts.Loader) map[string]string {
 	return out
 }
 
+// averageReadingDimensions is how many reading dimensions the set's questions are
+// scored on, averaged over the items a run will judge.
+//
+// The estimate needs it because each reading dimension is now its own call. A set of
+// research questions is scored on all three, so an estimate that assumed one call per
+// item would understate the bill by about two thirds.
+func averageReadingDimensions(set evals.ControlSet) int {
+	byID := make(map[string]evals.Question, len(set.Questions))
+	for _, q := range set.Questions {
+		byID[q.ID] = q
+	}
+	total, items := 0, 0
+	for _, a := range set.Originals {
+		if q, ok := byID[a.QuestionID]; ok {
+			total += len(evals.ReadingDimensionsFor(q))
+			items++
+		}
+	}
+	for _, c := range set.Items {
+		if c.Answer == nil || c.SkippedReason != "" {
+			continue
+		}
+		if q, ok := byID[c.QuestionID]; ok {
+			total += len(evals.ReadingDimensionsFor(q))
+			items++
+		}
+	}
+	if items == 0 {
+		return 0
+	}
+	// Rounded up, so an estimate errs towards refusing a run rather than overshooting.
+	return (total + items - 1) / items
+}
+
 // printInstrument names the judge and every prompt version it will use.
 //
 // It runs before the first call because the instrument that produces the numbers is
@@ -469,8 +503,11 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	items := len(set.Originals) + usableControls(set)
+	// Each item now costs one main call plus one per reading dimension, so the estimate
+	// has to know how many reading dimensions this set's questions are scored on.
+	readingDims := averageReadingDimensions(set)
 	est := evals.EstimateControlsJudge(prices, refs[0].Provider, refs[0].Model,
-		items, *reps, evals.PerItemChars(setPromptChars(set), items), 0)
+		items, *reps, evals.PerItemChars(setPromptChars(set), items), readingDims)
 	// The time projection comes from a previously measured label, when one exists. A
 	// cost estimate answers "how much"; this answers "how long", which is the question
 	// that was once answered with the wrong number.

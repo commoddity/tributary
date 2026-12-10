@@ -57,13 +57,30 @@ func TestEstimateControlsJudge_chargesEachReadingCall(t *testing.T) {
 		Provider: "fake", Model: "m",
 		InputPerMtok: 1, OutputPerMtok: 2, ReasoningPerMtok: 2,
 	}})
+	for _, tt := range []struct {
+		readingDims int
+		wantCalls   int
+	}{
+		{readingDims: 0, wantCalls: 1},
+		{readingDims: 1, wantCalls: 2},
+		{readingDims: 3, wantCalls: 4},
+	} {
+		got := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, tt.readingDims)
+		// One main call plus one per reading dimension. Measured against the real set,
+		// a run of 104 items is 416 calls, not 104: an estimate that counted only the
+		// main call understated the bill by about two thirds.
+		if got.Calls != tt.wantCalls {
+			t.Fatalf("%d reading dimension(s): calls = %d, want %d",
+				tt.readingDims, got.Calls, tt.wantCalls)
+		}
+	}
 	single := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 0)
 	split := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, 3)
 	if split.TotalUSD <= single.TotalUSD {
 		t.Fatalf("split estimate %v is not above the single-call %v", split.TotalUSD, single.TotalUSD)
 	}
-	if split.Calls != single.Calls {
-		t.Fatalf("calls changed with the reading dimensions: %d vs %d", split.Calls, single.Calls)
+	if split.Items != single.Items {
+		t.Fatalf("items changed with the reading dimensions: %d vs %d", split.Items, single.Items)
 	}
 }
 
