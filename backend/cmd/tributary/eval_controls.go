@@ -30,6 +30,7 @@ const controlsUsage = `Usage: tributary eval controls make    --report FILE [--r
        tributary eval controls judge   --controls DIR --label NAME [flags]
        tributary eval controls summarise --controls DIR --label NAME [--confirmations FILE]
        tributary eval controls compare --controls DIR --a LABEL --b LABEL
+       tributary eval controls sheet   --controls DIR
 
 Builds known-bad copies of stored reports, judges them, and decides whether each
 dimension can fail.
@@ -50,6 +51,8 @@ dimension can fail.
 
   summarise  recomputes the validation from stored results; no model call.
   compare    prints two labels side by side, for the keep-or-revert rule.
+  sheet      re-renders spot-check.md and confirmations.yaml without a model call,
+             keeping any answers already written.
 
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
@@ -69,6 +72,8 @@ func evalControls(args []string, stdout, stderr io.Writer) int {
 		return evalControlsSummarise(args[1:], stdout, stderr)
 	case "compare":
 		return evalControlsCompare(args[1:], stdout, stderr)
+	case "sheet":
+		return evalControlsSheet(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, controlsUsage)
 		return 0
@@ -779,6 +784,38 @@ func evalControlsSummarise(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	_, _ = fmt.Fprint(stdout, evals.RenderControls(*label, set, results))
+	return 0
+}
+
+func evalControlsSheet(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("eval controls sheet", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	controlsDir := fs.String("controls", "", "controls directory")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			_, _ = fmt.Fprint(stdout, controlsUsage)
+			return 0
+		}
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls sheet flags: %v\n", err)
+		return 2
+	}
+	if fs.NArg() > 0 {
+		_, _ = fmt.Fprintln(stderr, "tributary: eval controls sheet does not take arguments")
+		return 2
+	}
+	if strings.TrimSpace(*controlsDir) == "" {
+		_, _ = fmt.Fprintf(stderr, "tributary: eval controls sheet needs --controls\n\n%s", controlsUsage)
+		return 2
+	}
+	// No model call: the controls already exist, and only the order a person reads
+	// them in changed. Answers already written are carried across.
+	if err := evals.RenderControlSheet(*controlsDir); err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "spot check: %s\nconfirmations: %s\n",
+		filepath.Join(*controlsDir, evals.SpotCheckFile),
+		filepath.Join(*controlsDir, evals.ConfirmationsFile))
 	return 0
 }
 

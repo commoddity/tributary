@@ -210,9 +210,10 @@ func TestRenderSpotCheck_statesNoVerdict(t *testing.T) {
 	}
 }
 
-// TestRenderSpotCheck_ordersByDimension puts one control per dimension before any
-// dimension repeats, so a reviewer who stops early still covered every dimension.
-func TestRenderSpotCheck_ordersByDimension(t *testing.T) {
+// TestRenderSpotCheck_groupsByMechanism puts every control of one rewrite type
+// together, because a person decides what a fault means once and then applies that
+// decision to the whole group. Interleaving types made every entry a context switch.
+func TestRenderSpotCheck_groupsByMechanism(t *testing.T) {
 	a := neutralAnswer()
 	broken := a
 	set := evals.ControlSet{
@@ -228,19 +229,58 @@ func TestRenderSpotCheck_ordersByDimension(t *testing.T) {
 		},
 	}
 	sheet := evals.RenderSpotCheck(set)
-	// Entry one is depth, entry two is sense accuracy, entry three is the second
-	// depth control: the repeat comes last rather than next to its sibling.
-	heading := func(n int) int { return strings.Index(sheet, "\n## "+itoa(n)+". ") + 1 }
-	if heading(1) == 0 || heading(2) == 0 || heading(3) == 0 {
-		t.Fatalf("expected three numbered entries:\n%s", sheet)
+	// Analytic depth comes first because it is the dimension with no by-construction
+	// controls behind it, so it is the one blocking a measurement.
+	firstDepth := strings.Index(sheet, "`label_only` on")
+	firstSense := strings.Index(sheet, "`merge_senses` on")
+	if firstDepth < 0 || firstSense < 0 {
+		t.Fatalf("expected both mechanisms in the sheet:\n%s", sheet)
 	}
-	second := sheet[heading(2):heading(3)]
-	if !strings.Contains(second, "Sense accuracy") {
-		t.Fatalf("the second entry is not the other dimension:\n%s", second)
+	if firstDepth > firstSense {
+		t.Fatal("label_only should come before merge_senses")
 	}
-	first := sheet[heading(1):heading(2)]
-	if !strings.Contains(first, "Analytic depth") {
-		t.Fatalf("the first entry is not the first dimension:\n%s", first)
+	// Both label_only entries precede the merge_senses entry.
+	lastDepth := strings.LastIndex(sheet, "`label_only` on")
+	if lastDepth > firstSense {
+		t.Fatalf("a label_only entry came after merge_senses:\n%s", sheet)
+	}
+}
+
+// TestRenderControlSheet_keepsAnswersAlreadyWritten pins that re-ordering the sheet
+// never costs a reviewer the work they had done.
+func TestRenderControlSheet_keepsAnswersAlreadyWritten(t *testing.T) {
+	dir := t.TempDir()
+	a := neutralAnswer()
+	broken := a
+	set := evals.ControlSet{
+		Questions: []evals.Question{neutralQuestion()},
+		Originals: []evals.Answer{a},
+		Items: []evals.Control{
+			{ID: "a/label_only", QuestionID: "q-neutral", Transform: evals.TransformLabelOnly,
+				Kind: evals.ControlNeedsConfirmation, Targets: []evals.Dimension{evals.DimAnalyticDepth}, Answer: &broken},
+			{ID: "b/label_only", QuestionID: "q-neutral", Transform: evals.TransformLabelOnly,
+				Kind: evals.ControlNeedsConfirmation, Targets: []evals.Dimension{evals.DimAnalyticDepth}, Answer: &broken},
+		},
+	}
+	if err := evals.WriteControlSet(dir, set); err != nil {
+		t.Fatalf("WriteControlSet: %v", err)
+	}
+	doc := "controls:\n  a/label_only: \"yes\"\n  b/label_only: \"\"\n"
+	if err := os.WriteFile(filepath.Join(dir, evals.ConfirmationsFile), []byte(doc), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := evals.RenderControlSheet(dir); err != nil {
+		t.Fatalf("RenderControlSheet: %v", err)
+	}
+	got, err := evals.ReadConfirmations(dir)
+	if err != nil {
+		t.Fatalf("ReadConfirmations: %v", err)
+	}
+	if got["a/label_only"] != "yes" {
+		t.Fatalf("a written answer was lost: %v", got)
+	}
+	if got["b/label_only"] != "" {
+		t.Fatalf("a blank was filled in: %v", got)
 	}
 }
 

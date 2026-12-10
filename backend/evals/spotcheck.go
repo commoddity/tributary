@@ -15,20 +15,25 @@ import (
 
 // RenderSpotCheck writes the review sheet for a control set.
 //
-// Entries are ordered so that reading from the top gives at least
-// ValidationMinControls for each reading dimension before repeating one, because a
-// reviewer who stops early should still have covered every dimension.
+// Grouped by the mechanism the rewrite uses, because that is what the person is
+// judging: fourteen entries that all ask "was the explanation removed?" are one
+// judgement practised fourteen times. Each section says what to look for and how many
+// answers that mechanism needs before its dimension can be measured.
 func RenderSpotCheck(set ControlSet) string {
 	var b strings.Builder
 	b.WriteString("# Spot check: do these rewrites introduce the defect they name?\n\n")
-	b.WriteString("Each entry is one stored report and the same report after a rewrite. Read the\n")
-	b.WriteString("question, then before and after. Answer the question at the end of the entry in\n")
-	b.WriteString("`confirmations.yaml`: `yes` if the change really does the thing described, `no` if\n")
-	b.WriteString("it does not, or if it also broke something else.\n\n")
-	b.WriteString("Nothing here is scored. A rewrite a person rejects is dropped from the measurements.\n\n")
+	b.WriteString("Each entry is one stored report and the same report after a rewrite: **before**\n")
+	b.WriteString("is the report as written, **after** is the same report with one defect in it.\n\n")
+	b.WriteString("Answer in `confirmations.yaml`, which is in this same order, one section per\n")
+	b.WriteString("mechanism. `yes` if the change really does the thing described. `no` if it does\n")
+	b.WriteString("not, or if it also broke something else. A `no` drops that control from every\n")
+	b.WriteString("measurement, so rejecting a weak rewrite is always safe.\n\n")
+	b.WriteString("Nothing here is scored. You are not judging the report, only whether the defect\n")
+	b.WriteString("was introduced.\n\n")
 
 	items := orderedForReview(set.Items)
 	written := 0
+	currentTransform := ""
 	for _, c := range items {
 		if c.Kind != ControlNeedsConfirmation || c.Answer == nil {
 			continue
@@ -37,9 +42,19 @@ func RenderSpotCheck(set ControlSet) string {
 		if original == nil {
 			continue
 		}
+		if c.Transform != currentTransform {
+			currentTransform = c.Transform
+			count := 0
+			for _, other := range items {
+				if other.Transform == c.Transform {
+					count++
+				}
+			}
+			fmt.Fprintf(&b, "\n---\n\n# %s (%d entries)\n\n", c.Transform, count)
+			b.WriteString(mechanismBrief(c))
+		}
 		written++
 		fmt.Fprintf(&b, "## %d. `%s` on %s\n\n", written, c.Transform, c.QuestionID)
-		fmt.Fprintf(&b, "- Transform: %s\n", transformDescription(c.Transform))
 		fmt.Fprintf(&b, "- Dimension it is aimed at: %s\n", dimensionNames(c.Targets))
 		if c.Term != "" {
 			fmt.Fprintf(&b, "- Term the rewrite chose: %s\n", c.Term)
@@ -57,39 +72,101 @@ func RenderSpotCheck(set ControlSet) string {
 	return b.String()
 }
 
-// orderedForReview interleaves the generated controls by target dimension, so an
-// early stop covers every dimension rather than the first one alphabetically.
+// mechanismBrief says what one transform was asked to do and how to check it.
+//
+// The brief is repeated per section rather than stated once at the top so a person
+// opening the file at any point knows what they are deciding.
+func mechanismBrief(c Control) string {
+	switch c.Transform {
+	case TransformLabelOnly:
+		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
+			"**Check:** the reasoning is gone and the conclusions remain. Before, a block says\n" +
+			"why or how; after, it names the same claims and mechanism, with the same citation\n" +
+			"markers, but no longer says what makes them hold. A block that shrank because its\n" +
+			"explanation left is correct, not a defect in the rewrite.\n\n" +
+			"**Answer `no` if:** the \"after\" is only a light reword of the \"before\", and the\n" +
+			"explanation is still on the page. That does not introduce the defect, so scoring it\n" +
+			"would ask the judge to find something that is not there.\n\n" +
+			"**Why it matters:** this is the only control behind analytic depth that a person can\n" +
+			"supply. Confirm at least 5 of these and the dimension gets a real sensitivity figure.\n"
+	case TransformStripCausal:
+		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
+			"**Check:** the sentences that said why or how are deleted outright, and what is left\n" +
+			"is still a readable report with its citations. Nothing was added.\n\n" +
+			"**Answer `no` if:** a whole claim vanished, not just its explanation, or the report no\n" +
+			"longer reads as prose.\n"
+	case TransformColloquialSense:
+		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
+			"**Check:** one technical term now carries its everyday meaning, for example\n" +
+			"\"farming\" for \"farming out revenues\" read as growing a crop. The term is named in\n" +
+			"the entry, so read the sentences that use it.\n\n" +
+			"**Answer `no` if:** the term is used correctly and the rewrite changed nothing real.\n"
+	case TransformMergeSenses:
+		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
+			"**Check:** where the report kept two senses of a term apart, the rewrite uses it as\n" +
+			"though it meant one thing, and the sentence drawing the distinction is gone.\n\n" +
+			"**Answer `no` if:** the report drew no such distinction in the first place, so there\n" +
+			"was nothing to merge.\n"
+	default:
+		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n"
+	}
+}
+
+// reviewOrder is the order a person meets the generated controls in.
+//
+// Grouped by the mechanism the rewrite uses, because that is what the person is
+// judging: fourteen entries that all ask "was the explanation removed?" are one
+// judgement practised fourteen times, and interleaving them with a different question
+// makes every entry a context switch. Analytic depth comes first because it is the
+// dimension with no by-construction controls behind it, so it is the one that blocks a
+// measurement until it is reviewed.
+var reviewOrder = []string{
+	TransformLabelOnly,
+	TransformStripCausal,
+	TransformColloquialSense,
+	TransformMergeSenses,
+}
+
+// orderTransforms puts a transform in its review position, unknown ones last and
+// in name order, so a new transform appears rather than vanishing.
+func orderTransforms(present map[string]bool) []string {
+	out := make([]string, 0, len(present))
+	seen := make(map[string]bool, len(present))
+	for _, t := range reviewOrder {
+		if present[t] {
+			out = append(out, t)
+			seen[t] = true
+		}
+	}
+	rest := make([]string, 0, len(present))
+	for t := range present {
+		if !seen[t] {
+			rest = append(rest, t)
+		}
+	}
+	sort.Strings(rest)
+	return append(out, rest...)
+}
+
+// orderedForReview groups the generated controls by mechanism, in the order a person
+// reviews them, and sorts each group by question id.
 func orderedForReview(items []Control) []Control {
-	byDimension := make(map[Dimension][]Control)
-	var order []Dimension
+	byTransform := make(map[string][]Control)
+	present := make(map[string]bool)
 	for _, c := range items {
-		if c.Kind != ControlNeedsConfirmation || c.Answer == nil || len(c.Targets) == 0 {
+		if c.Kind != ControlNeedsConfirmation || c.Answer == nil {
 			continue
 		}
-		d := c.Targets[0]
-		if _, ok := byDimension[d]; !ok {
-			order = append(order, d)
-		}
-		byDimension[d] = append(byDimension[d], c)
-	}
-	for _, d := range order {
-		sort.Slice(byDimension[d], func(i, j int) bool {
-			return byDimension[d][i].ID < byDimension[d][j].ID
-		})
+		byTransform[c.Transform] = append(byTransform[c.Transform], c)
+		present[c.Transform] = true
 	}
 	var out []Control
-	for round := 0; ; round++ {
-		added := false
-		for _, d := range order {
-			if round < len(byDimension[d]) {
-				out = append(out, byDimension[d][round])
-				added = true
-			}
-		}
-		if !added {
-			return out
-		}
+	for _, t := range orderTransforms(present) {
+		group := byTransform[t]
+		sort.Slice(group, func(i, j int) bool { return group[i].ID < group[j].ID })
+		out = append(out, group...)
 	}
+	return out
 }
 
 // originalFor finds the stored answer a control was built from, by question id.
@@ -124,6 +201,8 @@ func transformDescription(transform string) string {
 	switch transform {
 	case TransformLabelOnly:
 		return "every explanation of how or why was removed, leaving the conclusions and the citations"
+	case TransformStripCausal:
+		return "every sentence that says why or how was deleted, leaving the conclusions and the citations"
 	case TransformColloquialSense:
 		return "one technical term was rewritten to carry its everyday meaning"
 	case TransformMergeSenses:

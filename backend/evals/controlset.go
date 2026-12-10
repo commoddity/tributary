@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 
@@ -107,6 +108,43 @@ func LoadOriginals(path string) ([]Question, []Answer, error) {
 	return questions, answers, nil
 }
 
+// RenderControlSheet writes spot-check.md and confirmations.yaml from the stored
+// controls.json, leaving controls.json itself untouched.
+//
+// Answers already in confirmations.yaml are carried across, so re-rendering the sheet
+// in a new order never costs a person the work they had done. Without that, the only
+// way to reorder the sheet would be a paid regeneration, which would also drop every
+// confirmation — the file is rebuilt blank.
+func RenderControlSheet(dir string) error {
+	set, err := ReadControlSet(dir)
+	if err != nil {
+		return err
+	}
+	previous, err := ReadConfirmations(dir)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, SpotCheckFile), []byte(RenderSpotCheck(set)), 0o644); err != nil {
+		return fmt.Errorf("evals: write %s: %w", SpotCheckFile, err)
+	}
+	doc := renderConfirmations(set)
+	for id, answer := range previous {
+		if answer == "" {
+			continue
+		}
+		// Only rewrite an id the set still holds, so a stale answer cannot resurrect a
+		// control that no longer exists.
+		if !strings.Contains(doc, "\n  "+id+":") {
+			continue
+		}
+		doc = strings.Replace(doc, "\n  "+id+": \"\"", "\n  "+id+": \""+answer+"\"", 1)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ConfirmationsFile), []byte(doc), 0o644); err != nil {
+		return fmt.Errorf("evals: write %s: %w", ConfirmationsFile, err)
+	}
+	return nil
+}
+
 // WriteControlSet writes controls.json, spot-check.md and confirmations.yaml.
 //
 // Existing generated controls are kept exactly as they are: re-running `make` after
@@ -185,26 +223,38 @@ func ReadControlSet(dir string) (ControlSet, error) {
 }
 
 // renderConfirmations writes the yes/no file a person fills in.
+//
+// Ordered by mechanism rather than alphabetically, and grouped under a heading per
+// transform, because the answers are judgements about a rewrite *type*: a person
+// decides what "the explanation was removed" means once, then applies it fourteen
+// times. An alphabetical list of fifty-six ids gives them no way to see that.
 func renderConfirmations(set ControlSet) string {
-	controls := make(map[string]string, len(set.Items))
+	grouped := make(map[string][]Control)
+	present := make(map[string]bool)
 	for _, c := range set.Items {
 		if c.Kind != ControlNeedsConfirmation || c.Answer == nil {
 			continue
 		}
-		controls[c.ID] = ""
-	}
-	var wrapped struct {
-		Controls map[string]string `yaml:"controls"`
-	}
-	wrapped.Controls = controls
-	doc, err := yaml.Marshal(wrapped)
-	if err != nil {
-		return "controls: {}\n"
+		grouped[c.Transform] = append(grouped[c.Transform], c)
+		present[c.Transform] = true
 	}
 	var b strings.Builder
 	b.WriteString("# Confirm that each change really introduced the named defect.\n")
 	b.WriteString("# Write yes or no beside each control. An unreviewed control is reported but not counted.\n")
-	b.WriteString(string(doc))
+	b.WriteString("# Read spot-check.md: the entries are in this same order, one section per mechanism.\n")
+	b.WriteString("# A mechanism is answered as a batch: decide what the fault means once, then apply it.\n")
+	b.WriteString("controls:\n")
+	for _, t := range orderTransforms(present) {
+		group := grouped[t]
+		sort.Slice(group, func(i, j int) bool { return group[i].ID < group[j].ID })
+		fmt.Fprintf(&b, "  # %s — %s (%d)\n", t, transformDescription(t), len(group))
+		for _, c := range group {
+			fmt.Fprintf(&b, "  %s: \"\"\n", c.ID)
+		}
+	}
+	if len(present) == 0 {
+		b.WriteString("  {}\n")
+	}
 	return b.String()
 }
 
