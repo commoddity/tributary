@@ -102,6 +102,13 @@ var (
 	}
 	coFailStripCausal = []Dimension{
 		DimCompleteness, DimComprehensiveness, DimCriticalReflexivity,
+		// Deleting the support sentences of every paragraph removes the relations between
+		// claims as well as the reasoning, and relation-building is what dialectical
+		// structure measures. Measured on label `post-fix`: every strip_causal control
+		// failed dialectical structure, taking its off-target rate to 0.29 and costing the
+		// dimension its validation. That is the transform working, not the judge
+		// confusing two dimensions, so it belongs here rather than in the off-target rate.
+		DimDialecticalStructure,
 	}
 )
 
