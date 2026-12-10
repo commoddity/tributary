@@ -18,7 +18,7 @@
   "dependencies": {
     "@fontsource-variable/chivo": "^5.3.1",
     "@fontsource/aboreto": "^5.3.1",
-    "@lucide/vue": "^1.86.0",
+    "@lucide/vue": "^1.88.0",
     "@stream-markdown/code": "2.2.0",
     "@vueuse/core": "15.1.0",
     "@xyflow/vue": "^2.0.3",
