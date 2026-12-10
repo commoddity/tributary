@@ -46,6 +46,14 @@ type ControlJudgeRequest struct {
 	Label  string
 	Reps   int
 	Prices model.PriceTable
+	// Dimensions restricts the reading calls to these dimensions. Empty means every
+	// reading dimension the question is scored on.
+	//
+	// It exists because a reading call is now one call per dimension: judging all three
+	// costs four calls per item, and a run that only needs to know whether analytic
+	// depth can fail should pay for one. The main call is unavoidable — it answers the
+	// other dimensions at once — so this halves the bill at best.
+	Dimensions []Dimension
 	// MaxCost stops the run once spend reaches it. Zero means no cap, which the CLI
 	// refuses; the library allows it so a test can run without one.
 	MaxCost float64
@@ -158,7 +166,9 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 					mu.Unlock()
 					return nil
 				}
-				scored := r.JudgeAnswer(gctx, q, item.Answer, false)
+				scored := r.JudgeAnswerWith(gctx, q, item.Answer, JudgeOptions{
+					ReadingDimensions: req.Dimensions,
+				})
 				cost := Cost(scored, req.Prices)
 				res := ControlResult{
 					ItemID:     item.ID,

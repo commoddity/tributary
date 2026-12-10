@@ -186,13 +186,48 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 // answer whose reading dimension could not be scored is recorded as a judge error,
 // never silently scored, because a missing verdict would read as "no finding" rather
 // than "no measurement".
-func (r *Runner) addReadingVerdicts(ctx context.Context, q Question, a Answer, j *Judgement) (model.Usage, error) {
-	verdicts, usage, err := r.judgeReadingDimensions(ctx, q, a)
+func (r *Runner) addReadingVerdicts(
+	ctx context.Context, q Question, a Answer, j *Judgement, only []Dimension,
+) (model.Usage, error) {
+	verdicts, usage, err := r.judgeReadingDimensions(ctx, q, a, only)
 	if err != nil {
 		return usage, err
 	}
 	j.Verdicts = append(j.Verdicts, verdicts...)
 	return usage, nil
+}
+
+// JudgeOptions controls optional passes over one answer.
+type JudgeOptions struct {
+	// Claims runs the per-claim quote check, which costs one call per claim.
+	Claims bool
+	// ReadingDimensions restricts the reading calls. Empty means every reading
+	// dimension the question is scored on, which is one call each.
+	//
+	// A caller that only needs one dimension pays for one: a reading call is now one
+	// call per dimension, so this is the difference between four calls per item and
+	// two.
+	ReadingDimensions []Dimension
+}
+
+// readingDimensionsToJudge is the reading dimensions a call should make for one
+// question, honouring a caller's restriction.
+func readingDimensionsToJudge(q Question, only []Dimension) []Dimension {
+	applicable := ReadingDimensionsFor(q)
+	if len(only) == 0 {
+		return applicable
+	}
+	wanted := make(map[Dimension]bool, len(only))
+	for _, d := range only {
+		wanted[d] = true
+	}
+	out := make([]Dimension, 0, len(applicable))
+	for _, d := range applicable {
+		if wanted[d] {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // JudgeAnswer scores an answer that was produced elsewhere.
@@ -205,6 +240,14 @@ func (r *Runner) addReadingVerdicts(ctx context.Context, q Question, a Answer, j
 // claim check quoting a source the writer never cited would report a defect the evidence
 // cannot settle.
 func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClaims bool) Answer {
+	return r.JudgeAnswerWith(ctx, q, a, JudgeOptions{Claims: withClaims})
+}
+
+// JudgeAnswerWith scores an answer with the passes the caller asked for.
+//
+// A controls run that measures one dimension passes ReadingDimensions and pays for one
+// reading call per item rather than three, which is most of the bill.
+func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts JudgeOptions) Answer {
 	out := a
 	out.Kind = q.Kind
 	out.Question = q.Question
@@ -221,14 +264,14 @@ func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClai
 
 	// One call per reading dimension, after the main call. Its usage is billed to the
 	// judge like everything else the judge did.
-	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement)
+	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement, opts.ReadingDimensions)
 	out.JudgeCost = usageSum(out.JudgeCost, readingUsage)
 	if rerr != nil {
 		out.Err = rerr.Error()
 		return out
 	}
 
-	if withClaims {
+	if opts.Claims {
 		if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
 			rep, cu, cerr := r.judgeClaims(ctx, q, claims, out.Passages)
 			out.JudgeCost = usageSum(out.JudgeCost, cu)
@@ -346,7 +389,7 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 
 	// One call per reading dimension, before the per-claim pass, so the call order
 	// matches the plan: main call, reading calls, then per-claim calls.
-	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement)
+	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement, nil)
 	out.JudgeCost = usageSum(out.JudgeCost, readingUsage)
 	if rerr != nil {
 		out.Err = rerr.Error()

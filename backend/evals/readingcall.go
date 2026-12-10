@@ -90,15 +90,18 @@ func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimen
 // judgeReadingDimensions runs one call per reading dimension, in AllDimensions order,
 // and returns their verdicts for appending after the main call's.
 //
+// only restricts which dimensions are called, so a run that measures one dimension
+// pays for one call rather than three.
+//
 // A call that fails after its retry returns the error: an answer whose reading
 // dimension could not be scored is recorded as a judge error, never silently scored,
 // because a missing verdict would read as "no finding" rather than "no measurement".
 func (r *Runner) judgeReadingDimensions(
-	ctx context.Context, q Question, a Answer,
+	ctx context.Context, q Question, a Answer, only []Dimension,
 ) ([]Verdict, model.Usage, error) {
 	var verdicts []Verdict
 	var usage model.Usage
-	for _, d := range ReadingDimensionsFor(q) {
+	for _, d := range readingDimensionsToJudge(q, only) {
 		v, u, err := r.JudgeReading(ctx, q, a, d)
 		usage = usageSum(usage, u)
 		if err != nil {

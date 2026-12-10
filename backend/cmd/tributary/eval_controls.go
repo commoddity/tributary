@@ -409,6 +409,9 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	label := fs.String("label", "", "step name for this measurement")
 	reps := fs.Int("reps", 3, "how many times to judge each item")
 	concurrency := fs.Int("concurrency", 4, "how many items to judge at once")
+	dimensionFlags := multiFlag{}
+	fs.Var(&dimensionFlags, "dimension",
+		"only judge this reading dimension (repeatable); empty judges all three")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
@@ -442,6 +445,18 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	if *concurrency < 1 {
 		_, _ = fmt.Fprintln(stderr, "tributary: --concurrency must be at least 1")
 		return 2
+	}
+	// One reading call per dimension, so restricting them is the main cost lever: a
+	// run that measures one dimension makes two calls per item instead of four.
+	var dimensions []evals.Dimension
+	for _, name := range dimensionFlags {
+		d := evals.Dimension(strings.TrimSpace(name))
+		if !evals.IsReadingDimension(d) {
+			_, _ = fmt.Fprintf(stderr,
+				"tributary: --dimension must be a reading dimension, not %q; the others are answered by the main call\n", name)
+			return 2
+		}
+		dimensions = append(dimensions, d)
 	}
 	if *reps%2 == 0 {
 		_, _ = fmt.Fprintln(stderr,
@@ -504,8 +519,11 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	}
 	items := len(set.Originals) + usableControls(set)
 	// Each item now costs one main call plus one per reading dimension, so the estimate
-	// has to know how many reading dimensions this set's questions are scored on.
+	// has to know how many reading dimensions this run will actually make.
 	readingDims := averageReadingDimensions(set)
+	if len(dimensions) > 0 {
+		readingDims = len(dimensions)
+	}
 	est := evals.EstimateControlsJudge(prices, refs[0].Provider, refs[0].Model,
 		items, *reps, evals.PerItemChars(setPromptChars(set), items), readingDims)
 	// The time projection comes from a previously measured label, when one exists. A
@@ -568,6 +586,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	results, jerr := evals.JudgeControlRun(ctx, runner, evals.ControlJudgeRequest{
 		Set: set, Label: *label, Reps: *reps, Prices: prices, MaxCost: *maxCost, Log: log,
 		Concurrency: *concurrency,
+		Dimensions:  dimensions,
 		// The cap must count calls in flight, not only calls that have settled: a
 		// concurrent run otherwise launches a whole slate past the limit before any
 		// of them reports its cost.
