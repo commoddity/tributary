@@ -1,11 +1,13 @@
 package corpus
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -108,11 +110,36 @@ func writeManifest(t *testing.T, lines ...string) string {
 	return path
 }
 
+func TestNoteFailure_emitsJSONLog(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	var r Result
+	r.noteFailure(log, Item{Line: 3, ExternalID: "abc"}, "extract", errors.New("boom"))
+	var line map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &line); err != nil {
+		t.Fatalf("log line: %v raw=%q", err, buf.String())
+	}
+	if line["component"] != "corpus-import" || line["msg"] != "import item" {
+		t.Fatalf("line = %#v", line)
+	}
+	if line["position"] != float64(3) || line["external_id"] != "abc" || line["stage"] != "extract" {
+		t.Fatalf("fields = %#v", line)
+	}
+}
+
+func importLogger(t *testing.T, level slog.Level) (*slog.Logger, *bytes.Buffer) {
+	t.Helper()
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: level}))
+	return log, &buf
+}
+
 func TestRunImportsAndCounts(t *testing.T) {
 	srv := httptest.NewServer((&fakeServer{}).handler(t))
 	defer srv.Close()
 
 	fx := &fakeExtractor{}
+	log, logbuf := importLogger(t, slog.LevelInfo)
 	manifest := writeManifest(t,
 		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
 		`{"url":"https://example.org/articles/two","kind":"article","title":"Two","external_id":"two","source":{"name":"S"}}`,
@@ -125,6 +152,7 @@ func TestRunImportsAndCounts(t *testing.T) {
 		StatePath:    filepath.Join(t.TempDir(), "state.json"),
 		CacheDir:     t.TempDir(),
 		Extract:      fx.extract,
+		Log:          log,
 	})
 	if err != nil {
 		t.Fatalf("Run: %v", err)
@@ -134,6 +162,46 @@ func TestRunImportsAndCounts(t *testing.T) {
 	}
 	if fx.count() != 2 {
 		t.Fatalf("extractions = %d, want 2", fx.count())
+	}
+	if !strings.Contains(logbuf.String(), `"msg":"import batch"`) {
+		t.Fatalf("expected batch log, got %q", logbuf.String())
+	}
+}
+
+func TestRun_reimportLogsUnchangedAtDebugOnly(t *testing.T) {
+	srv := httptest.NewServer((&fakeServer{}).handler(t))
+	defer srv.Close()
+	dir := t.TempDir()
+	manifest := writeManifest(t,
+		`{"url":"https://example.org/articles/one","kind":"article","title":"One","external_id":"one","source":{"name":"S"}}`,
+	)
+	opts := RunOptions{
+		ManifestPath: manifest,
+		ServerURL:    srv.URL,
+		Token:        "test-token",
+		Kind:         contract.KindArticle,
+		StatePath:    filepath.Join(dir, "state.json"),
+		CacheDir:     dir,
+		Extract:      (&fakeExtractor{}).extract,
+	}
+	if _, err := Run(context.Background(), opts); err != nil {
+		t.Fatalf("first run: %v", err)
+	}
+	logDebug, debugBuf := importLogger(t, slog.LevelDebug)
+	opts.Log = logDebug
+	if _, err := Run(context.Background(), opts); err != nil {
+		t.Fatalf("second run debug: %v", err)
+	}
+	if !strings.Contains(debugBuf.String(), `"outcome":"unchanged"`) {
+		t.Fatalf("debug log missing unchanged: %q", debugBuf.String())
+	}
+	logInfo, infoBuf := importLogger(t, slog.LevelInfo)
+	opts.Log = logInfo
+	if _, err := Run(context.Background(), opts); err != nil {
+		t.Fatalf("third run info: %v", err)
+	}
+	if strings.Contains(infoBuf.String(), `"outcome":"unchanged"`) {
+		t.Fatalf("info log must not include unchanged items: %q", infoBuf.String())
 	}
 }
 

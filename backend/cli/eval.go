@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -26,6 +26,7 @@ import (
 	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/stack"
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v4"
 )
@@ -68,47 +69,6 @@ rejected rather than ignored.
 dimensions it is scored on, for a person to fill in. It refuses to overwrite an
 existing labels file.
 `
-
-func evalCmd(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval needs a subcommand\n\n%s", evalUsage)
-		return 2
-	}
-	switch args[0] {
-	case "run":
-		return evalRun(args[1:], stdout, stderr)
-	case "labels":
-		return evalLabels(args[1:], stdout, stderr)
-	case "publish-check":
-		return evalPublishCheck(args[1:], stdout, stderr)
-	case "label-sheet":
-		return evalLabelSheet(args[1:], stdout, stderr)
-	case "reader-review":
-		return evalReaderReview(args[1:], stdout, stderr)
-	case "reports":
-		return evalReports(args[1:], stdout, stderr)
-	case "question-import":
-		return evalQuestionImport(args[1:], stdout, stderr)
-	case "label-import":
-		return evalLabelImport(args[1:], stdout, stderr)
-	case "replay":
-		return evalReplay(args[1:], stdout, stderr)
-	case "judge-agreement":
-		return evalJudgeAgreement(args[1:], stdout, stderr)
-	case "compare":
-		return evalCompareRuns(args[1:], stdout, stderr)
-	case "controls":
-		return evalControls(args[1:], stdout, stderr)
-	case "floor":
-		return evalFloor(args[1:], stdout, stderr)
-	case "-h", "--help":
-		_, _ = fmt.Fprint(stdout, evalUsage)
-		return 0
-	default:
-		_, _ = fmt.Fprintf(stderr, "tributary: unknown eval command %q\n\n%s", args[0], evalUsage)
-		return 2
-	}
-}
 
 func evalRun(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval run", flag.ContinueOnError)
@@ -211,7 +171,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	}
 	defer st.Close()
 
-	emb, err := newEmbedder(cfg)
+	emb, err := stack.NewEmbedder(cfg)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
@@ -219,7 +179,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	// The eval retriever keeps at least the deepest reported cutoff, because the
 	// search service rejects a request whose limit exceeds the configured keep and
 	// recall@20 would otherwise be unmeasurable.
-	retriever, err := newRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())
+	retriever, err := stack.NewRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
@@ -669,7 +629,7 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 // checkpoint exists for.
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
-	driver := researchServiceDriver{svc: researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
+	driver := researchServiceDriver{svc: stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
 
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,

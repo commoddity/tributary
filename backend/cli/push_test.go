@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 )
 
 func TestPush(t *testing.T) {
-	book, err := os.ReadFile("../../contract/testdata/accept/book.json")
+	book, err := os.ReadFile("../contract/testdata/accept/book.json")
 	if err != nil {
 		t.Fatal(err)
 	}

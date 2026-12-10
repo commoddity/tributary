@@ -3,7 +3,7 @@ title: Evaluation
 description: How a question set measures answer quality, and what the rubric can and cannot catch.
 ---
 
-`tributary eval run` answers a fixed question set and has a judge score each answer. It exists to settle arguments about prompt and context changes with a measurement instead of an impression.
+`tributary-cli eval run` answers a fixed question set and has a judge score each answer. It exists to settle arguments about prompt and context changes with a measurement instead of an impression.
 
 Retrieval metrics, answer judging, calibration, baselines and model sweeps are built.
 
@@ -57,10 +57,10 @@ Neither question reaches the failure table, so both "Absent-work honesty: 0 fail
 
 ## Two kinds of run
 
-`tributary eval run` scores an answer set, and `--retrieval-only` scores retrieval alone. The second makes no model call at all, so it needs no provider and costs only the query embedding (and a rerank, if one is configured).
+`tributary-cli eval run` scores an answer set, and `--retrieval-only` scores retrieval alone. The second makes no model call at all, so it needs no provider and costs only the query embedding (and a rerank, if one is configured).
 
 ```bash
-tributary eval run --set backend/evals/sample/questions.yaml --retrieval-only
+tributary-cli eval run --set backend/evals/sample/questions.yaml --retrieval-only
 ```
 
 Retrieval scoring asks each question's text as a search, at a limit of at least the deepest reported depth (20) and with prose-only results. Both matter. The default result limit is the configured `search.keep` (12), so a smaller request would report the diversity cap rather than retrieval; and a book's index section names every term a question could contain while answering none of them, so including apparatus would flatter recall for exactly the term-heavy questions a reader asks.
@@ -70,8 +70,8 @@ Retrieval scoring asks each question's text as a search, at a limit of at least 
 ## Running a set
 
 ```bash
-tributary eval run --set backend/evals/theory/questions.yaml --dry-run
-tributary eval run --set backend/evals/theory/questions.yaml --max-cost 2.00
+tributary-cli eval run --set backend/evals/theory/questions.yaml --dry-run
+tributary-cli eval run --set backend/evals/theory/questions.yaml --max-cost 2.00
 ```
 
 | Flag | Meaning |
@@ -163,9 +163,9 @@ A baseline answer produced with no retrieval at all is **not** scored on the cit
 A judge is a model marking a model's work, so a report's scores mean little until someone checks the judge against a person on the same answers.
 
 ```bash
-tributary eval labels --set backend/evals/sample/questions.yaml   # writes a skeleton
+tributary-cli eval labels --set backend/evals/sample/questions.yaml   # writes a skeleton
 # fill in your verdicts, then change `source: synthetic` to `source: human`
-tributary eval run --set backend/evals/sample/questions.yaml --max-cost 2.00
+tributary-cli eval run --set backend/evals/sample/questions.yaml --max-cost 2.00
 ```
 
 `eval labels` writes `labels.yaml` beside the set: every question, with one verdict row per dimension that question is scored on. The ids and dimensions come from the same code the loader validates against, so the file cannot disagree with the rubric. It refuses to overwrite an existing labels file, because a skeleton written over real verdicts would destroy the only human judgement the project has.
@@ -195,10 +195,10 @@ Two commands serve that, and neither produces a pass rate.
 A question set built by searching the corpus for documents that score well, then writing questions covering them, validates the set against the set — a high score is the expected outcome and a hole cannot be found. The set has to come from the subject matter.
 
 ```bash
-tributary eval question-import \
+tributary-cli eval question-import \
   --sheet backend/evals/out/labelling/question-intake.md \
   --out   backend/evals/out/reader-questions.yaml
-tributary eval run --set backend/evals/out/reader-questions.yaml --max-cost 2.00
+tributary-cli eval run --set backend/evals/out/reader-questions.yaml --max-cost 2.00
 ```
 
 The intake sheet asks for a question, the standard a good answer would have to meet, and optionally where the author would look. The imported set is **judging-only**: the guessed location was written before seeing the library, so treating it as gold would decide in advance that the answer must be found there. A question that comes back without a standard is reported rather than imported, because the notes are what the judge scores against and a question scored against nothing passes by default.
@@ -206,7 +206,7 @@ The intake sheet asks for a question, the standard a good answer would have to m
 ### A few answers, reviewed by hand
 
 ```bash
-tributary eval reader-review --report <report.json> --out review.md
+tributary-cli eval reader-review --report <report.json> --out review.md
 ```
 
 Three answers by default, four plain questions each, and one citation to spot-check by hand rather than every passage. It carries no dimension names, no machine verdict and no pass rate: a reader shown the rubric starts scoring in our vocabulary instead of reporting what they thought.
@@ -228,7 +228,7 @@ Every baseline answers over **the corpus this instance holds**. There is no adap
 `plain_llm` is deliberately never scored on citations. It cannot fail to cite what it was never given, and a guaranteed zero would read as a retrieval fault when it is the design. In the report its retrieval columns are dashes, not zeroes.
 
 ```bash
-tributary eval run --set backend/evals/sample/questions.yaml \
+tributary-cli eval run --set backend/evals/sample/questions.yaml \
   --baselines research,grounded,plain_llm --max-cost 2.00
 ```
 
@@ -241,7 +241,7 @@ This matters because the pooled figure is misleading in the flattering direction
 `--models` and `--rerankers` sweep components. Each model-reranker pair is a variant, and the report ranks variants by **quality per dollar**: the judged pass rate divided by what the variant cost over the whole set.
 
 ```bash
-tributary eval run --set backend/evals/sample/questions.yaml \
+tributary-cli eval run --set backend/evals/sample/questions.yaml \
   --models a/one,a/two --rerankers none,r1 --max-cost 5.00
 ```
 
@@ -301,10 +301,10 @@ Measured under `eval_judge` v10 and `eval_reading` v3, label `post-fix`, 3 repea
 `backend/evals/floor.yaml` is the tracked record: the figure, the floor, the stability kappa, the off-target rate, the target, and the note saying what closes the gap. It holds aggregate numbers only.
 
 ```bash
-tributary eval floor show                                    # the record
-tributary eval floor check --controls DIR --label NAME       # compare a label; exit 1 on a regression
-tributary eval floor gap   --controls DIR --label NAME --dimension D
-tributary eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
+tributary-cli eval floor show                                    # the record
+tributary-cli eval floor check --controls DIR --label NAME       # compare a label; exit 1 on a regression
+tributary-cli eval floor gap   --controls DIR --label NAME --dimension D
+tributary-cli eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
 ```
 
 `check` and `gap` make no model call: both sides are files. `make eval-floor FLOOR_LABEL=NAME` wraps the check.

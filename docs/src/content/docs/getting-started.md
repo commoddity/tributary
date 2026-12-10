@@ -32,7 +32,7 @@ Manual steps:
 make stack-up   # ParadeDB on 127.0.0.1:5432 and tributary on 127.0.0.1:8080
 cp tributary.example.yaml tributary.yaml
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
-go -C backend run ./cmd/tributary migrate --config tributary.yaml
+go -C backend run ./cmd/tributary-cli migrate --config tributary.yaml
 ```
 
 To start from an empty database — after a bad import, or before a measured one —
@@ -72,7 +72,7 @@ The browser UI is the Vite app at `http://127.0.0.1:5173/`. `make web-build` bui
 
 `make test-integration` runs the database tests against the local stack. `make test-e2e` is the browser proof and is not part of `make verify`.
 
-The [ingest API](/tributary/reference/ingest-api/) and [`tributary push`](/tributary/reference/cli/#push) are available. The public-domain sample corpus lives under `samples/`; sources and licences are in [`samples/PROVENANCE.md`](https://github.com/commoddity/tributary/blob/main/samples/PROVENANCE.md).
+The [ingest API](/tributary/reference/ingest-api/) and [`tributary-cli push`](/tributary/reference/cli/#push) are available. The public-domain sample corpus lives under `samples/`; sources and licences are in [`samples/PROVENANCE.md`](https://github.com/commoddity/tributary/blob/main/samples/PROVENANCE.md).
 
 To load every sample document on a local stack:
 
@@ -81,7 +81,7 @@ make stack-up
 docker compose -f docker/compose/compose.yaml stop tributary
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/test_evals?sslmode=disable'
 export TRIBUTARY_AUTH__PUSH_TOKEN=<an access token with ingest:write>
-go -C backend run ./cmd/tributary migrate --config tributary.yaml
+go -C backend run ./cmd/tributary-cli migrate --config tributary.yaml
 ```
 
 This targets `test_evals`, not `development`: the sample corpus never belongs in

@@ -54,7 +54,7 @@ step1)
 step5)
 	# Step 5 alone, against the current head: the planner is told what kinds the library
 	# holds. Rebuild first so the binary matches the tree.
-	go -C backend build -o /tmp/tributary-head ./cmd/tributary || exit 1
+	go -C backend build -o /tmp/tributary-head ./cmd/tributary-cli || exit 1
 	for i in $(seq 1 "$REPS"); do
 		run "step5-r04-$i" /tmp/tributary-head "$OUT/step5-r04/run-$i" "$Q"
 	done

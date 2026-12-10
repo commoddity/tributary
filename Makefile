@@ -7,6 +7,7 @@ GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
 MAIN_PKG ?= ./cmd/tributary
+CLI_PKG ?= ./cmd/tributary-cli
 GO_PKGS ?= ./...
 SQLC_CONFIG ?= database/sqlc/sqlc.yaml
 WEB_DIR ?= frontend
@@ -32,8 +33,8 @@ help:
 	@echo "  make test-integration   - DB-backed tests (-tags integration) against the local stack"
 	@echo "  make test-e2e           - browser proof (Playwright); not part of verify"
 	@echo "  make verify-all         - verify + integration + e2e (run once per feature close-out)"
-	@echo "  make build              - go build ./..."
-	@echo "  make build-binary       - CGO_ENABLED=0 binary of cmd/tributary at dist/tributary"
+	@echo "  make build              - go build ./... (cmd/tributary and cmd/tributary-cli)"
+	@echo "  make build-binary       - CGO_ENABLED=0 API server at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
@@ -98,7 +99,7 @@ SQLC_BIN_DIR ?= /tmp/sqlc-bin
 
 # sqlc-generate is the sqlc binary step alone. sqlc-check runs it in a scratch
 # directory that has only the SQL sources, so it cannot also run erd (which needs
-# the repo's Markdown hosts and cmd/erdgen).
+# the repo's Markdown hosts and tributary-cli erd).
 sqlc-generate:
 	@# `go tool sqlc` needs its own module's go.sum entries, which a sandbox that
 	@# cannot fetch them will refuse. Falling back to a pinned binary keeps the
@@ -116,10 +117,10 @@ sqlc: sqlc-generate erd
 
 # erd regenerates the Mermaid entity-relationship diagram from backend/database/migrations/.
 erd:
-	$(GO) run ./cmd/erdgen
+	$(GO) run ./cmd/tributary-cli erd
 
 erd-check:
-	$(GO) run ./cmd/erdgen -check
+	$(GO) run ./cmd/tributary-cli erd --check
 
 # sqlc-check fails when backend/database/sqlc does not match queries and migrations.
 # Generated output that has drifted from its source means someone edited it by
@@ -267,7 +268,7 @@ db-reset:
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
 		-c "DROP DATABASE IF EXISTS $(DB) WITH (FORCE)" \
 		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
-	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
+	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
 
 # db-limits prints the spend guard, and db-limits-reset puts it back to the
 # migration's seeded defaults.
@@ -352,7 +353,7 @@ db-create:
 		&& { echo "database '$(DB)' already exists; nothing to do" >&2; exit 1; } || true
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -v ON_ERROR_STOP=1 \
 		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
-	@TRIBUTARY_DB__URL='$(DB_URL)' go run $(MAIN_PKG) migrate --config $(DB_CONFIG)
+	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
 	@echo "created $(DB); put data in it with 'make eval-load' or 'make samples-push DB=$(DB)'"
 
 # eval-load puts the committed sample corpus into EVAL_DB.
@@ -372,7 +373,7 @@ eval-load:
 		exit 1; \
 	fi
 	@echo "loading samples/ into $(EVAL_DB)"
-	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(MAIN_PKG) push samples/
+	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) push samples/
 
 # eval-retrieval scores retrieval only against EVAL_DB. It makes no model call, so
 # it is free apart from the query embedding and needs no cost decision.
@@ -384,7 +385,7 @@ eval-retrieval:
 	$(call require_database,$(EVAL_DB))
 	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
 	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' TRIBUTARY_RERANK__PROVIDER=$(if $(filter 1,$(EVAL_RERANK)),$(EVAL_RERANK_PROVIDER),none) \
-		$(GO) run $(MAIN_PKG) eval run \
+		$(GO) run $(CLI_PKG) eval run \
 		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
 
 # eval-floor compares a stored controls label against the tracked floor record. It
@@ -398,7 +399,7 @@ eval-floor:
 		echo "eval-floor needs FLOOR_LABEL, for example: make eval-floor FLOOR_LABEL=split" >&2; \
 		exit 1; \
 	fi
-	$(GO) run $(MAIN_PKG) eval floor check \
+	$(GO) run $(CLI_PKG) eval floor check \
 		--controls "$(CURDIR)/$(EVAL_CONTROLS)" --label $(FLOOR_LABEL) --floor "$(CURDIR)/$(FLOOR_FILE)"
 
 # eval-floor-gap names the controls standing between one dimension and its target.
@@ -407,7 +408,7 @@ eval-floor-gap:
 		echo "eval-floor-gap needs FLOOR_LABEL and FLOOR_DIMENSION" >&2; \
 		exit 1; \
 	fi
-	$(GO) run $(MAIN_PKG) eval floor gap \
+	$(GO) run $(CLI_PKG) eval floor gap \
 		--controls "$(CURDIR)/$(EVAL_CONTROLS)" --label $(FLOOR_LABEL) \
 		--dimension $(FLOOR_DIMENSION) --floor "$(CURDIR)/$(FLOOR_FILE)"
 
@@ -425,7 +426,7 @@ eval-run:
 	fi
 	$(call require_database,$(EVAL_DB))
 	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
-	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(MAIN_PKG) eval run \
+	TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) eval run \
 		--set $(EVAL_SET) --max-cost $(MAX_COST) --baselines $(BASELINES) --out $(EVAL_OUT)
 
 dev-up:
@@ -511,7 +512,7 @@ samples-push:
 	  echo "samples-push: export TRIBUTARY_AUTH__PUSH_TOKEN (an access token with ingest:write)" >&2; \
 	  exit 1; \
 	fi
-	$(GO) run $(MAIN_PKG) push samples/
+	$(GO) run $(CLI_PKG) push samples/
 
 check-private-terms:
 	scripts/check-private-terms.sh --all

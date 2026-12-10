@@ -109,11 +109,11 @@ it or change its permissions.
 
 ## Migrate, then ready
 
-`serve` never changes the schema. Apply the migrations with [`tributary migrate`](/tributary/reference/cli/), then check `GET /readyz`:
+`serve` never changes the schema. Apply the migrations with [`tributary-cli migrate`](/tributary/reference/cli/), then check `GET /readyz`:
 
 ```bash
 export TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable'
-go -C backend run ./cmd/tributary migrate --config tributary.example.yaml
+go -C backend run ./cmd/tributary-cli migrate --config tributary.example.yaml
 curl -s http://127.0.0.1:8080/readyz
 ```
 
@@ -122,7 +122,7 @@ The `db` check reports one of four statuses. Only `ok` returns HTTP 200.
 | Status | Meaning |
 | --- | --- |
 | `not_configured` | `TRIBUTARY_DB__URL` is empty. The service does not dial a database. |
-| `migrations_pending` | The database answers, but `tributary migrate` has not applied every migration. |
+| `migrations_pending` | The database answers, but `tributary-cli migrate` has not applied every migration. |
 | `unavailable` | The database cannot be reached, or the version query failed. The service keeps running. |
 | `ok` | The database answers and every migration is applied. |
 
@@ -138,4 +138,4 @@ Put local wiring, such as a shared Docker network or other host ports, in `docke
 
 The embedding server is external. Tributary does not start or stop it. Set `embed.base_url`, `embed.model`, and optionally `TRIBUTARY_EMBED__API_KEY` so PUT `/v1/documents` can embed after each write. See the [embeddings](/tributary/reference/configuration/#embeddings) keys and the [ingest API](/tributary/reference/ingest-api/) page.
 
-Before local and bulk hosts may share one `embedding_set`, run [`tributary embed check`](/tributary/reference/cli/#embed-check). The client posts to `embed.base_url` with `/embeddings` appended (for example `http://127.0.0.1:11434/v1/embeddings` or `https://api.deepinfra.com/v1/openai/embeddings`). The check requires cosine similarity of at least 0.99 on every sample pair. If it refuses, give the bulk endpoint a different `embed.endpoint_label` so vectors stay in separate sets.
+Before local and bulk hosts may share one `embedding_set`, run [`tributary-cli embed check`](/tributary/reference/cli/#embed-check). The client posts to `embed.base_url` with `/embeddings` appended (for example `http://127.0.0.1:11434/v1/embeddings` or `https://api.deepinfra.com/v1/openai/embeddings`). The check requires cosine similarity of at least 0.99 on every sample pair. If it refuses, give the bulk endpoint a different `embed.endpoint_label` so vectors stay in separate sets.

@@ -3,7 +3,7 @@
 // A control is a stored report with one defect in it. Building them is free; judging
 // them costs money and is a separate command, so an operator can inspect what will be
 // judged before approving the bill.
-package main
+package cli
 
 import (
 	"context"
@@ -60,34 +60,6 @@ dimension can fail.
 
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
-
-// evalControls dispatches the controls subcommands.
-func evalControls(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls needs a subcommand\n\n%s", controlsUsage)
-		return 2
-	}
-	switch args[0] {
-	case "make":
-		return evalControlsMake(args[1:], stdout, stderr)
-	case "judge":
-		return evalControlsJudge(args[1:], stdout, stderr)
-	case "summarise":
-		return evalControlsSummarise(args[1:], stdout, stderr)
-	case "compare":
-		return evalControlsCompare(args[1:], stdout, stderr)
-	case "sheet":
-		return evalControlsSheet(args[1:], stdout, stderr)
-	case "score":
-		return evalControlsScore(args[1:], stdout, stderr)
-	case "-h", "--help":
-		_, _ = fmt.Fprint(stdout, controlsUsage)
-		return 0
-	default:
-		_, _ = fmt.Fprintf(stderr, "tributary: unknown eval controls command %q\n\n%s", args[0], controlsUsage)
-		return 2
-	}
-}
 
 // roleRefs returns every model a role's chain can call.
 //

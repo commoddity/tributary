@@ -1,19 +1,11 @@
-// Command tributary-import imports a corpus into a running Tributary instance.
-//
-// It is a separate binary from the server on purpose: fetching and extracting
-// happen here, so the server keeps its no-fetch property.
-package main
+package cli
 
 import (
-	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/commoddity/tributary/backend/config"
@@ -21,29 +13,8 @@ import (
 	"github.com/commoddity/tributary/backend/corpus"
 )
 
-func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
-}
-
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "help" || args[0] == "-h" || args[0] == "--help" {
-		_, _ = fmt.Fprint(stdout, usage)
-		return 0
-	}
-
-	opts, code, ok := parseFlags(args, stdout, stderr)
-	if !ok {
-		return code
-	}
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
-
-	return importRun(ctx, opts, stdout, stderr)
-}
-
-// options is the resolved command line.
-type options struct {
+// ImportOptions is the resolved import command line.
+type ImportOptions struct {
 	ConfigPath string
 	ServerURL  string
 	Manifest   string
@@ -69,8 +40,8 @@ type options struct {
 
 // parseFlags validates the command line and loads config. It returns ok=false
 // with an exit code when the invocations cannot proceed.
-func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
-	fs := flag.NewFlagSet("tributary-import", flag.ContinueOnError)
+func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bool) {
+	fs := flag.NewFlagSet("import", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	configFlag := fs.String("config", "", "config file")
 	urlFlag := fs.String("url", "http://127.0.0.1:8080", "ingest API base URL")
@@ -93,25 +64,25 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, usage)
-			return options{}, 0, false
+			return ImportOptions{}, 0, false
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary-import: flags: %v\n", err)
-		return options{}, 2, false
+		_, _ = fmt.Fprintf(stderr, "tributary: flags: %v\n", err)
+		return ImportOptions{}, 2, false
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary-import: takes no positional arguments")
-		return options{}, 2, false
+		_, _ = fmt.Fprintln(stderr, "tributary: takes no positional arguments")
+		return ImportOptions{}, 2, false
 	}
 
 	// Exactly one source. A manifest and an export are different inputs to the
 	// same loader, so accepting both would make precedence unclear.
 	switch {
 	case *manifestFlag == "" && *exportFlag == "":
-		_, _ = fmt.Fprintln(stderr, "tributary-import: one of --manifest or --export is required")
-		return options{}, 2, false
+		_, _ = fmt.Fprintln(stderr, "tributary: one of --manifest or --export is required")
+		return ImportOptions{}, 2, false
 	case *manifestFlag != "" && *exportFlag != "":
-		_, _ = fmt.Fprintln(stderr, "tributary-import: --manifest and --export are mutually exclusive")
-		return options{}, 2, false
+		_, _ = fmt.Fprintln(stderr, "tributary: --manifest and --export are mutually exclusive")
+		return ImportOptions{}, 2, false
 	}
 
 	// Sync mode: a scheduled walk of an export. A manifest has no `since`
@@ -121,12 +92,12 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	sync := *cronFlag != "" || *everyFlag != 0
 	if sync {
 		if *exportFlag == "" {
-			_, _ = fmt.Fprintln(stderr, "tributary-import: --cron and --every require --export")
-			return options{}, 2, false
+			_, _ = fmt.Fprintln(stderr, "tributary: --cron and --every require --export")
+			return ImportOptions{}, 2, false
 		}
 		if err := schedule.Validate(); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
-			return options{}, 2, false
+			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			return ImportOptions{}, 2, false
 		}
 	}
 
@@ -134,8 +105,8 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	if *tzFlag != "" {
 		loc, err := time.LoadLocation(*tzFlag)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-import: unknown timezone %q\n", *tzFlag)
-			return options{}, 2, false
+			_, _ = fmt.Fprintf(stderr, "tributary: unknown timezone %q\n", *tzFlag)
+			return ImportOptions{}, 2, false
 		}
 		location = loc
 	}
@@ -145,45 +116,45 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	// silently ignoring these flags would look like they had worked.
 	windowed := *sinceFlag != "" || *untilFlag != "" || *externalIDFlag != "" || *fullFlag || *fullEveryFlag != 0
 	if windowed && *exportFlag == "" {
-		_, _ = fmt.Fprintln(stderr, "tributary-import: --since, --until, --external-id, --full and --full-every require --export")
-		return options{}, 2, false
+		_, _ = fmt.Fprintln(stderr, "tributary: --since, --until, --external-id, --full and --full-every require --export")
+		return ImportOptions{}, 2, false
 	}
 	since, err := parseInstant(*sinceFlag)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-import: --since: %v\n", err)
-		return options{}, 2, false
+		_, _ = fmt.Fprintf(stderr, "tributary: --since: %v\n", err)
+		return ImportOptions{}, 2, false
 	}
 	until, err := parseInstant(*untilFlag)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-import: --until: %v\n", err)
-		return options{}, 2, false
+		_, _ = fmt.Fprintf(stderr, "tributary: --until: %v\n", err)
+		return ImportOptions{}, 2, false
 	}
 	if !since.IsZero() && !until.IsZero() && !until.After(since) {
-		_, _ = fmt.Fprintln(stderr, "tributary-import: --until must be after --since")
-		return options{}, 2, false
+		_, _ = fmt.Fprintln(stderr, "tributary: --until must be after --since")
+		return ImportOptions{}, 2, false
 	}
 	// A single item cannot be paginated, scheduled, or windowed.
 	if *externalIDFlag != "" {
 		switch {
 		case sync:
-			_, _ = fmt.Fprintln(stderr, "tributary-import: --external-id cannot be combined with a schedule")
-			return options{}, 2, false
+			_, _ = fmt.Fprintln(stderr, "tributary: --external-id cannot be combined with a schedule")
+			return ImportOptions{}, 2, false
 		case !since.IsZero() || !until.IsZero():
-			_, _ = fmt.Fprintln(stderr, "tributary-import: --external-id cannot be combined with --since or --until")
-			return options{}, 2, false
+			_, _ = fmt.Fprintln(stderr, "tributary: --external-id cannot be combined with --since or --until")
+			return ImportOptions{}, 2, false
 		case *fullFlag || *fullEveryFlag != 0:
-			_, _ = fmt.Fprintln(stderr, "tributary-import: --external-id already targets one item; drop --full or --full-every")
-			return options{}, 2, false
+			_, _ = fmt.Fprintln(stderr, "tributary: --external-id already targets one item; drop --full or --full-every")
+			return ImportOptions{}, 2, false
 		}
 	}
 	if *fullEveryFlag != 0 {
 		if !sync {
-			_, _ = fmt.Fprintln(stderr, "tributary-import: --full-every requires a schedule (--cron or --every)")
-			return options{}, 2, false
+			_, _ = fmt.Fprintln(stderr, "tributary: --full-every requires a schedule (--cron or --every)")
+			return ImportOptions{}, 2, false
 		}
 		if *fullEveryFlag < 0 {
-			_, _ = fmt.Fprintln(stderr, "tributary-import: --full-every must be positive")
-			return options{}, 2, false
+			_, _ = fmt.Fprintln(stderr, "tributary: --full-every must be positive")
+			return ImportOptions{}, 2, false
 		}
 	}
 
@@ -193,26 +164,26 @@ func parseFlags(args []string, stdout, stderr io.Writer) (options, int, bool) {
 	kind := contract.Kind(strings.TrimSpace(*kindFlag))
 	if kind == "" {
 		_, _ = fmt.Fprintf(stderr,
-			"tributary-import: --kind is required: an ingest run imports one kind at a time (%s)\n",
+			"tributary: --kind is required: an ingest run imports one kind at a time (%s)\n",
 			corpus.SupportedKindList())
-		return options{}, 2, false
+		return ImportOptions{}, 2, false
 	}
 	if !corpus.KindSupported(kind) {
-		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", corpus.UnsupportedKindError(kind))
-		return options{}, 2, false
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", corpus.UnsupportedKindError(kind))
+		return ImportOptions{}, 2, false
 	}
 
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
-		return options{}, 1, false
+		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		return ImportOptions{}, 1, false
 	}
 	if cfg.PushToken == "" {
-		_, _ = fmt.Fprintln(stderr, "tributary-import: push token is not configured (TRIBUTARY_AUTH__PUSH_TOKEN)")
-		return options{}, 2, false
+		_, _ = fmt.Fprintln(stderr, "tributary: push token is not configured (TRIBUTARY_AUTH__PUSH_TOKEN)")
+		return ImportOptions{}, 2, false
 	}
 
-	return options{
+	return ImportOptions{
 		ConfigPath: config.PathFromFlag(*configFlag),
 		ServerURL:  *urlFlag,
 		Manifest:   *manifestFlag,
@@ -247,7 +218,7 @@ func parseInstant(s string) (time.Time, error) {
 	return t.UTC(), nil
 }
 
-const usage = `Usage: tributary-import [--config PATH] (--manifest PATH | --export URL) [flags]
+const usage = `Usage: tributary import (manifest PATH | export URL | sync URL) [flags]
 
 Imports a corpus into a running Tributary instance. Fetching and extraction
 happen here; the server never fetches.

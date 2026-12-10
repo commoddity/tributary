@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -23,23 +23,6 @@ const embedCheckUsage = `Usage: tributary embed check [flags]
   --bulk-base-url URL   bulk embedding base URL
   --bulk-model ID       bulk model id
 `
-
-func embedCmd(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: embed needs a subcommand\n\n%s", usage)
-		return 2
-	}
-	switch args[0] {
-	case "check":
-		return embedCheck(args[1:], stdout, stderr)
-	case "-h", "--help":
-		_, _ = fmt.Fprint(stdout, embedCheckUsage)
-		return 0
-	default:
-		_, _ = fmt.Fprintf(stderr, "tributary: unknown embed command %q\n\n%s", args[0], usage)
-		return 2
-	}
-}
 
 func embedCheck(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("embed check", flag.ContinueOnError)

@@ -160,10 +160,10 @@ These values are environment variables. Putting the `db` or `auth` namespace in 
 | Variable | Meaning |
 | --- | --- |
 | `TRIBUTARY_DB__URL` | Database URL. Empty means the database is not configured. |
-| `TRIBUTARY_AUTH__PUSH_TOKEN` | Bearer token `tributary push` sends. Mint one with `ingest:write`. |
+| `TRIBUTARY_AUTH__PUSH_TOKEN` | Bearer token `tributary-cli push` sends. Mint one with `ingest:write`. |
 | `TRIBUTARY_EMBED__API_KEY` | Embedding endpoint key for ingest. An empty value sends no `Authorization` header on embedding requests. |
-| `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary embed check` only. |
-| `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary embed check` only. |
+| `TRIBUTARY_EMBED__LOCAL_API_KEY` | Key for the local side of `tributary-cli embed check` only. |
+| `TRIBUTARY_EMBED__BULK_API_KEY` | Key for the bulk side of `tributary-cli embed check` only. |
 | `TRIBUTARY_RERANK__API_KEY` | Voyage rerank key. Empty is valid only for `rerank.provider: none`. `voyage` with an empty key fails startup with `config: missing rerank.api_key`. |
 | `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` | API key for the named model provider row (provider key uppercased). Empty skips registering that plugin when keys are required. |
 
@@ -228,7 +228,7 @@ because the limiter falls back to the configured limits.
 | Route | Behaviour |
 | --- | --- |
 | `GET /healthz` | 200 and `{"status":"ok"}` when the process is up. |
-| `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
+| `GET /readyz` | A `checks` array with one check, `db`. Its status is `not_configured` when `TRIBUTARY_DB__URL` is empty, `ok` when the database answers and every migration is applied, `migrations_pending` when it answers but `tributary-cli migrate` has not run, and `unavailable` when it cannot be reached. The response is 200 only when the status is `ok`, otherwise 503. |
 | `GET /v1/whoami` | With a valid access token carrying `chat:use`, returns `subject` and `name`. A missing or invalid token is 401; a token without the permission is 403. |
 | `PUT /v1/documents` | Batch upsert. See [ingest API](/tributary/reference/ingest-api/). |
 | `DELETE /v1/documents` | Batch delete by provider and external id. |

@@ -3,7 +3,7 @@
 // A floor is a recorded measurement, so nothing here calls a model. Every command is
 // a file comparison, which is what makes it cheap enough to run on every local change
 // and honest enough to run in a review.
-package main
+package cli
 
 import (
 	"errors"
@@ -50,30 +50,6 @@ Records what the four key dimensions measured, and compares a fresh label agains
 
   --config PATH   config file (env TRIBUTARY_CONFIG, default tributary.yaml)
 `
-
-// evalFloor dispatches the floor subcommands.
-func evalFloor(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval floor needs a subcommand\n\n%s", floorUsage)
-		return 2
-	}
-	switch args[0] {
-	case "show":
-		return evalFloorShow(args[1:], stdout, stderr)
-	case "check":
-		return evalFloorCheck(args[1:], stdout, stderr)
-	case "gap":
-		return evalFloorGap(args[1:], stdout, stderr)
-	case "set":
-		return evalFloorSet(args[1:], stdout, stderr)
-	case "-h", "--help":
-		_, _ = fmt.Fprint(stdout, floorUsage)
-		return 0
-	default:
-		_, _ = fmt.Fprintf(stderr, "tributary: unknown eval floor command %q\n\n%s", args[0], floorUsage)
-		return 2
-	}
-}
 
 // floorPath resolves the floor file: the flag, else the tracked default.
 func floorPath(flagValue string) string {
