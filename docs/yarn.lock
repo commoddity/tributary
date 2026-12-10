@@ -2131,9 +2131,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"astro-mermaid@npm:2.2.1":
-  version: 2.2.1
-  resolution: "astro-mermaid@npm:2.2.1"
+"astro-mermaid@npm:2.2.2":
+  version: 2.2.2
+  resolution: "astro-mermaid@npm:2.2.2"
   dependencies:
     import-meta-resolve: "npm:^4.2.0"
     mdast-util-to-string: "npm:^4.0.0"
@@ -2145,7 +2145,7 @@ __metadata:
   peerDependenciesMeta:
     "@mermaid-js/layout-elk":
       optional: true
-  checksum: 10c0/89b1d4fc249ef6141c799a8f8649ec41f32dd8a4b3cd2d5032239e8829d1810fc9da17296f2b5bcb5c6abbb5b4765a14b63f0d1979fab9f5a7eb65920ac32f93
+  checksum: 10c0/44b63ef5c07b03c7a998f439b55946d5472d08e78248a61b68be69f86a544a7435702f7f9a26f1662070254a1daab43b5c33f7f0ff51ea4240feab6f825f50cb
   languageName: node
   linkType: hard
 
@@ -5161,7 +5161,7 @@ __metadata:
     "@astrojs/check": "npm:0.9.12"
     "@astrojs/starlight": "npm:0.43.2"
     astro: "npm:7.4.14"
-    astro-mermaid: "npm:2.2.1"
+    astro-mermaid: "npm:2.2.2"
     mermaid: "npm:12.4.1"
     typescript: "npm:7.0.2"
   languageName: unknown
