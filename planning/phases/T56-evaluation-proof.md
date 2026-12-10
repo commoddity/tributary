@@ -354,8 +354,8 @@ and what would count as a result.
 | `AD-R2` | requirement | unchanged |
 | Contradiction guard | none | `AD-F1` with `AD-R2` present is rejected and retried, as is `DS-F1` with `DS-R2` |
 | `strip_causal` word list | 13 connectives, missed "produces" and "is the political expression of" | 24, covering the causal phrasing that escaped |
-| `label_only` instruction | keep each block's length by restating its conclusion | a block that shrinks because its reasoning is gone is correct |
-| `label_only` length floor | 0.80 | 0.55, so a thorough strip is not padded back up |
+| `label_only` instruction | keep each block's length by restating its conclusion | delete the explanatory sentences, and let claims and markers leave with them |
+| `label_only` length bound | floor 0.80, no ceiling | **ceiling 0.85**, floor 0.45 — a rewrite that is not ≥15% shorter did not delete anything (S142) |
 
 **Two runs, both off-peak**
 
@@ -406,6 +406,65 @@ and what would count as a result.
 **If it does not**, the remaining option is the one recorded in `FUTURE.md`: report depth only
 as a relative comparison against the plain-model arm, where DeepResearch Bench's largest
 ablation was relative scoring discriminating where isolation scoring saturated.
+
+### Analytic depth validated: the first measurement that counts
+
+Run 2026-12-10, label `ad-probe3`, off-peak, 3 repeats, `eval_judge` v10 +
+`eval_reading` v2, 27 of 27 depth controls confirmed by the operator. 138 calls,
+**$2.2343** actual against a $2.35 estimate, 16.4 minutes, complete.
+
+| | value | threshold | |
+| --- | --- | --- | --- |
+| Confirmed sensitivity | **0.78 (7/9)** | 0.60 | pass |
+| Stability kappa | **0.76** | 0.60 | pass |
+| Off-target | **0.00 (9)** | 0.20 | pass |
+| Originals passing | 7/14 | — | |
+| Status | **validated** | | |
+
+Analytic depth is now a number rather than a diagnosis. Two runs made it so: the v3
+`label_only` rebuild (S142), which made the rewrite actually delete reasoning, and the
+operator's 27 confirmations, which made those rewrites evidence.
+
+**The sensitivity is carried unevenly, and that matters for reading it.**
+
+| Control | Rep 1/2/3 | Detected |
+| --- | --- | --- |
+| `label_only` × 4 | D/D/D every time | **4 of 4, perfectly stable** |
+| `colonial-extraction-mechanisms/strip_causal` | D/D/D | 3/3 |
+| `home-and-world-swadeshi-turn/strip_causal` | M/D/D | 2/3 |
+| `r01-imperialism-two-senses/strip_causal` | D/M/M | 1/3 |
+| `nation-language-problem/strip_causal` | M/M/M | **0/3** |
+
+All four `label_only` controls were caught in all three repeats. `strip_causal` is where
+the misses are: one clean failure to detect, and two that the judge changed its mind
+about. A 0.78 that reads as "the instrument works" would be overstating it — what works
+is the model-written rewrite; the regex-deletion version is caught half the time.
+
+**Half of real reports still fail.** 7 of 14 pass. The original probe had 6 of 14, so
+the `AD-F1` reword eased the over-firing by one item and left the rest. Either half the
+corpus genuinely lacks analytic depth, or `AD-F1` remains stricter than its wording
+admits. The reword is not the fix; it is a smaller version of the problem. Whether that
+is acceptable is a product decision, and it is the same gap `FUTURE.md` already records
+for the plain-model arm comparison.
+
+**What this does not establish.** The judge's own detection is measured against one
+person's reading of nine rewrites. The confirmed class needs five and got nine, but a
+second reader would move the number. And `strip_causal`'s 0/3 on
+`nation-language-problem` is a real insensitivity in the check, not noise.
+
+**The floor record cannot be updated from this label.** `eval floor set --label ad-probe3`
+is refused:
+
+```
+this record lowers the floor for dialectical_structure (0.87 to none),
+sense_accuracy (0.80 to none)
+```
+
+The refusal is correct. `FloorFromLabel` requires all four key dimensions, and this label
+measured one, so the other two would drop to `none` — a smaller published claim than the
+one already recorded. Updating the floor needs one label that measures all four, which is
+the full `split` run (1272 calls, ~$14.44 estimated). Until then analytic depth is
+validated in the runbook but not yet watched by a floor.
 
 ### Off-peak regeneration of the generated controls
 
@@ -570,8 +629,81 @@ Subject machine check:
 
 ## Manual test (for humans)
 
-*(Filled by `/task-3-complete` — runnable commands and what to look for, or
-`Nothing to test — <why>`)*
+Runnable commands and what to look for. No model call until step 4, and that one is
+operator-approved with a cap.
+
+**1. Build the binary first.** A stale `dist/tributary` produces
+`config: unknown key` errors or prices a run at the wrong sheet.
+
+```bash
+make build-binary
+```
+
+**2. The review sheet is in mechanism order, label_only first.**
+
+```bash
+grep -n '^# .* entries' backend/evals/out/controls/baseline-set/spot-check.md
+```
+
+Expect four sections — `label_only`, `strip_causal`, `colloquial_sense`,
+`merge_senses` — and `confirmations.yaml` in the same order with a `#` header per
+mechanism. Each section's brief states what the rewrite was asked to do, what to check,
+and which collateral damage is the declared expected cost, so a reviewer does not reject
+a valid control for losing a claim.
+
+**3. Confirmations are read at `summarise`, not at `judge`, and re-rendering never loses
+them.**
+
+```bash
+./dist/tributary eval controls sheet --controls backend/evals/out/controls/baseline-set
+python3 -c "import yaml;d=yaml.safe_load(open('backend/evals/out/controls/baseline-set/confirmations.yaml'))['controls'];print('yes',sum(1 for v in d.values() if v=='yes'),'blank',sum(1 for v in d.values() if v==''))"
+```
+
+Re-render twice: the `yes` count must not change. This is the regression for a rebuild
+that wiped a person's answers.
+
+**4. Measure analytic depth.** Dry run first, then the paid run.
+
+```bash
+./dist/tributary eval controls judge \
+  --controls backend/evals/out/controls/baseline-set --label ad-probe3 \
+  --reps 3 --max-cost 6 --dimension analytic_depth \
+  --sample-per-dimension 9 --concurrency 8 \
+  --set backend/evals/sample/questions.yaml \
+  --set backend/evals/out/research-rubric-questions.yaml --dry-run
+```
+
+Expect `23 item(s) × 3 repeat(s)`, 138 calls, about **$2.35** off-peak. Drop `--dry-run`
+to spend it. Measured: **$2.2343**, 16.4 minutes.
+
+**5. Apply the confirmations and read the verdict.**
+
+```bash
+./dist/tributary eval controls summarise \
+  --controls backend/evals/out/controls/baseline-set --label ad-probe3
+grep 'Analytic depth' backend/evals/out/controls/baseline-set/ad-probe3/controls.md
+```
+
+Expect `0.78 (7/9)` confirmed sensitivity, `0.76` stability kappa, `0.00` off-target,
+status **validated**. A label summarised without step 5 prints `0 confirmed` and
+`unvalidated: no variation across repeats` — the judge run records no confirmation of
+its own, so `summarise` is not optional.
+
+**6. What the number does and does not mean.** The four `label_only` controls were caught
+in all three repeats; the misses are all `strip_causal` (0/3 on
+`nation-language-problem`). Half the real reports still fail, so this validates the
+instrument, not the product.
+
+**7. `eval floor set --label ad-probe3` is refused on purpose.**
+
+```bash
+./dist/tributary eval floor set --controls backend/evals/out/controls/baseline-set --label ad-probe3 --yes
+```
+
+Expect `this record lowers the floor for dialectical_structure (0.87 to none),
+sense_accuracy (0.80 to none)`. The label measured one dimension and a floor needs all
+four, so recording it would shrink two published claims. Do not pass `--allow-lower` to
+get past this: update the floor from a label that measures all four.
 
 ## Learnings
 
