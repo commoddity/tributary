@@ -218,7 +218,7 @@ func parseInstant(s string) (time.Time, error) {
 	return t.UTC(), nil
 }
 
-const usage = `Usage: tributary-import [--config PATH] (--manifest PATH | --export URL) [flags]
+const usage = `Usage: tributary-cli import (manifest PATH | export URL | sync URL) [flags]
 
 Imports a corpus into a running Tributary instance. Fetching and extraction
 happen here; the server never fetches.

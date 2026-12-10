@@ -16,12 +16,12 @@ and, more usefully, where not to.
 
 ## Measure before you tune
 
-Everything below came from `tributary eval run --retrieval-only`, which uses no model
+Everything below came from `tributary-cli eval run --retrieval-only`, which uses no model
 calls beyond the query embedding. Retrieval scoring is cheap and deterministic, so
 there is no reason to tune by impression.
 
 ```bash
-tributary eval run --set your-set.yaml --retrieval-only
+go -C backend run ./cmd/tributary-cli eval run --set your-set.yaml --retrieval-only
 ```
 
 The report shows recall at 5, 10 and 20, nDCG@10 and MRR, broken down by question

@@ -1,11 +1,13 @@
 package corpus
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -106,6 +108,23 @@ func writeManifest(t *testing.T, lines ...string) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestNoteFailure_emitsJSONLog(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	var r Result
+	r.noteFailure(log, Item{Line: 3, ExternalID: "abc"}, "extract", errors.New("boom"))
+	var line map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &line); err != nil {
+		t.Fatalf("log line: %v raw=%q", err, buf.String())
+	}
+	if line["component"] != "corpus-import" || line["msg"] != "import item" {
+		t.Fatalf("line = %#v", line)
+	}
+	if line["position"] != float64(3) || line["external_id"] != "abc" || line["stage"] != "extract" {
+		t.Fatalf("fields = %#v", line)
+	}
 }
 
 func TestRunImportsAndCounts(t *testing.T) {

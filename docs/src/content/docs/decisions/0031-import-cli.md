@@ -5,6 +5,10 @@ sidebar:
   order: 31
 ---
 
+:::note[Superseded]
+[0032](/tributary/decisions/0032-operator-cli/) moves import onto `tributary-cli` with the same subcommands.
+:::
+
 ## Context
 
 Corpus import is a second binary, and the built command is one flag set: `--manifest` or `--export`, plus `--cron` or `--every` for a schedule. Combinations that cannot work are rejected by handwritten checks. A long run writes one JSON line at the end. The pipeline (load, extract, cache, push, watermark) is not what this decision changes.

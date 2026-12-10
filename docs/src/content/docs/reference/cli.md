@@ -3,7 +3,7 @@ title: Command line
 description: The tributary commands and which of them run today.
 ---
 
-The binary is `tributary`. No arguments, `help`, `-h`, and `--help` print the version and usage and exit 0. `version` prints the version and exits 0.
+Two binaries share one module. **`tributary`** starts the HTTP API (`serve` and `version`). **`tributary-cli`** runs everything else: import, eval, migrate, push, embedding checks, and schema diagram generation. Each prints help on no arguments, `help`, `-h`, or `--help` (exit 0). Errors from the CLI are one `tributary-cli:` line; errors from the server are `tributary:`.
 
 ## serve
 
@@ -17,26 +17,26 @@ TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
 
 ## migrate
 
-`tributary migrate` applies the database migrations embedded in the binary to the database at `TRIBUTARY_DB__URL`. Rerunning it when nothing is pending changes nothing and exits 0. `--config` sets the YAML path, as for `serve`. `serve` never applies migrations.
+`tributary-cli migrate` applies the database migrations embedded in the binary to the database at `TRIBUTARY_DB__URL`. Rerunning it when nothing is pending changes nothing and exits 0. `--config` sets the YAML path, as for `serve`. `serve` never applies migrations.
 
 ```bash
 TRIBUTARY_DB__URL='postgres://tributary:tributary@127.0.0.1:5432/development?sslmode=disable' \
-  go -C backend run ./cmd/tributary migrate --config tributary.yaml
+  go -C backend run ./cmd/tributary-cli migrate --config tributary.yaml
 ```
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | Migrations applied, or already applied. One JSON log line with `outcome` `applied` and the schema `version`. |
-| 1 | The config failed to load, `TRIBUTARY_DB__URL` is empty (`tributary: database url is not configured`), the database is unreachable (`tributary: migrate: database unavailable`), or a migration failed (`tributary: migrate: migrations failed`). Output never includes the database URL. |
+| 1 | The config failed to load, `TRIBUTARY_DB__URL` is empty (`tributary-cli: database url is not configured`), the database is unreachable (`tributary-cli: migrate: database unavailable`), or a migration failed (`tributary-cli: migrate: migrations failed`). Output never includes the database URL. |
 | 2 | An unknown flag or an extra argument. |
 
 ## embed check
 
-`tributary embed check` compares embeddings from a local base URL and a bulk base URL on fixed sample texts. It does not open the database. Logs go to stderr. Standard output is one JSON object.
+`tributary-cli embed check` compares embeddings from a local base URL and a bulk base URL on fixed sample texts. It does not open the database. Logs go to stderr. Standard output is one JSON object.
 
 ```bash
 TRIBUTARY_EMBED__BULK_API_KEY="$TRIBUTARY_EMBED__BULK_API_KEY" \
-  go -C backend run ./cmd/tributary embed check --config tributary.yaml \
+  go -C backend run ./cmd/tributary-cli embed check --config tributary.yaml \
   --local-base-url 'http://127.0.0.1:11434/v1' \
   --local-model 'qwen3-embedding:0.6b-fp16' \
   --bulk-base-url 'https://api.deepinfra.com/v1/openai' \
@@ -63,7 +63,7 @@ Batch size, concurrency, timeouts, retries, max input tokens, and query instruct
 
 ## push
 
-`tributary push` reads contract JSON from a directory of `*.json` files (lexical path order, skipping dot-directories), a single `.json` file, or a `.jsonl` file (one document per non-empty line). It PUTs batches to `/v1/documents` using `ingest.max_documents` and `ingest.max_request_bytes`, preserving order.
+`tributary-cli push` reads contract JSON from a directory of `*.json` files (lexical path order, skipping dot-directories), a single `.json` file, or a `.jsonl` file (one document per non-empty line). It PUTs batches to `/v1/documents` using `ingest.max_documents` and `ingest.max_request_bytes`, preserving order.
 
 | Flag | Meaning |
 | --- | --- |
@@ -72,12 +72,12 @@ Batch size, concurrency, timeouts, retries, max input tokens, and query instruct
 
 The token is `TRIBUTARY_AUTH__PUSH_TOKEN` from the environment; it must carry `ingest:write`. Stdout is one JSON object per input document, including `provider`, `external_id`, `status`, `counts` (`sections`, `segments`, `chunks`, `embedded`), and `embedding_state` when the server returns them. Exit 0 when every HTTP response is 200 and every status is `created`, `updated`, or `unchanged` with no `embed_failed`. Exit 1 on config, auth, transport, HTTP error, rejection, or embed failure. Exit 2 on usage.
 
-## tributary-import
+## tributary-cli import
 
-`tributary-import` is a separate binary. It fetches sources, extracts text, and
+`tributary-cli import` is a separate binary. It fetches sources, extracts text, and
 PUTs contract documents to a running instance — the server itself never fetches.
 
-The flags on this page are what the binary runs today. [Decision 0031](/tributary/decisions/0031-import-cli/) replaces them with `manifest`, `export`, and `sync` when that work lands. Until then, use the flags below.
+Import is `tributary-cli import` with subcommands `manifest`, `export`, and `sync`. See [Decision 0032](/tributary/decisions/0032-operator-cli/).
 
 ### Text only, for now
 
@@ -91,7 +91,7 @@ rejects the whole batch before anything is fetched or sent, and the error names
 the offending item by position and `external_id`:
 
 ```
-tributary-import: item at position 2 (external_id e) is "podcast_episode" but this
+tributary-cli import: item at position 2 (external_id e) is "podcast_episode" but this
 run imports "article" only; the whole batch was rejected and nothing was imported.
 Split the input by kind, or run again with --kind podcast_episode
 ```
@@ -99,7 +99,7 @@ Split the input by kind, or run again with --kind podcast_episode
 Asking for a kind that needs transcription fails immediately, without a fetch:
 
 ```
-tributary-import: kind "podcast_episode" cannot be imported yet: its body is
+tributary-cli import: kind "podcast_episode" cannot be imported yet: its body is
 spoken, and transcription is a future task (see planning/FUTURE.md). Import article, book,
 report, other for now
 ```
@@ -115,7 +115,7 @@ an export declares is a claim by the source, so the importer checks the extracte
 body instead, and refuses an item whose body is confidently another language:
 
 ```
-tributary-import: item 61 (12742) at language: body is ar, not English
+tributary-cli import: item 61 (12742) at language: body is ar, not English
 (confidence 0.80 over 1899 runes); this corpus stores English only
 ```
 
@@ -123,17 +123,16 @@ The check is one-sided: a body too short to judge, or one the detector cannot
 separate from English, is imported. Refusing a real article is the worse error
 and the importer has no way to put it back.
 
-The binary has three modes, and they differ only in where the items come from and
-whether the walk repeats.
+Three subcommands share one loader, cache, and state.
 
 | Mode | Invocation | What it does |
 | --- | --- | --- |
-| Manifest | `--manifest corpus.jsonl` | Reads a hand-written JSONL manifest once and imports it. |
-| Bulk export | `--export https://host/export/items` | Walks a paginated export once, following `next_cursor` to exhaustion. |
-| Sync | `--export ... --cron "0 3 * * *"` or `--every 24h` | Repeats the export walk on a schedule. |
-| Full sweep | `--export ... --full`, or `--full-every 168h` with a schedule | Ignores the watermark and walks the whole export. |
-| Window | `--export ... --since T1 --until T2` | Imports only items changed inside a bounded window. |
-| One item | `--export ... --external-id 48213` | Imports exactly one item and stops. An item already imported reports `unchanged`, not an error. |
+| Manifest | `import manifest corpus.jsonl` | Reads a hand-written JSONL manifest once and imports it. |
+| Bulk export | `import export https://host/export/items` | Walks a paginated export once, following `next_cursor` to exhaustion. |
+| Sync | `import sync https://host/export/items --cron "0 3 * * *"` or `--every 24h` | Repeats the export walk on a schedule. |
+| Full sweep | `import export … --full`, or `import sync … --full-every 168h` | Ignores the watermark and walks the whole export. |
+| Window | `import export … --since T1 --until T2` | Imports only items changed inside a bounded window. |
+| One item | `import export … --external-id 48213` | Imports exactly one item and stops. An item already imported reports `unchanged`, not an error. |
 
 Every mode shares one loader, one cache and one resume state, so a sync run is a
 bulk run with a watermark.
@@ -173,29 +172,18 @@ it out mean the same thing. The full field table is in the
 
 ### Flags
 
+Persistent flags on `import` (all subcommands):
+
 | Flag | Meaning |
 | --- | --- |
 | `--config` | YAML path, same as `serve`. |
 | `--url` | Ingest API base URL (default `http://127.0.0.1:8080`). |
-| `--manifest` | JSONL manifest. Mutually exclusive with `--export`. |
-| `--export` | Paginated export endpoint. |
 | `--kind` | **Required.** The one kind this run imports: `article`, `book`, `report`, `other`. Every item must match. |
 | `--cache` | Intermediate cache directory (default: the user cache directory). |
 | `--state` | Resume state file (default: beside the cache). |
-| `--cron` | Crontab for sync mode, five fields or six with a leading seconds field, for example `"0 3 * * *"`. |
-| `--every` | A plain interval instead of a crontab, for example `24h`. |
-| `--tz` | Timezone a crontab evaluates in (default: local). |
-| `--once` | Run once at start before the schedule takes over (default `true`). |
-| `--full` | Ignore the watermark and walk the whole export. |
-| `--full-every` | With a schedule, also run a full sweep on this interval. |
-| `--since` | Only items changed at or after this instant (RFC 3339). |
-| `--until` | Only items changed before this instant (RFC 3339). |
-| `--external-id` | Import exactly one item by its `external_id`, then stop. |
+| `--max-items` | Import at most this many items, then stop (0 = no limit). |
 
-`--since`, `--until`, `--external-id`, `--full` and `--full-every` all require
-`--export`, because a manifest is a fixed file. `--external-id` cannot be
-combined with a schedule, a window, `--full`, or `--full-every`: one id already
-selects one item.
+`import export` and `import sync` accept `--since`, `--until`, `--external-id`, `--full`, and `--full-every` as documented in the mode table. `import sync` also accepts `--cron`, `--every`, `--tz`, and `--once` (default `true`). Window and single-item flags apply only to export walks, not to `import manifest`. `--external-id` cannot be combined with a schedule, a window, `--full`, or `--full-every`.
 
 The token is `TRIBUTARY_AUTH__PUSH_TOKEN` and must carry `ingest:write`. Exit 0
 when every item landed, 1 when any item failed, 2 on usage or configuration.
@@ -298,4 +286,4 @@ because the two systems' clocks disagree.
 
 ## Later commands
 
-`tributary eval run` scores a question set two ways: retrieval, with `--retrieval-only` (recall, nDCG and MRR, no model call), and answers plus judgments with the judge rubric. Baselines and model sweeps are not built yet, and the flags that would select them are rejected rather than ignored. See [Evaluation](/tributary/evaluation/).
+`tributary-cli eval run` scores a question set two ways: retrieval, with `--retrieval-only` (recall, nDCG and MRR, no model call), and answers plus judgments with the judge rubric. Baselines and model sweeps are not built yet, and the flags that would select them are rejected rather than ignored. See [Evaluation](/tributary/evaluation/).

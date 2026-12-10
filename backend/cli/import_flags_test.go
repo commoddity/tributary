@@ -2,10 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/commoddity/tributary/backend/contract"
 )
 
 // writeConfig copies the example config into a temp file so config.Load has
@@ -113,5 +116,73 @@ func TestImportHelp(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("usage does not mention %q", want)
 		}
+	}
+}
+
+func runRoot(t *testing.T, opts RootOptions, args ...string) int {
+	t.Helper()
+	var out, errb bytes.Buffer
+	if opts.Stdout == nil {
+		opts.Stdout = &out
+	}
+	if opts.Stderr == nil {
+		opts.Stderr = &errb
+	}
+	cmd := NewRoot(opts)
+	cmd.SetArgs(args)
+	cmd.SetOut(opts.Stdout)
+	cmd.SetErr(opts.Stderr)
+	if err := cmd.Execute(); err != nil {
+		var exit *ExitError
+		if errors.As(err, &exit) {
+			return exit.Code
+		}
+		return 2
+	}
+	return 0
+}
+
+func TestImportCobra_missingKind(t *testing.T) {
+	setToken(t)
+	var errb bytes.Buffer
+	code := runRoot(t, RootOptions{Stderr: &errb},
+		"import", "manifest", "m.jsonl", "--config", writeConfig(t))
+	if code != 2 {
+		t.Fatalf("code = %d stderr=%s", code, errb.String())
+	}
+	if !strings.Contains(errb.String(), "--kind is required") {
+		t.Fatalf("stderr = %q", errb.String())
+	}
+}
+
+func TestImportCobra_manifestResolves(t *testing.T) {
+	setToken(t)
+	var got ImportOptions
+	code := runRoot(t, RootOptions{
+		ImportRunner: func(o ImportOptions) int {
+			got = o
+			return 0
+		},
+	}, "import", "manifest", "/tmp/m.jsonl", "--config", writeConfig(t), "--kind", "article")
+	if code != 0 {
+		t.Fatalf("code = %d", code)
+	}
+	if got.Manifest != "/tmp/m.jsonl" || got.Kind != contract.KindArticle {
+		t.Fatalf("opts = %+v", got)
+	}
+}
+
+func TestImportCobra_exportBadSince(t *testing.T) {
+	setToken(t)
+	var errb bytes.Buffer
+	code := runRoot(t, RootOptions{Stderr: &errb},
+		"import", "export", "https://example.org/items",
+		"--config", writeConfig(t), "--kind", "article",
+		"--since", "yesterday")
+	if code != 2 {
+		t.Fatalf("code = %d stderr=%s", code, errb.String())
+	}
+	if !strings.Contains(errb.String(), "RFC 3339") {
+		t.Fatalf("stderr = %q", errb.String())
 	}
 }

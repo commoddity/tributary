@@ -52,7 +52,7 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** A Starlight page built from the live route table that documents only **public** routes: `GET /healthz`, `GET /readyz`, and `GET /v1/auth/config` (and any later `HandlePublic` probes). It is not a second OpenAPI file.
 - **Why:** `backend/openapi.yaml` describes the authenticated product API. Public probes and browser sign-in settings stay out of that contract on purpose (`api.OpenAPIExcludedRoutes`).
-- **Depends on:** A stable `server.Mount` registration surface (patterns and which routes are public), similar to how `cmd/erdgen` embeds the schema diagram from migrations.
+- **Depends on:** A stable `server.Mount` registration surface (patterns and which routes are public), similar to how `tributary-cli erd` embeds the schema diagram from migrations.
 - **How to start:** Add a small generator (for example `cmd/routesdoc`) that reads `server` route metadata or a shared route list, writes a marked region into `docs/src/content/docs/reference/public-routes.md`, and wire `make verify` with a `-check` mode like `erd-check`. Do not hand-maintain a duplicate table.
 
 ### MCP OAuth and consumer connectors
@@ -199,14 +199,12 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 - **Depends on:** The manifest, the cache fingerprint, and the resume state.
 - **How to start:** Compare the source's last-modified time before extraction and reuse the existing unchanged path. Leave the manual command as the default.
 
-*(Note: the CLI side has since shipped as `--cron` / `--every` on a long-lived
-`tributary-import` process. That is not a stack-managed schedule — see the next
-item. Kept as history; see the CLI reference for the built behaviour.)*
+*(Note: the CLI side has since shipped as `tributary-cli import sync` with `--cron` / `--every` on a long-lived process. That is not a stack-managed schedule — see the next item. See the CLI reference for the built behaviour.)*
 
 ### Stack-managed import schedule (Compose sidecar or systemd timer)
 
 - **What:** Start the stack once and have sync runs happen on a wall-clock
-  schedule without leaving a terminal attached to `tributary-import --cron`.
+  schedule without leaving a terminal attached to `tributary-cli import sync --cron`.
   Preferred shapes: a Compose sidecar that runs the existing CLI on a crontab
   (or `restart` + `--cron`), or a host systemd timer that invokes a one-shot
   import. Optional later: an admin "run now" that only enqueues work for that
@@ -220,7 +218,7 @@ item. Kept as history; see the CLI reference for the built behaviour.)*
   state and cache paths outside the repo, and a decision between Compose sidecar
   vs systemd for the local stack.
 - **How to start:** Add an optional Compose service (or a documented systemd
-  unit) whose command is `tributary-import` with `--export`, `--kind`,
+  unit) whose command is `tributary-cli import sync` with export URL, `--kind`,
   `--cron`/`--every`, cache and state volumes. Do not give `serve` network
   egress or an exec path to the importer. Tokens stay in the environment / secret
   store, never in the image.
@@ -297,7 +295,7 @@ Two sources, and they are different problems:
 
 #### Web search: the constraint that decides the design
 
-The server has a documented **no-fetch property**: only `backend/cmd/tributary-import` talks to the open web
+The server has a documented **no-fetch property**: only `tributary-cli import` (in `backend/cli`) talks to the open web
 (see `ingest.mdc` and `corpus-import.mdc`), and `planning/FUTURE.md` records that building the importer into the
 server was rejected on purpose because an empty SSRF surface is worth more than a simpler deployment.
 
