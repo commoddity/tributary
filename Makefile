@@ -82,8 +82,8 @@ test-e2e:
 	cd "$(WEB_DIR)" && yarn install --immutable && \
 	  if [ -n "$$CI" ]; then \
 	    sudo apt-get update && \
-	    yarn playwright install --with-deps --only-shell; \
-	  else yarn playwright install --only-shell; fi && \
+	    yarn playwright install --with-deps --only-shell chromium; \
+	  else yarn playwright install --only-shell chromium; fi && \
 	  yarn test:e2e
 
 # Everything CI runs, in the order that fails fastest: the cheap gates first, the
