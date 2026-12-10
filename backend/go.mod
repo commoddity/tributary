@@ -7,13 +7,13 @@ require (
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/go-pdfkit/document v0.2.0
 	github.com/go-pdfkit/reader v0.22.0
-  github.com/go-richdoc/richdoc v0.10.0
+	github.com/go-richdoc/richdoc v0.10.0
 	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/markusmobius/go-py3langid v0.4.0
 	github.com/markusmobius/go-trafilatura/v2 v2.2.6
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/openai/openai-go v1.12.0
 	github.com/openai/openai-go/v3 v3.111.0
 	github.com/pgvector/pgvector-go v0.4.1
