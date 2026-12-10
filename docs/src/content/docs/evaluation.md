@@ -293,8 +293,10 @@ Two numbers are recorded for each, and they are not interchangeable.
 
 | Track | What it answers | Today |
 | --- | --- | --- |
-| **Instrument** | Can we trust the ruler? The share of deliberately broken reports the judge fails. | Dialectical structure 0.87, sense accuracy 0.80, analytic depth 0.00, citation mechanics has no controls |
-| **Product** | Is the app still good? The share of real reports that passed. | 14 of 14 on every dimension under the v7 rubric, which is saturated and not yet a quality claim |
+| **Instrument** | Can we trust the ruler? The share of deliberately broken reports the judge fails. | Dialectical structure **1.00**, citation mechanics **1.00**, analytic depth **0.75**, sense accuracy **0.60** (unvalidated: off-target 0.25) |
+| **Product** | Is the app still good? The share of real reports that passed. | 10 of 14 dialectical, 9 of 14 citation mechanics, 7 of 14 analytic depth, 11 of 14 sense accuracy |
+
+Measured under `eval_judge` v10 and `eval_reading` v2, label `split`, 3 repeats. Every figure above is a rate over small integers — 14 reports, 5 to 12 controls — so treat a one-report change as noise rather than a trend.
 
 `backend/evals/floor.yaml` is the tracked record: the figure, the floor, the stability kappa, the off-target rate, the target, and the note saying what closes the gap. It holds aggregate numbers only.
 
@@ -337,7 +339,9 @@ That names a check id you can edit, so the work is "tighten DS-F2" rather than "
 ## Known limits
 
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
-- **Analytic depth was rewritten and is awaiting re-measurement.** Its first check scored 0.00 on six controls whose causal explanations had been removed: the judge passed every one. The cause was the check, not the reports: the fault was paragraph-level and capped the whole dimension, so one thin paragraph failed a report that traced reasoning elsewhere. It is now a report-level fault — no paragraph anywhere traces the reasoning — and stating what a cited passage says, with a citation, is explicitly not that fault. The floor file still records no floor for it until the rewritten check is measured.
+- **Analytic depth is measured, and the product does not always pass it.** The instrument validates at 0.75 confirmed sensitivity with kappa 0.82 on purpose-built bad cases. On the stored reports it passes 7 of 14; the six failures are reports that do not trace the mechanism their question names. That is a finding about the reports, not about the ruler — but it means "deep" is a measured claim with a mixed result, not a claim already met.
+- **Sense accuracy has no valid floor.** Its instrument fails the off-target check: a quarter of the controls aimed at *other* dimensions also fail it, so it is partly measuring a different construct. Its 0.60 confirmed sensitivity is weak, and half of the `colloquial_sense` rewrites explain the term rather than shift its sense, so they cannot trigger the fault by design.
+- **The public-set numbers cannot be produced locally yet.** `eval run` scores the sample question set against whatever corpus the database holds. The local database holds the operator's own library, not the sample corpus, so a public-set run scores the questions against the wrong sources and fails on completeness for that reason. `make samples-push` needs an `ingest:write` token.
 - **A saturated instrument supports no claim.** Before the controls, all four dimensions passed 100% of stored reports. That figure looked like evidence and was evidence of nothing. A documented capability needs a dimension with a validated instrument behind it.
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
 - **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.
