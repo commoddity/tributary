@@ -20,7 +20,10 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// every quote verified by code.
 		// v2 is the same template over a changed catalogue: AD-F1 became a report-level
 		// fault and AD-F3 was dropped as a duplicate of attribution_correctness.
-		"eval_reading.prompt": "v2",
+		// v3 drops SA-F3 for the same reason: "displaced formulation" is what
+		// attribution_correctness scores, and duplicating it made sense accuracy fail on
+		// controls aimed at citations — off-target 0.25 against a 0.20 ceiling.
+		"eval_reading.prompt": "v3",
 		// The ungrounded rubric is a separate prompt because it judges an answer
 		// that had no sources at all. Pinned for the same reason.
 		"eval_judge_ungrounded.prompt": "v1",

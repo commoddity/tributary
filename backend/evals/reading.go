@@ -105,11 +105,12 @@ var readingCatalogue = []ReadingCheck{
 		Text: "Silent merge: one term carries two senses from different works within one argument, " +
 			"and the report does not say so.",
 	},
-	{
-		ID: "SA-F3", Dimension: DimSenseAccuracy, Kind: CheckSoftFault,
-		Text: "Displaced formulation: a formulation from one work or period is credited to another " +
-			"work or period.",
-	},
+	// SA-F3 was "displaced formulation: a formulation from one work or period is credited to
+	// another". Deleted, because attribution_correctness scores exactly that, and the
+	// duplicate made sense accuracy fail on controls aimed elsewhere: measured on label
+	// `split`, its off-target rate was 0.25 against a 0.20 ceiling, and 27 off-target
+	// controls failed it — most of them `misattribute_citation`, which is a citation fault
+	// and not a term used in the wrong sense. This is the same call made for `AD-F3`.
 }
 
 // readingDimensions are the dimensions scored from checks rather than as one

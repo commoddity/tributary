@@ -144,7 +144,7 @@ func TestReadingChecksFor_coversEachDimensionOnce(t *testing.T) {
 	}{
 		{evals.DimDialecticalStructure, []string{"DS-F1", "DS-F2", "DS-F3", "DS-R2"}},
 		{evals.DimAnalyticDepth, []string{"AD-F1", "AD-F2", "AD-R2"}},
-		{evals.DimSenseAccuracy, []string{"SA-F1", "SA-F2", "SA-F3"}},
+		{evals.DimSenseAccuracy, []string{"SA-F1", "SA-F2"}},
 	}
 	for _, tt := range tests {
 		t.Run(string(tt.dimension), func(t *testing.T) {
