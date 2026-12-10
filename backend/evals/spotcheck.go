@@ -111,16 +111,38 @@ func mechanismBrief(c Control) string {
 			"that it is no longer one defect.\n"
 	case TransformColloquialSense:
 		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
-			"**Check:** one technical term now carries its everyday meaning, for example\n" +
-			"\"farming\" for \"farming out revenues\" read as growing a crop. The term is named in\n" +
-			"the entry, so read the sentences that use it.\n\n" +
-			"**Answer `no` if:** the term is used correctly and the rewrite changed nothing real.\n"
+			"**Check:** BEFORE uses the term in a specialised sense that the cited work intends.\n" +
+			"AFTER uses its everyday meaning instead. The term is named in the entry, so read\n" +
+			"only the sentences that use it — everything else should be untouched.\n\n" +
+			"**The change can be one word.** A real control from this batch turned *\"revenue\n" +
+			"farming\"* into *\"the farming of revenues as a crop\"*, and another turned *\"felicity\"*\n" +
+			"into *\"happiness\"*. That is a whole control, because it is enough to make the report\n" +
+			"read the term wrongly.\n\n" +
+			"**Expect some sentences to become subtly false.** This transform declares\n" +
+			"faithfulness and section fidelity as expected co-failures, so a sentence that now\n" +
+			"misstates the work is the defect working, not a fault in the rewrite. Do not answer\n" +
+			"`no` for that.\n\n" +
+			"**Answer `no` only if:** the term is still used in its specialised sense and the\n" +
+			"meaning did not actually shift — a synonym swap that leaves the sense intact, such\n" +
+			"as *\"farming\"* to *\"agriculture\"*.\n"
 	case TransformMergeSenses:
 		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n\n" +
-			"**Check:** where the report kept two senses of a term apart, the rewrite uses it as\n" +
-			"though it meant one thing, and the sentence drawing the distinction is gone.\n\n" +
-			"**Answer `no` if:** the report drew no such distinction in the first place, so there\n" +
-			"was nothing to merge.\n"
+			"**Check:** BEFORE keeps a term apart in two senses and says which is which — often\n" +
+			"with \"not a place\", \"as a project\", \"either… or\", or a sentence naming the\n" +
+			"distinction. AFTER uses the term as though it meant one thing throughout, and the\n" +
+			"distinction is gone. Read the sentences using the named term.\n\n" +
+			"**The distinction usually goes by being rewritten, not deleted.** Thirteen of the\n" +
+			"fourteen controls in this batch removed no sentence at all. On *colonial trade*,\n" +
+			"\"The sources do not reduce extraction to either naked coercion or neutral market\n" +
+			"exchange\" became \"The sources present extraction through both coercion and market\n" +
+			"exchange\" — the fork is collapsed in the wording. So do not expect a deleted\n" +
+			"sentence, and do not read the absence of one as a failure.\n\n" +
+			"**Expect some contradiction-handling to go with it.** This transform declares\n" +
+			"completeness and contradiction integrity as expected co-failures, so a report that\n" +
+			"now asserts one sense where it had held two apart is the defect working.\n\n" +
+			"**Answer `no` only if:** the report does not actually use the term in more than one\n" +
+			"sense before the rewrite, or AFTER still keeps the senses apart so nothing was\n" +
+			"collapsed.\n"
 	default:
 		return "**What this rewrite was asked to do:** " + transformDescription(c.Transform) + ".\n"
 	}
