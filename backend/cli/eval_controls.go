@@ -3,7 +3,7 @@
 // A control is a stored report with one defect in it. Building them is free; judging
 // them costs money and is a separate command, so an operator can inspect what will be
 // judged before approving the bill.
-package main
+package cli
 
 import (
 	"context"
@@ -26,12 +26,12 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-const controlsUsage = `Usage: tributary eval controls make    --report FILE [--report FILE ...] --out DIR [flags]
-       tributary eval controls judge   --controls DIR --label NAME [flags]
-       tributary eval controls summarise --controls DIR --label NAME [--confirmations FILE]
-       tributary eval controls compare --controls DIR --a LABEL --b LABEL
-       tributary eval controls sheet   --controls DIR
-       tributary eval controls score   --controls DIR --label NAME
+const controlsUsage = `Usage: tributary-cli eval controls make    --report FILE [--report FILE ...] --out DIR [flags]
+       tributary-cli eval controls judge   --controls DIR --label NAME [flags]
+       tributary-cli eval controls summarise --controls DIR --label NAME [--confirmations FILE]
+       tributary-cli eval controls compare --controls DIR --a LABEL --b LABEL
+       tributary-cli eval controls sheet   --controls DIR
+       tributary-cli eval controls score   --controls DIR --label NAME
 
 Builds known-bad copies of stored reports, judges them, and decides whether each
 dimension can fail.
@@ -64,7 +64,7 @@ dimension can fail.
 // evalControls dispatches the controls subcommands.
 func evalControls(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls needs a subcommand\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls needs a subcommand\n\n%s", controlsUsage)
 		return 2
 	}
 	switch args[0] {
@@ -84,7 +84,7 @@ func evalControls(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprint(stdout, controlsUsage)
 		return 0
 	default:
-		_, _ = fmt.Fprintf(stderr, "tributary: unknown eval controls command %q\n\n%s", args[0], controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: unknown eval controls command %q\n\n%s", args[0], controlsUsage)
 		return 2
 	}
 }
@@ -100,7 +100,7 @@ func roleRefs(cfg config.Config, role model.Role) ([]evals.ModelRef, error) {
 		entries = cfg.Models.ChatChain
 	}
 	if len(entries) == 0 {
-		return nil, fmt.Errorf("tributary: models.%s_chain is empty in the config", role)
+		return nil, fmt.Errorf("tributary-cli: models.%s_chain is empty in the config", role)
 	}
 	out := make([]evals.ModelRef, 0, len(entries))
 	for _, e := range entries {
@@ -130,37 +130,37 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, controlsUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls make flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls make flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval controls make does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval controls make does not take arguments")
 		return 2
 	}
 	reports := []string(reportFlags)
 	if len(reports) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls make needs at least one --report\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls make needs at least one --report\n\n%s", controlsUsage)
 		return 2
 	}
 	if strings.TrimSpace(*outDir) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls make needs --out\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls make needs --out\n\n%s", controlsUsage)
 		return 2
 	}
 	if !evals.WithinPrivateOut(*outDir) {
 		_, _ = fmt.Fprintf(stderr,
-			"tributary: controls may only be written under %s, because they carry report text (asked for %q)\n",
+			"tributary-cli: controls may only be written under %s, because they carry report text (asked for %q)\n",
 			evals.PrivateOutDir, *outDir)
 		return 2
 	}
 	if *generate && *maxCost <= 0 {
 		_, _ = fmt.Fprintln(stderr,
-			"tributary: --generate needs a positive --max-cost, so the bill cannot run away")
+			"tributary-cli: --generate needs a positive --max-cost, so the bill cannot run away")
 		return 2
 	}
 
 	set, counts, err := buildControlSet(reports)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// Targets and notes come from the current set files, not from the report a control
@@ -173,7 +173,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		for _, path := range setFlags {
 			s, serr := evals.Load(path)
 			if serr != nil {
-				_, _ = fmt.Fprintf(stderr, "tributary: %v\n", serr)
+				_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", serr)
 				return 1
 			}
 			sets = append(sets, s)
@@ -182,7 +182,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		set, missing = evals.ApplySetOverride(set, sets)
 		if len(missing) > 0 {
 			_, _ = fmt.Fprintf(stderr,
-				"tributary: %d question(s) are not in the --set files and keep their stored metadata: %s\n",
+				"tributary-cli: %d question(s) are not in the --set files and keep their stored metadata: %s\n",
 				len(missing), strings.Join(missing, ", "))
 		}
 		_, _ = fmt.Fprintf(stdout, "targets applied from %d set file(s)\n", len(sets))
@@ -195,23 +195,23 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	if *generate {
 		cfg, cfgErr := config.Load(config.PathFromFlag(*configFlag))
 		if cfgErr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", cfgErr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", cfgErr)
 			return 1
 		}
 		handler := logx.NewHandler(stderr, cfg.LogLevel)
 		log := logx.WithComponent(handler, "eval")
 		refs, rerr := roleRefs(cfg, model.RoleUtility)
 		if rerr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", rerr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", rerr)
 			return 2
 		}
 		prices := model.NewPricesFromConfig(cfg.Models)
 		if err := evals.RequirePrices(prices, refs); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 			return 2
 		}
 		if err := evals.RequireReasoningPrices(prices, refs); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 			return 2
 		}
 		transformCount := len(evals.GeneratedTransforms())
@@ -219,7 +219,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		for _, name := range transformFlags {
 			if !evals.IsGeneratedTransform(name) {
 				_, _ = fmt.Fprintf(stderr,
-					"tributary: %q is not a model-written transform; the known ones are %s\n",
+					"tributary-cli: %q is not a model-written transform; the known ones are %s\n",
 					name, strings.Join(evals.GeneratedTransforms(), ", "))
 				return 2
 			}
@@ -242,14 +242,14 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		}
 		if est.TotalUSD > *maxCost {
 			_, _ = fmt.Fprintf(stderr,
-				"tributary: the estimate $%.4f exceeds --max-cost $%.2f; raise the cap or drop --generate\n",
+				"tributary-cli: the estimate $%.4f exceeds --max-cost $%.2f; raise the cap or drop --generate\n",
 				est.TotalUSD, *maxCost)
 			return 2
 		}
 		ctx := context.Background()
 		chain, cerr := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 		if cerr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", cerr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", cerr)
 			return 1
 		}
 		runner := evals.NewRunner(evals.Options{
@@ -261,7 +261,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		generated, usage, gerr := generateAll(ctx, runner, set, prices, refs[0],
 			*concurrency, *maxCost, perCall, stderr, transforms)
 		if gerr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", gerr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", gerr)
 			return 1
 		}
 		set.Items = append(set.Items, generated...)
@@ -282,7 +282,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if err := evals.WriteControlSet(*outDir, set); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "controls: %s\nspot check: %s\nconfirmations: %s\n",
@@ -373,7 +373,7 @@ func generateAll(
 		}
 		mu.Unlock()
 		if overCap {
-			_, _ = fmt.Fprintf(stderr, "tributary: stopping at $%.4f before %q\n", spent, q.ID)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: stopping at $%.4f before %q\n", spent, q.ID)
 			break
 		}
 		g.Go(func() error {
@@ -542,27 +542,27 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, controlsUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls judge flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval controls judge does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval controls judge does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge needs --controls\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls judge needs --controls\n\n%s", controlsUsage)
 		return 2
 	}
 	if strings.TrimSpace(*label) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge needs --label\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls judge needs --label\n\n%s", controlsUsage)
 		return 2
 	}
 	if *reps < 1 {
-		_, _ = fmt.Fprintln(stderr, "tributary: --reps must be at least 1")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: --reps must be at least 1")
 		return 2
 	}
 	if *concurrency < 1 {
-		_, _ = fmt.Fprintln(stderr, "tributary: --concurrency must be at least 1")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: --concurrency must be at least 1")
 		return 2
 	}
 	// One reading call per dimension, so restricting them is the main cost lever: a
@@ -572,29 +572,29 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		d := evals.Dimension(strings.TrimSpace(name))
 		if !evals.IsReadingDimension(d) {
 			_, _ = fmt.Fprintf(stderr,
-				"tributary: --dimension must be a reading dimension, not %q; the others are answered by the main call\n", name)
+				"tributary-cli: --dimension must be a reading dimension, not %q; the others are answered by the main call\n", name)
 			return 2
 		}
 		dimensions = append(dimensions, d)
 	}
 	if *reps%2 == 0 {
 		_, _ = fmt.Fprintln(stderr,
-			"tributary: --reps should be odd; a tie counts as a failure, so an even count decides nothing")
+			"tributary-cli: --reps should be odd; a tie counts as a failure, so an even count decides nothing")
 		return 2
 	}
 	if *maxCost <= 0 {
 		_, _ = fmt.Fprintln(stderr,
-			"tributary: eval controls judge needs a positive --max-cost, so the bill cannot run away")
+			"tributary-cli: eval controls judge needs a positive --max-cost, so the bill cannot run away")
 		return 2
 	}
 
 	set, err := evals.ReadControlSet(*controlsDir)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	if len(set.Originals) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: %s holds no originals to judge\n", *controlsDir)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %s holds no originals to judge\n", *controlsDir)
 		return 1
 	}
 	if len(setFlags) > 0 {
@@ -602,7 +602,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		for _, path := range setFlags {
 			s, serr := evals.Load(path)
 			if serr != nil {
-				_, _ = fmt.Fprintf(stderr, "tributary: %v\n", serr)
+				_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", serr)
 				return 1
 			}
 			sets = append(sets, s)
@@ -611,7 +611,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		set, missing = evals.ApplySetOverride(set, sets)
 		if len(missing) > 0 {
 			_, _ = fmt.Fprintf(stderr,
-				"tributary: %d question(s) are not in the --set files and keep their stored metadata: %s\n",
+				"tributary-cli: %d question(s) are not in the --set files and keep their stored metadata: %s\n",
 				len(missing), strings.Join(missing, ", "))
 		}
 	}
@@ -633,31 +633,31 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 			names = append(names, string(d))
 		}
 		_, _ = fmt.Fprintf(stderr,
-			"tributary: no question in the control set carries targets for %s, so this run would "+
+			"tributary-cli: no question in the control set carries targets for %s, so this run would "+
 				"measure the faults without the requirements.\n"+
-				"tributary: pass --set with the current question set, or --allow-untargeted if a "+
+				"tributary-cli: pass --set with the current question set, or --allow-untargeted if a "+
 				"faults-only figure is what you want.\n", strings.Join(names, ", "))
 		return 2
 	}
 
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	prices := model.NewPricesFromConfig(cfg.Models)
 	role := model.Role(*judgeRole)
 	refs, err := roleRefs(cfg, role)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 2
 	}
 	if err := evals.RequirePrices(prices, refs); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 2
 	}
 	if err := evals.RequireReasoningPrices(prices, refs); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 2
 	}
 	items := evals.SampledItemCount(set, *samplePer, dimensions)
@@ -704,8 +704,8 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		}
 		if drift := existing.Judge.Incomparable(incoming); drift != "" {
 			_, _ = fmt.Fprintf(stderr,
-				"tributary: label %q already exists and was measured with a different instrument: %s\n"+
-					"tributary: pass --replace to overwrite it, or choose another --label\n", *label, drift)
+				"tributary-cli: label %q already exists and was measured with a different instrument: %s\n"+
+					"tributary-cli: pass --replace to overwrite it, or choose another --label\n", *label, drift)
 			return 2
 		}
 	}
@@ -715,7 +715,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	}
 	if est.TotalUSD > *maxCost {
 		_, _ = fmt.Fprintf(stderr,
-			"tributary: the estimate $%.4f exceeds --max-cost $%.2f; raise the cap\n", est.TotalUSD, *maxCost)
+			"tributary-cli: the estimate $%.4f exceeds --max-cost $%.2f; raise the cap\n", est.TotalUSD, *maxCost)
 		return 2
 	}
 
@@ -724,7 +724,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	chain, cerr := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 	if cerr != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", cerr)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", cerr)
 		return 1
 	}
 	runner := evals.NewRunner(evals.Options{
@@ -747,12 +747,12 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		},
 	})
 	if jerr != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls judge: %v\n", jerr)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls judge: %v\n", jerr)
 		return 1
 	}
 	results.SetOverride = []string(setFlags)
 	if err := evals.WriteControlResults(*controlsDir, *label, set, results); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	log.Info("eval_controls_done",
@@ -775,37 +775,37 @@ func evalControlsSummarise(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, controlsUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls summarise flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls summarise flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval controls summarise does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval controls summarise does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*label) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls summarise needs --controls and --label\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls summarise needs --controls and --label\n\n%s", controlsUsage)
 		return 2
 	}
 	set, err := evals.ReadControlSet(*controlsDir)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	results, err := evals.ReadControlResults(*controlsDir, *label)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	confirmations, err := readConfirmations(*controlsDir, *confirmationsPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// No model call: the confirmations arrive after the paid run, and this is how a
 	// late yes changes a reported status without re-judging anything.
 	results.Validation = evals.SummariseControls(set, results.Results, confirmations)
 	if err := evals.WriteControlResults(*controlsDir, *label, set, results); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprint(stdout, evals.RenderControls(*label, set, results))
@@ -821,21 +821,21 @@ func evalControlsSheet(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, controlsUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls sheet flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls sheet flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval controls sheet does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval controls sheet does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls sheet needs --controls\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls sheet needs --controls\n\n%s", controlsUsage)
 		return 2
 	}
 	// No model call: the controls already exist, and only the order a person reads
 	// them in changed. Answers already written are carried across.
 	if err := evals.RenderControlSheet(*controlsDir); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "spot check: %s\nconfirmations: %s\n",
@@ -854,37 +854,37 @@ func evalControlsScore(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, controlsUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls score flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls score flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval controls score does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval controls score does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*label) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls score needs --controls and --label\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls score needs --controls and --label\n\n%s", controlsUsage)
 		return 2
 	}
 	set, err := evals.ReadControlSet(*controlsDir)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// No model call: the count reads the text, so the same label is free to produce and
 	// free to re-produce after a rule change.
 	results, err := evals.ScoreCodeDimensions(set, *label)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	confirmations, err := readConfirmations(*controlsDir, "")
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	results.Validation = evals.SummariseControls(set, results.Results, confirmations)
 	if err := evals.WriteControlResults(*controlsDir, *label, set, results); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprint(stdout, evals.RenderControls(*label, set, results))
@@ -902,22 +902,22 @@ func evalControlsCompare(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, controlsUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls compare flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls compare flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval controls compare does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval controls compare does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*controlsDir) == "" || strings.TrimSpace(*aLabel) == "" || strings.TrimSpace(*bLabel) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval controls compare needs --controls, --a and --b\n\n%s", controlsUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval controls compare needs --controls, --a and --b\n\n%s", controlsUsage)
 		return 2
 	}
 	sets := make(map[string]evals.ControlResults, 2)
 	for _, label := range []string{*aLabel, *bLabel} {
 		got, err := evals.ReadControlResults(*controlsDir, label)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 			return 1
 		}
 		sets[label] = got
@@ -925,7 +925,7 @@ func evalControlsCompare(args []string, stdout, stderr io.Writer) int {
 	doc := evals.RenderControlComparison(*aLabel, sets[*aLabel], *bLabel, sets[*bLabel])
 	path := filepath.Join(*controlsDir, "compare-"+*aLabel+"-"+*bLabel+".md")
 	if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write comparison: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write comparison: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "comparison: %s\n\n", path)

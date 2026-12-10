@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -12,7 +12,7 @@ import (
 // something real to read, matching the push command's tests.
 func writeConfig(t *testing.T) string {
 	t.Helper()
-	b, err := os.ReadFile("../../../tributary.example.yaml")
+	b, err := os.ReadFile("../../tributary.example.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,11 +105,11 @@ func TestImportConfigError(t *testing.T) {
 }
 
 func TestImportHelp(t *testing.T) {
-	var out, errb bytes.Buffer
-	if code := run([]string{"--help"}, &out, &errb); code != 0 {
+	var out bytes.Buffer
+	if code := Execute([]string{"import", "--help"}, &out, &bytes.Buffer{}); code != 0 {
 		t.Fatalf("code = %d", code)
 	}
-	for _, want := range []string{"--manifest", "--export", "ingest:write"} {
+	for _, want := range []string{"manifest", "export", "sync"} {
 		if !strings.Contains(out.String(), want) {
 			t.Fatalf("usage does not mention %q", want)
 		}

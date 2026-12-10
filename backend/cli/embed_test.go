@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"bytes"
@@ -67,7 +67,7 @@ func TestEmbedCheck(t *testing.T) {
 			local, localSeen := embedServer(t, 0)
 			bulk, bulkSeen := embedServer(t, tt.bulkAxis)
 			var stdout, stderr bytes.Buffer
-			code := run([]string{
+			code := Execute([]string{
 				"embed", "check", "--config", cfg,
 				"--local-base-url", local.URL + "/v1", "--local-model", "local-model",
 				"--bulk-base-url", bulk.URL + "/v1", "--bulk-model", "bulk-model",

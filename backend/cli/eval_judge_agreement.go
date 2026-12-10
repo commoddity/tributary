@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -38,26 +38,26 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval judge-agreement flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval judge-agreement flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*reportPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval judge-agreement needs --report\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval judge-agreement needs --report\n\n%s", evalUsage)
 		return 2
 	}
 	if *runs < 2 {
-		_, _ = fmt.Fprintf(stderr, "tributary: --runs must be at least 2\n")
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: --runs must be at least 2\n")
 		return 2
 	}
 
 	raw, err := os.ReadFile(*reportPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: read report: %v\n", err)
 		return 1
 	}
 	var rep evals.Report
 	if err := json.Unmarshal(raw, &rep); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: parse report: %v\n", err)
 		return 1
 	}
 
@@ -80,7 +80,7 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(usable) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: this report has no judged answers with passages "+
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: this report has no judged answers with passages "+
 			"to re-score; use a run with --baselines research\n")
 		return 1
 	}
@@ -97,7 +97,7 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	handler := logx.NewHandler(stderr, cfg.LogLevel)
@@ -106,14 +106,14 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	st, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
 		return 1
 	}
 	defer st.Close()
 
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	judge := evals.NewRunner(evals.Options{
@@ -162,11 +162,11 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 	doc := evals.RenderJudgeAgreement(agreement)
 	if *outPath != "" {
 		if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: create out dir: %v\n", err)
 			return 1
 		}
 		if err := os.WriteFile(*outPath, []byte(doc), 0o644); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: write: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: write: %v\n", err)
 			return 1
 		}
 		_, _ = fmt.Fprintf(stdout, "judge agreement: %s\n\n", *outPath)

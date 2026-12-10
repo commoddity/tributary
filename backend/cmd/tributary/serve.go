@@ -23,9 +23,8 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/research"
-	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/server"
-	"github.com/commoddity/tributary/backend/skills"
+	"github.com/commoddity/tributary/backend/stack"
 	usagepkg "github.com/commoddity/tributary/backend/usage"
 )
 
@@ -104,7 +103,7 @@ func headChatModel(cfg config.Config) func() (string, string) {
 }
 
 func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, checks []server.ReadyCheck, authn auth.Authenticator) (*server.Server, error) {
-	emb, err := newEmbedder(cfg)
+	emb, err := stack.NewEmbedder(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +122,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 		MaxDocumentBytes: cfg.MaxDocumentBytes, Log: logx.WithComponent(handler, "ingest"),
 	}
 	routes := server.Deps{Ingest: &ingestDeps}
-	retriever, err := newRetriever(cfg, st, emb, handler)
+	retriever, err := stack.NewRetriever(cfg, st, emb, handler)
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +216,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 			Log:     slog.New(handler),
 		}
 		routes.Chat = &chatDeps
-		svc := researchService(cfg, st, retriever, chain, handler)
+		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
 		routes.Research = &server.ResearchDeps{Runner: svc, Log: slog.New(handler)}
 		srv.SetBackground(func(ctx context.Context) {
 			svc.Steps()
@@ -253,64 +252,4 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 	}
 	server.Mount(srv, routes)
 	return srv, nil
-}
-
-func researchService(cfg config.Config, st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) *research.Service {
-	methods := []string{"build-a-timeline", "compare-sources", "literature-review"}
-	catalog, _ := skills.Load(cfg.ResearchMethodDirs)
-	if names := catalog.List(); len(names) > 0 {
-		methods = methods[:0]
-		for _, item := range names {
-			methods = append(methods, item.Name)
-		}
-	}
-	budget := cfg.ResearchJobBudgetUSD
-	if budget <= 0 {
-		budget = 0.25
-	}
-	lease := cfg.ResearchLeaseTTL
-	if lease <= 0 {
-		lease = 30 * time.Second
-	}
-	var mdl model.Model
-	if chain != nil {
-		// Research gets its own view of the chain, so research.temperature reaches the
-		// research steps and not the chat path that shares the same chain.
-		mdl = model.WithSampling(chain, cfg.ResearchTemperature, nil)
-	}
-	var ground research.FacetLister
-	if retriever != nil {
-		ground = retriever
-	}
-	hub := research.NewHub()
-	log := slog.New(handler)
-	deps := research.HarvestDeps{
-		Retriever: retriever, Model: mdl, Store: st, Methods: methods,
-		Config: research.DefaultHarvest(), Log: logx.WithComponent(handler, "research"),
-		SkipRerank: !cfg.ResearchRerank,
-	}
-	writer := research.WriteDeps{
-		Model: mdl, Loader: prompts.Loader{}, Store: st,
-		// The writer reads the passage a citation points at, not only the sentence the
-		// harvest clipped. The stored quote averages under 200 characters and the chunk it
-		// came from over 1,800, so a writer given only the sentence makes claims about an
-		// argument it cannot see — and the citation then fails against the section a reader
-		// would open when they click it.
-		PassageText: func(ctx context.Context, chunkID int64) (string, bool) {
-			texts, err := st.ListChunkTexts(ctx, []int64{chunkID})
-			if err != nil || len(texts) == 0 {
-				return "", false
-			}
-			return texts[0].Text, true
-		},
-	}
-	return &research.Service{
-		Engine: &research.Engine{
-			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
-			Log: log,
-		},
-		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
-		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
-		Conversations: st, Log: log,
-	}
 }

@@ -1,28 +1,33 @@
-package main
+package cli
 
 import (
 	"context"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/corpus"
 	"github.com/commoddity/tributary/backend/logx"
 )
 
 // importRun executes one import run, or a repeating one in sync mode.
-func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int {
+func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer) int {
 	cacheDir, statePath, err := resolvePaths(opts)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 2
 	}
 	stateDir := filepath.Dir(statePath)
 
-	log := logx.WithComponent(logx.NewHandler(stderr, slog.LevelInfo), "corpus-import")
+	cfg, err := config.Load(config.PathFromFlag(opts.ConfigPath))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
+		return 1
+	}
+	log := logx.WithComponent(logx.NewHandler(stderr, cfg.LogLevel), "corpus-import")
 	fetcher := corpus.NewFetcher(corpus.FetchOptions{})
 
 	// oneRun performs a single walk. In sync mode it sends the previous run's
@@ -56,6 +61,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			Kind:         opts.Kind,
 			MaxItems:     opts.MaxItems,
 			ResumeCursor: resumeCursor,
+			Log:          log,
 		})
 		if err != nil {
 			// An interrupted or fatal run still reports what it achieved, so an
@@ -84,9 +90,6 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 			"duration", time.Since(startedAt).Round(time.Millisecond).String())
 		_, _ = fmt.Fprint(stdout, res.Summary())
 		if res.FailedItems() > 0 {
-			if detail := res.FailureSummary(); detail != "" {
-				_, _ = fmt.Fprint(stderr, detail)
-			}
 			return fmt.Errorf("%d item(s) failed", res.FailedItems())
 		}
 		return nil
@@ -94,7 +97,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 
 	if !opts.Sync {
 		if err := oneRun(ctx, opts.Full); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 			return 1
 		}
 		return 0
@@ -112,7 +115,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 		Location:       opts.Location,
 	}); err != nil {
 		log.Error("sync", "outcome", "failed", "operation", "sync", "error_class", "last_run")
-		_, _ = fmt.Fprintf(stderr, "tributary-import: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	log.Info("sync", "outcome", "stopped", "operation", "sync")
@@ -122,7 +125,7 @@ func importRun(ctx context.Context, opts options, stdout, stderr io.Writer) int 
 // resolvePaths picks the cache and state locations, defaulting both outside the
 // repository. A default that lands in the working tree would put corpus-derived
 // state into tracked files, which the importer must never do.
-func resolvePaths(opts options) (cacheDir, statePath string, err error) {
+func resolvePaths(opts ImportOptions) (cacheDir, statePath string, err error) {
 	cacheDir = opts.CacheDir
 	if cacheDir == "" {
 		base, derr := os.UserCacheDir()

@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -45,27 +45,27 @@ func evalReplay(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval replay flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval replay flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*jobID) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval replay needs --job\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval replay needs --job\n\n%s", evalUsage)
 		return 2
 	}
 	id, err := uuid.Parse(strings.TrimSpace(*jobID))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: --job %q is not a uuid\n", *jobID)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: --job %q is not a uuid\n", *jobID)
 		return 2
 	}
 	if *reps < 2 {
 		// One replay cannot be compared with itself, and the whole point is the spread.
-		_, _ = fmt.Fprintf(stderr, "tributary: --reps must be at least 2\n")
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: --reps must be at least 2\n")
 		return 2
 	}
 
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	handler := logx.NewHandler(stderr, cfg.LogLevel)
@@ -74,29 +74,29 @@ func evalReplay(args []string, stdout, stderr io.Writer) int {
 	ctx := context.Background()
 	st, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
 		return 1
 	}
 	defer st.Close()
 
 	job, err := st.GetResearchJob(ctx, id)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	var plan research.Plan
 	if err := json.Unmarshal(job.Plan, &plan); err != nil || len(plan.SubQuestions) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: job %s has no stored plan; only a planned job can be replayed\n", id)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: job %s has no stored plan; only a planned job can be replayed\n", id)
 		return 1
 	}
 
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	if len(chain.Chat) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: replay needs a configured chat provider\n")
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: replay needs a configured chat provider\n")
 		return 1
 	}
 
@@ -125,7 +125,7 @@ func evalReplay(args []string, stdout, stderr io.Writer) int {
 	for i := 0; i < *reps; i++ {
 		rep, rerr := research.Replay(ctx, research.ReplayInput{Job: job, Plan: plan, Deps: deps})
 		if rerr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: replay %d: %v\n", i+1, rerr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: replay %d: %v\n", i+1, rerr)
 			return 1
 		}
 		replays = append(replays, rep.Markdown())
@@ -142,11 +142,11 @@ func evalReplay(args []string, stdout, stderr io.Writer) int {
 	})
 	if *outPath != "" {
 		if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: create out dir: %v\n", err)
 			return 1
 		}
 		if err := os.WriteFile(*outPath, []byte(doc), 0o644); err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: write: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: write: %v\n", err)
 			return 1
 		}
 		_, _ = fmt.Fprintf(stdout, "replay comparison: %s\n\n", *outPath)

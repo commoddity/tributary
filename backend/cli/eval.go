@@ -1,4 +1,4 @@
-package main
+package cli
 
 import (
 	"context"
@@ -26,27 +26,28 @@ import (
 	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/stack"
 	"github.com/google/uuid"
 	"go.yaml.in/yaml/v4"
 )
 
-const evalUsage = `Usage: tributary eval run --set PATH [flags]
-       tributary eval labels --set PATH [--out FILE]
-       tributary eval publish-check --report FILE --set PATH
-       tributary eval label-sheet --report FILE --out DIR [--set PATH]
-       tributary eval reader-review --report FILE --out FILE [--limit N]
-       tributary eval reports --report FILE --out FILE [--limit N]
-       tributary eval question-import --sheet FILE --out FILE [--name NAME]
-       tributary eval question-import --csv FILE   --out FILE [--name NAME]
-       tributary eval label-import --sheet FILE --out FILE
-       tributary eval replay --job ID [--reps N] [--temperature T]
-       tributary eval judge-agreement --report FILE [--runs N] [--limit N]
-       tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
-       tributary eval controls make --report FILE [--report FILE ...] --out DIR [flags]
-       tributary eval floor show  [--floor FILE]
-       tributary eval floor check --controls DIR --label NAME
-       tributary eval floor gap   --controls DIR --label NAME --dimension D
-       tributary eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
+const evalUsage = `Usage: tributary-cli eval run --set PATH [flags]
+       tributary-cli eval labels --set PATH [--out FILE]
+       tributary-cli eval publish-check --report FILE --set PATH
+       tributary-cli eval label-sheet --report FILE --out DIR [--set PATH]
+       tributary-cli eval reader-review --report FILE --out FILE [--limit N]
+       tributary-cli eval reports --report FILE --out FILE [--limit N]
+       tributary-cli eval question-import --sheet FILE --out FILE [--name NAME]
+       tributary-cli eval question-import --csv FILE   --out FILE [--name NAME]
+       tributary-cli eval label-import --sheet FILE --out FILE
+       tributary-cli eval replay --job ID [--reps N] [--temperature T]
+       tributary-cli eval judge-agreement --report FILE [--runs N] [--limit N]
+       tributary-cli eval compare --group LABEL=DIR [--group LABEL=DIR ...]
+       tributary-cli eval controls make --report FILE [--report FILE ...] --out DIR [flags]
+       tributary-cli eval floor show  [--floor FILE]
+       tributary-cli eval floor check --controls DIR --label NAME
+       tributary-cli eval floor gap   --controls DIR --label NAME --dimension D
+       tributary-cli eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -71,7 +72,7 @@ existing labels file.
 
 func evalCmd(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval needs a subcommand\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval needs a subcommand\n\n%s", evalUsage)
 		return 2
 	}
 	switch args[0] {
@@ -105,7 +106,7 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0
 	default:
-		_, _ = fmt.Fprintf(stderr, "tributary: unknown eval command %q\n\n%s", args[0], evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: unknown eval command %q\n\n%s", args[0], evalUsage)
 		return 2
 	}
 }
@@ -129,21 +130,21 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval flags: %v\n", err)
 		return 2
 	}
 	if fs.NArg() > 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval run does not take arguments")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval run does not take arguments")
 		return 2
 	}
 	if strings.TrimSpace(*setPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval run needs --set\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval run needs --set\n\n%s", evalUsage)
 		return 2
 	}
 	if *maxCost <= 0 {
 		// A missing cap is the one thing this command must never allow: an
 		// unbounded run over a set of theory questions is a real bill.
-		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs a positive --max-cost")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval run needs a positive --max-cost")
 		return 2
 	}
 	// Baselines and sweeps are real now. The names are validated here, before any
@@ -151,19 +152,19 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	// model chain has been built.
 	baselineList, err := evals.ParseBaselines(*baselines)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 2
 	}
 	modelSweep, err := parseModelList(*sweepModels)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 2
 	}
 	rerankerSweep := splitList(*rerankers)
 
 	set, err := evals.Load(*setPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// Decide the output directory before any work: a private set writing into the
@@ -171,14 +172,14 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	// paid run would mean the report already exists in the wrong place.
 	resolvedOut, err := evals.OutputDir(*setPath, *outDir)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 2
 	}
 	*outDir = resolvedOut
 	if *only != "" {
 		filtered, ok := set.Only(*only)
 		if !ok {
-			_, _ = fmt.Fprintf(stderr, "tributary: no question with id %q\n", *only)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: no question with id %q\n", *only)
 			return 2
 		}
 		set = filtered
@@ -190,7 +191,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	handler := logx.NewHandler(stderr, cfg.LogLevel)
@@ -200,28 +201,28 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	defer stop()
 
 	if cfg.DatabaseURL == "" {
-		_, _ = fmt.Fprintln(stderr, "tributary: database url is not configured; set TRIBUTARY_DB__URL")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: database url is not configured; set TRIBUTARY_DB__URL")
 		return 1
 	}
 	st, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		// Name the host and database, never the URL: it carries the password.
-		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
 		return 1
 	}
 	defer st.Close()
 
-	emb, err := newEmbedder(cfg)
+	emb, err := stack.NewEmbedder(cfg)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// The eval retriever keeps at least the deepest reported cutoff, because the
 	// search service rejects a request whose limit exceeds the configured keep and
 	// recall@20 would otherwise be unmeasurable.
-	retriever, err := newRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())
+	retriever, err := stack.NewRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// Retrieval scoring branches here, before any model is built, so the free half
@@ -243,11 +244,11 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	}
 	chain, err := model.NewChainFromConfig(ctx, cfg.Models, cfg.ModelAPIKeys, &model.RefusalDetector{}, nil)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	if len(chain.Chat) == 0 {
-		_, _ = fmt.Fprintln(stderr, "tributary: eval needs a configured chat provider")
+		_, _ = fmt.Fprintln(stderr, "tributary-cli: eval needs a configured chat provider")
 		return 1
 	}
 
@@ -256,7 +257,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	// with no rate costs zero, and a run whose spend never rises never reaches its
 	// cap, so the cap would be decorative and the bill real.
 	if err := evals.RequirePrices(prices, evalModelRefs(chain, model.Role(*judgeRole))); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 
@@ -265,7 +266,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	// the answer prompt is read per call, but a missing judge prompt would only
 	// surface after the first answer had already been paid for.
 	if _, err := prompts.Text("eval_judge.prompt"); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval judge prompt missing: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval judge prompt missing: %v\n", err)
 		return 1
 	}
 	answerVersion, _ := prompts.Version("chat_answer.prompt")
@@ -292,7 +293,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	})
 	report, err := runner.Run(ctx)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval run: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval run: %v\n", err)
 		return 1
 	}
 	report.StartedAt = time.Now().UTC().Format(time.RFC3339)
@@ -321,7 +322,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	}
 
 	if err := report.Write(*outDir); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	log.Info("eval_run",
@@ -366,7 +367,7 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 	})
 	report, err := run.Run(ctx)
 	if err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "tributary: eval retrieval: %v\n", err)
+		_, _ = fmt.Fprintf(d.stderr, "tributary-cli: eval retrieval: %v\n", err)
 		return 1
 	}
 	doc := evals.Report{
@@ -389,7 +390,7 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 		Retrieval: report,
 	}
 	if err := doc.Write(d.outDir); err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(d.stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	d.log.Info("eval_retrieval",
@@ -669,7 +670,7 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 // checkpoint exists for.
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
-	driver := researchServiceDriver{svc: researchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
+	driver := researchServiceDriver{svc: stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
 
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
@@ -932,25 +933,25 @@ func evalPublishCheck(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval publish-check flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval publish-check flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*setPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval publish-check needs --report and --set\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval publish-check needs --report and --set\n\n%s", evalUsage)
 		return 2
 	}
 	raw, err := os.ReadFile(*reportPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: read report: %v\n", err)
 		return 1
 	}
 	var report evals.Report
 	if err := json.Unmarshal(raw, &report); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: parse report: %v\n", err)
 		return 1
 	}
 	if err := evals.Publishable(report, *setPath); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintln(stdout, "publishable")
@@ -972,16 +973,16 @@ func evalLabels(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval labels flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval labels flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*setPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval labels needs --set\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval labels needs --set\n\n%s", evalUsage)
 		return 2
 	}
 	set, err := evals.Load(*setPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	target := *out
@@ -992,16 +993,16 @@ func evalLabels(args []string, stdout, stderr io.Writer) int {
 	// written over real labels would silently destroy the only human judgement the
 	// project has.
 	if _, err := os.Stat(target); err == nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %s already exists; refusing to overwrite labels\n", target)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %s already exists; refusing to overwrite labels\n", target)
 		return 1
 	}
 	raw, err := yaml.Marshal(evals.NewLabelSkeleton(set))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: encode labels: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: encode labels: %v\n", err)
 		return 1
 	}
 	if err := os.WriteFile(target, raw, 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write labels: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write labels: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "labels: %s (%d questions, %d verdicts to fill in)\n",
@@ -1024,7 +1025,7 @@ func calibrate(set evals.Set, setPath string, report evals.Report, stderr io.Wri
 	if err != nil {
 		// A labels file that does not match the set is a fault worth surfacing, but
 		// it must not discard a run that was already paid for.
-		_, _ = fmt.Fprintf(stderr, "tributary: calibration skipped: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: calibration skipped: %v\n", err)
 		return nil
 	}
 	judged := make(map[string]evals.Judgement, len(report.Questions))
@@ -1087,7 +1088,7 @@ func evalCompare(
 	})
 	if est.TotalUSD > 0 {
 		if err := est.WithinCap(maxCost); err != nil {
-			_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+			_, _ = fmt.Fprintf(d.stderr, "tributary-cli: %v\n", err)
 			return 2
 		}
 	}
@@ -1099,13 +1100,13 @@ func evalCompare(
 
 	cmp, err := evalBaselines(ctx, d, baselines, maxCost)
 	if err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(d.stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	if len(matrix) > 0 {
 		ranked, serr := evalSweep(ctx, d, matrix, maxCost)
 		if serr != nil {
-			_, _ = fmt.Fprintf(d.stderr, "tributary: sweep: %v\n", serr)
+			_, _ = fmt.Fprintf(d.stderr, "tributary-cli: sweep: %v\n", serr)
 			return 1
 		}
 		cmp.Ranked = ranked
@@ -1137,7 +1138,7 @@ func evalCompare(
 	// carried real judgements — the numbers were in the file but the summary contradicted them.
 	doc.Finish()
 	if err := doc.Write(d.outDir); err != nil {
-		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(d.stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(d.stdout, "comparison: %d baseline(s)\nreport: %s\n",
@@ -1326,21 +1327,21 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval label-sheet flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval label-sheet flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outDir) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval label-sheet needs --report and --out\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval label-sheet needs --report and --out\n\n%s", evalUsage)
 		return 2
 	}
 	raw, err := os.ReadFile(*reportPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: read report: %v\n", err)
 		return 1
 	}
 	var report evals.Report
 	if err := json.Unmarshal(raw, &report); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: parse report: %v\n", err)
 		return 1
 	}
 	// A report written before the set was recorded in it still has answers worth
@@ -1349,20 +1350,20 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	if len(report.QuestionSet) == 0 && strings.TrimSpace(*setPath) != "" {
 		set, serr := evals.Load(*setPath)
 		if serr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", serr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", serr)
 			return 1
 		}
 		report.QuestionSet = set.Questions
 	}
 	if err := os.MkdirAll(*outDir, 0o755); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: create out dir: %v\n", err)
 		return 1
 	}
 	dims := evals.DefaultLabelDimensions()
 	if strings.TrimSpace(*dimsFlag) != "" {
 		parsed, derr := evals.ParseLabelDimensions(*dimsFlag)
 		if derr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", derr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", derr)
 			return 2
 		}
 		dims = parsed
@@ -1371,12 +1372,12 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	// The sheet first, and closed before the verdicts file is even opened.
 	sheetPath := filepath.Join(*outDir, "label-sheet.md")
 	if err := os.WriteFile(sheetPath, []byte(evals.LabelSheet(report, dims, *limit)), 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write sheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write sheet: %v\n", err)
 		return 1
 	}
 	verdictsPath := filepath.Join(*outDir, "judge-verdicts.md")
 	if err := os.WriteFile(verdictsPath, []byte(evals.JudgeVerdictsDoc(report, dims, *limit)), 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write verdicts: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write verdicts: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "sheet:    %s\nverdicts: %s\n\nOpen the sheet. Do not open the verdicts file until your own are written.\n",
@@ -1404,7 +1405,7 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval question-import flags: %v\n", err)
 		return 2
 	}
 	// One source at a time: two would raise a question about which wins, and a merge is a
@@ -1412,11 +1413,11 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 	inSheet := strings.TrimSpace(*sheetPath)
 	inCSV := strings.TrimSpace(*csvPath)
 	if strings.TrimSpace(*outPath) == "" || (inSheet == "" && inCSV == "") {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import needs --out and one of --sheet or --csv\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval question-import needs --out and one of --sheet or --csv\n\n%s", evalUsage)
 		return 2
 	}
 	if inSheet != "" && inCSV != "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import takes --sheet or --csv, not both\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval question-import takes --sheet or --csv, not both\n\n%s", evalUsage)
 		return 2
 	}
 
@@ -1428,7 +1429,7 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 	if inCSV != "" {
 		f, oerr := os.Open(inCSV)
 		if oerr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: read CSV: %v\n", oerr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: read CSV: %v\n", oerr)
 			return 1
 		}
 		defer func() { _ = f.Close() }()
@@ -1436,13 +1437,13 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 	} else {
 		raw, oerr := os.ReadFile(inSheet)
 		if oerr != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", oerr)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: read sheet: %v\n", oerr)
 			return 1
 		}
 		questions, problems, err = evals.ParseQuestionIntake(string(raw))
 	}
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// Problems print before anything is written, because a person needs to know which
@@ -1460,24 +1461,24 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 	set := evals.IntakeToSet(*name, questions)
 	body, err := yaml.Marshal(set)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: marshal set: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: marshal set: %v\n", err)
 		return 1
 	}
 	// Validate what we are about to write rather than trusting the builder.
 	if _, err := evals.Parse(body); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: the imported set is not valid: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: the imported set is not valid: %v\n", err)
 		return 1
 	}
 	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: create out dir: %v\n", err)
 		return 1
 	}
 	if err := os.WriteFile(*outPath, body, 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write set: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write set: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "set: %s (%d question(s), judging-only)\n\nRun it with:\n  "+
-		"tributary eval run --set %s --max-cost 2.00\n", *outPath, len(set.Questions), *outPath)
+		"tributary-cli eval run --set %s --max-cost 2.00\n", *outPath, len(set.Questions), *outPath)
 	return 0
 }
 
@@ -1497,21 +1498,21 @@ func evalReports(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval reports flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval reports flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval reports needs --report and --out\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval reports needs --report and --out\n\n%s", evalUsage)
 		return 2
 	}
 	raw, err := os.ReadFile(*reportPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: read report: %v\n", err)
 		return 1
 	}
 	var rep evals.Report
 	if err := json.Unmarshal(raw, &rep); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: parse report: %v\n", err)
 		return 1
 	}
 	// The reports live on the answers, which a research run stores under its comparison
@@ -1524,17 +1525,17 @@ func evalReports(args []string, stdout, stderr io.Writer) int {
 	}
 	samples := evals.SamplesFromAnswer(answers)
 	if len(samples) == 0 {
-		_, _ = fmt.Fprintf(stderr, "tributary: this report carries no research reports; "+
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: this report carries no research reports; "+
 			"only a run with --baselines research writes them\n")
 		return 1
 	}
 	picked := evals.PickSpread(samples, *limit)
 	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: create out dir: %v\n", err)
 		return 1
 	}
 	if err := os.WriteFile(*outPath, []byte(evals.RenderSamples(picked)), 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write reports: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write reports: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "reports: %s (%d of %d, spread across the score range)\n\n"+
@@ -1560,21 +1561,21 @@ func evalReaderReview(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval reader-review flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval reader-review flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*reportPath) == "" || strings.TrimSpace(*outPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval reader-review needs --report and --out\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval reader-review needs --report and --out\n\n%s", evalUsage)
 		return 2
 	}
 	raw, err := os.ReadFile(*reportPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: read report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: read report: %v\n", err)
 		return 1
 	}
 	var report evals.Report
 	if err := json.Unmarshal(raw, &report); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: parse report: %v\n", err)
 		return 1
 	}
 	doc := evals.ReaderReviewDoc(evals.ReaderReviewSettings{
@@ -1583,11 +1584,11 @@ func evalReaderReview(args []string, stdout, stderr io.Writer) int {
 		PassageChars: *passageChars,
 	})
 	if err := os.MkdirAll(filepath.Dir(*outPath), 0o755); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: create out dir: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: create out dir: %v\n", err)
 		return 1
 	}
 	if err := os.WriteFile(*outPath, []byte(doc), 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write review: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write review: %v\n", err)
 		return 1
 	}
 	_, _ = fmt.Fprintf(stdout, "review: %s\n\nAnswer in it and send it back. Stop early if you get bored — "+
@@ -1610,21 +1611,21 @@ func evalLabelImport(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval label-import flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval label-import flags: %v\n", err)
 		return 2
 	}
 	if strings.TrimSpace(*sheetPath) == "" {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval label-import needs --sheet\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval label-import needs --sheet\n\n%s", evalUsage)
 		return 2
 	}
 	raw, err := os.ReadFile(*sheetPath)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: read sheet: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: read sheet: %v\n", err)
 		return 1
 	}
 	labels, problems, err := evals.ParseFilledSheet(string(raw))
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 		return 1
 	}
 	// Problems are printed before anything is written, because a person needs to know which
@@ -1641,11 +1642,11 @@ func evalLabelImport(args []string, stdout, stderr io.Writer) int {
 	}
 	body, err := yaml.Marshal(labels)
 	if err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: encode labels: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: encode labels: %v\n", err)
 		return 1
 	}
 	if err := os.WriteFile(target, body, 0o644); err != nil {
-		_, _ = fmt.Fprintf(stderr, "tributary: write labels: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: write labels: %v\n", err)
 		return 1
 	}
 	verdicts := 0
@@ -1687,11 +1688,11 @@ func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprint(stdout, evalUsage)
 			return 0
 		}
-		_, _ = fmt.Fprintf(stderr, "tributary: eval compare flags: %v\n", err)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval compare flags: %v\n", err)
 		return 2
 	}
 	if len(groups) < 2 {
-		_, _ = fmt.Fprintf(stderr, "tributary: eval compare needs at least two --group LABEL=DIR\n\n%s", evalUsage)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: eval compare needs at least two --group LABEL=DIR\n\n%s", evalUsage)
 		return 2
 	}
 
@@ -1699,16 +1700,16 @@ func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 	for _, g := range groups {
 		label, dir, ok := strings.Cut(g, "=")
 		if !ok || strings.TrimSpace(label) == "" || strings.TrimSpace(dir) == "" {
-			_, _ = fmt.Fprintf(stderr, "tributary: --group %q is not LABEL=DIR\n", g)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: --group %q is not LABEL=DIR\n", g)
 			return 2
 		}
 		samples, err := readReports(dir)
 		if err != nil {
-			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: %v\n", err)
 			return 1
 		}
 		if len(samples) == 0 {
-			_, _ = fmt.Fprintf(stderr, "tributary: no report.json under %s\n", dir)
+			_, _ = fmt.Fprintf(stderr, "tributary-cli: no report.json under %s\n", dir)
 			return 1
 		}
 		summaries = append(summaries, evals.Summarise(label, samples))
@@ -1725,7 +1726,7 @@ func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 	case "judged":
 		metric = func(s evals.Summary) evals.Range { return s.Judged }
 	default:
-		_, _ = fmt.Fprintf(stderr, "tributary: unknown --metric %q\n", *metricName)
+		_, _ = fmt.Fprintf(stderr, "tributary-cli: unknown --metric %q\n", *metricName)
 		return 2
 	}
 	_, _ = fmt.Fprint(stdout, evals.CompareMarkdown(summaries, *metricName, metric))

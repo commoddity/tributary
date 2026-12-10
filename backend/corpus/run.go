@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -54,6 +55,8 @@ type RunOptions struct {
 	Kind contract.Kind
 	// Retry bounds in-run retries for transient failures. Zero means defaults.
 	Retry RetryPolicy
+	// Log receives structured item and batch lines. Nil discards them.
+	Log *slog.Logger
 }
 
 // Result is what one run did.
@@ -96,8 +99,20 @@ type ItemFailure struct {
 const maxReportedFailures = 50
 
 // noteFailure records a failure, up to the cap.
-func (r *Result) noteFailure(item Item, stage string, err error) {
+func (r *Result) noteFailure(log *slog.Logger, item Item, stage string, err error) {
 	r.Failed++
+	if log != nil {
+		log.Error("import item",
+			"component", "corpus-import",
+			"position", item.Line,
+			"external_id", item.ExternalID,
+			"stage", stage,
+			"outcome", "failed",
+			"operation", stage,
+			"error_class", stage,
+			slog.String("detail", err.Error()),
+		)
+	}
 	if len(r.Failures) >= maxReportedFailures {
 		return
 	}
@@ -253,6 +268,16 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		if err != nil {
 			return err
 		}
+		if opts.Log != nil {
+			opts.Log.Info("import batch",
+				"component", "corpus-import",
+				"outcome", "acknowledged",
+				"created", counts.Created,
+				"updated", counts.Updated,
+				"unchanged", counts.Unchanged,
+				"rejected", counts.Rejected,
+			)
+		}
 		res.Created += counts.Created
 		res.Updated += counts.Updated
 		res.Unchanged += counts.Unchanged
@@ -287,7 +312,7 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 
 		if item.Deleted {
 			if err := deleteDocument(ctx, opts, item); err != nil {
-				res.noteFailure(item, "delete", err)
+				res.noteFailure(opts.Log, item, "delete", err)
 				continue
 			}
 			delete(state, key)
@@ -298,6 +323,15 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		fp := fingerprintOf(item)
 		if state[key] == fp {
 			res.Unchanged++
+			if opts.Log != nil {
+				opts.Log.Debug("import item",
+					"component", "corpus-import",
+					"position", item.Line,
+					"external_id", item.ExternalID,
+					"stage", "fingerprint",
+					"outcome", "unchanged",
+				)
+			}
 			continue
 		}
 
@@ -310,31 +344,31 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 				ref = item.URL
 			}
 			if checkErr := opts.Fetch.BookDownloadURL(ctx, ref); checkErr != nil {
-				res.noteFailure(item, "book-file", checkErr)
+				res.noteFailure(opts.Log, item, "book-file", checkErr)
 				continue
 			}
 		}
 
 		body, exErr := opts.Extract(ctx, item, Options{Fetch: opts.Fetch})
 		if exErr != nil {
-			res.noteFailure(item, "extract", exErr)
+			res.noteFailure(opts.Log, item, "extract", exErr)
 			continue
 		}
 		// The corpus is English-only, and an export's own language claim can be
 		// wrong. The check reads the extracted body, so it is the one place a
 		// non-English item can be stopped before it is chunked and embedded.
 		if langErr := checkEnglish(body.Text()); langErr != nil {
-			res.noteFailure(item, "language", langErr)
+			res.noteFailure(opts.Log, item, "language", langErr)
 			continue
 		}
 		doc, docErr := DocumentFromItem(item, body)
 		if docErr != nil {
-			res.noteFailure(item, "document", docErr)
+			res.noteFailure(opts.Log, item, "document", docErr)
 			continue
 		}
 		raw, marshalErr := EncodeDocument(doc)
 		if marshalErr != nil {
-			res.noteFailure(item, "encode", marshalErr)
+			res.noteFailure(opts.Log, item, "encode", marshalErr)
 			continue
 		}
 		batch = append(batch, raw)
