@@ -445,3 +445,47 @@ func ApplySetOverride(set ControlSet, sets []Set) (ControlSet, []string) {
 	}
 	return out, missing
 }
+
+// UntargetedReadingDimensions lists the reading dimensions this run would measure
+// with no question-specific target behind them.
+//
+// It exists because a control set built from a stored report carries the questions
+// that report recorded, and a report written before targets existed records none. The
+// run then measures the untargeted half of each dimension — the faults, not the
+// requirements — and reports it as a figure. That is the same class of error as a
+// stale prompt version: the measurement looks valid and answers a smaller question
+// than the operator asked.
+func (c ControlSet) UntargetedReadingDimensions(dims []Dimension) []Dimension {
+	if len(dims) == 0 {
+		dims = readingDimensions
+	}
+	hasTarget := make(map[Dimension]bool, len(dims))
+	for _, q := range c.Questions {
+		if q.Targets == nil {
+			continue
+		}
+		for _, d := range dims {
+			switch d {
+			case DimDialecticalStructure:
+				if len(q.Targets.Tensions) > 0 {
+					hasTarget[d] = true
+				}
+			case DimAnalyticDepth:
+				if len(q.Targets.Mechanisms) > 0 {
+					hasTarget[d] = true
+				}
+			case DimSenseAccuracy:
+				if len(q.Targets.Senses) > 0 {
+					hasTarget[d] = true
+				}
+			}
+		}
+	}
+	var out []Dimension
+	for _, d := range dims {
+		if !hasTarget[d] {
+			out = append(out, d)
+		}
+	}
+	return out
+}

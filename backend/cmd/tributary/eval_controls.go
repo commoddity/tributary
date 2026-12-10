@@ -104,6 +104,8 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
 	reportFlags := multiFlag{}
 	fs.Var(&reportFlags, "report", "report.json of a judged run (repeatable)")
+	setFlags := multiFlag{}
+	fs.Var(&setFlags, "set", "question set carrying current targets and notes (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			_, _ = fmt.Fprint(stdout, controlsUsage)
@@ -141,6 +143,30 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
+	}
+	// Targets and notes come from the current set files, not from the report a control
+	// was built out of. A stored report records the questions that run used, and a run
+	// from before targets existed records none, so the control set would otherwise bake
+	// in a stale standard and every later judgement would measure the untargeted half
+	// of each reading dimension.
+	if len(setFlags) > 0 {
+		sets := make([]evals.Set, 0, len(setFlags))
+		for _, path := range setFlags {
+			s, serr := evals.Load(path)
+			if serr != nil {
+				_, _ = fmt.Fprintf(stderr, "tributary: %v\n", serr)
+				return 1
+			}
+			sets = append(sets, s)
+		}
+		var missing []string
+		set, missing = evals.ApplySetOverride(set, sets)
+		if len(missing) > 0 {
+			_, _ = fmt.Fprintf(stderr,
+				"tributary: %d question(s) are not in the --set files and keep their stored metadata: %s\n",
+				len(missing), strings.Join(missing, ", "))
+		}
+		_, _ = fmt.Fprintf(stdout, "targets applied from %d set file(s)\n", len(sets))
 	}
 	_, _ = fmt.Fprintf(stdout, "originals: %d (%s)\ndeterministic controls: %d built, %d skipped\n",
 		counts.originals, strings.Join(counts.perReport, ", "), counts.built, counts.skipped)
@@ -414,6 +440,8 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		"only judge this reading dimension (repeatable); empty judges all three")
 	samplePer := fs.Int("sample-per-dimension", 0,
 		"judge at most this many controls per dimension; 0 judges every control")
+	allowUntargeted := fs.Bool("allow-untargeted", false,
+		"measure a reading dimension even when no question targets it")
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
@@ -497,6 +525,30 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 				"tributary: %d question(s) are not in the --set files and keep their stored metadata: %s\n",
 				len(missing), strings.Join(missing, ", "))
 		}
+	}
+
+	// Refuse to measure a reading dimension that no question targets.
+	//
+	// A control set built from a stored report carries the questions that report
+	// recorded, and a report written before targets existed records none. The run then
+	// scores the untargeted half of the dimension — the faults, not the requirements —
+	// and prints it as a figure. That is the same class of error as a stale prompt: the
+	// number looks valid and answers a smaller question than the operator asked.
+	measured := dimensions
+	if len(measured) == 0 && len(set.Questions) > 0 {
+		measured = evals.ReadingDimensionsFor(set.Questions[0])
+	}
+	if untargeted := set.UntargetedReadingDimensions(measured); len(untargeted) > 0 && !*allowUntargeted {
+		names := make([]string, 0, len(untargeted))
+		for _, d := range untargeted {
+			names = append(names, string(d))
+		}
+		_, _ = fmt.Fprintf(stderr,
+			"tributary: no question in the control set carries targets for %s, so this run would "+
+				"measure the faults without the requirements.\n"+
+				"tributary: pass --set with the current question set, or --allow-untargeted if a "+
+				"faults-only figure is what you want.\n", strings.Join(names, ", "))
+		return 2
 	}
 
 	cfg, err := config.Load(config.PathFromFlag(*configFlag))

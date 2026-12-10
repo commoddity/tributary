@@ -45,6 +45,29 @@ questions:
 	return path
 }
 
+// tempControlsDir writes a control set whose questions carry no targets, which is the
+// shape a set built from a report written before targets existed has.
+func tempControlsDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	set := `{
+  "source_reports": ["r.json"],
+  "created_at": "2026-01-01T00:00:00Z",
+  "questions": [
+    {"ID": "q1", "Question": "What is X?", "Kind": "theory", "Class": "general",
+     "Mode": "research", "Notes": "y", "Targets": null}
+  ],
+  "originals": [
+    {"question_id": "q1", "text": "An answer that is long enough to be accepted [1]."}
+  ],
+  "items": []
+}`
+	if err := os.WriteFile(filepath.Join(dir, "controls.json"), []byte(set), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
 func TestRun(t *testing.T) {
 	const usageText = usage
 	checkFlags := []string{"--config", "", "--local-base-url", "http://127.0.0.1:1/v1", "--local-model", "m", "--bulk-base-url", "http://127.0.0.1:1/v1", "--bulk-model", "m"}
@@ -172,6 +195,15 @@ func TestRun(t *testing.T) {
 			name: "eval controls judge needs a label",
 			args: []string{"eval", "controls", "judge", "--controls", "backend/evals/out/controls/x", "--max-cost", "1"},
 			code: 2, stderrHas: "needs --label",
+		},
+		{
+			// A control set built from a stored report carries the questions that report
+			// recorded, and a report written before targets existed records none. The run
+			// would then measure the faults without the requirements and print a figure.
+			name: "eval controls judge refuses an untargeted measurement",
+			args: []string{"eval", "controls", "judge", "--controls", tempControlsDir(t),
+				"--label", "x", "--max-cost", "1", "--dimension", "analytic_depth"},
+			code: 2, stderrHas: "carries targets for",
 		},
 		{
 			name: "eval controls compare needs both labels",
