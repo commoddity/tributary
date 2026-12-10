@@ -22,18 +22,26 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 
 ## Requirements
 
+Status checked 2026-12-10 against the code and the stored reports.
+
 - [ ] F08 Success 1: `tributary eval run --set backend/evals/sample/questions.yaml` produces retrieval metrics and judged scores for Tributary and baselines, stays under its cap, writes `report.md` + `report.json` (F08 D3, D4, D6, D8)
-- [ ] F08 Success 2: the same command against a private set (path outside tracked files) writes only under `backend/evals/out/`; `git status` and the private-term scan show nothing private in tracked files (F08 D2)
-- [ ] F08 Success 3: docs Evaluation page shows the latest public-set results (method + numbers + run config + judge agreement) (F08 D9, D5)
-- [ ] F08 Success 4: one report compares two models or two rerankers; chosen defaults recorded in the instance configuration and in the docs, docs citing public-set results only (F08 D7)
-- [ ] **All three question classes are represented and reported separately.** The public report shows `work_in_corpus`, `work_absent` and `general` as their own rows, not pooled into one number. A pooled score hides the only failure the product actually had — a fully ingested book reported as having no usable passage — behind a healthy average (F08 Question classes)
-- [ ] **Class B has a recorded criterion.** By the time F08 closes, the `work_absent` expectation (refuse, answer from secondary material labelled, or abstain) is decided and written in `planning/intents/F08.md`, and every `work_absent` question in the set declares which one it is scored against. The set cannot be scored while this is undefined (F08 Class B)
-- [ ] **Class A is a regression gate.** The set contains at least one question about a held work whose terms also appear in many articles about it, and a run where that question reports "no usable passage" fails the proof regardless of its other scores (F08 Retrieval parameters)
-- [ ] **Every class is scored on the research rubric, not only recall.** Class A questions carry judged dimensions including dialectical structure, section fidelity and provenance; a report showing Class A scored on retrieval alone is incomplete (F08, "Which classes exercise which rubric dimensions")
-- [ ] **The reception variant exists and is scored.** At least one Class A question requires the named work *and* the commentary about it, and the run's report shows both were cited. A Class A report that only ever cites the book on such a question fails, because the corpus held the commentary and the plan did not read it
-- [ ] Every paid run: dry-run estimate first, explicit `--max-cost` (default US$2), operator's explicit yes before it starts; never in CI (F08 Constraint)
-- [ ] Product path re-walked on the local stack against F01–F08 Success: sample ingest idempotent; search with locators/deep links and reranker fallback; MCP tools; streamed chat with verified citations and honest abstention; sign-in, 401/403, daily limit and spending cap; research plan → approve → report with valid footnotes → Markdown/print/EPUB export
-- [ ] Gaps found are fixed with the smallest change in the owning package, each with a failing test first; no new features
+  - **Judged scores: met.** The live run wrote both files, scored 15 dimensions, stayed under a $1 cap at $0.1556.
+  - **Retrieval metrics: not produced by this path.** `eval run` without `--retrieval-only` calls `Runner.Run`, which answers and judges; `report.json` from that run has no `retrieval` key and `report.md` contains no recall, nDCG or MRR. Retrieval is a separate branch (`evalScoreRetrieval`) and the two are never merged into one report. A reader wanting both must run `eval run` twice and compare two files.
+  - **Baselines: not run.** `--baselines` is rejected as unbuilt.
+- [x] F08 Success 2: the same command against a private set (path outside tracked files) writes only under `backend/evals/out/`; `git status` and the private-term scan show nothing private in tracked files (F08 D2) — `TestOutputDir`, `TestIsPublicSet`, the CLI refusal case, and `make check-private-terms` on the whole history.
+- [ ] F08 Success 3: docs Evaluation page shows the latest public-set results (method + numbers + run config + judge agreement) (F08 D9, D5) — **descoped**: needs the sample corpus pushed and 30 human labels (F14).
+- [ ] F08 Success 4: one report compares two models or two rerankers; chosen defaults recorded in the instance configuration and in the docs (F08 D7) — **descoped**: no paid sweep was run.
+- [x] **All three question classes are represented and reported separately.** `report.md` carries a `Judged by class` table, and `report.go` says why: an average would let a class that answers well carry one that does not.
+- [x] **Class B has a recorded criterion.** Decided 2026-12-07 in `planning/intents/F08.md`: criterion 1, refuse at the checkpoint. The one `work_absent` question declares `expected_behaviour: refuse`.
+- [x] **Class A is a regression gate.** `tagore-nationalism-against-home` is the diversity-trap question (`hasDiversityTrap`, asserted by `sample_test.go`).
+- [x] **Every class is scored on the research rubric, not only recall.** All 11 public questions are `mode: research` and carry judged dimensions.
+- [ ] **The reception variant exists and is scored.** `rizal-novel-against-essays` reads *The Social Cancer* against Rizal's essays with gold spanning three documents. The question and the gold exist; **no run has yet shown both were cited**, and the sample corpus is not in the local database, so it cannot be shown here.
+- [x] Every paid run: dry-run estimate first, explicit `--max-cost`, operator's explicit yes before it starts; never in CI (F08 Constraint) — every run this session printed its estimate first and none exceeded its cap.
+- [ ] Product path re-walked on the local stack against F01–F08 Success: sample ingest idempotent; search with locators/deep links and reranker fallback; MCP tools; streamed chat with verified citations and honest abstention; sign-in, 401/403, daily limit and spending cap; research plan → approve → report with valid footnotes → Markdown/print/EPUB export — **not done**.
+- [ ] Gaps found are fixed with the smallest change in the owning package, each with a failing test first; no new features — **not done**, and three gaps are already known: the retrieval/judged split above, the writer never seeing its rubric targets, and `colloquial_sense` glossing rather than shifting.
+
+**What the retrieval gap means.** Success 1 reads as one command producing both kinds of score. It currently produces one or the other, chosen by a flag, and the judged report cannot tell a reader whether the passages behind a verdict were the right ones. That matters most for Class A, where the whole question is whether retrieval reached deep into a named work: a judged verdict on a shallow harvest is a verdict about the wrong evidence.
+
 
 ## Implementation Plan
 
