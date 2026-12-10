@@ -9,8 +9,18 @@ updates:
     schedule:
       interval: "weekly"
   - package-ecosystem: "npm"
-    directories:
-      - "/docs"
-      - "/frontend"
+    directory: "/docs"
     schedule:
       interval: "weekly"
+  # Split from docs so the pin below applies to frontend only: docs builds with
+  # tsc and works on TypeScript 7, while frontend compiles Vue SFCs through
+  # @vue/compiler-sfc, whose type resolution needs `ts.sys` from the main entry.
+  # TypeScript 7's entry exports only `{ version }`, so every defineProps of an
+  # imported type fails with "No fs option provided to compileScript".
+  - package-ecosystem: "npm"
+    directory: "/frontend"
+    schedule:
+      interval: "weekly"
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]

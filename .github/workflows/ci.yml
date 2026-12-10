@@ -38,22 +38,15 @@ jobs:
           working-directory: backend
           args: ./...
 
+  # Go only: `make test` is `go test ./...`, so this job installs no Node chain.
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-      - name: Enable Corepack
-        run: corepack enable
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -83,6 +76,12 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Build web
         run: make web-build
+      # The browser unit suite had no CI gate, so a TypeScript bump could break
+      # `@vue/compiler-sfc` and surface on a developer's machine only. It reuses
+      # the install the step above just made. No Yarn cache: a cold fetch is 6s
+      # and the zip cache is 400 MB, which is not a worthwhile trade.
+      - name: Test web
+        run: make web-test
       - name: Build packages
         run: make build
       - name: Build static binary
@@ -92,7 +91,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       TEST_DATABASE_URL: postgres://tributary:tributary@localhost:5432/test_evals?sslmode=disable
     services:
       db:
@@ -115,12 +113,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-      - name: Enable Corepack
-        run: corepack enable
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -155,5 +147,16 @@ jobs:
           node-version: "24"
       - name: Enable Corepack
         run: corepack enable
+      # Browsers are ~130 MB per run and are the one artifact worth caching. The
+      # key follows the lockfile, so a Playwright bump misses it; the restore-key
+      # still lands the old folder, which is harmless because builds sit side by
+      # side and `playwright install` fetches only the one it is missing.
+      - name: Cache the Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/yarn.lock') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
       - name: Browser tests
         run: make test-e2e
