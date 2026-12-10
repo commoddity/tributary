@@ -32,6 +32,11 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// length, which made the label_only control keep the reasoning it was meant
 		// to remove.
 		"eval_control.prompt": "v3",
+		// The writer prompt is the product's own output contract, and a report's row
+		// records which version wrote it. Pinned so a change to it is a decision
+		// rather than an edit: two reports are only comparable when the same version
+		// wrote them.
+		"research_write.prompt": "v6",
 	}
 	var l Loader
 	for name, version := range want {
