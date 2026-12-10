@@ -121,9 +121,15 @@ The full list is in [samples/PROVENANCE.md](samples/PROVENANCE.md).
 
 ## Command line
 
-Tributary ships two binaries from the same Go module. **`tributary`** runs the HTTP API (`serve` and `version`). **`tributary-cli`** is everything else an operator runs from a shell: loading and syncing the corpus (`import`), applying database migrations, pushing contract JSON, running evaluations, checking embedding compatibility, and generating the schema diagram.
+Tributary ships two binaries from the same Go module.
 
-The root [Makefile](Makefile) builds them: **`make build`** compiles every Go package (both `cmd/tributary` and `cmd/tributary-cli`), and **`make build-binary`** writes the API server to `dist/tributary`. Run `make help` for the full target list; operator recipes such as `eval-load` and `erd-check` call `tributary-cli`.
+- **`tributary`** runs the HTTP API (`serve` and `version`).
+- **`tributary-cli`** is everything else an operator runs from a shell:
+  - loading and syncing the corpus (`import`)
+  - applying database migrations
+  - pushing contract JSON
+  - running evaluations
+  - checking embedding compatibility
 
 The [command line reference](https://commoddity.github.io/tributary/reference/cli/) on the docs site lists every subcommand, exit codes, and examples.
 
