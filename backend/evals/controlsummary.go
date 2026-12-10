@@ -61,6 +61,14 @@ type ControlResults struct {
 	Label string      `json:"label"`
 	Judge JudgeRecord `json:"judge"`
 	Reps  int         `json:"reps"`
+	// StartedAt and EndedAt are what the run actually took. They exist because a cost
+	// estimate was once read as a time estimate: 312 judge calls were approved on a
+	// 43s/call figure taken from generation calls, and took 69s each.
+	StartedAt string `json:"started_at,omitempty"`
+	EndedAt   string `json:"ended_at,omitempty"`
+	// SecondsPerCall is the measured cost of one judged item, so the next run can be
+	// priced in hours rather than guessed at.
+	SecondsPerCall float64 `json:"seconds_per_call,omitempty"`
 	// SetOverride names the set files used to refresh question metadata at judge
 	// time, so a target edited after the control set was built is visible.
 	SetOverride []string              `json:"set_override,omitempty"`
@@ -77,6 +85,45 @@ type JudgeRecord struct {
 	Model          string            `json:"model"`
 	Role           string            `json:"role"`
 	PromptVersions map[string]string `json:"prompt_versions,omitempty"`
+}
+
+// Incomparable reports the first difference that makes two labels not a
+// before-and-after, or empty when they may be compared.
+//
+// This is the guard on the mistake that cost a whole baseline: a rubric change landed
+// after the run started, so the label measured a prompt two commits behind the code
+// reasoning about it. A comparison across two instruments is not a small error — it
+// invents a regression or hides one — so it is named rather than scored.
+func (a JudgeRecord) Incomparable(b JudgeRecord) string {
+	if a.Model != "" && b.Model != "" && a.Model != b.Model {
+		return fmt.Sprintf("the labels were judged by different models (%q and %q)", a.Model, b.Model)
+	}
+	names := make([]string, 0, len(a.PromptVersions)+len(b.PromptVersions))
+	seen := make(map[string]bool, len(names))
+	for name := range a.PromptVersions {
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	for name := range b.PromptVersions {
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		before, okA := a.PromptVersions[name]
+		after, okB := b.PromptVersions[name]
+		if !okA || !okB {
+			return fmt.Sprintf("only one label records %s", name)
+		}
+		if before != after {
+			return fmt.Sprintf("%s is %s on one label and %s on the other", name, before, after)
+		}
+	}
+	return ""
 }
 
 // ValidationKind is one class of evidence a dimension can be validated from.
@@ -471,16 +518,26 @@ func writeControlOriginals(set ControlSet, results ControlResults) string {
 
 // RenderControlComparison writes two labels side by side, so a rubric change is read
 // as a difference rather than as a fresh number.
-func RenderControlComparison(aLabel string, a []DimensionValidation, bLabel string, b []DimensionValidation) string {
+//
+// It compares the two judges first. Two labels measured with different prompt versions
+// or judge models are not a before-and-after, and presenting their rows side by side
+// without saying so would let a reader draw a conclusion the data cannot carry.
+func RenderControlComparison(aLabel string, a ControlResults, bLabel string, b ControlResults) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "# Controls comparison: `%s` → `%s`\n\n", aLabel, bLabel)
+	if drift := a.Judge.Incomparable(b.Judge); drift != "" {
+		fmt.Fprintf(&out, "**Instrument differs: %s.** These two labels are not a before-and-after: "+
+			"each figure below is a different measurement, so a rise or fall between them is not "+
+			"evidence about the rubric. Re-measure one of them with the other's instrument before "+
+			"drawing a conclusion.\n\n", drift)
+	}
 	out.WriteString("| Dimension | Sensitivity | Stability | Off-target | Status |\n")
 	out.WriteString("| --- | --- | --- | --- | --- |\n")
-	byDim := make(map[Dimension]DimensionValidation, len(b))
-	for _, v := range b {
+	byDim := make(map[Dimension]DimensionValidation, len(b.Validation))
+	for _, v := range b.Validation {
 		byDim[v.Dimension] = v
 	}
-	for _, before := range sortedValidation(a) {
+	for _, before := range sortedValidation(a.Validation) {
 		after, ok := byDim[before.Dimension]
 		if !ok {
 			fmt.Fprintf(&out, "| %s | %.2f → (absent) | — | — | — |\n",

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/commoddity/tributary/backend/model"
 )
@@ -67,6 +68,7 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 		Label:      req.Label,
 		Reps:       reps,
 		Thresholds: validationThresholds(),
+		StartedAt:  Now().UTC().Format(time.RFC3339),
 	}
 	out.Judge = JudgeRecord{Role: string(r.judgeRole()), PromptVersions: r.promptVersions()}
 	total := reps * (len(req.Set.Originals) + len(req.Set.Items))
@@ -122,6 +124,16 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 		}
 	}
 	out.Validation = SummariseControls(req.Set, out.Results, nil)
+	out.EndedAt = Now().UTC().Format(time.RFC3339)
+	// The measured per-call time, so the next run is priced in hours as well as
+	// dollars. A cost estimate is not a time estimate.
+	if n := len(out.Results); n > 0 {
+		if started, err := time.Parse(time.RFC3339, out.StartedAt); err == nil {
+			if ended, err := time.Parse(time.RFC3339, out.EndedAt); err == nil {
+				out.SecondsPerCall = ended.Sub(started).Seconds() / float64(n)
+			}
+		}
+	}
 	return out, nil
 }
 

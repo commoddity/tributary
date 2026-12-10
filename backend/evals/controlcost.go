@@ -38,6 +38,34 @@ type CostBasis struct {
 	Basis      string  `json:"basis"`
 	TotalUSD   float64 `json:"total_usd"`
 	InputChars int     `json:"input_chars"`
+	// SecondsPerCall and the projection below are set only when a previous label
+	// recorded how long a judged item took. A cost estimate is not a time estimate:
+	// 312 judge calls were once approved on a 43s/call figure taken from generation
+	// calls and took 69s each, which is the difference between one hour and seven.
+	SecondsPerCall float64 `json:"seconds_per_call,omitempty"`
+	BasisSeconds   string  `json:"basis_seconds,omitempty"`
+}
+
+// ProjectTime fills the time basis from a previously measured label.
+//
+// It reports nothing when no label has recorded its duration, rather than guessing:
+// an invented hours figure would be exactly the mistake this field exists to prevent.
+func (c CostBasis) ProjectTime(from ControlResults) CostBasis {
+	if from.SecondsPerCall <= 0 || c.Calls <= 0 {
+		return c
+	}
+	c.SecondsPerCall = from.SecondsPerCall
+	c.BasisSeconds = fmt.Sprintf("%.0fs per judged item, measured on label %q",
+		from.SecondsPerCall, from.Label)
+	return c
+}
+
+// Hours is the projected wall clock, or zero when nothing measured it.
+func (c CostBasis) Hours() float64 {
+	if c.SecondsPerCall <= 0 || c.Calls <= 0 {
+		return 0
+	}
+	return float64(c.Calls) * c.SecondsPerCall / 3600
 }
 
 // EstimateJudgeOne prices one judged item: the main call plus, when the rubric has
@@ -107,5 +135,11 @@ func readingSuffix(readingDims int) string {
 
 // DescribeCost renders one estimate for a dry-run line.
 func DescribeCost(c CostBasis) string {
-	return fmt.Sprintf("%d call(s), about $%.4f (%s)", c.Calls, c.TotalUSD, c.Basis)
+	line := fmt.Sprintf("%d call(s), about $%.4f (%s)", c.Calls, c.TotalUSD, c.Basis)
+	if h := c.Hours(); h > 0 {
+		line += fmt.Sprintf("\n            about %.1f hour(s) of wall clock (%s)", h, c.BasisSeconds)
+	} else {
+		line += "\n            wall clock unknown: no stored label has measured it yet"
+	}
+	return line
 }

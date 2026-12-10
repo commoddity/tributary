@@ -335,6 +335,38 @@ func (m *multiFlag) Set(v string) error {
 	return nil
 }
 
+// promptVersions reads the version of every prompt a judged answer reads.
+//
+// The same list printInstrument shows, so what the operator sees on screen is exactly
+// what the label records and what a later comparison checks.
+func promptVersions(loader internprompts.Loader) map[string]string {
+	out := make(map[string]string, 3)
+	for _, prompt := range []string{"eval_judge.prompt", "eval_reading.prompt", "eval_claim.prompt"} {
+		if version, err := loader.Version(prompt); err == nil {
+			out[prompt] = version
+		}
+	}
+	return out
+}
+
+// printInstrument names the judge and every prompt version it will use.
+//
+// It runs before the first call because the instrument that produces the numbers is
+// what a later reader needs, and it was once stale: a baseline measured a rubric two
+// commits behind the code that reasoned about it, and nothing on screen said so.
+func printInstrument(w io.Writer, loader internprompts.Loader, provider, name string) {
+	_, _ = fmt.Fprintf(w, "instrument: %s/%s", provider, name)
+	for _, prompt := range []string{"eval_judge.prompt", "eval_reading.prompt", "eval_claim.prompt"} {
+		version, err := loader.Version(prompt)
+		if err != nil {
+			continue
+		}
+		_, _ = fmt.Fprintf(w, ", %s %s", prompt, version)
+	}
+	_, _ = fmt.Fprintln(w)
+}
+
+// evalControlsJudge judges every original and control, repeating each `reps` times.
 func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval controls judge", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -345,6 +377,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	judgeRole := fs.String("judge-role", string(model.RoleUtility), "model role used for judging")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
+	replace := fs.Bool("replace", false, "overwrite an existing label measured with a different instrument")
 	setFlags := multiFlag{}
 	fs.Var(&setFlags, "set", "question set to override targets and notes (repeatable)")
 	if err := fs.Parse(args); err != nil {
@@ -433,9 +466,34 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 	items := len(set.Originals) + usableControls(set)
 	est := evals.EstimateControlsJudge(prices, refs[0].Provider, refs[0].Model,
 		items, *reps, evals.PerItemChars(setPromptChars(set), items), 0)
+	// The time projection comes from a previously measured label, when one exists. A
+	// cost estimate answers "how much"; this answers "how long", which is the question
+	// that was once answered with the wrong number.
+	if previous, perr := evals.ReadControlResults(*controlsDir, *label); perr == nil {
+		est = est.ProjectTime(previous)
+	}
 	_, _ = fmt.Fprintf(stdout, "items: %d original(s) + %d control(s) × %d repeat(s)\n",
 		len(set.Originals), usableControls(set), *reps)
-	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n", refs[0].Provider, refs[0].Model, evals.DescribeCost(est))
+	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n",
+		refs[0].Provider, refs[0].Model, evals.DescribeCost(est))
+	// Printed before any spend, because the instrument that produces the numbers is
+	// the thing a later reader needs to know and the thing that was once stale.
+	printInstrument(stdout, internprompts.Loader{}, refs[0].Provider, refs[0].Model)
+	// Refuse to overwrite a label measured with a different instrument unless the
+	// operator says so: silently replacing it would delete the only record of what the
+	// earlier numbers meant.
+	if existing, eerr := evals.ReadControlResults(*controlsDir, *label); eerr == nil && !*replace {
+		incoming := evals.JudgeRecord{
+			Model:          refs[0].Model,
+			PromptVersions: promptVersions(internprompts.Loader{}),
+		}
+		if drift := existing.Judge.Incomparable(incoming); drift != "" {
+			_, _ = fmt.Fprintf(stderr,
+				"tributary: label %q already exists and was measured with a different instrument: %s\n"+
+					"tributary: pass --replace to overwrite it, or choose another --label\n", *label, drift)
+			return 2
+		}
+	}
 	if *dryRun {
 		_, _ = fmt.Fprintln(stdout, "dry run: no model call was made")
 		return 0
@@ -563,7 +621,7 @@ func evalControlsCompare(args []string, stdout, stderr io.Writer) int {
 		}
 		sets[label] = got
 	}
-	doc := evals.RenderControlComparison(*aLabel, sets[*aLabel].Validation, *bLabel, sets[*bLabel].Validation)
+	doc := evals.RenderControlComparison(*aLabel, sets[*aLabel], *bLabel, sets[*bLabel])
 	path := filepath.Join(*controlsDir, "compare-"+*aLabel+"-"+*bLabel+".md")
 	if err := os.WriteFile(path, []byte(doc), 0o644); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: write comparison: %v\n", err)

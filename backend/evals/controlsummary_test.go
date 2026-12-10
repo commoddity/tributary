@@ -323,21 +323,30 @@ func TestRenderControls_isDeterministicAndPrintsTheThresholds(t *testing.T) {
 // TestRenderControlComparison_showsBothSides pins the before-and-after table, which
 // is what the keep-or-revert rule reads.
 func TestRenderControlComparison_showsBothSides(t *testing.T) {
-	before := []evals.DimensionValidation{{
-		Dimension: evals.DimAnalyticDepth, Originals: 1, Passed: 1,
-		Sensitivity: []evals.Sensitivity{{
-			Kind: evals.ValidationByConstruction, Controls: 5, Detected: 1, Rate: 0.2,
+	sameJudge := evals.JudgeRecord{
+		Model: "deepseek-flash", PromptVersions: map[string]string{"eval_judge.prompt": "v9"},
+	}
+	before := evals.ControlResults{
+		Label: "baseline", Judge: sameJudge,
+		Validation: []evals.DimensionValidation{{
+			Dimension: evals.DimAnalyticDepth, Originals: 1, Passed: 1,
+			Sensitivity: []evals.Sensitivity{{
+				Kind: evals.ValidationByConstruction, Controls: 5, Detected: 1, Rate: 0.2,
+			}},
+			Status: "unvalidated: sensitivity 0.20 by construction, 0.00 confirmed",
 		}},
-		Status: "unvalidated: sensitivity 0.20 by construction, 0.00 confirmed",
-	}}
-	after := []evals.DimensionValidation{{
-		Dimension: evals.DimAnalyticDepth, Originals: 1, Passed: 1,
-		Sensitivity: []evals.Sensitivity{{
-			Kind: evals.ValidationByConstruction, Controls: 5, Detected: 4, Rate: 0.8,
+	}
+	after := evals.ControlResults{
+		Label: "checks", Judge: sameJudge,
+		Validation: []evals.DimensionValidation{{
+			Dimension: evals.DimAnalyticDepth, Originals: 1, Passed: 1,
+			Sensitivity: []evals.Sensitivity{{
+				Kind: evals.ValidationByConstruction, Controls: 5, Detected: 4, Rate: 0.8,
+			}},
+			Stability: evals.Kappa{Value: 0.7, Defined: true},
+			Status:    "validated",
 		}},
-		Stability: evals.Kappa{Value: 0.7, Defined: true},
-		Status:    "validated",
-	}}
+	}
 	doc := evals.RenderControlComparison("baseline", before, "checks", after)
 	for _, want := range []string{"baseline", "checks", "0.20 → 0.80", "validated"} {
 		if !strings.Contains(doc, want) {
@@ -346,5 +355,93 @@ func TestRenderControlComparison_showsBothSides(t *testing.T) {
 	}
 	if !strings.Contains(doc, "not a reason to revert") {
 		t.Fatal("comparison does not warn that a newly failing original is a candidate fault")
+	}
+	if strings.Contains(doc, "Instrument differs") {
+		t.Fatalf("two labels from one instrument were called incomparable:\n%s", doc)
+	}
+}
+
+// TestRenderControlComparison_refusesTwoDifferentInstruments is the guard on the
+// mistake that cost a whole baseline: a comparison across a rubric change presents two
+// different measurements as a before-and-after.
+func TestRenderControlComparison_refusesTwoDifferentInstruments(t *testing.T) {
+	before := evals.ControlResults{
+		Label: "baseline",
+		Judge: evals.JudgeRecord{Model: "deepseek-flash",
+			PromptVersions: map[string]string{"eval_judge.prompt": "v7"}},
+		Validation: []evals.DimensionValidation{{
+			Dimension: evals.DimDialecticalStructure, Status: "validated",
+			Sensitivity: []evals.Sensitivity{{
+				Kind: evals.ValidationByConstruction, Controls: 23, Detected: 20, Rate: 0.87,
+			}},
+			Stability: evals.Kappa{Value: 0.82, Defined: true},
+		}},
+	}
+	after := evals.ControlResults{
+		Label: "checks",
+		Judge: evals.JudgeRecord{Model: "deepseek-flash",
+			PromptVersions: map[string]string{"eval_judge.prompt": "v9"}},
+		Validation: []evals.DimensionValidation{{
+			Dimension: evals.DimDialecticalStructure, Status: "validated",
+			Sensitivity: []evals.Sensitivity{{
+				Kind: evals.ValidationByConstruction, Controls: 23, Detected: 15, Rate: 0.65,
+			}},
+			Stability: evals.Kappa{Value: 0.80, Defined: true},
+		}},
+	}
+	doc := evals.RenderControlComparison("baseline", before, "checks", after)
+	if !strings.Contains(doc, "Instrument differs") {
+		t.Fatalf("a v7-versus-v9 comparison was presented as comparable:\n%s", doc)
+	}
+	if !strings.Contains(doc, "eval_judge.prompt is v7 on one label and v9 on the other") {
+		t.Fatalf("the comparison does not name the differing prompt:\n%s", doc)
+	}
+	if !strings.Contains(doc, "not a before-and-after") {
+		t.Fatalf("the comparison does not say what the difference means:\n%s", doc)
+	}
+}
+
+// TestJudgeRecordIncomparable_namesEachKindOfDrift pins the guard's own table, because
+// every row there is a way two labels could look comparable and not be.
+func TestJudgeRecordIncomparable_namesEachKindOfDrift(t *testing.T) {
+	base := evals.JudgeRecord{Model: "m", PromptVersions: map[string]string{"a.prompt": "v1"}}
+	tests := []struct {
+		name  string
+		other evals.JudgeRecord
+		want  string
+	}{
+		{
+			name:  "the same instrument",
+			other: evals.JudgeRecord{Model: "m", PromptVersions: map[string]string{"a.prompt": "v1"}},
+		},
+		{
+			name:  "a different judge model",
+			other: evals.JudgeRecord{Model: "n", PromptVersions: map[string]string{"a.prompt": "v1"}},
+			want:  "different models",
+		},
+		{
+			name:  "a different prompt version",
+			other: evals.JudgeRecord{Model: "m", PromptVersions: map[string]string{"a.prompt": "v2"}},
+			want:  "a.prompt is v1 on one label and v2 on the other",
+		},
+		{
+			name:  "a prompt only one label records",
+			other: evals.JudgeRecord{Model: "m", PromptVersions: map[string]string{"b.prompt": "v1"}},
+			want:  "only one label records",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := base.Incomparable(tt.other)
+			if tt.want == "" {
+				if got != "" {
+					t.Fatalf("reported %q for two identical instruments", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tt.want) {
+				t.Fatalf("got %q, want it to name %q", got, tt.want)
+			}
+		})
 	}
 }
