@@ -69,8 +69,11 @@ func RequireReasoningPrices(prices model.PriceTable, refs []ModelRef) error {
 	}
 	sort.Strings(unpriced)
 	return fmt.Errorf(
+		// The provider is not named because the same advice holds for every vendor:
+		// thinking-mode providers bill reasoning as output, so a row without a
+		// reasoning rate hides most of a judge call from the cap.
 		"evals: %s price reasoning at zero, but the judge bills thousands of reasoning tokens per call; "+
-			"add reasoning_per_mtok to each models.prices row (DeepSeek bills reasoning at the output rate)",
+			"add reasoning_per_mtok to each models.prices row (thinking-mode models bill reasoning as output)",
 		strings.Join(unpriced, ", "))
 }
 

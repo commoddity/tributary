@@ -60,9 +60,30 @@ models:
 				t.Fatalf("thaura=%+v", cfg.Models.Providers["thaura"])
 			}
 		}},
-		{name: "invalid provider kind", yaml: "models:\n  providers:\n    x:\n      kind: unknown\n", errHas: []string{"models.providers.x.kind"}},
-		{name: "openai compatible missing base", yaml: "models:\n  providers:\n    x:\n      kind: openai_compatible\n", errHas: []string{"base_url"}},
+		// Config validates the shape of a provider declaration, not which vendors
+		// exist: `model` is the only thing that knows which providers it can reach,
+		// and it refuses an unknown kind with a message naming the ones it has. So an
+		// unrecognised kind with no endpoint is a load-time pass and a chain-build
+		// failure, which the wire tests cover.
+		{name: "unnamed kind is still invalid", yaml: "models:\n  providers:\n    x:\n      kind: \"  \"\n", errHas: []string{"models.providers.x.kind"}},
+		// A kind with no endpoint and no declaration loads, and model refuses it later.
+		{name: "a kind with no endpoint loads", yaml: "models:\n  providers:\n    x:\n      kind: openai_compatible\n",
+			check: func(t *testing.T, cfg Config) {
+				if cfg.Models.Providers["x"].Kind != "openai_compatible" {
+					t.Fatalf("providers=%+v", cfg.Models.Providers)
+				}
+			}},
 		{name: "bad base url", yaml: "models:\n  providers:\n    x:\n      kind: openai_compatible\n      base_url: ftp://bad\n", errHas: []string{"base_url"}},
+		// Any kind may override its endpoint, which is what makes a proxy or a regional
+		// host a config edit rather than a code change.
+		{name: "a declared kind may override its base url",
+			yaml: "models:\n  providers:\n    deepseek:\n      kind: deepseek\n      base_url: https://proxy.example.test/v1\n",
+			check: func(t *testing.T, cfg Config) {
+				got := cfg.Models.Providers["deepseek"].BaseURL
+				if got != "https://proxy.example.test/v1" {
+					t.Fatalf("base_url = %q, want the override", got)
+				}
+			}},
 		{
 			name:   "yaml secret rejected",
 			yaml:   "models:\n  providers:\n    deepseek:\n      kind: deepseek\n      api_key: planted-secret\n",

@@ -83,24 +83,14 @@ type PriceWindow struct {
 	Weekdays []int
 }
 
+// Implementation names an adapter, not a vendor. Which vendors exist is model's
+// question, answered in backend/model/providers.go: config validates the shape of a
+// declaration, and the chain builder refuses a kind it cannot reach with a message
+// naming the ones it can.
 const (
-	providerDeepSeek         = "deepseek"
-	providerKimi             = "kimi"
-	providerZai              = "zai"
-	providerOpenAICompatible = "openai_compatible"
-	providerAnthropic        = "anthropic"
-	providerGoogleGenAI      = "googlegenai"
-	implGenkit               = "genkit"
-	implRaw                  = "raw"
+	implGenkit = "genkit"
+	implRaw    = "raw"
 )
-
-const providerFake = "fake"
-
-var providerKinds = map[string]bool{
-	providerDeepSeek: true, providerKimi: true, providerZai: true,
-	providerOpenAICompatible: true, providerAnthropic: true, providerGoogleGenAI: true,
-	providerFake: true,
-}
 
 var modelsTopKeys = []string{"chat_chain", "utility_chain", "providers", "limits", "prices", "price_windows"}
 
@@ -260,7 +250,7 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 			impl = val.Value
 		}
 	}
-	if kind == "" || !providerKinds[kind] {
+	if strings.TrimSpace(kind) == "" {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s.kind", path)
 	}
 	if impl == "" {
@@ -269,17 +259,15 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 	if impl != implGenkit && impl != implRaw {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s.implementation", path)
 	}
-	if kind == providerOpenAICompatible {
-		if strings.TrimSpace(baseURL) == "" {
-			return ProviderConfig{}, fmt.Errorf("config: invalid %s.base_url", path)
-		}
+	// Any provider may override its endpoint, and that is the point: a proxy, a
+	// regional host or a self-hosted gateway should need a config edit, not a code
+	// change. What is checked is that the value is a usable base URL.
+	if baseURL != "" {
 		parsed, err := embed.ParseBaseURL(baseURL)
 		if err != nil {
 			return ProviderConfig{}, fmt.Errorf("config: invalid %s.base_url", path)
 		}
 		baseURL = parsed
-	} else if baseURL != "" {
-		return ProviderConfig{}, fmt.Errorf("config: invalid %s.base_url", path)
 	}
 	return ProviderConfig{Kind: kind, BaseURL: baseURL, Implementation: impl}, nil
 }
