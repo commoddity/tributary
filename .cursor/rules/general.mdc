@@ -113,7 +113,8 @@ never waives this.
 
 `/build-entire-feature Fnn` (whole feature, autonomous) · `/task-1-plan` ·
 `/task-2-execute` · `/task-3-complete` · `/dialectic-of-cognition` ·
-`/audit-rules` · `/grill-me` · `/setup-tasks`. Done = acceptance criteria +
+`/audit-rules` · `/grill-me` · `/setup-tasks` · `/target-floor` (raise a
+measured eval floor). Done = acceptance criteria +
 `planning/checklists/definition-of-done.md`.
 
 ## Spoke routing

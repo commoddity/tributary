@@ -203,14 +203,53 @@ Two rules that follow:
 - **A validated instrument that condemns the product is not a failure.** If a
   floor rises and the product pass rate falls, the instrument got sharper.
 
+## Common rationalizations
+
+| Excuse | Required action |
+| ------ | --------------- |
+| "The judge is lenient, tighten the check." | Measure the control first. Ten of fourteen `label_only` rewrites once deleted no sentence while the judge was accused of blindness. |
+| "The target is 0.95, so set the floor to 0.95." | The floor is the figure just measured. A floor above it is a wish, and `floor set` refuses one. |
+| "It validates at five controls, ship it." | Five is the minimum that means anything. One miss moves the rate twenty points, so report the count beside the rate. |
+| "The check fires on the control, so it works." | A check that fires on everything measures nothing. Read the off-target rate before calling a dimension validated. |
+| "Edit `floor.yaml` so the CI check passes." | The file follows a measurement. Change the measurement. |
+| "One repeat is enough to see if it fires." | A 1-rep run cannot produce a kappa, so it cannot validate anything. It is a detection check only. |
+
+## Red flags
+
+- A control accepted without measuring whether it carries the defect
+- `--reps 1` presented as validation
+- A floor moved by hand, or `--allow-lower` used without a reason in the commit
+- A dimension called validated while its off-target rate is above 0.20
+- A confirmation carried onto control text that changed underneath it
+- A check narrowed until the control passes
+- Changing a transform without rebuilding the set, then reporting the old figures
+
+## Under pressure
+
+- "We need this dimension green for the release." → A floor that follows a wish measures nothing. Report it unvalidated, or do the check work.
+- "Just widen the regex until it catches the control." → Measure what the widen catches on the originals. A pattern that fires on ordinary prose is not a control either.
+- "Skip the confirmations, the rewrites look fine." → A model-written control is an opinion until a person has read the pair. Ship the figure unvalidated instead.
+
+## Verification
+
+- [ ] The current floor was read, and the target is above it
+- [ ] `floor gap` named the missed controls before any check was edited
+- [ ] Each miss was classified as control, check, target or noise
+- [ ] The control was measured against its original before the check was blamed
+- [ ] `--reps 3` or more, and the sample was deep enough for five confirmed controls
+- [ ] `summarise` applied the confirmations, and the status line was read
+- [ ] Off-target was checked, not only sensitivity
+- [ ] The floor was recorded only after the instrument validated, or the reason it was not is stated
+- [ ] The commit subject is one sentence naming what the diff does
+
 ## Do not
 
-- Edit `floor.yaml` by hand to move a number
-- Regenerate a control set without checking `confirmations.yaml` survived
-  (it does now, since `WriteControlSet` carries answers across)
+- Edit `floor.yaml` by hand
+- Soften a check to make a control pass
 - Run `--reps 1` and call it validation
 - Trust a control the operator has not confirmed
 - Blame the judge before measuring the control
+- Regenerate a control set without checking `confirmations.yaml` survived
 
 ## Output
 
