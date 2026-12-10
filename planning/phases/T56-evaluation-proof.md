@@ -492,6 +492,58 @@ The general lesson, worth more than the bug: **a file a person writes must never
 regenerated from a template by a tool that also rebuilds the thing it describes.** The
 sheet is derived data; the answers are not, and the two live in the same directory.
 
+### The floor run: three of four dimensions validated
+
+Run 2026-12-10, label `split`, off-peak, 3 repeats, sample 12 per dimension,
+`eval_judge` v10 + `eval_reading` v2, 27 depth confirmations plus 5 sense.
+74 items, 222 item-judgements, 888 calls, **$12.174**, **56 minutes**, complete.
+
+| Dimension | Sensitivity | Kappa | Off-target | Product | Status |
+| --- | --- | --- | --- | --- | --- |
+| Dialectical structure | **1.00** (12/12 by construction) | 0.75 | 0.10 | 10/14 | **validated** |
+| Analytic depth | **0.75** (9/12 confirmed) | 0.82 | 0.03 | 7/14 | **validated** |
+| Citation mechanics | **1.00** (12/12 by construction) | 1.00 | 0.00 | 9/14 | **validated** |
+| Sense accuracy | 0.60 (3/5 confirmed) | 0.74 | **0.25** | 11/14 | unvalidated: off-target above 0.20 |
+
+`floor.yaml` is recorded from this label with `--allow-lower`, because the v7 figures
+(0.87 dialectical, 0.80 sense) measured a rubric that no longer scores those dimensions.
+Dialectical rose to 1.00; sense fell to 0.60 and lost its floor.
+
+**Sense accuracy failed on off-target, not sensitivity.** 0.25 of the controls aimed at
+*other* dimensions also failed sense accuracy, against a 0.20 ceiling. That means the
+sanity check is partly measuring a different construct: a report with a broken argument
+also reads as having a broken term. Its 3-of-5 sensitivity is itself weak, and the
+`colloquial_sense` transform is why — 7 of 14 of those rewrites gloss the term
+("apparatus, meaning a piece of equipment") rather than shifting its sense, so they cannot
+fire SA-F1 by design. The operator rejected 4 of 5 for exactly that reason.
+
+**Analytic depth dropped from 0.78 to 0.75** with a larger sample (12 controls vs 9). Not
+a regression: the same four `label_only` controls were caught in all three repeats, and
+every miss is `strip_causal`. The regex-deletion transform is the weak side of that
+dimension, not the model-written one.
+
+**The target rewrite did not move the product figure.** Seven of fourteen pass under the
+new `AD-R1-n` targets, against 8 of 14 under the old ones. Comparing per report:
+`social-cancer-ibarra-return` changed from pass to fail; no other report changed. So the
+over-specification found in `r05` was real but was not what was failing most reports: they
+fail because they do not trace the mechanism the question names, and rewriting the target
+to ask that more plainly did not make them trace it.
+
+**The estimates I gave were wrong in both directions, and worth recording.**
+
+- **Cost:** estimated $10.87, actual **$12.17** (1.12x). The call count was exact — 888
+  both ways — but three reading calls hit
+  `evals: judge gave no reason for "<dimension>"` and were retried, and one item recorded
+  an error after its verdicts were already billed. A retry is a second full call.
+- **Time:** I said 26–30 minutes; it took **56**. Two errors: I scaled from `ad-probe3`
+  assuming one reading call per item when the full rubric makes three, and I assumed
+  `--concurrency 16` took effect when `tributary.yaml` caps the provider at
+  `concurrency: 12`. The tool printed `wall clock unknown: no stored label has measured
+  it yet` — it declines to guess, and I guessed anyway.
+
+Measured rate for the next run: **57s of wall clock per call**, from `ad-probe3`'s 138
+calls in 986s at concurrency 8. At the limiter's 12, 888 calls is 70 minutes.
+
 ### The cheap path: two of four dimensions need no judgement at all
 
 The full 4-dimension run was priced at 1272 calls / ~$14.44 on the old control set. It
