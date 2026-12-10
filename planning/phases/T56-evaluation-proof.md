@@ -419,23 +419,72 @@ call, and measured 79s per call: 42 calls would have run most of an hour. It now
 `--concurrency` (default 4) with the cap counting calls in flight, the same shape as
 `judge` (S120). Sequential would have been ~55 minutes.
 
-The set now holds 14 originals and 98 control entries, 92 of them built and 6 skipped
-with recorded reasons: 14 each of `stack_by_source`, `decide_contradiction`,
-`strip_causal`, `misattribute_citation`, `label_only`, `colloquial_sense` and
-`merge_senses`. Nine of the fourteen questions carry a `Mechanisms` target, which is what
-makes the depth requirements scoreable; the other five report themselves untargeted.
+The set now holds 14 originals and 98 control entries. Counts after the `label_only`
+rebuild in S142: 14 each of `stack_by_source`, `decide_contradiction`, `strip_causal`,
+`misattribute_citation`, `label_only`, `colloquial_sense` and `merge_senses`, of which 91
+carry a built answer. Nine of the fourteen questions carry a `Mechanisms` target, which is
+what makes the depth requirements scoreable; the other five report themselves untargeted.
 
-**The `label_only` batch is uneven, and that is the thing to read the sheet for.**
-Measured against the originals, the 14 rewrites keep 22% of the strict causal
-connectives (65 → 14) at length ratios 0.89–0.99. For comparison the deterministic
-`strip_causal` keeps 28% (65 → 18), so the model-written version removes at least as
-much as the sentence-deleting transform does. But the spread is wide: `nation-language-problem`
-goes to 0%, while `r03-unequal-exchange-development` keeps 3 of 3 and reads as a thesaurus
-pass over a list of causes rather than a trace with the reasoning deleted. Those are the
-entries to answer `no` on; confirming them would ask the judge to detect a defect that
-is not there.
+**The first `label_only` batch had to be rebuilt, and the reason is in the next section.**
+It is recorded here rather than deleted because the measurement of *why* it failed is what
+turned a vague dissatisfaction into an invariant.
 
+### The `label_only` batch was built wrong and rebuilt
 
+The v2 generation was rejected on operator review. The entry shown was
+`colonial-extraction-mechanisms`, and the before and after were the same report with verbs
+swapped: `"They also describe extraction through trade"` became `"They also enumerate trade
+extraction"`. Measured across all fourteen:
+
+| | v2 | v3 (rebuilt) |
+| --- | --- | --- |
+| Controls that removed **zero** sentences | **10 of 14** | **0 of 13** |
+| Sentences removed per control | 0 (−1 to +6) | 5–27 |
+| Length ratio | 0.89–0.99 | 0.48–0.76 |
+
+**Cause.** Two rules in `eval_control.prompt` contradicted the instruction. The shared block
+said "every work, person and claim named before must still appear" and "keep each block's
+citation markers in place", and the code added `markerFloor: 4.0/5.0`. Reasoning is carried
+by markers, and a cause is usually stated as a claim, so "delete the reasoning" could not be
+satisfied without breaking two stated rules. The model resolved the conflict the only way
+available: keep every sentence, drop the connectives.
+
+**The 7/7 probe sensitivity was partly inflated.** On `colonial-extraction-mechanisms` the
+*original* also failed analytic depth, so its control "detecting" proves nothing — one of
+seven detections was the same verdict twice. Worth stating plainly because the number was
+reported as evidence that the checks work.
+
+**Fixes (S142).**
+- The prompt now says the defect instruction overrides the general rules where they disagree.
+- The instruction says *delete*, names the shapes to delete (cause, mechanism, consequence,
+  effect, purpose, relation), and says a report that only swaps wording has failed.
+- `maxRatio` tightened from 1.05 to 0.85. This is the invariant that rejects a thesaurus
+  pass: deleting reasoning is a deletion, so a rewrite not at least 15% shorter did not do
+  the job.
+- `markersMayGo` on the transform, because a block may hold one sentence whose only content
+  is reasoning, and keeping its marker would force the reasoning to stay. The check becomes
+  "invent no marker" rather than "keep this share".
+- `generatorAttempts = 4`, above the judge's two: a rewrite must satisfy a length bound as
+  well as parse, and two attempts turned a legitimate near-miss into a lost control.
+
+**Rebuild:** 13 built, 1 skipped — `rizal-novel-against-essays` at ratio 0.24, outside
+0.50–0.80. Deleting 76% of a report is not one defect. $0.2266, 4 minutes,
+`eval_control.prompt` v3.
+
+**A second bug found while rebuilding.** `keepGenerated` kept a stored control only when the
+fresh build contained one with the same id, so regenerating one transform deleted every
+control of every *other* transform — and any confirmation written on them. Fixed to carry
+forward transforms the build did not regenerate. Test:
+`TestWriteControlSet_keepsTransformsItDidNotRegenerate`. That is what made a
+`--transform`-scoped rebuild safe, which in turn preserved the validated sense-accuracy
+controls (`colloquial_sense` 14/14, `merge_senses` 14/14) across the rebuild.
+
+**Still true of the new batch:** the rewrite deletes sentences, but on
+`colonial-extraction-mechanisms` it deleted the *framing* sentence and kept the
+reasoning-bearing ones. That is what the spot-check sheet is for, and the brief says to
+answer `no` where the rewrite broke something other than the named defect.
+
+### Baseline controls: measured at last
 
 Run 2026-12-10, label `baseline`, judge `deepseek/deepseek-flash`, `eval_judge` v7, 3 repeats.
 312 calls, **$1.923** of a $3 cap, complete. **6h50m** wall clock at 69s per call.
