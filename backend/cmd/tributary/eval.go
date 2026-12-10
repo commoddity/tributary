@@ -43,6 +43,10 @@ const evalUsage = `Usage: tributary eval run --set PATH [flags]
        tributary eval judge-agreement --report FILE [--runs N] [--limit N]
        tributary eval compare --group LABEL=DIR [--group LABEL=DIR ...]
        tributary eval controls make --report FILE [--report FILE ...] --out DIR [flags]
+       tributary eval floor show  [--floor FILE]
+       tributary eval floor check --controls DIR --label NAME
+       tributary eval floor gap   --controls DIR --label NAME --dimension D
+       tributary eval floor set   --controls DIR --label NAME --yes [--target D=0.95]
 
 Scores a question set: retrieval metrics with --retrieval-only, or answers plus
 judged rubric scores.
@@ -95,6 +99,8 @@ func evalCmd(args []string, stdout, stderr io.Writer) int {
 		return evalCompareRuns(args[1:], stdout, stderr)
 	case "controls":
 		return evalControls(args[1:], stdout, stderr)
+	case "floor":
+		return evalFloor(args[1:], stdout, stderr)
 	case "-h", "--help":
 		_, _ = fmt.Fprint(stdout, evalUsage)
 		return 0

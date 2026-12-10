@@ -118,6 +118,43 @@ func TestRun(t *testing.T) {
 		},
 		{name: "eval controls needs a subcommand", args: []string{"eval", "controls"}, code: 2,
 			stderrHas: "eval controls needs a subcommand"},
+		{name: "eval floor needs a subcommand", args: []string{"eval", "floor"}, code: 2,
+			stderrHas: "eval floor needs a subcommand"},
+		{name: "eval floor unknown subcommand", args: []string{"eval", "floor", "nope"}, code: 2,
+			stderrHas: `unknown eval floor command "nope"`},
+		{
+			// A missing floor file is a read failure, not a pass: a check that cannot
+			// find its record has not checked anything.
+			name: "eval floor show needs the file to exist",
+			args: []string{"eval", "floor", "show", "--floor", "does-not-exist.yaml"},
+			code: 1, stderrHas: "read floor",
+		},
+		{
+			name: "eval floor check needs controls and a label",
+			args: []string{"eval", "floor", "check", "--controls", "backend/evals/out/controls/x"},
+			code: 2, stderrHas: "needs --controls and --label",
+		},
+		{
+			// The gap only works one dimension at a time, because naming everything at
+			// once is a wall of text nobody acts on.
+			name: "eval floor gap needs a dimension",
+			args: []string{"eval", "floor", "gap", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline"},
+			code: 2, stderrHas: "needs --controls, --label and --dimension",
+		},
+		{
+			name: "eval floor gap refuses a dimension outside the four",
+			args: []string{"eval", "floor", "gap", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline", "--dimension", "faithfulness"},
+			code: 2, stderrHas: "four key dimensions",
+		},
+		{
+			// Writing the record changes what "worse" means, so it is deliberate.
+			name: "eval floor set needs an explicit yes",
+			args: []string{"eval", "floor", "set", "--controls", "backend/evals/out/controls/x",
+				"--label", "baseline"},
+			code: 2, stderrHas: "changes what",
+		},
 		{
 			// A judged run spends money, so it needs a cap before anything else.
 			name: "eval controls judge needs a cap",
