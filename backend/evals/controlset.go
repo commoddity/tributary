@@ -121,7 +121,9 @@ func RenderControlSheet(dir string) error {
 	if err := os.WriteFile(filepath.Join(dir, SpotCheckFile), []byte(RenderSpotCheck(set)), 0o644); err != nil {
 		return fmt.Errorf("evals: write %s: %w", SpotCheckFile, err)
 	}
-	return writeConfirmations(dir, set)
+	// A re-render changes only the order, so every answer still describes the text it
+	// was written about and the set on disk is both before and after.
+	return writeConfirmations(dir, set, set)
 }
 
 // WriteControlSet writes controls.json, spot-check.md and confirmations.yaml.
@@ -153,29 +155,52 @@ func WriteControlSet(dir string, set ControlSet) error {
 	if err := os.WriteFile(filepath.Join(dir, SpotCheckFile), []byte(RenderSpotCheck(set)), 0o644); err != nil {
 		return fmt.Errorf("evals: write %s: %w", SpotCheckFile, err)
 	}
-	// Answers already written are carried across. A rebuild changes which controls
-	// exist and the order they are read in; it does not change a person's reading of the
-	// ones that survived, and blanking them silently discards the only human judgement
-	// in the measurement.
-	if err := writeConfirmations(dir, set); err != nil {
+	// Answers already written are carried across, but only for a control whose text this
+	// rebuild did not change. A confirmation is a reading of specific prose: carrying it
+	// onto regenerated text would attribute a judgement to a page nobody read.
+	if err := writeConfirmations(dir, set, previous); err != nil {
 		return err
 	}
 	return nil
 }
 
 // writeConfirmations renders the yes/no file, keeping any answer already on disk.
-func writeConfirmations(dir string, set ControlSet) error {
+//
+// An answer is kept only when the control it describes is unchanged. A confirmation is a
+// person's judgement about specific text, so carrying "yes" onto a regenerated control
+// would attribute a reading to a page they never saw — the same mistake as comparing two
+// labels measured with different prompts. previous is the set as it was before this
+// write; a control whose text or transform changed starts blank.
+func writeConfirmations(dir string, set, previous ControlSet) error {
 	doc := renderConfirmations(set)
-	previous, err := ReadConfirmations(dir)
+	answers, err := ReadConfirmations(dir)
 	if err != nil {
 		return err
 	}
-	for id, answer := range previous {
+	was := make(map[string]Control, len(previous.Items))
+	for _, c := range previous.Items {
+		was[c.ID] = c
+	}
+	now := make(map[string]Control, len(set.Items))
+	for _, c := range set.Items {
+		now[c.ID] = c
+	}
+	for id, answer := range answers {
 		if answer == "" {
 			continue
 		}
-		// Only rewrite an id the set still holds, so a stale answer cannot resurrect a
-		// control that no longer exists.
+		before, ok := was[id]
+		if !ok {
+			// The set had no such control when the answer was written.
+			continue
+		}
+		after, ok := now[id]
+		if !ok {
+			continue
+		}
+		if !sameControlText(before, after) {
+			continue
+		}
 		if !strings.Contains(doc, "\n  "+id+":") {
 			continue
 		}
@@ -185,6 +210,21 @@ func writeConfirmations(dir string, set ControlSet) error {
 		return fmt.Errorf("evals: write %s: %w", ConfirmationsFile, err)
 	}
 	return nil
+}
+
+// sameControlText reports whether a confirmation of the old control still describes the new
+// one: same transform, same generator version, and the same broken argument.
+func sameControlText(before, after Control) bool {
+	if before.Transform != after.Transform || before.GeneratorVersion != after.GeneratorVersion {
+		return false
+	}
+	if (before.Answer == nil) != (after.Answer == nil) {
+		return false
+	}
+	if before.Answer == nil {
+		return true
+	}
+	return before.Answer.Text == after.Answer.Text
 }
 
 // keepGenerated replaces a generated control's answer with the one already on disk,

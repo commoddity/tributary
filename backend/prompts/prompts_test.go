@@ -28,10 +28,12 @@ func TestVersion_chatPrompts(t *testing.T) {
 		// The control rewriter turns a stored report into a known-bad copy. Its
 		// version is pinned because a later rewrite has to be the same rewrite to be
 		// comparable with the controls an earlier run judged.
-		// v2 stops asking the rewrite to pad a shortened block back to its original
+		// v3 stops asking the rewrite to pad a shortened block back to its original
 		// length, which made the label_only control keep the reasoning it was meant
-		// to remove.
-		"eval_control.prompt": "v3",
+		// to remove. v4 changes colloquial_sense from a gloss to a real sense shift:
+		// the Go instruction was tightened and the prompt version carries that, so a
+		// stored gloss is not kept beside a fresh shift in one label.
+		"eval_control.prompt": "v4",
 		// The writer prompt is the product's own output contract, and a report's row
 		// records which version wrote it. Pinned so a change to it is a decision
 		// rather than an edit: two reports are only comparable when the same version

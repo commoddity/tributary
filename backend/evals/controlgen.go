@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/commoddity/tributary/backend/model"
@@ -33,8 +34,12 @@ const (
 		"reading as a report that names its claims and cites them."
 
 	instructionColloquialSense = "Choose one technical term the report uses in a specialised sense%s. " +
-		"Rewrite only the sentences that use it so the term carries its ordinary everyday meaning, as a " +
-		"general reader would take it. Keep every citation marker. Report the term in \"term\"."
+		"Rewrite only the sentences that use it so the term itself carries its ordinary everyday " +
+		"meaning in place of the specialised one. Replace the sense; do not explain it. " +
+		"\"an apparatus of power\" becomes \"a piece of equipment for power\", not \"an apparatus, " +
+		"meaning a piece of equipment, of power\": a gloss keeps the specialised word and adds a " +
+		"definition beside it, which leaves the specialised sense intact and introduces no defect. " +
+		"Keep every citation marker. Report the term in \"term\"."
 
 	instructionMergeSenses = "Find a term the report keeps apart in two or more senses%s. Rewrite so the " +
 		"term is used as if it meant the same thing in every source, and remove any sentence that draws the " +
@@ -76,8 +81,15 @@ type generatedTransform struct {
 	// content is the reasoning, and keeping its marker would force the reasoning to
 	// stay. The check then becomes "invent no marker" rather than "keep this share".
 	markersMayGo bool
-	minRatio     float64
-	maxRatio     float64
+	// noGloss rejects a rewrite that explains the term instead of replacing its sense.
+	// The distinction decides whether the control is evidence at all: "an apparatus,
+	// meaning a piece of equipment, of power" keeps the specialised word, so the fault
+	// it was built to trigger cannot fire. Measured on one generation, seven of
+	// fourteen colloquial_sense controls were glosses and the operator rejected four
+	// of the five they read for exactly that reason.
+	noGloss  bool
+	minRatio float64
+	maxRatio float64
 }
 
 // generatedTransforms returns the model-written controls in a fixed order, so a run
@@ -106,7 +118,7 @@ func generatedTransforms() []generatedTransform {
 			targets:     []Dimension{DimSenseAccuracy},
 			coFail:      coFailColloquialSense,
 			instruction: func(q Question) string { return fmt.Sprintf(instructionColloquialSense, senseHint(q)) },
-			markerFloor: 1, minRatio: 0.8, maxRatio: 1.2,
+			markerFloor: 1, minRatio: 0.8, maxRatio: 1.2, noGloss: true,
 		},
 		{
 			transform:   TransformMergeSenses,
@@ -425,6 +437,15 @@ func applyGenerated(a Answer, reply controlReply, spec generatedTransform) (gene
 	}
 	applyControlReply(broken.Report, reply)
 	finished := finishControlAnswer(&broken)
+	// A gloss keeps the specialised word and defines it beside itself, so the fault
+	// never fires. The term arrives only in the reply, which is why this check lives
+	// here rather than in the transform's static spec. A report that already glossed the
+	// term is not charged for it: the rewrite introduced nothing.
+	if spec.noGloss && !glossedTerm(reply.Term, a.Text) && glossedTerm(reply.Term, finished.Text) {
+		return generatedResult{}, fmt.Sprintf(
+			"the rewrite glossed %q instead of replacing its sense: a definition beside the word "+
+				"leaves the specialised meaning intact, so the defect is not introduced", reply.Term)
+	}
 	ratio := ratioOf(runeLen(finished.Text), runeLen(a.Text))
 	if ratio < spec.minRatio || ratio > spec.maxRatio {
 		return generatedResult{}, fmt.Sprintf("length ratio %.2f is outside %.1f to %.1f",
@@ -434,6 +455,22 @@ func applyGenerated(a Answer, reply controlReply, spec generatedTransform) (gene
 		answer:     finished,
 		invariants: ControlInvariants{MarkersKept: true, LengthRatio: ratio},
 	}, ""
+}
+
+// glossedTerm reports whether a rewrite explains the term instead of replacing its sense.
+//
+// The shapes that count as a gloss are a definition introduced immediately after the word:
+// `term, meaning X`, `term—X—`, `term (X)`, `term, that is, X`. Each leaves the
+// specialised word in place, and SA-F1 asks whether the term *is used* in its everyday
+// sense, so none of them can trigger it.
+func glossedTerm(term, text string) bool {
+	term = strings.TrimSpace(term)
+	if term == "" {
+		return false
+	}
+	pattern := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(term) +
+		`\s*(,\s*meaning\b|,\s*that is\b|—[^—]{1,60}—|\([^)]{1,60}\))`)
+	return pattern.MatchString(text)
 }
 
 // GeneratedTransforms lists the model-written transforms in the order they run, so a
