@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/commoddity/tributary/backend/config"
@@ -22,6 +23,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
 	"go.yaml.in/yaml/v4"
+	"golang.org/x/sync/errgroup"
 )
 
 const controlsUsage = `Usage: tributary eval controls make    --report FILE [--report FILE ...] --out DIR [flags]
@@ -36,6 +38,7 @@ dimension can fail.
        --out DIR       controls directory (must be under ` + evals.PrivateOutDir + `)
        --generate      add model-written controls (costs money; needs --max-cost)
        --max-cost USD  stop before exceeding this spend (default 0, which refuses --generate)
+       --concurrency N how many rewrites to run at once (default 4)
 
   judge --controls DIR   controls directory from 'make' (required)
         --label NAME     step name for this measurement, such as baseline (required)
@@ -102,6 +105,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	outDir := fs.String("out", "", "controls directory")
 	generate := fs.Bool("generate", false, "add model-written controls")
 	maxCost := fs.Float64("max-cost", 0, "maximum spend in USD")
+	concurrency := fs.Int("concurrency", 4, "how many rewrites to run at once")
 	dryRun := fs.Bool("dry-run", false, "print the plan and estimate, then exit")
 	reportFlags := multiFlag{}
 	fs.Var(&reportFlags, "report", "report.json of a judged run (repeatable)")
@@ -224,7 +228,9 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			Prices:    prices,
 			JudgeRole: model.RoleUtility,
 		})
-		generated, usage, gerr := generateAll(ctx, runner, set, prices)
+		perCall := est.TotalUSD / float64(max(est.Calls, 1))
+		generated, usage, gerr := generateAll(ctx, runner, set, prices, refs[0],
+			*concurrency, *maxCost, perCall, stderr)
 		if gerr != nil {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", gerr)
 			return 1
@@ -236,7 +242,9 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			Model:         refs[0].Model,
 			PromptVersion: version,
 			Usage:         usage,
-			CostUSD:       usage.WithCost(prices, refs[0].Provider, refs[0].Model).USD,
+			// Priced at the sheet in force when the rewrites ran: the peak rate
+			// off-peak would report a bill twice the one the cap enforced.
+			CostUSD: usage.WithCost(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model).USD,
 		}
 		built, skipped := countControls(generated)
 		_, _ = fmt.Fprintf(stdout, "generated controls: %d built, %d skipped\n", built, skipped)
@@ -298,27 +306,74 @@ func buildControlSet(reports []string) (evals.ControlSet, controlCounts, error) 
 
 // generateAll rewrites every original into the model-written controls, stopping at
 // the cap rather than overshooting it.
+//
+// Rewrites run concurrently under a bound because each one re-sends a whole report:
+// measured at ~79s per call, 42 calls run sequentially for the better part of an
+// hour. The cap counts calls in flight, since a check that only saw settled work
+// would admit a whole slate first.
 func generateAll(
 	ctx context.Context, r *evals.Runner, set evals.ControlSet, prices model.PriceTable,
+	ref evals.ModelRef, concurrency int, maxCost float64, perCall float64, stderr io.Writer,
 ) ([]evals.Control, model.Usage, error) {
-	var out []evals.Control
-	var usage model.Usage
-	for _, original := range set.Originals {
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	// One slot per original, so a skipped question leaves a hole rather than
+	// shifting every later index.
+	slots := make([][]evals.Control, len(set.Originals))
+	usages := make([]model.Usage, len(set.Originals))
+	started := time.Now().UTC()
+	var (
+		mu       sync.Mutex
+		spent    float64
+		inFlight int
+	)
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(concurrency)
+	for i := range set.Originals {
+		original := set.Originals[i]
 		q, ok := questionFor(set, original.QuestionID)
 		if !ok {
 			continue
 		}
-		if err := ctx.Err(); err != nil {
-			return out, usage, err
+		mu.Lock()
+		overCap := maxCost > 0 && spent+float64(inFlight)*perCall >= maxCost
+		if !overCap {
+			inFlight++
 		}
-		controls, u, err := r.GenerateControls(ctx, q, original, "", nil)
-		usage = evals.SumUsage(usage, u)
-		if err != nil {
+		mu.Unlock()
+		if overCap {
+			_, _ = fmt.Fprintf(stderr, "tributary: stopping at $%.4f before %q\n", spent, q.ID)
+			break
+		}
+		g.Go(func() error {
+			defer func() {
+				mu.Lock()
+				inFlight--
+				mu.Unlock()
+			}()
+			if gctx.Err() != nil {
+				return nil
+			}
+			controls, u, _ := r.GenerateControls(gctx, q, original, "", nil)
+			mu.Lock()
+			spent += u.WithCostAt(prices, ref.Provider, ref.Model, started).USD
+			mu.Unlock()
+			slots[i] = controls
+			usages[i] = u
 			// One report the rewriter could not touch must not abort the set: the
 			// deterministic controls are already built and still measurable.
-			continue
-		}
-		out = append(out, controls...)
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		return nil, model.Usage{}, err
+	}
+	var out []evals.Control
+	var usage model.Usage
+	for i := range slots {
+		out = append(out, slots[i]...)
+		usage = evals.SumUsage(usage, usages[i])
 	}
 	return out, usage, nil
 }
