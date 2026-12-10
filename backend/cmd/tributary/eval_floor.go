@@ -83,6 +83,17 @@ func floorPath(flagValue string) string {
 	return evals.FloorFile
 }
 
+// currentDigest fingerprints the control set on disk, or returns empty when it cannot be
+// read. An unreadable set is not drift: the label's own figures are still checkable, and
+// inventing a mismatch would refuse a comparison for a reason the operator cannot see.
+func currentDigest(controlsDir string) string {
+	set, err := evals.ReadControlSet(controlsDir)
+	if err != nil {
+		return ""
+	}
+	return evals.ControlSetDigest(set)
+}
+
 // loadFloor reads the floor file, printing the refusal when it does not validate.
 func loadFloor(path string, stderr io.Writer) (evals.Floor, bool) {
 	floor, err := evals.LoadFloor(path)
@@ -167,6 +178,10 @@ func evalFloorCheck(args []string, stdout, stderr io.Writer) int {
 		Label:      *label,
 		Judge:      results.Judge,
 		Validation: results.Validation,
+		// The control text as it stands now. A label judged before a transform changed
+		// carries no digest of its own, so the current set is what "these figures were
+		// measured on" means for this comparison.
+		ControlsDigest: currentDigest(*controlsDir),
 	})
 	_, _ = fmt.Fprint(stdout, evals.RenderFloorReport(report))
 	if strings.TrimSpace(*reportPath) != "" {

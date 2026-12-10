@@ -59,6 +59,7 @@ func FloorFromLabel(label string, results ControlResults) (Floor, error) {
 			JudgeProvider:  results.Judge.Provider,
 			JudgeModel:     results.Judge.Model,
 			PromptVersions: copyVersions(results.Judge.PromptVersions),
+			ControlsDigest: results.ControlsDigest,
 		},
 	}
 	for _, key := range KeyDimensions {

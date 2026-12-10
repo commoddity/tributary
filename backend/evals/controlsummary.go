@@ -61,6 +61,11 @@ type ControlResults struct {
 	Label string      `json:"label"`
 	Judge JudgeRecord `json:"judge"`
 	Reps  int         `json:"reps"`
+	// ControlsDigest fingerprints the control text this label judged. A floor records it
+	// so a later change to a transform is visible as drift: the prompt versions can all
+	// match while a control's own text has been rewritten underneath, and a comparison
+	// across that change measures the control as well as the judge.
+	ControlsDigest string `json:"controls_digest,omitempty"`
 	// StartedAt and EndedAt are what the run actually took. They exist because a cost
 	// estimate was once read as a time estimate: 312 judge calls were approved on a
 	// 43s/call figure taken from generation calls, and took 69s each.

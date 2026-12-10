@@ -7,6 +7,8 @@
 package evals
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -225,6 +227,39 @@ func sameControlText(before, after Control) bool {
 		return true
 	}
 	return before.Answer.Text == after.Answer.Text
+}
+
+// ControlSetDigest fingerprints the control text in a set.
+//
+// A floor records it so a change to a transform is visible as drift. The prompt versions
+// can all match while a control's own text has been rewritten underneath — that happened
+// when strip_causal moved from a connective rule to a structural one — and a comparison
+// across that change measures the control as well as the judge.
+func ControlSetDigest(set ControlSet) string {
+	h := sha256.New()
+	ids := make([]string, 0, len(set.Items))
+	byID := make(map[string]Control, len(set.Items))
+	for _, c := range set.Items {
+		ids = append(ids, c.ID)
+		byID[c.ID] = c
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		c := byID[id]
+		// A hash.Hash never returns an error, so Write is the honest call here and
+		// Fprintf would only add an unchecked return.
+		_, _ = h.Write([]byte(c.ID))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(c.Transform))
+		_, _ = h.Write([]byte{0})
+		_, _ = h.Write([]byte(c.GeneratorVersion))
+		_, _ = h.Write([]byte{0})
+		if c.Answer != nil {
+			_, _ = h.Write([]byte(c.Answer.Text))
+		}
+		_, _ = h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
 // keepGenerated replaces a generated control's answer with the one already on disk,

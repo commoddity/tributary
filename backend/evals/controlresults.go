@@ -110,6 +110,7 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 		StartedAt:  began.UTC().Format(time.RFC3339),
 	}
 	out.Judge = JudgeRecord{Role: string(r.judgeRole()), PromptVersions: r.promptVersions()}
+	out.ControlsDigest = ControlSetDigest(req.Set)
 	items := controlItems(req.Set)
 	items = filterToDimensions(req.Set, items, req.Dimensions)
 	if req.SamplePerDimension > 0 {

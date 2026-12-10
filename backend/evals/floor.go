@@ -98,6 +98,11 @@ type FloorInstrumentRecord struct {
 	JudgeProvider  string            `yaml:"judge_provider"`
 	JudgeModel     string            `yaml:"judge_model"`
 	PromptVersions map[string]string `yaml:"prompt_versions,omitempty"`
+	// ControlsDigest fingerprints the control text the figures were measured on. Without
+	// it a change to a transform is invisible: every prompt version still matches while
+	// the controls underneath have been rewritten, and the comparison then measures the
+	// control as well as the judge.
+	ControlsDigest string `yaml:"controls_digest,omitempty"`
 }
 
 // Floor is the tracked record of the four key dimensions.
@@ -279,18 +284,27 @@ type FloorCheckRequest struct {
 	Label      string
 	Judge      JudgeRecord
 	Validation []DimensionValidation
+	// ControlsDigest is the fingerprint of the control text this label judged. A floor
+	// recorded against different control text is not the same measurement, even when
+	// every prompt version matches, because the defects themselves were rewritten.
+	ControlsDigest string
 }
 
 // Check compares a label's measurement against the floor.
 //
 // The instrument comparison happens before any figure: if the label was judged by a
-// different model or a different prompt version, its sensitivity is not the same
-// quantity and comparing the two would be a fabricated regression or a fabricated
-// pass. That failure is named rather than scored.
+// different model, a different prompt version, or against rewritten controls, its
+// sensitivity is not the same quantity and comparing the two would be a fabricated
+// regression or a fabricated pass. That failure is named rather than scored.
 func (f Floor) Check(req FloorCheckRequest) FloorReport {
 	report := FloorReport{Label: req.Label}
 	if drift := instrumentDrift(f.Instrument, req.Judge); drift != "" {
 		report.Drift = drift
+	}
+	if report.Drift == "" && f.Instrument.ControlsDigest != "" &&
+		req.ControlsDigest != "" && f.Instrument.ControlsDigest != req.ControlsDigest {
+		report.Drift = "the control text changed since the floor was recorded, " +
+			"so the same judge is measuring different defects"
 	}
 	byDim := make(map[Dimension]DimensionValidation, len(req.Validation))
 	for _, v := range req.Validation {
