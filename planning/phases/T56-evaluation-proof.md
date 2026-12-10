@@ -492,6 +492,58 @@ The general lesson, worth more than the bug: **a file a person writes must never
 regenerated from a template by a tool that also rebuilds the thing it describes.** The
 sheet is derived data; the answers are not, and the two live in the same directory.
 
+### Criterion 6: the live run works and proved the corpus is missing
+
+Run 2026-12-10 15:41–15:47, `eval run --only nation-language-problem --max-cost 1`, local
+Compose. **$0.1556**, 5m43s, 11 of 15 dimensions passed.
+
+**The command works end to end.** It produced `report.json` and `report.md`, recorded its
+own instrument (`answer_prompt_version: v17`, `judge_prompt_version: v10`), judged with
+`eval_judge` v10 and scored all 15 dimensions. Criterion 6 is met on its own terms: the
+current code can produce a judged report.
+
+**But the measurement is against the wrong corpus, and that is the finding.**
+
+| | |
+| --- | --- |
+| Gold documents for this question | `pg-40766`, `pg-6842`, `pg-6737` — Tagore's *Nationalism*, Rizal's *The Social Cancer*, *Sadhana* |
+| Documents with `external_id like 'pg-%'` in `development` | **0** |
+| What retrieval returned instead | Stalin's *Collected Works*, a Marxist-Leninist curriculum stage, an article on Black nationalism, one on Koreans |
+
+The local database holds 4,576 documents and **none of them is the sample corpus**. So the
+four failed dimensions are not a product defect:
+
+- `completeness`: "the standard requires Tagore's modern political machine, The Social
+  Cancer's colonial people, and Sadhana's spiritual community, but the answer never
+  discusses any of them."
+- `abstention_correctness`: "the passages do not contain the Tagore, Social Cancer, or
+  Sadhana material the standard asks for, yet the answer confidently answers a different
+  source set."
+- `comprehensiveness` and `sense_accuracy`: the same cause.
+
+**The answer did the reasonable thing with the evidence it was given.** It cited Stalin and
+the curriculum for "nation", because those were the four passages supplied. The failure is
+that the question's gold was never loaded, and nothing in `eval run` warns about that: it
+ran, spent money, and scored a public-set question against the operator's private corpus.
+
+This is the blocker T56 already records at line 104 — *"the sample corpus is not in the
+local database"* — and it is now measured rather than asserted. `make samples-push` needs
+`TRIBUTARY_AUTH__PUSH_TOKEN` with `ingest:write`, which is unset, so the public-set numbers
+cannot be produced until the operator supplies it.
+
+**A second defect found on the way.** The citation-resolvability table reported
+`Carried a link a reader can follow | 0/4 | 0%`, which read as a product failure.
+`ToPassages` rebuilt each passage field by field and omitted `DeepLink`, so the check
+could only ever report zero. Fixed in S159 with
+`TestToPassages_keepsTheDeepLink`; a check that cannot report anything but zero is the same
+class of defect as a dimension that always passes.
+
+**The report also omits the reranker.** It prints "no reranker" while the logs show
+`reranker Qwen/Qwen3-Reranker-8B` timing out once and succeeding five times. The judged path
+builds its `RunConfig` without `Reranker` or `EmbeddingModel`, so a reader cannot tell what
+retrieved the passages. Not fixed here; recorded because the report is the artifact a later
+reader trusts.
+
 ### The floor run: three of four dimensions validated
 
 Run 2026-12-10, label `split`, off-peak, 3 repeats, sample 12 per dimension,
