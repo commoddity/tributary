@@ -67,7 +67,8 @@ func TestLoad(t *testing.T) {
 				Limits:       map[string]LimitConfig{"deepseek": {Concurrency: 4, RequestsPerMinute: 60}},
 				Prices: []PriceRow{{
 					Provider: "deepseek", Model: "deepseek-flash",
-					InputPerMtok: 0.14, OutputPerMtok: 0.28, ReasoningPerMtok: 0.28,
+					InputPerMtok: 0.30, OutputPerMtok: 1.20, ReasoningPerMtok: 1.20,
+					CachedInputPerMtok: 0.006,
 				}},
 			}
 		})},
