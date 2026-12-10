@@ -523,12 +523,31 @@ what produced the failure that started this: a question about the book's recepti
 - **Depends on:** The eval runner, the chunker default, and the fusion default.
 - **How to start:** Run them as sweeps on the public set. Change a default only when the public report says so.
 
-### A check that can detect a removed explanation
+### A check that can detect a removed explanation — resolved 2026-12-10
 
 - **What:** A rubric check for analytic depth that fails a report whose causal reasoning has been deleted while its conclusions and citations stay.
-- **Why:** Measured at 0.00 sensitivity. Six person-confirmed controls had every causal sentence removed and the judge passed all six, at stability kappa 0.89 — so the failure is the check, not noise. `AD-F1` asks "names a concept and moves on where the passages give the reasoning", which one read of a long report cannot settle. The floor file records no floor for this dimension, and `eval floor gap --dimension analytic_depth` names the misses.
-- **Depends on:** The controls suite and the floor record (both landed). Not on any other feature.
-- **How to start:** Narrow the check to something a quote can settle, such as "does any sentence join two cited claims with a causal connective", answerable by quoting one sentence or none. Or move the dimension to pairwise comparison only, where DeepResearch Bench's largest ablation was exactly relative scoring discriminating where isolation scoring saturated. Do not soften the check until the control passes: that converts a finding into a flattering number.
+- **Outcome:** Analytic depth measures **0.75 confirmed sensitivity at kappa 0.82**, status `validated`, on label `split`. Three defects sat behind the 0.00, and the first was not the check at all:
+  1. The `label_only` instruction told the rewriter to keep each block's length, so it padded its way back to the reasoning it was meant to remove. Measured on that generation: ten of fourteen rewrites deleted **no sentence**, keeping 94–99% of the length and only swapping causal verbs. The judge was right to pass them.
+  2. `AD-F1` was a paragraph-level hard fault, so one thin paragraph capped a whole report at level 1 while `AD-R2` came back verified elsewhere. It is now report-level.
+  3. The per-question targets were not causal chains, and the check wrapped each in "traced through two linked steps in the order the source gives it" — a demand three of them could not satisfy however well the report was written.
+- **What remains, and it is a product question rather than an instrument one:** only 7 of 14 real reports pass, and the six failures are reports that do not trace the mechanism their question names. Also, the regex-deletion control (`strip_causal`) is caught about half the time, while every model-written control is caught in all three repeats. Tightening `strip_causal` detection is instrument work; deciding whether the targets ask too much of the writer is product work.
+- **Do not soften the check until a control passes.** That converts a finding into a flattering number, and it happened once already in this work before it was caught.
+
+### Sense accuracy does not isolate its construct — found 2026-12-10
+
+- **What:** Sense accuracy has no valid floor: its off-target rate is 0.25 against a 0.20 ceiling, so it is partly measuring a different construct.
+- **Why:** A quarter of the controls aimed at *other* dimensions also fail it. A report with a broken argument also reads as having a broken term, which means the check is not distinguishing "this term is used in the wrong sense" from "this report is confused". Its confirmed sensitivity is 0.60 on five controls, which is itself thin.
+- **Second cause, in the transform:** half the `colloquial_sense` rewrites *explain* the term rather than *shifting* its sense — "an apparatus, meaning a piece of equipment" leaves the specialised meaning intact, so the fault cannot fire by design. The operator rejected 4 of 5 for exactly that reason.
+- **Depends on:** Nothing external. This is check and transform work.
+- **How to start:** Fix the transform first (make it replace the sense, not gloss it), regenerate those 14 controls, then re-measure. If the off-target rate is still above 0.20, the checks are too broad and the fault definitions need narrowing before the transform is blamed again.
+
+### The public-set results cannot be produced locally — found 2026-12-10
+
+- **What:** The docs site cannot show public-set results, and one F08 success bullet is descoped because of it.
+- **Why:** Two blockers, both operator steps. `make samples-push` needs `TRIBUTARY_AUTH__PUSH_TOKEN` carrying `ingest:write`, which is unset, so the local database holds the operator's own corpus rather than the sample corpus. And `backend/evals/sample/labels.yaml` does not exist, so `eval publish-check` refuses every report for want of 30 human labels.
+- **Measured consequence:** a live `eval run --only nation-language-problem` scored the question against Stalin, a Leninist curriculum, and two articles on Black nationalism, because none of the question's three gold documents (`pg-40766`, `pg-6842`, `pg-6737`) is in the database. It failed completeness for exactly that reason, and **nothing in the command warned**.
+- **Depends on:** The push token, and F14 for the human labels.
+- **How to start:** Push the sample corpus, then run the public set. Separately, make `eval run` warn when a question's gold documents are absent — a silent wrong-corpus measurement is worse than a refusal.
 
 ### A human-endorsed reference report per question
 
