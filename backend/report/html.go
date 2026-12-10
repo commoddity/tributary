@@ -43,9 +43,9 @@ func (r Report) PrintHTML() string {
 	if len(r.Contradictions) > 0 {
 		b.WriteString("<section>\n<h2>Contradictions</h2>\n<ul>\n")
 		for _, c := range r.Contradictions {
-			fmt.Fprintf(&b, "<li>%s %s Against: %s %s",
-				html.EscapeString(c.ClaimA), marker(c.EvidenceA),
-				html.EscapeString(c.ClaimB), marker(c.EvidenceB))
+			// The marker goes inside the sentence, before the full stop: the same shape
+			// the prose uses, and unambiguous about which claim it supports.
+			fmt.Fprintf(&b, "<li>%s Against: %s", citedHTMLClaim(c.ClaimA, c.EvidenceA), citedHTMLClaim(c.ClaimB, c.EvidenceB))
 			if c.Note != "" {
 				fmt.Fprintf(&b, " — %s", html.EscapeString(c.Note))
 			}
@@ -131,4 +131,17 @@ func markersToAnchors(text string) string {
 // paragraph's own text supplies whatever gap the writer wrote.
 func marker(n int) string {
 	return fmt.Sprintf(`<a class="mark" href="#footnote-%d">[%d]</a>`, n, n)
+}
+
+// citedHTMLClaim places the footnote anchor before the claim's terminal punctuation,
+// matching the Markdown renderer and the prose.
+func citedHTMLClaim(claim string, n int) string {
+	claim = strings.TrimSpace(claim)
+	trimmed := strings.TrimRight(claim, ".!?")
+	if trimmed == "" {
+		// Punctuation only, or empty: keeping the marker is still better than dropping
+		// the citation, so it goes after whatever text there is.
+		trimmed = claim
+	}
+	return fmt.Sprintf("%s %s.", html.EscapeString(trimmed), marker(n))
 }

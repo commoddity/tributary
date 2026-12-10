@@ -110,6 +110,21 @@ func TestPrintHTMLKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	}
 }
 
+// TestPrintHTMLCitesAContradictionWithoutOpeningASentence is the print twin of the
+// Markdown guarantee: a marker after a claim's full stop reads as a sentence that opens
+// with a number, and leaves ambiguous whether it supports the claim or the "Against"
+// clause.
+func TestPrintHTMLCitesAContradictionWithoutOpeningASentence(t *testing.T) {
+	r := sample()
+	page := r.PrintHTML()
+	if !strings.Contains(page, `<a class="mark" href="#footnote-1">[1]</a>. Against:`) {
+		t.Fatalf("claim A's marker is not inside its sentence:\n%s", page)
+	}
+	if !strings.Contains(page, `It fell <a class="mark" href="#footnote-2">[2]</a>.`) {
+		t.Fatalf("claim B's marker is not inside its sentence:\n%s", page)
+	}
+}
+
 func TestEPUBIsDeterministic(t *testing.T) {
 	first, err := sample().EPUB()
 	if err != nil {
