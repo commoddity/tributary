@@ -118,7 +118,7 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 	}
 	judge := evals.NewRunner(evals.Options{
 		Chain: chain, Prompts: internprompts.Loader{}, Log: log,
-		Prices:    model.NewPriceTable(cfg.Models.Prices),
+		Prices:    model.NewPricesFromConfig(cfg.Models),
 		JudgeRole: model.RoleUtility,
 	})
 

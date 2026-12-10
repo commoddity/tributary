@@ -251,7 +251,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	prices := model.NewPriceTable(cfg.Models.Prices)
+	prices := model.NewPricesFromConfig(cfg.Models)
 	// Refuse to start when a model this run will call has no price row. A model
 	// with no rate costs zero, and a run whose spend never rises never reaches its
 	// cap, so the cap would be decorative and the bill real.
@@ -475,7 +475,7 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 
 	runner := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-		Prices:    model.NewPriceTable(d.cfg.Models.Prices),
+		Prices:    model.NewPricesFromConfig(d.cfg.Models),
 		MaxCost:   evals.USD(maxCost),
 		JudgeRole: model.RoleUtility,
 		Baseline:  b,
@@ -488,7 +488,7 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 		}
 		runner = evals.NewRunner(evals.Options{
 			Set: d.set, Engine: engine, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-			Prices:    model.NewPriceTable(d.cfg.Models.Prices),
+			Prices:    model.NewPricesFromConfig(d.cfg.Models),
 			MaxCost:   evals.USD(maxCost),
 			JudgeRole: model.RoleUtility,
 		})
@@ -664,7 +664,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 
 	judge := evals.NewRunner(evals.Options{
 		Set: d.set, Chain: chain, Prompts: internprompts.Loader{}, Log: d.log,
-		Prices:    model.NewPriceTable(d.cfg.Models.Prices),
+		Prices:    model.NewPricesFromConfig(d.cfg.Models),
 		MaxCost:   evals.USD(maxCost),
 		JudgeRole: model.RoleUtility,
 	})
@@ -758,7 +758,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		}
 		out.Answers = append(out.Answers, ans)
 
-		cost := evals.Cost(ans, model.NewPriceTable(d.cfg.Models.Prices))
+		cost := evals.Cost(ans, model.NewPricesFromConfig(d.cfg.Models))
 		// The job itself spends against its own budget inside the research service, which the
 		// ledger records. The eval's own spend is the judging; the cap has to see both, so the
 		// job's reservation is counted as before until the ledger read replaces it.

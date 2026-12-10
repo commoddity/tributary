@@ -24,7 +24,7 @@ func UnpricedModels(prices model.PriceTable, refs []ModelRef) []string {
 	out := make([]string, 0, len(refs))
 	for _, ref := range refs {
 		key := model.Key(ref.Provider, ref.Model)
-		if _, ok := prices[key]; ok {
+		if _, ok := prices.Lookup(ref.Provider, ref.Model); ok {
 			continue
 		}
 		if _, dup := seen[key]; dup {
@@ -50,18 +50,19 @@ func RequireReasoningPrices(prices model.PriceTable, refs []ModelRef) error {
 	var unpriced []string
 	for _, ref := range refs {
 		key := model.Key(ref.Provider, ref.Model)
-		row, ok := prices[key]
+		row, ok := prices.Lookup(ref.Provider, ref.Model)
 		if !ok {
 			continue
 		}
-		if row.ReasoningPerMtok > 0 {
-			continue
+		// Both sheets must price reasoning: a run that starts in one window and ends in
+		// the other would otherwise have half its bill invisible to the cap.
+		if row.ReasoningPerMtok <= 0 || (row.OffPeak != nil && row.OffPeak.ReasoningPerMtok <= 0) {
+			if _, dup := seen[key]; dup {
+				continue
+			}
+			seen[key] = struct{}{}
+			unpriced = append(unpriced, key)
 		}
-		if _, dup := seen[key]; dup {
-			continue
-		}
-		seen[key] = struct{}{}
-		unpriced = append(unpriced, key)
 	}
 	if len(unpriced) == 0 {
 		return nil

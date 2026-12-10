@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/evals"
@@ -186,7 +187,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", rerr)
 			return 2
 		}
-		prices := model.NewPriceTable(cfg.Models.Prices)
+		prices := model.NewPricesFromConfig(cfg.Models)
 		if err := evals.RequirePrices(prices, refs); err != nil {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 			return 2
@@ -556,7 +557,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	prices := model.NewPriceTable(cfg.Models.Prices)
+	prices := model.NewPricesFromConfig(cfg.Models)
 	role := model.Role(*judgeRole)
 	refs, err := roleRefs(cfg, role)
 	if err != nil {
@@ -595,6 +596,11 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		items, len(set.Originals), usableControls(set), *reps)
 	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n",
 		refs[0].Provider, refs[0].Model, evals.DescribeCost(est))
+	// Which sheet this run is billed at, and when that changes. Two runs of the same
+	// work can differ by a factor of two, so a figure without its window cannot be
+	// checked against the provider's bill.
+	_, _ = fmt.Fprintf(stdout, "price: %s\n",
+		prices.DescribePrices(refs[0].Provider, refs[0].Model, time.Now().UTC()))
 	// Printed before any spend, because the instrument that produces the numbers is
 	// the thing a later reader needs to know and the thing that was once stale.
 	printInstrument(stdout, internprompts.Loader{}, refs[0].Provider, refs[0].Model)

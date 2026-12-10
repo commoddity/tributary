@@ -54,29 +54,31 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 }
 
 func newCaller(ctx context.Context, name string, pc config.ProviderConfig, apiKey string) (Caller, error) {
-	if strings.EqualFold(pc.Implementation, "raw") {
-		return NewRawBackend(name, pc.BaseURL, apiKey), nil
+	wire := Wire(strings.ToLower(strings.TrimSpace(pc.Implementation)))
+	baseURL := strings.TrimSpace(pc.BaseURL)
+	// A provider's declared defaults fill whatever the config left out, so adding one
+	// is an entry in providers.go rather than a branch here. A config value always
+	// wins, which is what lets a proxy or regional endpoint work with no code change.
+	if decl, ok := providerFor(pc.Kind); ok {
+		if wire == "" {
+			wire = decl.Wire
+		}
+		if baseURL == "" {
+			baseURL = decl.BaseURL
+		}
 	}
-	if pc.Kind == "openai_compatible" {
-		return NewGenkitBackend(ctx, name, pc.BaseURL, apiKey), nil
+	if wire == "" {
+		wire = WireGenkit
 	}
-	switch pc.Kind {
-	case "deepseek", "kimi", "zai":
-		return NewGenkitBackend(ctx, pc.Kind, defaultBaseURL(pc.Kind), apiKey), nil
+	switch wire {
+	case WireRaw:
+		return NewRawBackend(name, baseURL, apiKey), nil
+	case WireGenkit:
+		if baseURL == "" {
+			return nil, fmt.Errorf("model: provider %q has no base_url and no declared default", pc.Kind)
+		}
+		return NewGenkitBackend(ctx, name, baseURL, apiKey), nil
 	default:
-		return nil, fmt.Errorf("model: unsupported provider kind %q", pc.Kind)
-	}
-}
-
-func defaultBaseURL(kind string) string {
-	switch kind {
-	case "deepseek":
-		return "https://api.deepseek.com"
-	case "kimi":
-		return "https://api.moonshot.cn"
-	case "zai":
-		return "https://api.z.ai"
-	default:
-		return ""
+		return nil, fmt.Errorf("model: unsupported provider implementation %q for kind %q", pc.Implementation, pc.Kind)
 	}
 }

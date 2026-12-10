@@ -138,14 +138,21 @@ models:
   # cost cap both multiply tokens by these rates, and a model with no row is
   # treated as free rather than unknown. `tributary eval run` refuses to start
   # when a model it will call has no price here.
+  #
+  # The four rates on a row are the peak sheet. A provider that discounts outside
+  # peak hours adds an `off_peak` sheet, and `price_windows` says when the peak
+  # sheet applies. Nothing about that is in the Go code: the windows are your
+  # provider's published terms, so they live here where their owner can change
+  # them without a release.
+  #
+  # A run prints the window it was billed in, and prices every call at the sheet in
+  # force when that call arrived. A run straddling a boundary is priced correctly,
+  # which a rate fixed at startup would get wrong.
   prices:
     - provider: deepseek
       model: deepseek-flash
-      # Peak rates. Peak is 01:00-04:00 and 06:00-10:00 UTC on weekdays, and off-peak
-      # is exactly half. Use the peak figure: a cap that over-reports stops a run
-      # early, while one that under-reports spends past it. These are the rows for
-      # deepseek-flash, not the retired deepseek-chat sheet, which is about a third
-      # of the real bill at peak.
+      # Peak rates. These are the rows for deepseek-flash, not the retired
+      # deepseek-chat sheet, which is about a third of the real bill at peak.
       input_per_mtok: 0.30
       output_per_mtok: 1.20
       # Reasoning tokens are billed as output and dominate a judge call.
@@ -153,6 +160,25 @@ models:
       # A repeated prompt prefix is a cache hit at a fiftieth of the input rate, which
       # on a controls run over the same reports is most of the input.
       cached_input_per_mtok: 0.006
+      # Exactly half the peak sheet, as the provider publishes it.
+      off_peak:
+        input_per_mtok: 0.15
+        output_per_mtok: 0.60
+        reasoning_per_mtok: 0.60
+        cached_input_per_mtok: 0.003
+
+  # When the peak sheet applies, in UTC. Half-open intervals: [start_hour, end_hour).
+  # Empty means the peak sheet applies at every hour, which is what a provider with a
+  # single rate wants. 1 is Monday and 5 is Friday, matching Go's time.Weekday.
+  price_windows:
+    - name: peak
+      start_hour: 1
+      end_hour: 4
+      weekdays: [1, 2, 3, 4, 5]
+    - name: peak
+      start_hour: 6
+      end_hour: 10
+      weekdays: [1, 2, 3, 4, 5]
 # API keys: TRIBUTARY_MODELS__<PROVIDER>_API_KEY (provider name uppercased, e.g. TRIBUTARY_MODELS__DEEPSEEK_API_KEY)
 # A built-in scripted model needs no key. Name it as a provider here only for
 # an offline UI smoke test, and do not commit that file.

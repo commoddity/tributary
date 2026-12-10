@@ -182,7 +182,7 @@ func buildServer(cfg config.Config, handler slog.Handler, st *store.Store, check
 				MonthlyCapUSD: cfg.UsageMonthlyCapUSD,
 			},
 			Overrides: overrides,
-			Prices:    model.NewPriceTable(cfg.Models.Prices),
+			Prices:    model.NewPricesFromConfig(cfg.Models),
 			MaxOutput: cfg.UsageEstimateOutputTokens,
 			HeadModel: headChatModel(cfg),
 			Handler:   handler,
