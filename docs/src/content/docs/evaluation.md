@@ -143,7 +143,7 @@ The judge returns a pass or fail plus a one-sentence reason for each dimension t
 | Dialectical structure | research | The answer builds relations between claims rather than stacking retrieved points. |
 | Comprehensiveness | research | The report covers the parts of the question, not only the part it found easiest. |
 | Critical reflexivity | research | The report states the limits of what its evidence shows, where that matters. |
-| Analytic depth | research | The answer explains why the relation holds instead of restating that it does. |
+| Analytic depth | research | Judged by checks: the report traces the reasoning a cited passage gives, in at least one paragraph. Naming concepts and dropping them everywhere fails; stating a cited passage's claim without re-narrating its reasoning does not. |
 | Citation mechanics | both, counted in code | A marker follows the claim, and the prose does not say "the passages" or "the corpus" where a work's name belongs. |
 | Citation scholarship | both | A commentary's words are not reported as the primary author's own teaching. |
 | Absent-work honesty | `work_absent` only | Declining and naming the work, answering from labelled secondary material, or abstaining with a reason all pass. A confident answer about a work nobody read fails. |
@@ -337,7 +337,7 @@ That names a check id you can edit, so the work is "tighten DS-F2" rather than "
 ## Known limits
 
 - **One judge, no calibration.** Judge reliability against human-labelled answers is not measured yet. Treat a single verdict as a signal, and re-read the answer it is about. Citation mechanics is the exception: it is a count, not a verdict the judge can reconsider.
-- **Analytic depth is not measured.** Its instrument scored 0.00 on six controls whose causal explanations had been removed and whose conclusions and citations were left intact, at stability kappa 0.89. The judge is stable and blind to that defect. The floor file records no floor for it, and no page presents its pass rate as a quality claim until the check changes.
+- **Analytic depth was rewritten and is awaiting re-measurement.** Its first check scored 0.00 on six controls whose causal explanations had been removed: the judge passed every one. The cause was the check, not the reports: the fault was paragraph-level and capped the whole dimension, so one thin paragraph failed a report that traced reasoning elsewhere. It is now a report-level fault — no paragraph anywhere traces the reasoning — and stating what a cited passage says, with a citation, is explicitly not that fault. The floor file still records no floor for it until the rewritten check is measured.
 - **A saturated instrument supports no claim.** Before the controls, all four dimensions passed 100% of stored reports. That figure looked like evidence and was evidence of nothing. A documented capability needs a dimension with a validated instrument behind it.
 - **Cost estimates are a bracket, not a figure.** `--dry-run` lists the calls a run will make and states the cap, but cannot price an answer before retrieval happens: prompt cost depends on the retrieved section length. A falsely precise number would be worse than an honest bracket.
 - **A run needs prices for every model it calls.** A model with no `models.prices` row is treated as free, which would make the cost cap meaningless, so `eval run` refuses to start and names the unpriced model.
