@@ -98,7 +98,7 @@ SQLC_BIN_DIR ?= /tmp/sqlc-bin
 
 # sqlc-generate is the sqlc binary step alone. sqlc-check runs it in a scratch
 # directory that has only the SQL sources, so it cannot also run erd (which needs
-# the repo's Markdown hosts and cmd/erdgen).
+# the repo's Markdown hosts and tributary-cli erd).
 sqlc-generate:
 	@# `go tool sqlc` needs its own module's go.sum entries, which a sandbox that
 	@# cannot fetch them will refuse. Falling back to a pinned binary keeps the
@@ -116,10 +116,10 @@ sqlc: sqlc-generate erd
 
 # erd regenerates the Mermaid entity-relationship diagram from backend/database/migrations/.
 erd:
-	$(GO) run ./cmd/erdgen
+	$(GO) run ./cmd/tributary-cli erd
 
 erd-check:
-	$(GO) run ./cmd/erdgen -check
+	$(GO) run ./cmd/tributary-cli erd --check
 
 # sqlc-check fails when backend/database/sqlc does not match queries and migrations.
 # Generated output that has drifted from its source means someone edited it by

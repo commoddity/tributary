@@ -143,7 +143,7 @@ Apache License 2.0. See [LICENSE](LICENSE).
 
 ```
 backend/                 Go server
-  cmd/                   tributary, tributary-import, erdgen
+  cmd/                   tributary (serve), tributary-cli (import, eval, …)
   database/              queries/, sqlc/, migrations/, store/
   server/                HTTP routes and mounting
   prompts/               Dotprompt files and the loader

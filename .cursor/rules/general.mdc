@@ -15,7 +15,7 @@ external OpenAI-compatible model/embedding APIs. The Vue web app is its own
 image. Starlight docs site in `docs/`. Local Compose runs the database, the
 API, and the Vite app. Local only in v1.
 
-Layout: `backend/cmd/tributary` (serve | migrate | push | eval) · `backend/<pkg>` ·
+Layout: `backend/cmd/tributary` (serve) · `backend/cmd/tributary-cli` · `backend/<pkg>` ·
 `backend/database/migrations/` (goose) · `backend/database/queries/` + `backend/database/sqlc/sqlc.yaml` · `backend/schemas/` · `backend/prompts/`
 (Dotprompt) · `backend/openapi.yaml` · `frontend/` · `docs/` · `samples/` · `backend/evals/` ·
 `docker/compose/` · `scripts/`.
@@ -132,7 +132,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/database/migrations/**`, `backend/database/queries/**`, `backend/database/sqlc/sqlc.yaml`, `backend/database/store/**` | `database.mdc`, `paradedb.mdc`, `pgvector-go.mdc` |
 | `backend/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |
 | `backend/chunk/**` | `ingest.mdc`, `tiktoken.mdc` |
-| `backend/corpus/**`, `backend/cmd/tributary-import/**` | `corpus-import.mdc`, `ingest.mdc` |
+| `backend/corpus/**`, `backend/cli/**` (import) | `corpus-import.mdc`, `ingest.mdc` |
 | `backend/ingest/**`, `samples/**` | `ingest.mdc` |
 | `backend/schemas/**` | `ingest.mdc`, `jsonschema.mdc` |
 | `backend/embed/**` | `embeddings.mdc`, `ingest.mdc` |
