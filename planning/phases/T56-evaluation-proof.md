@@ -466,6 +466,32 @@ one already recorded. Updating the floor needs one label that measures all four,
 the full `split` run (1272 calls, ~$14.44 estimated). Until then analytic depth is
 validated in the runbook but not yet watched by a floor.
 
+### A rebuild wiped 27 confirmations, and the fix is the interesting part
+
+Adding `lead_with_marker` required rebuilding the control set, which is free and should
+have been safe. It was not.
+
+`WriteControlSet` rendered `confirmations.yaml` from the template on every run,
+unconditionally. `RenderControlSheet` already carried answers across, but `make` never
+used that path. So one deterministic rebuild blanked all 27 of the operator's `yes`
+answers.
+
+Worse, the first attempt used a stale `dist/tributary` built before `lead_with_marker`
+existed, so the rebuild produced 50 deterministic controls instead of 64. That is the
+stale-binary failure this task has already recorded twice.
+
+**The answers were reconstructed** from the conversation record rather than from disk,
+which is exactly the kind of recovery that should not be necessary. They are verified
+against the set: 27 `yes`, no stale ids, no control missing a row.
+
+**Fixed in S150.** Both writers now share one `writeConfirmations` that reads what is on
+disk and rewrites only blank slots, skipping ids the set no longer holds. Test:
+`TestWriteControlSet_keepsAnswersAlreadyWritten`.
+
+The general lesson, worth more than the bug: **a file a person writes must never be
+regenerated from a template by a tool that also rebuilds the thing it describes.** The
+sheet is derived data; the answers are not, and the two live in the same directory.
+
 ### Free work: two dimensions repaired without a model call
 
 **Citation mechanics can fail now (S148).** The dimension is scored by counting, not by
