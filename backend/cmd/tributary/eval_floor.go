@@ -315,6 +315,12 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
+	// Targets and product notes are a person's judgement and cannot be derived from a
+	// label, so a re-record keeps them rather than deleting the goals it tracks.
+	previous, perr := evals.LoadFloor(floorPath(*floorFlag))
+	if perr == nil {
+		floor = evals.CarryForward(previous, floor)
+	}
 	// Targets are the one part a person chooses, so they are reapplied rather than
 	// derived: the stored validation has no opinion about where the work should go.
 	for _, spec := range targetFlags {
@@ -335,7 +341,8 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 		}
 		floor = evals.WithTarget(floor, d, parsed)
 	}
-	previous, perr := evals.LoadFloor(floorPath(*floorFlag))
+	// One load serves both the target check and the lower-floor guard, so a record
+	// cannot be compared against two different versions of itself.
 	if perr == nil && !*allowLower {
 		if err := evals.RefuseLoweredFloors(previous, floor); err != nil {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)

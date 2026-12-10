@@ -53,9 +53,12 @@ func FloorFromLabel(label string, results ControlResults) (Floor, error) {
 			Dimension: key,
 			Label:     label,
 			Instrument: FloorInstrument{
-				Sensitivity:    bestSensitivity(*found),
-				StabilityKappa: found.Stability.Value,
-				OffTarget:      found.OffTarget,
+				// Rounded to the precision the file speaks in, so a re-record does not
+				// write twenty decimal places for a figure that is a ratio of small
+				// integers.
+				Sensitivity:    round2(bestSensitivity(*found)),
+				StabilityKappa: round2(found.Stability.Value),
+				OffTarget:      round2(found.OffTarget),
 				Status:         found.Status,
 			},
 		}
@@ -63,7 +66,7 @@ func FloorFromLabel(label string, results ControlResults) (Floor, error) {
 		// Setting it lower would accept a future fall on day one; setting it at zero
 		// would make it a decorative number.
 		if found.Validated() {
-			value := bestSensitivity(*found)
+			value := round2(bestSensitivity(*found))
 			record.Instrument.MinSensitivity = &value
 		}
 		if found.Originals > 0 {
@@ -110,6 +113,36 @@ func WithTarget(f Floor, d Dimension, sensitivity float64) Floor {
 	return out
 }
 
+// CarryForward keeps the parts of a record that are a person's judgement.
+//
+// A target and its note say where the work should go, and a product note says what a
+// pass rate does not mean. None of those can be derived from a label, so re-recording
+// the figures must not erase them — the alternative is that a routine `floor set`
+// quietly deletes the goals it was meant to track.
+func CarryForward(previous, next Floor) Floor {
+	out := next
+	out.Dimensions = append([]FloorDimension(nil), next.Dimensions...)
+	for i := range out.Dimensions {
+		before, ok := previous.Dimension(out.Dimensions[i].Dimension)
+		if !ok {
+			continue
+		}
+		if out.Dimensions[i].Target == nil && before.Target != nil {
+			target := *before.Target
+			out.Dimensions[i].Target = &target
+		}
+		if out.Dimensions[i].Product == nil && before.Product != nil {
+			product := *before.Product
+			out.Dimensions[i].Product = &product
+		}
+		if out.Dimensions[i].Product != nil && before.Product != nil &&
+			strings.TrimSpace(out.Dimensions[i].Product.Note) == "" {
+			out.Dimensions[i].Product.Note = before.Product.Note
+		}
+	}
+	return out
+}
+
 // RefuseLoweredFloors reports a dimension whose floor would fall.
 //
 // A floor moving down is a smaller claim than the one already published, and the
@@ -131,7 +164,7 @@ func RefuseLoweredFloors(previous, next Floor) error {
 				before.Dimension, *before.Instrument.MinSensitivity))
 			continue
 		}
-		if *after.Instrument.MinSensitivity < *before.Instrument.MinSensitivity {
+		if round2(*after.Instrument.MinSensitivity) < round2(*before.Instrument.MinSensitivity) {
 			lowered = append(lowered, fmt.Sprintf("%s (%.2f to %.2f)",
 				before.Dimension, *before.Instrument.MinSensitivity, *after.Instrument.MinSensitivity))
 		}

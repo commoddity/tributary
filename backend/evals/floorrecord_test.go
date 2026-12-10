@@ -25,10 +25,13 @@ func labeledResults() evals.ControlResults {
 				Dimension: evals.DimDialecticalStructure, Originals: 14, Passed: 14,
 				Status: "validated",
 				Sensitivity: []evals.Sensitivity{{
-					Kind: evals.ValidationByConstruction, Controls: 23, Detected: 20, Rate: 0.87,
+					// The real figure: 20 of 23 controls. Stored unrounded so the
+					// rounding rule has something to do.
+					Kind: evals.ValidationByConstruction, Controls: 23, Detected: 20,
+					Rate: 0.8695652173913043,
 				}},
-				Stability: evals.Kappa{Value: 0.82, Defined: true},
-				OffTarget: 0.07,
+				Stability: evals.Kappa{Value: 0.8214285714285714, Defined: true},
+				OffTarget: 0.07462686567164178,
 			},
 			{
 				Dimension: evals.DimSenseAccuracy, Originals: 14, Passed: 14,
@@ -146,6 +149,76 @@ func TestWithTarget_setsOneTargetAndReplacesAnExistingOne(t *testing.T) {
 	other, _ := got.Dimension(evals.DimSenseAccuracy)
 	if other.Target != nil {
 		t.Fatalf("sense accuracy gained a target: %+v", other.Target)
+	}
+}
+
+// TestCarryForward_keepsTheGoalsARecordWouldOtherwiseDelete is the guard on a routine
+// re-record: the figures come from the label, but the target and its note are a
+// person's judgement and must survive.
+func TestCarryForward_keepsTheGoalsARecordWouldOtherwiseDelete(t *testing.T) {
+	previous, err := evals.FloorFromLabel("baseline", labeledResults())
+	if err != nil {
+		t.Fatalf("FloorFromLabel: %v", err)
+	}
+	previous = evals.WithTarget(previous, evals.DimDialecticalStructure, 0.95)
+	previous = evals.WithTarget(previous, evals.DimAnalyticDepth, 0.80)
+	for i := range previous.Dimensions {
+		if previous.Dimensions[i].Dimension == evals.DimDialecticalStructure {
+			previous.Dimensions[i].Target.Note = "tighten DS-F2"
+		}
+		if previous.Dimensions[i].Product != nil {
+			previous.Dimensions[i].Product.Note = "saturated under v7"
+		}
+	}
+
+	// A fresh label re-derives the figures and knows nothing about the goals.
+	fresh, err := evals.FloorFromLabel("split", labeledResults())
+	if err != nil {
+		t.Fatalf("FloorFromLabel: %v", err)
+	}
+	merged := evals.CarryForward(previous, fresh)
+
+	dialectical, _ := merged.Dimension(evals.DimDialecticalStructure)
+	if dialectical.Target == nil || dialectical.Target.Sensitivity != 0.95 {
+		t.Fatalf("target was lost: %+v", dialectical.Target)
+	}
+	if dialectical.Target.Note != "tighten DS-F2" {
+		t.Fatalf("target note was lost: %q", dialectical.Target.Note)
+	}
+	if dialectical.Product == nil || dialectical.Product.Note != "saturated under v7" {
+		t.Fatalf("product note was lost: %+v", dialectical.Product)
+	}
+	// The figures themselves must come from the new label, not the old one.
+	if dialectical.Label != "split" {
+		t.Fatalf("label = %q, want the new one", dialectical.Label)
+	}
+	// An explicit target on the new record wins, so CarryForward cannot overwrite a
+	// deliberate change.
+	fresh = evals.WithTarget(fresh, evals.DimDialecticalStructure, 0.99)
+	merged = evals.CarryForward(previous, fresh)
+	dialectical, _ = merged.Dimension(evals.DimDialecticalStructure)
+	if dialectical.Target.Sensitivity != 0.99 {
+		t.Fatalf("an explicit target was overwritten: %v", dialectical.Target.Sensitivity)
+	}
+}
+
+// TestFloorFromLabel_roundsToThePrecisionTheFileSpeaksIn keeps a re-record from writing
+// twenty decimal places for a ratio of small integers.
+func TestFloorFromLabel_roundsToThePrecisionTheFileSpeaksIn(t *testing.T) {
+	f, err := evals.FloorFromLabel("baseline", labeledResults())
+	if err != nil {
+		t.Fatalf("FloorFromLabel: %v", err)
+	}
+	d, _ := f.Dimension(evals.DimDialecticalStructure)
+	// 20 of 23 controls is 0.8695652... and the file records 0.87.
+	if d.Instrument.Sensitivity != 0.87 {
+		t.Fatalf("sensitivity = %v, want 0.87", d.Instrument.Sensitivity)
+	}
+	if d.Instrument.MinSensitivity == nil || *d.Instrument.MinSensitivity != 0.87 {
+		t.Fatalf("floor = %v, want 0.87", d.Instrument.MinSensitivity)
+	}
+	if d.Instrument.OffTarget != 0.07 {
+		t.Fatalf("off-target = %v, want 0.07", d.Instrument.OffTarget)
 	}
 }
 
