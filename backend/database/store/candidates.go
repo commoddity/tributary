@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -216,14 +215,8 @@ func (s *Store) SearchCosineFiltered(ctx context.Context, embeddingSetID int64, 
 		return nil, fmt.Errorf("store search: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.ef_search', $1, true)", strconv.Itoa(limit)); err != nil {
-		return nil, fmt.Errorf("store search: ef_search: %w", err)
-	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)"); err != nil {
-		return nil, fmt.Errorf("store search: iterative_scan: %w", err)
-	}
-	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.max_scan_tuples', '1000000', true)"); err != nil {
-		return nil, fmt.Errorf("store search: max_scan_tuples: %w", err)
+	if err := applyVectorScanSettings(ctx, tx, limit); err != nil {
+		return nil, err
 	}
 	statement, args := vectorSQL(v, embeddingSetID, f, limit)
 	hits, err := scanScores(ctx, tx, statement, args, false)

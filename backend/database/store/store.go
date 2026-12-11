@@ -437,6 +437,41 @@ func (s *Store) SearchBM25(ctx context.Context, query string, limit int) ([]db.S
 	return rows, nil
 }
 
+// vectorScanExec is the part of a transaction the vector-scan settings need, so the
+// statements are testable without a database.
+type vectorScanExec interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// applyVectorScanSettings configures pgvector for a nearest-neighbour scan of one
+// embedding set.
+//
+// All three settings are needed together, and none is a tuning preference:
+//
+//   - ef_search sizes the initial candidate window.
+//   - iterative_scan makes the scan keep walking when the `embedding_set_id` filter
+//     rejects a candidate. HNSW post-filters, so without it the scan stops after
+//     ef_search rows taken from the whole table and the filter can discard all of them —
+//     a set holding hundreds of rows comes back short, or empty.
+//   - max_scan_tuples bounds that continued walk, so a filter that matches almost
+//     nothing cannot read the table to the end.
+//
+// One function for every call site because two implementations of this lookup had already
+// drifted: SearchCosineFiltered set iterative_scan and SearchCosine did not, and the
+// unguarded one is what returned fewer rows than its set held on a CI run.
+func applyVectorScanSettings(ctx context.Context, tx vectorScanExec, efSearch int) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.ef_search', $1, true)", strconv.Itoa(efSearch)); err != nil {
+		return fmt.Errorf("store search: ef_search: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)"); err != nil {
+		return fmt.Errorf("store search: iterative_scan: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.max_scan_tuples', '1000000', true)"); err != nil {
+		return fmt.Errorf("store search: max_scan_tuples: %w", err)
+	}
+	return nil
+}
+
 // SearchCosine returns the chunks nearest v in one embedding set, nearest first.
 func (s *Store) SearchCosine(ctx context.Context, embeddingSetID int64, v pgvector.HalfVector, limit int) ([]db.SearchChunksByCosineRow, error) {
 	if limit < 1 {
@@ -447,8 +482,8 @@ func (s *Store) SearchCosine(ctx context.Context, embeddingSetID int64, v pgvect
 		return nil, fmt.Errorf("store search: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.ef_search', $1, true)", strconv.Itoa(max(limit, efSearch))); err != nil {
-		return nil, fmt.Errorf("store search: ef_search: %w", err)
+	if err := applyVectorScanSettings(ctx, tx, max(limit, efSearch)); err != nil {
+		return nil, err
 	}
 	rows, err := db.New(tx).SearchChunksByCosine(ctx, db.SearchChunksByCosineParams{
 		Column1: v, EmbeddingSetID: embeddingSetID, Limit: int32(limit),
