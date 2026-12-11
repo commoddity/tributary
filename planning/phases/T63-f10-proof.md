@@ -123,18 +123,24 @@ re-checks their quality-bar list rather than duplicating them.
       removed). A behavioural test is not possible on this machine: Postgres plans a two-row
       set as a primary-key scan and a sort, never touching HNSW, which is why the CI failure
       did not reproduce locally.
-- [x] A new chat opens on **START A NEW RESEARCH SESSION** at 1.2rem in the display face, a
-      feathered rule, the library's size (**4,576 works · 150 books · 4,426 articles**), two
-      sentences saying what a question becomes, a second feathered rule, an **EXAMPLE
-      QUESTIONS** subheader, and three example questions drawn from the corpus's own
+- [x] A new chat opens on **START A NEW RESEARCH SESSION** at 1.2rem in the display face, the
+      library's size (**Corpus Size: 4,576 works · 150 books · 4,426 articles**), a feathered
+      rule, three short paragraphs saying what a question becomes, a second feathered rule, an
+      **EXAMPLE QUESTIONS** subheader, and three example questions drawn from the corpus's own
       subjects, one per third of a row spanning 150% of the transcript's reading measure
       (`NewResearchSession.test.ts`).
 - [x] On a new chat the prompt box sits under those examples, below a third rule and a
-      **WHAT DO YOU WANT TO LEARN ABOUT?** heading, with a **Start research** submit that is
-      right-aligned, carries the same enter mark the dock uses, and is a real submit so Enter
-      and the button are one path. The dock's composer is hidden while the start screen is
-      up, so there is only ever one box to type in (`ChatView.test.ts`: the start-button
-      case).
+      **WHAT DO YOU WANT TO LEARN ABOUT?** heading, with a **Start research** submit in the
+      display face that is right-aligned, carries the same enter mark the dock uses, and is a
+      real submit so Enter and the button are one path. The dock's composer is hidden while the
+      start screen is up, so there is only ever one box to type in (`ChatView.test.ts`: the
+      start-button case).
+- [x] That box starts 109px tall and can be dragged between 64px and 420px by the grip beside
+      the submit button, or with the arrow keys; the height is a view ref rather than CSS so a
+      drag survives the screen's own re-render (`ComposerGrip.test.ts`). The textarea carries
+      `flex-none` and `max-h-none`, without which the base `flex-1` and `max-h-48` keep it at
+      its 64px minimum however the height is set. A thread's dock composer puts its own submit
+      at the right when no report action row is present to sit opposite it.
 - [x] A refused first question puts the start screen back rather than leaving a question with
       no plan behind it, and the restored text reaches whichever composer is mounted: the
       draft watcher applies on mount as well as on change, keyed by its sequence number

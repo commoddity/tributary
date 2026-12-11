@@ -80,8 +80,6 @@ const shown = computed(() => {
       Start a new research session
     </p>
 
-    <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-heading" />
-
     <!-- The library's size, before the explanation: a question is worth asking when the
          reader can see there is something to answer it from. -->
     <p
@@ -89,13 +87,21 @@ const shown = computed(() => {
       class="text-muted-foreground text-xs tracking-wide tabular-nums"
       data-testid="corpus-counter"
     >
-      {{ counter }}
+      Corpus Size: {{ counter }}
     </p>
 
+    <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-heading" />
+
     <p class="text-muted-foreground max-w-2xl text-center text-sm leading-relaxed text-balance">
-      Ask a question and it becomes a research turn: a plan you can read before it runs, then a
-      report whose every claim carries a citation with the passage behind it. Follow-ups stay in
-      the same thread, and you can compare two cited works or compile the thread into one document.
+      <em>Ask a question to start a new research session: a detailed plan that traces the contents of the corpus, expands the question into a detailed examination and suggests a list of sources. You have full control to customize your plan, suggest sources and refine the examination before initiating the research.</em>
+    </p>
+      
+    <p class="text-muted-foreground max-w-2xl text-center text-sm leading-relaxed text-balance">
+      The results returned by the tool remain faithful to the words of the human authors of the corpus, with each claim containing a concrete citation you can follow to its exact place in the original text. The goal is to trace arguments across a deep and wide body of work across many years, cultures and schools of thought. 
+    </p>
+      
+    <p class="text-muted-foreground max-w-2xl text-center text-sm leading-relaxed text-balance">
+      This tool is here to help you find answers to questions other intellectuals have attempted to answer and inform your position from established research. This is not a tool that invents arguments or takes the place of reasoning; the guiding philosophy is <em><strong>"the system retrieves; the human thinks"</strong></em>.
     </p>
 
     <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-explanation" />
@@ -123,7 +129,7 @@ const shown = computed(() => {
          rule are the screen's. -->
     <div class="feathered-rule mt-2 h-px w-full" aria-hidden="true" data-testid="rule-prompt" />
 
-    <p class="font-display text-xs tracking-[0.14em] text-center uppercase">
+    <p class="font-display text-m tracking-[0.14em] text-center uppercase">
       What do you want to learn about?
     </p>
 

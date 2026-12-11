@@ -335,8 +335,11 @@ async function openSource(page: Page, citation: CitationBody, document: Document
   })
   await page.goto('/')
   await signIn(page)
-  await page.getByPlaceholder('What would you like to know?').fill('hello')
-  await page.getByRole('button', { name: 'Submit' }).click()
+  // Anchored on structure, not copy: the placeholder differs between the start screen and a
+  // thread, so a spec keyed to one of them breaks the moment either wording changes.
+  await page.locator('textarea[name="message"]').fill('hello')
+  // On a new chat the submit is the start screen's own button, which reads "Start research".
+  await page.getByTestId('start-research').click()
   // The chip reads as a bare number; its accessible name still carries the work,
   // so a screen-reader user knows what [1] points at before opening it. The pane
   // is behind the popover's explicit "Show in context" action.

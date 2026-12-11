@@ -23,7 +23,7 @@ const QUESTIONS = [
 async function signIn(page: import('@playwright/test').Page) {
   await page.goto('/')
   const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.getByPlaceholder('What would you like to know?')).first()
+  await button.or(page.locator('textarea[name="message"]')).first()
     .waitFor({ timeout: 30_000 })
   if (await button.isVisible().catch(() => false)) {
     await button.click()
@@ -32,7 +32,7 @@ async function signIn(page: import('@playwright/test').Page) {
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 }
 
@@ -40,7 +40,7 @@ for (const [index, question] of QUESTIONS.entries()) {
   test(`synthesis run ${index + 1}: ${question.slice(0, 40)}…`, async ({ page }) => {
     await signIn(page)
 
-    const area = page.getByPlaceholder('What would you like to know?')
+    const area = page.locator('textarea[name="message"]')
     await area.fill(question)
     await area.press('Enter')
 

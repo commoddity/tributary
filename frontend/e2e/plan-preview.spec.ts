@@ -16,7 +16,7 @@ test.setTimeout(10 * 60 * 1000)
 test('a survey plan previews the works the corpus offers', async ({ page }) => {
   await page.goto('/')
   const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.getByPlaceholder('What would you like to know?')).first()
+  await button.or(page.locator('textarea[name="message"]')).first()
     .waitFor({ timeout: 30_000 })
   if (await button.isVisible().catch(() => false)) {
     await button.click()
@@ -25,10 +25,10 @@ test('a survey plan previews the works the corpus offers', async ({ page }) => {
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 
-  const area = page.getByPlaceholder('What would you like to know?')
+  const area = page.locator('textarea[name="message"]')
   await area.fill(
     'Does non-violent resistance defeat imperialism more effectively than armed struggle, or does the doctrine of non-violence depend on conditions the colonised do not control?',
   )

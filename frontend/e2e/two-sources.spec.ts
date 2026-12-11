@@ -23,7 +23,7 @@ const QUESTION =
 test('a two-work plan is read from both works', async ({ page }) => {
   await page.goto('/')
   const signIn = page.getByRole('button', { name: /sign in/i })
-  await signIn.or(page.getByPlaceholder('What would you like to know?')).first()
+  await signIn.or(page.locator('textarea[name="message"]')).first()
     .waitFor({ timeout: 30_000 })
   if (await signIn.isVisible().catch(() => false)) {
     await signIn.click()
@@ -32,10 +32,10 @@ test('a two-work plan is read from both works', async ({ page }) => {
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 
-  const area = page.getByPlaceholder('What would you like to know?')
+  const area = page.locator('textarea[name="message"]')
   await area.fill(QUESTION)
   await area.press('Enter')
 

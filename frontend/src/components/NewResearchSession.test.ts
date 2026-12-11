@@ -77,8 +77,8 @@ describe('NewResearchSession', () => {
     const wrapper = mount(NewResearchSession, {
       props: { suggestions: pool, counts: { documents: 1, books: 1, articles: 0 } },
     })
-    const text = wrapper.get('[data-testid="corpus-counter"]').text()
-    expect(text).toBe('1 work · 1 book')
+    const banner = wrapper.get('[data-testid="corpus-counter"]')
+    expect(banner.text()).toBe('Corpus Size: 1 work · 1 book')
     wrapper.unmount()
   })
 
@@ -195,13 +195,14 @@ describe('NewResearchSession', () => {
     wrapper.unmount()
   })
 
-  // The copy explains the path in two sentences, and must not promise a checkpoint the
+  // The copy explains the path in plain prose, and must not promise a checkpoint the
   // reader will not see or mention a feature that is not in this build.
   it('explains what a question becomes without naming unshipped controls', () => {
     const wrapper = mountSession(pool)
     const text = wrapper.text()
-    expect(text).toContain('research turn')
+    expect(text).toContain('detailed plan')
     expect(text).toContain('citation')
+    expect(text).toContain('the system retrieves; the human thinks')
     expect(text.toLowerCase()).not.toContain('web search')
     expect(text.toLowerCase()).not.toContain('question scope')
     wrapper.unmount()

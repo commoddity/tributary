@@ -15,6 +15,7 @@ import {
 
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
+import ComposerGrip from '@/components/ComposerGrip.vue'
 import PinnedQuestion from '@/components/PinnedQuestion.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
 import PanelResizer from '@/components/PanelResizer.vue'
@@ -754,6 +755,10 @@ async function searchPlanSources(query: string) {
  * than a refusal.
  */
 const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
+
+// The resting height, and it is a view ref rather than CSS so a drag survives the start
+// screen re-rendering around the composer.
+const startPromptHeight = ref(109)
 
 function restoreComposer(text: string) {
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
@@ -1774,23 +1779,25 @@ function answerError(message: string): string {
                 <PromptInput :draft="composerDraft" @submit="onSubmit">
                   <PromptInputTextarea
                     :disabled="composerLocked"
-                    placeholder="Enter research query to begin the session"
-                    class="min-h-12"
+                    placeholder="Enter your research query or inquiry to begin the session..."
+                    class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4"
+                    :style="{ height: `${startPromptHeight}px` }"
                   />
                   <PromptInputFooter class="justify-end">
-                    <!-- The same submit affordance the composer's own button uses, so a
-                         reader who has seen one recognises the other. rounded-md rather
-                         than a pill: at this width the pill read as a floating chip
-                         rather than as the action that starts the session. -->
-                    <button
-                      type="submit"
-                      class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
-                      :disabled="composerLocked"
-                      data-testid="start-research"
-                    >
-                      Start research
-                      <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
-                    </button>
+                    <!-- Button and grip share the bottom row, the grip to the right of the
+                         action so it reads as the box's corner. -->
+                    <div class="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                        :disabled="composerLocked"
+                        data-testid="start-research"
+                      >
+                        Start research
+                        <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
+                      </button>
+                      <ComposerGrip v-model:height="startPromptHeight" />
+                    </div>
                   </PromptInputFooter>
                 </PromptInput>
               </template>
@@ -1951,7 +1958,9 @@ function answerError(message: string): string {
               :placeholder="composerHint"
               class="min-h-12"
             />
-            <PromptInputFooter>
+            <!-- justify-between until there is an action row to sit opposite the button; with
+                 one child it would leave the submit at the composer's left edge. -->
+            <PromptInputFooter :class="latestReportJobId === '' ? 'justify-end' : ''">
               <!-- After a report, the action is chosen before typing: a clarification
                    is one model call, research further is a job with a budget. Showing
                    the choice here is what makes the cost difference visible at the

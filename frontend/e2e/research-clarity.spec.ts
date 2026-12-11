@@ -35,15 +35,15 @@ test('a research question keeps its question, hides its queries, and edits in pl
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 
   // A generic question: the checks below are about the research surface, not about
   // what happens to be in the ingested corpus. Naming a specific work here made the
   // spec depend on that work being present.
   const question = 'How do the sources in this library describe uneven economic growth?'
-  await page.getByPlaceholder('What would you like to know?').fill(question)
-  await page.getByPlaceholder('What would you like to know?').press('Enter')
+  await page.locator('textarea[name="message"]').fill(question)
+  await page.locator('textarea[name="message"]').press('Enter')
 
   const plan = page.getByTestId('research-plan')
   await expect(plan).toBeVisible({ timeout: 150_000 })

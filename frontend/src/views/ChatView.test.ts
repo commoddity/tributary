@@ -170,7 +170,10 @@ describe('ChatView', () => {
     expect(start.classes()).not.toContain('rounded-full')
     expect(start.find('svg').exists()).toBe(true)
     expect(start.element.previousElementSibling).toBeNull()
-    expect(start.element.parentElement?.className ?? '').toContain('justify-end')
+    // The button and the grip share a row; the footer is what puts that row at the right.
+    const row = start.element.parentElement!
+    expect(row.className).toContain('items-center')
+    expect(row.parentElement?.className ?? '').toContain('justify-end')
     wrapper.unmount()
   })
 
@@ -486,7 +489,7 @@ describe('ChatView', () => {
       const wrapper = await mountChat()
       const researchMode = wrapper.findAll('button').find((b) => b.text() === 'Research')
       await researchMode?.trigger('click')
-      const area = wrapper.get('textarea[placeholder="Enter research query to begin the session"]')
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
       await area.setValue(planPayload.question)
       await wrapper.get('form').trigger('submit')
 
@@ -852,7 +855,7 @@ describe('ChatView', () => {
         expect(wrapper.find('textarea[placeholder*="follow-up"]').exists()).toBe(true)
       })
       // And not the blank-page hint, which is the whole point.
-      expect(wrapper.find('textarea[placeholder="Enter research query to begin the session"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="new-research-session"] textarea').exists()).toBe(false)
       wrapper.unmount()
     })
 
@@ -1767,7 +1770,7 @@ describe('ChatView', () => {
       const wrapper = await mountChat()
       await wrapper.findAll('button').find((b) => b.text() === 'Research')?.trigger('click')
       const question = 'What does Rodney argue about extraction?'
-      const area = wrapper.get('textarea[placeholder="Enter research query to begin the session"]')
+      const area = wrapper.get('[data-testid="new-research-session"] textarea')
       await area.setValue(question)
       await wrapper.get('form').trigger('submit')
 
@@ -1782,7 +1785,7 @@ describe('ChatView', () => {
       expect(document.body.querySelector('[data-testid="toast-detail"]')).toBeNull()
       // The reader's words are back in the composer, so retrying is one keypress.
       await vi.waitFor(() => {
-        expect((wrapper.get('textarea[placeholder="Enter research query to begin the session"]').element as HTMLTextAreaElement).value).toBe(question)
+        expect((wrapper.get('[data-testid="new-research-session"] textarea').element as HTMLTextAreaElement).value).toBe(question)
       })
       // And the page is not stuck narrating a job that was never created. The
       // optimistic `planning` state used to persist, so the status line spun
@@ -1790,7 +1793,7 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
       })
-      expect(wrapper.get('textarea[placeholder="Enter research query to begin the session"]').attributes('disabled')).toBeUndefined()
+      expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeUndefined()
       wrapper.unmount()
     })
   })
