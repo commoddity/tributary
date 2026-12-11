@@ -949,17 +949,35 @@ describe('ChatView', () => {
       await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
       await flushPromises()
 
-      const works = () => wrapper.findAll('[data-testid="follow-up-compare-work"]')
-      expect(works()).toHaveLength(2)
+      // Two dropdowns, each offering the cited works: a report can cite twenty-five and
+      // a comparison only takes two.
+      const left = () => wrapper.get('[data-testid="follow-up-compare-left"]')
+      const right = () => wrapper.get('[data-testid="follow-up-compare-right"]')
+      expect(left().findAll('option').map((o) => o.text())).toEqual([
+        'Choose a work…',
+        '[1] A Cited Book',
+        '[3] A Cited Article',
+      ])
       // A comparison of one work says nothing about agreement, so it needs two.
       const run = () => wrapper.get('[data-testid="follow-up-compare-run"]')
       expect((run().element as HTMLButtonElement).disabled).toBe(true)
 
-      await works()[0]!.trigger('click')
-      await works()[1]!.trigger('click')
+      await left().setValue('42')
+      await left().trigger('change')
+      await flushPromises()
+      // The work picked on one side is not offered on the other, so a reader cannot set
+      // a work beside itself.
+      expect(right().findAll('option').map((o) => o.text())).toEqual([
+        'Choose a work…',
+        '[3] A Cited Article',
+      ])
+      expect((run().element as HTMLButtonElement).disabled).toBe(true)
+
+      await right().setValue('99')
+      await right().trigger('change')
       await flushPromises()
       expect((run().element as HTMLButtonElement).disabled).toBe(false)
-      expect(run().text()).toContain('Compare 2 works')
+      expect(run().text()).toContain('Compare selected works')
 
       await run().trigger('click')
       await flushPromises()
@@ -972,6 +990,26 @@ describe('ChatView', () => {
       expect(String(posted!.question)).toContain('A Cited Book and A Cited Article')
       // The chips that show those works are asserted against a stored turn below: the
       // reload that follows this request replaces the optimistic bubble.
+      wrapper.unmount()
+    })
+
+    // Choosing on the second dropdown filters the first in the same way, so the rule is
+    // symmetric rather than only guarding the side that was filled first.
+    it('filters the first compare dropdown by the second pick', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+
+      const left = () => wrapper.get('[data-testid="follow-up-compare-left"]')
+      const right = () => wrapper.get('[data-testid="follow-up-compare-right"]')
+      await right().setValue('99')
+      await right().trigger('change')
+      await flushPromises()
+
+      expect(left().findAll('option').map((o) => o.text())).toEqual([
+        'Choose a work…',
+        '[1] A Cited Book',
+      ])
       wrapper.unmount()
     })
 
@@ -1050,7 +1088,7 @@ describe('ChatView', () => {
 
       const button = wrapper.get('[data-testid="compile-thread"]')
       expect(button.text()).toContain('Compile all 2 reports')
-      await button.get('button').trigger('click')
+      await button.trigger('click')
       await flushPromises()
       expect(compiled).toBe(true)
       wrapper.unmount()
@@ -1125,16 +1163,69 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    // The scope switch decides whether the added works replace the corpus or join it.
+    // A switch, not a checkbox: the setting is live, and there is no save beside it.
     it('offers an only-focus-on-these-works switch', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
       await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
       await flushPromises()
 
       const toggle = wrapper.get('[data-testid="follow-up-focus-only"]')
-      expect((toggle.element as HTMLInputElement).checked).toBe(false)
-      await toggle.setValue(true)
-      expect((toggle.element as HTMLInputElement).checked).toBe(true)
+      expect(toggle.attributes('role')).toBe('switch')
+      expect(toggle.attributes('aria-checked')).toBe('false')
+      await toggle.trigger('click')
+      await flushPromises()
+      expect(toggle.attributes('aria-checked')).toBe('true')
+      wrapper.unmount()
+    })
+
+    // The switch's text is a real label, so it names the control for a screen reader and
+    // clicking the words toggles the switch the way a reader expects.
+    it('labels the scope switch and toggles it from the label', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+
+      const toggle = wrapper.get('[data-testid="follow-up-focus-only"]')
+      const label = wrapper.get('label[for="follow-up-focus-only"]')
+      expect(label.text()).toContain('Only focus on these works')
+      expect(toggle.attributes('aria-label')).toBe('Only focus on these works')
+
+      await label.trigger('click')
+      await flushPromises()
+      expect(toggle.attributes('aria-checked')).toBe('true')
+      wrapper.unmount()
+    })
+
+    // The switch's value has to reach the request: a switch that only changed its own
+    // appearance would leave the scope silently off.
+    it('sends the scope switch with research further', async () => {
+      let posted: Record<string, unknown> | undefined
+      const wrapper = await mountReportThread(async (target, init) => {
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          posted = JSON.parse(String(init?.body)) as Record<string, unknown>
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'And then?', state: 'planning',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-2/events')) return sse([])
+        return listResponse()
+      })
+
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+      const toggle = () => wrapper.get('[data-testid="follow-up-focus-only"]')
+      await toggle().trigger('click')
+      await flushPromises()
+      expect(toggle().attributes('aria-checked')).toBe('true')
+
+      await wrapper.findAll('button').find((b) => b.text() === 'Research further')?.trigger('click')
+      await wrapper.get('textarea[placeholder*="follow-up"]').setValue('And then?')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(posted).toBeDefined()
+      expect(posted!.focus_only).toBe(true)
       wrapper.unmount()
     })
 

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import type { CitationPayload } from '@/lib/api'
 import { methodLabel } from '@/lib/method-label'
 import type { ResearchMethod, SourceOption } from '@/lib/research'
 import { citedWorks, compareQuestion } from '@/components/follow-up'
+import { Switch } from '@/components/ui/switch'
 
 /**
  * The follow-up panel. It continues a finished report, so what it holds is what the
@@ -27,6 +28,14 @@ const props = defineProps<{
   focusWorks: string[]
   /** Title-search results for the work picker. */
   sourceResults?: SourceOption[]
+  /**
+   * focusOnly is the scope switch: on, only the listed works are searched.
+   *
+   * A prop rather than local state because the view resets it when a new report
+   * arrives, and a switch showing "on" for a scope the request no longer carries would
+   * be lying about what the next turn does.
+   */
+  focusOnly?: boolean
   busy?: boolean
   /**
    * aimLimit is how many still-open questions may be taken at once.
@@ -52,9 +61,18 @@ const emit = defineEmits<{
 }>()
 
 const open = ref(false)
-const focusOnly = ref(false)
 const aims = ref<string[]>([])
-const comparePicked = ref<string[]>([])
+
+/**
+ * compareLeft and compareRight are the two works being set beside each other, by
+ * document id.
+ *
+ * Two dropdowns rather than a list of every cited work: a report can cite twenty-five
+ * works, and the comparison only ever takes two. As chips, the section was a wall of
+ * buttons where the reader had to hold their own two picks in their head.
+ */
+const compareLeft = ref('')
+const compareRight = ref('')
 
 /** aimCap is the cap for the selected action. */
 const aimCap = computed(() => props.aimLimit ?? 3)
@@ -91,17 +109,33 @@ function removeAim(question: string) {
 
 const aimsLeft = computed(() => props.openQuestions.filter((q) => !aims.value.includes(q)))
 
-/** toggleCompare picks a cited work for comparison. */
-function toggleCompare(title: string) {
-  if (comparePicked.value.includes(title)) {
-    comparePicked.value = comparePicked.value.filter((t) => t !== title)
-    return
-  }
-  comparePicked.value = [...comparePicked.value, title]
-}
+/** reportedWorks is the report's cited works, deduplicated, for the compare pickers. */
+const reportedWorks = computed(() => citedWorks(props.citations))
 
 /**
- * compare sends Research further with the picked works named in the question.
+ * leftOptions and rightOptions are each other's complement.
+ *
+ * A work chosen on one side is not offered on the other, so a reader cannot set a work
+ * beside itself — the one comparison that is meaningless. The choice is by document id,
+ * so two cited passages of the same book are one option, not two.
+ */
+const leftOptions = computed(() =>
+  reportedWorks.value.filter((work) => String(work.documentId) !== compareRight.value),
+)
+const rightOptions = computed(() =>
+  reportedWorks.value.filter((work) => String(work.documentId) !== compareLeft.value),
+)
+
+/** titleOf is the work a picker's value names, or empty. */
+function titleOf(documentId: string): string {
+  return reportedWorks.value.find((work) => String(work.documentId) === documentId)?.title ?? ''
+}
+
+/** comparePicked is the two works set side by side, in the order they were chosen. */
+const comparePicked = computed(() => [titleOf(compareLeft.value), titleOf(compareRight.value)].filter((t) => t !== ''))
+
+/**
+ * compare sends Research further with the two works named in the question.
  *
  * It reuses the compare-sources method rather than inventing a comparison mode: that
  * method already tells the planner and the writer to set sources beside each other.
@@ -114,14 +148,26 @@ function compare() {
 }
 
 function setFocusOnly(value: boolean) {
-  focusOnly.value = value
   emit('update:focus-only', value)
 }
 
-/** reportedWorks is the report's cited works, deduplicated, for the compare picker. */
-const reportedWorks = computed(() => citedWorks(props.citations))
-
+/** compareQuestionText is what the compare button will ask, shown before it is pressed. */
 const compareQuestionText = computed(() => compareQuestion(comparePicked.value))
+
+/**
+ * A pick that the report no longer cites is dropped when the panel is handed another
+ * report: the ids belong to the citations above it, and a stale one would compare a work
+ * that is not on the page.
+ */
+watch(reportedWorks, (works) => {
+  const known = new Set(works.map((work) => String(work.documentId)))
+  if (compareLeft.value !== '' && !known.has(compareLeft.value)) {
+    compareLeft.value = ''
+  }
+  if (compareRight.value !== '' && !known.has(compareRight.value)) {
+    compareRight.value = ''
+  }
+})
 </script>
 
 <template>
@@ -191,24 +237,40 @@ const compareQuestionText = computed(() => compareQuestion(comparePicked.value))
             </p>
           </div>
 
-          <!-- Compare: pick works the report cited and ask for agreements and
-               contradictions between them. -->
-          <div v-if="reportedWorks.length >= 2" class="flex flex-col gap-1" data-testid="follow-up-compare">
+          <!-- Compare: pick two works the report cited and ask for agreements and
+               contradictions between them. Two dropdowns, not a list of chips: a report
+               can cite twenty-five works, the comparison takes two, and the second
+               picker never offers what the first one chose. -->
+          <div v-if="reportedWorks.length >= 2" class="flex flex-col gap-2" data-testid="follow-up-compare">
             <p class="text-xs font-medium">Compare cited works</p>
-            <div class="flex flex-wrap gap-1">
-              <button
-                v-for="work in reportedWorks"
-                :key="work.documentId"
-                type="button"
-                class="max-w-full truncate rounded-full border px-2 py-0.5 text-left text-xs"
-                :class="comparePicked.includes(work.title) ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
-                :aria-pressed="comparePicked.includes(work.title)"
+            <div class="flex flex-wrap items-center gap-2">
+              <select
+                class="min-w-40 flex-1 rounded border bg-transparent px-2 py-1 text-sm"
+                :value="compareLeft"
                 :disabled="busy"
-                :data-testid="'follow-up-compare-work'"
-                @click="toggleCompare(work.title)"
+                aria-label="First work to compare"
+                data-testid="follow-up-compare-left"
+                @change="compareLeft = ($event.target as HTMLSelectElement).value"
               >
-                [{{ work.firstN }}] {{ work.title }}
-              </button>
+                <option value="">Choose a work…</option>
+                <option v-for="work in leftOptions" :key="work.documentId" :value="String(work.documentId)">
+                  [{{ work.firstN }}] {{ work.title }}
+                </option>
+              </select>
+              <span aria-hidden="true" class="text-muted-foreground text-xs">against</span>
+              <select
+                class="min-w-40 flex-1 rounded border bg-transparent px-2 py-1 text-sm"
+                :value="compareRight"
+                :disabled="busy"
+                aria-label="Second work to compare"
+                data-testid="follow-up-compare-right"
+                @change="compareRight = ($event.target as HTMLSelectElement).value"
+              >
+                <option value="">Choose a work…</option>
+                <option v-for="work in rightOptions" :key="work.documentId" :value="String(work.documentId)">
+                  [{{ work.firstN }}] {{ work.title }}
+                </option>
+              </select>
             </div>
             <button
               type="button"
@@ -217,7 +279,7 @@ const compareQuestionText = computed(() => compareQuestion(comparePicked.value))
               data-testid="follow-up-compare-run"
               @click="compare"
             >
-              Compare {{ comparePicked.length || 'selected' }} works
+              Compare selected works
             </button>
             <p v-if="comparePicked.length >= 2" class="text-muted-foreground text-xs">
               Asks research further: {{ compareQuestionText }}
@@ -270,17 +332,20 @@ const compareQuestionText = computed(() => compareQuestion(comparePicked.value))
               </span>
             </div>
             <!-- The scope switch: on, only the listed works are searched; off, they are
-                 read as well as the corpus. -->
-            <label class="mt-1 flex items-center gap-2 text-xs">
-              <input
-                type="checkbox"
-                :checked="focusOnly"
+                 read as well as the corpus. A switch rather than a checkbox because the
+                 setting is live: it decides what the next request does, and there is no
+                 save beside it. -->
+            <div class="mt-1 flex items-center gap-2">
+              <Switch
+                id="follow-up-focus-only"
+                aria-label="Only focus on these works"
+                :model-value="focusOnly ?? false"
                 :disabled="busy"
                 data-testid="follow-up-focus-only"
-                @change="setFocusOnly(($event.target as HTMLInputElement).checked)"
+                @update:model-value="setFocusOnly"
               />
-              Only focus on these works
-            </label>
+              <label for="follow-up-focus-only" class="text-xs">Only focus on these works</label>
+            </div>
           </div>
 
           <button type="button" class="self-start text-xs underline" @click="emit('start-new')">

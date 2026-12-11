@@ -1791,6 +1791,7 @@ function answerError(message: string): string {
             :methods="researchMethods"
             :method="inheritedMethod"
             :focus-works="focusWorks"
+            :focus-only="focusOnly"
             :source-results="followUpSources"
             :busy="clarifying || streaming"
             :aim-limit="followUpAction === 'clarify' ? tickCapClarify : 99"
@@ -1804,27 +1805,6 @@ function answerError(message: string): string {
             @update:focus-only="focusOnly = $event"
           />
         </div>
-        <!-- A thread with more than one report offers one document. The button is
-             absent until there is more than one, because compiling a single report
-             would only add a copy of it. -->
-        <div v-if="compileState > 1" class="px-3 pt-3">
-          <div
-            class="border-border bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2"
-            data-testid="compile-thread"
-          >
-            <button
-              type="button"
-              class="hover:bg-muted rounded-full border px-3 py-1 text-xs"
-              :disabled="compiling || streaming"
-              @click="compileThread"
-            >
-              {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
-            </button>
-            <p class="text-muted-foreground text-xs">
-              One document, every report in this thread, one shared source list. No new reading.
-            </p>
-          </div>
-        </div>
         <PromptInput
           :draft="composerDraft"
           :class="conversationSources.length > 0 ? '[&_[data-slot=input-group]]:rounded-none [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none' : undefined"
@@ -1835,29 +1815,45 @@ function answerError(message: string): string {
             <!-- After a report, the action is chosen before typing: a clarification
                  is one model call, research further is a job with a budget. Showing
                  the choice here is what makes the cost difference visible at the
-                 moment the reader decides. -->
-            <div v-if="latestReportJobId !== ''" class="flex min-w-0 flex-1 flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
+                 moment the reader decides. Compile sits in this row because it is the
+                 same kind of thing: an action on the thread, not a new question. -->
+            <div v-if="latestReportJobId !== ''" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
+                <button
+                  type="button"
+                  role="radio"
+                  :aria-checked="followUpAction === 'clarify'"
+                  class="rounded-full border px-3 py-1 text-sm"
+                  :class="followUpAction === 'clarify' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
+                  :disabled="clarifying || streaming"
+                  @click="followUpAction = 'clarify'"
+                >
+                  Answer from this report
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  :aria-checked="followUpAction === 'further'"
+                  class="rounded-full border px-3 py-1 text-sm"
+                  :class="followUpAction === 'further' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
+                  :disabled="clarifying || streaming"
+                  @click="followUpAction = 'further'"
+                >
+                  Research further
+                </button>
+              </div>
+              <!-- Absent until there is more than one report: compiling a single one
+                   would only add a copy of it. -->
               <button
+                v-if="compileState > 1"
                 type="button"
-                role="radio"
-                :aria-checked="followUpAction === 'clarify'"
-                class="rounded-full border px-3 py-1 text-sm"
-                :class="followUpAction === 'clarify' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
-                :disabled="clarifying || streaming"
-                @click="followUpAction = 'clarify'"
+                class="hover:bg-muted rounded-full border px-3 py-1 text-sm"
+                :disabled="compiling || streaming"
+                data-testid="compile-thread"
+                title="One document, every report in this thread, one shared source list. No new reading."
+                @click="compileThread"
               >
-                Answer from this report
-              </button>
-              <button
-                type="button"
-                role="radio"
-                :aria-checked="followUpAction === 'further'"
-                class="rounded-full border px-3 py-1 text-sm"
-                :class="followUpAction === 'further' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
-                :disabled="clarifying || streaming"
-                @click="followUpAction = 'further'"
-              >
-                Research further
+                {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
               </button>
               <p class="text-muted-foreground text-xs">
                 {{ followUpAction === 'clarify' ? 'Answers from the report, in seconds.' : 'Plans and reads a new turn. No plan review.' }}
