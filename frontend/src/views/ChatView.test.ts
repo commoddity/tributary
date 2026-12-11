@@ -1105,9 +1105,9 @@ describe('ChatView', () => {
 
     // The chips are on the stored turn, not only the optimistic one, so a reload shows
     // the same thing.
-    // The chips are on the stored turn, not only the optimistic one, so a reload shows
-    // the same thing.
-    it('shows the works a stored follow-up compared', async () => {
+    // A stored follow-up's works are not listed inline: the question's own prose names
+    // them, and the count button opens the one source list.
+    it('counts the works a stored follow-up cites and opens them', async () => {
       stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)
@@ -1125,7 +1125,10 @@ describe('ChatView', () => {
               },
               {
                 id: 'm2', role: 'assistant', content: 'They agree [1].', kind: 'research_report',
-                citations: [{ n: 1, document_id: 42, title: 'A Cited Book', quote: 'q' }],
+                citations: [
+                  { n: 1, document_id: 42, title: 'A Cited Book', quote: 'q' },
+                  { n: 2, document_id: 99, title: 'A Cited Article', quote: 'q' },
+                ],
                 payload: { job_id: 'job-1', question: 'Compare A and B', exports: {} },
                 created_at: '2026-01-01T00:02:00Z',
               },
@@ -1138,10 +1141,43 @@ describe('ChatView', () => {
       const wrapper = await mountChat()
       await router.push({ path: '/', query: { conversation_id: 'c1' } })
       await vi.waitFor(() => {
-        expect(wrapper.findAll('[data-testid="asked-works"]').length).toBeGreaterThan(0)
+        expect(wrapper.findAll('[data-testid="cited-works-button"]').length).toBeGreaterThan(0)
       })
-      const chips = wrapper.findAll('[data-testid="asked-works"] span')
-      expect(chips.map((c) => c.text())).toEqual(['A Cited Book', 'A Cited Article'])
+      // No chips naming each work: the count replaces them.
+      expect(wrapper.find('[data-testid="asked-works"]').exists()).toBe(false)
+      const button = wrapper.get('[data-testid="cited-works-button"]')
+      expect(button.text()).toBe('2 works cited')
+
+      await button.trigger('click')
+      await flushPromises()
+      const modal = document.body.querySelector('[data-testid="sources-modal"]')
+      expect(modal).not.toBeNull()
+      expect(modal?.textContent).toContain('A Cited Book')
+      expect(modal?.textContent).toContain('A Cited Article')
+      wrapper.unmount()
+    })
+
+    // The dock and the count under the pinned question are two doors into one dialog.
+    it('opens the same source dialog from the dock and from the question', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+
+      // From the pinned question.
+      await wrapper.get('[data-testid="cited-works-button"]').trigger('click')
+      await flushPromises()
+      const fromQuestion = document.body.querySelector('[data-testid="sources-modal"]')
+      expect(fromQuestion?.textContent).toContain('A Cited Book')
+
+      // Closed, then opened from the dock: the same dialog, not a second panel.
+      document.body.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click()
+      await flushPromises()
+      expect(document.body.querySelector('[data-testid="sources-modal"]')).toBeNull()
+
+      await wrapper.get('[data-testid="sources-dock-trigger"]').trigger('click')
+      await flushPromises()
+      const fromDock = document.body.querySelector('[data-testid="sources-modal"]')
+      expect(fromDock?.textContent).toContain('A Cited Book')
+      // Only one dialog exists, whichever door was used.
+      expect(document.body.querySelectorAll('[data-testid="sources-modal"]')).toHaveLength(1)
       wrapper.unmount()
     })
 

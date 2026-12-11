@@ -129,9 +129,8 @@ export type ResearchTurnPayload = {
   /**
    * Works a follow-up question was scoped to, on the user turn that asked it.
    *
-   * The prose names them too, but a name inside a sentence is not a control: without
-   * this the thread could only show a paragraph the reader had to re-read to see what
-   * the turn compared.
+   * The server records them on the turn, so the thread is a record of what a comparison
+   * was scoped to rather than relying on the question's prose alone.
    */
   focus_works?: string[];
 };

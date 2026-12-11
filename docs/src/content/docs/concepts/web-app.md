@@ -17,6 +17,8 @@ The app starts on a single **Sign in** button and never links to public sign-up.
 
 A citation chip or a search hit opens a pane labelled Source on the same page. The pane closes from the rail toggle at the far right, and closing it keeps the passage loaded. The address stays on `/` or `/search`. The pane shows one source. Opening a different source replaces it and stops playback. Opening another citation of the same media seeks in place.
 
+The thread's whole source list is a centred modal, opened from two places: **View all Sources (n)** above the composer, and the **n works cited** button under the pinned research question. Both open the one dialog, because they are the same list. It groups by work — a book cited from nine passages is one entry with nine numbers — and a number opens that passage in the source pane and closes the dialog, so the pane is not covered by the thing that asked for it.
+
 ## Reader
 
 A book or an article shows the passage. The cited span is a highlighted mark, scrolled into view, when the content response includes that span. A sticky header carries the title, authors, kind, publication and date, and a sticky footer offers the file download or the publisher page. The policy key is `display.full_text`. The shipped default is `quotes_only`. `tributary.example.yaml` sets `display.full_text` to `all`, so the local stack returns the passage. When the policy shortens the text, the pane says **This passage was shortened.** Pasting `/read/{document_id}` opens that reader as a full page. Downloading a book asks first, showing its title, author, format and host.

@@ -16,6 +16,8 @@ import {
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import SourcesDock from '@/components/SourcesDock.vue'
+import SourcesModal from '@/components/SourcesModal.vue'
+import CitedWorksButton from '@/components/CitedWorksButton.vue'
 import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import { Button } from '@/components/ui/button'
@@ -305,6 +307,15 @@ function openSource(citation: CitationPayload) {
   }
 }
 
+/**
+ * sourcesOpen is the thread's one source list, as a modal.
+ *
+ * One state for two triggers — the dock above the composer and the count under the
+ * pinned question — because they show the same list. Two panels meant the same works
+ * appeared in two different shapes depending on which control the reader found.
+ */
+const sourcesOpen = ref(false)
+
 const exporting = ref(false)
 
 /**
@@ -437,9 +448,6 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     phase: '',
     streaming: false,
     pending: true,
-    // The works this turn is scoped to, shown at once: the server stores the same
-    // list on the turn, so the chips survive the reload that replaces this bubble.
-    ...(works.length > 0 ? { payload: { job_id: '', focus_works: works } } : {}),
   })
   try {
     // A reply while a plan is waiting to be read is an instruction to change it,
@@ -1695,24 +1703,11 @@ function answerError(message: string): string {
                     v-if="index !== pinnedQuestionIndex"
                     class="flex flex-col items-end gap-1"
                   >
+                    <!-- The works this turn was scoped to are named in its own prose
+                         ("Compare X and Y: …"), so a chip row here only repeated them.
+                         The list is one click away in the pinned card's count and in the
+                         dock above the composer. -->
                     <MessageContent>{{ message.content }}</MessageContent>
-                    <!-- What the turn was scoped to, as chips. The question's prose names
-                         these works too, but a name inside a sentence is not a control:
-                         re-reading the sentence was the only way to see what it compared.
-                         Rendered for every user turn, so a reload shows the same chips. -->
-                    <div
-                      v-if="(message.payload?.focus_works ?? []).length > 0"
-                      class="flex flex-wrap justify-end gap-1"
-                      data-testid="asked-works"
-                    >
-                      <span
-                        v-for="work in message.payload!.focus_works ?? []"
-                        :key="work"
-                        class="border-border bg-muted/40 rounded-full border px-2 py-0.5 text-xs"
-                      >
-                        {{ work }}
-                      </span>
-                    </div>
                   </div>
                   <div
                     v-else
@@ -1744,18 +1739,8 @@ function answerError(message: string): string {
                         <div id="pinned-question-body">
                           <div class="border-border my-2 border-t" />
                           <p class="pb-1 text-sm text-balance">{{ message.content }}</p>
-                          <div
-                            v-if="(message.payload?.focus_works ?? []).length > 0"
-                            class="flex flex-wrap justify-center gap-1 pb-1"
-                            data-testid="asked-works"
-                          >
-                            <span
-                              v-for="work in message.payload!.focus_works ?? []"
-                              :key="work"
-                              class="border-border bg-background rounded-full border px-2 py-0.5 text-xs"
-                            >
-                              {{ work }}
-                            </span>
+                          <div class="flex justify-center pb-1">
+                            <CitedWorksButton :citations="conversationSources" @show="sourcesOpen = true" />
                           </div>
                         </div>
                       </div>
@@ -1868,7 +1853,7 @@ function answerError(message: string): string {
           v-else
           :class="conversationSources.length > 0 ? 'border-border bg-muted/40 rounded-lg border' : undefined"
         >
-          <SourcesDock :citations="conversationSources" @open="openSource" />
+          <SourcesDock :citations="conversationSources" @show="sourcesOpen = true" />
           <div :class="conversationSources.length > 0 ? 'border-border border-t' : undefined">
         <!-- The follow-up panel. It continues a finished report, so what it holds is
              what the next turn inherits and what it aims at — not an edit of the plan
@@ -1998,6 +1983,14 @@ function answerError(message: string): string {
         </div>
       </div>
     </section>
+    <!-- The thread's one source list, opened by the dock above the composer and by the
+         count under the pinned question. -->
+    <SourcesModal
+      :citations="conversationSources"
+      :open="sourcesOpen"
+      @update:open="sourcesOpen = $event"
+      @open-source="openSource"
+    />
     <PanelResizer
       v-if="sourceOpen"
       side="right"
