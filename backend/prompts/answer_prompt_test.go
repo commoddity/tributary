@@ -15,7 +15,7 @@ import (
 // "genuinely needed", which is a judgement the model resolves in favour of writing more.
 func TestAnswerPrompt_forbidsInventedSpecifics(t *testing.T) {
 	var l Loader
-	body, err := l.Text("chat_answer.prompt")
+	body, err := l.Text("clarify_answer.prompt")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestAnswerPrompt_forbidsInventedSpecifics(t *testing.T) {
 // result was invented specifics rather than labelled generalities.
 func TestAnswerPrompt_doesNotOfferAnUnconditionalKnowledgeEscape(t *testing.T) {
 	var l Loader
-	body, err := l.Text("chat_answer.prompt")
+	body, err := l.Text("clarify_answer.prompt")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestAnswerPrompt_doesNotOfferAnUnconditionalKnowledgeEscape(t *testing.T) {
 // presented as something the passages earn rather than as a shape to fill.
 func TestAnswerPrompt_lengthIsEarned(t *testing.T) {
 	var l Loader
-	body, err := l.Text("chat_answer.prompt")
+	body, err := l.Text("clarify_answer.prompt")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}

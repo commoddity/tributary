@@ -429,3 +429,50 @@ export function moveSubQuestion<T>(list: T[], from: number, to: number): T[] {
   copy.splice(to, 0, item)
   return copy
 }
+
+/** One event from a clarification's stream. */
+export type ClarifyEvent = {
+  event: string
+  data: {
+    conversation_id?: string
+    message_id?: string
+    phase?: string
+    text?: string
+    n?: number
+    quote?: string
+    title?: string
+    code?: string
+    message?: string
+  }
+}
+
+/**
+ * clarifyResearch streams one answer from a finished report's evidence.
+ *
+ * The server writes both turns, so the caller waits for the stream to end and
+ * reloads the thread rather than assembling a message from the events.
+ */
+export async function clarifyResearch(
+  jobId: string,
+  question: string,
+  onEvent: (ev: ClarifyEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(jobId)}/clarify`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
+    body: JSON.stringify({ question }),
+    signal,
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  if (!res.body) {
+    throw new APIError(502, 'no_body', 'empty response body')
+  }
+  const reader = res.body.getReader()
+  for await (const ev of feedSSE(reader)) {
+    onEvent(ev as ClarifyEvent)
+  }
+}
+

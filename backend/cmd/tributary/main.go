@@ -15,7 +15,6 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth"
-	"github.com/commoddity/tributary/backend/chat"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
@@ -25,7 +24,6 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/prompts"
-	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/skills"
@@ -254,7 +252,6 @@ func buildServer(
 		})
 	}
 
-	var chatEng *chat.Engine
 	var chain *model.Chain
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
 		var err error
@@ -262,28 +259,21 @@ func buildServer(
 		if err != nil {
 			return nil, err
 		}
-		if len(chain.Chat) > 0 {
-			chatEng = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
-			chatEng.Budget = reading.Budget{
-				Tokens:      cfg.ChatContextBudgetTokens,
-				MinPassages: cfg.ChatMinPassages,
-			}
-		}
 	}
 	routes.WebAuth = &cfg.WebAuth
 	chatDescribe := model.DescribeChat(cfg.Models, cfg.ModelAPIKeys, chain)
 	routes.Runtime = &api.RuntimeDeps{Chat: chatDescribe}
 	if st != nil {
-		chatDeps := api.ChatDeps{
-			Engine: chatEng, Store: st,
+		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
+		routes.Research = &server.ResearchDeps{Runner: svc, Log: slog.New(handler)}
+		clarifyDeps := api.ClarifyDeps{
+			Runner: svc, Store: st,
 			Policy:          policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
 			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
 			Limiter: api.UsageAdapter{Limiter: limiter},
 			Log:     slog.New(handler),
 		}
-		routes.Chat = &chatDeps
-		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
-		routes.Research = &server.ResearchDeps{Runner: svc, Log: slog.New(handler)}
+		routes.Chat = &clarifyDeps
 		srv.SetBackground(func(ctx context.Context) {
 			svc.Steps()
 			if svc.Harvest.Retriever == nil || svc.Harvest.Model == nil {

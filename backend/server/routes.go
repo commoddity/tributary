@@ -20,7 +20,7 @@ type Deps struct {
 	MCP       *mcp.Options
 	WebAuth   *config.WebAuthConfig
 	Runtime   *api.RuntimeDeps
-	Chat      *api.ChatDeps
+	Chat      *api.ClarifyDeps
 	Research  *ResearchDeps
 	Admin     *AdminDeps
 }
@@ -60,8 +60,8 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("GET /v1/facets", auth.ChatUse, h.GetFacets)
 	}
 	if d.Chat != nil {
-		h := api.NewChat(*d.Chat)
-		srv.Handle("POST /v1/chat", auth.ChatUse, h.Post)
+		h := api.NewClarify(*d.Chat)
+		srv.Handle("POST /v1/research/{id}/clarify", auth.ResearchRun, h.Post)
 		srv.Handle("GET /v1/conversations", auth.ChatUse, h.List)
 		srv.Handle("GET /v1/conversations/{id}", auth.ChatUse, h.Get)
 		srv.Handle("PATCH /v1/conversations/{id}", auth.ChatUse, h.Patch)

@@ -1,4 +1,4 @@
-package chat
+package clarify
 
 import (
 	"encoding/json"
@@ -12,6 +12,7 @@ import (
 type EventKind string
 
 const (
+	EventMeta     EventKind = "meta"
 	EventStatus   EventKind = "status"
 	EventToken    EventKind = "token"
 	EventCitation EventKind = "citation"
@@ -52,6 +53,10 @@ type Event struct {
 	Usage       model.Usage     `json:"usage,omitempty"`
 	Model       string          `json:"model,omitempty"`
 	Provider    string          `json:"provider,omitempty"`
+	// ConversationID and MessageID ride on the first event, so a client learns where
+	// the answer was stored before any token arrives.
+	ConversationID string `json:"conversation_id,omitempty"`
+	MessageID      string `json:"message_id,omitempty"`
 }
 
 // Sink receives engine events in order.

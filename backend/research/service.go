@@ -254,7 +254,10 @@ type Service struct {
 	// Conversations writes plan, progress and report turns into the chat
 	// thread that asked for the job. Nil keeps a job API-only.
 	Conversations ConversationWriter
-	Hub           *Hub
+	// Clarifier answers a follow-up from a finished report. A zero value reports
+	// that the job has no report rather than panicking.
+	Clarifier CorpusClarifier
+	Hub       *Hub
 	// Log records the conversation writer's own failures, which must never
 	// fail the step that produced the content.
 	Log  *slog.Logger

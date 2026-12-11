@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
@@ -47,7 +47,7 @@ type Answer struct {
 	// contain: names, headlines and figures. The failure it catches is reproduction from
 	// the model's memory of published text, which is accurate and reads as sourced, so a
 	// quote check cannot see it — nothing is quoted.
-	Ungrounded []chat.Ungrounded `json:"ungrounded,omitempty"`
+	Ungrounded []clarify.Ungrounded `json:"ungrounded,omitempty"`
 	// Claims is the per-claim check: each claim either has a passage sentence quoted in
 	// its support — verified in code — or is reported as unsupported.
 	Claims *ClaimReport `json:"claims,omitempty"`
@@ -88,7 +88,7 @@ type Passage struct {
 // Options describes one run.
 type Options struct {
 	Set       Set
-	Engine    *chat.Engine
+	Engine    *clarify.Engine
 	Chain     *model.Chain
 	Prompts   internprompts.Loader
 	Log       *slog.Logger
@@ -285,8 +285,8 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 	// score itself generously on the one dimension a count can settle.
 	countAttribution(&out)
 	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
-		out.Attribution[chat.ReasonLeader],
-		out.Attribution[chat.ReasonVagueSubject],
+		out.Attribution[clarify.ReasonLeader],
+		out.Attribution[clarify.ReasonVagueSubject],
 	))
 	return out
 }
@@ -301,7 +301,7 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 // generated it.
 func countAttribution(a *Answer) {
 	a.Attribution = nil
-	issues := chat.AttributionIssues(a.Text)
+	issues := clarify.AttributionIssues(a.Text)
 	if len(issues) == 0 {
 		return
 	}
@@ -354,8 +354,8 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	// Capture the passages the engine supplies. It reports them before
 	// generation, so a model failure still leaves the retrieved context in the
 	// record and the judge can be told what the answer did not use.
-	var captured []chat.Passage
-	r.opts.Engine.OnPassages = func(ps []chat.Passage) {
+	var captured []clarify.Passage
+	r.opts.Engine.OnPassages = func(ps []clarify.Passage) {
 		captured = ps
 	}
 	// The answer's markers are renumbered after verification, so the judge must be
@@ -367,11 +367,11 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	}
 
 	var text strings.Builder
-	sink := func(ev chat.Event) error {
+	sink := func(ev clarify.Event) error {
 		switch ev.Type {
-		case chat.EventToken:
+		case clarify.EventToken:
 			text.WriteString(ev.Text)
-		case chat.EventDone:
+		case clarify.EventDone:
 			out.Usage = ev.Usage
 			out.Provider = ev.Provider
 			out.Model = ev.Model
@@ -386,10 +386,10 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	out.Passages = RenumberPassages(ToPassages(captured), renumber)
 	// Run against the passages the answer was actually given, after renumbering, so
 	// the check and the judge see the same evidence.
-	if specs := chat.UngroundedSpecifics(out.Text, captured); len(specs) > 0 {
+	if specs := clarify.UngroundedSpecifics(out.Text, captured); len(specs) > 0 {
 		out.Ungrounded = specs
 	}
-	if issues := chat.AttributionIssues(out.Text); len(issues) > 0 {
+	if issues := clarify.AttributionIssues(out.Text); len(issues) > 0 {
 		out.Attribution = make(map[string]int, len(issues))
 		for _, issue := range issues {
 			out.Attribution[issue.Reason]++
@@ -430,8 +430,8 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	// that returned this dimension is rejected above, so the count cannot be
 	// overwritten by a model.
 	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
-		out.Attribution[chat.ReasonLeader],
-		out.Attribution[chat.ReasonVagueSubject],
+		out.Attribution[clarify.ReasonLeader],
+		out.Attribution[clarify.ReasonVagueSubject],
 	))
 	return out
 }
@@ -683,7 +683,7 @@ func judgeVersion(p internprompts.Loader, name string) string {
 }
 
 // ToPassages converts engine passages to the judge's view.
-func ToPassages(ps []chat.Passage) []Passage {
+func ToPassages(ps []clarify.Passage) []Passage {
 	out := make([]Passage, 0, len(ps))
 	for _, p := range ps {
 		pub := ""

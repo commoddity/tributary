@@ -1,19 +1,15 @@
-import { nanoid } from 'nanoid'
 import { ref } from 'vue'
 
 import {
-  APIError,
   deleteConversation,
   getConversation,
   listConversations,
-  postChat,
   setConversationArchived,
   type CitationPayload,
   type ConversationSummary,
   type ResearchTurnPayload,
 } from '@/lib/api'
 import { noticeFor } from '@/lib/errors'
-import type { SSEMessage } from '@/lib/sse'
 
 export type ChatMessage = {
   id: string
@@ -26,7 +22,7 @@ export type ChatMessage = {
   streaming: boolean
   /**
    * A research turn carries a structured payload the view renders instead of
-   * plain prose: a plan, or a report. Chat leaves it undefined.
+   * plain prose: a plan, or a report. A clarification is plain prose.
    */
   kind?: string
   payload?: ResearchTurnPayload
@@ -39,17 +35,13 @@ export type ChatMessage = {
   pending?: boolean
 }
 
-function isAbort(err: unknown): boolean {
-  return err instanceof Error && err.name === 'AbortError'
-}
-
-function record(data: unknown): Record<string, unknown> | null {
-  if (!data || typeof data !== 'object' || Array.isArray(data)) {
-    return null
-  }
-  return data as Record<string, unknown>
-}
-
+/**
+ * useChat owns the conversation list and the transcript.
+ *
+ * It no longer sends anything. Every answer on this page is either a research job
+ * the server narrates into the thread, or a clarification the server writes into
+ * it, so the view sends and this composable reads.
+ */
 export function useChat() {
   const messages = ref<ChatMessage[]>([])
   const conversationId = ref('')
@@ -59,61 +51,6 @@ export function useChat() {
   const listError = ref('')
   const loadError = ref('')
   let generation = 0
-  let controller: AbortController | undefined
-
-  function applyEvent(assistant: ChatMessage, ev: SSEMessage) {
-    const data = record(ev.data)
-    switch (ev.event) {
-      case 'meta': {
-        if (!data) {
-          return
-        }
-        if (typeof data.conversation_id === 'string') {
-          conversationId.value = data.conversation_id
-        }
-        if (typeof data.message_id === 'string') {
-          assistant.id = data.message_id
-        }
-        return
-      }
-      case 'status': {
-        const phase = data?.phase
-        if (phase === 'searching' || phase === 'reading' || phase === 'writing') {
-          assistant.phase = phase
-        }
-        return
-      }
-      case 'token': {
-        if (typeof data?.text === 'string') {
-          assistant.content += data.text
-        }
-        return
-      }
-      case 'citation': {
-        if (data) {
-          const citation = data as CitationPayload
-          if (!assistant.citations.some((item) => item.n === citation.n)) {
-            assistant.citations.push(citation)
-          }
-        }
-        return
-      }
-      case 'warning': {
-        if (typeof data?.message === 'string') {
-          assistant.warning = data.message
-        }
-        return
-      }
-      case 'error': {
-        const message = typeof data?.message === 'string' ? data.message : ''
-        const code = typeof data?.code === 'string' ? data.code : ''
-        assistant.error = message || code
-        return
-      }
-      default:
-        return
-    }
-  }
 
   async function refreshConversations() {
     listLoading.value = true
@@ -151,11 +88,11 @@ export function useChat() {
   /**
    * loadConversation replaces the thread from the server.
    *
-   * A streaming chat answer owns the transcript: reloading mid-stream would
-   * drop the tokens already on screen. A research run is the opposite — nothing
-   * streams, the server writes turns, and the thread must be reloaded to see
-   * them. `force` is that distinction, and it is set only by the research
-   * follower.
+   * A running clarification streams tokens into the transcript, so a reload while
+   * it streams would drop what is on screen. A research run is the opposite —
+   * nothing streams, the server writes turns, and the thread must be reloaded to
+   * see them. `force` is that distinction, and it is set by the research follower
+   * and by the clarification's reload after the stream ends.
    */
   async function loadConversation(id: string, options: { force?: boolean } = {}) {
     const gen = generation
@@ -190,75 +127,14 @@ export function useChat() {
   }
 
   function stop() {
-    controller?.abort()
+    streaming.value = false
   }
 
   function newConversation() {
-    stop()
     generation += 1
     conversationId.value = ''
     messages.value = []
     loadError.value = ''
-  }
-
-  async function send(text: string, filters?: { kinds?: string[]; sources?: string[] }) {
-    const message = text.trim()
-    if (!message || streaming.value) {
-      return
-    }
-    generation += 1
-    streaming.value = true
-    const assistant: ChatMessage = {
-      id: '',
-      role: 'assistant',
-      content: '',
-      citations: [],
-      warning: '',
-      error: '',
-      phase: '',
-      streaming: true,
-    }
-    messages.value.push(
-      {
-        id: nanoid(),
-        role: 'user',
-        content: message,
-        citations: [],
-        warning: '',
-        error: '',
-        phase: '',
-        streaming: false,
-      },
-      assistant,
-    )
-    const live = messages.value[messages.value.length - 1] ?? assistant
-    controller = new AbortController()
-    try {
-      await postChat({
-        message,
-        conversationId: conversationId.value || undefined,
-        kinds: filters?.kinds,
-        sources: filters?.sources,
-        signal: controller.signal,
-        onEvent: (ev) => {
-          applyEvent(live, ev)
-        },
-      })
-    } catch (err) {
-      if (isAbort(err)) {
-        if (live.content.trim() === '') {
-          messages.value = messages.value.filter((item) => item !== live)
-        }
-      } else if (err instanceof APIError) {
-        live.error = err.message
-      } else if (live.error === '') {
-        live.error = 'The answer failed.'
-      }
-    } finally {
-      live.streaming = false
-      streaming.value = false
-      await refreshConversations()
-    }
   }
 
   return {
@@ -271,7 +147,6 @@ export function useChat() {
     loadError,
     refreshConversations,
     loadConversation,
-    send,
     stop,
     newConversation,
     archiveConversation,

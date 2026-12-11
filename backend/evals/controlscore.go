@@ -14,7 +14,7 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/clarify"
 )
 
 // CodeScoredReps is how many repeats a code-scored label records.
@@ -92,10 +92,10 @@ func codeScoredItems(set ControlSet) []codeItem {
 // countIssues runs the citation count over one item's text.
 func countIssues(id, text string) codeItem {
 	counts := map[string]int{}
-	for _, issue := range chat.AttributionIssues(text) {
+	for _, issue := range clarify.AttributionIssues(text) {
 		counts[issue.Reason]++
 	}
-	leaders, vague := counts[chat.ReasonLeader], counts[chat.ReasonVagueSubject]
+	leaders, vague := counts[clarify.ReasonLeader], counts[clarify.ReasonVagueSubject]
 	note := "no marker opens a sentence, and no vague subject stands in for a work"
 	if leaders > 0 || vague > 0 {
 		note = fmt.Sprintf("%d marker(s) open a sentence; %d vague subject(s) stand in for a named work",

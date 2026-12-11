@@ -8,7 +8,7 @@
 // Checking every proper noun and quotation does not work: measured on 40 answers it
 // flagged 39, mostly noise. What is left is a number the passages do not contain — a
 // figure is a closed assertion, where a title's absence proves nothing.
-package chat
+package clarify
 
 import (
 	"fmt"

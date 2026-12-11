@@ -122,15 +122,15 @@ describe('ChatView', () => {
       if (String(url).startsWith('/v1/runtime')) {
         return runtimeResponse()
       }
-      if (String(url).startsWith('/v1/facets')) {
-        return facetsResponse()
-      }
-      if (String(url).startsWith('/v1/chat')) {
+      if (String(url) === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
         bodies.push(JSON.parse(String(init?.body)))
-        return sse([
-          { event: 'token', data: '{"text":"Noted"}' },
-          { event: 'done', data: '{}' },
-        ])
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'What subjects are in the corpus?', state: 'planning',
+          method: 'literature-review', conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (String(url).includes('/v1/research/job-1/events')) {
+        return sse([])
       }
       return listResponse()
     }))
@@ -141,7 +141,8 @@ describe('ChatView', () => {
     expect(suggestion).toBeTruthy()
     await suggestion?.trigger('click')
     await flushPromises()
-    expect(bodies[0]).toEqual({ message: 'What subjects are in the corpus?' })
+    // A suggestion is a research question: it asks the server to plan one.
+    expect(bodies[0]).toMatchObject({ question: 'What subjects are in the corpus?' })
     wrapper.unmount()
   })
 
@@ -566,23 +567,31 @@ describe('ChatView', () => {
     // The reported bug: sending a follow-up on a COMPLETED report answered
     // "only a plan awaiting review can be changed". The plan turn's payload says
     // `awaiting_review` forever, and the reply path matched on it, so a finished
-    // plan was offered for editing.
+    // plan was offered for editing. Now the reply is a clarification by default.
     it('treats a finished plan as finished when the reader asks a follow-up', async () => {
       stubStorage()
       let editCalls = 0
+      let clarifyCalls = 0
+      let researchCalls = 0
       vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
         const target = String(url)
         if (target.startsWith('/v1/runtime')) {
           return runtimeResponse()
         }
-        if (target.startsWith('/v1/facets')) {
-          return facetsResponse()
+        if (target.includes('/v1/research/job-1/clarify')) {
+          clarifyCalls += 1
+          return sse([
+            { event: 'meta', data: '{"conversation_id":"c1","message_id":"m3"}' },
+            { event: 'token', data: '{"text":"It means the break."}' },
+            { event: 'done', data: '{}' },
+          ])
         }
         if (target.includes('/edit')) {
           editCalls += 1
           return new Response(JSON.stringify({ error: 'wrong_state' }), { status: 409 })
         }
         if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          researchCalls += 1
           return new Response(JSON.stringify({
             id: 'job-2', question: 'follow up', state: 'planning',
             method: 'literature-review', conversation_id: 'c1', plan: {},
@@ -621,14 +630,82 @@ describe('ChatView', () => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
 
+      // Clarification is the default after a report, and the panel says so.
+      const clarifyAction = wrapper.findAll('button').find((b) => b.text() === 'Answer from this report')
+      expect(clarifyAction?.attributes('aria-checked')).toBe('true')
+
       const area = wrapper.get('textarea[placeholder*="follow-up"]')
-      await area.setValue('What about the chapter on Kenya?')
+      await area.setValue('What does rupture mean here?')
       await wrapper.get('form').trigger('submit')
 
-      // It must become a NEW research question, not an edit of the finished plan.
+      // It must be a clarification, not an edit of the finished plan.
       await vi.waitFor(() => {
-        expect(editCalls).toBe(0)
+        expect(clarifyCalls).toBe(1)
       })
+      expect(editCalls).toBe(0)
+      expect(researchCalls).toBe(0)
+      wrapper.unmount()
+    })
+
+    it('starts a research job when Research further is selected', async () => {
+      stubStorage()
+      let clarifyCalls = 0
+      let researchCalls = 0
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) {
+          return runtimeResponse()
+        }
+        if (target.includes('/clarify')) {
+          clarifyCalls += 1
+          return sse([{ event: 'done', data: '{}' }])
+        }
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          researchCalls += 1
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'widen it', state: 'planning',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-2/events')) {
+          return sse([])
+        }
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                payload: { job_id: 'job-1', question: 'q', exports: {} },
+                created_at: '2026-01-01T00:05:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+
+      const further = wrapper.findAll('button').find((b) => b.text() === 'Research further')
+      expect(further).toBeTruthy()
+      await further?.trigger('click')
+      expect(further?.attributes('aria-checked')).toBe('true')
+
+      const area = wrapper.get('textarea[placeholder*="follow-up"]')
+      await area.setValue('Widen this to the reception')
+      await wrapper.get('form').trigger('submit')
+
+      await vi.waitFor(() => {
+        expect(researchCalls).toBe(1)
+      })
+      expect(clarifyCalls).toBe(0)
       wrapper.unmount()
     })
 

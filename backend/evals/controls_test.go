@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/evals"
 	"github.com/commoddity/tributary/backend/report"
 )
@@ -359,8 +359,8 @@ func TestLeadWithMarker_makesTheJudgeCountAFault(t *testing.T) {
 	if len(c.Targets) != 1 || c.Targets[0] != evals.DimCitationMechanics {
 		t.Fatalf("targets = %v, want citation_mechanics", c.Targets)
 	}
-	before := len(chat.AttributionIssues(a.Text))
-	after := len(chat.AttributionIssues(c.Answer.Text))
+	before := len(clarify.AttributionIssues(a.Text))
+	after := len(clarify.AttributionIssues(c.Answer.Text))
 	if after <= before {
 		t.Fatalf("issues %d -> %d: the control did not make the count fail", before, after)
 	}

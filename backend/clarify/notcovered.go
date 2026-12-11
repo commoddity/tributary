@@ -1,4 +1,4 @@
-package chat
+package clarify
 
 // NotCoveredAnswer is returned when no verified citation survives.
 //

@@ -1,9 +1,10 @@
-package chat
+package clarify
 
 import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -13,7 +14,10 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// Engine runs the quick-chat pipeline.
+// promptFile is the system prompt for one clarification answer.
+const promptFile = "clarify_answer.prompt"
+
+// Engine answers one question from a supplied set of passages.
 type Engine struct {
 	Retriever search.Retriever
 	Chain     *model.Chain
@@ -50,91 +54,96 @@ func NewEngine(r search.Retriever, chain *model.Chain, log *slog.Logger, keep in
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Engine{Retriever: r, Chain: chain, Log: log.With(slog.String("component", "chat")), Keep: keep}
+	return &Engine{Retriever: r, Chain: chain, Log: log.With(slog.String("component", "clarify")), Keep: keep}
 }
 
-// Answer runs understand → retrieve → generate → verify → stream events.
+// Answer runs retrieve → generate → verify → stream.
+//
+// The draft is verified before the first token leaves, so a reader never sees a
+// marker that is later renumbered or a citation that is later dropped. What streams is
+// the answer that survived the check.
 func (e *Engine) Answer(ctx context.Context, question string, filters search.SearchRequest, sink Sink) error {
-	underText, err := e.Prompts.Text("chat_understand.prompt")
+	_ = sink(Event{Type: EventStatus, Phase: StatusSearching})
+	passages, err := InitialRetrieve(ctx, e.Retriever, question, filters, e.Keep, e.Budget, e.Log)
 	if err != nil {
 		return err
 	}
-	ansText, err := e.Prompts.Text("chat_answer.prompt")
+	return e.AnswerFrom(ctx, question, passages, 0, sink)
+}
+
+// AnswerFrom answers from a reading set the caller already built, numbering the
+// citations from start.
+//
+// A clarification passes the report's cited passages plus a search inside the cited
+// works and starts where the conversation's numbering left off; the grounded evaluation
+// arm passes a corpus-wide retrieval and starts at one. Both get the same generation,
+// verification and event stream, so a judged score describes the product.
+func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Passage, start int, sink Sink) error {
+	ansText, err := e.Prompts.Text(promptFile)
 	if err != nil {
 		return err
 	}
-	ansVer, err := e.Prompts.Version("chat_answer.prompt")
+	ansVer, err := e.Prompts.Version(promptFile)
 	if err != nil {
 		return err
 	}
-	uVer, _ := e.Prompts.Version("chat_understand.prompt")
 	e.Log.Info("answer_start", slog.String("prompt_version", ansVer))
 
 	emit := func(ev Event) error { return sink(ev) }
-	_ = emit(Event{Type: EventStatus, Phase: StatusSearching})
-
-	under := Understand(ctx, e.Chain, underText, question, uVer, e.Log)
-	req := MergeFilters(filters, under.Filters)
-
-	passages, err := InitialRetrieve(ctx, e.Retriever, question, under.Rewrites, req, e.Keep, e.Budget, e.Log)
-	if err != nil {
-		return err
-	}
-	// A model-authored filter is an optimisation, and an over-selective one turns
-	// a good question into "the corpus does not cover this". When a filtered
-	// search finds nothing, retry once unfiltered: the corpus is then allowed to
-	// answer, and the reader gets an answer instead of a false abstention.
-	if len(passages) == 0 && hasModelFilters(filters, req) {
-		e.Log.Info("filter_retry_unfiltered")
-		passages, err = InitialRetrieve(ctx, e.Retriever, question, under.Rewrites, filters, e.Keep, e.Budget, e.Log)
-		if err != nil {
-			return err
-		}
-	}
 	if len(passages) == 0 {
-		return streamNotCovered(ctx, emit, e.Chain)
+		return streamNotCovered(emit)
 	}
 	if e.OnPassages != nil {
 		e.OnPassages(passages)
 	}
 
-	draft, finalProv, warnFallback, err := e.generateDraft(ctx, ansText, ansVer, question, passages, req, emit)
+	resp, err := e.Chain.Generate(ctx, model.GenerateRequest{
+		Role:     model.RoleChat,
+		Messages: []model.Message{{Role: "system", Content: answerPrompt(ansText, question, passages)}},
+		Extra:    map[string]any{"prompt_version": ansVer},
+	})
 	if err != nil {
 		return err
 	}
-	// Repair the mechanical citation-form faults before anything is streamed or
-	// verified: a phrase substitution and a marker move cannot change what the
-	// answer claims, and doing them here is cheaper and more reliable than asking
-	// the model again. Provenance the model omitted is reported, never invented.
+	if strings.TrimSpace(resp.Text) == "" {
+		return fmt.Errorf("clarify: empty draft")
+	}
+	draft := resp.Text
+	// Repair the mechanical citation-form faults first: a phrase substitution and a
+	// marker move cannot change what the answer claims, and doing them here is
+	// cheaper and more reliable than asking the model again.
 	if repaired, fixes := RepairCitationForm(draft, passages); fixes > 0 {
 		e.Log.Info("citation_mechanics_repaired", slog.Int("fixes", fixes))
 		draft = repaired
 	}
-	// Verify before streaming, then renumber, then stream.
-	//
-	// Verification used to run after the tokens had already gone out, which was
-	// fine while the numbers were the passage slots the model was given. A dense
-	// renumbering has to happen before the first token leaves, or the reader sees
-	// one number and the citation list ends up with another.
 	ok, bad := Verify(draft, passages)
 	for _, d := range bad {
 		e.Log.Warn("citation_dropped", slog.String("reason", d.Reason), slog.Int("n", d.Ref.N))
 	}
 	// Numbers are per answer and in reading order: [1] is the first passage the
-	// answer cites, and nothing is skipped, so a reader following the markers
-	// meets them in sequence. The passage slots the model was given are its
+	// answer cites, and nothing is skipped. The slots the model was given are its
 	// private vocabulary and frequently skip.
-	draft, dense := denseCitations(draft, passages, ok)
+	verified, dense := denseCitations(draft, passages, ok)
 	if e.OnRenumber != nil {
 		e.OnRenumber(dense)
 	}
-
-	if warnFallback {
+	if start > 0 {
+		// The conversation already shows citations 1..start, so this answer continues
+		// from there. The whole text is shifted before it is chunked, which is why a
+		// marker split across two tokens cannot arrive with a stale number.
+		verified = shiftNumbers(verified, start)
+	}
+	if resp.ProviderFallback {
 		_ = emit(Event{Type: EventWarning, Message: "provider_fallback"})
 	}
 
+	if len(ok) == 0 {
+		// A factual answer with no valid citation is not an answer from evidence.
+		return streamNotCovered(emit)
+	}
+
 	_ = emit(Event{Type: EventStatus, Phase: StatusWriting})
-	for _, tok := range chunkTokens(draft) {
+	for _, tok := range chunkTokens(verified) {
 		if err := emit(Event{Type: EventToken, Text: tok}); err != nil {
 			return err
 		}
@@ -144,14 +153,10 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 	// marker that opens a sentence is mechanical and worth counting: one answer
 	// passed verification with every marker valid while opening sentences with
 	// "[1]" throughout, which is the shape readers objected to.
-	for _, issue := range AttributionIssues(draft) {
+	for _, issue := range AttributionIssues(verified) {
 		e.Log.Info("attribution_issue", slog.String("reason", issue.Reason), slog.Int("n", issue.N))
 	}
-	if len(ok) == 0 && !isAbstention(draft) {
-		for _, tok := range chunkTokens(NotCoveredAnswer) {
-			_ = emit(Event{Type: EventToken, Text: tok})
-		}
-	}
+
 	byN := map[int]Passage{}
 	for _, p := range passages {
 		byN[p.Number] = p
@@ -165,6 +170,10 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 			continue
 		}
 		seen[n] = true
+		if start > 0 {
+			// The text was shifted above, so the chip must be shifted with it.
+			n += start
+		}
 		p := byN[v.PassageN]
 		when := p.PublishedAt
 		_ = emit(Event{
@@ -175,70 +184,13 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 			Quote:       v.Ref.Quote, Locator: p.Locator, DeepLink: p.DeepLink, SourceLink: p.SourceLink,
 		})
 	}
-	return emit(Event{Type: EventDone, Model: finalProv.model, Provider: finalProv.provider, Usage: finalProv.usage})
+	return emit(Event{Type: EventDone, Model: resp.Model, Provider: resp.Provider, Usage: resp.Usage})
 }
 
-type providerUsage struct {
-	provider, model string
-	usage           model.Usage
-}
-
-func (e *Engine) generateDraft(ctx context.Context, tmpl, version, question string, passages []Passage, filters search.SearchRequest, emit func(Event) error) (string, providerUsage, bool, error) {
+// answerPrompt fills the answer template with the numbered passages and the question.
+func answerPrompt(tmpl, question string, passages []Passage) string {
 	body := strings.ReplaceAll(tmpl, "{{passages}}", formatPassages(passages))
-	body = strings.ReplaceAll(body, "{{question}}", question)
-	msgs := []model.Message{{Role: "system", Content: body}}
-	budget := ToolBudget{Max: defaultMaxToolCalls}
-	var first providerUsage
-	var firstHop string
-	var chainFallback bool
-	for step := 0; step < 1+budget.Max; step++ {
-		resp, err := e.Chain.Generate(ctx, model.GenerateRequest{
-			Role:     model.RoleChat,
-			Messages: msgs,
-			Tools:    []string{model.ToolSearch, model.ToolExpand},
-			Extra:    map[string]any{"prompt_version": version},
-		})
-		if err != nil {
-			return "", providerUsage{}, false, err
-		}
-		if resp.ProviderFallback {
-			chainFallback = true
-		}
-		if step == 0 {
-			firstHop = resp.Provider
-			first = providerUsage{provider: resp.Provider, model: resp.Model, usage: resp.Usage}
-		} else {
-			first.usage.InputTokens += resp.Usage.InputTokens
-			first.usage.OutputTokens += resp.Usage.OutputTokens
-			first.provider = resp.Provider
-			first.model = resp.Model
-		}
-		if len(resp.ToolCalls) == 0 {
-			if strings.TrimSpace(resp.Text) == "" {
-				return "", providerUsage{}, false, fmt.Errorf("empty draft")
-			}
-			warn := chainFallback || (firstHop != "" && resp.Provider != firstHop)
-			return resp.Text, first, warn, nil
-		}
-		msgs = append(msgs, model.Message{Role: "assistant", Content: resp.Text})
-		for _, tc := range resp.ToolCalls {
-			if !budget.Allowed() {
-				continue
-			}
-			phase := StatusSearching
-			if tc.Name == model.ToolExpand {
-				phase = StatusReading
-			}
-			_ = emit(Event{Type: EventStatus, Phase: phase})
-			out, err := RunTool(ctx, e.Retriever, tc.Name, tc.Arguments, filters, e.Keep)
-			if err != nil {
-				return "", providerUsage{}, false, err
-			}
-			budget.Mark()
-			msgs = append(msgs, model.Message{Role: "tool", Content: out})
-		}
-	}
-	return "", providerUsage{}, false, fmt.Errorf("tool loop exceeded")
+	return strings.ReplaceAll(body, "{{question}}", question)
 }
 
 // formatPassages renders the numbered context the answer model reads.
@@ -296,6 +248,21 @@ func passageLabel(p Passage) string {
 	return label
 }
 
+// shiftNumbers moves every citation marker in verified prose by start, so an answer
+// that continues a conversation does not restart at [1].
+func shiftNumbers(text string, start int) string {
+	if start <= 0 {
+		return text
+	}
+	return bareMarkerPattern.ReplaceAllStringFunc(text, func(match string) string {
+		n, err := strconv.Atoi(match[1 : len(match)-1])
+		if err != nil {
+			return match
+		}
+		return "[" + strconv.Itoa(n+start) + "]"
+	})
+}
+
 func chunkTokens(s string) []string {
 	if s == "" {
 		return nil
@@ -315,38 +282,7 @@ func chunkTokens(s string) []string {
 	return out
 }
 
-func isAbstention(s string) bool {
-	lower := strings.ToLower(s)
-	// Recognise both the code-side sentence and the phrasings a model uses when
-	// it declines: the check guards the "replace an uncited factual answer"
-	// branch, so recognising more forms is safer than fewer.
-	for _, marker := range []string{
-		"does not cover",
-		"no passage in the indexed sources supports",
-		"does not establish an answer",
-		"the corpus does not answer",
-	} {
-		if strings.Contains(lower, marker) {
-			return true
-		}
-	}
-	return strings.Contains(s, NotCoveredAnswer)
-}
-
-// hasModelFilters reports whether the model contributed a filter the caller did
-// not ask for. Only then is an unfiltered retry a different query worth making.
-func hasModelFilters(caller, merged search.SearchRequest) bool {
-	return len(merged.Kinds) != len(caller.Kinds) ||
-		len(merged.Topics) != len(caller.Topics) ||
-		len(merged.Sources) != len(caller.Sources) ||
-		len(merged.DocumentIDs) != len(caller.DocumentIDs) ||
-		merged.Language != caller.Language ||
-		merged.Provider != caller.Provider ||
-		merged.PublishedAfter != caller.PublishedAfter ||
-		merged.PublishedBefore != caller.PublishedBefore
-}
-
-func streamNotCovered(_ context.Context, emit func(Event) error, _ *model.Chain) error {
+func streamNotCovered(emit func(Event) error) error {
 	_ = emit(Event{Type: EventStatus, Phase: StatusWriting})
 	for _, tok := range chunkTokens(NotCoveredAnswer) {
 		_ = emit(Event{Type: EventToken, Text: tok})

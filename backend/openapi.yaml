@@ -1491,43 +1491,30 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
-  /v1/chat:
+  /v1/research/{id}/clarify:
     post:
-      summary: Ask a question and stream the answer.
+      summary: Answer one follow-up question from a finished report's evidence.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [message]
+              required: [question]
               properties:
-                conversation_id: {type: string, format: uuid}
-                message: {type: string}
-                kinds:
-                  type: array
-                  items: {type: string}
-                topics:
-                  type: array
-                  items: {type: string}
-                sources:
-                  type: array
-                  items: {type: string}
-                document_ids:
-                  type: array
-                  items: {type: integer}
-                language: {type: string}
-                provider: {type: string}
-                published_after: {type: string, format: date-time}
-                published_before: {type: string, format: date-time}
+                question: {type: string}
       responses:
         "200":
-          description: Server-sent events for meta, status, token, citation, warning, error, and done.
+          description: >-
+            Server-sent events for meta, status, token, citation, warning, error and
+            done. The answer is stored as a chat turn with its citations.
           content:
             text/event-stream:
               schema: {type: string}
         "400":
-          description: The body is invalid.
+          description: The question is empty or too long.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1542,12 +1529,17 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
         "404":
-          description: The conversation does not exist.
+          description: The research job does not exist for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "429":
+          description: The daily answer limit or the monthly cap has been reached.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
         "503":
-          description: Chat is not configured.
+          description: Clarification is not configured, or usage limits are unavailable.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

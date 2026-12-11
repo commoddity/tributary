@@ -61,7 +61,7 @@ func TestRoutesMatchSpec(t *testing.T) {
 		ingestDeps := ingest.Deps{Service: &ingest.FakeService{}, MaxDocuments: 1, MaxRequestBytes: 1, MaxDocumentBytes: 1}
 		retrieval := api.Deps{Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Keep: 12}
 		runtime := api.RuntimeDeps{}
-		chat := api.ChatDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}}
+		chat := api.ClarifyDeps{Store: &store.Store{}, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}}
 		mcpOpts := mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"}
 		adminRead := admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}}
 		adminWrite := admin.WriteDeps{Writer: adminFakeWriter{}, Overrides: nil, Settings: adminFakeSettings{}}

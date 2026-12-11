@@ -27,7 +27,7 @@ var wantRoutes = map[string]string{
 	"GET /v1/auth/config":                     "public",
 	"GET /v1/whoami":                          string(auth.ChatUse),
 	"GET /v1/runtime":                         string(auth.ChatUse),
-	"POST /v1/chat":                           string(auth.ChatUse),
+	"POST /v1/research/{id}/clarify":          string(auth.ResearchRun),
 	"GET /v1/conversations":                   string(auth.ChatUse),
 	"GET /v1/conversations/{id}":              string(auth.ChatUse),
 	"PATCH /v1/conversations/{id}":            string(auth.ChatUse),

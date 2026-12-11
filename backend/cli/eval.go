@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/evals"
@@ -231,7 +231,7 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	answerVersion, _ := prompts.Version("chat_answer.prompt")
 	judgeVersion, _ := prompts.Version("eval_judge.prompt")
 
-	engine := chat.NewEngine(retriever, chain, log, cfg.SearchKeep)
+	engine := clarify.NewEngine(retriever, chain, log, cfg.SearchKeep)
 	engine.Budget = reading.Budget{
 		Tokens:      cfg.ChatContextBudgetTokens,
 		MinPassages: cfg.ChatMinPassages,
@@ -450,7 +450,7 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 		Baseline:  b,
 	})
 	if b == evals.BaselineGrounded {
-		engine := chat.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
+		engine := clarify.NewEngine(d.retriever, chain, d.log, d.cfg.SearchKeep)
 		engine.Budget = reading.Budget{
 			Tokens:      d.cfg.ChatContextBudgetTokens,
 			MinPassages: d.cfg.ChatMinPassages,

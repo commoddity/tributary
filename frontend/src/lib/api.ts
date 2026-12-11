@@ -254,15 +254,6 @@ export async function deleteConversation(id: string): Promise<void> {
   }
 }
 
-export type PostChatInput = {
-  message: string;
-  conversationId?: string;
-  kinds?: string[];
-  sources?: string[];
-  signal?: AbortSignal;
-  onEvent: (ev: SSEMessage) => void | Promise<void>;
-};
-
 export type FacetsResponse = {
   topics: { slug: string; name: string; category: string; count: number }[];
   sources: { id: string; name: string; count: number }[];
@@ -429,39 +420,4 @@ export async function postSearch(input: {
     throw await readAPIError(res);
   }
   return (await res.json()) as SearchResponse;
-}
-
-export async function postChat(input: PostChatInput): Promise<void> {
-  const body: { message: string; conversation_id?: string; kinds?: string[]; sources?: string[] } = {
-    message: input.message,
-  };
-  if (input.conversationId) {
-    body.conversation_id = input.conversationId;
-  }
-  if (input.kinds && input.kinds.length > 0) {
-    body.kinds = input.kinds;
-  }
-  if (input.sources && input.sources.length > 0) {
-    body.sources = input.sources;
-  }
-  const res = await fetch('/v1/chat', {
-    method: 'POST',
-    headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
-    body: JSON.stringify(body),
-    signal: input.signal,
-  });
-  if (!res.ok) {
-    const ctype = res.headers.get('Content-Type') ?? '';
-    if (ctype.includes('application/json')) {
-      throw await readAPIError(res);
-    }
-    throw new APIError(res.status, 'http_error', res.statusText || 'chat failed');
-  }
-  if (!res.body) {
-    throw new APIError(502, 'no_body', 'empty response body');
-  }
-  const reader = res.body.getReader();
-  for await (const ev of feedSSE(reader)) {
-    await input.onEvent(ev);
-  }
 }

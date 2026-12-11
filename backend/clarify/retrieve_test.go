@@ -1,4 +1,4 @@
-package chat
+package clarify
 
 import (
 	"context"
@@ -8,20 +8,26 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
+// TestInitialRetrieve_oneSearch is the clarification contract: one search for the
+// question, with no rewrite step and no filter overlay. The old engine searched the
+// question plus up to three model rewrites; a follow-up is one question about one report.
 func TestInitialRetrieve_merge(t *testing.T) {
-	seq := 0
+	calls := 0
 	fake := &search.FakeRetriever{SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
-		seq++
+		calls++
 		return search.SearchResponse{Hits: []search.Hit{{
-			ChunkIDs: []int64{int64(seq)},
-			Score:    float64(seq),
+			ChunkIDs: []int64{1},
+			Score:    1,
 		}}}, nil
 	}, ExpandFn: func(_ context.Context, id int64) (reading.Unit, error) {
 		return reading.Unit{Text: "body"}, nil
 	}}
-	got, err := InitialRetrieve(context.Background(), fake, "question", []string{"a", "b"}, search.SearchRequest{}, 2, reading.Budget{}, nil)
-	if err != nil || len(got) != 2 {
+	got, err := InitialRetrieve(context.Background(), fake, "question", search.SearchRequest{}, 2, reading.Budget{}, nil)
+	if err != nil || len(got) != 1 {
 		t.Fatalf("len=%d err=%v", len(got), err)
+	}
+	if calls != 1 {
+		t.Fatalf("searches = %d, want one", calls)
 	}
 }
 
@@ -82,7 +88,7 @@ func TestInitialRetrieve_budget(t *testing.T) {
 					return reading.Unit{Text: "window-" + itoa(id)}, nil
 				},
 			}
-			got, err := InitialRetrieve(t.Context(), fake, "question", nil, search.SearchRequest{}, 12, tt.budget, nil)
+			got, err := InitialRetrieve(t.Context(), fake, "question", search.SearchRequest{}, 12, tt.budget, nil)
 			if err != nil {
 				t.Fatalf("InitialRetrieve: %v", err)
 			}
@@ -136,7 +142,7 @@ func TestInitialRetrieve_dedupesSection(t *testing.T) {
 			}, 10, nil
 		},
 	}
-	got, err := InitialRetrieve(t.Context(), fake, "question", nil, search.SearchRequest{}, 12,
+	got, err := InitialRetrieve(t.Context(), fake, "question", search.SearchRequest{}, 12,
 		reading.Budget{Tokens: 1000, MinPassages: 1}, nil)
 	if err != nil {
 		t.Fatalf("InitialRetrieve: %v", err)
@@ -159,16 +165,4 @@ func itoa(n int64) string {
 		n /= 10
 	}
 	return string(b)
-}
-
-func TestToolBudget_cap(t *testing.T) {
-	b := ToolBudget{Max: 4}
-	for range 5 {
-		if b.Allowed() {
-			b.Mark()
-		}
-	}
-	if b.Used != 4 {
-		t.Fatalf("used=%d", b.Used)
-	}
 }

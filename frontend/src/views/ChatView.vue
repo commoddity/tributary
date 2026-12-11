@@ -12,7 +12,6 @@ import {
   Trash2Icon,
 } from '@lucide/vue'
 
-import ChatFilters from '@/components/ChatFilters.vue'
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
 import SourcesDock from '@/components/SourcesDock.vue'
@@ -50,14 +49,13 @@ import { useToast } from '@/composables/useToast'
 import { noticeFor } from '@/lib/errors'
 
 import {
-  listFacets,
   type CitationPayload,
   type ConversationSummary,
-  type FacetsResponse,
   type ResearchTurnPayload,
 } from '@/lib/api'
 import {
   approveResearch,
+  clarifyResearch,
   createResearch,
   editResearch,
   followResearchEvents,
@@ -85,7 +83,6 @@ const {
   loadError,
   refreshConversations,
   loadConversation,
-  send,
   stop,
   newConversation,
   archiveConversation,
@@ -122,22 +119,20 @@ function sideWidth(side: PanelSide) {
   return side === 'left' ? leftWidth.value : rightWidth.value
 }
 
-const facetKinds = ref<FacetsResponse['kinds']>([])
-const facetSources = ref<FacetsResponse['sources']>([])
-const selectedKinds = ref<string[]>([])
-const selectedSources = ref<string[]>([])
-const filtersError = ref('')
-const filtersOpen = ref(false)
 /**
  * Research is the only path. The Chat/Research toggle is gone: quick chat was a
  * second, uncited way to answer a question, and the product's value is answers
  * grounded in the corpus with a citation on every claim. Keeping the toggle
  * invited the wrong one.
  *
- * `internal/chat` and `POST /v1/chat` stay in the server — F10's Clarification
- * reuses that engine against a report's evidence — but nothing in the UI sends
- * to it.
+ * A follow-up after a report goes to one of two actions: a clarification, which
+ * answers from the report's own evidence, or research further, which plans and
+ * harvests a new turn. The action is chosen before typing because the costs differ
+ * by orders of magnitude.
  */
+const followUpAction = ref<'clarify' | 'further'>('clarify')
+/** True while a clarification streams; the panel disables itself meanwhile. */
+const clarifying = ref(false)
 const researchJobId = ref('')
 /** A transient line for work that has no job state to report: an edit in flight. */
 const researchStatus = ref('')
@@ -260,7 +255,6 @@ type PlanModificationEvent = {
 
 onMounted(() => {
   void refreshConversations()
-  void loadFacets()
   void loadMethods()
 })
 
@@ -275,38 +269,6 @@ async function loadMethods() {
   } catch {
     researchMethods.value = []
   }
-}
-
-async function loadFacets() {
-  try {
-    const facets = await listFacets()
-    facetKinds.value = facets.kinds
-    facetSources.value = facets.sources
-    filtersError.value = ''
-  } catch {
-    // Inline rather than a toast: this one belongs beside the filters it disables,
-    // and it is a degraded state rather than a failed action, so a sentence here
-    // is more useful than a notification floating over the transcript.
-    filtersError.value = 'The filters could not be loaded.'
-  }
-}
-
-function toggleValue(list: string[], value: string) {
-  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
-}
-
-function toggleKind(kind: string) {
-  selectedKinds.value = toggleValue(selectedKinds.value, kind)
-}
-
-function toggleSource(id: string) {
-  selectedSources.value = toggleValue(selectedSources.value, id)
-}
-
-function sourceChipLabel(id: string) {
-  const source = facetSources.value.find((item) => item.id === id)
-  const name = source?.name.trim() ?? ''
-  return name === '' ? id : name
 }
 
 function openSource(citation: CitationPayload) {
@@ -341,8 +303,50 @@ async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
   }
 }
 
-function ask(text: string) {
-  void send(text, { kinds: selectedKinds.value, sources: selectedSources.value })
+/**
+ * askClarification answers one question from the report's evidence.
+ *
+ * The server writes both turns, so this streams the answer and then reloads the
+ * thread rather than assembling a message from the events. The optimistic bubble is
+ * not added: the reload would replace it, and a failed request writes no turn.
+ */
+async function askClarification(reportJobId: string, text: string) {
+  const question = text.trim()
+  if (question === '' || clarifying.value) {
+    return
+  }
+  clarifying.value = true
+  researchStatusError.value = ''
+  const controller = new AbortController()
+  let streamed = false
+  try {
+    await clarifyResearch(
+      reportJobId,
+      question,
+      (ev) => {
+        if (ev.event === 'error') {
+          researchStatusError.value = ev.data.message ?? 'The answer failed.'
+        }
+        if (ev.event === 'token') {
+          streamed = true
+        }
+      },
+      controller.signal,
+    )
+  } catch (err) {
+    raise(err, 'The clarification could not be answered.')
+    // The question was never stored, so put it back rather than losing the words.
+    restoreComposer(question)
+  } finally {
+    clarifying.value = false
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+    if (!streamed) {
+      // Nothing streamed and no turn was written: the error line above the panel is
+      // the whole recovery, and the composer keeps the question.
+    }
+  }
 }
 
 /**
@@ -704,6 +708,22 @@ const composerHint = computed(() => {
     return 'Ask the question again to start a fresh research plan.'
   }
   return 'What would you like to know?'
+})
+
+/**
+ * latestReportJobId is the job whose report the follow-up panel continues.
+ *
+ * The newest report turn wins. A failed follow-up writes its failure above the
+ * report, so the panel still points at the last report a reader actually has.
+ */
+const latestReportJobId = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (message?.kind === 'research_report' && message.payload?.job_id) {
+      return message.payload.job_id
+    }
+  }
+  return ''
 })
 
 /**
@@ -1169,9 +1189,14 @@ function onSubmit(payload: { text: string }) {
     stop()
     return
   }
-  // Every question is a research question now. The Chat path still exists on the
-  // server for F10's Clarification, but nothing in this view sends to it: an
-  // uncited answer is the one thing this product is not.
+  // After a report the panel decides what the question is: a clarification answers
+  // from the report's evidence, research further plans a new turn. Before a report
+  // there is only one question to ask.
+  const report = latestReportJobId.value
+  if (report !== '' && followUpAction.value === 'clarify') {
+    void askClarification(report, payload.text)
+    return
+  }
   void askResearch(payload.text)
 }
 
@@ -1362,8 +1387,8 @@ function answerError(message: string): string {
             <ConversationEmptyState v-if="messages.length === 0" title="Ask a question." description="">
               <p class="text-lg">Ask a question.</p>
               <Suggestions class="justify-center">
-                <Suggestion suggestion="What subjects are in the corpus?" @click="ask" />
-                <Suggestion suggestion="Which documents mention a place?" @click="ask" />
+                <Suggestion suggestion="What subjects are in the corpus?" @click="askResearch" />
+                <Suggestion suggestion="Which documents mention a place?" @click="askResearch" />
               </Suggestions>
             </ConversationEmptyState>
             <Message
@@ -1505,45 +1530,38 @@ function answerError(message: string): string {
         >
           <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
           <PromptInputFooter>
-            <div class="flex min-w-0 flex-1 flex-col gap-2">
-              <p v-if="filtersError" role="alert" class="text-destructive text-sm">
-                {{ filtersError }}
+            <!-- After a report, the action is chosen before typing: a clarification
+                 is one model call, research further is a job with a budget. Showing
+                 the choice here is what makes the cost difference visible at the
+                 moment the reader decides. -->
+            <div v-if="latestReportJobId !== ''" class="flex min-w-0 flex-1 flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
+              <button
+                type="button"
+                role="radio"
+                :aria-checked="followUpAction === 'clarify'"
+                class="rounded-full border px-3 py-1 text-sm"
+                :class="followUpAction === 'clarify' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
+                :disabled="clarifying || streaming"
+                @click="followUpAction = 'clarify'"
+              >
+                Answer from this report
+              </button>
+              <button
+                type="button"
+                role="radio"
+                :aria-checked="followUpAction === 'further'"
+                class="rounded-full border px-3 py-1 text-sm"
+                :class="followUpAction === 'further' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
+                :disabled="clarifying || streaming"
+                @click="followUpAction = 'further'"
+              >
+                Research further
+              </button>
+              <p class="text-muted-foreground text-xs">
+                {{ followUpAction === 'clarify' ? 'Answers from the report, in seconds.' : 'Plans and reads a new turn. No plan review.' }}
               </p>
-              <template v-else>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    class="hover:bg-muted flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
-                    :aria-expanded="filtersOpen"
-                    @click="filtersOpen = !filtersOpen"
-                  >
-                    Filters
-                    <ChevronRightIcon class="size-3.5 transition-transform" :class="filtersOpen ? 'rotate-90' : ''" />
-                  </button>
-                  <!-- Kind toggles sit next to the button whether or not the
-                       panel is open: the current filter is never hidden. -->
-                  <ChatFilters
-                    v-if="!filtersOpen"
-                    :kinds="facetKinds"
-                    :sources="[]"
-                    :selected-kinds="selectedKinds"
-                    :selected-sources="[]"
-                    @toggle-kind="toggleKind"
-                    @toggle-source="toggleSource"
-                  />
-                </div>
-              <ChatFilters
-                v-if="filtersOpen"
-                :kinds="facetKinds"
-                :sources="facetSources"
-                :selected-kinds="selectedKinds"
-                :selected-sources="selectedSources"
-                @toggle-kind="toggleKind"
-                @toggle-source="toggleSource"
-              />
-              </template>
             </div>
-            <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />          </PromptInputFooter>
+            <PromptInputSubmit :status="streaming || clarifying ? 'streaming' : 'ready'" /></PromptInputFooter>
         </PromptInput>
           </div>
         </div>
