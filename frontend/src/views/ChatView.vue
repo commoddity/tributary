@@ -42,7 +42,7 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
-import { useChat } from '@/composables/useChat'
+import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
@@ -87,7 +87,7 @@ const {
   newConversation,
   archiveConversation,
   removeConversation,
-} = useChat()
+} = useConversation()
 const { location, open } = useSourcePane()
 const {
   leftWidth,

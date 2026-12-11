@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
-import { useChat } from '@/composables/useChat'
+import { useConversation } from '@/composables/useConversation'
 
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query: {} }),
@@ -54,7 +54,7 @@ function mockFetch(routes: Record<string, unknown>) {
   })
 }
 
-describe('useChat research turns', () => {
+describe('useConversation research turns', () => {
   it('keeps the kind and payload of a research turn when a conversation loads', async () => {
     vi.stubGlobal(
       'fetch',
@@ -67,7 +67,7 @@ describe('useChat research turns', () => {
         },
       }),
     )
-    const chat = useChat()
+    const chat = useConversation()
     await chat.loadConversation('conv-1')
     await flushPromises()
     const kinds = chat.messages.value.map((m) => m.kind)

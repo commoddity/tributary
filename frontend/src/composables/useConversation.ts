@@ -36,13 +36,13 @@ export type ChatMessage = {
 }
 
 /**
- * useChat owns the conversation list and the transcript.
+ * useConversation owns the conversation list and the transcript.
  *
  * It no longer sends anything. Every answer on this page is either a research job
  * the server narrates into the thread, or a clarification the server writes into
  * it, so the view sends and this composable reads.
  */
-export function useChat() {
+export function useConversation() {
   const messages = ref<ChatMessage[]>([])
   const conversationId = ref('')
   const streaming = ref(false)
