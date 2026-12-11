@@ -49,7 +49,9 @@ const label = computed(() => {
     case 'switching':
       return 'Reworking the plan for the new method…'
     case 'editing':
-      return 'Applying your change to the plan…'
+      // A modified plan is still an execution of a plan, so the label says so while
+      // the step bar below keeps showing where the run has reached.
+      return 'Applying your change to the plan, then reading the corpus…'
     case 'done':
       return 'Done.'
     case 'failed':
@@ -66,9 +68,13 @@ const label = computed(() => {
   }
 })
 
-const steps = computed(() => (props.state === 'harvesting' ? Math.max(0, props.total ?? 0) : 0))
-const done = computed(() => Math.min(props.finished ?? 0, steps.value))
-
+/**
+ * failed and running decide which affordances the line shows.
+ *
+ * `running` is deliberately wider than harvesting: every state between a job being
+ * planned and its report being checked is work happening, so the spinner and the bar
+ * belong in all of them.
+ */
 const failed = computed(() => props.state === 'failed' || props.state === 'cancelled')
 const running = computed(
   () =>
@@ -79,6 +85,33 @@ const running = computed(
     props.state === 'switching' ||
     props.state === 'editing',
 )
+
+/**
+ * steps is the plan's sub-question count whenever a run is active.
+ *
+ * It used to be counted only in `harvesting`, so modifying a plan and starting the run
+ * replaced the whole bar with the "applying your change" line: the reader lost sight of
+ * how far the job had got at exactly the moment it started. The bar is the run's
+ * progress whatever state precedes it.
+ */
+const steps = computed(() => {
+  if (failed.value) {
+    return 0
+  }
+  return Math.max(0, props.total ?? 0)
+})
+const done = computed(() => Math.min(props.finished ?? 0, steps.value))
+
+/**
+ * indeterminate is a run whose plan size the page does not know yet.
+ *
+ * Planning, and an edit in flight, have no sub-question count. Drawing nothing then
+ * made those phases look stalled; one moving segment says "working, size unknown".
+ */
+const indeterminate = computed(() => steps.value === 0)
+
+/** showBar is true whenever work is happening or has been counted, and never failed. */
+const showBar = computed(() => running.value || steps.value > 0)
 </script>
 
 <template>
@@ -104,25 +137,36 @@ const running = computed(
       <span v-else>{{ label }}</span>
     </p>
     <div
-      v-if="steps > 0"
-      class="mt-2 ml-5 flex w-40 max-w-full items-center"
+      v-if="showBar"
+      class="mt-2 flex w-full max-w-full items-center"
       role="progressbar"
-      :aria-valuenow="done"
+      :aria-valuenow="indeterminate ? undefined : done"
       aria-valuemin="0"
-      :aria-valuemax="steps"
+      :aria-valuemax="indeterminate ? undefined : steps"
       data-testid="research-progress-dots"
     >
-      <template v-for="step in steps" :key="step">
-        <span class="bg-muted-foreground/25 relative h-px min-w-2 flex-1">
+      <!-- No sub-question count yet: one sweeping segment, which says "working"
+           without claiming a size the page does not have. -->
+      <span
+        v-if="indeterminate"
+        class="bg-muted-foreground/25 relative h-2 w-full overflow-hidden rounded-full"
+        data-testid="research-progress-indeterminate"
+      >
+        <span class="progress-sweep bg-foreground/70 absolute inset-y-0 w-1/3 rounded-full" />
+      </span>
+      <template v-else>
+        <template v-for="step in steps" :key="step">
+          <span class="bg-muted-foreground/25 relative h-2 min-w-2 flex-1 rounded-full">
+            <span
+              class="bg-foreground absolute inset-y-0 left-0 rounded-full transition-[width] duration-500 ease-out"
+              :style="{ width: done >= step ? '100%' : '0%' }"
+            />
+          </span>
           <span
-            class="bg-foreground absolute inset-y-0 left-0 transition-[width] duration-500 ease-out"
-            :style="{ width: done >= step ? '100%' : '0%' }"
+            class="size-2.5 shrink-0 rounded-full border-2"
+            :class="done >= step ? 'border-foreground bg-foreground' : 'border-muted-foreground/40 bg-background'"
           />
-        </span>
-        <span
-          class="size-1.5 shrink-0 rounded-full border"
-          :class="done >= step ? 'border-foreground bg-foreground' : 'border-muted-foreground/40 bg-background'"
-        />
+        </template>
       </template>
     </div>
     <!-- What the researcher is doing right now, one line, replaced as it moves.
