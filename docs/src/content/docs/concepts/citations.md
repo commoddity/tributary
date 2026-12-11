@@ -3,7 +3,7 @@ title: Citations
 description: How answers are cited, verified, and streamed.
 ---
 
-The quick-chat engine numbers every passage it supplies to the answer model, then checks the draft answer in code before anything is exposed on the wire.
+The clarification answerer numbers every passage it supplies to the answer model, then checks the draft answer in code before anything is exposed on the wire.
 
 ## What the model is given
 

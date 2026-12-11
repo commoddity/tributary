@@ -5,6 +5,10 @@ sidebar:
   order: 17
 ---
 
+**Superseded by [0033 Clarification](/tributary/decisions/0033-clarification/).**
+`POST /v1/chat` and `backend/chat` no longer exist. This page is kept as the record of
+what the fast answer path was and why it was removed.
+
 ## Context
 
 A short answer has to stay inside the retrieved passages and has to be checkable.

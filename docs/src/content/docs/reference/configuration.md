@@ -96,7 +96,7 @@ Measured on a 16-core CPU with no GPU, ~150-token inputs, batch 32: `qwen3-embed
 | `chat.context_budget_tokens` | `64000` | `TRIBUTARY_CHAT__CONTEXT_BUDGET_TOKENS` |
 | `chat.min_passages` | `3` | `TRIBUTARY_CHAT__MIN_PASSAGES` |
 
-`chat.context_budget_tokens` is from 16000 to 1000000 and `chat.min_passages` from 1 to 10. The budget is the total passage text supplied to one quick-chat answer, across every retrieved passage. Spend is bounded by this number whatever the length of the retrieved sections, and the number of passages follows from it: short sections fit more of them, and a single section larger than the whole allowance is supplied as a marked extract instead of inflating the prompt. `chat.min_passages` is included even when the budget is already spent, because an answer with no context is worse than an overspent one. The read is logged at info as `context_budget` with `budget_tokens`, `used_tokens`, `passages`, `omitted` and `candidates`.
+`chat.context_budget_tokens` is from 16000 to 1000000 and `chat.min_passages` from 1 to 10. The budget is the total passage text supplied to one clarification answer, across every retrieved passage. Spend is bounded by this number whatever the length of the retrieved sections, and the number of passages follows from it: short sections fit more of them, and a single section larger than the whole allowance is supplied as a marked extract instead of inflating the prompt. `chat.min_passages` is included even when the budget is already spent, because an answer with no context is worse than an overspent one. The read is logged at info as `context_budget` with `budget_tokens`, `used_tokens`, `passages`, `omitted` and `candidates`.
 
 ## Reading
 

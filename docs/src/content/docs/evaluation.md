@@ -7,7 +7,7 @@ description: How a question set measures answer quality, and what the rubric can
 
 Retrieval metrics, answer judging, calibration, baselines and model sweeps are built.
 
-**Research is the only path this product ships, and it is the path the evaluation measures.** `--baselines research` drives a real research job per question and judges the report it writes. Chat was removed from the product in F07; `backend/chat` is deprecated and no question set should declare `mode: grounded`, because that rubric is what will be deleted.
+**Research is the only path this product ships, and it is the path the evaluation measures.** `--baselines research` drives a real research job per question and judges the report it writes. Chat was removed from the product in F07 and its package was deleted by the clarification feature; the `grounded` baseline now runs through the clarification answerer over corpus-wide retrieval, and no question set should declare it as the primary arm.
 
 ## Latest public-set results
 
@@ -127,7 +127,7 @@ questions:
 
 The judge returns a pass or fail plus a one-sentence reason for each dimension the question is scored on. Which dimensions apply depends on the **shape of the answer**, not on a UI mode: `mode: research` is a multi-source report, which is what the product produces.
 
-`mode: grounded` still exists in code because the `grounded` baseline uses it as a cheap comparison arm — one retrieval and one generation, isolating the search layer from the research pipeline. It is the deprecated chat engine's rubric and **no question set should declare it**: a set scored on that rubric measures a component that is being deleted.
+`mode: grounded` still exists in code because the `grounded` baseline uses it as a cheap comparison arm — one retrieval and one generation, isolating the search layer from the research pipeline. Its rubric is the short-answer rubric the clarification answerer produces, and **no question set should declare it as the primary arm**: a set scored on that rubric measures a component rather than the product.
 
 | Dimension | Scored on | What it tests |
 | --- | --- | --- |
@@ -220,7 +220,7 @@ Its most useful questions are about capability rather than quality — what the 
 | Baseline | What it does | What is scored |
 | --- | --- | --- |
 | `research` | Drives a real research job: plan, harvest, write. **The product's primary arm**, because every typed question becomes a research job. | The full research rubric |
-| `grounded` | One retrieval and one generation through the chat engine — the machinery a clarification reuses. The cheap comparison arm. | The grounded rubric |
+| `grounded` | One retrieval and one generation through the clarification answerer — the machinery a clarification uses. The cheap comparison arm. | The grounded rubric |
 | `plain_llm` | The same model with no retrieval at all. | **Completeness, abstention and, for a research-shaped question, comprehensiveness, reflexivity and depth. No citation dimensions.** |
 
 Every baseline answers over **the corpus this instance holds**. There is no adapter for an outside search service, because the evaluation must be agnostic to whatever data is loaded: a user who imports nothing but books about frogs gets the same measurements as any other corpus.

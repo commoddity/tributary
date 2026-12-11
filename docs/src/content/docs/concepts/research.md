@@ -69,7 +69,11 @@ The plan card has one always-open **Modify plan** section holding the method, a 
 
 Research is the only mode. There is no Chat/Research switch: an uncited quick answer was a second, weaker way to ask the same question, and a cited answer is this product's whole value. Every question from the composer creates a research job against that conversation (`"conversation_id"` on the create request), and the plan and the report arrive as turns in the same thread. `/research` lists past jobs and opens the thread each belongs to.
 
-The composer is disabled while a job runs — between `planning` and `done`, and while a plan waits for review — because there is nowhere for the text to go. It re-enables when the report lands. `backend/chat` and `POST /v1/chat` still exist and are unused by the UI; F10's clarification reuses that engine against a finished report's evidence.
+The composer is disabled while a job runs — between `planning` and `done`, and while a plan waits for review — because there is nowhere for the text to go. It re-enables when the report lands, and from then on the composer carries the **Follow-up** actions.
+
+A follow-up is one of two things, chosen before typing. **Answer from this report** is a clarification: one retrieval confined to the report's cited works, one generation, and the citation contract a report gets, streamed into the thread as a `chat` turn. It creates no job, no plan and no checkpoint. **Research further** starts a new job in the same thread with no plan review, inheriting the previous turn's method and focus works.
+
+`POST /v1/research/{id}/clarify` streams a clarification. A clarification answers only from the report's evidence and the passages a search of the cited works returns; it never searches the wider corpus, and it says so when those works cannot answer.
 
 ## Harvest
 
@@ -105,7 +109,17 @@ The three routes authenticate with a bearer token, so a plain link cannot fetch 
 
 A finished report is a turn in the conversation, rendered as a chat answer with the same citation chips and the same source list. Below it are three export buttons: Markdown, a print page (browser print or save as PDF), and EPUB. A report that could not answer every sub-question says so at the top, naming them; a report cut short by the budget is marked partial.
 
-When the report lands, the composer returns to **Chat**. A report is an answer, not the end of the thread: staying in Research meant the next question silently started a second job with its own plan instead of continuing the conversation.
+When the report lands, the composer carries the **Follow-up** actions. A report is an answer, not the end of the thread: the next question goes to whichever action is selected, and the choices differ by orders of magnitude in cost.
+
+## Follow-up
+
+After a report the composer is replaced by a panel with two actions, chosen before typing.
+
+- **Answer from this report** is a clarification, and it is the default because most follow-ups are questions *about* the report: a definition, a re-reading, which work said something. It is one retrieval confined to the report's cited works plus one generation, and the answer streams into the thread as a `chat` turn with verified citation chips. It creates no job, no plan and no checkpoint. A question it cannot answer from those works says so rather than answering from the model's own knowledge.
+- **Research further** starts a new job in the same thread with no plan review. It plans and harvests in one step, inheriting the previous turn's method and focus works, and its report lands as a new turn whose citations continue the conversation's numbering.
+- **Start a new question** opens a new conversation, so a reader whose next thought is not a follow-up is not stuck in a control that does the wrong thing.
+
+Changing the method or the focus works on the panel changes what a follow-up inherits. It never rewrites the plan that produced the report.
 
 The plan card is a reading surface, not a form. It leads with a **Research** heading, separates each part with a rule, and gives each relation as `term → verb → term` with a sentence saying what the relation claims. Ideas are bullets with their definition; the diagram below them shows the same ideas in a few words each, so the picture adds a shape rather than repeating the list. Sources the corpus holds are listed as what will be read; works the question names but the library lacks are listed separately under **Background**, because they cannot be searched.
 

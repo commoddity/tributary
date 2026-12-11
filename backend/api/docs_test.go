@@ -33,7 +33,7 @@ func TestSSEPageNamesRoutes(t *testing.T) {
 	}
 	text := string(raw)
 	for _, needle := range []string{
-		"POST /v1/chat",
+		"POST /v1/research/{id}/clarify",
 		"/v1/conversations",
 		"`meta`",
 		"`done`",

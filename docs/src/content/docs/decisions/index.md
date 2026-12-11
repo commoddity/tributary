@@ -41,3 +41,4 @@ The groups below cover F01 through F09. Behaviour that is not built yet is still
 - [PDF text extraction](/tributary/decisions/0030-pdf-extraction/)
 - [Import command line](/tributary/decisions/0031-import-cli/)
 - [Operator CLI binary](/tributary/decisions/0032-operator-cli/)
+- [Clarification](/tributary/decisions/0033-clarification/)
