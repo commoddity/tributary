@@ -568,8 +568,8 @@ lost. F15 and F16 carry their own deferred items.
   evidence-confinement. The F10 intent originally said "add it to `researchDimensions`", which was
   wrong about the arm: a dimension alone scores nothing without an answer to score.
 - **Depends on:** F10's proof (T63) and a public question set whose questions have a finished
-  report. `evals.mdc` bans measuring the deleted chat package, so the harness cannot be the old
-  grounded path.
+  report. The deleted chat package cannot be the harness; a clarification arm loads a stored report
+  and asks a follow-up against it, the way `TestFollowUpPaths` already does.
 - **How to start:** Add a `clarification` arm that loads a finished job's report, asks a scripted
   follow-up, and judges the answer with the existing report-level dimensions plus one for
   evidence-confinement. Add it to `researchDimensions` only once the arm produces answers; a

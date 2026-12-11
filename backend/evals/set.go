@@ -1,5 +1,5 @@
-// Package evals runs a fixed question set through the chat engine and judges
-// the answers.
+// Package evals runs a fixed question set through a real research job or the
+// clarification answerer, and judges the answers.
 //
 // It exists to settle arguments about prompt and context changes with a
 // measurement rather than an impression. A run is deliberately small and
@@ -81,15 +81,14 @@ var validBehaviours = map[Behaviour]bool{
 
 // Mode names the shape of answer the question is scored against.
 //
-// This is not a UI switch. Chat is not a path the product offers: every question
-// the reader types becomes a research job. `ModeGrounded` describes the short
-// cited answer the chat engine produces — the machinery a clarification reuses —
-// and `ModeResearch` the multi-source report a job writes.
+// This is not a UI switch. Every question the reader types becomes a research job.
+// `ModeGrounded` describes the short cited answer a clarification produces and
+// `ModeResearch` the multi-source report a job writes.
 type Mode string
 
 const (
 	// ModeGrounded is a short cited answer drawn from retrieved passages. It is
-	// what `backend/chat` produces and what a clarification reuses.
+	// what the clarification answerer produces.
 	ModeGrounded Mode = "grounded"
 	// ModeResearch is a research report: planned sub-questions, harvested
 	// evidence, a structured report with footnotes.
@@ -154,7 +153,8 @@ type Question struct {
 	// ExpectedBehaviour is required on a work_absent question and meaningless
 	// otherwise, so a run records which criterion it scored against.
 	ExpectedBehaviour Behaviour `yaml:"expected_behaviour"`
-	// Mode names the path that answers it: quick chat or a research report.
+	// Mode names the shape of answer it is scored against: a clarification's short
+	// cited answer, or a research report.
 	Mode Mode `yaml:"mode"`
 	// ContentTypes lists the media the answer needs, for per-type breakdowns.
 	ContentTypes []string   `yaml:"content_types"`
