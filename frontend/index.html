@@ -3,7 +3,43 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Tributary</title>
+    <!--
+      Critical paint, before any stylesheet or module arrives.
+
+      The app's styles are a module import, so on a cold reload the browser paints
+      its own canvas first: transparent body, default white. In dark mode that is a
+      white flash on every reload. Painting the page's own colour here, from the
+      same media query the theme uses, removes it; `color-scheme` also makes the
+      browser's default scrollbar and canvas match instead of going light-then-dark.
+
+      These are the two values of `--background` in src/style.css
+      (oklch(1 0 0) and oklch(0.145 0 0)), converted to sRGB: the token itself is
+      not available this early.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        background-color: #ffffff;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          background-color: #0a0a0a;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      /* The shell renders nothing until it knows the session, so reserve the
+         viewport rather than letting a short page flash a white band at the
+         bottom on a tall window. */
+      #app {
+        min-height: 100dvh;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>
