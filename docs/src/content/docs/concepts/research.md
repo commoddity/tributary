@@ -59,7 +59,11 @@ Three different things used to share the word "source", which made the card hard
 | **Search results** | What this library returns for the plan's ideas right now | One retrieval pass over the plan's concept terms, shown as a preview |
 | **Cited** | The works the report actually quoted | The evidence the writer cited, numbered in the report |
 
-**Focus works are not a promise.** When the corpus holds every focus work, the harvest is confined to them and every claim cites one. When it holds only some, the search is corpus-wide and the focus works get no special treatment — the card says so, because a plan naming six books the library lacks would otherwise read as a reading list that the report then ignored. A plan naming no works at all is valid and common: the question is about a topic, so the corpus is the subject and the search chooses. That card says **No focus works** and shows only the search results.
+**A focus work you add is read as well as the corpus, not instead of it.** Naming a work in the plan is not enough to get it read, because a sub-question's queries are about the plan's ideas; so a work you add at the checkpoint is searched on every sub-question in addition to the corpus-wide search. The **Only focus on these works** switch in the panel changes that: on, the search is confined to the named works and nothing else. The card states which of those you are getting, because a reader approving a plan needs to know whether the report will cite only what is listed.
+
+The planner's own named works still narrow the search when the corpus holds at least two of them — that is the depth a question about particular texts wants. One is a monograph rather than a comparison, so a single named work leaves the search corpus-wide unless the switch is on.
+
+A plan naming no works at all is valid and common: the question is about a topic, so the corpus is the subject and the search chooses. That card says **No focus works** and shows only the search results.
 
 The plan card has one always-open **Modify plan** section holding the method, a focus-work search, and a free-text instruction. Nothing is written until the reader presses **Modify plan**, or **Start research**, which applies any staged changes first behind a confirmation dialog. A method or focus-work change is written directly through `PATCH /plan`; an instruction is prose, so it goes to `POST /v1/research/{id}/edit` and only the model can act on it.
 
@@ -113,13 +117,16 @@ When the report lands, the composer carries the **Follow-up** actions. A report 
 
 ## Follow-up
 
-After a report the composer is replaced by a panel with two actions, chosen before typing.
+After a report the composer is replaced by a **Continue Report** panel. It is collapsed by default and opens from its header, because it sits under a long report and the reader's first act is usually to read; the collapsed header states what the panel currently aims at.
 
 - **Answer from this report** is a clarification, and it is the default because most follow-ups are questions *about* the report: a definition, a re-reading, which work said something. It is one retrieval confined to the report's cited works plus one generation, and the answer streams into the thread as a `chat` turn with verified citation chips. It creates no job, no plan and no checkpoint. A question it cannot answer from those works says so rather than answering from the model's own knowledge.
 - **Research further** starts a new job in the same thread with no plan review. It plans and harvests in one step, inheriting the previous turn's method and focus works, and its report lands as a new turn whose citations continue the conversation's numbering.
+- **Still open in the report** offers the report's own gaps as `+` chips. A clarification takes up to three; the rest stay visible and disabled until the action changes, because four gaps is a new research question rather than a clarification. Added aims travel inside the one question string the request carries.
+- **Compare cited works** lists the works the report cited, deduplicated by document, and asks research further to compare two or more of them: where they agree and where they contradict. It reuses the `compare-sources` method rather than adding a comparison mode.
+- **Only focus on these works** switches the scope. Off, the works you add are read *as well as* the corpus. On, the search is confined to the named works.
 - **Start a new question** opens a new conversation, so a reader whose next thought is not a follow-up is not stuck in a control that does the wrong thing.
 
-Changing the method or the focus works on the panel changes what a follow-up inherits. It never rewrites the plan that produced the report.
+Changing the method, the works or the switch on the panel changes what a follow-up inherits. It never rewrites the plan that produced the report.
 
 The plan card is a reading surface, not a form. It leads with a **Research** heading, separates each part with a rule, and gives each relation as `term → verb → term` with a sentence saying what the relation claims. Ideas are bullets with their definition; the diagram below them shows the same ideas in a few words each, so the picture adds a shape rather than repeating the list. Sources the corpus holds are listed as what will be read; works the question names but the library lacks are listed separately under **Background**, because they cannot be searched.
 

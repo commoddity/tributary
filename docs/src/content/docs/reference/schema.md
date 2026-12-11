@@ -201,6 +201,7 @@ erDiagram
         int plan_revision
         string follow_up_of FK
         string focus_works
+        boolean focus_only
     }
     research_reports {
         string job_id PK, FK

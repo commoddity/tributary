@@ -28,7 +28,7 @@ const maxResearchBody = 16_384
 type ResearchRunner interface {
 	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
 	// StartFollowUp continues a finished job in its own thread, with no checkpoint.
-	StartFollowUp(ctx context.Context, owner string, parentID uuid.UUID, question, method string, focusWorks []string) (research.View, error)
+	StartFollowUp(ctx context.Context, owner string, req research.FollowUp) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
 	MethodSummaries() []map[string]string
@@ -215,6 +215,8 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		FollowUpOf string `json:"follow_up_of"`
 		// FocusWorks are works the reader pinned to this turn, by title.
 		FocusWorks []string `json:"focus_works"`
+		// FocusOnly searches only those works instead of adding them to the corpus.
+		FocusOnly bool `json:"focus_only"`
 		// Mode is "research" when the question came from the chat composer,
 		// which asks the server to open a thread for the job.
 		Mode string `json:"mode"`
@@ -253,7 +255,10 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		}
 		// The parent's thread is the continuation's thread, so the id here is the
 		// parent rather than the caller's thread.
-		view, err = h.runner.StartFollowUp(r.Context(), id.Subject, parentID, body.Question, body.Method, body.FocusWorks)
+		view, err = h.runner.StartFollowUp(r.Context(), id.Subject, research.FollowUp{
+			Parent: parentID, Question: body.Question, Method: body.Method,
+			FocusWorks: body.FocusWorks, FocusOnly: body.FocusOnly,
+		})
 	} else {
 		view, err = h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
 	}

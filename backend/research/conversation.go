@@ -49,9 +49,12 @@ type planPayload struct {
 	//
 	// False means the search stays corpus-wide and will find sources this card
 	// never named, so the section must not promise that the report cites only what
-	// is listed. It is the same rule resolveScope applies, reported to the reader:
-	// a plan is scoped only when the corpus holds every work it names.
+	// is listed. It is the same rule resolveScope applies, reported to the reader.
 	Scoped bool `json:"scoped,omitempty"`
+	// FocusOnly is the reader's own choice to confine the search to the named works.
+	// The card and the panel both show it, so the switch a reader set is visible on
+	// the plan it produced.
+	FocusOnly bool `json:"focus_only,omitempty"`
 }
 
 type planSubQuestion struct {
@@ -232,6 +235,7 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	// report will cite sources this list never showed, so the card has to say so
 	// rather than promise a closed set it cannot deliver.
 	payload.Scoped = s.planIsScoped(ctx, plan)
+	payload.FocusOnly = plan.FocusOnly
 	// What the corpus actually holds on this plan, so the card previews the
 	// sources rather than only the titles the model named.
 	payload.Expect = s.expectedSources(ctx, plan)

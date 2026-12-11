@@ -44,7 +44,7 @@ func TestFollowUpSkipsTheCheckpoint(t *testing.T) {
 		MethodNames:   []string{"literature-review"},
 		Conversations: writer,
 	}
-	view, err := svc.StartFollowUp(context.Background(), "owner", parent.ID, "Widen this", "", nil)
+	view, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{Parent: parent.ID, Question: "Widen this"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestFollowUpInheritsTheParentsMethod(t *testing.T) {
 		Model:       &scriptModel{texts: []string{string(raw)}},
 		MethodNames: []string{"compare-sources", "literature-review"},
 	}
-	view, err := svc.StartFollowUp(context.Background(), "owner", parent.ID, "Widen this", "", nil)
+	view, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{Parent: parent.ID, Question: "Widen this"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestFollowUpInheritsTheParentsMethod(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.Model = &scriptModel{texts: []string{string(raw)}}
-	view, err = svc.StartFollowUp(context.Background(), "owner", parent.ID, "Widen this", "literature-review", nil)
+	view, err = svc.StartFollowUp(context.Background(), "owner", FollowUp{Parent: parent.ID, Question: "Widen this", Method: "literature-review"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,8 +122,9 @@ func TestFollowUpMergesTheFocusWorksTheModelDropped(t *testing.T) {
 		Model:       &scriptModel{repeat: string(raw)},
 		MethodNames: []string{"literature-review"},
 	}
-	view, err := svc.StartFollowUp(context.Background(), "owner", parent.ID, "Widen this", "",
-		[]string{"A Work The Reader Pinned"})
+	view, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{
+		Parent: parent.ID, Question: "Widen this", FocusWorks: []string{"A Work The Reader Pinned"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,8 +149,9 @@ func TestFollowUpMergesTheFocusWorksTheModelDropped(t *testing.T) {
 		t.Fatalf("merged plan is invalid: %v", err)
 	}
 	// A title the model already named is not duplicated.
-	view, err = svc.StartFollowUp(context.Background(), "owner", parent.ID, "Widen this", "",
-		[]string{plan.Concepts[0].Term})
+	view, err = svc.StartFollowUp(context.Background(), "owner", FollowUp{
+		Parent: parent.ID, Question: "Widen this", FocusWorks: []string{plan.Concepts[0].Term},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,12 +177,12 @@ func TestFollowUpRefusesAnUnfinishedOrForeignParent(t *testing.T) {
 		Model:       &scriptModel{texts: []string{"{}"}},
 		MethodNames: []string{"literature-review"},
 	}
-	if _, err := svc.StartFollowUp(context.Background(), "someone-else", parent.ID, "q", "", nil); !errors.Is(err, ErrNotFound) {
+	if _, err := svc.StartFollowUp(context.Background(), "someone-else", FollowUp{Parent: parent.ID, Question: "q"}); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another owner's parent = %v, want ErrNotFound", err)
 	}
 	job := mem.jobs[parent.ID]
 	job.State = string(Harvesting)
-	if _, err := svc.StartFollowUp(context.Background(), "owner", parent.ID, "q", "", nil); !errors.Is(err, ErrNotFollowable) {
+	if _, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{Parent: parent.ID, Question: "q"}); !errors.Is(err, ErrNotFollowable) {
 		t.Fatalf("unfinished parent = %v, want ErrNotFollowable", err)
 	}
 }
@@ -231,7 +233,7 @@ func TestFollowUpCreatesExactlyOneJob(t *testing.T) {
 		Model:       &scriptModel{repeat: string(raw)},
 		MethodNames: []string{"literature-review"},
 	}
-	if _, err := svc.StartFollowUp(context.Background(), "owner", parent.ID, "Widen this", "", nil); err != nil {
+	if _, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{Parent: parent.ID, Question: "Widen this"}); err != nil {
 		t.Fatal(err)
 	}
 	mem.mu.Lock()

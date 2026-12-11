@@ -59,6 +59,13 @@ type Plan struct {
 	SubQuestions []SubQuestion `json:"sub_questions"`
 	Concepts     []Concept     `json:"concepts"`
 	Relations    []Relation    `json:"relations"`
+	// FocusOnly confines every search to the plan's named works.
+	//
+	// Off by default, because a work a reader adds from the checkpoint means "read
+	// this as well": the plan's ideas still deserve the whole corpus, and a work with
+	// two chunks would otherwise become the report's entire shelf. On, the reader has
+	// asked for the narrower question and gets it, even for one work.
+	FocusOnly bool `json:"focus_only,omitempty"`
 }
 
 // SubQuestion is one line of inquiry and the queries harvest will run later.
@@ -78,8 +85,7 @@ type SubQuestion struct {
 	// technical noise rather than a plan.
 	Rationale string `json:"rationale,omitempty"`
 	// Scope is the work this sub-question is confined to, filled in at harvest
-	// time from the plan's concepts. It is not part of the stored plan: it is
-	// derived when the job runs, so it never drifts from the corpus.
+	// time from the plan's concepts. It is not part of the stored plan: it is	// derived when the job runs, so it never drifts from the corpus.
 	Scope string `json:"-"`
 }
 

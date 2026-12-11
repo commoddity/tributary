@@ -278,9 +278,9 @@ func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, 
 	return f.view, f.err
 }
 
-func (f *researchFake) StartFollowUp(_ context.Context, _ string, parentID uuid.UUID, question, _ string, _ []string) (research.View, error) {
-	f.followUp = parentID
-	f.asked = question
+func (f *researchFake) StartFollowUp(_ context.Context, _ string, req research.FollowUp) (research.View, error) {
+	f.followUp = req.Parent
+	f.asked = req.Question
 	return f.view, f.err
 }
 

@@ -219,6 +219,7 @@ type ResearchJob struct {
 	PlanRevision int32
 	FollowUpOf   pgtype.UUID
 	FocusWorks   []string
+	FocusOnly    bool
 }
 
 type ResearchReport struct {

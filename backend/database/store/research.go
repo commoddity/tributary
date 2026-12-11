@@ -72,6 +72,9 @@ type ResearchJob struct {
 	FollowUpOf uuid.UUID
 	// FocusWorks are the works the reader pinned to this turn, carried to the planner.
 	FocusWorks []string
+	// FocusOnly is the reader's choice to search only those works rather than those
+	// works as well as the corpus.
+	FocusOnly bool
 }
 
 // ResearchFinish is the transition a worker commits with its step output.
@@ -163,12 +166,29 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		out = researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, nil)
 		out.FollowUpOf = parentJobOf(row.FollowUpOf)
 		out.FocusWorks = row.FocusWorks
+		out.FocusOnly = row.FocusOnly
 		return nil
 	})
 	if err != nil {
 		return ResearchJob{}, err
 	}
 	return out, nil
+}
+
+// SetResearchFocusOnly records the reader's choice to confine a job's search to the
+// works it names.
+//
+// A separate statement rather than a parameter on CreateResearchJob: the column defaults
+// to false, which is every existing job's behaviour, and only the request that carries
+// the switch needs to set it.
+func (s *Store) SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnly bool) error {
+	_, err := s.pool.Exec(ctx,
+		"UPDATE research_jobs SET focus_only = $2, updated_at = now() WHERE id = $1",
+		pgUUID(id), focusOnly)
+	if err != nil {
+		return fmt.Errorf("store: set research focus_only: %w", err)
+	}
+	return nil
 }
 
 // ClaimResearchJob leases one runnable job. ok is false when none is free.
@@ -187,6 +207,7 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan)
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
+	job.FocusOnly = row.FocusOnly
 	return job, true, nil
 }
 
@@ -206,6 +227,7 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan)
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
+	job.FocusOnly = row.FocusOnly
 	return job, true, nil
 }
 
@@ -476,6 +498,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.PlanRevision = int(row.PlanRevision)
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
+	job.FocusOnly = row.FocusOnly
 	return job, nil
 }
 

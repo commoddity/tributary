@@ -54,7 +54,7 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only
 `
 
 type ClaimResearchJobParams struct {
@@ -81,6 +81,7 @@ type ClaimResearchJobRow struct {
 	Plan          []byte
 	FollowUpOf    pgtype.UUID
 	FocusWorks    []string
+	FocusOnly     bool
 }
 
 func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error) {
@@ -105,6 +106,7 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.Plan,
 		&i.FollowUpOf,
 		&i.FocusWorks,
+		&i.FocusOnly,
 	)
 	return i, err
 }
@@ -119,7 +121,7 @@ WHERE j.id = $3
   AND (j.lease_until IS NULL OR j.lease_until < now())
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only
 `
 
 type ClaimResearchJobByIDParams struct {
@@ -147,6 +149,7 @@ type ClaimResearchJobByIDRow struct {
 	Plan          []byte
 	FollowUpOf    pgtype.UUID
 	FocusWorks    []string
+	FocusOnly     bool
 }
 
 func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error) {
@@ -171,6 +174,7 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.Plan,
 		&i.FollowUpOf,
 		&i.FocusWorks,
+		&i.FocusOnly,
 	)
 	return i, err
 }
@@ -284,7 +288,7 @@ func (q *Queries) FinishResearchJob(ctx context.Context, arg FinishResearchJobPa
 const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, plan_revision, follow_up_of, focus_works
+  created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only
 FROM research_jobs
 WHERE id = $1
 `
@@ -309,6 +313,7 @@ type GetResearchJobRow struct {
 	PlanRevision  int32
 	FollowUpOf    pgtype.UUID
 	FocusWorks    []string
+	FocusOnly     bool
 }
 
 func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error) {
@@ -334,6 +339,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.PlanRevision,
 		&i.FollowUpOf,
 		&i.FocusWorks,
+		&i.FocusOnly,
 	)
 	return i, err
 }
@@ -381,13 +387,14 @@ func (q *Queries) InsertResearchEvent(ctx context.Context, arg InsertResearchEve
 
 const insertResearchJob = `-- name: InsertResearchJob :one
 INSERT INTO research_jobs (
-  id, owner_subject, question, state, method, budget_usd, request_id, follow_up_of, focus_works
+  id, owner_subject, question, state, method, budget_usd, request_id, follow_up_of, focus_works, focus_only
 ) VALUES (
-  $1, $2, $3, 'planning', $4, $5, $6, $7::uuid, $8::text[]
+  $1, $2, $3, 'planning', $4, $5, $6, $7::uuid, $8::text[],
+  $9::boolean
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, follow_up_of, focus_works
+  created_at, updated_at, follow_up_of, focus_works, focus_only
 `
 
 type InsertResearchJobParams struct {
@@ -399,6 +406,7 @@ type InsertResearchJobParams struct {
 	RequestID    pgtype.UUID
 	FollowUpOf   pgtype.UUID
 	FocusWorks   []string
+	FocusOnly    bool
 }
 
 type InsertResearchJobRow struct {
@@ -419,6 +427,7 @@ type InsertResearchJobRow struct {
 	UpdatedAt     pgtype.Timestamptz
 	FollowUpOf    pgtype.UUID
 	FocusWorks    []string
+	FocusOnly     bool
 }
 
 func (q *Queries) InsertResearchJob(ctx context.Context, arg InsertResearchJobParams) (InsertResearchJobRow, error) {
@@ -431,6 +440,7 @@ func (q *Queries) InsertResearchJob(ctx context.Context, arg InsertResearchJobPa
 		arg.RequestID,
 		arg.FollowUpOf,
 		arg.FocusWorks,
+		arg.FocusOnly,
 	)
 	var i InsertResearchJobRow
 	err := row.Scan(
@@ -451,6 +461,7 @@ func (q *Queries) InsertResearchJob(ctx context.Context, arg InsertResearchJobPa
 		&i.UpdatedAt,
 		&i.FollowUpOf,
 		&i.FocusWorks,
+		&i.FocusOnly,
 	)
 	return i, err
 }

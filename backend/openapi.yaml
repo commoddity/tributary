@@ -1060,6 +1060,9 @@ paths:
                   type: array
                   items: {type: string}
                   description: Works the reader pinned to this turn, by title. Merged into the drafted plan as reader-added works.
+                focus_only:
+                  type: boolean
+                  description: Confines every search to those works instead of adding them to the corpus. Defaults to false.
                 mode:
                   type: string
                   description: "`research` when the question came from the web composer, which asks for a thread to be opened."

@@ -186,7 +186,7 @@ func TestFollowUpPaths(t *testing.T) {
 
 	// --- Path 2: research further continues the report with no checkpoint. ---
 	before := mdl.plans
-	next, err := svc.StartFollowUp(ctx, owner, view.ID, "Widen this to the reception", "", nil)
+	next, err := svc.StartFollowUp(ctx, owner, FollowUp{Parent: view.ID, Question: "Widen this to the reception"})
 	if err != nil {
 		t.Fatalf("follow up: %v", err)
 	}
