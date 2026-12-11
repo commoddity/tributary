@@ -359,7 +359,7 @@ async function askClarification(reportJobId: string, text: string) {
  * than silently lost — a refused request used to leave the page exactly as it
  * was before the reader typed, which reads as "nothing happened".
  */
-async function askResearch(text: string) {
+async function askResearch(text: string, followUpOf = '') {
   const question = text.trim()
   if (question === '' || streaming.value) {
     return
@@ -410,8 +410,9 @@ async function askResearch(text: string) {
       return
     }
     // Always sent, even when empty: the server then opens a thread for the job,
-    // so the plan has somewhere to appear in this chat.
-    const job = await createResearch(question, '', conversationId.value)
+    // so the plan has somewhere to appear in this chat. A follow-up names its parent
+    // instead, and the server continues that report's thread with no checkpoint.
+    const job = await createResearch(question, '', conversationId.value, followUpOf)
     researchJobId.value = job.id
     researchState.value = job.state
     researchFinished.value = 0
@@ -1190,14 +1191,14 @@ function onSubmit(payload: { text: string }) {
     return
   }
   // After a report the panel decides what the question is: a clarification answers
-  // from the report's evidence, research further plans a new turn. Before a report
-  // there is only one question to ask.
+  // from the report's evidence, research further plans a new turn with no checkpoint.
+  // Before a report there is only one question to ask.
   const report = latestReportJobId.value
   if (report !== '' && followUpAction.value === 'clarify') {
     void askClarification(report, payload.text)
     return
   }
-  void askResearch(payload.text)
+  void askResearch(payload.text, report)
 }
 
 function copyAnswer(content: string, citations: CitationPayload[]) {

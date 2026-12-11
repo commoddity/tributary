@@ -61,6 +61,65 @@ func TestResearchCreateAndRead(t *testing.T) {
 	}
 }
 
+func TestResearchFollowUpUsesTheParent(t *testing.T) {
+	parentID := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+	fake := &researchFake{view: research.View{
+		ID: uuid.New(), State: "harvesting", Method: "compare-sources",
+	}}
+	srv := researchServer(fake)
+	body := strings.NewReader(`{"question":"Widen this to the reception","follow_up_of":"` + parentID.String() + `"}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", body)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("follow-up %d %s", rec.Code, rec.Body.String())
+	}
+	// It must be the follow-up path with the named parent, not a first question:
+	// that is what makes the job skip the checkpoint.
+	if fake.followUp != parentID {
+		t.Fatalf("follow_up_of = %s, want %s", fake.followUp, parentID)
+	}
+	if fake.asked != "Widen this to the reception" {
+		t.Fatalf("question = %q", fake.asked)
+	}
+}
+
+func TestResearchFollowUpRefusals(t *testing.T) {
+	fake := &researchFake{err: research.ErrNotFollowable}
+	srv := researchServer(fake)
+	body := strings.NewReader(`{"question":"q","follow_up_of":"` + uuid.NewString() + `"}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", body)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "not_followable") {
+		t.Fatalf("unfinished parent %d %s", rec.Code, rec.Body.String())
+	}
+
+	// A parent that is someone else's is a 404, not a refusal, so a probe cannot tell
+	// the two apart.
+	fake.err = research.ErrNotFound
+	req = httptest.NewRequest(http.MethodPost, "/v1/research",
+		strings.NewReader(`{"question":"q","follow_up_of":"`+uuid.NewString()+`"}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing parent %d %s", rec.Code, rec.Body.String())
+	}
+
+	// A malformed id is refused before the service is called.
+	fake.err = nil
+	req = httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"q","follow_up_of":"nope"}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec = httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad parent id %d %s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestResearchRejectsBadInputAndLimits(t *testing.T) {
 	srv := researchServer(&researchFake{err: &store.ErrLimitReached{Limit: "daily", ResetAt: time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)}})
 	req := httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":""}`))
@@ -209,9 +268,19 @@ func (researchTokens) Authenticate(_ context.Context, token string) (auth.Identi
 type researchFake struct {
 	view research.View
 	err  error
+	// followUp records the parent a follow-up named, so a test can assert the route
+	// used it rather than creating a first question.
+	followUp uuid.UUID
+	asked    string
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
+	return f.view, f.err
+}
+
+func (f *researchFake) StartFollowUp(_ context.Context, _ string, parentID uuid.UUID, question, _ string, _ []string) (research.View, error) {
+	f.followUp = parentID
+	f.asked = question
 	return f.view, f.err
 }
 

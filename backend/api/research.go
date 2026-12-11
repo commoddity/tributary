@@ -27,6 +27,8 @@ const maxResearchBody = 16_384
 // ResearchRunner creates a plan, reads it back, and runs the checkpoint.
 type ResearchRunner interface {
 	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
+	// StartFollowUp continues a finished job in its own thread, with no checkpoint.
+	StartFollowUp(ctx context.Context, owner string, parentID uuid.UUID, question, method string, focusWorks []string) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
 	MethodSummaries() []map[string]string
@@ -208,6 +210,11 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		Question       string `json:"question"`
 		Method         string `json:"method"`
 		ConversationID string `json:"conversation_id"`
+		// FollowUpOf names the finished job this question continues. It is what makes
+		// the job skip the checkpoint.
+		FollowUpOf string `json:"follow_up_of"`
+		// FocusWorks are works the reader pinned to this turn, by title.
+		FocusWorks []string `json:"focus_works"`
 		// Mode is "research" when the question came from the chat composer,
 		// which asks the server to open a thread for the job.
 		Mode string `json:"mode"`
@@ -237,7 +244,19 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 	// A question from the chat composer asks for a thread, so its plan and
 	// report have somewhere to appear. A bare API call stays headless.
 	attach := body.Mode == "research" || convID != nil
-	view, err := h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
+	var view research.View
+	if parent := strings.TrimSpace(body.FollowUpOf); parent != "" {
+		parentID, perr := uuid.Parse(parent)
+		if perr != nil {
+			h.fail(w, http.StatusBadRequest, "invalid_follow_up", "follow_up_of is not a UUID")
+			return
+		}
+		// The parent's thread is the continuation's thread, so the id here is the
+		// parent rather than the caller's thread.
+		view, err = h.runner.StartFollowUp(r.Context(), id.Subject, parentID, body.Question, body.Method, body.FocusWorks)
+	} else {
+		view, err = h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
+	}
 	if err != nil {
 		h.writeStartErr(w, err, view)
 		return
@@ -630,6 +649,12 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"error": "plan_invalid", "message": "the plan was not valid", "job": researchJSON(view),
 		})
+	case errors.Is(err, research.ErrNotFound):
+		// A follow-up's parent that is missing or another caller's reports the same
+		// 404 as a missing job.
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, research.ErrNotFollowable):
+		h.fail(w, http.StatusConflict, "not_followable", "this job has not finished")
 	case strings.Contains(err.Error(), "unknown method"):
 		h.fail(w, http.StatusBadRequest, "unknown_method", "method is not loaded")
 	case strings.Contains(err.Error(), "question length"):

@@ -1034,9 +1034,38 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
     post:
       summary: Start a research job and draft a plan.
+      description: |
+        Without `follow_up_of` the job stops at the plan checkpoint for review. With
+        it, the job continues that finished report in the report's own thread and goes
+        straight to harvest: a follow-up has no checkpoint, and its method is inherited
+        from the parent when `method` is omitted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string}
+                method:
+                  type: string
+                  description: A loaded method name. Omitted, a first question uses literature-review and a follow-up inherits its parent's.
+                conversation_id: {type: string, format: uuid}
+                follow_up_of:
+                  type: string
+                  format: uuid
+                  description: The finished job this question continues. It must be the caller's, in `done`, and in the same thread.
+                focus_works:
+                  type: array
+                  items: {type: string}
+                  description: Works the reader pinned to this turn, by title. Merged into the drafted plan as reader-added works.
+                mode:
+                  type: string
+                  description: "`research` when the question came from the web composer, which asks for a thread to be opened."
       responses:
         "200":
-          description: The job reached awaiting review with a valid plan.
+          description: The job reached awaiting review with a valid plan, or went straight to harvest for a follow-up.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchJob"}
@@ -1052,6 +1081,16 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "403":
           description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The follow-up's parent job does not exist for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The follow-up's parent has not finished, so it cannot be continued.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
