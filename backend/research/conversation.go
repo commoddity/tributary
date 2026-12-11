@@ -311,6 +311,13 @@ type reportPayload struct {
 	// the job it is continuing.
 	Method string     `json:"method,omitempty"`
 	Works  []planWork `json:"works,omitempty"`
+	// Continues is the sentence linking this report to the one it extends, or empty on
+	// a first report. The server composes it from the parent's own row and report, so
+	// the thread cannot describe the link differently from the export.
+	Continues string `json:"continues,omitempty"`
+	// Compiled marks a report that merges every earlier report in the thread. Its
+	// exports are the thread's, not one job's.
+	Compiled bool `json:"compiled,omitempty"`
 }
 
 type reportSectionPayload struct {
@@ -358,6 +365,13 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		var plan Plan
 		if err := json.Unmarshal(job.Plan, &plan); err == nil {
 			payload.Works = s.planWorks(ctx, plan)
+		}
+	}
+	if job.FollowUpOf != uuid.Nil {
+		// Read from the report that was written, not recomputed: the thread must show
+		// the same link the report itself carries.
+		if c := s.continuationOf(ctx, job); c != nil {
+			payload.Continues = report.Report{Question: job.Question, Continues: c}.Preamble()
 		}
 	}
 	for _, section := range rep.Sections {
@@ -453,6 +467,9 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 		Summary:        shiftMarkers(payload.Summary, offset),
 		OpenQuestions:  payload.OpenQuestions,
 		Exports:        payload.Exports,
+		Method:         payload.Method,
+		Works:          payload.Works,
+		Continues:      payload.Continues,
 		Sections:       make([]reportSectionPayload, 0, len(payload.Sections)),
 		Synthesis:      make([]reportBlockPayload, 0, len(payload.Synthesis)),
 		Contradictions: make([]reportContradiction, 0, len(payload.Contradictions)),
@@ -500,6 +517,15 @@ func shiftMarkers(text string, offset int) string {
 // the payload held paragraphs nothing rendered.
 func reportContent(payload reportPayload) string {
 	var b strings.Builder
+	if payload.Compiled {
+		b.WriteString("Every report in this thread, compiled into one document.\n\n")
+	}
+	if payload.Continues != "" {
+		// The plain-text body a CLI or a screen reader reads says it is a continuation
+		// too, or the two renderings describe different documents.
+		b.WriteString(payload.Continues)
+		b.WriteString("\n\n")
+	}
 	if payload.Partial {
 		b.WriteString("Partial report: the job reached its budget before every section finished.\n\n")
 	}

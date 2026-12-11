@@ -167,6 +167,41 @@ func TestFollowUpMergesTheFocusWorksTheModelDropped(t *testing.T) {
 	}
 }
 
+// TestFollowUpRecordsTheWorksItCompares is the chips' other half: the works the reader
+// picked for a comparison reach the stored question turn, not only its prose.
+//
+// A reload replaces the optimistic bubble with the server's turn, so a work named only
+// inside the sentence made the comparison invisible after one refresh.
+func TestFollowUpRecordsTheWorksItCompares(t *testing.T) {
+	mem := newMem()
+	parent := finishedParent(t, mem, "owner", "literature-review")
+	raw, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	writer := &fakeTurns{attached: true, conv: uuid.New()}
+	svc := &Service{
+		Engine:        engine(mem, nil),
+		Model:         &scriptModel{repeat: string(raw)},
+		MethodNames:   []string{"literature-review"},
+		Conversations: writer,
+	}
+	works := []string{"A Cited Book", "A Cited Article"}
+	if _, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{
+		Parent: parent.ID, Question: "Compare them", FocusWorks: works, FocusOnly: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(writer.userWorks) != len(works) {
+		t.Fatalf("user turn works = %+v, want %+v", writer.userWorks, works)
+	}
+	for i := range works {
+		if writer.userWorks[i] != works[i] {
+			t.Fatalf("user turn works = %+v, want %+v", writer.userWorks, works)
+		}
+	}
+}
+
 // TestFollowUpRefusesAnUnfinishedOrForeignParent keeps the continuation honest: only
 // a finished report can be continued, and only by its owner.
 func TestFollowUpRefusesAnUnfinishedOrForeignParent(t *testing.T) {

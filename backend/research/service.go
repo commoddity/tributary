@@ -460,7 +460,7 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 	}
 	conv := uuid.Nil
 	if attach {
-		conv, err = s.ensureConversation(ctx, owner, conversationID, question)
+		conv, err = s.ensureConversation(ctx, owner, conversationID, question, focusWorks)
 		if err != nil {
 			// The job exists now but has nowhere to report. Cancel it rather than
 			// leave a job that runs with no reader and no thread to appear in.
@@ -522,6 +522,12 @@ type UserTurnWriter interface {
 	AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error
 }
 
+// ScopedUserTurnWriter also records the works a follow-up was scoped to, so the
+// thread can show them as chips instead of leaving them buried in the question's prose.
+type ScopedUserTurnWriter interface {
+	AppendUserTurnWithWorks(ctx context.Context, owner string, conversationID uuid.UUID, text string, works []string) error
+}
+
 // ensureConversation returns the thread a job writes into, creating one when the caller
 // asked from chat with no conversation yet; otherwise the plan and report had nowhere to
 // appear.
@@ -529,11 +535,19 @@ type UserTurnWriter interface {
 // The question is written as the user's turn here, not left to the client. The chat view
 // reloads the thread to pick up the plan and a reload replaces the optimistic bubble with
 // whatever the server stored, so an empty user turn made the question vanish.
-func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID, question string) (uuid.UUID, error) {
+func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID, question string, works []string) (uuid.UUID, error) {
 	if s.Conversations == nil {
 		return uuid.Nil, nil
 	}
 	if conversationID != nil {
+		if len(works) > 0 {
+			// The turn the reader will see again after a reload must say what it was
+			// scoped to: a comparison whose works are only in the prose cannot be read
+			// back as a comparison.
+			if writer, ok := s.Conversations.(ScopedUserTurnWriter); ok {
+				return *conversationID, writer.AppendUserTurnWithWorks(ctx, owner, *conversationID, question, works)
+			}
+		}
 		if writer, ok := s.Conversations.(UserTurnWriter); ok {
 			if err := writer.AppendUserTurn(ctx, owner, *conversationID, question); err != nil {
 				return uuid.Nil, err
@@ -638,6 +652,7 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps := s.Writer
 	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
+	deps.Continues = s.continuationOf(ctx, job)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
 	if err != nil {
 		return StepResult{}, err
@@ -654,6 +669,32 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 		}})
 	}
 	return StepResult{Next: Reviewing}, nil
+}
+
+// continuationOf describes the report a follow-up extends, or nil for a first report.
+//
+// Read from the parent's own row and its stored report, so the link says what that turn
+// actually asked and concluded. A parent whose report cannot be read is reported without
+// its conclusion rather than failing this write: the new report is valid on its own.
+func (s *Service) continuationOf(ctx context.Context, job store.ResearchJob) *report.Continuation {
+	if job.FollowUpOf == uuid.Nil {
+		return nil
+	}
+	out := &report.Continuation{}
+	if parent, err := s.Engine.Backend.Get(ctx, job.FollowUpOf); err == nil {
+		out.Question = parent.Question
+	}
+	if s.Writer.Store != nil {
+		if rep, err := s.Writer.Store.LatestReport(ctx, job.FollowUpOf); err == nil {
+			out.Summary = rep.Summary
+		}
+	}
+	if out.Question == "" && out.Summary == "" {
+		// Nothing to link to: a preamble naming neither the question nor its answer
+		// would be a heading with no content.
+		return nil
+	}
+	return out
 }
 
 // reviewStep asks for gaps. With gaps, rounds left and budget, the job goes

@@ -21,6 +21,8 @@ type fakeTurns struct {
 	turns    []store.ResearchTurn
 	// userText is the question written as the user's turn, empty when none was.
 	userText string
+	// userWorks are the works recorded on that turn, when it was scoped.
+	userWorks []string
 	// started is true when the thread was created by the call under test.
 	createdConv bool
 	// beginCalled records that a streaming chat turn was reserved, which a
@@ -56,6 +58,12 @@ func (f *fakeTurns) StartResearchThread(_ context.Context, _ string, question st
 
 func (f *fakeTurns) AppendUserTurn(_ context.Context, _ string, _ uuid.UUID, text string) error {
 	f.userText = text
+	return nil
+}
+
+func (f *fakeTurns) AppendUserTurnWithWorks(_ context.Context, _ string, _ uuid.UUID, text string, works []string) error {
+	f.userText = text
+	f.userWorks = works
 	return nil
 }
 

@@ -112,6 +112,9 @@ type WriteDeps struct {
 	Loader  prompts.Loader
 	Store   ReportStore
 	Partial bool
+	// Continues marks the report as a follow-up of an earlier one and carries what
+	// that one asked and concluded. Set by the service for a follow-up job only.
+	Continues *report.Continuation
 	// Unanswered names sub-questions the harvest could not fill. They are
 	// carried into the report so a thin report says why it is thin.
 	Unanswered []string
@@ -288,6 +291,9 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	}
 	rep.Partial = d.Partial
 	rep.Unanswered = d.Unanswered
+	// Stamped here rather than inside assemble: the writer never writes the link, so
+	// it cannot invent or contradict the report it extends.
+	rep.Continues = d.Continues
 	rep.GeneratedAt = time.Now().UTC()
 	writeVersion, _ := d.Loader.Version(writePromptFile)
 	if err := d.Store.SaveReport(ctx, job.ID, revision, rep, writeVersion, ""); err != nil {
