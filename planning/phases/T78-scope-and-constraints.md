@@ -29,7 +29,8 @@ map to filters the search request already accepts.
       confined to it. The rest keep the plan-wide scope they have today.
 - [ ] A pinned work survives a reload: it is stored on the plan, not in page state.
 - [ ] Structured constraints replace the deleted composer filters: "only this author", "exclude this
-      work", "after 1970" are chips that map to filters `search.SearchRequest` already accepts.
+      work", "after 1970" are chips that map to filters `search.SearchRequest` already accepts. A
+      date chip narrows inside the job's scope from F17 and never widens it.
 - [ ] A constraint is visible in the report's provenance when it shaped the search, so a reader can
       see the corpus was narrowed deliberately.
 - [ ] The plan-wide scope rules are unchanged: `planIsScoped` still requires every named work to be

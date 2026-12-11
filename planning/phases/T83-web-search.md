@@ -34,8 +34,10 @@ time the server's egress targets a search service.
 - [ ] Config block following the `rerank` pattern: provider constant in the feature package,
       base URL, timeout, and a key of its own (there is no single model API key to reuse).
       Off by default.
-- [ ] A job records whether the web leg runs, so a reloaded job can say what it did; the
-      request field and the column are added together.
+- [ ] A job records whether the web leg runs, in `research_jobs.web_search`
+      (`NOT NULL DEFAULT false`), so a reloaded job can say what it did; the request field
+      and the column are added together. This task adds no control: the switch is F17's
+      pre-question panel, which writes the same field.
 - [ ] Client for `POST /v1/tools/search` with `need_content: true`, returning title, url,
       snippet, summary, content, site name, date and the two scores.
 - [ ] A minimum `rerank_score` (and optionally `authority`) gates what may be cited, so a
@@ -70,6 +72,8 @@ time the server's egress targets a search service.
   browse. Genkit also strips builtin tools and discards response annotations, so the
   model-tool path is unreachable anyway.
 - `site:`, `-site:`, `lang:`, `after:` and `before:` are query operators, so the recency,
-  language and publication filters in `planning/FUTURE.md` need no new schema.
+  language and publication filters in `planning/FUTURE.md` need no new schema. F17 passes
+  a job's date bounds through `after:`/`before:`; this task must accept them and must not
+  add a UI control of its own.
 - Every production research step currently returns a `StepResult` with no `SpendDelta`; only
   tests set it. Counting web calls is the first real use of that field.

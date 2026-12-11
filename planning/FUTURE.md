@@ -310,7 +310,9 @@ decisions replace what an earlier draft of this item said:
   earlier "no local copy is kept" shape could not verify a quote.
 
 What this item adds on top is the *secondary-source toggle and its filters*; the search leg itself
-belongs to F16.
+belongs to F16, and the switch that turns it on is F17's pre-question **Question scope** panel. F17
+also carries the news-outlet and date controls this item's filter set describes; what stays deferred
+here is the secondary *evidence kind* and its routing through the plan.
 
 #### The schema fact that shapes it
 
@@ -344,8 +346,11 @@ it is a catch-all and its inclusion would silently widen the search.
 - **Language**, when the corpus grows beyond English.
 - **Publication** (`sources`), already a filter: a reader may trust some outlets and not others.
 - **Peer-reviewed vs journalistic vs advocacy**, which is a judgement about publication rather than
-  about text. It needs a source-level attribute the corpus does not record today; record it on
-  `sources` when the corpus grows commentary deliberately.
+  about text. One part of this now ships: F17 adds a per-document `is_journalism` boolean, imported
+  optionally, and a **News outlets** control on the pre-question panel that drops marked documents.
+  It is the provider's publication flag, not a genre: it does not separate a paper from an opinion
+  piece. Peer-reviewed versus advocacy is still deferred, because it needs a source-level attribute
+  the corpus does not record.
 - **Exclude a source**, the mirror of the above, for a reader who wants to see the argument without a
   particular critic.
 - **Length**, so a reader can ask for essays rather than abstracts. Needs a per-chunk or per-document
@@ -645,3 +650,37 @@ choice, the no-fetch rule and the open schema decision. What follows is addition
 - **Not settled:** how a web source participates in a contradiction. A corpus claim against a
   web claim is plausible and would make the contradictions section more useful, but it needs
   the provenance distinction from T82 first.
+
+## F17 — Scope a question before it is asked
+
+Confirmed as [`planning/intents/F17.md`](planning/intents/F17.md) with tasks T85–T88. It settles what
+F16 left open about the web enable: the job column is `web_search`, and the only switch is F17's
+pre-question panel.
+
+### Scope the question to named publications
+
+- **What:** A publisher picker on the pre-question panel: include only named publications, or exclude
+  named ones, before the question is asked. It uses the `sources` filter the search request already
+  accepts, so no new query surface is needed.
+- **Why deferred:** F17's panel is deliberately four controls, and a corpus can hold dozens of titles,
+  so a searchable multiselect is a different kind of control from the pills and dates beside it. The
+  panel would grow from a glance to a form. The filter is genuinely useful — a reader may trust some
+  outlets and not others — so it belongs in the panel once a corpus makes it worth the room.
+- **Depends on:** F17's stored job scope and its panel. A source chosen here must be stored on the
+  job like the kinds and dates, so a follow-up keeps it.
+- **How to start:** Add a publisher multi-select to the panel, stored as a source allow-list (or
+  deny-list) on the job and passed to every corpus search. Reuse the facet source picker the chat
+  filters already render rather than writing a second one. Do not add it to the Modify Plan
+  checkpoint: per-line scope stays in F15.
+
+### A piece-level genre (news, scholarship, opinion)
+
+- **What:** Classify the item rather than its publication, so a paper and an opinion piece in the same
+  outlet are distinguishable.
+- **Why deferred:** The corpus carries one boolean per publication. A genre is a new classification
+  with its own accuracy problem, and every imported item would need one before the filter could be
+  offered.
+- **Depends on:** A corpus that records a genre, and a way to judge whether the labels are right.
+- **How to start:** Record the genre on the item at import, compare it against the publication boolean
+  on a labelled sample, and offer it as a second pill only once the two disagree often enough to
+  matter.

@@ -1,7 +1,7 @@
 # MVP Phase Index
 
 **Product**: Tributary
-**Feature**: F01 (initial product) · later features F02–F16 appended by `/setup-tasks`
+**Feature**: F01 (initial product) · later features F02–F17 appended by `/setup-tasks`
 **Slice shape**: horizontal layers (F01) — per-feature slice shapes in the Features table below
 **Method**: `/task-1-plan` → `/task-2-execute` → `/task-3-complete` per task, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -29,6 +29,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F14 | Research quality judged by people who asked the questions | vertical user paths (peer asks → report runs → peer grades → agreement published) | [`planning/intents/F14.md`](../intents/F14.md) | T74–T76 |
 | F15 | The plan is the reader's | vertical user paths (reader rewrites a line → reader shapes the skeleton → report answers it) | [`planning/intents/F15.md`](../intents/F15.md) | T77–T81 |
 | F16 | Research can reach the web | vertical user paths (report with web sources) | [`planning/intents/F16.md`](../intents/F16.md) | T82–T84 |
+| F17 | Scope a question before it is asked | vertical user paths (reader scopes a question → report reads only that → report says so) | [`planning/intents/F17.md`](../intents/F17.md) | T85–T88 |
 
 ## Tasks
 
@@ -117,14 +118,18 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T81 | F15 | [F15 proof](./T81-f15-proof.md) | Pending | T80 | T82 | L8 | One question, a reader-shaped plan, a report that answers that skeleton |
 | T82 | F16 | [Evidence provenance](./T82-evidence-provenance.md) | Pending | T81 | T83 | L3 | Path: report with web sources. Web rows, provenance, citation fields |
 | T83 | F16 | [Web search](./T83-web-search.md) | Pending | T82 | T84 | L5 | Path: report with web sources. Search API client, labelled section, call billing |
-| T84 | F16 | [F16 proof](./T84-f16-proof.md) | Pending | T83 | — | L8 | A report with web sources, and a provider-down run that says so |
+| T84 | F16 | [F16 proof](./T84-f16-proof.md) | Pending | T83 | T85 | L8 | A report with web sources, and a provider-down run that says so |
+| T85 | F17 | [A marked item can be filtered](./T85-journalism-flag.md) | Pending | T84 | T86 | L4 | Path: a marked item can be filtered. Optional `is_journalism` on import and schema, stored column, search filter |
+| T86 | F17 | [A scoped job applies its scope](./T86-question-scope.md) | Pending | T85 | T87 | L5 | Path: a scoped create changes the report. Job columns, create validation, harvest filters, web dates, scope line |
+| T87 | F17 | [The reader sets the scope before asking](./T87-scope-panel.md) | Pending | T86 | T88 | L7 | Path: the reader sets the scope before asking. Docked panel, copy, docs |
+| T88 | F17 | [F17 proof](./T88-f17-proof.md) | Pending | T87 | — | L8 | A scoped question cites only what it asked for, and the report says so |
 
 ## Slice shape
 
 - **Horizontal layers** — libraries, CLIs, and infrastructure. Each layer is true before the next exists.
 - **Vertical user paths** — products whose proof is a user action. One path through the stack, ordered by Depends-on, each path provable on its own. Name the path in Notes.
 
-`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56. On 2026-12-04 the import command line was appended as F09 (T57–T59). On 2026-12-10 F09 was revised in place, still T57–T59: `tributary` only serves, and `tributary-cli` is the one Cobra binary for every other command. On 2026-12-11 F10 was revised in place, still T60–T63: web search moved to F16 and plan modification to F15, so T60–T63 are the follow-up panel, clarification, research further and the proof, and the web tasks that were T60–T61 are now T82–T84 under F16. Existing rows were not renumbered.
+`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56. On 2026-12-04 the import command line was appended as F09 (T57–T59). On 2026-12-10 F09 was revised in place, still T57–T59: `tributary` only serves, and `tributary-cli` is the one Cobra binary for every other command. On 2026-12-11 F10 was revised in place, still T60–T63: web search moved to F16 and plan modification to F15, so T60–T63 are the follow-up panel, clarification, research further and the proof, and the web tasks that were T60–T61 are now T82–T84 under F16. Later that day F17 was appended as T85–T88: a pre-question scope panel over a journalism flag, with the web-search enable settled on F16's job column and surfaced only in that panel. Existing rows were not renumbered.
 
 ## Layer legend
 
@@ -147,4 +152,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F16.md` (F11, F12, F13, F14, F15 and F16 proposed).
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F17.md` (F11, F12, F13, F14, F15, F16 and F17 proposed).
