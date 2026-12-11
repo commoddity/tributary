@@ -96,22 +96,20 @@ Deferred items from the confirmed intents. Each item says what it is, why it was
 
 - **What:** An HTTP facade that lets another app call Tributary as a chat model.
 - **Why:** v1 clients are the web app and MCP.
-- **Depends on:** The quick-chat engine and its citation check.
-- **How to start:** Add a route that calls the existing engine. The citation check still runs.
+- **Depends on:** The clarification answerer and its citation check.
+- **How to start:** Add a route that calls the existing answerer. The citation check still runs.
 
 ### Verify before streaming the answer
 
-- **What:** Buffer a draft answer, run the citation verifier, then stream. Today the draft streams
-  first and `chat.Verify` runs after, so an uncited or miscited answer reaches the reader before it is
-  checked, and "the corpus does not cover this" is appended rather than substituted.
-- **Why:** Strictness is currently a prompt property with a retrospective code check. Until this
-  lands, "strict" describes the intent, not the behaviour. Deferred from the strict/assisted work so
-  the latency trade-off is a deliberate choice, not a side effect.
+- **What:** Buffer a draft answer, run the citation verifier, then stream. The clarification path
+  already does this: it verifies the buffered draft, then streams the verified text or the
+  abstention in its place.
+- **Why:** This was a deferred change on the deleted chat path, whose draft reached the reader
+  before the retrospective check. The clarification path made it the default because a report's
+  citations are verified before printing, and a follow-up must meet the same bar.
 - **Depends on:** Nothing structural — the passages are already assembled before generation.
-- **How to start:** Verify the buffered draft, then either stream it or stream the abstention in its
-  place. Measure the added time to first token on the public eval set before making it the default;
-  a streaming-only fallback for long answers is the obvious escape hatch. Keep the citation events
-  emitted after verification, as they are today.
+- **How to start:** Already done for clarification; any future streaming answer path follows the
+  same order. Keep citation events emitted after verification.
 
 ### Conversation sharing and transcript export
 
@@ -299,33 +297,27 @@ The server has a documented **no-fetch property**: only `tributary-cli import` (
 (see `ingest.mdc` and `corpus-import.mdc`), and `planning/FUTURE.md` records that building the importer into the
 server was rejected on purpose because an empty SSRF surface is worth more than a simpler deployment.
 
-The shape is settled: **provider-side web search**. The model provider performs the fetch and returns
-results; the server never opens a socket to a search engine or to a result page. That keeps the
-no-fetch invariant intact without reversing it, and it needs no new vendor or key — the configured chat
-provider already has the key.
+The web leg is now its own feature, [`planning/intents/F16.md`](planning/intents/F16.md). Two of its
+decisions replace what an earlier draft of this item said:
 
-Two consequences to design around:
+- **The server makes one authenticated POST to DeepSeek's Search API, not a provider-side model
+  tool.** The provider's docs direct agents to the API, and a search per sub-question has to be
+  deterministic rather than left to the model's judgement about when to browse. That is still not a
+  page fetch, so the no-fetch property holds, but it is a second configured endpoint with its own
+  key — the configured chat provider is not reused.
+- **A local copy of the page content is kept**, because `need_content: true` returns the page as
+  Markdown and a web citation's quote is checked against that text before it is printed. The
+  earlier "no local copy is kept" shape could not verify a quote.
 
-- **`Tools` is declared but unread.** `model.GenerateRequest.Tools` exists, and the chat engine's tool
-  loop is client-side: it declares its own `search`/`expand`, then interprets `resp.ToolCalls` and runs
-  `RunTool` itself. No backend reads `Tools` at all. A provider-side web search is therefore a new
-  backend capability plus a way to say "use your own web tool", not a flag that already works. The
-  provider's returned sources have to be parsed into citations.
-- **Best-effort, and it says so.** The chain can answer from a hop that has no web tool. Web search is
-  not a reason to fail a job, but silently returning corpus-only results when the reader asked for web
-  sources is worse than saying so: the report omits the web section and states that the web leg was
-  unavailable.
-
-A web citation carries **the URL and the quoted span the provider returned, plus the retrieval date**.
-No local copy is kept, so nothing may be asserted about text not in that quote. The chip opens the URL
-in a new tab. Web evidence is a distinct provenance kind, is never blended into one unsourced voice,
-and carries its URL.
+What this item adds on top is the *secondary-source toggle and its filters*; the search leg itself
+belongs to F16.
 
 #### The schema fact that shapes it
 
-`research_evidence` has `chunk_id` and `document_id` **NOT NULL**, and a web result has neither. A web
-evidence row therefore needs one of: nullable columns plus a provenance kind, or a separate table. This
-is the first thing to settle when the work starts, because every citation path reads that table.
+`research_evidence` has `chunk_id` and `document_id` **NOT NULL**, its primary key includes
+`chunk_id`, and a web result has neither. A web evidence row therefore needs nullable columns plus a
+provenance kind, or a separate table, and the upsert's conflict target has to be chosen with that in
+mind. This is settled in F16's T82, because every citation path reads that table.
 
 #### The filter set
 
@@ -425,6 +417,10 @@ what produced the failure that started this: a question about the book's recepti
 - **Depends on:** The plan checkpoint contract (`concept.gloss` and `relation.why` now carry the
   diagram's text) and a way to store an edited plan, which `PATCH /v1/research/{id}/plan` already
   provides. The layout library choice must be MIT or Apache-2.0 and ship its own types.
+- **Where the editing half lives now:** [`planning/intents/F15.md`](planning/intents/F15.md) (T79)
+  owns reader editing of concepts and relations, because it also makes the edited skeleton a contract
+  the writer and reviewer answer. This item keeps the layout-library half. Do not build a second
+  editor; T79's endpoint and validator are the ones to use.
 - **How to start:** Swap `buildGraph`'s layout step for the library, keeping its return shape
   (`nodes`, `edges`, `width`, `height`) so the "no scrolling" contract and its tests survive. Measure a
   twenty-node graph before and after. Only then add edge editing, and make an edited relation a stored
@@ -467,13 +463,13 @@ what produced the failure that started this: a question about the book's recepti
   rejected). In the writer, generate the beyond-corpus section with an explicit prompt that forbids
   citing it. Validate that every cited claim still resolves to job evidence, and that the beyond-corpus
   section contains zero citation markers. Run the F08 comparison before making anything but `strict`
-  a default. Do not add it to quick chat in the same change.
+  a default.
 
 ### Estimate the usage reservation from the assembled prompt
 
 - **What:** Compute the limit reservation from the assembled prompt, not the user's message.
-  `backend/api/chat.go` currently passes `PromptBytes: len(body)` where `body` is the question, so a
-  ~48k-token prompt reserves as ~25 tokens.
+  The clarification route currently reserves from the question's bytes, so a large report-evidence
+  prompt reserves as if it were a sentence.
 - **Why:** `accounts.mdc` promises that concurrent requests overshoot the cap "by at most one
   in-flight estimate". With the current estimate that guarantee does not hold: N concurrent requests
   each reserve almost nothing and all pass the cap before settling at full cost. Latent today; worse
@@ -556,25 +552,28 @@ what produced the failure that started this: a question about the book's recepti
 
 ## F10 — Research is the only path
 
-Confirmed as [`planning/intents/F10.md`](planning/intents/F10.md) with tasks T60–T63. What
-follows is what that intent deliberately leaves open or defers, so it is not lost.
+Confirmed as [`planning/intents/F10.md`](planning/intents/F10.md) with tasks T60–T63. On
+2026-12-11 web search moved to [`planning/intents/F16.md`](planning/intents/F16.md) (T82–T84)
+and the plan-modification surface to [`planning/intents/F15.md`](planning/intents/F15.md)
+(T77–T81). What follows is what that intent deliberately leaves open or defers, so it is not
+lost. F15 and F16 carry their own deferred items.
 
-### Web search: the shape that was settled, and the shape that was not
+### Clarification is not measured yet — deferred 2026-12-11
 
-- **Settled:** DeepSeek's **Search API** (`POST /v1/tools/search`), not the `deepseek_web_search`
-  server tool. The provider's docs direct agents to the API, and the server tools exist for
-  conversations where the model chooses to browse. `need_content: true` returns the page as
-  Markdown, so a citation rests on text we hold rather than a snippet taken on trust.
-  `rerank_score` (0–3) and `authority` (0–4) are grounding levers the corpus path does not have.
-- **Settled:** the server makes one POST to a configured endpoint and never dials a search
-  engine or a result page — the same egress shape as `backend/embed` and `backend/rerank`.
-  This needed a recorded decision and got one in T61.
-- **Not settled:** a second provider, or a fallback when DeepSeek is unreachable. The config
-  follows the `rerank` pattern, which already has `none`/`voyage`/`deepinfra`, so a second
-  implementation is cheap once one works.
-- **Not settled:** how a web source participates in a contradiction. A corpus claim against a
-  web claim is plausible and would make the contradictions section more useful, but it needs
-  the provenance distinction from T60 first.
+- **What:** A judged score for the clarification path: does it answer from the report's evidence
+  rather than from the wider corpus, and does it abstain when the report's works cannot answer?
+- **Why deferred:** F08's `research` baseline drives a real job and judges the report it wrote. A
+  clarification creates no job, so that arm never sees one. Scoring it needs a new answer shape, an
+  arm that loads a stored report and asks a follow-up against it, and a dimension for
+  evidence-confinement. The F10 intent originally said "add it to `researchDimensions`", which was
+  wrong about the arm: a dimension alone scores nothing without an answer to score.
+- **Depends on:** F10's proof (T63) and a public question set whose questions have a finished
+  report. `evals.mdc` bans measuring the deleted chat package, so the harness cannot be the old
+  grounded path.
+- **How to start:** Add a `clarification` arm that loads a finished job's report, asks a scripted
+  follow-up, and judges the answer with the existing report-level dimensions plus one for
+  evidence-confinement. Add it to `researchDimensions` only once the arm produces answers; a
+  dimension with no answers behind it is a score nothing produced.
 
 ### Clarification: what it deliberately does not do
 
@@ -597,3 +596,52 @@ follows is what that intent deliberately leaves open or defers, so it is not los
 - Whether the plan checkpoint should be optional on a *first* question, for a reader who
   trusts the default method. Deliberately not offered yet: the checkpoint is the one place a
   reader can catch a wrong direction before it costs a job.
+
+## F15 — The plan is the reader's
+
+Confirmed as [`planning/intents/F15.md`](planning/intents/F15.md) with tasks T77–T81.
+
+### A concept the corpus cannot support
+
+- **What:** Let a reader add a concept the plan's named works cannot ground, and have the report
+  say so rather than drop it.
+- **Why deferred:** The skeleton becomes a contract in T80, and a declared relation the evidence
+  cannot support is currently a coverage failure. Whether the writer should answer around it or
+  the reviewer should refuse the plan is a product question, and it needs the coverage dimension
+  from T80 to measure.
+- **Depends on:** T80's skeleton-coverage dimension.
+- **How to start:** Measure how often a real plan declares a relation the evidence cannot reach.
+  If it is common, the checkpoint is the place to warn, not the writer.
+
+### A method that declares no skeleton
+
+- **What:** A method whose periods or works *are* its skeleton, so the planner does not draft a
+  separate concept graph.
+- **Why deferred:** F11's requirements decide what a method may declare; F15's editor assumes a
+  skeleton exists. The interaction belongs to a method, not to the editor.
+- **Depends on:** F11 (T67) and T79.
+- **How to start:** Add the declaration to the method front matter and have the checkpoint skip the
+  skeleton section when it is set. Leave the writer contract unchanged.
+
+## F16 — Research can reach the web
+
+Confirmed as [`planning/intents/F16.md`](planning/intents/F16.md) with tasks T82–T84. Everything
+settled about the web leg before the move is preserved in that intent, including the Search API
+choice, the no-fetch rule and the open schema decision. What follows is additional context.
+
+### Web search: the shape that was settled, and the shape that was not
+
+- **Settled:** DeepSeek's **Search API** (`POST /v1/tools/search`), not the `deepseek_web_search`
+  server tool. The provider's docs direct agents to the API, and the server tools exist for
+  conversations where the model chooses to browse. `need_content: true` returns the page as
+  Markdown, so a citation rests on text we hold rather than a snippet taken on trust.
+  `rerank_score` (0–3) and `authority` (0–4) are grounding levers the corpus path does not have.
+- **Settled:** the server makes one POST to a configured endpoint and never dials a search
+  engine or a result page — the same egress shape as `backend/embed` and `backend/rerank`.
+  This needed a recorded decision and got one in T83.
+- **Not settled:** a second provider, or a fallback when DeepSeek is unreachable. The config
+  follows the `rerank` pattern, which already has `none`/`voyage`/`deepinfra`, so a second
+  implementation is cheap once one works.
+- **Not settled:** how a web source participates in a contradiction. A corpus claim against a
+  web claim is plausible and would make the contradictions section more useful, but it needs
+  the provenance distinction from T82 first.
