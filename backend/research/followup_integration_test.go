@@ -76,59 +76,6 @@ func (m *followUpModel) Stream(context.Context, model.GenerateRequest) (model.St
 	return nil, model.ErrNotConfigured
 }
 
-// questionOf reads the question a clarification prompt ends with.
-func questionOf(prompt string) string {
-	if i := strings.Index(prompt, "## Question"); i >= 0 {
-		return strings.TrimSpace(prompt[i+len("## Question"):])
-	}
-	return ""
-}
-
-// firstPassage returns the id and text of the first "[n] title" block a prompt lists.
-func firstPassage(prompt string) (int, string) {
-	lines := strings.Split(prompt, "\n")
-	for i, line := range lines {
-		trim := strings.TrimSpace(line)
-		rest, ok := strings.CutPrefix(trim, "[")
-		if !ok {
-			continue
-		}
-		idText, _, ok := strings.Cut(rest, "]")
-		if !ok {
-			continue
-		}
-		var id int
-		if _, err := fmt.Sscanf(idText, "%d", &id); err != nil || id <= 0 {
-			continue
-		}
-		// The passage text follows the heading and its provenance label.
-		var body []string
-		for _, next := range lines[i+1:] {
-			if strings.TrimSpace(next) == "" && len(body) > 0 {
-				break
-			}
-			if strings.HasPrefix(strings.TrimSpace(next), "[") || strings.HasPrefix(strings.TrimSpace(next), "## ") {
-				break
-			}
-			body = append(body, next)
-		}
-		return id, strings.Join(body, " ")
-	}
-	return 0, ""
-}
-
-// firstSentence is the opening sentence of a passage, which is a real substring.
-func firstSentence(text string) string {
-	text = strings.Join(strings.Fields(text), " ")
-	if i := strings.IndexAny(text, ".!?"); i > 0 {
-		return text[:i+1]
-	}
-	if len(text) > 120 {
-		return text[:120]
-	}
-	return text
-}
-
 // TestFollowUpPaths is the F10 proof: a finished report is clarified from its own
 // evidence, and the same report is continued by research further with no checkpoint.
 // Retrieval, storage and the report writer are real; the model is scripted.
