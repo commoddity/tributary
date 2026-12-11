@@ -237,13 +237,20 @@ body {
   }
 }
 
-/* Transcript text softens as it slides under the composer: the bottom fade only. A
-   blurred rectangle at the top reads as a hard slab. */
+/* Transcript text fades into the page as it leaves the scroll box, at the top edge under
+   the question header and at the bottom above the composer.
+
+   No `backdrop-filter` on either. Blurring a region that holds near-white text on a dark
+   page spreads the white pixels into the surrounding dark and reads as a grey haze over
+   the fade — a whitening effect rather than a fade to the page colour. The gradient alone
+   composits against `--background`, so the text goes to the page's own colour and nothing
+   else. The mask went with the blur: it only existed to keep the blur inside the band. */
+.plan-scroll-fade-down {
+  background: linear-gradient(to bottom, var(--background) 0%, transparent 100%);
+}
+
 .plan-scroll-fade-up {
   background: linear-gradient(to top, var(--background) 0%, transparent 100%);
-  mask-image: linear-gradient(to top, #000 0%, transparent 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 /* The progress bar of an unknown length: one segment travelling the track. It

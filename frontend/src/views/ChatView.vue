@@ -253,14 +253,17 @@ const pinnedQuestion = computed(() => {
 })
 
 /**
- * transcriptAtBottom is whether the transcript has more text below it.
+ * transcriptAtTop and transcriptAtBottom are whether the transcript has more text above
+ * or below the visible box.
  *
- * The top edge is not tracked any more: the only thing that used it was the fade under
- * the pinned question, which is now a header outside the scroll box.
+ * A fade is only a cue that text continues in that direction. At the edge itself the cue
+ * would dim the very lines the reader just scrolled to, so each fade hides at its own end.
  */
+const transcriptAtTop = ref(true)
 const transcriptAtBottom = ref(true)
 
-function onTranscriptEdge(edge: { atBottom: boolean }) {
+function onTranscriptEdge(edge: { atTop: boolean; atBottom: boolean }) {
+  transcriptAtTop.value = edge.atTop
   transcriptAtBottom.value = edge.atBottom
 }
 
@@ -1695,6 +1698,15 @@ function answerError(message: string): string {
         @show-sources="sourcesOpen = true"
       />
       <div class="relative min-h-0 flex-1">
+        <!-- Text sliding up out of the scroll box softens into the page rather than
+             being cut off by a hard line at the header's edge. Inside this box, so it
+             covers the transcript only and never the question header above it. -->
+        <div
+          v-if="!transcriptAtTop"
+          aria-hidden="true"
+          class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-0 z-10 h-16"
+          data-testid="transcript-fade-top"
+        />
         <Conversation class="min-h-0 h-full flex-1" resize="instant">
           <TranscriptEdges @edge="onTranscriptEdge" />
           <ConversationContent class="mx-auto w-full max-w-3xl">
@@ -1773,6 +1785,7 @@ function answerError(message: string): string {
           v-if="!transcriptAtBottom"
           aria-hidden="true"
           class="plan-scroll-fade-up pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16"
+          data-testid="transcript-fade-bottom"
         />
       </div>
       <div class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
@@ -1837,7 +1850,6 @@ function answerError(message: string): string {
             @add-work="addFocusWork"
             @remove-work="removeFocusWork"
             @search-works="searchFollowUpSources"
-            @start-new="startNew"
             @update:compare="comparePair = $event"
             @update:focus-only="focusOnly = $event"
           />

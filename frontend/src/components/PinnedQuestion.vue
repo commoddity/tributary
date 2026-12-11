@@ -33,7 +33,7 @@ const expanded = computed(() => !props.collapsed)
 
 <template>
   <div class="mx-auto w-full max-w-3xl px-4 pt-2" data-testid="research-question">
-    <div class="border-border bg-muted/40 rounded-lg border px-4 pt-3 pb-1 text-center">
+    <div class="border-border bg-muted/40 rounded-lg border px-4 pt-3 pb-2 text-center">
       <!-- The header is the collapse control. Collapsing keeps the question one click
            away while giving the report the vertical space the card takes. -->
       <button
@@ -59,8 +59,10 @@ const expanded = computed(() => !props.collapsed)
           <div id="pinned-question-body">
             <div class="border-border my-2 border-t" />
             <p class="pb-1 text-sm text-balance">{{ question }}</p>
-            <!-- pb-1 on the paragraph above and the card below give the same gap on each
-                 side of the button, so it sits centred in the card rather than low. -->
+            <!-- pb-2 on the card is the gap below this row, and the paragraph's pb-1 is
+                 the gap above it. The button is a pill with a border, so an equal padding
+                 value read as tight underneath: a few px more below is what makes the two
+                 gaps look the same. -->
             <div class="flex justify-center">
               <SourcesButton :citations="citations" @show="emit('show-sources')" />
             </div>

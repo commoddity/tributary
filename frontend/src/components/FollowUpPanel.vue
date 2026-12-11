@@ -59,7 +59,6 @@ const emit = defineEmits<{
   (e: 'add-work', title: string): void
   (e: 'remove-work', title: string): void
   (e: 'search-works', query: string): void
-  (e: 'start-new'): void
   /** Ticked aims changed, so the view can append them to the question. */
   (e: 'update:aims', value: string[]): void
   /**
@@ -371,10 +370,6 @@ watch(reportedWorks, (works) => {
               <label for="follow-up-focus-only" class="text-xs">Only focus on these works</label>
             </div>
           </div>
-
-          <button type="button" class="self-start text-xs underline" @click="emit('start-new')">
-            Start a new question
-          </button>
         </div>
       </div>
     </div>

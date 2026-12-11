@@ -61,8 +61,9 @@ re-checks their quality-bar list rather than duplicating them.
       inheriting method and sources, and its report lands as a new turn (`TestFollowUpPaths`).
 - [x] Success 5: the still-open rows are tickable and capped, and a focus work switches the action
       (`ChatView.test.ts`: the cap case and the picker case).
-- [x] Success 6: "Start a new question" opens a new conversation without losing the report's thread
-      (`ChatView.test.ts`: the new-question case).
+- [x] Success 6: a fresh conversation is reachable from the sidebar's New chat without losing the
+      report's thread, and the continue panel carries no second copy
+      (`ChatView.test.ts`: the new-question case and the absence case).
 - [x] The measured failure: the definitional question is answered as a clarification, and no
       seven-sub-question plan is drafted (`ChatView.test.ts`: a plain submit after a report calls
       clarify and not create, and `TestFollowUpPaths` asks exactly that question).
@@ -105,8 +106,15 @@ re-checks their quality-bar list rather than duplicating them.
       case).
 - [x] The action row carries no hint line under the buttons, and the prompt is shorter by
       that height rather than leaving an empty band (`ChatView.test.ts`).
-- [x] The source button sits with equal space above and below it in the question header
+- [x] The source button sits with a slightly larger gap below than above, because equal
+      padding values read as tight underneath a bordered pill
       (`PinnedQuestion.test.ts`: the spacing case).
+- [x] The transcript fades into the page at both edges: the top fade returns inside the
+      scroll viewport (the question header no longer cuts the text off with a hard line),
+      and neither fade carries a backdrop blur, which was spreading near-white text into a
+      grey haze (`style.test.ts`: the gradient-only rule; `ChatView.test.ts`: both fades).
+- [x] The continue panel holds no Start a new question control; the sidebar's New chat is
+      the way out (`ChatView.test.ts`: the absence case and the sidebar case).
 - [x] The citation popover is frosted glass like the modal and 20% wider (28.8rem), while
       the cited passage stays fully opaque and runs the full card width
       (`CitationPopover.test.ts`: the glass, width and opacity cases).

@@ -1410,7 +1410,6 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    // The pinned question is collapsible, open by default, so it does not hold four
     // Collapsing the pinned question changes the transcript's height. Stick-to-bottom
     // springs to the new bottom on every resize by default, so the text was pushed down
     // and then bounced back up over the transition. An instant resize settles it at once
@@ -1425,7 +1424,8 @@ describe('ChatView', () => {
     })
 
     // lines of the reader's own question in front of the report.
-    it('collapses the pinned research question', async () => {      const wrapper = await mountReportThread(async () => listResponse())
+    it('collapses the pinned research question', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
       const toggle = wrapper.get('[data-testid="research-question-toggle"]')
       expect(toggle.attributes('aria-expanded')).toBe('true')
       await toggle.trigger('click')
@@ -1447,6 +1447,42 @@ describe('ChatView', () => {
       await toggle.trigger('click')
       await flushPromises()
       expect(toggle.attributes('aria-checked')).toBe('true')
+      wrapper.unmount()
+    })
+
+    /**
+     * The transcript softens into the page at both edges.
+     *
+     * The top fade disappeared when the question became a header outside the scroll box,
+     * which left a hard cut-off line at the header's edge. It is back, inside the scroll
+     * viewport, and both fades hide at the edge they belong to: a fade there would dim the
+     * lines the reader just scrolled to.
+     */
+    it('fades the transcript at whichever edge still has text beyond it', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+
+      // Parked at both ends: nothing is cut off, so neither fade is drawn.
+      expect(wrapper.find('[data-testid="transcript-fade-top"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="transcript-fade-bottom"]').exists()).toBe(false)
+
+      // jsdom has no layout, so the scroll metrics are supplied by hand and the reader's
+      // scroll is simulated with the event TranscriptEdges listens for. The listener sits
+      // on the inner `overflow: auto` box, not on the role="log" wrapper around it.
+      const scroller = wrapper.get('[role="log"] div[style*="overflow"]').element as HTMLElement
+      Object.defineProperty(scroller, 'scrollHeight', { value: 4000, configurable: true })
+      Object.defineProperty(scroller, 'clientHeight', { value: 1000, configurable: true })
+      Object.defineProperty(scroller, 'scrollTop', { value: 1500, configurable: true })
+      scroller.dispatchEvent(new Event('scroll'))
+      await flushPromises()
+
+      // Mid-scroll: text continues in both directions, so both fades are drawn.
+      expect(wrapper.find('[data-testid="transcript-fade-top"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="transcript-fade-bottom"]').exists()).toBe(true)
+
+      // The top fade is inside the transcript's box, not over the question header.
+      const question = wrapper.get('[data-testid="research-question"]')
+      const fade = wrapper.get('[data-testid="transcript-fade-top"]')
+      expect(question.element.contains(fade.element)).toBe(false)
       wrapper.unmount()
     })
 
@@ -1555,13 +1591,23 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    // The reader whose next thought is not a follow-up needs a way out that does not
-    // throw the report away.
-    it('starts a new question without losing the report thread', async () => {
+    // The continue panel holds what the next turn inherits and aims at. Starting a fresh
+    // thread is not that, and the sidebar's New chat already does it — a second copy
+    // inside a panel about *continuing* this thread read as a contradiction.
+    it('does not offer a new question inside the continue panel', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
-      const startFresh = wrapper.findAll('button').find((b) => b.text() === 'Start a new question')
-      expect(startFresh).toBeTruthy()
-      await startFresh?.trigger('click')
+      expect(wrapper.findAll('button').some((b) => b.text() === 'Start a new question')).toBe(false)
+      expect(wrapper.get('[data-testid="follow-up-panel"]').text()).not.toContain('Start a new question')
+      wrapper.unmount()
+    })
+
+    // The reader whose next thought is not a follow-up still has a way out that does not
+    // throw the report away.
+    it('starts a new question from the sidebar without losing the report thread', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const newChat = wrapper.findAll('button').find((b) => b.text() === 'New chat')
+      expect(newChat).toBeTruthy()
+      await newChat?.trigger('click')
       await flushPromises()
       // A fresh thread: no conversation in the URL, and the empty state is back.
       expect(router.currentRoute.value.query.conversation_id).toBeUndefined()

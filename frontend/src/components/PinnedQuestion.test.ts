@@ -59,21 +59,20 @@ describe('PinnedQuestion', () => {
   })
 
   /**
-   * The button sits centred in the card, with the same gap above and below it.
+   * The button sits balanced in the card, with a little more room below than above.
    *
-   * It used to sit noticeably low: the paragraph above carried its own bottom padding and
-   * the card added another, so the space under the button was larger than the space over
-   * it. The card's bottom padding is the single source of that gap, and the paragraph
-   * contributes the one above.
+   * Equal padding values did not look equal: the button is a bordered pill, so its own
+   * border sits above the card's bottom edge and the gap read as tight underneath. The
+   * card's bottom padding is the single source of that gap, and the paragraph above
+   * contributes the one over the button.
    */
-  it('gives the source button the same gap above and below', () => {
+  it('gives the source button a little more room below than above', () => {
     const wrapper = mountQuestion()
     const card = wrapper.get('[data-testid="research-question"] > div')
-    // One symmetric bottom padding on the card, not a second one on the button's row.
-    expect(card.classes()).toContain('pb-1')
-    expect(card.classes()).not.toContain('pb-2')
+    // A few px more than the paragraph's padding above it, and only one source of it.
+    expect(card.classes()).toContain('pb-2')
     expect(card.classes()).not.toContain('pb-3')
-    // The button's own row adds nothing below it.
+    // The button's own row adds nothing below it, so the two cannot stack up.
     const row = wrapper.get('[data-testid="view-sources-button"]').element.parentElement
     expect(row?.className ?? '').not.toContain('pb-')
   })
