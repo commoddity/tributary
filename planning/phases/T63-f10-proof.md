@@ -68,6 +68,24 @@ re-checks their quality-bar list rather than duplicating them.
       clarify and not create, and `TestFollowUpPaths` asks exactly that question).
 - [x] Quality bar: the two-action path tests, the single-work scope exception test, the citation
       verification and the abstention test are all present and green.
+- [x] The step bar is the run's progress in every running state, including while a plan change is
+      applied, spans the full content width and is thick enough to read at a glance
+      (`ResearchStatus.test.ts`: one case per state, plus the width and track-height assertions).
+- [x] A follow-up records the works it compares on its question turn, so the thread shows them as
+      chips and a reload shows the same thing (`TestFollowUpRecordsTheWorksItCompares`,
+      `ChatView.test.ts`: the stored-turn case).
+- [x] A continued report says it continues, naming the earlier question and that report's
+      conclusion, and the same sentence reaches the thread, the Markdown, the print page and the
+      EPUB (`synthesis_test.go`, `TestAFollowUpReportSaysWhatItContinues`).
+- [x] A thread with more than one report compiles into one document, with the thread's own
+      numbering and one source list, and pressing the action twice appends one turn
+      (`TestCompileWritesOneReportFromTheWholeThread`, `TestCompilingTwiceAppendsOneTurn`,
+      `TestAReportAfterACompileMakesItStaleAgain`, `TestCombineKeepsTheThreadsNumbering`).
+- [x] The pinned research question collapses from its header and is open by default
+      (`ChatView.test.ts`: the pinned-question case).
+- [x] The pinned question follows the newest research turn, so a follow-up's report sits under the
+      question it answers rather than the thread's first (`ChatView.test.ts`: the compiled-thread
+      case).
 - [x] Gaps found while walking the path are fixed here rather than deferred. Two were found by the
       earlier tasks' tests and fixed there: the meta event never reached the client, and a cited
       passage lost its provenance until `hitOf` carried it. The close-out's audit found three more,
