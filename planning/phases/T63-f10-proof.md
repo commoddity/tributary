@@ -98,6 +98,18 @@ re-checks their quality-bar list rather than duplicating them.
       into the dialog's own element, because the dialog hides everything outside itself
       from assistive technology and traps focus (`SourcesModal.test.ts`: the popover and
       show-in-context cases, the latter proven to fail without the portal target).
+- [x] The research question is a header above the transcript, not a `sticky` turn inside
+      it, so it is on screen from the first pixel of a report; the promoted turn is not
+      printed twice, and the header is not positioned as an overlay
+      (`PinnedQuestion.test.ts`, `ChatView.test.ts`: the header-outside-the-scroll-box
+      case).
+- [x] The action row carries no hint line under the buttons, and the prompt is shorter by
+      that height rather than leaving an empty band (`ChatView.test.ts`).
+- [x] The source button sits with equal space above and below it in the question header
+      (`PinnedQuestion.test.ts`: the spacing case).
+- [x] The citation popover is frosted glass like the modal and 20% wider (28.8rem), while
+      the cited passage stays fully opaque and runs the full card width
+      (`CitationPopover.test.ts`: the glass, width and opacity cases).
 - [x] Collapsing the pinned question no longer bounces the transcript: the resize is
       instant rather than a spring, so the height change settles once
       (`ChatView.test.ts`: the resize case).

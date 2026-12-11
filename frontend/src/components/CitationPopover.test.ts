@@ -116,6 +116,56 @@ describe('CitationPopover', () => {
     wrapper.unmount()
   })
 
+  /**
+   * The card is frosted glass like the sources modal, and 20% wider than it was.
+   *
+   * 20% of the old 24rem is 4.8rem, so the card is 28.8rem wide: a book's paragraph reads
+   * in noticeably fewer lines, which is the reason the popover exists.
+   */
+  it('is frosted glass and twenty per cent wider', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const card = document.body.querySelector('[data-slot="popover-content"]')
+    expect(card!.className).toContain('bg-popover/85')
+    expect(card!.className).toContain('backdrop-blur-2xl')
+    expect(card!.className).toContain('w-[28.8rem]')
+    wrapper.unmount()
+  })
+
+  /**
+   * The passage stays opaque inside the frosted card.
+   *
+   * It is the only block of running text in the popover, and a translucent paragraph over
+   * a report behind it is harder to read than the same words on a solid surface. It also
+   * runs the full card width, so it reads as a band rather than a patch in the glass.
+   */
+  it('keeps the cited passage opaque and full width', async () => {
+    setToken('dev')
+    stubFetch()
+    const wrapper = mount(CitationPopover, {
+      props: { citation, label: '[5]' },
+      attachTo: document.body,
+    })
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+
+    const region = document.body.querySelector('[data-testid="citation-passage"]')
+    expect(region!.className).toContain('bg-popover')
+    // Not the translucent surface: the class list must carry the solid colour exactly.
+    expect(region!.className.split(/\s+/)).not.toContain('bg-popover/85')
+    expect(region!.className).not.toContain('backdrop-blur')
+    // Full width, so the band is not inset inside the card's padding.
+    expect(region!.className).toContain('-mx-4')
+    wrapper.unmount()
+  })
+
   // A paraphrase is not found verbatim. The surrounding text is still what the
   // reader came for, so show it unmarked rather than dropping to the bare quote.
   it('falls back to surrounding text when the quote is not found verbatim', async () => {

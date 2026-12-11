@@ -138,8 +138,12 @@ const open = ref(false)
           {{ label }}
         </button>
       </PopoverTrigger>
+      <!-- Frosted glass to match the sources modal, and 20% wider than the old 24rem so
+           a book's paragraph reads in fewer lines. The cited passage below is the one
+           region that stays opaque: translucent body text over a report is hard to read,
+           and it is the part the reader opened the popover for. -->
       <PopoverContent
-        class="flex max-h-(--reka-popover-content-available-height) w-96 max-w-[calc(100vw-2rem)] flex-col overflow-hidden border bg-popover p-4 text-popover-foreground shadow-lg"
+        class="flex max-h-(--reka-popover-content-available-height) w-[28.8rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden bg-popover/85 p-4 text-popover-foreground shadow-2xl backdrop-blur-2xl"
         align="start"
         :side-offset="6"
         :collision-padding="12"
@@ -189,10 +193,16 @@ const open = ref(false)
 
         <!-- The cited passage in its context. This is the reason the reader opened
              the popover, so it always occupies its own scrollable region below
-             the metadata rather than being a preview that may be missing. -->
+             the metadata rather than being a preview that may be missing.
+             Opaque on purpose: it is the one block of running text in the popover, and
+             the frosted surface behind it would make a paragraph harder to read. The
+             negative inline margins cancel the card's padding so the opaque band runs
+             the full width, instead of reading as a patch inside the glass. It must be
+             able to shrink, or a long excerpt pushes the action row out of the card's max
+             height and the popover clips it. -->
         <div
           v-if="hasPassage"
-          class="border-border min-h-0 flex-1 max-h-[min(50vh,22rem)] overflow-y-auto border-t pt-3"
+          class="-mx-4 mt-3 min-h-0 shrink overflow-y-auto border-border bg-popover px-4 py-3 max-h-[min(50vh,22rem)]"
           data-testid="citation-passage"
         >
           <blockquote v-if="excerpt" class="border-l-2 pl-3 text-sm leading-relaxed">
