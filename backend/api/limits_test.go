@@ -17,6 +17,7 @@ import (
 	"github.com/commoddity/tributary/backend/auth/authtest"
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/usage"
 )
@@ -164,6 +165,10 @@ func TestPostClarify_searchUnaffectedByLimit(t *testing.T) {
 
 // failingRunner fails after admission, which is what a retrieval outage looks like.
 type failingRunner struct{}
+
+func (failingRunner) Get(context.Context, string, uuid.UUID) (research.View, error) {
+	return research.View{State: "done"}, nil
+}
 
 func (failingRunner) Clarify(context.Context, string, uuid.UUID, string, func(clarify.Event) error) error {
 	return errors.New("retrieval down")

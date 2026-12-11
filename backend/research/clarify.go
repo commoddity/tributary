@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -14,11 +15,30 @@ import (
 
 // ClarifyStore is the persistence one clarification needs. The store implements it.
 type ClarifyStore interface {
+	GetResearchJob(ctx context.Context, id uuid.UUID) (store.ResearchJob, error)
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 	ResearchJobConversation(ctx context.Context, jobID uuid.UUID) (uuid.UUID, bool)
 	BeginChatTurn(ctx context.Context, owner string, convID *uuid.UUID, userText string) (store.ChatTurn, error)
 	SaveAssistantMessage(ctx context.Context, in store.AssistantSave) error
 	HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error)
+}
+
+// Get is the ownership check the route performs before it opens a stream.
+//
+// Another caller's job is ErrNotFound rather than a refusal, so a probe cannot tell a
+// job it may not read from one that does not exist.
+func (c CorpusClarifier) Get(ctx context.Context, owner string, id uuid.UUID) (View, error) {
+	job, err := c.Store.GetResearchJob(ctx, id)
+	if errors.Is(err, store.ErrResearchJobNotFound) {
+		return View{}, ErrNotFound
+	}
+	if err != nil {
+		return View{}, err
+	}
+	if job.Owner != owner {
+		return View{}, ErrNotFound
+	}
+	return viewOf(job), nil
 }
 
 // CorpusClarifier answers a follow-up from the report a job wrote.

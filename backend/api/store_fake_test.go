@@ -24,6 +24,8 @@ type memChatStore struct {
 	report report.Report
 	// noReport makes LatestReport report a missing report.
 	noReport bool
+	// jobOwner is the subject GetResearchJob reports; empty means no such job.
+	jobOwner string
 }
 
 func newMemChatStore() *memChatStore {
@@ -39,6 +41,8 @@ func newClarifyStore() *memChatStore {
 		ConversationSummary: store.ConversationSummary{ID: cid},
 	}
 	st.report = report.Report{Sources: []report.Source{{DocumentID: 1, ChunkID: 10, Title: "Doc"}}}
+	// The dev token's subject, so the ownership check the route performs passes.
+	st.jobOwner = "dev"
 	return st
 }
 
@@ -124,6 +128,17 @@ func (m *memChatStore) LatestReport(context.Context, uuid.UUID) (report.Report, 
 		return report.Report{}, store.ErrReportNotFound
 	}
 	return m.report, nil
+}
+
+// GetResearchJob is the ownership check the clarify route performs. The fake reports
+// the owner a test set, so a cross-owner case can be exercised.
+func (m *memChatStore) GetResearchJob(context.Context, uuid.UUID) (store.ResearchJob, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.jobOwner == "" {
+		return store.ResearchJob{}, store.ErrResearchJobNotFound
+	}
+	return store.ResearchJob{Owner: m.jobOwner, State: "done"}, nil
 }
 
 // ResearchJobConversation returns the one conversation a test set up, so a

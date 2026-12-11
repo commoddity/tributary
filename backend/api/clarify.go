@@ -20,6 +20,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/usage"
 )
 
@@ -43,6 +44,10 @@ type ClarifyDeps struct {
 // The service owns the report, the thread and the citation numbering, so this stays a
 // transport concern: the handler authorizes, meters and forwards events.
 type ClarifyRunner interface {
+	// Get is the ownership check the route performs before it opens a stream. A job
+	// that is not the caller's reports research.ErrNotFound, which the handler turns
+	// into 404 rather than clarifying someone else's report.
+	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Clarify(ctx context.Context, owner string, id uuid.UUID, question string, sink func(clarify.Event) error) error
 }
 
@@ -118,6 +123,17 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	}
 	question, ok := h.parseClarifyBody(w, r)
 	if !ok {
+		return
+	}
+	// Ownership is checked before the stream opens, so another caller gets a plain
+	// 404 rather than a stream that ends in an error event. The service's Get filters
+	// on the subject, which is the same rule every research route uses.
+	if _, err := h.deps.Runner.Get(r.Context(), id.Subject, jobID); err != nil {
+		if errors.Is(err, research.ErrNotFound) {
+			h.reject(w, "clarify", http.StatusNotFound, "not_found", "research job not found")
+			return
+		}
+		h.reject(w, "clarify", http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 	handle, reserved := h.reserveUsage(w, r, id.Subject, question)

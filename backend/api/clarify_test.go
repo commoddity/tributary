@@ -227,6 +227,29 @@ func TestPostClarify_errorsAndGuards(t *testing.T) {
 	}
 }
 
+// TestPostClarify_refusesAnotherOwnersJob is the ownership rule: a job that is not the
+// caller's reports 404 and no stream opens, so a probe cannot tell "not yours" from
+// "does not exist".
+func TestPostClarify_refusesAnotherOwnersJob(t *testing.T) {
+	st := &captureChatStore{memChatStore: *newClarifyStore()}
+	st.jobOwner = "someone-else"
+	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())
+	c.Store = st
+	srv := serveClarify(t, clarifyDeps{runner: c, store: &st.memChatStore})
+	rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("code=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var out map[string]string
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	if out["error"] != "not_found" {
+		t.Fatalf("error=%v, want not_found", out)
+	}
+	if st.citations != 0 {
+		t.Fatalf("a refused request wrote %d citations", st.citations)
+	}
+}
+
 // TestPostClarify_citationCarriesProvenance protects the citation card: author and
 // outbound link are resolved on the hit, and a regression that drops them shows here
 // rather than as a blank tooltip.
