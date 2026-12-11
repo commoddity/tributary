@@ -155,7 +155,7 @@ var allowed = map[string][]string{
 	"mcp":      {"name", "instructions"},
 	"identity": {"issuer", "audience", "jwks_cache_ttl", "leeway", "ca_file", "management_client_id", "connection"},
 	"usage":    {"daily_quick", "daily_research", "monthly_cap_usd", "estimate_output_tokens"},
-	"web_auth": {"issuer", "client_id", "audience", "redirect_uri", "logout_redirect_uri"},
+	"web_auth": {"issuer", "client_id", "client_secret", "audience", "redirect_uri", "logout_redirect_uri"},
 	"models":   nil,
 }
 
@@ -163,7 +163,14 @@ var allowed = map[string][]string{
 var secretSections = map[string]bool{"db": true, "auth": true}
 
 // secretKeys are keys inside non-secret sections whose values come only from the environment.
-var secretKeys = map[string]bool{"embed.api_key": true, "rerank.api_key": true}
+var secretKeys = map[string]bool{
+	"embed.api_key":  true,
+	"rerank.api_key": true,
+	// The web client is confidential, so it holds a secret. The web_auth section
+	// is otherwise public (it is served to the browser), so the secret is
+	// env-only rather than making the whole section secret.
+	"web_auth.client_secret": true,
+}
 
 // envKeys maps non-secret environment variables to dotted YAML keys.
 var envKeys = map[string]string{
@@ -288,6 +295,7 @@ var defaults = map[string]string{
 	"usage.estimate_output_tokens": "800",
 	"web_auth.issuer":              "",
 	"web_auth.client_id":           "",
+	"web_auth.client_secret":       "",
 	"web_auth.audience":            "",
 	"web_auth.redirect_uri":        "",
 	"web_auth.logout_redirect_uri": "",
@@ -421,6 +429,10 @@ func load(path string, environ []string) (Config, error) {
 			cfg.RerankAPIKey = value
 		case "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET":
 			cfg.ManagementClientSecret = value
+		case "TRIBUTARY_WEB_AUTH__CLIENT_SECRET":
+			// Never in YAML: web_auth is served to the browser, so only this one
+			// value is kept out of it. Goes through values so loadWebAuth sees it.
+			values["web_auth.client_secret"] = value
 		default:
 			if provider, ok := modelAPIKeyEnv(name); ok {
 				cfg.ModelAPIKeys[provider] = value
@@ -608,11 +620,13 @@ func validateIssuer(raw string) error {
 	return nil
 }
 
-// WebAuthConfig is the public browser sign-in config. It holds no secret: a
-// SPA client id is public by OpenID Connect design.
+// WebAuthConfig is the browser sign-in config. client_secret is the one secret
+// here and comes only from the environment: the rest is served to the browser
+// at GET /v1/auth/config.
 type WebAuthConfig struct {
 	Issuer            string
 	ClientID          string
+	ClientSecret      string
 	Audience          string
 	RedirectURI       string
 	LogoutRedirectURI string
@@ -644,7 +658,8 @@ func loadWebAuth(cfg *Config, values map[string]string) error {
 		}
 	}
 	cfg.WebAuth = WebAuthConfig{
-		Issuer: issuer, ClientID: clientID, Audience: audience,
+		Issuer: issuer, ClientID: clientID, ClientSecret: values["web_auth.client_secret"],
+		Audience:    audience,
 		RedirectURI: redirect, LogoutRedirectURI: logout,
 	}
 	return nil

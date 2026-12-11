@@ -9,6 +9,66 @@ OIDC discovery, caches the JWKS, verifies RS256 signatures, and checks `iss`,
 the token. There is no development token: a running server never accepts one,
 and setting `TRIBUTARY_AUTH__DEV_TOKEN` fails startup.
 
+## How the browser signs in
+
+The web app is a **confidential client**. It never holds a token: the API performs
+the OAuth exchange and keeps the tokens, and the browser receives one `HttpOnly`
+session cookie. This is what makes a page refresh free, and it means a script
+running in the page has nothing to steal.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor You
+    participant App as Web app<br/>(no tokens)
+    participant API as Tributary API
+    participant ZA as Auth server
+
+    You->>App: open the app
+    App->>API: GET /v1/auth/session
+    API-->>App: 401 (no session yet)
+    App->>API: GET /v1/auth/login?return_to=/
+    API->>API: state, PKCE verifier and nonce,<br/>signed into an HttpOnly cookie
+    API-->>You: 302 to /authorize
+    You->>ZA: sign in
+    ZA-->>You: 302 to /v1/auth/callback (code, state)
+    You->>API: GET /v1/auth/callback
+    API->>ZA: POST /token (code, verifier, client secret)
+    ZA-->>API: access, refresh and id tokens
+    API->>API: check nonce, keep tokens in memory
+    API-->>You: 302 to return_to<br/>Set-Cookie tributary_session
+    App->>API: GET /v1/whoami
+    Note over API: the cookie becomes a Bearer header
+    API-->>App: 200, signed in
+
+    Note over You,ZA: a refresh needs no click
+    You->>App: reload
+    App->>API: GET /v1/auth/session (cookie sent)
+    API-->>App: 200, land on the same page
+
+    Note over You,ZA: a long-lived tab
+    API->>ZA: POST /token (refresh token)
+    ZA-->>API: fresh pair
+```
+
+Four things follow from that shape:
+
+- **Refresh costs nothing** because the cookie is the session. There is no
+  re-authentication step and no silent iframe.
+- **The auth server may live anywhere.** Every call it makes with the API is
+  server-to-server; only the two redirects involve the browser.
+- **The API is the only entry point.** Routes stay registered against a bearer
+  token; one middleware exchanges the cookie for that header, so a browser request
+  and a CLI request take the same path through the same permission check.
+- **A cookie needs more care than a header.** It is attached automatically, so
+  state-changing requests are refused unless they come from this origin, and the
+  cookie is `SameSite=Lax` (never `Strict`, which would withhold it on the redirect
+  back from the auth server).
+
+Sessions live in the API's memory, so restarting it signs everyone out. That is a
+deliberate trade: writing a session down would mean writing down the refresh token,
+which is the one thing this design exists to avoid.
+
 ## Run it locally
 
 `docker/auth/` runs zeroauthy, an Auth0-compatible server, as its own Compose
@@ -114,18 +174,26 @@ Create machine-to-machine applications and grant each only what it needs:
 - an ingest connector, granted `ingest:write`
 - a local web token application, granted `chat:use`, until browser sign-in exists
 
-## Create the Single Page Application
+## Create the web application
 
-The web app signs in with authorization code + PKCE, so the auth server needs a SPA
-application:
+The browser app is a **Regular Web Application**, not a SPA. It signs in with
+authorization code + PKCE, but the Go API performs the exchange: the API holds the
+client secret and the tokens, and the browser only ever receives an `HttpOnly`
+session cookie. That is why a page refresh costs nothing and why no token is ever
+reachable from JavaScript.
 
 | Setting | Local value |
 | --- | --- |
-| Application type | Single Page Application |
-| Allowed callback URLs | `http://127.0.0.1:5173/callback` |
+| Application type | Regular Web Application |
+| Token endpoint authentication | `client_secret_post` |
+| Allowed callback URLs | `http://127.0.0.1:5173/v1/auth/callback` |
 | Allowed logout URLs | `http://127.0.0.1:5173/` |
 | Granted permissions | `chat:use` |
 | Refresh token rotation | on |
+
+The callback goes through the web origin's `/v1` proxy to the API, so the browser and
+the API stay same-origin and the session cookie is first-party. The auth server may
+live anywhere: every call it makes with the API is server-to-server.
 
 Enable an email-link connection and a passkey connection, and leave public sign-up
 disabled: an admin invites people. `http://127.0.0.1` and `http://localhost` count as
@@ -216,22 +284,32 @@ otherwise. The same keys are environment variables: `TRIBUTARY_IDENTITY__ISSUER`
 `TRIBUTARY_IDENTITY__AUDIENCE`, `TRIBUTARY_IDENTITY__JWKS_CACHE_TTL`,
 `TRIBUTARY_IDENTITY__LEEWAY`, `TRIBUTARY_IDENTITY__CA_FILE`.
 
-The browser needs the SPA client id and the callback URLs. They are served publicly at
+The browser needs the client id and the callback URLs. They are served publicly at
 `GET /v1/auth/config`, so they live in the non-secret `web_auth` section:
 
 ```yaml
 web_auth:
   issuer: https://auth.example.test/
-  client_id: <the SPA application's client id>
+  client_id: <the web application's client id>
   audience: https://api.example.test
-  redirect_uri: http://127.0.0.1:5173/callback
-  logout_redirect_uri: http://127.0.0.1:5173/
+  redirect_uri: https://app.example.test/v1/auth/callback
+  logout_redirect_uri: https://app.example.test/
 ```
 
+The client **secret** is the one value here that is not public, and it must not be in
+the file: `web_auth` is served to the browser, so `client_secret` is refused in YAML
+and comes only from `TRIBUTARY_WEB_AUTH__CLIENT_SECRET`.
+
 Environment names: `TRIBUTARY_WEB_AUTH__ISSUER`, `TRIBUTARY_WEB_AUTH__CLIENT_ID`,
-`TRIBUTARY_WEB_AUTH__AUDIENCE`, `TRIBUTARY_WEB_AUTH__REDIRECT_URI`,
-`TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI`. Without them the web app shows
-"Sign-in is not configured" and cannot call the API.
+`TRIBUTARY_WEB_AUTH__CLIENT_SECRET`, `TRIBUTARY_WEB_AUTH__AUDIENCE`,
+`TRIBUTARY_WEB_AUTH__REDIRECT_URI`, `TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI`. Without
+them the web app shows "Sign-in is not configured" and cannot call the API.
+
+The session cookie is `HttpOnly` and `SameSite=Lax`. Lax is required, not incidental:
+the callback arrives as a redirect from the auth server's origin, and `Strict` would
+withhold the cookie and fail every sign-in silently. If the web app and the API are
+ever served from different *sites* rather than different hosts, the cookie needs
+`SameSite=None; Secure` and the API needs CORS with credentials.
 
 A local auth server with its own CA needs `identity.ca_file` pointing at the
 certificate inside the container, plus a mount and an `extra_hosts` entry so the
@@ -250,8 +328,9 @@ curl -s https://<issuer-host>/oauth/token \
 
 ## Use the token
 
-- **Web app:** press **Sign in**. The browser signs in with authorization code + PKCE and holds
-the access token in memory only. It never writes the token to storage.
+- **Web app:** press **Sign in**. The browser is redirected to the auth server, which
+  returns to `/v1/auth/callback` on the API. The API performs the code exchange and holds the
+  tokens; the browser receives one `HttpOnly` session cookie and never a token.
 - **`push`:** export `TRIBUTARY_AUTH__PUSH_TOKEN` with an `ingest:write` token.
   The CLI sends it as a bearer token and does not run client credentials itself.
 - **MCP:** send `Authorization: Bearer <mcp:read token>` to `POST /mcp`.

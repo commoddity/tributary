@@ -22,9 +22,15 @@ import (
 // wantRoutes is the binding route to permission map. "public" marks the two
 // health routes. Every route must appear here, and nothing else may.
 var wantRoutes = map[string]string{
-	"GET /healthz":                            "public",
-	"GET /readyz":                             "public",
-	"GET /v1/auth/config":                     "public",
+	"GET /healthz":        "public",
+	"GET /readyz":         "public",
+	"GET /v1/auth/config": "public",
+	// The browser's sign-in. Login and callback are public by necessity: no
+	// session exists yet. Logout and session grant nothing on their own.
+	"GET /v1/auth/login":                      "public",
+	"GET /v1/auth/callback":                   "public",
+	"GET /v1/auth/logout":                     "public",
+	"GET /v1/auth/session":                    "public",
 	"GET /v1/whoami":                          string(auth.ChatUse),
 	"GET /v1/runtime":                         string(auth.ChatUse),
 	"POST /v1/research/{id}/clarify":          string(auth.ResearchRun),
@@ -228,6 +234,16 @@ func TestRoutePermissions(t *testing.T) {
 		MaxDocuments:     1,
 		MaxRequestBytes:  1,
 		MaxDocumentBytes: 1,
+		// Set so the browser session routes are mounted and therefore checked;
+		// with these empty they would be skipped and the map below would only
+		// describe the bearer-only surface.
+		WebAuth: config.WebAuthConfig{
+			Issuer:       "https://auth.example.test/",
+			ClientID:     "tributary-web",
+			ClientSecret: "test-secret",
+			Audience:     "https://api.example.test",
+			RedirectURI:  "https://app.example.test/v1/auth/callback",
+		},
 	}
 	srv, err := buildServer(cfg, slog.NewJSONHandler(io.Discard, nil), &store.Store{}, nil, authn)
 	if err != nil {

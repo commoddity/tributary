@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -16,9 +15,6 @@ import (
 
 // maxTokenBytes caps the token the validator will parse.
 const maxTokenBytes = 8192
-
-// clientCredentials is the grant type a machine-to-machine token reports.
-const clientCredentials = "client-credentials"
 
 // Settings configure a Validator.
 type Settings struct {
@@ -124,7 +120,9 @@ func (v *Validator) Authenticate(ctx context.Context, token string) (auth.Identi
 	}, nil
 }
 
-// tokenClaims is the subset of an access token this service reads.
+// tokenClaims is the subset of an access token this service reads. The shape and
+// the permission rule live in auth, so the session endpoint and the validator
+// cannot disagree about what a token grants.
 type tokenClaims struct {
 	jwt.RegisteredClaims
 	Permissions []string `json:"permissions"`
@@ -132,26 +130,9 @@ type tokenClaims struct {
 	GrantType   string   `json:"gty"`
 }
 
-// permissions applies the claim rule: a client-credentials token reads its
-// space-separated scope, every other token reads the permissions array.
-// Anything outside the closed set is dropped, and a missing claim yields no
-// permissions, which the route helper answers with 403.
+// permissions applies the closed-set rule from auth.
 func (c tokenClaims) permissions() []auth.Permission {
-	var raw []string
-	if c.GrantType == clientCredentials {
-		raw = strings.Fields(c.Scope)
-	} else {
-		raw = c.Permissions
-	}
-	perms := make([]auth.Permission, 0, len(raw))
-	for _, r := range raw {
-		p := auth.Permission(r)
-		if p.Valid() && !slices.Contains(perms, p) {
-			perms = append(perms, p)
-		}
-	}
-	slices.Sort(perms)
-	return perms
+	return auth.PermissionsFrom(c.Permissions, c.Scope, c.GrantType)
 }
 
 // reasonFor maps a jwt error to a fixed, loggable reason. Algorithm failures

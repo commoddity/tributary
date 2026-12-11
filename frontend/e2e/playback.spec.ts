@@ -114,63 +114,20 @@ function json(body: unknown) {
 }
 
 /**
- * fulfillOIDC answers the three auth-server calls the sign-in flow makes, so a
- * browser proof can reach the chat without a real identity provider.
+ * fulfillSession answers the session probe the app makes on load.
  *
- * The access token is a well-formed unsigned JWT: the e2e API stubs never
- * verify it, and the app only checks that it exists and carries an expiry. The
- * id_token must echo the nonce from the authorize request — the app rejects a
- * callback whose nonce does not match, which is the replay guard.
+ * Sign-in itself now belongs to the API: it performs the exchange and keeps the
+ * tokens, and the browser only ever holds a session cookie. This suite has no API
+ * behind it, so the honest stub is "the API says you are signed in" — there is no
+ * browser-side flow left to fake, and the playback proofs are about the citation
+ * pane, not about how a session was obtained.
  */
-async function fulfillOIDC(route: Route, url: URL) {
-  if (url.pathname === '/.well-known/openid-configuration') {
-    await route.fulfill(json({
-      issuer: 'https://auth.example.test/',
-      authorization_endpoint: 'https://auth.example.test/authorize',
-      token_endpoint: 'https://auth.example.test/oauth/token',
-      jwks_uri: 'https://auth.example.test/.well-known/jwks.json',
-      end_session_endpoint: 'https://auth.example.test/logout',
-    }))
-    return
-  }
-  if (url.pathname === '/oauth/token') {
-    await route.fulfill(json({
-      access_token: e2eJWT({}),
-      token_type: 'Bearer',
-      expires_in: 3600,
-      refresh_token: 'e2e-refresh',
-      id_token: e2eJWT({ nonce: pendingNonce }),
-    }))
-    return
-  }
-  if (url.pathname === '/authorize') {
-    pendingNonce = url.searchParams.get('nonce') ?? ''
-    const state = url.searchParams.get('state') ?? ''
-    const redirect = url.searchParams.get('redirect_uri') ?? ''
-    const target = new URL(redirect)
-    target.searchParams.set('code', 'e2e-code')
-    target.searchParams.set('state', state)
-    await route.fulfill({ status: 302, headers: { location: target.toString() }, body: '' })
-    return
-  }
-  await route.fulfill(json({}))
-}
-
-/** The nonce the app sent, echoed back in the id_token. */
-let pendingNonce = ''
-
-/** e2eJWT builds an unsigned JWT with a far-future expiry. */
-function e2eJWT(extra: Record<string, unknown>): string {
-  const enc = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url')
-  const exp = Math.floor(Date.now() / 1000) + 3600
-  return `${enc({ alg: 'none', typ: 'JWT' })}.${enc({
-    sub: 'auth0|e2e',
-    aud: 'https://api.example.test',
-    iss: 'https://auth.example.test/',
-    exp,
-    permissions: ['chat:use'],
-    ...extra,
-  })}.`
+function fulfillSession(route: Route) {
+  return route.fulfill(json({
+    subject: 'auth0|e2e',
+    permissions: ['chat:use', 'research:run'],
+    expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+  }))
 }
 
 async function fulfillApi(route: Route, citation: CitationBody, document: DocumentBody, text: string) {
@@ -178,14 +135,18 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
   const path = url.pathname
   if (path === '/v1/auth/config') {
     // Without this the app renders "Sign-in is not configured" and never mounts
-    // the chat, so every browser proof needs a session.
+    // the chat, so every browser proof needs the public config.
     await route.fulfill(json({
       issuer: 'https://auth.example.test/',
       client_id: 'tributary-web',
       audience: 'https://api.example.test',
-      redirect_uri: 'http://127.0.0.1:4173/callback',
+      redirect_uri: 'http://127.0.0.1:4173/v1/auth/callback',
       logout_redirect_uri: 'http://127.0.0.1:4173/',
     }))
+    return
+  }
+  if (path === '/v1/auth/session') {
+    await fulfillSession(route)
     return
   }
   if (path === '/v1/runtime') {
@@ -278,16 +239,13 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
 }
 
 /**
- * signIn completes the stubbed authorization-code flow, leaving the app on the
- * chat view with a token in memory. The access token lives only in memory, so
- * there is no shortcut: the redirect has to happen.
+ * signIn waits for the app to reach the chat view.
+ *
+ * There is nothing to click: the API reports the session on load, so a signed-in
+ * reader never sees the gate. The stub answers /v1/auth/session above, which is
+ * the same shape a real API returns.
  */
 async function signIn(page: Page) {
-  const button = page.getByRole('button', { name: 'Sign in' })
-  if (await button.isVisible().catch(() => false)) {
-    await button.click()
-    await page.waitForURL('**/?*', { timeout: 15000 }).catch(() => {})
-  }
   // The composer's hint now names the thread's state, so it is not always the
   // empty-thread wording. Wait for the textarea itself: this helper is about
   // finishing sign-in, not about which hint the composer happens to show.
@@ -307,7 +265,11 @@ async function openSource(page: Page, citation: CitationBody, document: Document
       return
     }
     if (host === 'auth.example.test') {
-      await fulfillOIDC(route, url)
+      // The browser talks to the auth server only by top-level redirect, which
+      // never reaches this handler. Any fetch from the page to it means a token
+      // flow has crept back into the browser.
+      forbidden.push(url.href)
+      await route.abort()
       return
     }
     if (host !== '127.0.0.1' && host !== 'www.youtube-nocookie.com') {

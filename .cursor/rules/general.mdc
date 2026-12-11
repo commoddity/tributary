@@ -145,7 +145,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/auth/**`, `backend/identity/**`, `backend/usage/**`, `backend/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
 | `docker/auth/**` | `zeroauthy.mdc`, `local-stack.mdc` |
 | `backend/server/**`, `frontend/src/**` | `security.mdc` |
-| `frontend/src/lib/oidc.ts`, `frontend/src/lib/auth.ts`, `frontend/src/lib/session.ts`, `frontend/src/App.vue` | `pkce.mdc`, `security.mdc` |
+| `backend/websession/**`, `backend/auth/**`, `frontend/src/lib/session.ts`, `frontend/src/App.vue`, `docker/auth/**`, `docker/compose/compose.auth.yaml` | `pkce.mdc`, `security.mdc` |
 | `frontend/**` | `vue.mdc` |
 | `docs/**`, `README.md`, `planning/FUTURE.md` | `astro.mdc`, `docs.mdc` |
 | `.github/**` | `ci.mdc` |

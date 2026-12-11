@@ -165,9 +165,10 @@ export class APIError extends Error {
   }
 }
 
-// The access token lives in memory only, held by the auth store. These
-// accessors exist so every call site keeps its shape; setToken is for tests and
-// the legacy field during the sign-in migration.
+// The browser app no longer holds a token: the API keeps the OAuth tokens and the
+// browser sends one HttpOnly cookie, which fetch attaches on its own for a
+// same-origin /v1 call. These accessors remain because the HTTP helpers below and
+// the tests are written against a bearer header; nothing sets a token at runtime.
 let memoryToken = '';
 
 export function getToken(): string {

@@ -343,15 +343,27 @@ func TestLoad(t *testing.T) {
 		{name: "usage output tokens above ceiling", yaml: "usage:\n  estimate_output_tokens: 100000\n", errHas: []string{"config: invalid usage.estimate_output_tokens"}},
 		{
 			name: "web_auth from file",
-			yaml: "web_auth:\n  issuer: https://auth.example.test/\n  client_id: spa\n  audience: https://api.example.test\n  redirect_uri: http://127.0.0.1:5173/callback\n  logout_redirect_uri: http://127.0.0.1:5173/\n",
+			yaml: "web_auth:\n  issuer: https://auth.example.test/\n  client_id: web\n  audience: https://api.example.test\n  redirect_uri: http://127.0.0.1:5173/v1/auth/callback\n  logout_redirect_uri: http://127.0.0.1:5173/\n",
 			want: with(func(c *Config) {
 				c.WebAuth = WebAuthConfig{
-					Issuer: "https://auth.example.test/", ClientID: "spa",
+					Issuer: "https://auth.example.test/", ClientID: "web",
 					Audience:          "https://api.example.test",
-					RedirectURI:       "http://127.0.0.1:5173/callback",
+					RedirectURI:       "http://127.0.0.1:5173/v1/auth/callback",
 					LogoutRedirectURI: "http://127.0.0.1:5173/",
 				}
 			}),
+		},
+		{
+			// The client is confidential, so the secret exists — but web_auth is
+			// served to the browser, so it must never be written in the file.
+			name:    "web_auth client secret from env",
+			environ: []string{"TRIBUTARY_WEB_AUTH__CLIENT_SECRET=s3cret"},
+			want:    with(func(c *Config) { c.WebAuth.ClientSecret = "s3cret" }),
+		},
+		{
+			name:   "web_auth client secret refused in yaml",
+			yaml:   "web_auth:\n  issuer: https://auth.example.test/\n  client_id: web\n  client_secret: leaked\n",
+			errHas: []string{`config: secret key "web_auth.client_secret" is not allowed in YAML`},
 		},
 		{
 			name:    "web_auth client id from env",

@@ -1,12 +1,23 @@
-// The app-wide auth instance, built once from the public config the API
-// serves. A view imports session only when it needs to act on the session; the
-// components stay prop-driven so tests never depend on this singleton.
+// The browser's session, as this app sees it.
+//
+// There is no token here. Sign-in is completed by the API, which keeps the tokens
+// and hands the browser one HttpOnly cookie; this module only asks who that cookie
+// belongs to. That is why a reload no longer costs a sign-in: the cookie is the
+// session, and it is sent with every request by the browser itself.
 
-import { watch } from 'vue'
+import { reactive } from 'vue'
 
-import { createAuth, type Auth } from './auth'
-import { setAuthStatusHandler, setToken } from './api'
-import { discover, exchangeCode, refresh } from './oidc'
+import { setToken } from './api'
+
+/** The states the app shell renders. */
+export type AuthState =
+  // message explains a failed sign-in attempt so the view can show it.
+  | { kind: 'signed-out'; message?: string }
+  | { kind: 'signing-in' }
+  | { kind: 'signed-in'; subject: string; permissions: string[] }
+  | { kind: 'expired' }
+  | { kind: 'forbidden' }
+  | { kind: 'limit'; resetsAt: string }
 
 export type PublicConfig = {
   issuer: string
@@ -16,15 +27,87 @@ export type PublicConfig = {
   logout_redirect_uri: string
 }
 
+export type Auth = {
+  readonly state: AuthState
+  beginSignIn: () => Promise<void>
+  signOut: () => Promise<void>
+  refresh: () => Promise<void>
+  hasPermission: (perm: string) => boolean
+}
+
 let instance: Auth | null = null
 let config: PublicConfig | null = null
-// The in-flight build. App and the callback page both call session() on the
-// same page load; caching the promise keeps them on ONE auth instance. Without
-// this they each build their own, and the callback signs in on the instance
-// the shell never sees.
+// The in-flight build. App mounts once, but tests and a remount can ask twice;
+// caching the promise keeps them on one instance.
 let building: Promise<Auth | null> | null = null
 
-/** loadConfig fetches the public browser auth config from the API. */
+function navigate(url: string): void {
+  window.location.assign(url)
+}
+
+export function createSessionAuth(deps: {
+  fetch: typeof fetch
+  navigate: (url: string) => void
+  path: () => string
+}): Auth {
+  const state = reactive<AuthState>({ kind: 'signed-out' })
+  let permissions: string[] = []
+
+  function setState(next: AuthState): void {
+    for (const key of Object.keys(state)) {
+      delete (state as Record<string, unknown>)[key]
+    }
+    Object.assign(state, next)
+  }
+
+  // refresh asks the API who the cookie belongs to. A 401 is simply signed out:
+  // it is the normal state on a first visit, not an error to report.
+  async function refresh(): Promise<void> {
+    try {
+      const res = await deps.fetch('/v1/auth/session', { headers: { accept: 'application/json' } })
+      if (res.ok) {
+        const body = (await res.json()) as { subject?: string; permissions?: string[] }
+        permissions = body.permissions ?? []
+        setState({ kind: 'signed-in', subject: body.subject ?? '', permissions })
+        return
+      }
+      permissions = []
+      if (res.status === 403) {
+        setState({ kind: 'forbidden' })
+        return
+      }
+      setState({ kind: 'signed-out' })
+    } catch {
+      permissions = []
+      setState({ kind: 'signed-out', message: 'The API could not be reached.' })
+    }
+  }
+
+  async function beginSignIn(): Promise<void> {
+    setState({ kind: 'signing-in' })
+    // The API starts the flow, so the PKCE verifier and the client secret never
+    // exist in this process. return_to is a path, never a URL.
+    deps.navigate(`/v1/auth/login?return_to=${encodeURIComponent(deps.path())}`)
+  }
+
+  async function signOut(): Promise<void> {
+    permissions = []
+    setState({ kind: 'signed-out' })
+    // The API drops the session and, when the server publishes one, redirects to
+    // the auth server's end-session endpoint.
+    deps.navigate('/v1/auth/logout')
+  }
+
+  return {
+    state,
+    beginSignIn,
+    signOut,
+    refresh,
+    hasPermission: (perm: string) => permissions.includes(perm),
+  }
+}
+
+/** loadConfig fetches the browser auth config, or null when it is not set up. */
 export async function loadConfig(): Promise<PublicConfig | null> {
   if (config) {
     return config
@@ -34,15 +117,14 @@ export async function loadConfig(): Promise<PublicConfig | null> {
     if (!res.ok) {
       return null
     }
-    const body = (await res.json()) as PublicConfig
-    config = body
-    return body
+    config = (await res.json()) as PublicConfig
+    return config
   } catch {
     return null
   }
 }
 
-/** session returns the app auth instance, or null when sign-in is not configured. */
+/** session returns the app session, or null when sign-in is not configured. */
 export async function session(): Promise<Auth | null> {
   if (instance) {
     return instance
@@ -63,59 +145,25 @@ async function build(): Promise<Auth | null> {
   if (!cfg || !cfg.issuer || !cfg.client_id) {
     return null
   }
-  const auth = createAuth({
-    config: {
-      issuer: cfg.issuer,
-      clientId: cfg.client_id,
-      audience: cfg.audience,
-      redirectURI: cfg.redirect_uri,
-      logoutRedirectURI: cfg.logout_redirect_uri,
-    },
-    discover,
-    exchangeCode: (input) => exchangeCode(input),
-    refresh: (input) => refresh(input),
-    navigate: (url) => {
-      window.location.assign(url)
-    },
-    now: () => Date.now(),
-    challengeFor: async (verifier) => {
-      const { challengeFor } = await import('./oidc')
-      return challengeFor(verifier)
-    },
-    randomString: () => {
-      const buf = new Uint8Array(32)
-      crypto.getRandomValues(buf)
-      return Array.from(buf, (b) => b.toString(16).padStart(2, '0')).join('')
-    },
+  // The cookie carries the credential, so the API client never sets an
+  // Authorization header for the browser app.
+  setToken('')
+  const auth = createSessionAuth({
+    fetch: (...args) => fetch(...args),
+    navigate,
+    path: () => window.location.pathname + window.location.search,
   })
+  // A message from a refused callback arrives as a query parameter, because the
+  // API redirected rather than rendering an error page.
+  const refusal = new URLSearchParams(window.location.search).get('auth_error')
+  if (refusal) {
+    await Promise.resolve()
+    Object.assign(auth.state, { kind: 'signed-out', message: refusal })
+  } else {
+    await auth.refresh()
+  }
   instance = auth
-
-  // Keep api.ts's bearer token in step with the session. Without this, every
-  // request goes out unauthenticated, answers 401, and the session is marked
-  // expired immediately after a successful sign-in. A watcher, not one call:
-  // the token appears only when the callback completes.
-  watch(() => auth.state.kind, () => syncToken(auth), { immediate: true })
-
-  // Route the API's auth outcomes into the session states the shell renders.
-  setAuthStatusHandler((status, body) => {
-    if (!instance) {
-      return
-    }
-    if (status === 401) {
-      instance.markExpired()
-      syncToken(instance)
-    } else if (status === 403) {
-      instance.markForbidden()
-    } else if (status === 429 && body.code === 'limit_reached') {
-      instance.markLimit(String(body.resets_at ?? ''))
-    }
-  })
-  return instance
-}
-
-// syncToken copies the session's access token into the API client.
-function syncToken(auth: Auth): void {
-  setToken(auth.token())
+  return auth
 }
 
 /** resetSession clears the singleton. Tests use it. */
@@ -127,7 +175,7 @@ export function resetSession(): void {
 }
 
 /** installSession replaces the singleton with a ready session. Tests use it to
- * mount the app in a signed-in state without an auth server. */
+ * mount the app in a signed-in state without an API. */
 export function installSession(auth: Auth): void {
   instance = auth
   config = { issuer: 'test', client_id: 'test', audience: '', redirect_uri: '', logout_redirect_uri: '' }

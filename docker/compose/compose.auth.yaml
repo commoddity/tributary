@@ -40,8 +40,11 @@ services:
       TRIBUTARY_IDENTITY__CONNECTION: Username-Password-Authentication
       TRIBUTARY_WEB_AUTH__ISSUER: https://localhost:8443/
       TRIBUTARY_WEB_AUTH__CLIENT_ID: tributary-web
+      # The browser app is a confidential client: the API holds the secret, never
+      # the browser. Published local-dev value, like the others above.
+      TRIBUTARY_WEB_AUTH__CLIENT_SECRET: ${TRIBUTARY_WEB_AUTH__CLIENT_SECRET:-local-web-secret-not-for-production}
       TRIBUTARY_WEB_AUTH__AUDIENCE: https://api.example.test
-      TRIBUTARY_WEB_AUTH__REDIRECT_URI: http://127.0.0.1:5173/callback
+      TRIBUTARY_WEB_AUTH__REDIRECT_URI: http://127.0.0.1:5173/v1/auth/callback
       TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI: http://127.0.0.1:5173/
 
 networks:

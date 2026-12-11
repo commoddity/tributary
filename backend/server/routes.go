@@ -10,20 +10,22 @@ import (
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/ingest"
 	"github.com/commoddity/tributary/backend/mcp"
+	"github.com/commoddity/tributary/backend/websession"
 )
 
 // Deps is everything the route table binds. A nil value omits that family,
 // which is how tests register a subset or how an instance without a database
 // or Management API starts.
 type Deps struct {
-	Ingest    *ingest.Deps
-	Retrieval *api.Deps
-	MCP       *mcp.Options
-	WebAuth   *config.WebAuthConfig
-	Runtime   *api.RuntimeDeps
-	Chat      *api.ClarifyDeps
-	Research  *ResearchDeps
-	Admin     *AdminDeps
+	Ingest     *ingest.Deps
+	Retrieval  *api.Deps
+	MCP        *mcp.Options
+	WebAuth    *config.WebAuthConfig
+	WebSession *websession.Handlers
+	Runtime    *api.RuntimeDeps
+	Chat       *api.ClarifyDeps
+	Research   *ResearchDeps
+	Admin      *AdminDeps
 }
 
 // ResearchDeps is the research family.
@@ -50,6 +52,15 @@ func Mount(srv *Server, d Deps) {
 
 	if d.WebAuth != nil {
 		srv.HandlePublic("GET /v1/auth/config", api.AuthConfigHandler(*d.WebAuth))
+	}
+	// The browser's sign-in. Login and callback are public by necessity: the
+	// point of them is that no session exists yet. Logout and session are public
+	// for the same reason in reverse, and neither grants access to anything.
+	if d.WebSession != nil {
+		srv.HandlePublic("GET /v1/auth/login", http.HandlerFunc(d.WebSession.Login))
+		srv.HandlePublic("GET /v1/auth/callback", http.HandlerFunc(d.WebSession.Callback))
+		srv.HandlePublic("GET /v1/auth/logout", http.HandlerFunc(d.WebSession.Logout))
+		srv.HandlePublic("GET /v1/auth/session", http.HandlerFunc(d.WebSession.Session))
 	}
 	if d.Runtime != nil {
 		srv.Handle("GET /v1/runtime", auth.ChatUse, api.NewRuntime(*d.Runtime))

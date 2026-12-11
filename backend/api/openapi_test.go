@@ -18,7 +18,24 @@ import (
 	"github.com/commoddity/tributary/backend/mcp"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/server"
+	"github.com/commoddity/tributary/backend/websession"
 )
+
+// mustClient returns a session client with an unreachable issuer: this test only
+// needs the routes registered, never a sign-in.
+func mustClient(t *testing.T) *websession.Client {
+	t.Helper()
+	c, err := websession.NewClient(websession.ClientConfig{
+		Issuer:       "https://auth.example.test/",
+		ClientID:     "tributary-web",
+		ClientSecret: "test-secret",
+		RedirectURI:  "https://app.example.test/v1/auth/callback",
+	}, nil, nil)
+	if err != nil {
+		t.Fatalf("websession.NewClient: %v", err)
+	}
+	return c
+}
 
 func TestRoutesMatchSpec(t *testing.T) {
 	tests := []struct {
@@ -65,12 +82,22 @@ func TestRoutesMatchSpec(t *testing.T) {
 		mcpOpts := mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"}
 		adminRead := admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}}
 		adminWrite := admin.WriteDeps{Writer: adminFakeWriter{}, Overrides: nil, Settings: adminFakeSettings{}}
+		// The browser session family must be registered here even though its routes
+		// are excluded from the spec: an unregistered family is invisible to this
+		// check, so a route could ship undocumented with the test still green.
+		session, err := websession.NewHandlers(websession.HandlerConfig{
+			Client: mustClient(t), Store: websession.New(websession.Settings{}),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		server.Mount(srv, server.Deps{
 			Ingest: &ingestDeps, Retrieval: &retrieval, Runtime: &runtime, Chat: &chat,
-			Research: &server.ResearchDeps{},
-			MCP:      &mcpOpts,
-			Admin:    &server.AdminDeps{Read: &adminRead, Write: &adminWrite},
-			WebAuth:  &config.WebAuthConfig{},
+			Research:   &server.ResearchDeps{},
+			MCP:        &mcpOpts,
+			Admin:      &server.AdminDeps{Read: &adminRead, Write: &adminWrite},
+			WebAuth:    &config.WebAuthConfig{},
+			WebSession: session,
 		})
 		if err := api.CheckRoutes(spec, srv.Patterns()); err != nil {
 			t.Fatal(err)

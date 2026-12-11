@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
@@ -11,7 +10,7 @@ import { authGate } from '@/lib/auth-gate'
 import { getRuntime, type ChatRuntime } from '@/lib/api'
 import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
-import type { Auth } from '@/lib/auth'
+import type { Auth } from '@/lib/session'
 
 const chatRuntime = ref<ChatRuntime | null>(null)
 const runtimeError = ref('')
@@ -19,17 +18,9 @@ const auth = ref<Auth | null>(null)
 const configured = ref(false)
 const ready = ref(false)
 
-// The callback route completes sign-in, so it must render before the gate:
-// there is no session yet, and the PKCE challenge is validated on that page.
-// useRoute() needs a router, so fall back to the location when one is absent
-// (a test that mounts App on its own).
-const route = useRoute()
-const isCallback = computed(() => (route?.path ?? window.location.pathname) === '/callback')
-
+// Sign-in completes on the API, not here: the callback path belongs to the Go
+// service, so the shell has no route to special-case and no code to exchange.
 const view = computed(() => {
-  if (isCallback.value) {
-    return 'callback'
-  }
   if (!ready.value) {
     return 'loading'
   }
@@ -46,8 +37,8 @@ onMounted(() => {
   })()
 })
 
-// Load the runtime whenever the app becomes visible, not only at mount: the
-// /callback page can finish sign-in after App has already mounted.
+// Load the runtime whenever the app becomes visible, not only at mount: signing
+// in happens away from this page and returns to it.
 let loadedRuntime = false
 watch(
   view,
@@ -76,7 +67,7 @@ function mapAPIError() {
   if (!auth.value) {
     return
   }
-  auth.value.markExpired()
+  auth.value.refresh().catch(() => {})
 }
 
 async function signIn() {
@@ -107,14 +98,12 @@ async function signOut() {
       />
     </header>
 
-    <router-view v-if="view === 'callback'" class="min-h-0 flex-1" />
-
-    <p v-else-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
+    <p v-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
 
     <main v-else-if="view === 'unconfigured'" class="mx-auto max-w-md px-4 py-16 text-sm" role="status">
       <p class="font-medium">Sign-in is not configured.</p>
       <p class="text-muted-foreground mt-2 leading-relaxed">
-        Set the <code>web_auth</code> issuer, client id and callback URLs, then restart the API. See the
+        Set the <code>web_auth</code> issuer, client id, client secret and callback URLs, then restart the API. See the
         local auth setup page.
       </p>
     </main>

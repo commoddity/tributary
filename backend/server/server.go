@@ -40,6 +40,10 @@ type Options struct {
 	Handler         slog.Handler
 	Auth            auth.Authenticator
 	Ready           []ReadyCheck
+	// SessionBearer wraps every route. It exists so the browser's session cookie
+	// can be turned into the bearer token auth.Require already understands, which
+	// keeps 40-odd route registrations unchanged. Nil means bearer only.
+	SessionBearer func(http.Handler) http.Handler
 }
 
 // Route is one registered route and the permission it requires.
@@ -69,14 +73,15 @@ type Server struct {
 	httpLog *slog.Logger
 	authLog *slog.Logger
 	routes  []Route
-	// background runs while the listener is up. A worker installs itself here
-	// so it starts and stops with the server.
-	background func(ctx context.Context)
+	// background runs while the listener is up. Workers install themselves here
+	// so they start and stop with the server.
+	background []func(ctx context.Context)
 }
 
 // SetBackground installs a function that runs for the life of the listener.
+// Several may be installed; they run concurrently.
 func (s *Server) SetBackground(run func(ctx context.Context)) {
-	s.background = run
+	s.background = append(s.background, run)
 }
 
 // New returns a Server with the health, readiness and whoami routes registered.
@@ -110,6 +115,18 @@ func WhoamiHandler() http.Handler {
 
 // Handler returns the root handler, including middleware and JSON errors.
 func (s *Server) Handler() http.Handler { return s }
+
+// Root is the handler a listener serves: the session bridge, then the shell.
+//
+// The bridge runs outside the shell so a request carrying only a cookie is
+// indistinguishable from one carrying a bearer token by the time any route sees
+// it, and so the access log still records one request.
+func (s *Server) Root() http.Handler {
+	if s.opts.SessionBearer == nil {
+		return s
+	}
+	return s.opts.SessionBearer(s)
+}
 
 // Handle registers h behind the auth middleware, which requires perm.
 // It panics when perm is not in the closed set, or when Options.Auth is nil.
@@ -155,10 +172,12 @@ func (s *Server) Run(ctx context.Context) error {
 // ServeListener serves on ln until ctx is done, then drains in-flight requests
 // for up to Options.ShutdownTimeout.
 func (s *Server) ServeListener(ctx context.Context, ln net.Listener) error {
-	srv := &http.Server{Handler: s, ReadHeaderTimeout: 5 * time.Second}
+	srv := &http.Server{Handler: s.Root(), ReadHeaderTimeout: 5 * time.Second}
 	s.log.Info("listen", "outcome", "success", "addr", ln.Addr().String())
-	if s.background != nil {
-		go s.background(ctx)
+	if len(s.background) > 0 {
+		for _, run := range s.background {
+			go run(ctx)
+		}
 	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
