@@ -6,6 +6,13 @@
     <meta name="color-scheme" content="light dark" />
     <title>Tributary</title>
     <!--
+      The font faces are linked before the app's module, so the browser starts those
+      requests in parallel with the script instead of after it. Behind the module
+      graph, the text paints in a fallback face and reflows when the real one
+      arrives — the shift the reader sees on every reload.
+    -->
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <!--
       Critical paint, before any stylesheet or module arrives.
 
       The app's styles are a module import, so on a cold reload the browser paints

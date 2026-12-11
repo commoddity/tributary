@@ -172,6 +172,16 @@ re-checks their quality-bar list rather than duplicating them.
       schemes (verified by sampling the computed background across a reload). The inline hex is
       a copy of the `--background` token, so `index.test.ts` fails if the token and the copy
       drift apart; proved by changing one and watching it fail.
+- [x] The new-chat screen does not move after it paints. Measured, not assumed: CLS fell from
+      0.0139 to 0.0007 (95%) once three causes were removed, each confirmed by re-measuring.
+      The corpus counter kept its space — it rendered only after the facets call, adding ~44px
+      and pushing the heading, paragraphs and composer down; the empty state no longer sticks to
+      the bottom, so it opens at `scrollTop: 0` instead of scrolled past its own heading and
+      then animated into place; and the font faces are reached through a stylesheet linked from
+      `index.html` rather than an import inside the module graph, so the text does not paint in
+      a fallback face and reflow. Metric-matched fallback faces were tried and rejected: this
+      host has neither Arial nor Georgia, so both `@font-face` rules resolved to `error` and
+      changed nothing.
 - [x] The three are a random pick from a stored pool of fifty, generated in the background
       against the corpus and keyed by a fingerprint, so a new chat never waits for a model
       and two chats offer different ways in (`suggestions_test.go`,

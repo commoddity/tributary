@@ -81,13 +81,17 @@ const shown = computed(() => {
     </p>
 
     <!-- The library's size, before the explanation: a question is worth asking when the
-         reader can see there is something to answer it from. -->
+         reader can see there is something to answer it from.
+
+         The line is always rendered with a reserved height. The counts arrive after the
+         first paint, and a `v-if` here added ~44px when they did, pushing the heading,
+         the paragraphs and the composer down — the shift the reader saw on every reload.
+         An empty string keeps the row's height and draws nothing. -->
     <p
-      v-if="counter !== ''"
-      class="text-muted-foreground text-xs tracking-wide tabular-nums"
+      class="text-muted-foreground min-h-4 text-xs tracking-wide tabular-nums"
       data-testid="corpus-counter"
     >
-      Corpus Size: {{ counter }}
+      {{ counter === '' ? '\u00a0' : `Corpus Size: ${counter}` }}
     </p>
 
     <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-heading" />

@@ -1,0 +1,17 @@
+/*
+  The first stylesheet, linked directly from index.html rather than imported by a
+  module.
+
+  Everything else in this app is reached through `main.ts`, so the browser has to
+  fetch and evaluate the module graph before it even knows which stylesheet to
+  request. For fonts that is fatal: the text paints in a fallback face, then
+  reflows when the real one arrives. Linking this file from the document starts the
+  font requests in parallel with the script instead of behind it.
+
+  Only faces and the page baseline live here. The rest of the design tokens stay in
+  style.css, which keeps its own imports for anything that depends on them.
+*/
+
+@import "@fontsource/aboreto/400.css";
+@import "@fontsource-variable/chivo/wght.css";
+@import "@fontsource-variable/chivo/wght-italic.css";

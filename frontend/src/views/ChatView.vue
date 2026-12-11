@@ -1764,7 +1764,18 @@ function answerError(message: string): string {
           class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-0 z-10 h-16"
           data-testid="transcript-fade-top"
         />
-        <Conversation class="min-h-0 h-full flex-1" resize="instant">
+        <!-- A thread opens at its newest turn, instantly-ish; the empty state does not
+             scroll at all. `<StickToBottom>` sticks to the bottom when `initial` is not
+             `false`, and the start screen is taller than the viewport, so sticking to the
+             bottom opened the new-chat screen scrolled past its own heading and then slid
+             it into place. A boolean: the component's runtime prop is `Object | Boolean`
+             even though its types also allow the string `"instant"`, so the string warns
+             in the console and is not worth carrying. -->
+        <Conversation
+          class="min-h-0 h-full flex-1"
+          :initial="messages.length !== 0"
+          resize="instant"
+        >
           <TranscriptEdges @edge="onTranscriptEdge" />
           <!-- The empty state is outside ConversationContent's reading measure: its three
                bubbles span 150% of that width (max-w-6xl is 72rem against the transcript's

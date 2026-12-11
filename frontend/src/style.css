@@ -2,22 +2,25 @@
 @import "tw-animate-css";
 @import "shadcn-vue/tailwind.css";
 /*
-  Both faces are self-hosted, which is what keeps them inside the CSP: `font-src`
-  falls back to `default-src 'self'`, and nothing here reaches a third-party font
-  CDN. Aboreto is the display face (wordmark and section headings); Chivo is
-  everything else.
+  The font faces are not imported here: they live in `src/fonts.css`, which
+  `index.html` links directly. A font imported by a module is only requested after
+  the module graph has run, so the text paints in a fallback face and reflows when
+  the real one arrives. Linking the faces from the document starts those requests
+  alongside the script instead of behind it.
+
+  Chivo is the display-minus face: everything except the wordmark and section
+  headings. Aboreto is the display face. Both are self-hosted, which is what keeps
+  them inside the CSP — `font-src` falls back to `default-src 'self'` — and nothing
+  here reaches a third-party font CDN.
 
   Chivo ships as a variable font, so the whole 100–900 weight range is one pair of
   files rather than one file per weight. The italic file is imported too: the
   research surfaces set helper notes and relation verbs in italic, and without it
-  the browser synthesises an oblique, which is visibly worse and is not the
-  design.
+  the browser synthesises an oblique, which is visibly worse and is not the design.
 */
-@import "@fontsource/aboreto/400.css";
-@import "@fontsource-variable/chivo/wght.css";
-@import "@fontsource-variable/chivo/wght-italic.css";
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
+
 
 body {
   font-family: 'Chivo Variable',

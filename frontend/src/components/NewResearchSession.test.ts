@@ -87,13 +87,22 @@ describe('NewResearchSession', () => {
    *
    * The facets request can fail, and "0 works" over a full library would be a worse lie than
    * an absent line: the counter is context, not a control, so it never blocks the screen.
+   *
+   * The line is still in the DOM with a non-breaking space, because the counts arrive after
+   * the first paint: removing the element entirely added ~44px when they did and pushed the
+   * whole column down. What must not appear is any number.
    */
   it('draws no banner without counts', () => {
-    expect(mountSession(pool).find('[data-testid="corpus-counter"]').exists()).toBe(false)
+    const without = mountSession(pool).get('[data-testid="corpus-counter"]')
+    expect(without.text().trim()).toBe('')
+    expect(without.text()).not.toMatch(/\d/)
+
     const zero = mount(NewResearchSession, {
       props: { suggestions: pool, counts: { documents: 0, books: 0, articles: 0 } },
     })
-    expect(zero.find('[data-testid="corpus-counter"]').exists()).toBe(false)
+    const banner = zero.get('[data-testid="corpus-counter"]')
+    expect(banner.text().trim()).toBe('')
+    expect(banner.text()).not.toMatch(/\d/)
     zero.unmount()
   })
 
