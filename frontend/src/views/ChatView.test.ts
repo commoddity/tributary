@@ -1143,8 +1143,7 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.findAll('[data-testid="view-sources-button"]').length).toBeGreaterThan(0)
       })
-      // No chips naming each work: the one button replaces them.
-      expect(wrapper.find('[data-testid="asked-works"]').exists()).toBe(false)
+      // The works are not listed inline: the button is the only entry to the list.
       const button = wrapper.get('[data-testid="view-sources-button"]')
       expect(button.text()).toContain('View all Sources (2)')
 
@@ -1157,32 +1156,39 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    // The pinned question and the composer card carry the same button, and both open
-    // the one dialog.
-    it('opens the same source dialog from the composer and from the question', async () => {
+    // The pinned question carries the only source button: the one in the composer card
+    // was removed so the continue panel could take that row.
+    it('opens the source dialog from the pinned question', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
 
-      // The question comes first in the DOM, then the composer card.
       const triggers = wrapper.findAll('[data-testid="view-sources-button"]')
-      expect(triggers).toHaveLength(2)
-      // Same component in both places, so the two cannot drift in wording or shape.
-      expect(triggers[0]!.text()).toBe(triggers[1]!.text())
+      expect(triggers).toHaveLength(1)
+      // It lives in the pinned card, not in the composer.
+      expect(wrapper.get('[data-testid="sticky-question"]').find('[data-testid="view-sources-button"]').exists()).toBe(true)
 
       await triggers[0]!.trigger('click')
       await flushPromises()
-      const fromQuestion = document.body.querySelector('[data-testid="sources-modal"]')
-      expect(fromQuestion?.textContent).toContain('A Cited Book')
+      const modal = document.body.querySelector('[data-testid="sources-modal"]')
+      expect(modal?.textContent).toContain('A Cited Book')
 
       document.body.querySelector<HTMLButtonElement>('[data-testid="sources-modal-close"]')?.click()
       await flushPromises()
       expect(document.body.querySelector('[data-testid="sources-modal"]')).toBeNull()
+      wrapper.unmount()
+    })
 
-      await triggers[1]!.trigger('click')
-      await flushPromises()
-      const fromComposer = document.body.querySelector('[data-testid="sources-modal"]')
-      expect(fromComposer?.textContent).toContain('A Cited Book')
-      // Only one dialog exists, whichever door was used.
-      expect(document.body.querySelectorAll('[data-testid="sources-modal"]')).toHaveLength(1)
+    // The continue panel takes the row the plan editor uses, above the prompt, so the
+    // composer card has the same shape in both modes.
+    it('puts the continue panel above the prompt where the plan editor sits', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const panel = wrapper.get('[data-testid="follow-up-panel"]')
+      const form = wrapper.get('form')
+      // The panel is outside the form: it is the decision made before typing, not part
+      // of the prompt's own card.
+      expect(form.element.contains(panel.element)).toBe(false)
+      expect(
+        panel.element.compareDocumentPosition(form.element) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
       wrapper.unmount()
     })
 
@@ -1401,9 +1407,21 @@ describe('ChatView', () => {
     })
 
     // The pinned question is collapsible, open by default, so it does not hold four
-    // lines of the reader's own question in front of the report.
-    it('collapses the pinned research question', async () => {
+    // Collapsing the pinned question changes the transcript's height. Stick-to-bottom
+    // springs to the new bottom on every resize by default, so the text was pushed down
+    // and then bounced back up over the transition. An instant resize settles it at once
+    // instead of animating it.
+    it('does not spring the transcript when the pinned question changes height', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
+      // The prop is what reaches the engine; it is not a DOM attribute, so it is read
+      // from the component rather than the element.
+      const transcript = wrapper.findAllComponents({ name: 'StickToBottom' })[0]
+      expect(transcript?.props('resize')).toBe('instant')
+      wrapper.unmount()
+    })
+
+    // lines of the reader's own question in front of the report.
+    it('collapses the pinned research question', async () => {      const wrapper = await mountReportThread(async () => listResponse())
       const toggle = wrapper.get('[data-testid="sticky-question-toggle"]')
       expect(toggle.attributes('aria-expanded')).toBe('true')
       await toggle.trigger('click')

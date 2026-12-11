@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import SourcesModal from './SourcesModal.vue'
 
@@ -39,6 +39,16 @@ async function mountModal(open: boolean, props: Record<string, unknown> = {}) {
 function modal(): HTMLElement | null {
   return document.body.querySelector('[data-testid="sources-modal"]')
 }
+
+/**
+ * Each test's dialog is teleported into `document.body`, and a node left behind by an
+ * earlier test still matches `querySelector` first — which made a test that passes alone
+ * fail in the suite. Clearing the body between tests keeps every query pointing at the
+ * dialog the test itself opened.
+ */
+afterEach(() => {
+  document.body.innerHTML = ''
+})
 
 function overlay(): HTMLElement | null {
   return document.body.querySelector('[data-testid="sources-modal-overlay"]')
@@ -127,12 +137,47 @@ describe('SourcesModal', () => {
     wrapper.unmount()
   })
 
-  it('opens a passage and closes itself', async () => {
+  /**
+   * A number opens the citation popover over the list; only "Show in context" leaves.
+   *
+   * Clicking a number used to close the modal and open the reading panel, which made
+   * checking a source a round trip: the reader is usually deciding whether a work is
+   * worth following, and a preview over the list answers that without losing their place.
+   */
+  it('opens a citation popover over the list without closing', async () => {
     const wrapper = await mountModal(true)
     const number = [...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="source-work-numbers"] button')]
       .find((button) => button.textContent?.trim() === '[2]')
     number?.click()
     await flushPromises()
+
+    // The popover is in the modal's subtree, so the dialog's focus trap and its
+    // aria-hidden treatment of everything outside cannot fight it.
+    const popover = document.body.querySelector('[data-slot="popover-content"]')
+    expect(popover).not.toBeNull()
+    expect(modal()?.contains(popover as Node)).toBe(true)
+    expect(popover?.textContent).toContain('Second Book')
+
+    // The modal is still open, and no passage has been opened.
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    expect(wrapper.emitted('open-source')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('leaves for the reading panel only from Show in context', async () => {
+    const wrapper = await mountModal(true)
+    const number = [...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="source-work-numbers"] button')]
+      .find((button) => button.textContent?.trim() === '[2]')
+    number?.click()
+    await flushPromises()
+
+    const expand = document.body.querySelector<HTMLButtonElement>(
+      '[data-slot="popover-content"] button[aria-label="Show in context"]',
+    )
+    expect(expand).not.toBeNull()
+    expand?.click()
+    await flushPromises()
+
     expect(wrapper.emitted('open-source')?.[0]?.[0]).toMatchObject({ n: 2, title: 'Second Book' })
     // The reading panel opens beside the transcript, so a dialog left on top would
     // cover what the click asked to see.

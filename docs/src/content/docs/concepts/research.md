@@ -117,18 +117,18 @@ When the report lands, the composer carries the **Follow-up** actions. A report 
 
 ## Follow-up
 
-After a report the composer is replaced by a **Continue Report** panel. It is collapsed by default and opens from its header, because it sits under a long report and the reader's first act is usually to read; the collapsed header states what the panel currently aims at.
+After a report the composer is accompanied by a **Continue Report** panel above it, in the row the plan editor occupies during a checkpoint. It is collapsed by default and opens from its header, because it sits under a long report and the reader's first act is usually to read; the collapsed header states what the panel currently aims at. It is the decision made before typing, so it sits with the prompt rather than inside it.
 
 - **Answer from this report** is a clarification, and it is the default because most follow-ups are questions *about* the report: a definition, a re-reading, which work said something. It is one retrieval confined to the report's cited works plus one generation, and the answer streams into the thread as a `chat` turn with verified citation chips. It creates no job, no plan and no checkpoint. A question it cannot answer from those works says so rather than answering from the model's own knowledge.
 - **Research further** starts a new job in the same thread with no plan review. It plans and harvests in one step, inheriting the previous turn's method and focus works, and its report lands as a new turn whose citations continue the conversation's numbering.
 - **Still open in the report** offers the report's own gaps as `+` chips. A clarification takes up to three; the rest stay visible and disabled until the action changes, because four gaps is a new research question rather than a clarification. Added aims travel inside the one question string the request carries.
 - **Compare cited works** asks research further to set two cited works beside each other: where they agree and where they contradict. Two dropdowns, not a list of chips: a report can cite twenty-five works, the comparison takes two, and the second picker filters out what the first one chose so a work can never be compared with itself. Choosing both is a **parameter of the next turn**, not a button: it scopes the search to those two works and switches the action to Research further (a clarification would answer from the report and discard the pair), the typed text is what the reader is asked about, and a reader who sends with nothing typed gets the standard comparison question. One line under the pickers says what the turn will compare; choosing only one side refuses the turn with a sentence rather than silently dropping the pick, and **Clear** empties both. It reuses the `compare-sources` method rather than adding a comparison mode.
-
-The question that scoped a turn is not followed by a row of chips naming those works. Its own prose names them, and the pinned question carries the same **View all Sources (n)** button as the composer, which opens the thread's one source list, so a comparison question does not repeat the list inline.
 - **Only focus on these works** switches the scope. Off, the works you add are read *as well as* the corpus. On, the search is confined to the named works. It is a switch rather than a checkbox because the setting is live: it decides what the next request does, and there is no save beside it.
 - **Start a new question** opens a new conversation, so a reader whose next thought is not a follow-up is not stuck in a control that does the wrong thing.
 
 Changing the method, the works or the switch on the panel changes what a follow-up inherits. It never rewrites the plan that produced the report.
+
+The question that scoped a turn is not followed by a row of chips naming those works. Its own prose names them, and the pinned question carries the **View all Sources (n)** button, which opens the thread's one source list, so a comparison question does not repeat the list inline.
 
 A continued report says so. It opens with a heading naming it a continuation and a preamble carrying the earlier question and that report's own conclusion, both composed by the server from the parent's row and stored report rather than written by the model, so the two cannot disagree.
 

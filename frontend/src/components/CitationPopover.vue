@@ -24,6 +24,12 @@ import { excerptAround } from '@/lib/excerpt'
 const props = defineProps<{
   citation: CitationPayload
   label: string
+  /**
+   * portalTo is where the popover's DOM goes. Defaults to `<body>`; a popover opened
+   * from inside the sources modal passes the modal's own element so it stays in that
+   * dialog's subtree.
+   */
+  portalTo?: string | HTMLElement
 }>()
 
 const emit = defineEmits<{ open: [] }>()
@@ -137,6 +143,7 @@ const open = ref(false)
         align="start"
         :side-offset="6"
         :collision-padding="12"
+        :portal-to="portalTo"
       >
         <button
           type="button"

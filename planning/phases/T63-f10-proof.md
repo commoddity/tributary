@@ -86,12 +86,23 @@ re-checks their quality-bar list rather than duplicating them.
 - [x] The three actions in the composer row share one height, the two white ones darken on
       hover, and each explains itself in a tooltip — including a disabled clarification,
       whose tooltip says why (`ChatView.test.ts`: the height, hover and tooltip cases).
-- [x] The thread's source list is one centred modal of dark frosted glass, opened by the
-      same button above the composer and under the pinned question; its card is centred by
-      the overlay's grid, is most of the viewport wide, and only the list scrolls inside a
-      bounded card (`SourcesModal.test.ts`, `ChatView.test.ts`: the two-doors case).
-- [x] A question that scoped a turn shows no chip row; the shared **View all Sources (n)**
-      button with its expand icon is the one entry to the list (`SourcesButton.test.ts`).
+- [x] The thread's source list is one centred modal of dark frosted glass, opened by
+      **View all Sources (n)** under the pinned question; its card is centred by the
+      overlay's grid, is most of the viewport wide, and only the list scrolls inside a
+      bounded card (`SourcesModal.test.ts`, `ChatView.test.ts`).
+- [x] The button lives only under the pinned question: the composer's copy was removed so
+      the Continue Report panel could take the row the plan editor uses
+      (`ChatView.test.ts`: the single-trigger and panel-above-prompt cases).
+- [x] A citation number in the modal opens the standard popover over the list; only **Show
+      in context** closes the modal and opens the reading pane. The popover is portalled
+      into the dialog's own element, because the dialog hides everything outside itself
+      from assistive technology and traps focus (`SourcesModal.test.ts`: the popover and
+      show-in-context cases, the latter proven to fail without the portal target).
+- [x] Collapsing the pinned question no longer bounces the transcript: the resize is
+      instant rather than a spring, so the height change settles once
+      (`ChatView.test.ts`: the resize case).
+- [x] A question that scoped a turn shows no chip row; the **View all Sources (n)** button
+      with its expand icon is the one entry to the list (`SourcesButton.test.ts`).
 - [x] The scope setting is a switch with a real label, and its value reaches the request
       (`ChatView.test.ts`: the label case and the request-body case; `Switch.test.ts`).
 - [x] A comparison is two dropdowns, and a work chosen on one side is not offered on the

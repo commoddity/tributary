@@ -25,6 +25,7 @@ import { computed } from 'vue'
 
 import type { CitationPayload } from '@/lib/api'
 import { citedWorks } from '@/lib/citation-display'
+import CitationPopover from '@/components/CitationPopover.vue'
 import { Dialog, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DialogContent, DialogOverlay, DialogPortal } from 'reka-ui'
 import { XIcon } from '@lucide/vue'
@@ -48,10 +49,13 @@ const worksLabel = computed(() => {
 })
 
 /**
- * openSource opens the passage and closes the dialog.
+ * openSource opens the passage in the reading panel and closes the dialog.
  *
- * The reading panel opens beside the transcript, so a dialog left on top of it would
- * cover the very thing the click asked to see.
+ * Only reached from the popover's "Show in context" action. Clicking a number shows the
+ * citation in a popover over the modal instead: the reader is usually deciding whether a
+ * source is worth following, and a click that navigated away from the list every time
+ * made reading it a sequence of round trips. The panel opens beside the transcript, so a
+ * dialog left on top of it would cover the very thing the click asked to see.
  */
 function openSource(citation: CitationPayload) {
   emit('update:open', false)
@@ -69,6 +73,7 @@ function openSource(citation: CitationPayload) {
         data-testid="sources-modal-overlay"
       >
         <DialogContent
+          id="sources-modal-content"
           class="bg-popover/85 text-popover-foreground ring-foreground/10 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 relative flex max-h-[85vh] w-[min(90vw,64rem)] flex-col gap-3 rounded-xl p-6 shadow-2xl ring-1 backdrop-blur-2xl duration-100 outline-none"
           data-testid="sources-modal"
         >
@@ -92,17 +97,20 @@ function openSource(citation: CitationPayload) {
                 <span class="italic">{{ work.title }}</span>
               </p>
               <div class="mt-1 flex flex-wrap gap-x-2 gap-y-1" data-testid="source-work-numbers">
-                <button
+                <!-- The same affordance a citation gets in the prose: a popover over
+                     the list with the publication, the passage and its context. It is
+                     portalled into the dialog rather than the body, because the dialog
+                     hides everything outside itself from assistive technology and traps
+                     focus — a body-level popover would open invisible and instantly lose
+                     focus. Only "Show in context" leaves the modal. -->
+                <CitationPopover
                   v-for="citation in work.citations"
                   :key="citation.n"
-                  type="button"
-                  class="hover:bg-muted rounded px-1 text-xs text-blue-600 hover:underline focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:text-blue-400"
-                  :aria-label="`Open passage ${citation.n}`"
-                  :title="citation.quote"
-                  @click="openSource(citation)"
-                >
-                  [{{ citation.n }}]
-                </button>
+                  :citation="citation"
+                  :label="`[${citation.n}]`"
+                  portal-to="#sources-modal-content"
+                  @open="openSource(citation)"
+                />
               </div>
             </li>
           </ol>

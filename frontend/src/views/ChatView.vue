@@ -1676,7 +1676,7 @@ function answerError(message: string): string {
         {{ loadError }}
       </p>
       <div class="relative min-h-0 flex-1">
-        <Conversation class="min-h-0 h-full flex-1">
+        <Conversation class="min-h-0 h-full flex-1" resize="instant">
           <TranscriptEdges @edge="onTranscriptEdge" />
           <ConversationContent class="mx-auto w-full max-w-3xl">
             <ConversationEmptyState v-if="messages.length === 0" title="Ask a question." description="">
@@ -1846,23 +1846,18 @@ function answerError(message: string): string {
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
         />
-        <!-- Sources occupy the header row Modify Research Plan uses, so the
-             composer card is the same shape in both modes. The button is the same one
-             the pinned question carries, centred on the card. -->
-        <div
-          v-else
-          :class="conversationSources.length > 0 ? 'border-border bg-muted/40 rounded-lg border' : undefined"
-        >
-          <div v-if="conversationSources.length > 0" class="flex justify-center pt-2">
-            <SourcesButton :citations="conversationSources" @show="sourcesOpen = true" />
-          </div>
-          <div :class="conversationSources.length > 0 ? 'border-border border-t' : undefined">
-        <!-- The follow-up panel. It continues a finished report, so what it holds is
-             what the next turn inherits and what it aims at — not an edit of the plan
-             that produced the report. Collapsed by default: it sits under a long
-             report, and the reader's first act is usually to read. -->
-        <div v-if="latestReportJobId !== ''" class="px-3 pt-3">
+        <!-- The continue panel takes the row the plan editor uses, above the prompt, so
+             the composer area has the same shape in both modes: the decision the reader
+             makes before typing, then the text box. The source list is reached from the
+             pinned question alone. -->
+        <template v-else>
+          <!-- The follow-up panel. It continues a finished report, so what it holds is
+               what the next turn inherits and what it aims at — not an edit of the plan
+               that produced the report. Collapsed by default: it sits under a long
+               report, and the reader's first act is usually to read. -->
           <FollowUpPanel
+            v-if="latestReportJobId !== ''"
+            class="mb-2"
             :open-questions="stillOpen"
             :citations="conversationSources"
             :methods="researchMethods"
@@ -1882,111 +1877,107 @@ function answerError(message: string): string {
             @update:compare="comparePair = $event"
             @update:focus-only="focusOnly = $event"
           />
-        </div>
-        <PromptInput
-          :draft="composerDraft"
-          :class="conversationSources.length > 0 ? '[&_[data-slot=input-group]]:rounded-none [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none' : undefined"
-          @submit="onSubmit"
-        >
-          <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
-          <PromptInputFooter>
-            <!-- After a report, the action is chosen before typing: a clarification
-                 is one model call, research further is a job with a budget. Showing
-                 the choice here is what makes the cost difference visible at the
-                 moment the reader decides. Compile sits in this row because it is the
-                 same kind of thing: an action on the thread, not a new question. -->
-            <div v-if="latestReportJobId !== ''" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <!-- One provider for the row, so the three tooltips share a delay and
-                   only one is ever open. -->
-              <TooltipProvider :ignore-non-keyboard-focus="true">
-                <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
-                  <!-- The trigger is the wrapper, not the button: a disabled button
-                       swallows pointer events, so a tooltip explaining why the action is
-                       unavailable could never open exactly when it is needed. The button
-                       also lets them through with pointer-events-none so the wrapper
-                       still sees the pointer. -->
-                  <Tooltip>
+          <PromptInput
+            :draft="composerDraft"
+            @submit="onSubmit"
+          >
+            <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
+            <PromptInputFooter>
+              <!-- After a report, the action is chosen before typing: a clarification
+                   is one model call, research further is a job with a budget. Showing
+                   the choice here is what makes the cost difference visible at the
+                   moment the reader decides. Compile sits in this row because it is the
+                   same kind of thing: an action on the thread, not a new question. -->
+              <div v-if="latestReportJobId !== ''" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <!-- One provider for the row, so the three tooltips share a delay and
+                     only one is ever open. -->
+                <TooltipProvider :ignore-non-keyboard-focus="true">
+                  <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
+                    <!-- The trigger is the wrapper, not the button: a disabled button
+                         swallows pointer events, so a tooltip explaining why the action is
+                         unavailable could never open exactly when it is needed. The button
+                         also lets them through with pointer-events-none so the wrapper
+                         still sees the pointer. -->
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <span class="inline-flex" data-testid="follow-up-action-clarify-trigger">
+                          <button
+                            type="button"
+                            role="radio"
+                            :aria-checked="followUpAction === 'clarify'"
+                            :class="[
+                              actionPill,
+                              'disabled:pointer-events-none disabled:opacity-50',
+                              actionClass(followUpAction === 'clarify'),
+                            ]"
+                            :disabled="clarifying || streaming || comparing"
+                            data-testid="follow-up-action-clarify"
+                            @click="followUpAction = 'clarify'"
+                          >
+                            Answer from this report
+                          </button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent class="max-w-64" data-testid="follow-up-action-clarify-tip">
+                        {{ clarifyTooltip }}
+                      </TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <span class="inline-flex" data-testid="follow-up-action-further-trigger">
+                          <button
+                            type="button"
+                            role="radio"
+                            :aria-checked="followUpAction === 'further'"
+                            :class="[
+                              actionPill,
+                              'disabled:pointer-events-none disabled:opacity-50',
+                              actionClass(followUpAction === 'further'),
+                            ]"
+                            :disabled="clarifying || streaming"
+                            data-testid="follow-up-action-further"
+                            @click="followUpAction = 'further'"
+                          >
+                            Research further
+                          </button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent class="max-w-64" data-testid="follow-up-action-further-tip">
+                        Plans and reads a new turn in this thread, with no plan review. Uses the turn's budget.
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
+                  <!-- Absent until there is more than one report: compiling a single one
+                       would only add a copy of it. -->
+                  <Tooltip v-if="compileState > 1">
                     <TooltipTrigger as-child>
-                      <span class="inline-flex" data-testid="follow-up-action-clarify-trigger">
+                      <span class="inline-flex" data-testid="compile-thread-trigger">
                         <button
                           type="button"
-                          role="radio"
-                          :aria-checked="followUpAction === 'clarify'"
-                          :class="[
-                            actionPill,
-                            'disabled:pointer-events-none disabled:opacity-50',
-                            actionClass(followUpAction === 'clarify'),
-                          ]"
-                          :disabled="clarifying || streaming || comparing"
-                          data-testid="follow-up-action-clarify"
-                          @click="followUpAction = 'clarify'"
+                          :class="[actionPill, 'border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
+                          :disabled="compiling || streaming"
+                          data-testid="compile-thread"
+                          @click="compileThread"
                         >
-                          Answer from this report
+                          {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
                         </button>
                       </span>
                     </TooltipTrigger>
-                    <TooltipContent class="max-w-64" data-testid="follow-up-action-clarify-tip">
-                      {{ clarifyTooltip }}
+                    <TooltipContent class="max-w-64" data-testid="compile-thread-tip">
+                      One document, every report in this thread, one shared source list. No new reading and no model call.
                     </TooltipContent>
                   </Tooltip>
-                  <Tooltip>
-                    <TooltipTrigger as-child>
-                      <span class="inline-flex" data-testid="follow-up-action-further-trigger">
-                        <button
-                          type="button"
-                          role="radio"
-                          :aria-checked="followUpAction === 'further'"
-                          :class="[
-                            actionPill,
-                            'disabled:pointer-events-none disabled:opacity-50',
-                            actionClass(followUpAction === 'further'),
-                          ]"
-                          :disabled="clarifying || streaming"
-                          data-testid="follow-up-action-further"
-                          @click="followUpAction = 'further'"
-                        >
-                          Research further
-                        </button>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent class="max-w-64" data-testid="follow-up-action-further-tip">
-                      Plans and reads a new turn in this thread, with no plan review. Uses the turn's budget.
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-                <!-- Absent until there is more than one report: compiling a single one
-                     would only add a copy of it. -->
-                <Tooltip v-if="compileState > 1">
-                  <TooltipTrigger as-child>
-                    <span class="inline-flex" data-testid="compile-thread-trigger">
-                      <button
-                        type="button"
-                        :class="[actionPill, 'border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
-                        :disabled="compiling || streaming"
-                        data-testid="compile-thread"
-                        @click="compileThread"
-                      >
-                        {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
-                      </button>
-                    </span>
-                  </TooltipTrigger>
-                  <TooltipContent class="max-w-64" data-testid="compile-thread-tip">
-                    One document, every report in this thread, one shared source list. No new reading and no model call.
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-              <p class="text-muted-foreground text-xs">
-                {{ followUpAction === 'clarify' ? 'Answers from the report, in seconds.' : 'Plans and reads a new turn. No plan review.' }}
-              </p>
-            </div>
-            <PromptInputSubmit :status="streaming || clarifying ? 'streaming' : 'ready'" /></PromptInputFooter>
-        </PromptInput>
-          </div>
-        </div>
+                </TooltipProvider>
+                <p class="text-muted-foreground text-xs">
+                  {{ followUpAction === 'clarify' ? 'Answers from the report, in seconds.' : 'Plans and reads a new turn. No plan review.' }}
+                </p>
+              </div>
+              <PromptInputSubmit :status="streaming || clarifying ? 'streaming' : 'ready'" /></PromptInputFooter>
+          </PromptInput>
+        </template>
       </div>
     </section>
-    <!-- The thread's one source list, opened by the dock above the composer and by the
-         count under the pinned question. -->
+    <!-- The thread's one source list, opened by the button under the pinned question. -->
     <SourcesModal
       :citations="conversationSources"
       :open="sourcesOpen"
