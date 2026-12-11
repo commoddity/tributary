@@ -423,6 +423,23 @@ export async function approveResearch(id: string): Promise<ResearchJob> {
   return (await res.json()) as ResearchJob
 }
 
+/**
+ * compileResearch merges every report in the thread into one turn.
+ *
+ * It is the synthesis action: the server composes the reports it already has, so this
+ * costs no model call and the combined document carries the claims the reader has
+ * already seen. The reload that follows puts the compiled report in the thread.
+ */
+export async function compileResearch(id: string): Promise<void> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/compile`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+}
+
 export async function cancelResearch(id: string): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',

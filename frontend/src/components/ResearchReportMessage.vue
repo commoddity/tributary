@@ -61,6 +61,17 @@ const exportFormats = computed(() => {
 
 <template>
   <article class="flex min-w-0 flex-col gap-4" data-testid="research-report">
+    <!-- A continuation says so before it says anything else. Two reports in one
+         thread otherwise open the same way, and a reader who scrolls back cannot
+         tell that the second answers a narrower question than the first. -->
+    <div
+      v-if="payload.continues"
+      class="border-border bg-muted/40 rounded-md border-l-2 px-3 py-2 text-sm"
+      data-testid="research-report-continues"
+    >
+      {{ payload.continues }}
+    </div>
+
     <p
       v-if="payload.partial"
       class="border-destructive/40 text-destructive rounded-md border px-3 py-2 text-sm"
@@ -81,10 +92,14 @@ const exportFormats = computed(() => {
 
     <!-- The report itself needs a heading of its own: the cited-works block sits
          directly above the prose, so without one the first thing under the plan
-         card looks like a source list rather than the start of the answer. -->
+         card looks like a source list rather than the start of an answer. -->
     <SectionHeading
-      title="Research result"
-      note="Written from the evidence below. Every claim carries the number of the passage it rests on."
+      :title="payload.compiled ? 'Compiled report' : 'Research result'"
+      :note="
+        payload.compiled
+          ? 'Every report in this thread, in the order it was written, with one shared source list. Nothing here is new.'
+          : 'Written from the evidence below. Every claim carries the number of the passage it rests on.'
+      "
     />
 
     <CitedAnswer

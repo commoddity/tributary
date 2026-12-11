@@ -122,15 +122,29 @@ After a report the composer is replaced by a **Continue Report** panel. It is co
 - **Answer from this report** is a clarification, and it is the default because most follow-ups are questions *about* the report: a definition, a re-reading, which work said something. It is one retrieval confined to the report's cited works plus one generation, and the answer streams into the thread as a `chat` turn with verified citation chips. It creates no job, no plan and no checkpoint. A question it cannot answer from those works says so rather than answering from the model's own knowledge.
 - **Research further** starts a new job in the same thread with no plan review. It plans and harvests in one step, inheriting the previous turn's method and focus works, and its report lands as a new turn whose citations continue the conversation's numbering.
 - **Still open in the report** offers the report's own gaps as `+` chips. A clarification takes up to three; the rest stay visible and disabled until the action changes, because four gaps is a new research question rather than a clarification. Added aims travel inside the one question string the request carries.
-- **Compare cited works** lists the works the report cited, deduplicated by document, and asks research further to compare two or more of them: where they agree and where they contradict. It reuses the `compare-sources` method rather than adding a comparison mode.
+- **Compare cited works** lists the works the report cited, deduplicated by document, and asks research further to compare two or more of them: where they agree and where they contradict. It reuses the `compare-sources` method rather than adding a comparison mode. The works it compares are recorded on the question turn, so the thread shows them as chips and a reload shows the same thing: a title buried in the sentence was not a control, and the only way to see what the turn compared was to re-read the question.
 - **Only focus on these works** switches the scope. Off, the works you add are read *as well as* the corpus. On, the search is confined to the named works.
 - **Start a new question** opens a new conversation, so a reader whose next thought is not a follow-up is not stuck in a control that does the wrong thing.
 
 Changing the method, the works or the switch on the panel changes what a follow-up inherits. It never rewrites the plan that produced the report.
 
+A continued report says so. It opens with a heading naming it a continuation and a preamble carrying the earlier question and that report's own conclusion, both composed by the server from the parent's row and stored report rather than written by the model, so the two cannot disagree.
+
+## Compile
+
+Once a thread holds more than one report, it offers **Compile all reports**. `POST /v1/research/{id}/compile` merges every report in the thread into one turn, in the order they were written, under one shared source list. It composes the turns already stored — every paragraph, marker and source is the one a reader has already seen — so it costs no model call and the combined document cannot disagree with the reports it is made of.
+
+The conversation numbers citations once, so a passage cited in two reports is the same number twice, not two entries. Numbers can therefore have gaps, and a compiled report writes each one out instead of leaving it to a list marker a renderer would count from 1. Pressing the action again after the newest report is already a compile does nothing: it would append a copy of a document that says the same thing. A new report makes the compile stale again.
+
+The same document is downloadable as `compile.md`, `compile.html` and `compile.epub`.
+
 The plan card is a reading surface, not a form. It leads with a **Research** heading, separates each part with a rule, and gives each relation as `term → verb → term` with a sentence saying what the relation claims. Ideas are bullets with their definition; the diagram below them shows the same ideas in a few words each, so the picture adds a shape rather than repeating the list. Sources the corpus holds are listed as what will be read; works the question names but the library lacks are listed separately under **Background**, because they cannot be searched.
 
 While a job runs, the thread shows one line that updates: writing a plan, reading two of six sub-questions, writing the report, checking its own work. On failure the line carries the real reason rather than a generic error.
+
+Under it is the step bar: one segment per sub-question, filled as each finishes, spanning the full width of the composer's content area. The bar is the run's progress in every state, including while a plan change is being applied — the label may say a modification is being applied, but the bar stays, because it was disappearing at exactly the moment the run started. Before the plan exists the size is unknown, so one segment sweeps the track rather than leaving a gap where the bar goes.
+
+A pinned question sits at the top of the transcript, so a long plan or report never carries the question off the screen. Its header is a collapse control, open by default, because it is pinned: on a laptop it held four lines of the reader's own question permanently in front of the report they were reading.
 
 ## Progress
 

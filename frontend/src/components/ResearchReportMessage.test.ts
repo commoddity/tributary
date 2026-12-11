@@ -92,4 +92,28 @@ describe('ResearchReportMessage', () => {
       .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
     expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[2]'])
   })
+
+  // Two reports in one thread otherwise open the same way, so a continuation says what
+  // it continues before it says anything else.
+  it('says what a continued report extends', () => {
+    const wrapper = mountReport({
+      payload: { ...payload, continues: 'This report continues an earlier one on: Why?' },
+      citations,
+      content: 'x [1].',
+    })
+    expect(wrapper.get('[data-testid="research-report-continues"]').text()).toContain('Why?')
+  })
+
+  it('says nothing about continuing on a first report', () => {
+    const wrapper = mountReport({ payload, citations, content: 'x [1].' })
+    expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)
+  })
+
+  // A compiled report is not a "Research result": it is every result the thread holds.
+  it('heads a compiled report as one', () => {
+    const wrapper = mountReport({ payload: { ...payload, compiled: true }, citations, content: 'x [1].' })
+    const heading = wrapper.text()
+    expect(heading).toContain('Compiled report')
+    expect(heading).not.toContain('Research result')
+  })
 })

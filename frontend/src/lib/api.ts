@@ -117,6 +117,23 @@ export type ResearchTurnPayload = {
     year?: number;
     in_corpus: boolean;
   }[];
+  /**
+   * The sentence linking a continued report to the one it extends.
+   *
+   * Absent on a first report. The server composes it from the parent's own row and
+   * report, so the thread and the export cannot describe the link differently.
+   */
+  continues?: string;
+  /** True on a report that merges every earlier report in the thread. */
+  compiled?: boolean;
+  /**
+   * Works a follow-up question was scoped to, on the user turn that asked it.
+   *
+   * The prose names them too, but a name inside a sentence is not a control: without
+   * this the thread could only show a paragraph the reader had to re-read to see what
+   * the turn compared.
+   */
+  focus_works?: string[];
 };
 
 export type ConversationDetail = {

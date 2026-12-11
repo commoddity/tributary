@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -58,6 +59,7 @@ import {
 import {
   approveResearch,
   clarifyResearch,
+  compileResearch,
   createResearch,
   editResearch,
   followResearchEvents,
@@ -203,13 +205,26 @@ const activePlan = computed(() => {
 })
 
 /**
- * stickyQuestionId is the question the open plan is answering.
+ * questionCollapsed folds the pinned question down to its header.
  *
- * It stays pinned at the top of the transcript while the plan scrolls, so a
- * long plan does not carry the question off the screen.
+ * The card is pinned, so it held four lines of the reader's own question permanently in
+ * front of the report they were reading. Collapsed, the header still identifies the
+ * thread in one line. Open by default: the question is what the report answers, and a
+ * reader arriving in a thread needs to see it.
  */
+const questionCollapsed = ref(false)
+
+function toggleQuestion() {
+  questionCollapsed.value = !questionCollapsed.value
+}
+
 /**
- * pinnedQuestionIndex is the user turn the latest plan is answering.
+ * pinnedQuestionIndex is the user turn the newest research turn answers.
+ *
+ * The newest REPORT or plan, whichever came last. Keying it to the plan alone pinned
+ * the first question for the whole life of a thread: a follow-up writes no plan turn, so
+ * after one every report sat under the original question and the reader had to scroll to
+ * find out what the report they were reading was actually about.
  *
  * Matched by position, not by id: a turn saved without an id, or a plan object
  * that is no longer the same reference, used to leave the question as an ordinary
@@ -218,7 +233,11 @@ const activePlan = computed(() => {
 const pinnedQuestionIndex = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const message = messages.value[i]
-    if (!message || message.kind !== 'research_plan' || !message.payload) continue
+    if (!message || !message.payload) continue
+    if (message.kind !== 'research_plan' && message.kind !== 'research_report') continue
+    // A compiled report answers the whole thread, not the turn above it, so it does
+    // not move the pinned question onto the last follow-up.
+    if (message.payload.compiled === true) continue
     for (let j = i - 1; j >= 0; j--) {
       if (messages.value[j]?.role === 'user') return j
     }
@@ -306,6 +325,34 @@ async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
   }
 }
 
+/** compiling is true while the thread's reports are being merged into one. */
+const compiling = ref(false)
+
+/**
+ * compileThread merges every report in this thread into one, in place.
+ *
+ * The server composes what is already written, so this is one request and no model
+ * call. The result arrives as a report turn like any other, which means it can be read
+ * and exported like one rather than living only in a download.
+ */
+async function compileThread() {
+  const job = latestReportJobId.value
+  if (job === '' || compiling.value || streaming.value) {
+    return
+  }
+  compiling.value = true
+  try {
+    await compileResearch(job)
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+  } catch (err) {
+    raise(err, 'The thread could not be compiled.')
+  } finally {
+    compiling.value = false
+  }
+}
+
 /**
  * askClarification answers one question from the report's evidence.
  *
@@ -389,6 +436,9 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     phase: '',
     streaming: false,
     pending: true,
+    // The works this turn is scoped to, shown at once: the server stores the same
+    // list on the turn, so the chips survive the reload that replaces this bubble.
+    ...(works.length > 0 ? { payload: { job_id: '', focus_works: works } } : {}),
   })
   try {
     // A reply while a plan is waiting to be read is an instruction to change it,
@@ -500,6 +550,9 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   stagedRemoved.value = [...(change.removedSources ?? [])]
   try {
     const current = await getResearch(jobId)
+    // The plan's size is known before the edit lands, so the step bar shows the run's
+    // real length rather than an indeterminate sweep while the change is applied.
+    researchTotal.value = current.plan?.sub_questions?.length ?? researchTotal.value
     const staged = applyDiff(current, change)
     if (change.instruction.trim() !== '') {
       // The instruction is prose, so only the model can act on it. It goes
@@ -642,11 +695,31 @@ function restoreComposer(text: string) {
  * reportCount is how many reports this thread holds.
  *
  * A thread can carry several once research further exists, so the hint says "a
- * follow-up" rather than "the follow-up".
+ * follow-up" rather than "the follow-up". A compiled report is not a turn of its own:
+ * it is made of the other reports, so counting it would offer to compile a compile.
  */
 const reportCount = computed(
-  () => messages.value.filter((message) => message.kind === 'research_report').length,
+  () =>
+    messages.value.filter(
+      (message) => message.kind === 'research_report' && message.payload?.compiled !== true,
+    ).length,
 )
+
+/**
+ * compileState is how many reports a compile would merge here, or zero.
+ *
+ * Zero when the newest report turn is already a compile of every other turn: pressing
+ * the action again would append a copy of a document that says the same thing. This is
+ * the same rule the server applies, so the button and the endpoint agree.
+ */
+const compileState = computed(() => {
+  const reports = messages.value.filter((message) => message.kind === 'research_report')
+  const newest = reports[reports.length - 1]
+  if (!newest || newest.payload?.compiled === true) {
+    return 0
+  }
+  return reports.filter((message) => message.payload?.compiled !== true).length
+})
 
 /** hasStoppedPlan is whether any plan in this thread belongs to a job that gave up. */
 const hasStoppedPlan = computed(() =>
@@ -1528,16 +1601,75 @@ function answerError(message: string): string {
                 :class="index === pinnedQuestionIndex ? 'relative flex w-full flex-col' : 'contents'"
               >
                 <div :class="index === pinnedQuestionIndex ? 'bg-background flex w-full justify-center px-2 pt-2 pb-1' : 'contents'">
-                  <MessageContent v-if="index !== pinnedQuestionIndex">
-                    {{ message.content }}
-                  </MessageContent>
+                  <div
+                    v-if="index !== pinnedQuestionIndex"
+                    class="flex flex-col items-end gap-1"
+                  >
+                    <MessageContent>{{ message.content }}</MessageContent>
+                    <!-- What the turn was scoped to, as chips. The question's prose names
+                         these works too, but a name inside a sentence is not a control:
+                         re-reading the sentence was the only way to see what it compared.
+                         Rendered for every user turn, so a reload shows the same chips. -->
+                    <div
+                      v-if="(message.payload?.focus_works ?? []).length > 0"
+                      class="flex flex-wrap justify-end gap-1"
+                      data-testid="asked-works"
+                    >
+                      <span
+                        v-for="work in message.payload!.focus_works ?? []"
+                        :key="work"
+                        class="border-border bg-muted/40 rounded-full border px-2 py-0.5 text-xs"
+                      >
+                        {{ work }}
+                      </span>
+                    </div>
+                  </div>
                   <div
                     v-else
-                    class="border-border bg-muted/40 relative z-10 mx-auto w-full max-w-2xl rounded-lg border px-4 pt-3 pb-3 text-center"
+                    class="border-border bg-muted/40 relative z-10 mx-auto w-full max-w-2xl rounded-lg border px-4 pt-3 pb-2 text-center"
                   >
-                    <p class="font-display text-xs tracking-[0.14em] uppercase">Research question</p>
-                    <div class="border-border my-2 border-t" />
-                    <p class="text-sm text-balance">{{ message.content }}</p>
+                    <!-- The header is the collapse control. Collapsing keeps the
+                         question one click away while giving the report the vertical
+                         space the pinned card was taking. -->
+                    <button
+                      type="button"
+                      class="flex w-full items-center justify-center gap-1.5"
+                      :aria-expanded="!questionCollapsed"
+                      aria-controls="pinned-question-body"
+                      data-testid="sticky-question-toggle"
+                      @click="toggleQuestion"
+                    >
+                      <span class="font-display text-xs tracking-[0.14em] uppercase">Research question</span>
+                      <ChevronDownIcon
+                        aria-hidden="true"
+                        class="size-3.5 shrink-0 transition-transform duration-200"
+                        :class="questionCollapsed ? '-rotate-90' : ''"
+                      />
+                    </button>
+                    <div
+                      class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
+                      :class="questionCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'"
+                    >
+                      <div class="overflow-hidden">
+                        <div id="pinned-question-body">
+                          <div class="border-border my-2 border-t" />
+                          <p class="pb-1 text-sm text-balance">{{ message.content }}</p>
+                          <div
+                            v-if="(message.payload?.focus_works ?? []).length > 0"
+                            class="flex flex-wrap justify-center gap-1 pb-1"
+                            data-testid="asked-works"
+                          >
+                            <span
+                              v-for="work in message.payload!.focus_works ?? []"
+                              :key="work"
+                              class="border-border bg-background rounded-full border px-2 py-0.5 text-xs"
+                            >
+                              {{ work }}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
                 <div
@@ -1671,6 +1803,27 @@ function answerError(message: string): string {
             @compare="compareWorks"
             @update:focus-only="focusOnly = $event"
           />
+        </div>
+        <!-- A thread with more than one report offers one document. The button is
+             absent until there is more than one, because compiling a single report
+             would only add a copy of it. -->
+        <div v-if="compileState > 1" class="px-3 pt-3">
+          <div
+            class="border-border bg-muted/40 flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2"
+            data-testid="compile-thread"
+          >
+            <button
+              type="button"
+              class="hover:bg-muted rounded-full border px-3 py-1 text-xs"
+              :disabled="compiling || streaming"
+              @click="compileThread"
+            >
+              {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
+            </button>
+            <p class="text-muted-foreground text-xs">
+              One document, every report in this thread, one shared source list. No new reading.
+            </p>
+          </div>
         </div>
         <PromptInput
           :draft="composerDraft"

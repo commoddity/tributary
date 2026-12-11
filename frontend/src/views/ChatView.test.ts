@@ -827,40 +827,55 @@ describe('ChatView', () => {
     /**
      * reportThread is a finished report carrying four open questions and the method a
      * follow-up inherits, so the panel has something to aim at.
+     *
+     * `reports` repeats the report turn, which is what makes a thread one that offers a
+     * compile. `reportPayload` adds fields to the newest report's payload, for the
+     * continuation link.
      */
-    function reportThread() {
+    function reportThread(reports = 1, reportPayload: Record<string, unknown> = {}) {
+      const messages: unknown[] = []
+      for (let i = 0; i < reports; i++) {
+        messages.push({
+          id: `m1-${i}`, role: 'user', content: `question ${i + 1}`,
+          created_at: '2026-01-01T00:04:00Z',
+        })
+        messages.push({
+          id: `m2-${i}`, role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+          // Two cited works, because the compare section offers what the report cited
+          // and a comparison needs two: the first appears twice to prove the picker
+          // deduplicates by document.
+          citations: [
+            { n: 1, document_id: 42, title: 'A Cited Book', kind: 'book', quote: 'q' },
+            { n: 2, document_id: 42, title: 'A Cited Book', kind: 'book', quote: 'q' },
+            { n: 3, document_id: 99, title: 'A Cited Article', kind: 'article', quote: 'q' },
+          ],
+          payload: {
+            job_id: `job-${i + 1}`, question: 'q', exports: {}, method: 'literature-review',
+            works: [{ title: 'The Focus Work', in_corpus: true }],
+            open_questions: ['gap one', 'gap two', 'gap three', 'gap four'],
+            ...(i === reports - 1 ? reportPayload : {}),
+          },
+          created_at: '2026-01-01T00:05:00Z',
+        })
+      }
       return new Response(JSON.stringify({
         id: 'c1',
         created_at: '2026-01-01T00:00:00Z',
         updated_at: '2026-01-02T00:00:00Z',
-        messages: [
-          {
-            id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
-            // Two cited works, because the compare section offers what the report cited
-            // and a comparison needs two: the first appears twice to prove the picker
-            // deduplicates by document.
-            citations: [
-              { n: 1, document_id: 42, title: 'A Cited Book', kind: 'book', quote: 'q' },
-              { n: 2, document_id: 42, title: 'A Cited Book', kind: 'book', quote: 'q' },
-              { n: 3, document_id: 99, title: 'A Cited Article', kind: 'article', quote: 'q' },
-            ],
-            payload: {
-              job_id: 'job-1', question: 'q', exports: {}, method: 'literature-review',
-              works: [{ title: 'The Focus Work', in_corpus: true }],
-              open_questions: ['gap one', 'gap two', 'gap three', 'gap four'],
-            },
-            created_at: '2026-01-01T00:05:00Z',
-          },
-        ],
+        messages,
       }), { status: 200, headers: { 'Content-Type': 'application/json' } })
     }
 
-    async function mountReportThread(fetchImpl: (url: string, init?: RequestInit) => Promise<Response>) {
+    async function mountReportThread(
+      fetchImpl: (url: string, init?: RequestInit) => Promise<Response>,
+      reportPayload: Record<string, unknown> = {},
+      reports = 1,
+    ) {
       stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
         const target = String(url)
         if (target.startsWith('/v1/runtime')) return runtimeResponse()
-        if (target.includes('/v1/conversations/c1')) return reportThread()
+        if (target.includes('/v1/conversations/c1')) return reportThread(reports, reportPayload)
         return fetchImpl(target, init)
       }))
       const wrapper = await mountChat()
@@ -955,6 +970,158 @@ describe('ChatView', () => {
       expect(posted!.follow_up_of).toBe('job-1')
       expect(posted!.focus_works).toEqual(['A Cited Book', 'A Cited Article'])
       expect(String(posted!.question)).toContain('A Cited Book and A Cited Article')
+      // The chips that show those works are asserted against a stored turn below: the
+      // reload that follows this request replaces the optimistic bubble.
+      wrapper.unmount()
+    })
+
+    // The chips are on the stored turn, not only the optimistic one, so a reload shows
+    // the same thing.
+    it('shows the works a stored follow-up compared', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              {
+                id: 'm1', role: 'user', content: 'Compare A and B: where do they agree?',
+                kind: 'chat', payload: { focus_works: ['A Cited Book', 'A Cited Article'] },
+                created_at: '2026-01-01T00:01:00Z',
+              },
+              {
+                id: 'm2', role: 'assistant', content: 'They agree [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Cited Book', quote: 'q' }],
+                payload: { job_id: 'job-1', question: 'Compare A and B', exports: {} },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.findAll('[data-testid="asked-works"]').length).toBeGreaterThan(0)
+      })
+      const chips = wrapper.findAll('[data-testid="asked-works"] span')
+      expect(chips.map((c) => c.text())).toEqual(['A Cited Book', 'A Cited Article'])
+      wrapper.unmount()
+    })
+
+    // A continuation must announce itself. Two reports in one thread otherwise open the
+    // same way, and a reader who scrolls back cannot tell which question each answers.
+    it('marks a continued report and says what it continues', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {
+        continues: 'This report continues an earlier one on: Where does the mechanism sit?',
+      })
+      const banner = wrapper.get('[data-testid="research-report-continues"]')
+      expect(banner.text()).toContain('continues an earlier one')
+      expect(banner.text()).toContain('Where does the mechanism sit?')
+      wrapper.unmount()
+    })
+
+    // A first report says nothing about continuing, or every report would claim to.
+    it('does not mark a first report as a continuation', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    // A thread with several reports offers one document, and the action is absent with
+    // one report because compiling it would only add a copy.
+    it('offers to compile a thread and posts the request', async () => {
+      let compiled = false
+      const wrapper = await mountReportThread(async (target, init) => {
+        if (target.includes('/compile') && (init?.method ?? 'GET') === 'POST') {
+          compiled = true
+          return new Response(JSON.stringify({ job_id: 'job-1' }), {
+            status: 200, headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return listResponse()
+      }, {}, 2)
+
+      const button = wrapper.get('[data-testid="compile-thread"]')
+      expect(button.text()).toContain('Compile all 2 reports')
+      await button.get('button').trigger('click')
+      await flushPromises()
+      expect(compiled).toBe(true)
+      wrapper.unmount()
+    })
+
+    it('does not offer to compile a single report', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      expect(wrapper.find('[data-testid="compile-thread"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    // Once the newest report is a compile of the thread, compiling again would append a
+    // copy of the same document, so the action goes away.
+    it('stops offering to compile once the thread is compiled', async () => {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm1', role: 'user', content: 'First?', created_at: '2026-01-01T00:01:00Z' },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Cited Book', quote: 'q' }],
+                payload: { job_id: 'job-1', exports: {} },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+              { id: 'm3', role: 'user', content: 'And then?', created_at: '2026-01-01T00:03:00Z' },
+              {
+                id: 'm4', role: 'assistant', content: 'It widened [2].', kind: 'research_report',
+                citations: [{ n: 2, document_id: 99, title: 'Another Work', quote: 'q' }],
+                payload: { job_id: 'job-2', exports: {} },
+                created_at: '2026-01-01T00:04:00Z',
+              },
+              {
+                id: 'm5', role: 'assistant', content: 'compiled', kind: 'research_report',
+                payload: { job_id: 'job-2', compiled: true, exports: {} },
+                created_at: '2026-01-01T00:05:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.findAll('[data-testid="research-report"]').length).toBe(3)
+      })
+      expect(wrapper.find('[data-testid="compile-thread"]').exists()).toBe(false)
+      // A compile answers the whole thread, so it does not take the pinned question
+      // away from the follow-up it is actually about.
+      expect(wrapper.get('[data-testid="sticky-question"]').text()).toContain('And then?')
+      wrapper.unmount()
+    })
+
+    // The pinned question is collapsible, open by default, so it does not hold four
+    // lines of the reader's own question in front of the report.
+    it('collapses the pinned research question', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const toggle = wrapper.get('[data-testid="sticky-question-toggle"]')
+      expect(toggle.attributes('aria-expanded')).toBe('true')
+      await toggle.trigger('click')
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+      await toggle.trigger('click')
+      expect(toggle.attributes('aria-expanded')).toBe('true')
       wrapper.unmount()
     })
 
