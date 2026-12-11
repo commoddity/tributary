@@ -829,12 +829,20 @@ async function searchFollowUpSources(query: string) {
  * It reuses the compare-sources method rather than inventing a comparison mode: that
  * method already tells the planner and the writer to set sources beside each other.
  */
+/**
+ * compareWorks asks research further to compare the works the reader picked.
+ *
+ * It always sends focus-only, because picking works to compare *is* the narrow question:
+ * a comparison that also searched the whole corpus would cite works the reader did not
+ * choose, which is the opposite of what the button says. The panel's own switch is about
+ * added works, so it is deliberately not consulted here.
+ */
 function compareWorks(titles: string[]) {
   const report = latestReportJobId.value
   if (report === '' || titles.length < 2) {
     return
   }
-  void askResearch(compareQuestion(titles), report, 'compare-sources', titles, focusOnly.value)
+  void askResearch(compareQuestion(titles), report, 'compare-sources', titles, true)
 }
 
 /**

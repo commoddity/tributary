@@ -916,8 +916,12 @@ describe('ChatView', () => {
     // The compare section offers the report's cited works, twice each at most, and sends
     // a comparison as research further with the compare-sources method.
     it('offers the report cited works for comparison', async () => {
+      // The body matters as much as the button: a comparison that did not send
+      // focus_only would search the whole corpus and cite works the reader never picked.
+      let posted: Record<string, unknown> | undefined
       const wrapper = await mountReportThread(async (target, init) => {
         if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          posted = JSON.parse(String(init?.body)) as Record<string, unknown>
           return new Response(JSON.stringify({
             id: 'job-2', question: 'Compare', state: 'planning',
             method: 'compare-sources', conversation_id: 'c1', plan: {},
@@ -944,6 +948,13 @@ describe('ChatView', () => {
 
       await run().trigger('click')
       await flushPromises()
+
+      expect(posted).toBeDefined()
+      expect(posted!.method).toBe('compare-sources')
+      expect(posted!.focus_only).toBe(true)
+      expect(posted!.follow_up_of).toBe('job-1')
+      expect(posted!.focus_works).toEqual(['A Cited Book', 'A Cited Article'])
+      expect(String(posted!.question)).toContain('A Cited Book and A Cited Article')
       wrapper.unmount()
     })
 
