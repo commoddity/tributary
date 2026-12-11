@@ -70,7 +70,12 @@ re-checks their quality-bar list rather than duplicating them.
       verification and the abstention test are all present and green.
 - [x] Gaps found while walking the path are fixed here rather than deferred. Two were found by the
       earlier tasks' tests and fixed there: the meta event never reached the client, and a cited
-      passage lost its provenance until `hitOf` carried it. This task found none.
+      passage lost its provenance until `hitOf` carried it. The close-out's audit found three more,
+      all fixed here: stale chat names across rules, docs and Go comments; dead tool constants in
+      `backend/model`; and a real ERD parser defect, where an `ALTER TABLE` with several clauses
+      contributed only its first column, so eighteen columns and one foreign key had been missing
+      from the published diagram since migration `00003`. That last one is now refused by
+      `TestApplyReadsEveryAlterClause` rather than by a rule.
 
 ## Verification
 
