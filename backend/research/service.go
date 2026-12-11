@@ -345,10 +345,18 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 	// question with no job behind it: a refused request looked like a question
 	// the system had accepted and then ignored, and a refresh showed the question
 	// and no answer. A refusal must write nothing at all.
-	job, err := s.Engine.Create(ctx, owner, question, method)
-	if followUpOf != uuid.Nil {
-		job, err = s.Engine.CreateFollowUp(ctx, owner, question, method, followUpOf, focusWorks)
+	//
+	// Exactly one job is created. Creating a first question and then replacing it with
+	// a follow-up left the first row in planning, where a worker's RunOnce claims it and
+	// plans a question nobody asked: the follow-up appeared to run twice, and an
+	// unrelated job was answered under the wrong thread.
+	create := func() (store.ResearchJob, error) {
+		if followUpOf != uuid.Nil {
+			return s.Engine.CreateFollowUp(ctx, owner, question, method, followUpOf, focusWorks)
+		}
+		return s.Engine.Create(ctx, owner, question, method)
 	}
+	job, err := create()
 	if err != nil {
 		return View{}, err
 	}

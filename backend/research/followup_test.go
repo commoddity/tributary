@@ -212,3 +212,41 @@ func TestStartStoresAFocusWorklessFirstQuestion(t *testing.T) {
 		t.Fatalf("a first question carried focus works: %v", job.FocusWorks)
 	}
 }
+
+// TestFollowUpCreatesExactlyOneJob is the regression for an orphan planning row.
+//
+// Start used to create a first question and then replace it with a follow-up, leaving
+// the first row in planning. Nothing cancelled it, and a worker's RunOnce claims the
+// oldest runnable job, so it went on to plan a question nobody asked: the follow-up
+// appeared to run twice, and an unrelated job was answered under the wrong thread.
+func TestFollowUpCreatesExactlyOneJob(t *testing.T) {
+	mem := newMem()
+	parent := finishedParent(t, mem, "owner", "literature-review")
+	raw, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := &Service{
+		Engine:      engine(mem, nil),
+		Model:       &scriptModel{repeat: string(raw)},
+		MethodNames: []string{"literature-review"},
+	}
+	if _, err := svc.StartFollowUp(context.Background(), "owner", parent.ID, "Widen this", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	mem.mu.Lock()
+	defer mem.mu.Unlock()
+	var planning int
+	for _, job := range mem.jobs {
+		if job.State == string(Planning) {
+			planning++
+		}
+	}
+	if planning != 0 {
+		t.Fatalf("%d job(s) left in planning; a follow-up must leave none behind", planning)
+	}
+	// One parent plus one continuation.
+	if len(mem.jobs) != 2 {
+		t.Fatalf("jobs = %d, want the parent and one follow-up", len(mem.jobs))
+	}
+}
