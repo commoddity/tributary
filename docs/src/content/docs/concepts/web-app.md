@@ -17,7 +17,7 @@ The app starts on a single **Sign in** button and never links to public sign-up.
 
 A citation chip or a search hit opens a pane labelled Source on the same page. The pane closes from the rail toggle at the far right, and closing it keeps the passage loaded. The address stays on `/` or `/search`. The pane shows one source. Opening a different source replaces it and stops playback. Opening another citation of the same media seeks in place.
 
-The thread's whole source list is a centred modal, opened from two places: **View all Sources (n)** above the composer, and the **n works cited** button under the pinned research question. Both open the one dialog, because they are the same list. It groups by work — a book cited from nine passages is one entry with nine numbers — and a number opens that passage in the source pane and closes the dialog, so the pane is not covered by the thing that asked for it.
+The thread's whole source list is a centred modal of dark frosted glass, opened by one button — **⤢ View all Sources (n)** — which appears both above the composer and under the pinned research question. One component in both places, so the two cannot drift in wording or shape, and both open the same dialog. The card is centred by the overlay's grid rather than a translated box, is most of the viewport wide, and only the list scrolls: the card has a max height and the list is the flex child that takes it, so twenty-five works scroll inside the modal instead of running off the page. It groups by work — a book cited from nine passages is one entry with nine numbers — and a number opens that passage in the source pane and closes the dialog, so the pane is not covered by the thing that asked for it.
 
 ## Reader
 

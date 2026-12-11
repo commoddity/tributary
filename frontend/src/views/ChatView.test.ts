@@ -1141,12 +1141,12 @@ describe('ChatView', () => {
       const wrapper = await mountChat()
       await router.push({ path: '/', query: { conversation_id: 'c1' } })
       await vi.waitFor(() => {
-        expect(wrapper.findAll('[data-testid="cited-works-button"]').length).toBeGreaterThan(0)
+        expect(wrapper.findAll('[data-testid="view-sources-button"]').length).toBeGreaterThan(0)
       })
-      // No chips naming each work: the count replaces them.
+      // No chips naming each work: the one button replaces them.
       expect(wrapper.find('[data-testid="asked-works"]').exists()).toBe(false)
-      const button = wrapper.get('[data-testid="cited-works-button"]')
-      expect(button.text()).toBe('2 works cited')
+      const button = wrapper.get('[data-testid="view-sources-button"]')
+      expect(button.text()).toContain('View all Sources (2)')
 
       await button.trigger('click')
       await flushPromises()
@@ -1157,25 +1157,30 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    // The dock and the count under the pinned question are two doors into one dialog.
-    it('opens the same source dialog from the dock and from the question', async () => {
+    // The pinned question and the composer card carry the same button, and both open
+    // the one dialog.
+    it('opens the same source dialog from the composer and from the question', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
 
-      // From the pinned question.
-      await wrapper.get('[data-testid="cited-works-button"]').trigger('click')
+      // The question comes first in the DOM, then the composer card.
+      const triggers = wrapper.findAll('[data-testid="view-sources-button"]')
+      expect(triggers).toHaveLength(2)
+      // Same component in both places, so the two cannot drift in wording or shape.
+      expect(triggers[0]!.text()).toBe(triggers[1]!.text())
+
+      await triggers[0]!.trigger('click')
       await flushPromises()
       const fromQuestion = document.body.querySelector('[data-testid="sources-modal"]')
       expect(fromQuestion?.textContent).toContain('A Cited Book')
 
-      // Closed, then opened from the dock: the same dialog, not a second panel.
-      document.body.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')?.click()
+      document.body.querySelector<HTMLButtonElement>('[data-testid="sources-modal-close"]')?.click()
       await flushPromises()
       expect(document.body.querySelector('[data-testid="sources-modal"]')).toBeNull()
 
-      await wrapper.get('[data-testid="sources-dock-trigger"]').trigger('click')
+      await triggers[1]!.trigger('click')
       await flushPromises()
-      const fromDock = document.body.querySelector('[data-testid="sources-modal"]')
-      expect(fromDock?.textContent).toContain('A Cited Book')
+      const fromComposer = document.body.querySelector('[data-testid="sources-modal"]')
+      expect(fromComposer?.textContent).toContain('A Cited Book')
       // Only one dialog exists, whichever door was used.
       expect(document.body.querySelectorAll('[data-testid="sources-modal"]')).toHaveLength(1)
       wrapper.unmount()

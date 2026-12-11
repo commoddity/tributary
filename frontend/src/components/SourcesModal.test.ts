@@ -40,6 +40,10 @@ function modal(): HTMLElement | null {
   return document.body.querySelector('[data-testid="sources-modal"]')
 }
 
+function overlay(): HTMLElement | null {
+  return document.body.querySelector('[data-testid="sources-modal-overlay"]')
+}
+
 describe('SourcesModal', () => {
   it('lists the works when open and nothing when closed', async () => {
     const closed = await mountModal(false)
@@ -78,6 +82,51 @@ describe('SourcesModal', () => {
     one.unmount()
   })
 
+  /**
+   * The overlay is the centring container.
+   *
+   * The previous version relied on `top-1/2 left-1/2 -translate-*` on the card, which
+   * left it sitting with its top-left corner at the middle of the screen when the
+   * translate did not apply. Centring through the overlay's grid cannot fail that way.
+   */
+  it('centres the card through the overlay', async () => {
+    const wrapper = await mountModal(true)
+    expect(overlay()?.className).toContain('place-items-center')
+    expect(overlay()?.className).toContain('inset-0')
+    // The card itself must not carry the translate utilities that broke it.
+    expect(modal()?.className).not.toContain('-translate-x-1/2')
+    wrapper.unmount()
+  })
+
+  /**
+   * Only the list scrolls, inside the card's height.
+   *
+   * A grid row sized to its content let a twenty-five-work list push the card past the
+   * viewport, so the last entries were cut off with no scrollbar to reach them.
+   */
+  it('scrolls the list inside the card instead of overflowing it', async () => {
+    const wrapper = await mountModal(true)
+    // The card is bounded and a column, so a child can be told to scroll.
+    expect(modal()?.className).toContain('max-h-[85vh]')
+    expect(modal()?.className).toContain('flex-col')
+
+    const list = document.body.querySelector<HTMLElement>('[data-testid="sources-modal-list"]')
+    expect(list?.className).toContain('overflow-y-auto')
+    // min-h-0 is what makes it work: without it the flex child grows to its content.
+    expect(list?.className).toContain('min-h-0')
+    wrapper.unmount()
+  })
+
+  it('is wide and reads as frosted glass', async () => {
+    const wrapper = await mountModal(true)
+    // Wide: most of the viewport, up to a readable measure.
+    expect(modal()?.className).toContain('w-[min(90vw,64rem)]')
+    // Frosted: a translucent surface plus a blur behind it.
+    expect(modal()?.className).toContain('bg-popover/85')
+    expect(modal()?.className).toContain('backdrop-blur-2xl')
+    wrapper.unmount()
+  })
+
   it('opens a passage and closes itself', async () => {
     const wrapper = await mountModal(true)
     const number = [...document.body.querySelectorAll<HTMLButtonElement>('[data-testid="source-work-numbers"] button')]
@@ -91,9 +140,9 @@ describe('SourcesModal', () => {
     wrapper.unmount()
   })
 
-  it('closes from the dialog’s own close control', async () => {
+  it('closes from its own close control', async () => {
     const wrapper = await mountModal(true)
-    const close = document.body.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]')
+    const close = document.body.querySelector<HTMLButtonElement>('[data-testid="sources-modal-close"]')
     expect(close).not.toBeNull()
     close?.click()
     await flushPromises()

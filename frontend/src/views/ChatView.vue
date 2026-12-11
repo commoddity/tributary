@@ -15,9 +15,8 @@ import {
 
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
-import SourcesDock from '@/components/SourcesDock.vue'
+import SourcesButton from '@/components/SourcesButton.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
-import CitedWorksButton from '@/components/CitedWorksButton.vue'
 import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import { Button } from '@/components/ui/button'
@@ -1740,7 +1739,7 @@ function answerError(message: string): string {
                           <div class="border-border my-2 border-t" />
                           <p class="pb-1 text-sm text-balance">{{ message.content }}</p>
                           <div class="flex justify-center pb-1">
-                            <CitedWorksButton :citations="conversationSources" @show="sourcesOpen = true" />
+                            <SourcesButton :citations="conversationSources" @show="sourcesOpen = true" />
                           </div>
                         </div>
                       </div>
@@ -1848,12 +1847,15 @@ function answerError(message: string): string {
           @search-sources="searchPlanSources"
         />
         <!-- Sources occupy the header row Modify Research Plan uses, so the
-             composer card is the same shape in both modes. -->
+             composer card is the same shape in both modes. The button is the same one
+             the pinned question carries, centred on the card. -->
         <div
           v-else
           :class="conversationSources.length > 0 ? 'border-border bg-muted/40 rounded-lg border' : undefined"
         >
-          <SourcesDock :citations="conversationSources" @show="sourcesOpen = true" />
+          <div v-if="conversationSources.length > 0" class="flex justify-center pt-2">
+            <SourcesButton :citations="conversationSources" @show="sourcesOpen = true" />
+          </div>
           <div :class="conversationSources.length > 0 ? 'border-border border-t' : undefined">
         <!-- The follow-up panel. It continues a finished report, so what it holds is
              what the next turn inherits and what it aims at — not an edit of the plan
