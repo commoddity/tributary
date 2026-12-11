@@ -138,15 +138,19 @@ describe('ChatView', () => {
     const start = wrapper.get('[data-testid="start-research"]')
     expect(start.attributes('type')).toBe('submit')
     expect(start.text()).toContain('Start research')
-    // Less round than the pill it replaced, and right-aligned in the composer's footer.
+    // Less round than the pill it replaced.
     expect(start.classes()).toContain('rounded-md')
     expect(start.classes()).not.toContain('rounded-full')
     expect(start.find('svg').exists()).toBe(true)
-    expect(start.element.previousElementSibling).toBeNull()
-    // The button and the grip share a row; the footer is what puts that row at the right.
-    const row = start.element.parentElement!
-    expect(row.className).toContain('items-center')
-    expect(row.parentElement?.className ?? '').toContain('justify-end')
+    // The button sits directly in the stripe that closes the box: full width, a shade
+    // off the field, with a top border separating typing from acting.
+    const stripe = start.element.parentElement!
+    expect(stripe.className).toContain('justify-end')
+    expect(stripe.className).toContain('border-t')
+    expect(stripe.className).toContain('bg-muted')
+    // The grip belongs to the field above, not to the action row.
+    const grip = wrapper.get('[data-testid="composer-grip"]')
+    expect(grip.element.parentElement?.className ?? '').toContain('bottom-full')
     wrapper.unmount()
   })
 

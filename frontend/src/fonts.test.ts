@@ -60,8 +60,16 @@ describe('font files', () => {
       expect(href.startsWith('/fonts/'), `${href} is not a stable /fonts/ path`).toBe(true)
       expect(declared, `${href} is preloaded but no @font-face uses it`).toContain(href)
     }
-    // The two faces the start screen renders in must be on the critical path.
+    // Every face the start screen draws with is on the critical path. The italic is
+    // included because the first paragraph is wrapped in <em>: leaving it out is what
+    // let that paragraph re-wrap from 95px to 68px after the page was already visible.
     expect(preloaded).toContain('/fonts/aboreto-latin-400-normal.woff2')
     expect(preloaded).toContain('/fonts/chivo-latin-wght-normal.woff2')
+    expect(preloaded).toContain('/fonts/chivo-latin-wght-italic.woff2')
+    // And nothing is declared that is not preloaded: a face outside the preload can
+    // still arrive after first paint and move text.
+    for (const src of declared) {
+      expect(preloaded, `${src} is declared but not preloaded`).toContain(src)
+    }
   })
 })

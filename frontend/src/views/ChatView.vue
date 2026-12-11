@@ -163,11 +163,26 @@ const researchMethods = ref<ResearchMethod[]>([])
 /**
  * suggestions are the example questions a new chat offers.
  *
- * A random pick from the corpus's pool, so each new chat shows different ways in. Empty
- * until the fetch lands, and empty for good when the pool is not written yet — the empty
- * state falls back to its fixed pair either way, so this never blocks a first paint.
+ * A random pick from the corpus's pool, so each new chat shows different ways in.
  */
 const suggestions = ref<string[]>([])
+
+/**
+ * startReady is false until the empty state has everything it displays.
+ *
+ * The empty state renders once, with its real content, or not at all. Rendering it
+ * first with the fallback pair and then replacing them moved everything below: the
+ * example row grew from 80px to 103px on a wide window and to 218px on a narrow one,
+ * and the counter added a line above the heading. Measured by sampling every child's
+ * position while the page was visible, that was the shift the reader reported — no
+ * font was involved.
+ *
+ * It never blocks a first paint: `loadSuggestions` and `loadCorpusCounts` run on
+ * mount, and the screen appears as soon as they settle. A failure leaves the fallback
+ * pair in place, which is a complete screen.
+ */
+const startReady = ref(false)
+
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
 const sourceSearching = ref(false)
@@ -298,9 +313,29 @@ type PlanModificationEvent = {
 onMounted(() => {
   void refreshConversations()
   void loadMethods()
-  void loadSuggestions()
-  void loadCorpusCounts()
+  void startScreenSettled()
 })
+
+/**
+ * startScreenSettled loads the empty state's own data — the example questions and the
+ * corpus counts — and records that it finished.
+ *
+ * The empty state renders only once this has run (see `startReady`). Both values change
+ * the height of what they sit in: the counter adds a line, and the pool replaces a
+ * two-question fallback with three longer ones that wrap. Rendering the screen and then
+ * filling it in moves everything below by tens of pixels, which is what the reader saw;
+ * rendering it empty and then complete moves nothing.
+ *
+ * Failure counts as finished. A corpus that cannot be counted, or a request that fails,
+ * leaves the fallback pair on screen — a complete screen, not a broken one.
+ */
+async function startScreenSettled() {
+  try {
+    await Promise.all([loadSuggestions(), loadCorpusCounts()])
+  } finally {
+    startReady.value = true
+  }
+}
 
 /**
  * loadMethods fills the plan card's picker. A failure is silent: the card falls
@@ -758,7 +793,7 @@ const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
 
 // The resting height, and it is a view ref rather than CSS so a drag survives the start
 // screen re-rendering around the composer.
-const startPromptHeight = ref(109)
+const startPromptHeight = ref(131)
 
 function restoreComposer(text: string) {
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
@@ -1779,8 +1814,13 @@ function answerError(message: string): string {
           <TranscriptEdges @edge="onTranscriptEdge" />
           <!-- The empty state is outside ConversationContent's reading measure: its three
                bubbles span 150% of that width (max-w-6xl is 72rem against the transcript's
-               48rem), so they need their own wider container rather than max-w-3xl. -->
-          <div v-if="messages.length === 0" class="mx-auto w-full max-w-6xl px-4 py-10">
+               48rem), so they need their own wider container rather than max-w-3xl.
+
+               Rendered only once its own data has arrived. It used to render first with
+               the fallback pair and fill in afterwards, which grew the example row from
+               80px to 103px on a wide window and to 218px on a narrow one, moving the
+               composer and everything below it while the reader watched. -->
+          <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
             <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
               <template #prompt>
                 <!-- The same composer as the dock, so text, restore-after-failure and the
@@ -1791,24 +1831,33 @@ function answerError(message: string): string {
                   <PromptInputTextarea
                     :disabled="composerLocked"
                     placeholder="Enter your research query or inquiry to begin the session..."
-                    class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4"
+                    class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4 pb-0"
                     :style="{ height: `${startPromptHeight}px` }"
                   />
-                  <PromptInputFooter class="justify-end">
-                    <!-- Button and grip share the bottom row, the grip to the right of the
-                         action so it reads as the box's corner. -->
-                    <div class="flex items-center gap-2">
-                      <button
-                        type="submit"
-                        class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
-                        :disabled="composerLocked"
-                        data-testid="start-research"
-                      >
-                        Start research
-                        <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
-                      </button>
+                  <!-- One stripe spanning the box's full width, carrying the action. It
+                       is a shade off the field's colour with a top border, so the typed
+                       area and the action read as two bands of one box rather than a
+                       field with a floating button on it. The field's own bottom padding
+                       is dropped so the stripe reaches the rounded corners. -->
+                  <PromptInputFooter class="bg-muted border-border relative justify-end border-t px-3 py-2">
+                    <!-- The grip sits in the field's bottom-right corner, flush with the
+                         border: it is about resizing the field, so it belongs to that area
+                         rather than to the action row. `bottom-full` pins the button's
+                         lower edge to the stripe's top border; the negative offsets cancel
+                         the button's own centring (the 16px glyph inside a 28px hit area)
+                         so the drawn strokes, not just the hit box, reach the corner. -->
+                    <span class="absolute bottom-full -right-2 -mb-[5px]">
                       <ComposerGrip v-model:height="startPromptHeight" />
-                    </div>
+                    </span>
+                    <button
+                      type="submit"
+                      class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                      :disabled="composerLocked"
+                      data-testid="start-research"
+                    >
+                      Start research
+                      <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
+                    </button>
                   </PromptInputFooter>
                 </PromptInput>
               </template>

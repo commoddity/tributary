@@ -1,52 +1,48 @@
 /*
   The font faces, linked from `index.html` rather than imported by a module.
 
-  Two things had to be true at once to stop the flash, and only the second one is
-  obvious:
+  Two things had to be true at once to stop the flash, and only the second is obvious:
 
-  1. The faces must be declared before the app's script runs. A stylesheet imported
-     by `main.ts` is only discovered after the module graph has been fetched, so the
-     text paints in a fallback face first.
-  2. The font FILES must be requested before the first paint. A declaration alone
-     does not do that: the browser only downloads a face when something uses the
-     family, which is after the app has rendered. Measured on a cold cache, Aboreto
-     finished 32ms AFTER first paint and the heading jumped 438px -> 387px while the
-     reader watched. So `index.html` preloads the two latin files this file names,
+  1. The faces must be declared before the app's script runs. A stylesheet imported by
+     `main.ts` is only discovered after the module graph has been fetched, so the text
+     paints in a fallback face first.
+  2. The font FILES must be requested before the first paint. A declaration alone does
+     not do that: the browser only downloads a face when something uses the family,
+     which is after the app has rendered. Measured on a cold cache, Aboreto finished
+     loading 32ms AFTER first paint and the heading jumped 438px -> 387px while the
+     reader watched. So `index.html` preloads the three latin files this file names,
      and both reference `/fonts/…` — a stable path served from `public/`, so the
      preload and the `@font-face` cannot disagree about a hashed filename.
+
+  All three are on the critical path, italic included: the start screen's first
+  paragraph is set in italic, so it is preloaded alongside the others.
 
   The files are copies of the ones in `@fontsource` (Aboreto 400, Chivo wght and
   wght-italic), pinned by that package. If the package is bumped, re-copy them;
   `fonts.test.ts` compares each copy byte-for-byte with the installed file and fails
   when they drift.
 
-  Only the latin subset ships. The app's prose is English and the range covers
-  curly quotes, dashes and the other punctuation it uses; a character outside it
-  falls back to the system face rather than waiting for another file.
+  Only the latin subset ships. The app's prose is English and the range covers curly
+  quotes, dashes and the other punctuation it uses; a character outside it falls back
+  to the system face rather than waiting for another file.
 
-  `swap`, not `block` or `optional`, and the gate in `public/fonts-gate.js` is why.
-  The flash these faces used to cause is prevented by holding the page invisible
-  until the files are in hand — so by the time anything is on screen, the swap has
-  already happened and this descriptor never decides what the reader sees.
-
-  That leaves only the case where the gate fails. There:
-    - `optional` keeps the fallback serif for the whole load, so the design is lost
-      for that visit even though the font did arrive;
-    - `block` hides the text for its ~3s block period, and the CSS safety net in
-      `index.html` reveals the page at exactly 3s — so a slow font would show a blank
-      page and then Aboreto, with no window in which the fallback is readable;
-    - `swap` shows the fallback immediately and upgrades when it can.
-  `swap` is the only one that degrades to readable text, and the gate already covers
-  the case the other two exist to protect.
+  `optional`, not `swap`. `swap` guarantees the text re-lays out whenever the face
+  misses the first paint, which is the flash; holding the page back to avoid it just
+  trades a text flash for a blank-page flash. `optional` gives the face a very short
+  window and, if it misses, keeps the fallback for the whole page load and never
+  swaps — so nothing moves. With the preload in place the face normally wins that
+  window and the fallback is never seen. `block` was the third candidate and is worse
+  than both: it hides text that is set in the face until its block period ends.
 */
 
 @font-face {
   font-family: 'Aboreto';
   font-style: normal;
   font-weight: 400;
-  /* `swap` after a preload: the file is normally in hand before first paint, and
-     when it is not, showing the fallback beats showing nothing. */
-  font-display: swap;
+  /* `optional`, with the preload above: the file is normally in hand before first
+     paint. When it is not, the fallback is used for the whole load instead of being
+     swapped out underneath the reader. */
+  font-display: optional;
   src: url('/fonts/aboreto-latin-400-normal.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
@@ -57,7 +53,7 @@
   font-family: 'Chivo Variable';
   font-style: normal;
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
   src: url('/fonts/chivo-latin-wght-normal.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
@@ -68,7 +64,7 @@
   font-family: 'Chivo Variable';
   font-style: italic;
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
   src: url('/fonts/chivo-latin-wght-italic.woff2') format('woff2-variations');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,

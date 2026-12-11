@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="fonts-pending">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,8 +18,11 @@
       `@font-face` srcs in `src/fonts.css` cannot drift apart — which they would if
       either side used a hashed build filename.
 
-      The italic Chivo is deliberately not preloaded: the start screen does not use
-      it, and it is the largest of the three.
+      All three are preloaded, italic included. It was left out at first on the
+      reasoning that the start screen does not use it; that was wrong — the first
+      paragraph is wrapped in <em>, so it renders in italic, and the face arrived 18ms
+      after the page was revealed and re-wrapped that paragraph from 95px to 68px in
+      front of the reader.
     -->
     <link
       rel="preload"
@@ -31,6 +34,13 @@
     <link
       rel="preload"
       href="/fonts/chivo-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/chivo-latin-wght-italic.woff2"
       as="font"
       type="font/woff2"
       crossorigin
@@ -74,41 +84,10 @@
       #app {
         min-height: 100dvh;
       }
-      /*
-        The font gate.
-
-        `fonts-pending` is on <html> in the markup, so the gate is closed before any
-        stylesheet or script is parsed. `fonts-gate.js` removes it once the two faces
-        are loaded AND the app has painted something, which is what makes the page
-        appear in one step instead of assembling itself.
-
-        The animation is the safety net, and it needs no JavaScript: if the script
-        never runs, or the fonts never arrive, the page still reveals at 3s. Without
-        this a failed script would leave the app permanently invisible.
-      */
-      html.fonts-pending #app {
-        opacity: 0;
-        animation: fonts-gate-reveal 0.001s linear 3s forwards;
-      }
-      @keyframes fonts-gate-reveal {
-        to {
-          opacity: 1;
-        }
-      }
     </style>
-    <noscript>
-      <!-- No script, no gate: show the page and let the faces arrive when they do. -->
-      <style>
-        html.fonts-pending #app {
-          opacity: 1;
-          animation: none;
-        }
-      </style>
-    </noscript>
   </head>
   <body>
-    90|    <div id="app"></div>
-    <script src="/fonts-gate.js"></script>
+    <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

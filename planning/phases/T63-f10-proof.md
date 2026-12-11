@@ -135,12 +135,14 @@ re-checks their quality-bar list rather than duplicating them.
       real submit so Enter and the button are one path. The dock's composer is hidden while the
       start screen is up, so there is only ever one box to type in (`ChatView.test.ts`: the
       start-button case).
-- [x] That box starts 109px tall and can be dragged between 64px and 420px by the grip beside
-      the submit button, or with the arrow keys; the height is a view ref rather than CSS so a
-      drag survives the screen's own re-render (`ComposerGrip.test.ts`). The textarea carries
-      `flex-none` and `max-h-none`, without which the base `flex-1` and `max-h-48` keep it at
-      its 64px minimum however the height is set. A thread's dock composer puts its own submit
-      at the right when no report action row is present to sit opposite it.
+- [x] That box starts 131px tall and can be dragged between 64px and 420px by the grip in its
+      bottom-right corner, flush with the edge, or with the arrow keys; the height is a view ref
+      rather than CSS so a drag survives the screen's own re-render (`ComposerGrip.test.ts`). The
+      textarea carries `flex-none` and `max-h-none`, without which the base `flex-1` and
+      `max-h-48` keep it at its 64px minimum however the height is set. A stripe across the box's
+      full width closes it — a shade off the field's colour with a top border — carrying the
+      submit, right-aligned. A thread's dock composer puts its own submit at the right when no
+      report action row is present to sit opposite it.
 - [x] A refused first question puts the start screen back rather than leaving a question with
       no plan behind it, and the restored text reaches whichever composer is mounted: the
       draft watcher applies on mount as well as on change, keyed by its sequence number
@@ -181,19 +183,21 @@ re-checks their quality-bar list rather than duplicating them.
       `index.html` rather than an import inside the module graph. Metric-matched fallback faces
       were tried and rejected: this host has neither Arial nor Georgia, so both `@font-face`
       rules resolved to `error` and changed nothing.
-- [x] The text does not flash or re-flow on a cold load. This needed a second pass and a
+- [x] The text does not flash or re-flow on a cold load. This needed several passes and a
       corrected measurement: CLS on a warm cache cannot see a font swap, because the font is
       already in hand. Cold (cache cleared, and again with the font delayed 1200ms to force the
       worst case), the heading used to paint at 438px in the fallback serif and jump to 387px
       when Aboreto arrived — measured 32ms *after* first paint, because a `@font-face` in any
       stylesheet is a declaration, not a request. Now `public/fonts/` gives the files a stable
-      URL in dev and in the built app, `index.html` preloads the two faces the first screen
-      draws with, and `public/fonts-gate.js` holds `#app` at `opacity: 0` until the faces are
-      loaded and the app has rendered. Cold worst case: heading exists at 438px at 500ms but is
-      invisible, page reveals at 1231ms already at 387px — one distinct width while visible, so
-      nothing to watch. The gate cannot leave a blank page: a CSS animation reveals at 3s with no
-      JavaScript, `<noscript>` reveals immediately, and the script has its own timeout
-      (`fonts.test.ts`, `fonts-gate.test.ts`).
+      URL in dev and in the built app, `index.html` preloads all three faces (italic included:
+      the first paragraph is wrapped in `<em>` and renders in it), and `font-display: optional`
+      means a face that misses its short window is dropped for that load rather than re-laying
+      out text the reader is already looking at. Sampling every child's position while the page
+      is visible, nothing changes after it appears: the screen shows at 383ms already complete
+      and never moves (`fonts.test.ts`).
+- [x] An `opacity: 0` gate holding the page until fonts arrived was tried and removed. It
+      prevented the re-layout but substituted a blank-page flash for a text flash — a worse
+      trade, and the reader reported it. `optional` needs no JavaScript at all.
 - [x] The three are a random pick from a stored pool of fifty, generated in the background
       against the corpus and keyed by a fingerprint, so a new chat never waits for a model
       and two chats offer different ways in (`suggestions_test.go`,
