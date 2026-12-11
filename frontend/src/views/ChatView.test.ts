@@ -1105,6 +1105,8 @@ describe('ChatView', () => {
 
     // The chips are on the stored turn, not only the optimistic one, so a reload shows
     // the same thing.
+    // The chips are on the stored turn, not only the optimistic one, so a reload shows
+    // the same thing.
     it('shows the works a stored follow-up compared', async () => {
       stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -1187,6 +1189,123 @@ describe('ChatView', () => {
     it('does not offer to compile a single report', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
       expect(wrapper.find('[data-testid="compile-thread"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    /**
+     * The three actions are one row, so they must be one height.
+     *
+     * They drifted as soon as one gained a border or a ring: the compile button was a
+     * different pill with its own padding, so it stood shorter than the two white ones.
+     * A shared height class is the mechanism; this asserts all three carry it and none
+     * carries padding that would override it.
+     */
+    it('gives all three actions in the row the same height', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {}, 2)
+      const actions = [
+        wrapper.get('[data-testid="follow-up-action-clarify"]'),
+        wrapper.get('[data-testid="follow-up-action-further"]'),
+        wrapper.get('[data-testid="compile-thread"]'),
+      ]
+      for (const action of actions) {
+        expect(action.classes()).toContain('h-7')
+        // Padding that sets its own height would override the fixed one for that button
+        // only, which is exactly how the row drifted.
+        expect(action.classes()).not.toContain('py-1')
+      }
+
+      /**
+       * The box is everything that decides size and shape, with the fill and the
+       * selected/unselected state removed. All three must agree on it: the white ones
+       * differ from the compile button in colour alone, not in how big they are.
+       */
+      const box = (c: string[]) =>
+        c
+          .filter(
+            (name) =>
+              ![
+                'bg-primary',
+                'bg-primary/90',
+                'text-primary-foreground',
+                'border-transparent',
+                'border-border',
+                'hover:bg-muted',
+                'hover:bg-primary/90',
+                'ring-2',
+                'ring-ring',
+                'hover:ring-1',
+                'hover:ring-ring',
+                'disabled:opacity-50',
+                'disabled:pointer-events-none',
+              ].includes(name),
+          )
+          .sort()
+      expect(box(actions[1]!.classes())).toEqual(box(actions[0]!.classes()))
+      expect(box(actions[2]!.classes())).toEqual(box(actions[0]!.classes()))
+      wrapper.unmount()
+    })
+
+    // A filled white pill that does not respond to the pointer reads as static text.
+    it('darkens both white actions on hover', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      for (const id of ['follow-up-action-clarify', 'follow-up-action-further']) {
+        expect(wrapper.get(`[data-testid="${id}"]`).classes()).toContain('hover:bg-primary/90')
+      }
+      wrapper.unmount()
+    })
+
+    // Each action says what it does, and the clarification says why it cannot be used
+    // when a comparison is set.
+    it('explains each action in a tooltip', async () => {
+      const wrapper = await mountReportThread(async () => listResponse(), {}, 2)
+
+      const open = async (id: string) => {
+        await wrapper.get(`[data-testid="${id}-trigger"]`).trigger('pointermove')
+        // The tooltip opens on a provider timer, not synchronously: flushing promises
+        // alone leaves it closed.
+        await new Promise((resolve) => setTimeout(resolve, 60))
+        await flushPromises()
+      }
+
+      await open('follow-up-action-clarify')
+      const clarifyTip = document.body.querySelector('[data-testid="follow-up-action-clarify-tip"]')?.textContent ?? ''
+      expect(clarifyTip).toContain('Answers from the report')
+
+      await open('follow-up-action-further')
+      const furtherTip = document.body.querySelector('[data-testid="follow-up-action-further-tip"]')?.textContent ?? ''
+      expect(furtherTip).toContain('no plan review')
+
+      await open('compile-thread')
+      const compileTip = document.body.querySelector('[data-testid="compile-thread-tip"]')?.textContent ?? ''
+      expect(compileTip).toContain('one shared source list')
+      wrapper.unmount()
+    })
+
+    // A disabled button swallows pointer events, so the tooltip that explains why it is
+    // unavailable has to hang off a wrapper that still receives them.
+    it('explains a disabled clarification in its tooltip', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+
+      const left = wrapper.get('[data-testid="follow-up-compare-left"]')
+      const right = wrapper.get('[data-testid="follow-up-compare-right"]')
+      await left.setValue('42')
+      await left.trigger('change')
+      await right.setValue('99')
+      await right.trigger('change')
+      await flushPromises()
+
+      const clarify = wrapper.get('[data-testid="follow-up-action-clarify"]')
+      expect((clarify.element as HTMLButtonElement).disabled).toBe(true)
+      // It must not eat the hover that opens the tooltip explaining the state.
+      expect(clarify.classes()).toContain('disabled:pointer-events-none')
+
+      await wrapper.get('[data-testid="follow-up-action-clarify-trigger"]').trigger('pointermove')
+      await new Promise((resolve) => setTimeout(resolve, 60))
+      await flushPromises()
+      const tip = document.body.querySelector('[data-testid="follow-up-action-clarify-tip"]')?.textContent ?? ''
+      expect(tip).toContain('Clear the pickers')
       wrapper.unmount()
     })
 

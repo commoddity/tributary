@@ -49,6 +49,7 @@ import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { noticeFor } from '@/lib/errors'
 
 import {
@@ -909,19 +910,29 @@ async function searchFollowUpSources(query: string) {
 }
 
 /**
- * actionClass is the pill shared by the two follow-up actions.
+ * actionPill is the shape every action in the composer row shares.
+ *
+ * One constant rather than the same utilities written three times: the three buttons
+ * drifted in height as soon as one gained a border or a ring, because padding plus a
+ * different border width is a different box. A fixed height makes the row a row whatever
+ * each button carries.
+ */
+const actionPill = 'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm'
+
+/**
+ * actionClass is the fill of the two follow-up actions.
  *
  * Both are filled white. They are peers chosen before typing, and the previous version
  * made the unselected one a grey outline that read as the unavailable choice. What tells
  * them apart is the ring on the selected one, not a dimmed fill.
  *
- * The disabled treatment is here because these are plain buttons, not the Button
- * component: a white pill that ignores a click reads as broken unless it says so.
+ * The hover darkens both: a filled pill that does not respond to the pointer reads as
+ * static text, and the selected one is still a control.
  */
 function actionClass(selected: boolean): string {
   return selected
-    ? 'bg-primary text-primary-foreground ring-ring border-transparent ring-2'
-    : 'bg-primary text-primary-foreground border-transparent hover:ring-1 hover:ring-ring'
+    ? 'bg-primary text-primary-foreground ring-ring border-transparent ring-2 hover:bg-primary/90'
+    : 'bg-primary text-primary-foreground border-transparent hover:bg-primary/90 hover:ring-1 hover:ring-ring'
 }
 
 /**
@@ -1511,6 +1522,13 @@ watch(compareTitles, (titles) => {
  */
 const comparing = computed(() => compareTitles.value.length === 2)
 
+/** clarifyTooltip says what the action does, or why it is unavailable right now. */
+const clarifyTooltip = computed(() =>
+  comparing.value
+    ? 'A comparison is a new research turn, not a clarification. Clear the pickers to answer from the report.'
+    : 'Answers from the report and its cited works, in one model call. Creates no new research.',
+)
+
 /**
  * answerError turns a stream's error field into a sentence.
  *
@@ -1891,44 +1909,85 @@ function answerError(message: string): string {
                  moment the reader decides. Compile sits in this row because it is the
                  same kind of thing: an action on the thread, not a new question. -->
             <div v-if="latestReportJobId !== ''" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-              <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
-                <button
-                  type="button"
-                  role="radio"
-                  :aria-checked="followUpAction === 'clarify'"
-                  class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
-                  :class="actionClass(followUpAction === 'clarify')"
-                  :disabled="clarifying || streaming || comparing"
-                  :title="comparing ? 'A comparison is a new research turn, not a clarification.' : undefined"
-                  @click="followUpAction = 'clarify'"
-                >
-                  Answer from this report
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  :aria-checked="followUpAction === 'further'"
-                  class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
-                  :class="actionClass(followUpAction === 'further')"
-                  :disabled="clarifying || streaming"
-                  @click="followUpAction = 'further'"
-                >
-                  Research further
-                </button>
-              </div>
-              <!-- Absent until there is more than one report: compiling a single one
-                   would only add a copy of it. -->
-              <button
-                v-if="compileState > 1"
-                type="button"
-                class="hover:bg-muted rounded-full border px-3 py-1 text-sm"
-                :disabled="compiling || streaming"
-                data-testid="compile-thread"
-                title="One document, every report in this thread, one shared source list. No new reading."
-                @click="compileThread"
-              >
-                {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
-              </button>
+              <!-- One provider for the row, so the three tooltips share a delay and
+                   only one is ever open. -->
+              <TooltipProvider :ignore-non-keyboard-focus="true">
+                <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
+                  <!-- The trigger is the wrapper, not the button: a disabled button
+                       swallows pointer events, so a tooltip explaining why the action is
+                       unavailable could never open exactly when it is needed. The button
+                       also lets them through with pointer-events-none so the wrapper
+                       still sees the pointer. -->
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <span class="inline-flex" data-testid="follow-up-action-clarify-trigger">
+                        <button
+                          type="button"
+                          role="radio"
+                          :aria-checked="followUpAction === 'clarify'"
+                          :class="[
+                            actionPill,
+                            'disabled:pointer-events-none disabled:opacity-50',
+                            actionClass(followUpAction === 'clarify'),
+                          ]"
+                          :disabled="clarifying || streaming || comparing"
+                          data-testid="follow-up-action-clarify"
+                          @click="followUpAction = 'clarify'"
+                        >
+                          Answer from this report
+                        </button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent class="max-w-64" data-testid="follow-up-action-clarify-tip">
+                      {{ clarifyTooltip }}
+                    </TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <span class="inline-flex" data-testid="follow-up-action-further-trigger">
+                        <button
+                          type="button"
+                          role="radio"
+                          :aria-checked="followUpAction === 'further'"
+                          :class="[
+                            actionPill,
+                            'disabled:pointer-events-none disabled:opacity-50',
+                            actionClass(followUpAction === 'further'),
+                          ]"
+                          :disabled="clarifying || streaming"
+                          data-testid="follow-up-action-further"
+                          @click="followUpAction = 'further'"
+                        >
+                          Research further
+                        </button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent class="max-w-64" data-testid="follow-up-action-further-tip">
+                      Plans and reads a new turn in this thread, with no plan review. Uses the turn's budget.
+                    </TooltipContent>
+                  </Tooltip>
+                </div>
+                <!-- Absent until there is more than one report: compiling a single one
+                     would only add a copy of it. -->
+                <Tooltip v-if="compileState > 1">
+                  <TooltipTrigger as-child>
+                    <span class="inline-flex" data-testid="compile-thread-trigger">
+                      <button
+                        type="button"
+                        :class="[actionPill, 'border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
+                        :disabled="compiling || streaming"
+                        data-testid="compile-thread"
+                        @click="compileThread"
+                      >
+                        {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
+                      </button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent class="max-w-64" data-testid="compile-thread-tip">
+                    One document, every report in this thread, one shared source list. No new reading and no model call.
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
               <p class="text-muted-foreground text-xs">
                 {{ followUpAction === 'clarify' ? 'Answers from the report, in seconds.' : 'Plans and reads a new turn. No plan review.' }}
               </p>
