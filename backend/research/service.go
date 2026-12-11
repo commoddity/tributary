@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -288,6 +289,50 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 // caller's thread, or to a new one, so the plan arrives as a turn in the chat
 // that asked for it.
 func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil)
+}
+
+// ErrNotFollowable means the job named as a follow-up's parent cannot be continued:
+// it is not the caller's, or it has not finished. A parent that is someone else's
+// reports ErrNotFound instead, so a probe cannot tell "not yours" from "missing".
+var ErrNotFollowable = errors.New("research: this job cannot be continued")
+
+// StartFollowUp creates a job that continues a finished one.
+//
+// The parent supplies the method when the caller does not, and the new job skips the
+// checkpoint: its plan is drafted and harvested in one request. The caller's thread is
+// the parent's thread, because a continuation writes its report into the same place.
+func (s *Service) StartFollowUp(ctx context.Context, owner string, parentID uuid.UUID, question, method string, focusWorks []string) (View, error) {
+	parent, err := s.ownJob(ctx, owner, parentID)
+	if err != nil {
+		return View{}, err
+	}
+	if parent.State != string(Done) {
+		return View{}, ErrNotFollowable
+	}
+	conversation, hasConv := s.jobConversation(ctx, parentID)
+	if method == "" {
+		// The previous turn's method is the continuation's method unless the reader
+		// chose another one. Reading it from the row rather than the plan keeps the two
+		// from disagreeing, which they already have once.
+		method = parent.Method
+	}
+	var convPtr *uuid.UUID
+	if hasConv {
+		convPtr = &conversation
+	}
+	return s.start(ctx, owner, convPtr, hasConv, question, method, parentID, focusWorks)
+}
+
+// jobConversation is the thread a job writes into, when it has one.
+func (s *Service) jobConversation(ctx context.Context, id uuid.UUID) (uuid.UUID, bool) {
+	if s.Conversations == nil {
+		return uuid.Nil, false
+	}
+	return s.Conversations.ResearchJobConversation(ctx, id)
+}
+
+func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, followUpOf uuid.UUID, focusWorks []string) (View, error) {
 	if method == "" {
 		method = "literature-review"
 	}
@@ -301,6 +346,9 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 	// the system had accepted and then ignored, and a refresh showed the question
 	// and no answer. A refusal must write nothing at all.
 	job, err := s.Engine.Create(ctx, owner, question, method)
+	if followUpOf != uuid.Nil {
+		job, err = s.Engine.CreateFollowUp(ctx, owner, question, method, followUpOf, focusWorks)
+	}
 	if err != nil {
 		return View{}, err
 	}
@@ -627,9 +675,16 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 	if err != nil {
 		return StepResult{}, err
 	}
+	plan = mergeFocusWorks(plan, job.FocusWorks)
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return StepResult{}, err
+	}
+	if job.FollowUpOf != uuid.Nil {
+		// A follow-up is a continuation: its plan was drafted and approved in the same
+		// request, so there is no checkpoint for the reader to pass and no plan turn to
+		// render. Writing one would put a plan card in the thread that nobody can act on.
+		return StepResult{Next: Harvesting, Plan: raw}, nil
 	}
 	// The plan reaches the thread now that it is stored on the job, so the
 	// turn the writer shows is the plan the person approved.
@@ -637,6 +692,39 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "plan_turn", "job_id", job.ID.String())
 	}
 	return StepResult{Next: AwaitingReview, Plan: raw}, nil
+}
+
+// mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
+//
+// A follow-up's reader has already named what they want read, and a planner that
+// dropped it would answer a different question with no checkpoint to catch it. A work
+// the model already named is left alone, so the merge never duplicates a title. It stops
+// at the source cap rather than producing a plan the validator would refuse.
+func mergeFocusWorks(plan Plan, works []string) Plan {
+	seen := make(map[string]bool, len(plan.Concepts))
+	sources := 0
+	for _, concept := range plan.Concepts {
+		seen[strings.ToLower(strings.TrimSpace(concept.Term))] = true
+		if isSourceKind(concept.Kind) {
+			sources++
+		}
+	}
+	for _, work := range works {
+		if sources >= maxSources {
+			break
+		}
+		title := strings.TrimSpace(work)
+		if title == "" || seen[strings.ToLower(title)] {
+			continue
+		}
+		seen[strings.ToLower(title)] = true
+		sources++
+		plan.Concepts = append(plan.Concepts, Concept{
+			ID: "reader-" + strconv.Itoa(len(plan.Concepts)+1), Term: title,
+			Kind: "work", AddedByReader: true,
+		})
+	}
+	return plan
 }
 
 func viewOf(job store.ResearchJob) View {

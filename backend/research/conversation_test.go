@@ -187,7 +187,7 @@ type failingCreate struct {
 	err error
 }
 
-func (f *failingCreate) Create(context.Context, string, string, string, float64, time.Time) (store.ResearchJob, error) {
+func (f *failingCreate) Create(context.Context, string, string, string, uuid.UUID, []string, float64, time.Time) (store.ResearchJob, error) {
 	return store.ResearchJob{}, f.err
 }
 

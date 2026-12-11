@@ -277,7 +277,7 @@ func newMem() *memStore {
 	}
 }
 
-func (m *memStore) Create(_ context.Context, owner, question, method string, budget float64, _ time.Time) (store.ResearchJob, error) {
+func (m *memStore) Create(_ context.Context, owner, question, method string, followUpOf uuid.UUID, focusWorks []string, budget float64, _ time.Time) (store.ResearchJob, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.today[owner] >= m.daily {
@@ -291,7 +291,8 @@ func (m *memStore) Create(_ context.Context, owner, question, method string, bud
 	id := uuid.New()
 	job := store.ResearchJob{
 		ID: id, Owner: owner, Question: question, State: string(Planning),
-		Method: method, BudgetUSD: budget, RequestID: uuid.New(),
+		Method: method, BudgetUSD: budget, RequestID: uuid.New(), FollowUpOf: followUpOf,
+		FocusWorks: focusWorks,
 	}
 	m.jobs[id] = &job
 	m.order = append(m.order, id)

@@ -302,6 +302,11 @@ type reportPayload struct {
 	Contradictions []reportContradiction  `json:"contradictions"`
 	OpenQuestions  []string               `json:"open_questions"`
 	Exports        map[string]string      `json:"exports"`
+	// Method and Works are what a follow-up inherits. They are true forever once the
+	// report is written, so the follow-up panel reads them here rather than fetching
+	// the job it is continuing.
+	Method string     `json:"method,omitempty"`
+	Works  []planWork `json:"works,omitempty"`
 }
 
 type reportSectionPayload struct {
@@ -335,11 +340,21 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 	payload := reportPayload{
 		JobID: job.ID.String(), Partial: rep.Partial, Unanswered: rep.Unanswered,
 		Summary: rep.Summary, OpenQuestions: rep.OpenQuestions,
+		Method: job.Method,
 		Exports: map[string]string{
 			"markdown": fmt.Sprintf("/v1/research/%s/export.md", job.ID),
 			"html":     fmt.Sprintf("/v1/research/%s/export.html", job.ID),
 			"epub":     fmt.Sprintf("/v1/research/%s/export.epub", job.ID),
 		},
+	}
+	// The works a follow-up inherits, so its panel never has to fetch the job it
+	// continues. A plan that will not decode leaves them out rather than failing the
+	// report that already exists.
+	if len(job.Plan) > 0 {
+		var plan Plan
+		if err := json.Unmarshal(job.Plan, &plan); err == nil {
+			payload.Works = s.planWorks(ctx, plan)
+		}
 	}
 	for _, section := range rep.Sections {
 		entry := reportSectionPayload{Title: section.Title}
