@@ -165,6 +165,7 @@ func TestFollowUpPaths(t *testing.T) {
 	svc.Clarifier.Engine.Chain = chainOf(mdl)
 
 	owner := fmt.Sprintf("f10-proof-%d", time.Now().UnixNano())
+	cleanOwner(t, st, owner)
 	conv, err := st.BeginChatTurn(ctx, owner, nil, "What does the sample book say about its subject?")
 	if err != nil {
 		t.Fatalf("conversation: %v", err)
@@ -316,6 +317,7 @@ func TestClarificationAbstainsWithoutACitedClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanOwner(t, st, owner)
 	conv, err := st.StartResearchThread(ctx, owner, "q")
 	if err != nil {
 		t.Fatal(err)
@@ -379,12 +381,39 @@ func searchRequestForEvidence() search.SearchRequest {
 	return search.SearchRequest{Query: "river", Limit: 5, ProseOnly: true}
 }
 
+// cleanOwner removes every row a test created for one subject, in dependency order.
+//
+// The shared database is why this matters: a job left in planning is runnable, so a
+// later test's `RunOnce` claims it and counts a planner call against itself. Events and
+// effects have no cascade, so deleting the job first silently fails and leaves the
+// subject behind — which is how this was found.
+func cleanOwner(t *testing.T, st *store.Store, owner string) {
+	t.Helper()
+	t.Cleanup(func() {
+		cctx := context.Background()
+		for _, stmt := range []string{
+			"DELETE FROM research_events WHERE job_id IN (SELECT id FROM research_jobs WHERE owner_subject = $1)",
+			"DELETE FROM research_effects WHERE job_id IN (SELECT id FROM research_jobs WHERE owner_subject = $1)",
+			"DELETE FROM usage_reservations WHERE subject = $1",
+			"DELETE FROM usage_events WHERE subject = $1",
+			"DELETE FROM conversations WHERE owner_subject = $1",
+			"DELETE FROM research_jobs WHERE owner_subject = $1",
+		} {
+			if _, err := st.ExecForTest(cctx, stmt, owner); err != nil {
+				t.Errorf("clean up %q: %v", stmt, err)
+			}
+		}
+	})
+}
+
 // driveToDone runs the worker until one job reaches a terminal state.
 func driveToDone(t *testing.T, ctx context.Context, svc *Service, st *store.Store, id uuid.UUID) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		if _, err := svc.Engine.RunOnce(ctx, "proof"); err != nil {
+		// RunJob, not RunOnce: RunOnce claims the oldest runnable job in the shared
+		// database, so it stepped another test's job and was counted against this one.
+		if _, err := svc.Engine.RunJob(ctx, "proof", id); err != nil {
 			t.Fatalf("worker: %v", err)
 		}
 		got, err := st.GetResearchJob(ctx, id)

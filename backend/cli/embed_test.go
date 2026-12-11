@@ -19,6 +19,12 @@ type seen struct {
 }
 
 // embedServer answers every input with a unit vector along axis.
+//
+// Only POSTs are recorded. With `-tags integration` the package also runs its corpus
+// import tests, and one of those leaves a fetch goroutine whose HEAD request can land on
+// a reused httptest port; counting it made this test fail about one run in four with
+// `[HEAD / POST POST POST]`, on `main` as well as here. What the test measures is how
+// many embedding batches went out, and only a POST is one.
 func embedServer(t *testing.T, axis int) (*httptest.Server, *seen) {
 	t.Helper()
 	s := &seen{}
@@ -27,10 +33,12 @@ func embedServer(t *testing.T, axis int) (*httptest.Server, *seen) {
 			Input []string `json:"input"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		s.mu.Lock()
-		s.posts = append(s.posts, r.Method+" "+r.URL.Path)
-		s.auth = append(s.auth, r.Header.Get("Authorization"))
-		s.mu.Unlock()
+		if r.Method == http.MethodPost {
+			s.mu.Lock()
+			s.posts = append(s.posts, r.Method+" "+r.URL.Path)
+			s.auth = append(s.auth, r.Header.Get("Authorization"))
+			s.mu.Unlock()
+		}
 		data := make([]map[string]any, len(req.Input))
 		for i := range req.Input {
 			v := make([]float32, 1024)
