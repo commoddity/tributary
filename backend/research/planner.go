@@ -17,7 +17,7 @@ const planPromptFile = "research_plan.prompt"
 // DraftPlan asks the utility model for a plan, validates it, and retries once
 // when the first draft is invalid. It reads facet names so the skeleton can
 // use the corpus vocabulary. It does not search. Retrieval waits for approval.
-func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string) (Plan, error) {
+func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string) (Plan, error) {
 	if strings.TrimSpace(question) == "" || utf8Len(question) > maxQuestionRunes {
 		return Plan{}, fmt.Errorf("research: question length")
 	}
@@ -34,6 +34,13 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 	}
 	prompt := text + "\n\nQuestion:\n" + question + "\nMethod: " + method +
 		"\nWhat the library holds:\n" + facetLines(facets)
+	// Works the reader pinned are part of the question, not a suggestion: the plan
+	// must name them, or a follow-up answers something else and there is no checkpoint
+	// to catch it.
+	if len(focusWorks) > 0 {
+		prompt += "\nThe reader asked to read these works, so the plan must name them:\n- " +
+			strings.Join(focusWorks, "\n- ")
+	}
 	plan, err := completePlan(ctx, m, prompt, methods)
 	if err == nil {
 		plan.Version = version

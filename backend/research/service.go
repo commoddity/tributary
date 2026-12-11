@@ -671,7 +671,7 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
-	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames)
+	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks)
 	if err != nil {
 		return StepResult{}, err
 	}

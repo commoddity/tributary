@@ -19,7 +19,7 @@ func TestDraftPlanRetriesOnce(t *testing.T) {
 	fake := &scriptModel{texts: []string{"{}", string(good)}}
 	plan, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{
 		Topics: []search.FacetTopic{{Name: "Rivers"}},
-	}, "How did the term change?", "literature-review", []string{"literature-review"})
+	}, "How did the term change?", "literature-review", []string{"literature-review"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,9 +45,33 @@ func TestDraftPlanDoesNotSearch(t *testing.T) {
 	// have to be added as a parameter. This test locks the call count of the
 	// model and that an unknown method never reaches it.
 	fake := &scriptModel{}
-	_, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q", "nope", []string{"literature-review"})
+	_, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q", "nope", []string{"literature-review"}, nil)
 	if err == nil || fake.calls != 0 {
 		t.Fatalf("err=%v calls=%d", err, fake.calls)
+	}
+}
+
+// TestDraftPlanNamesTheReadersPinnedWorks proves the pinned works reach the prompt.
+//
+// The merge in planStep guarantees the stored plan names them, but a planner that was
+// never told would draft sub-questions about a different set of works, and the merge
+// would only bolt the titles on to an argument that does not use them.
+func TestDraftPlanNamesTheReadersPinnedWorks(t *testing.T) {
+	good, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &scriptModel{texts: []string{string(good)}}
+	if _, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{},
+		"Widen this", "literature-review", []string{"literature-review"},
+		[]string{"A Work The Reader Pinned"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fake.last, "A Work The Reader Pinned") {
+		t.Fatalf("the pinned work never reached the prompt:\n%s", fake.last)
+	}
+	if !strings.Contains(fake.last, "must name them") {
+		t.Fatalf("the prompt did not say the works are required:\n%s", fake.last)
 	}
 }
 
