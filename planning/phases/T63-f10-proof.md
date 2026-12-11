@@ -123,6 +123,20 @@ re-checks their quality-bar list rather than duplicating them.
       removed). A behavioural test is not possible on this machine: Postgres plans a two-row
       set as a primary-key scan and a sort, never touching HNSW, which is why the CI failure
       did not reproduce locally.
+- [x] A new chat opens on **New research session**: two sentences saying what a question
+      becomes, then three example questions drawn from the corpus's own subjects, one per
+      third of a row spanning 150% of the transcript's reading measure
+      (`NewResearchSession.test.ts`).
+- [x] The three are a random pick from a stored pool of fifty, generated in the background
+      against the corpus and keyed by a fingerprint, so a new chat never waits for a model
+      and two chats offer different ways in (`suggestions_test.go`,
+      `suggestions_integration_test.go`). A failed generation keeps the previous pool, and
+      an unwritten pool falls back to the fixed pair rather than an empty row.
+- [x] The suggestion call dials reasoning down (`ReasoningEffortLow`), because at the
+      provider's default effort a fifty-question request spent its whole budget thinking
+      and never opened the JSON (`TestGenerateSuggestionsDialsReasoningDown`). Genkit
+      refuses DeepSeek's own `thinking` field, so `reasoning_effort` is what reaches the
+      wire; recorded in `planning/learnings/F10.md`.
 - [x] The citation popover is frosted glass like the modal and 20% wider (28.8rem), while
       the cited passage stays fully opaque and runs the full card width
       (`CitationPopover.test.ts`: the glass, width and opacity cases).

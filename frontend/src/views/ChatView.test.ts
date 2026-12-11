@@ -136,7 +136,7 @@ describe('ChatView', () => {
     }))
     const wrapper = await mountChat()
     expect(wrapper.text()).toContain('New chat')
-    expect(wrapper.text()).toContain('Ask a question.')
+    expect(wrapper.text()).toContain('Start a new research session')
     const suggestion = wrapper.findAll('button').find((b) => b.text() === 'What subjects are in the corpus?')
     expect(suggestion).toBeTruthy()
     await suggestion?.trigger('click')
@@ -1671,7 +1671,7 @@ describe('ChatView', () => {
       await flushPromises()
       // A fresh thread: no conversation in the URL, and the empty state is back.
       expect(router.currentRoute.value.query.conversation_id).toBeUndefined()
-      expect(wrapper.text()).toContain('Ask a question.')
+      expect(wrapper.text()).toContain('Start a new research session')
       wrapper.unmount()
     })
 

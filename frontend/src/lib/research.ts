@@ -299,6 +299,26 @@ export async function listMethods(): Promise<ResearchMethod[]> {
 }
 
 /**
+ * listSuggestions returns example questions for a new chat.
+ *
+ * An empty list is a success, not a failure: the pool is generated in the background, so a
+ * cold start answers with nothing and the view keeps its fixed copy. A refusal is swallowed
+ * for the same reason — a new chat must open whether or not suggestions are available.
+ */
+export async function listSuggestions(): Promise<string[]> {
+  try {
+    const res = await fetch('/v1/research/suggestions', { headers: authHeaders() })
+    if (!res.ok) {
+      return []
+    }
+    const body = (await res.json()) as { questions?: string[] }
+    return (body.questions ?? []).filter((question) => typeof question === 'string' && question.trim() !== '')
+  } catch {
+    return []
+  }
+}
+
+/**
  * savePlan writes a whole plan, guarded by the revision the caller read.
  *
  * It was written long before it was called and its guard was useless: the

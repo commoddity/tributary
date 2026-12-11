@@ -1,0 +1,120 @@
+<script setup lang="ts">
+/**
+ * The empty state of a new chat.
+ *
+ * It has to answer one question in a first glance: what can I ask this library? So it says
+ * what the product does in two sentences, then offers three example questions drawn from the
+ * corpus's own subjects rather than two fixed prompts that would fit any corpus.
+ *
+ * The three are a random pick from a stored pool of fifty (see `research.Suggestions`). The
+ * pool is generated in the background, so this component may be handed nothing at all: it then
+ * falls back to its fixed pair, which is why those still exist.
+ */
+import { computed } from 'vue'
+
+const props = defineProps<{
+  /** Example questions drawn from the corpus, at most three. May be empty. */
+  suggestions: string[]
+  /**
+   * counts is how much the library holds, for the banner under the title.
+   *
+   * Absent while the facets are loading, and absent for good if the request fails: the
+   * banner is context, not a control, so a missing count must not hold up the screen.
+   */
+  counts?: { documents: number; books: number; articles: number }
+}>()
+
+/**
+ * counter states the library's size in works, which is what makes the examples credible.
+ *
+ * Books and articles are named separately because they are the two kinds a reader asks
+ * about; anything else in the corpus is counted only in the total. Two sizes, not one: a
+ * library of four thousand articles and one book is a different collection from the reverse,
+ * and the reader decides what to ask from that.
+ */
+const counter = computed(() => {
+  const counts = props.counts
+  if (!counts || counts.documents <= 0) {
+    return ''
+  }
+  const parts: string[] = []
+  const works = counts.documents === 1 ? '1 work' : `${counts.documents.toLocaleString()} works`
+  parts.push(works)
+  if (counts.books > 0) {
+    parts.push(counts.books === 1 ? '1 book' : `${counts.books.toLocaleString()} books`)
+  }
+  if (counts.articles > 0) {
+    parts.push(counts.articles === 1 ? '1 article' : `${counts.articles.toLocaleString()} articles`)
+  }
+  return parts.join(' · ')
+})
+
+const emit = defineEmits<{
+  (e: 'ask', question: string): void
+}>()
+
+/** The fixed pair, shown when the pool is not written yet or the corpus is empty. */
+const FALLBACK = ['What subjects are in the corpus?', 'Which documents mention a place?']
+
+/**
+ * shown is what the reader sees.
+ *
+ * A stored pool wins outright rather than being topped up with the fallback: three examples
+ * about this corpus and one generic question would look like a mistake, and the fallback pair
+ * is about the tool rather than the library.
+ */
+const shown = computed(() => {
+  const fromPool = props.suggestions.filter((question) => question.trim() !== '')
+  return fromPool.length > 0 ? fromPool : FALLBACK
+})
+</script>
+
+<template>
+  <!-- Wider than the transcript on purpose: 150% of the reading measure (the container is
+       max-w-6xl, 72rem, against the transcript's max-w-3xl, 48rem), so three bubbles sit in
+       one row as choices rather than stacking as a list. -->
+  <div class="flex flex-col items-center gap-5" data-testid="new-research-session">
+    <!-- 60% up from the old text-xs (0.75rem to 1.2rem): the heading names the screen, and at
+         the small size it read as a label above the bubbles rather than as its title. -->
+    <p class="font-display text-[1.2rem] leading-tight tracking-[0.14em] text-center uppercase">
+      Start a new research session
+    </p>
+
+    <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-heading" />
+
+    <!-- The library's size, before the explanation: a question is worth asking when the
+         reader can see there is something to answer it from. -->
+    <p
+      v-if="counter !== ''"
+      class="text-muted-foreground text-xs tracking-wide tabular-nums"
+      data-testid="corpus-counter"
+    >
+      {{ counter }}
+    </p>
+
+    <p class="text-muted-foreground max-w-2xl text-center text-sm leading-relaxed text-balance">
+      Ask a question and it becomes a research turn: a plan you can read before it runs, then a
+      report whose every claim carries a citation with the passage behind it. Follow-ups stay in
+      the same thread, and you can compare two cited works or compile the thread into one document.
+    </p>
+
+    <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-explanation" />
+
+    <p class="font-display text-xs tracking-[0.14em] uppercase">Example questions</p>
+
+    <div class="grid w-full gap-3 sm:grid-cols-3" data-testid="suggestion-bubbles">
+      <!-- One third each at the wider measure, with the text balanced so a two-line bubble
+           splits evenly instead of leaving an orphan word on its own line. -->
+      <button
+        v-for="question in shown"
+        :key="question"
+        type="button"
+        class="border-border bg-muted/40 hover:bg-muted focus-visible:ring-ring/50 flex min-h-20 items-center justify-center rounded-xl border px-4 py-3 text-center text-sm leading-snug text-balance transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        data-testid="suggestion-bubble"
+        @click="emit('ask', question)"
+      >
+        {{ question }}
+      </button>
+    </div>
+  </div>
+</template>

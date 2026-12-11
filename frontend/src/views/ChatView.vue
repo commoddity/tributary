@@ -24,7 +24,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import {
   Conversation,
   ConversationContent,
-  ConversationEmptyState,
 } from '@/components/ai-elements/conversation'
 import { Loader } from '@/components/ai-elements/loader'
 import {
@@ -37,7 +36,7 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
-import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import NewResearchSession from '@/components/NewResearchSession.vue'
 import FollowUpPanel from '@/components/FollowUpPanel.vue'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
 import { comparisonQuestion } from '@/components/follow-up'
@@ -56,6 +55,7 @@ import {
   type CitationPayload,
   type ConversationSummary,
   type ResearchTurnPayload,
+  listFacets,
 } from '@/lib/api'
 import {
   approveResearch,
@@ -66,6 +66,7 @@ import {
   followResearchEvents,
   getResearch,
   listMethods,
+  listSuggestions,
   savePlan,
   searchSources,
   type ResearchJob,
@@ -157,6 +158,14 @@ const researchCurrent = ref('')
 const researchQuestion = ref('')
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
+/**
+ * suggestions are the example questions a new chat offers.
+ *
+ * A random pick from the corpus's pool, so each new chat shows different ways in. Empty
+ * until the fetch lands, and empty for good when the pool is not written yet — the empty
+ * state falls back to its fixed pair either way, so this never blocks a first paint.
+ */
+const suggestions = ref<string[]>([])
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
 const sourceSearching = ref(false)
@@ -287,6 +296,8 @@ type PlanModificationEvent = {
 onMounted(() => {
   void refreshConversations()
   void loadMethods()
+  void loadSuggestions()
+  void loadCorpusCounts()
 })
 
 /**
@@ -300,6 +311,42 @@ async function loadMethods() {
   } catch {
     researchMethods.value = []
   }
+}
+
+/**
+ * loadSuggestions fetches a fresh pick for the empty state.
+ *
+ * Called on mount and whenever a new chat starts, so the three bubbles differ between
+ * sessions rather than being decided once per page load. A failure is silent by design —
+ * `listSuggestions` returns an empty list and the view keeps its fixed copy.
+ */
+/**
+ * corpusCounts is how much the library holds, for the new-session banner.
+ *
+ * Read from the facets endpoint the search page already uses, and narrowed to the two kinds
+ * a reader asks about. Undefined until it loads and on failure: the banner is context, so a
+ * missing count must not hold up the empty state.
+ */
+const corpusCounts = ref<{ documents: number; books: number; articles: number } | undefined>(undefined)
+
+async function loadCorpusCounts() {
+  try {
+    const facets = await listFacets()
+    const countOf = (kind: string) => facets.kinds.find((item) => item.kind === kind)?.count ?? 0
+    corpusCounts.value = {
+      documents: facets.counts.documents,
+      books: countOf('book'),
+      articles: countOf('article'),
+    }
+  } catch {
+    // The banner stays absent rather than showing zeros: "0 works" over a full library is
+    // worse than no line at all.
+    corpusCounts.value = undefined
+  }
+}
+
+async function loadSuggestions() {
+  suggestions.value = await listSuggestions()
 }
 
 function openSource(citation: CitationPayload) {
@@ -1349,6 +1396,9 @@ function chooseConversation(id: string) {
 function startNew() {
   newConversation()
   void router.replace({ path: '/', query: {} })
+  // A fresh pick for the empty state: the point of a stored pool is that two new chats
+  // offer different ways in, which a page-load-only fetch would defeat.
+  void loadSuggestions()
 }
 
 async function toggleArchive(id: string, archived: boolean) {
@@ -1705,14 +1755,13 @@ function answerError(message: string): string {
         />
         <Conversation class="min-h-0 h-full flex-1" resize="instant">
           <TranscriptEdges @edge="onTranscriptEdge" />
-          <ConversationContent class="mx-auto w-full max-w-3xl">
-            <ConversationEmptyState v-if="messages.length === 0" title="Ask a question." description="">
-              <p class="text-lg">Ask a question.</p>
-              <Suggestions class="justify-center">
-                <Suggestion suggestion="What subjects are in the corpus?" @click="askResearch" />
-                <Suggestion suggestion="Which documents mention a place?" @click="askResearch" />
-              </Suggestions>
-            </ConversationEmptyState>
+          <!-- The empty state is outside ConversationContent's reading measure: its three
+               bubbles span 150% of that width (max-w-6xl is 72rem against the transcript's
+               48rem), so they need their own wider container rather than max-w-3xl. -->
+          <div v-if="messages.length === 0" class="mx-auto w-full max-w-6xl px-4 py-10">
+            <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch" />
+          </div>
+          <ConversationContent v-else class="mx-auto w-full max-w-3xl">
             <template v-for="(message, index) in messages" :key="message.id || message.role + message.content">
               <!-- The promoted question lives in the header, not here, so it is not
                    printed twice. -->

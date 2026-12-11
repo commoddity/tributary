@@ -253,6 +253,13 @@ body {
   background: linear-gradient(to top, var(--background) 0%, transparent 100%);
 }
 
+/* A rule that fades out at both ends, so it separates two blocks without ending in a blunt
+   stop. A plain border reads as a hard edge on a centred column; the gradient ties the line
+   to the page instead. */
+.feathered-rule {
+  background: linear-gradient(to right, transparent 0%, var(--border) 25%, var(--border) 75%, transparent 100%);
+}
+
 /* The progress bar of an unknown length: one segment travelling the track. It
    exists so planning and an in-flight edit show motion rather than a gap where
    the step bar usually sits. */
