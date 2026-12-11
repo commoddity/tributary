@@ -86,6 +86,50 @@ func TestReplaceBlockRoundTrip(t *testing.T) {
 	}
 }
 
+// TestApplyReadsEveryAlterClause is the regression for a silent schema gap.
+//
+// The parser used to read only the first `ADD COLUMN` of an `ALTER TABLE`, and
+// `erd --check` could not catch it: the host document was regenerated from the same wrong
+// model, so the two always agreed. Measured on migration `00003`, thirteen clauses in two
+// statements produced two columns, and eighteen columns were missing from the published
+// diagram.
+func TestApplyReadsEveryAlterClause(t *testing.T) {
+	var m Model
+	src := `
+CREATE TABLE t (id uuid PRIMARY KEY);
+ALTER TABLE t
+  ADD COLUMN a text,
+  ADD COLUMN b text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN c timestamptz REFERENCES u (id);
+`
+	if err := m.apply(src); err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, column := range m.Tables[0].Columns {
+		names[column.Name] = true
+	}
+	for _, want := range []string{"id", "a", "b", "c"} {
+		if !names[want] {
+			t.Fatalf("column %q was dropped; got %v", want, names)
+		}
+	}
+	// A clause with parentheses in it must not be split on its inner comma.
+	var m2 Model
+	if err := m2.apply(`
+CREATE TABLE t (id bigint PRIMARY KEY);
+CREATE TABLE u (id bigint PRIMARY KEY);
+ALTER TABLE t
+  ADD COLUMN u_id bigint,
+  ADD CONSTRAINT t_u_fkey FOREIGN KEY (u_id) REFERENCES u (id);
+`); err != nil {
+		t.Fatal(err)
+	}
+	if len(m2.Relations) != 1 || m2.Relations[0].To != "u" {
+		t.Fatalf("relations = %#v", m2.Relations)
+	}
+}
+
 func TestParseCreateTableRelationUsesTableName(t *testing.T) {
 	table, relations := parseCreateTable("chunks", `
 		id uuid PRIMARY KEY,

@@ -65,12 +65,15 @@ type Model struct {
 
 var (
 	reCreateTable = regexp.MustCompile(`(?is)CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s*\((.*?)\)\s*;`)
-	reAlterAdd    = regexp.MustCompile(`(?is)ALTER\s+TABLE\s+([a-z_][a-z0-9_]*)\s+ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s+([^;]+);`)
-	reAlterDrop   = regexp.MustCompile(`(?is)ALTER\s+TABLE\s+([a-z_][a-z0-9_]*)\s+DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)`)
-	reInlineRef   = regexp.MustCompile(`(?is)REFERENCES\s+([a-z_][a-z0-9_]*)\s*\(\s*([a-z_][a-z0-9_]*)\s*\)`)
-	reTableFK     = regexp.MustCompile(`(?is)FOREIGN\s+KEY\s*\(\s*([a-z_][a-z0-9_]*)[^)]*\)\s*REFERENCES\s+([a-z_][a-z0-9_]*)`)
-	reTablePK     = regexp.MustCompile(`(?is)PRIMARY\s+KEY\s*\(([^)]*)\)`)
-	reGooseDown   = regexp.MustCompile(`(?m)^--\s*\+goose\s+Down`)
+	// reAlterTable captures one whole ALTER TABLE statement's clause list, which is
+	// then split on top-level commas so every ADD/DROP COLUMN clause is read.
+	reAlterTable = regexp.MustCompile(`(?is)ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s+([^;]*);`)
+	reAddColumn  = regexp.MustCompile(`(?is)^\s*ADD\s+COLUMN\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s+(.+)$`)
+	reDropColumn = regexp.MustCompile(`(?is)^\s*DROP\s+COLUMN\s+(?:IF\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s*$`)
+	reInlineRef  = regexp.MustCompile(`(?is)REFERENCES\s+([a-z_][a-z0-9_]*)\s*\(\s*([a-z_][a-z0-9_]*)\s*\)`)
+	reTableFK    = regexp.MustCompile(`(?is)FOREIGN\s+KEY\s*\(\s*([a-z_][a-z0-9_]*)[^)]*\)\s*REFERENCES\s+([a-z_][a-z0-9_]*)`)
+	reTablePK    = regexp.MustCompile(`(?is)PRIMARY\s+KEY\s*\(([^)]*)\)`)
+	reGooseDown  = regexp.MustCompile(`(?m)^--\s*\+goose\s+Down`)
 )
 
 // ParseDir reads every .sql file in dir, in filename order, and returns the schema
@@ -122,15 +125,54 @@ func (m *Model) apply(src string) error {
 		table, relations := parseCreateTable(name, body)
 		m.upsert(table, relations)
 	}
-	for _, match := range reAlterAdd.FindAllStringSubmatch(src, -1) {
-		table, name := match[1], match[2]
-		column, ref := parseColumn(name, match[3])
-		m.addColumn(table, column, ref)
-	}
-	for _, match := range reAlterDrop.FindAllStringSubmatch(src, -1) {
-		m.dropColumn(match[1], match[2])
+	// One ALTER TABLE can carry several clauses separated by commas, and each may add
+	// or drop a column. Reading only the first match per statement silently dropped the
+	// rest: a migration with thirteen ADD COLUMN clauses produced two columns in the
+	// diagram, and `erd --check` still passed because the host document matched the same
+	// wrong output. Splitting the statement into top-level commas fixes both.
+	for _, match := range reAlterTable.FindAllStringSubmatch(src, -1) {
+		for _, clause := range splitTopLevel(match[2]) {
+			if add := reAddColumn.FindStringSubmatch(clause); add != nil {
+				column, ref := parseColumn(add[1], add[2])
+				m.addColumn(match[1], column, ref)
+				continue
+			}
+			if drop := reDropColumn.FindStringSubmatch(clause); drop != nil {
+				m.dropColumn(match[1], drop[1])
+				continue
+			}
+			// A constraint added after the column names its foreign key in a clause of
+			// its own. The diagram lost that relation entirely: `chunk_embeddings` had a
+			// `document_id` foreign key that no line showed.
+			if fk := reTableFK.FindStringSubmatch(clause); fk != nil {
+				m.addForeignKey(match[1], fk[1], fk[2])
+			}
+		}
 	}
 	return nil
+}
+
+// splitTopLevel splits a clause list on commas that are not inside parentheses, so a
+// `FOREIGN KEY (a) REFERENCES t (b)` stays one clause.
+func splitTopLevel(body string) []string {
+	var out []string
+	depth, start := 0, 0
+	for i, r := range body {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		case ',':
+			if depth == 0 {
+				out = append(out, body[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(out, body[start:])
 }
 
 // parseCreateTable reads one table body: its columns, its composite keys, and any
@@ -294,6 +336,22 @@ func (m *Model) addColumn(table string, column Column, ref string) {
 		m.Tables[i].Columns = append(m.Tables[i].Columns, column)
 		return
 	}
+}
+
+// addForeignKey records a relation declared by a table-level constraint, and marks the
+// column so the diagram shows its FK marker.
+func (m *Model) addForeignKey(table, column, ref string) {
+	for i := range m.Tables {
+		if m.Tables[i].Name != table {
+			continue
+		}
+		for j := range m.Tables[i].Columns {
+			if m.Tables[i].Columns[j].Name == column {
+				m.Tables[i].Columns[j].References = ref
+			}
+		}
+	}
+	m.addRelations([]Relation{{From: table, To: ref}})
 }
 
 // dropColumn removes a column a later migration removed.

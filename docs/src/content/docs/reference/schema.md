@@ -15,7 +15,13 @@ erDiagram
         int chunk_id PK, FK
         int embedding_set_id PK, FK
         string embedding
-        string document_id
+        int document_id FK
+        string filter_kind
+        string filter_published_at
+        string filter_language
+        string filter_source
+        string filter_provider
+        string filter_topics
     }
     chunks {
         int id PK
@@ -36,6 +42,11 @@ erDiagram
         int segment_start
         int segment_end
         string filter_kind
+        string filter_published_at
+        string filter_language
+        string filter_source
+        string filter_provider
+        string filter_topics
     }
     conversations {
         string id PK
@@ -102,6 +113,9 @@ erDiagram
         string locator
         string deep_link
         string source_name
+        string source_url
+        string authors
+        string source_link
     }
     messages {
         string id PK
@@ -117,6 +131,7 @@ erDiagram
         int cached_input_tokens
         string created_at
         string kind
+        string payload
     }
     providers {
         int id PK
@@ -182,8 +197,10 @@ erDiagram
         string updated_at
         string conversation_id FK
         int attempts
+        string attempt_state
         int plan_revision
         string follow_up_of FK
+        string focus_works
     }
     research_reports {
         string job_id PK, FK
@@ -265,6 +282,7 @@ erDiagram
         string updated_at
     }
     chunk_embeddings }o--|| chunks : ""
+    chunk_embeddings }o--|| documents : ""
     chunk_embeddings }o--|| embedding_sets : ""
     chunks }o--|| documents : ""
     document_topics }o--|| documents : ""
