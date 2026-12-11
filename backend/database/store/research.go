@@ -162,6 +162,7 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		}
 		out = researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, nil)
 		out.FollowUpOf = parentJobOf(row.FollowUpOf)
+		out.FocusWorks = row.FocusWorks
 		return nil
 	})
 	if err != nil {
@@ -185,6 +186,7 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	}
 	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan)
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
+	job.FocusWorks = row.FocusWorks
 	return job, true, nil
 }
 
@@ -203,6 +205,7 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	}
 	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan)
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
+	job.FocusWorks = row.FocusWorks
 	return job, true, nil
 }
 
@@ -472,6 +475,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.Plan = row.Plan
 	job.PlanRevision = int(row.PlanRevision)
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
+	job.FocusWorks = row.FocusWorks
 	return job, nil
 }
 
