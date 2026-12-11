@@ -237,15 +237,8 @@ body {
   }
 }
 
-/* Transcript text softens as it slides under the pinned question. Blur only on
-   the top fade — a blurred rectangle at the bottom reads as a hard slab. */
-.plan-scroll-fade-down {
-  background: linear-gradient(to bottom, var(--background) 0%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
+/* Transcript text softens as it slides under the composer: the bottom fade only. A
+   blurred rectangle at the top reads as a hard slab. */
 .plan-scroll-fade-up {
   background: linear-gradient(to top, var(--background) 0%, transparent 100%);
   mask-image: linear-gradient(to top, #000 0%, transparent 100%);

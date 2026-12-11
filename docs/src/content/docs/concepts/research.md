@@ -146,7 +146,7 @@ While a job runs, the thread shows one line that updates: writing a plan, readin
 
 Under it is the step bar: one segment per sub-question, filled as each finishes, spanning the full width of the composer's content area. The bar is the run's progress in every state, including while a plan change is being applied — the label may say a modification is being applied, but the bar stays, because it was disappearing at exactly the moment the run started. Before the plan exists the size is unknown, so one segment sweeps the track rather than leaving a gap where the bar goes.
 
-A pinned question sits at the top of the transcript, so a long plan or report never carries the question off the screen. Its header is a collapse control, open by default, because it is pinned: on a laptop it held four lines of the reader's own question permanently in front of the report they were reading.
+The research question is a header above the transcript, not a turn in it. As a pinned turn it only appeared once the reader had scrolled down to the message that asked it, so partway through a report there was nothing on screen naming what the report answered. Being outside the scroll box also means it does not move as the transcript does, and the question turn itself is not printed twice: the header is where it appears. Its title is a collapse control, open by default, because four lines of the reader's own question permanently in front of the report is too much on a laptop. Under the question is **View all Sources (n)**, the same button and the same dialog as before.
 
 ## Progress
 

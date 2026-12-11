@@ -51,7 +51,7 @@ test('a research question keeps its question, hides its queries, and edits in pl
   // 1. The question is in the thread: the plan card does not restate it (that made
   // the plan look like a second question), so the pinned question above the card is
   // where a reader checks what was asked.
-  await expect(page.getByTestId('sticky-question')).toContainText('uneven economic growth')
+  await expect(page.getByTestId('research-question')).toContainText('uneven economic growth')
 
   // 2. The plan shows a reason per question and never the raw search strings.
   await expect(page.getByTestId('research-plan-rationale').first()).toBeVisible()

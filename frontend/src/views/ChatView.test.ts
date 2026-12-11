@@ -469,10 +469,14 @@ describe('ChatView', () => {
       })
       expect(wrapper.text()).toContain(planPayload.question)
       expect(wrapper.text()).not.toContain('Searches')
-      const sticky = wrapper.get('[data-testid="sticky-question"]')
-      expect(sticky.classes()).toContain('sticky')
-      expect(sticky.html()).toContain('text-balance')
-      expect(wrapper.get('[data-testid="sticky-question"]').text()).toContain('Research question')
+      // The question is a header outside the scroll box, not a turn in the transcript:
+      // it is on screen from the first pixel of the report rather than only once the
+      // reader scrolls to the message that asked it.
+      const question = wrapper.get('[data-testid="research-question"]')
+      expect(question.html()).toContain('text-balance')
+      expect(question.text()).toContain('Research question')
+      const transcript = wrapper.get('[role="log"]')
+      expect(transcript.element.contains(question.element)).toBe(false)
       expect(wrapper.get('[data-testid="research-status"]').text()).toContain('The plan is ready to read.')
 
       // Progress is on screen, not just a static plan card.
@@ -1164,7 +1168,7 @@ describe('ChatView', () => {
       const triggers = wrapper.findAll('[data-testid="view-sources-button"]')
       expect(triggers).toHaveLength(1)
       // It lives in the pinned card, not in the composer.
-      expect(wrapper.get('[data-testid="sticky-question"]').find('[data-testid="view-sources-button"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="research-question"]').find('[data-testid="view-sources-button"]').exists()).toBe(true)
 
       await triggers[0]!.trigger('click')
       await flushPromises()
@@ -1402,7 +1406,7 @@ describe('ChatView', () => {
       expect(wrapper.find('[data-testid="compile-thread"]').exists()).toBe(false)
       // A compile answers the whole thread, so it does not take the pinned question
       // away from the follow-up it is actually about.
-      expect(wrapper.get('[data-testid="sticky-question"]').text()).toContain('And then?')
+      expect(wrapper.get('[data-testid="research-question"]').text()).toContain('And then?')
       wrapper.unmount()
     })
 
@@ -1422,7 +1426,7 @@ describe('ChatView', () => {
 
     // lines of the reader's own question in front of the report.
     it('collapses the pinned research question', async () => {      const wrapper = await mountReportThread(async () => listResponse())
-      const toggle = wrapper.get('[data-testid="sticky-question-toggle"]')
+      const toggle = wrapper.get('[data-testid="research-question-toggle"]')
       expect(toggle.attributes('aria-expanded')).toBe('true')
       await toggle.trigger('click')
       expect(toggle.attributes('aria-expanded')).toBe('false')

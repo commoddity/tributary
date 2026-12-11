@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
-  ChevronDownIcon,
   ChevronRightIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
@@ -15,7 +14,7 @@ import {
 
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
-import SourcesButton from '@/components/SourcesButton.vue'
+import PinnedQuestion from '@/components/PinnedQuestion.vue'
 import SourcesModal from '@/components/SourcesModal.vue'
 import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
@@ -207,52 +206,61 @@ const activePlan = computed(() => {
 })
 
 /**
- * questionCollapsed folds the pinned question down to its header.
+ * questionCollapsed folds the question header down to its title.
  *
- * The card is pinned, so it held four lines of the reader's own question permanently in
- * front of the report they were reading. Collapsed, the header still identifies the
- * thread in one line. Open by default: the question is what the report answers, and a
- * reader arriving in a thread needs to see it.
+ * Open by default: the question is what the report answers, and a reader arriving in a
+ * thread needs to see it. Collapsed, the header still identifies the thread in one line,
+ * which is what a reader re-reading a long report wants.
  */
 const questionCollapsed = ref(false)
 
-function toggleQuestion() {
-  questionCollapsed.value = !questionCollapsed.value
-}
-
 /**
- * pinnedQuestionIndex is the user turn the newest research turn answers.
+ * pinnedQuestionIndex is the user turn the header shows, or -1.
  *
- * The newest REPORT or plan, whichever came last. Keying it to the plan alone pinned
- * the first question for the whole life of a thread: a follow-up writes no plan turn, so
- * after one every report sat under the original question and the reader had to scroll to
- * find out what the report they were reading was actually about.
- *
- * Matched by position, not by id: a turn saved without an id, or a plan object
- * that is no longer the same reference, used to leave the question as an ordinary
- * right-hand bubble and the scroll fade never mounted.
+ * The turn is not rendered in the transcript: the header above the scroll box already
+ * shows it, and leaving both would print the same question twice. Only the newest
+ * research turn's question is promoted, so an earlier question in the thread stays where
+ * it was asked.
  */
 const pinnedQuestionIndex = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const message = messages.value[i]
     if (!message || !message.payload) continue
     if (message.kind !== 'research_plan' && message.kind !== 'research_report') continue
-    // A compiled report answers the whole thread, not the turn above it, so it does
-    // not move the pinned question onto the last follow-up.
+    // A compiled report answers the whole thread, not the turn above it.
     if (message.payload.compiled === true) continue
     for (let j = i - 1; j >= 0; j--) {
       if (messages.value[j]?.role === 'user') return j
     }
   }
+  // A thread with no plan or report yet has no question to pin; the composer is the
+  // only thing on screen and the header would be empty.
   return -1
 })
 
-/** True when the transcript has nowhere further to scroll in that direction. */
-const transcriptAtTop = ref(true)
+/**
+ * pinnedQuestion is the question the newest research turn answers.
+ *
+ * The newest REPORT or plan, whichever came last. Keying it to the plan alone pinned
+ * the first question for the whole life of a thread: a follow-up writes no plan turn, so
+ * after one every report sat under the original question and the reader had to scroll to
+ * find out what the report they were reading was actually about.
+ */
+const pinnedQuestion = computed(() => {
+  const index = pinnedQuestionIndex.value
+  if (index < 0) return ''
+  return messages.value[index]?.content.trim() ?? ''
+})
+
+/**
+ * transcriptAtBottom is whether the transcript has more text below it.
+ *
+ * The top edge is not tracked any more: the only thing that used it was the fade under
+ * the pinned question, which is now a header outside the scroll box.
+ */
 const transcriptAtBottom = ref(true)
 
-function onTranscriptEdge(edge: { atTop: boolean; atBottom: boolean }) {
-  transcriptAtTop.value = edge.atTop
+function onTranscriptEdge(edge: { atBottom: boolean }) {
   transcriptAtBottom.value = edge.atBottom
 }
 
@@ -1675,6 +1683,17 @@ function answerError(message: string): string {
       <p v-if="loadError" role="alert" class="text-destructive px-4 pt-3 text-sm">
         {{ loadError }}
       </p>
+      <!-- The question the thread answers, as a header rather than a sticky turn. It is
+           outside the scroll box, so it is on screen from the first pixel of the report
+           instead of only once the reader scrolls to the message that asked it. -->
+      <PinnedQuestion
+        v-if="pinnedQuestion !== ''"
+        :question="pinnedQuestion"
+        :citations="conversationSources"
+        :collapsed="questionCollapsed"
+        @update:collapsed="questionCollapsed = $event"
+        @show-sources="sourcesOpen = true"
+      />
       <div class="relative min-h-0 flex-1">
         <Conversation class="min-h-0 h-full flex-1" resize="instant">
           <TranscriptEdges @edge="onTranscriptEdge" />
@@ -1686,121 +1705,66 @@ function answerError(message: string): string {
                 <Suggestion suggestion="Which documents mention a place?" @click="askResearch" />
               </Suggestions>
             </ConversationEmptyState>
-            <Message
-              v-for="(message, index) in messages"
-              :key="message.id || message.role + message.content"
-              :from="message.role"
-              :class="index === pinnedQuestionIndex ? 'sticky top-0 z-20 !ml-0 !w-full !max-w-none justify-center' : undefined"
-              :data-testid="index === pinnedQuestionIndex ? 'sticky-question' : undefined"
-            >
-              <div
-                v-if="message.role === 'user'"
-                :class="index === pinnedQuestionIndex ? 'relative flex w-full flex-col' : 'contents'"
+            <template v-for="(message, index) in messages" :key="message.id || message.role + message.content">
+              <!-- The promoted question lives in the header, not here, so it is not
+                   printed twice. -->
+              <Message
+                v-if="index !== pinnedQuestionIndex"
+                :from="message.role"
               >
-                <div :class="index === pinnedQuestionIndex ? 'bg-background flex w-full justify-center px-2 pt-2 pb-1' : 'contents'">
-                  <div
-                    v-if="index !== pinnedQuestionIndex"
-                    class="flex flex-col items-end gap-1"
-                  >
-                    <!-- The works this turn was scoped to are named in its own prose
-                         ("Compare X and Y: …"), so a chip row here only repeated them.
-                         The list is one click away in the pinned card's count and in the
-                         dock above the composer. -->
-                    <MessageContent>{{ message.content }}</MessageContent>
-                  </div>
-                  <div
-                    v-else
-                    class="border-border bg-muted/40 relative z-10 mx-auto w-full max-w-2xl rounded-lg border px-4 pt-3 pb-2 text-center"
-                  >
-                    <!-- The header is the collapse control. Collapsing keeps the
-                         question one click away while giving the report the vertical
-                         space the pinned card was taking. -->
-                    <button
-                      type="button"
-                      class="flex w-full items-center justify-center gap-1.5"
-                      :aria-expanded="!questionCollapsed"
-                      aria-controls="pinned-question-body"
-                      data-testid="sticky-question-toggle"
-                      @click="toggleQuestion"
-                    >
-                      <span class="font-display text-xs tracking-[0.14em] uppercase">Research question</span>
-                      <ChevronDownIcon
-                        aria-hidden="true"
-                        class="size-3.5 shrink-0 transition-transform duration-200"
-                        :class="questionCollapsed ? '-rotate-90' : ''"
-                      />
-                    </button>
-                    <div
-                      class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
-                      :class="questionCollapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'"
-                    >
-                      <div class="overflow-hidden">
-                        <div id="pinned-question-body">
-                          <div class="border-border my-2 border-t" />
-                          <p class="pb-1 text-sm text-balance">{{ message.content }}</p>
-                          <div class="flex justify-center pb-1">
-                            <SourcesButton :citations="conversationSources" @show="sourcesOpen = true" />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
+                <div v-if="message.role === 'user'" class="flex flex-col items-end gap-1">
+                  <MessageContent>{{ message.content }}</MessageContent>
                 </div>
-                <div
-                  v-if="index === pinnedQuestionIndex && !transcriptAtTop"
-                  aria-hidden="true"
-                  class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-full z-10 h-16 w-full"
-                />
-              </div>
-              <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
-                <!-- A plan turn and a report turn carry a payload the chat view
-                     renders instead of prose, so the checkpoint and the report
-                     read like the rest of the conversation. -->
-                <ResearchPlanCard
-                  v-if="message.kind === 'research_plan' && message.payload"
-                  :sub-questions="message.payload.sub_questions ?? []"
-                  :concepts="message.payload.concepts ?? []"
-                  :works="message.payload.works ?? []"
-                  :scoped="message.payload.scoped ?? false"
-                  :expected="message.payload.expect ?? []"
-                  :relations="message.payload.relations ?? []"
-                  :spent="planSpent(message.payload)"
-                  :failed="planStopped(message.payload)"
-                  :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
-                  :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
-                />
-                <ResearchReportMessage
-                  v-else-if="message.kind === 'research_report' && message.payload"
-                  :payload="message.payload"
-                  :citations="message.citations"
-                  :content="message.content"
-                  @open="openSource"
-                  @copy="copyAnswer(message.content, message.citations)"
-                  @export="(kind) => runExport(message.payload!, kind)"
-                />
-                <template v-else>
-                  <AnswerWaiting
-                    v-if="message.streaming && message.content === ''"
-                    :phase="message.phase"
+                <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
+                  <!-- A plan turn and a report turn carry a payload the chat view
+                       renders instead of prose, so the checkpoint and the report
+                       read like the rest of the conversation. -->
+                  <ResearchPlanCard
+                    v-if="message.kind === 'research_plan' && message.payload"
+                    :sub-questions="message.payload.sub_questions ?? []"
+                    :concepts="message.payload.concepts ?? []"
+                    :works="message.payload.works ?? []"
+                    :scoped="message.payload.scoped ?? false"
+                    :expected="message.payload.expect ?? []"
+                    :relations="message.payload.relations ?? []"
+                    :spent="planSpent(message.payload)"
+                    :failed="planStopped(message.payload)"
+                    :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
+                    :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
                   />
-                  <!-- Kept for screen readers and existing assertions: the phase
-                       word is the accessible name of the animated placeholder. -->
-                  <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
-                    {{ phaseWord(message.phase) }}
-                  </p>
-                  <CitedAnswer
-                    v-if="message.content !== ''"
-                    :content="message.content"
+                  <ResearchReportMessage
+                    v-else-if="message.kind === 'research_report' && message.payload"
+                    :payload="message.payload"
                     :citations="message.citations"
+                    :content="message.content"
                     @open="openSource"
                     @copy="copyAnswer(message.content, message.citations)"
+                    @export="(kind) => runExport(message.payload!, kind)"
                   />
-                </template>
-                <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
-                  {{ answerError(message.error) }}
-                </p>
-              </div>
-            </Message>
+                  <template v-else>
+                    <AnswerWaiting
+                      v-if="message.streaming && message.content === ''"
+                      :phase="message.phase"
+                    />
+                    <!-- Kept for screen readers and existing assertions: the phase
+                         word is the accessible name of the animated placeholder. -->
+                    <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
+                      {{ phaseWord(message.phase) }}
+                    </p>
+                    <CitedAnswer
+                      v-if="message.content !== ''"
+                      :content="message.content"
+                      :citations="message.citations"
+                      @open="openSource"
+                      @copy="copyAnswer(message.content, message.citations)"
+                    />
+                  </template>
+                  <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
+                    {{ answerError(message.error) }}
+                  </p>
+                </div>
+              </Message>
+            </template>
           </ConversationContent>
         </Conversation>
         <!-- Softens the last lines as they leave the scroll box. Stays inside
@@ -1881,7 +1845,14 @@ function answerError(message: string): string {
             :draft="composerDraft"
             @submit="onSubmit"
           >
-            <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
+            <!-- min-h-12 rather than the component's min-h-16: the action row no longer
+                 carries a hint line under the buttons, so the panel is shorter overall
+                 instead of that space reappearing as an empty band in the prompt. -->
+            <PromptInputTextarea
+              :disabled="composerLocked"
+              :placeholder="composerHint"
+              class="min-h-12"
+            />
             <PromptInputFooter>
               <!-- After a report, the action is chosen before typing: a clarification
                    is one model call, research further is a job with a budget. Showing
@@ -1968,9 +1939,6 @@ function answerError(message: string): string {
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
-                <p class="text-muted-foreground text-xs">
-                  {{ followUpAction === 'clarify' ? 'Answers from the report, in seconds.' : 'Plans and reads a new turn. No plan review.' }}
-                </p>
               </div>
               <PromptInputSubmit :status="streaming || clarifying ? 'streaming' : 'ready'" /></PromptInputFooter>
           </PromptInput>
