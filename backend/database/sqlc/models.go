@@ -238,6 +238,13 @@ type ResearchReport struct {
 	CreatedAt      pgtype.Timestamptz
 }
 
+type ResearchSuggestion struct {
+	ID          int64
+	Question    string
+	Fingerprint string
+	CreatedAt   pgtype.Timestamptz
+}
+
 type Section struct {
 	ID         int64
 	DocumentID int64

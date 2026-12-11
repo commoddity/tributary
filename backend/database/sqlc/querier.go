@@ -20,6 +20,10 @@ type Querier interface {
 	// A step that committed a transition starts a fresh budget, so a later state
 	// that fails is not judged by an earlier state's mistakes.
 	ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error
+	// Count and newest update together: a count alone misses an edit in place, and the newest
+	// update alone misses a deletion. One text value, so the caller stores and compares it
+	// without decoding a timestamp.
+	CorpusFingerprint(ctx context.Context) (string, error)
 	CountActiveEmbeddingSets(ctx context.Context) (int64, error)
 	CountChunksByDocument(ctx context.Context, documentID int64) (int64, error)
 	// One answered question counts once, however many model calls it made.
@@ -44,6 +48,7 @@ type Querier interface {
 	DeleteMessageCitations(ctx context.Context, messageID pgtype.UUID) error
 	DeleteProviderBySlug(ctx context.Context, slug string) error
 	DeleteResearchReservation(ctx context.Context, requestID pgtype.UUID) error
+	DeleteResearchSuggestions(ctx context.Context, fingerprint string) error
 	DeleteSectionsByDocument(ctx context.Context, documentID int64) error
 	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
@@ -88,6 +93,7 @@ type Querier interface {
 	InsertResearchJob(ctx context.Context, arg InsertResearchJobParams) (InsertResearchJobRow, error)
 	InsertResearchReport(ctx context.Context, arg InsertResearchReportParams) error
 	InsertResearchReservation(ctx context.Context, arg InsertResearchReservationParams) error
+	InsertResearchSuggestion(ctx context.Context, arg InsertResearchSuggestionParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
@@ -107,6 +113,9 @@ type Querier interface {
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
 	ListResearchEvidence(ctx context.Context, jobID pgtype.UUID) ([]ListResearchEvidenceRow, error)
 	ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error)
+	// The whole pool for one corpus state, in question order so a reader who reloads twice
+	// sees the same list rather than a reshuffled one.
+	ListResearchSuggestions(ctx context.Context, fingerprint string) ([]ListResearchSuggestionsRow, error)
 	// Candidate documents for a title the plan named loosely.
 	//
 	// The plan is written by a model that has never seen this corpus, so it shortens

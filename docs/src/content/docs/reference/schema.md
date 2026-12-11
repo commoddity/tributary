@@ -218,6 +218,11 @@ erDiagram
         string prompt_review
         string created_at
     }
+    research_suggestions {
+        int id PK
+        string question
+        string created_at
+    }
     sections {
         int id PK
         int document_id FK
