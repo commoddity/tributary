@@ -5,6 +5,7 @@ import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChevronRightIcon,
+  CornerDownLeftIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
@@ -542,6 +543,11 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     await followResearch(job.id)
   } catch (err) {
     raise(err, 'The research job could not be started.')
+    // The optimistic bubble goes with the failure. The server stored no turn, so leaving it
+    // would show a question in the thread that has no plan behind it — and, because a thread
+    // with any message is no longer a new session, it also swapped the start screen for the
+    // composer dock and put the reader's words in a different box from the one they typed in.
+    messages.value = messages.value.filter((message) => !message.pending)
     // The composer cleared itself on submit and the server never stored the
     // question, so without this the reader's words are gone and the page looks
     // untouched.
@@ -1759,7 +1765,36 @@ function answerError(message: string): string {
                bubbles span 150% of that width (max-w-6xl is 72rem against the transcript's
                48rem), so they need their own wider container rather than max-w-3xl. -->
           <div v-if="messages.length === 0" class="mx-auto w-full max-w-6xl px-4 py-10">
-            <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch" />
+            <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
+              <template #prompt>
+                <!-- The same composer as the dock, so text, restore-after-failure and the
+                     disabled states behave identically; only its placement and its submit
+                     label differ. It is mounted only on the empty state, so the two never
+                     exist at once and cannot share a draft. -->
+                <PromptInput :draft="composerDraft" @submit="onSubmit">
+                  <PromptInputTextarea
+                    :disabled="composerLocked"
+                    placeholder="Enter research query to begin the session"
+                    class="min-h-12"
+                  />
+                  <PromptInputFooter class="justify-end">
+                    <!-- The same submit affordance the composer's own button uses, so a
+                         reader who has seen one recognises the other. rounded-md rather
+                         than a pill: at this width the pill read as a floating chip
+                         rather than as the action that starts the session. -->
+                    <button
+                      type="submit"
+                      class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                      :disabled="composerLocked"
+                      data-testid="start-research"
+                    >
+                      Start research
+                      <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
+                    </button>
+                  </PromptInputFooter>
+                </PromptInput>
+              </template>
+            </NewResearchSession>
           </div>
           <ConversationContent v-else class="mx-auto w-full max-w-3xl">
             <template v-for="(message, index) in messages" :key="message.id || message.role + message.content">
@@ -1833,7 +1868,13 @@ function answerError(message: string): string {
           data-testid="transcript-fade-bottom"
         />
       </div>
-      <div class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
+      <!-- The dock is for a thread that exists. On the empty state the composer sits under
+           the examples instead, and two live prompt boxes would be two places to type. -->
+      <div
+        v-if="messages.length > 0"
+        class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        data-testid="composer-dock"
+      >
         <!-- The state of the job this thread is following. Without it a job
              that is reading looked identical to one that had died: the plan
              card is static and nothing else on the page moves. It disappears

@@ -123,10 +123,22 @@ re-checks their quality-bar list rather than duplicating them.
       removed). A behavioural test is not possible on this machine: Postgres plans a two-row
       set as a primary-key scan and a sort, never touching HNSW, which is why the CI failure
       did not reproduce locally.
-- [x] A new chat opens on **New research session**: two sentences saying what a question
-      becomes, then three example questions drawn from the corpus's own subjects, one per
-      third of a row spanning 150% of the transcript's reading measure
+- [x] A new chat opens on **START A NEW RESEARCH SESSION** at 1.2rem in the display face, a
+      feathered rule, the library's size (**4,576 works · 150 books · 4,426 articles**), two
+      sentences saying what a question becomes, a second feathered rule, an **EXAMPLE
+      QUESTIONS** subheader, and three example questions drawn from the corpus's own
+      subjects, one per third of a row spanning 150% of the transcript's reading measure
       (`NewResearchSession.test.ts`).
+- [x] On a new chat the prompt box sits under those examples, below a third rule and a
+      **WHAT DO YOU WANT TO LEARN ABOUT?** heading, with a **Start research** submit that is
+      right-aligned, carries the same enter mark the dock uses, and is a real submit so Enter
+      and the button are one path. The dock's composer is hidden while the start screen is
+      up, so there is only ever one box to type in (`ChatView.test.ts`: the start-button
+      case).
+- [x] A refused first question puts the start screen back rather than leaving a question with
+      no plan behind it, and the restored text reaches whichever composer is mounted: the
+      draft watcher applies on mount as well as on change, keyed by its sequence number
+      (`ChatView.test.ts`: the refused-question case).
 - [x] The three are a random pick from a stored pool of fifty, generated in the background
       against the corpus and keyed by a fingerprint, so a new chat never waits for a model
       and two chats offer different ways in (`suggestions_test.go`,

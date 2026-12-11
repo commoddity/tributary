@@ -97,6 +97,44 @@ describe('NewResearchSession', () => {
     zero.unmount()
   })
 
+  /**
+   * The prompt sits under the examples, not pinned to the bottom of the screen.
+   *
+   * On a new chat the reader has just been handed three ways in, so the box to type a fourth
+   * is the next thing they want; the view supplies the control into this slot, and the copy
+   * and the rule are the screen's.
+   */
+  it('puts the prompt under the examples, below its own rule and heading', () => {
+    const wrapper = mount(NewResearchSession, {
+      props: { suggestions: pool },
+      slots: { prompt: '<input data-testid="slot-prompt" />' },
+    })
+    const root = wrapper.get('[data-testid="new-research-session"]')
+    const prompt = wrapper.get('[data-testid="slot-prompt"]')
+    const bubbles = wrapper.get('[data-testid="suggestion-bubbles"]')
+
+    // After the bubbles in document order.
+    expect(bubbles.element.compareDocumentPosition(prompt.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Both separators are present, and the heading names the box.
+    expect(wrapper.find('[data-testid="rule-heading"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="rule-explanation"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="rule-prompt"]').exists()).toBe(true)
+    expect(root.text()).toContain('What do you want to learn about?')
+    wrapper.unmount()
+  })
+
+  /**
+   * The blocks are spaced apart rather than stacked tight.
+   *
+   * Measured from the reader: at gap-5 the rule, the heading and the box ran together, so the
+   * heading read as a caption on the rule instead of as the name of the input.
+   */
+  it('spaces the sections apart', () => {
+    const wrapper = mountSession(pool)
+    expect(wrapper.get('[data-testid="new-research-session"]').classes()).toContain('gap-7')
+    wrapper.unmount()
+  })
+
   it('offers the pool it was given, and asks the question on click', async () => {
     const wrapper = mountSession(pool)
     const bubbles = wrapper.findAll('[data-testid="suggestion-bubble"]')

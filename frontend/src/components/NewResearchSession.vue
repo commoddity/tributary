@@ -73,7 +73,7 @@ const shown = computed(() => {
   <!-- Wider than the transcript on purpose: 150% of the reading measure (the container is
        max-w-6xl, 72rem, against the transcript's max-w-3xl, 48rem), so three bubbles sit in
        one row as choices rather than stacking as a list. -->
-  <div class="flex flex-col items-center gap-5" data-testid="new-research-session">
+  <div class="flex flex-col items-center gap-7" data-testid="new-research-session">
     <!-- 60% up from the old text-xs (0.75rem to 1.2rem): the heading names the screen, and at
          the small size it read as a label above the bubbles rather than as its title. -->
     <p class="font-display text-[1.2rem] leading-tight tracking-[0.14em] text-center uppercase">
@@ -115,6 +115,20 @@ const shown = computed(() => {
       >
         {{ question }}
       </button>
+    </div>
+
+    <!-- The prompt belongs here, under the examples, not pinned to the bottom of the screen:
+         on a new chat the reader has just been given three ways in, and the box to type a
+         fourth is the next thing they want. The view supplies the control; the copy and the
+         rule are the screen's. -->
+    <div class="feathered-rule mt-2 h-px w-full" aria-hidden="true" data-testid="rule-prompt" />
+
+    <p class="font-display text-xs tracking-[0.14em] text-center uppercase">
+      What do you want to learn about?
+    </p>
+
+    <div class="w-full max-w-2xl">
+      <slot name="prompt" />
     </div>
   </div>
 </template>

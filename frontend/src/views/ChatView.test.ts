@@ -146,6 +146,34 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  /**
+   * The start screen's own submit button: labelled, right-aligned, with the enter mark.
+   *
+   * It is a real submit inside the same composer, so pressing Enter and clicking it are one
+   * path. The arrow is the same one the dock's submit shows, which is what makes the two
+   * recognisable as the same action.
+   */
+  it('offers a right-aligned Start research button with the enter mark', async () => {
+    stubStorage()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) return facetsResponse()
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    const start = wrapper.get('[data-testid="start-research"]')
+    expect(start.attributes('type')).toBe('submit')
+    expect(start.text()).toContain('Start research')
+    // Less round than the pill it replaced, and right-aligned in the composer's footer.
+    expect(start.classes()).toContain('rounded-md')
+    expect(start.classes()).not.toContain('rounded-full')
+    expect(start.find('svg').exists()).toBe(true)
+    expect(start.element.previousElementSibling).toBeNull()
+    expect(start.element.parentElement?.className ?? '').toContain('justify-end')
+    wrapper.unmount()
+  })
+
   it('archives a chat into the collapsed archived section and deletes a chat', async () => {
     stubStorage()
     const calls: { method: string; url: string; body?: string }[] = []
@@ -458,7 +486,7 @@ describe('ChatView', () => {
       const wrapper = await mountChat()
       const researchMode = wrapper.findAll('button').find((b) => b.text() === 'Research')
       await researchMode?.trigger('click')
-      const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+      const area = wrapper.get('textarea[placeholder="Enter research query to begin the session"]')
       await area.setValue(planPayload.question)
       await wrapper.get('form').trigger('submit')
 
@@ -824,7 +852,7 @@ describe('ChatView', () => {
         expect(wrapper.find('textarea[placeholder*="follow-up"]').exists()).toBe(true)
       })
       // And not the blank-page hint, which is the whole point.
-      expect(wrapper.find('textarea[placeholder="What would you like to know?"]').exists()).toBe(false)
+      expect(wrapper.find('textarea[placeholder="Enter research query to begin the session"]').exists()).toBe(false)
       wrapper.unmount()
     })
 
@@ -1739,7 +1767,7 @@ describe('ChatView', () => {
       const wrapper = await mountChat()
       await wrapper.findAll('button').find((b) => b.text() === 'Research')?.trigger('click')
       const question = 'What does Rodney argue about extraction?'
-      const area = wrapper.get('textarea[placeholder="What would you like to know?"]')
+      const area = wrapper.get('textarea[placeholder="Enter research query to begin the session"]')
       await area.setValue(question)
       await wrapper.get('form').trigger('submit')
 
@@ -1754,7 +1782,7 @@ describe('ChatView', () => {
       expect(document.body.querySelector('[data-testid="toast-detail"]')).toBeNull()
       // The reader's words are back in the composer, so retrying is one keypress.
       await vi.waitFor(() => {
-        expect((wrapper.get('textarea[placeholder="What would you like to know?"]').element as HTMLTextAreaElement).value).toBe(question)
+        expect((wrapper.get('textarea[placeholder="Enter research query to begin the session"]').element as HTMLTextAreaElement).value).toBe(question)
       })
       // And the page is not stuck narrating a job that was never created. The
       // optimistic `planning` state used to persist, so the status line spun
@@ -1762,7 +1790,7 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
       })
-      expect(wrapper.get('textarea[placeholder="What would you like to know?"]').attributes('disabled')).toBeUndefined()
+      expect(wrapper.get('textarea[placeholder="Enter research query to begin the session"]').attributes('disabled')).toBeUndefined()
       wrapper.unmount()
     })
   })

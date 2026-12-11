@@ -86,15 +86,24 @@ if (!context) {
 
 const { fileInputRef, addFiles, submitForm, setTextInput } = context
 
-// A failed research request puts its question back. Watched rather than read
-// once, because the failure arrives after the composer has already cleared.
+// A failed research request puts its question back. Watched rather than read once, because
+// the failure arrives after the composer has already cleared.
+//
+// `immediate` is not optional: a refused first question takes the start screen away, so the
+// composer that received the failure unmounts and a different one mounts in the dock. A
+// non-immediate watcher only fires on a change, so that new instance started empty and the
+// reader's words were lost anyway. The sequence number makes each restore apply once, so
+// remounting cannot resurrect an older draft over what the reader has since typed.
+let appliedDraft = 0
 watch(
   () => props.draft,
   (draft) => {
-    if (draft && draft.text !== '') {
+    if (draft && draft.text !== '' && draft.seq > appliedDraft) {
+      appliedDraft = draft.seq
       setTextInput(draft.text)
     }
   },
+  { immediate: true },
 )
 
 function handleDragOver(e: DragEvent) {
