@@ -1,15 +1,43 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="fonts-pending">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Tributary</title>
     <!--
-      The font faces are linked before the app's module, so the browser starts those
-      requests in parallel with the script instead of after it. Behind the module
-      graph, the text paints in a fallback face and reflows when the real one
-      arrives — the shift the reader sees on every reload.
+      Preload the two faces the first screen draws with.
+
+      A `@font-face` in a linked stylesheet is still only a declaration: the browser
+      does not fetch a face until something uses the family, which is after the app
+      has rendered. Measured on a cold cache, Aboreto finished loading 32ms AFTER
+      first paint, and the heading re-laid out 438px -> 387px while the reader
+      watched. Preloading makes the request start with the document instead.
+
+      `/fonts/…` is a stable path served from `public/`, so these links and the
+      `@font-face` srcs in `src/fonts.css` cannot drift apart — which they would if
+      either side used a hashed build filename.
+
+      The italic Chivo is deliberately not preloaded: the start screen does not use
+      it, and it is the largest of the three.
+    -->
+    <link
+      rel="preload"
+      href="/fonts/aboreto-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/chivo-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!--
+      The font faces are linked before the app's module, so the declarations exist
+      before anything renders.
     -->
     <link rel="stylesheet" href="/src/fonts.css" />
     <!--
@@ -46,10 +74,41 @@
       #app {
         min-height: 100dvh;
       }
+      /*
+        The font gate.
+
+        `fonts-pending` is on <html> in the markup, so the gate is closed before any
+        stylesheet or script is parsed. `fonts-gate.js` removes it once the two faces
+        are loaded AND the app has painted something, which is what makes the page
+        appear in one step instead of assembling itself.
+
+        The animation is the safety net, and it needs no JavaScript: if the script
+        never runs, or the fonts never arrive, the page still reveals at 3s. Without
+        this a failed script would leave the app permanently invisible.
+      */
+      html.fonts-pending #app {
+        opacity: 0;
+        animation: fonts-gate-reveal 0.001s linear 3s forwards;
+      }
+      @keyframes fonts-gate-reveal {
+        to {
+          opacity: 1;
+        }
+      }
     </style>
+    <noscript>
+      <!-- No script, no gate: show the page and let the faces arrive when they do. -->
+      <style>
+        html.fonts-pending #app {
+          opacity: 1;
+          animation: none;
+        }
+      </style>
+    </noscript>
   </head>
   <body>
-    <div id="app"></div>
+    90|    <div id="app"></div>
+    <script src="/fonts-gate.js"></script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

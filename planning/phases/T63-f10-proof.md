@@ -178,10 +178,22 @@ re-checks their quality-bar list rather than duplicating them.
       and pushing the heading, paragraphs and composer down; the empty state no longer sticks to
       the bottom, so it opens at `scrollTop: 0` instead of scrolled past its own heading and
       then animated into place; and the font faces are reached through a stylesheet linked from
-      `index.html` rather than an import inside the module graph, so the text does not paint in
-      a fallback face and reflow. Metric-matched fallback faces were tried and rejected: this
-      host has neither Arial nor Georgia, so both `@font-face` rules resolved to `error` and
-      changed nothing.
+      `index.html` rather than an import inside the module graph. Metric-matched fallback faces
+      were tried and rejected: this host has neither Arial nor Georgia, so both `@font-face`
+      rules resolved to `error` and changed nothing.
+- [x] The text does not flash or re-flow on a cold load. This needed a second pass and a
+      corrected measurement: CLS on a warm cache cannot see a font swap, because the font is
+      already in hand. Cold (cache cleared, and again with the font delayed 1200ms to force the
+      worst case), the heading used to paint at 438px in the fallback serif and jump to 387px
+      when Aboreto arrived — measured 32ms *after* first paint, because a `@font-face` in any
+      stylesheet is a declaration, not a request. Now `public/fonts/` gives the files a stable
+      URL in dev and in the built app, `index.html` preloads the two faces the first screen
+      draws with, and `public/fonts-gate.js` holds `#app` at `opacity: 0` until the faces are
+      loaded and the app has rendered. Cold worst case: heading exists at 438px at 500ms but is
+      invisible, page reveals at 1231ms already at 387px — one distinct width while visible, so
+      nothing to watch. The gate cannot leave a blank page: a CSS animation reveals at 3s with no
+      JavaScript, `<noscript>` reveals immediately, and the script has its own timeout
+      (`fonts.test.ts`, `fonts-gate.test.ts`).
 - [x] The three are a random pick from a stored pool of fifty, generated in the background
       against the corpus and keyed by a fingerprint, so a new chat never waits for a model
       and two chats offer different ways in (`suggestions_test.go`,
