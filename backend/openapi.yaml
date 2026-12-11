@@ -77,6 +77,14 @@ components:
               year: {type: integer}
               kind: {type: string}
               source_name: {type: string}
+    ResearchSuggestions:
+      type: object
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          description: Always present. An empty array means the pool is not written yet, not that the request failed.
+          items: {type: string}
     ResearchReport:
       type: object
       required: [summary, sections, sources]
@@ -1127,6 +1135,30 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchSources"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/suggestions:
+    get:
+      summary: Example questions the empty state offers on a new chat.
+      description: |
+        Reads a stored pool and picks a few at random, so two readers opening a
+        new chat see different ways in. Generation happens in the background
+        against the corpus, never on this request: an empty list is a success and
+        means the pool is not written yet, not that the request failed.
+      responses:
+        "200":
+          description: Questions to show, possibly none.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchSuggestions"}
         "401":
           description: Missing or invalid token.
           content:

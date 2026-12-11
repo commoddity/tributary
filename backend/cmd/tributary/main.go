@@ -265,7 +265,14 @@ func buildServer(
 	routes.Runtime = &api.RuntimeDeps{Chat: chatDescribe}
 	if st != nil {
 		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
-		routes.Research = &server.ResearchDeps{Runner: svc, Log: slog.New(handler)}
+		// The empty state's examples: a stored pool, generated in the background so a new
+		// chat never waits for a model call.
+		pool := stack.NewSuggestionPool(st, retriever, chain, handler)
+		routes.Research = &server.ResearchDeps{
+			Runner:      svc,
+			Suggestions: &research.Suggester{Store: st},
+			Log:         slog.New(handler),
+		}
 		clarifyDeps := api.ClarifyDeps{
 			Runner: svc, Store: st,
 			Policy:          policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
@@ -276,6 +283,14 @@ func buildServer(
 		routes.Chat = &clarifyDeps
 		srv.SetBackground(func(ctx context.Context) {
 			svc.Steps()
+			// The suggestion pool refreshes independently of the job worker: it needs a
+			// model but no retrieval loop, and a job pipeline that is unconfigured must not
+			// take the empty state's examples down with it.
+			if pool != nil {
+				go stack.SuggestionRefresher{
+					Deps: pool, Log: logx.WithComponent(handler, "research"),
+				}.Run(ctx)
+			}
 			if svc.Harvest.Retriever == nil || svc.Harvest.Model == nil {
 				// No retrieval or model configured: a job stays in harvesting
 				// rather than failing at the first tool call.

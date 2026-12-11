@@ -2,6 +2,7 @@ package server
 
 import (
 	"log/slog"
+	"net/http"
 
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
@@ -28,7 +29,10 @@ type Deps struct {
 // ResearchDeps is the research family.
 type ResearchDeps struct {
 	Runner api.ResearchRunner
-	Log    *slog.Logger
+	// Suggestions answers the empty state's example questions. Nil leaves the route
+	// serving an empty list, so an instance with no suggester still opens a new chat.
+	Suggestions api.SuggestionReader
+	Log         *slog.Logger
 }
 
 // AdminDeps is the admin family. Either side may be nil when tests mount one half.
@@ -71,6 +75,10 @@ func Mount(srv *Server, d Deps) {
 		h := api.NewResearch(d.Research.Runner, d.Research.Log)
 		srv.Handle("POST /v1/research", auth.ResearchRun, h.Post)
 		srv.Handle("GET /v1/research", auth.ResearchRun, h.List)
+		// The empty state's examples. Registered under the research family but its own
+		// reader: it is a cheap read a first paint waits on, not a job lookup.
+		srv.Handle("GET /v1/research/suggestions", auth.ResearchRun,
+			http.HandlerFunc(api.NewSuggestions(d.Research.Suggestions).Get))
 		srv.Handle("GET /v1/research/methods", auth.ResearchRun, h.Methods)
 		srv.Handle("GET /v1/research/sources", auth.ResearchRun, h.Sources)
 		srv.Handle("GET /v1/research/{id}", auth.ResearchRun, h.Get)
