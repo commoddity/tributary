@@ -916,6 +916,32 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    // A failed follow-up must not strand the reader: the report is still the thing
+    // they were reading, so the panel stays and the failure shows above it.
+    it('keeps the panel on the report after a failed follow-up', async () => {
+      const wrapper = await mountReportThread(async (target) => {
+        if (target.includes('/clarify')) {
+          return new Response(JSON.stringify({ error: 'answer_failed', message: 'answer failed' }), {
+            status: 500, headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return listResponse()
+      })
+
+      const area = wrapper.get('textarea[placeholder*="follow-up"]')
+      await area.setValue('What does rupture mean here?')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      // The panel is still there, still aimed at the same report, and the question is
+      // back in the composer rather than lost.
+      expect(wrapper.findAll('button').some((b) => b.text() === 'Answer from this report')).toBe(true)
+      expect((wrapper.get('textarea[placeholder*="follow-up"]').element as HTMLTextAreaElement).value).toContain(
+        'rupture',
+      )
+      wrapper.unmount()
+    })
+
     // The reader whose next thought is not a follow-up needs a way out that does not
     // throw the report away.
     it('starts a new question without losing the report thread', async () => {
