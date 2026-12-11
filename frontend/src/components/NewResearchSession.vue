@@ -112,6 +112,21 @@ const shown = computed(() => {
 
     <p class="font-display text-xs tracking-[0.14em] uppercase">Example questions</p>
 
+    <!-- The hint sits in the space the gap already opened between the subheader and the
+         bubbles, not above it: the margins cancel most of the column's 28px gap either
+         side, so the buttons barely move.
+
+         The two margins are deliberately unequal. Equal margins do not look equal: the
+         subheader is all caps with no descenders, so its line box carries more empty
+         space under the glyphs than the sentence below it does. Tuned against painted
+         pixels, not box edges — -22/-19 measures 10px of clear space above the sentence
+         and 10px below it, which costs 3px of height over the tightest setting. Re-measure
+         if the copy or the type scale changes. -->
+    <p class="text-muted-foreground mt-[-22px] mb-[-19px] max-w-3xl text-center text-[11px] leading-tight text-balance sm:text-xs sm:leading-snug">
+      If you are unsure how to begin, choose an example below to familiarize
+      yourself with the research flow.
+    </p>
+
     <div class="grid w-full gap-3 sm:grid-cols-3" data-testid="suggestion-bubbles">
       <!-- One third each at the wider measure, with the text balanced so a two-line bubble
            splits evenly instead of leaving an orphan word on its own line. -->

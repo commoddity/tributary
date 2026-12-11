@@ -56,6 +56,32 @@ describe('NewResearchSession', () => {
   })
 
   /**
+   * A sentence between the subheader and the bubbles says what the examples are for.
+   *
+   * It sits in the gap the column already opened rather than above it, which is why its
+   * margins are negative and unequal. jsdom cannot measure the painted gaps, so this pins
+   * the two things that would silently break them: the element is there, and it is
+   * between the subheader and the row. The measured 10px either side lives in the
+   * component's comment; re-measure there if the copy changes.
+   */
+  it('puts a hint between the subheader and the bubbles', () => {
+    const wrapper = mountSession(pool)
+    const root = wrapper.get('[data-testid="new-research-session"]')
+    const hint = root.findAll('p').find((p) => p.text().includes('familiarize'))!
+    expect(hint.text()).toContain('research flow')
+    // Negative margins, so it costs no height rather than pushing the buttons down.
+    expect(hint.classes().some((c) => c.startsWith('mt-[-'))).toBe(true)
+    expect(hint.classes().some((c) => c.startsWith('mb-[-'))).toBe(true)
+
+    const bubbles = wrapper.get('[data-testid="suggestion-bubbles"]')
+    const subheader = root.findAll('p').find((p) => p.text() === 'Example questions')!
+    // subheader -> hint -> bubbles, in document order.
+    expect(subheader.element.compareDocumentPosition(hint.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(hint.element.compareDocumentPosition(bubbles.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    wrapper.unmount()
+  })
+
+  /**
    * The counter says how much the library holds, which is what makes the examples credible.
    *
    * Books and articles are named apart because they are the two kinds a reader asks about;
