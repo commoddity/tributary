@@ -16,6 +16,11 @@ function oneRule(selector: string): string {
   return css.slice(start, end)
 }
 
+/** flat collapses a rule's whitespace, so a multi-line declaration can be matched. */
+function flat(selector: string): string {
+  return oneRule(selector).replace(/\s+/g, ' ')
+}
+
 describe('transcript fades', () => {
   it('has a rule for each edge of the transcript', () => {
     expect(oneRule('.plan-scroll-fade-down')).toContain('linear-gradient(to bottom')
@@ -38,5 +43,34 @@ describe('transcript fades', () => {
       // Both gradients end at the page's own colour, never a white or grey value.
       expect(rule).toContain('var(--background)')
     }
+  })
+})
+
+/**
+ * The feathered rule is a gradient too, so it is checked here for the same reason: its whole
+ * point is how it composites, and jsdom would report none of it.
+ */
+describe('feathered rule', () => {
+  it('fades out at both ends instead of stopping at a hard edge', () => {
+    const rule = flat('.feathered-rule')
+    expect(rule).toContain('linear-gradient(')
+    expect(rule).toContain('to right,')
+    // Transparent at each end, the border colour in the middle.
+    expect(rule).toContain('transparent 0')
+    expect(rule).toContain('transparent 100%')
+    expect(rule).toContain('var(--border)')
+  })
+
+  /**
+   * The fade length is bounded, not a percentage of the row.
+   *
+   * A percentage made the fade a quarter of the width at 72rem, which reads as a blur rather
+   * than a rule; a fixed length looks the same on any column. `min()` keeps it from exceeding
+   * a narrow container, where a fixed 4rem on each side would invert the gradient.
+   */
+  it('bounds the fade so it cannot exceed a narrow container', () => {
+    const rule = flat('.feathered-rule')
+    expect(rule).toContain('min(4rem, 15%)')
+    expect(rule).toContain('calc(100% - min(4rem, 15%))')
   })
 })

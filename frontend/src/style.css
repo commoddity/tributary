@@ -255,9 +255,16 @@ body {
 
 /* A rule that fades out at both ends, so it separates two blocks without ending in a blunt
    stop. A plain border reads as a hard edge on a centred column; the gradient ties the line
-   to the page instead. */
+   to the page instead. The fade is a fixed 4rem rather than a percentage, so it looks the
+   same on a narrow column and a wide one. */
 .feathered-rule {
-  background: linear-gradient(to right, transparent 0%, var(--border) 25%, var(--border) 75%, transparent 100%);
+  background: linear-gradient(
+    to right,
+    transparent 0,
+    var(--border) min(4rem, 15%),
+    var(--border) calc(100% - min(4rem, 15%)),
+    transparent 100%
+  );
 }
 
 /* The progress bar of an unknown length: one segment travelling the track. It
