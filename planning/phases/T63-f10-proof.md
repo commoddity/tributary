@@ -145,6 +145,33 @@ re-checks their quality-bar list rather than duplicating them.
       no plan behind it, and the restored text reaches whichever composer is mounted: the
       draft watcher applies on mount as well as on change, keyed by its sequence number
       (`ChatView.test.ts`: the refused-question case).
+- [x] A refresh keeps the reader signed in. The browser holds one `HttpOnly`, `SameSite=Lax`
+      session cookie and no token; the API is a confidential client that performs the code
+      exchange and keeps the tokens, so a reload costs one `GET /v1/auth/session` and lands on
+      the same page (`websession/store_test.go`: the callback case, which pins HttpOnly and
+      Lax, and the return path).
+- [x] The API is the only way in. Routes stay registered against a bearer token and one
+      middleware turns the cookie into that header, so a browser request and a CLI request take
+      the same permission check; a bearer-only request is left untouched
+      (`websession/origin_test.go`).
+- [x] Three defects the auth review found are fixed and pinned: the `Secure` cookie flag is
+      derived from a parsed host rather than a prefix, so `http://127.0.0.1.evil.example` no
+      longer clears it (`loopback_test.go`); a state-changing request carrying a session cookie
+      must come from this origin, proven by disabling the check and watching three cases fail
+      (`origin_test.go`); and `Store.Sweep` drops sessions past their TTL on a 15-minute
+      ticker instead of only on access.
+- [x] The permission claim rule has one implementation, `auth.PermissionsFrom`, so the
+      validator and the session endpoint cannot disagree about what a token grants. The public
+      `GET /v1/auth/config` is checked never to serve the client secret, which is refused in
+      YAML and read only from `TRIBUTARY_WEB_AUTH__CLIENT_SECRET` (`authconfig_test.go`,
+      `config_test.go`).
+- [x] A reload shows no flash of the wrong colour. Measured on a cold reload: the body was
+      transparent for about 120ms, so the browser painted its default white — a white frame on
+      every reload in dark mode. `index.html` now carries a small critical-paint style and
+      `color-scheme`, and the `html` element paints the page's own colour from frame 0 in both
+      schemes (verified by sampling the computed background across a reload). The inline hex is
+      a copy of the `--background` token, so `index.test.ts` fails if the token and the copy
+      drift apart; proved by changing one and watching it fail.
 - [x] The three are a random pick from a stored pool of fifty, generated in the background
       against the corpus and keyed by a fingerprint, so a new chat never waits for a model
       and two chats offer different ways in (`suggestions_test.go`,
