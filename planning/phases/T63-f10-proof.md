@@ -83,6 +83,13 @@ re-checks their quality-bar list rather than duplicating them.
       `TestAReportAfterACompileMakesItStaleAgain`, `TestCombineKeepsTheThreadsNumbering`).
 - [x] The pinned research question collapses from its header and is open by default
       (`ChatView.test.ts`: the pinned-question case).
+- [x] The scope setting is a switch with a real label, and its value reaches the request
+      (`ChatView.test.ts`: the label case and the request-body case; `Switch.test.ts`).
+- [x] A comparison is two dropdowns, and a work chosen on one side is not offered on the
+      other, so a work cannot be compared with itself (`ChatView.test.ts`: the filtering
+      case on both sides).
+- [x] Compile sits in the composer's action row with the follow-up actions rather than in a
+      block of its own (`ChatView.test.ts`: the compile case).
 - [x] The pinned question follows the newest research turn, so a follow-up's report sits under the
       question it answers rather than the thread's first (`ChatView.test.ts`: the compiled-thread
       case).
