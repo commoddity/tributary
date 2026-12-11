@@ -126,6 +126,7 @@ export async function createResearch(
   conversationId = '',
   followUpOf = '',
   focusWorks: string[] = [],
+  focusOnly = false,
 ): Promise<ResearchJob> {
   const body: Record<string, unknown> = { question, mode: researchRequest }
   if (method) {
@@ -140,6 +141,10 @@ export async function createResearch(
   }
   if (focusWorks.length > 0) {
     body.focus_works = focusWorks
+  }
+  if (focusOnly) {
+    // The reader chose the narrower question: search only the named works.
+    body.focus_only = true
   }
   const res = await fetch('/v1/research', {
     method: 'POST',

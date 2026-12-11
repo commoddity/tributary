@@ -176,15 +176,14 @@ const hasNamedWorks = computed(
 /**
  * namedWorksNote explains what the named works mean for the search.
  *
- * The distinction is real and invisible unless said: when the corpus holds every
- * named work, the harvest reads only those; otherwise the search is corpus-wide and
- * the named ones get no special treatment. A reader deciding whether to approve
- * needs to know which of those they are getting.
+ * The distinction is real and invisible unless said: with focus-only on, the harvest
+ * reads only the named works; otherwise they are read *as well as* the corpus. A reader
+ * deciding whether to approve needs to know which of those they are getting.
  */
 const namedWorksNote = computed(() =>
   props.scoped
     ? 'The research reads only these works, and every claim cites one of them.'
-    : 'The works this question is about. The library does not hold them all, so the search is not limited to them — it ranges over the whole corpus.',
+    : 'The works this question is about. The search also ranges over the whole corpus, so the report may cite works this list does not show.',
 )
 
 /** namedWorksEmptyNote is the case a survey question produces. */

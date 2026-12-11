@@ -37,7 +37,9 @@ import {
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import FollowUpPanel from '@/components/FollowUpPanel.vue'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
+import { compareQuestion } from '@/components/follow-up'
 import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
@@ -360,7 +362,7 @@ async function askClarification(reportJobId: string, text: string) {
  * than silently lost — a refused request used to leave the page exactly as it
  * was before the reader typed, which reads as "nothing happened".
  */
-async function askResearch(text: string, followUpOf = '', method = '', works: string[] = []) {
+async function askResearch(text: string, followUpOf = '', method = '', works: string[] = [], focusOnly = false) {
   const question = text.trim()
   if (question === '' || streaming.value) {
     return
@@ -413,7 +415,7 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     // Always sent, even when empty: the server then opens a thread for the job,
     // so the plan has somewhere to appear in this chat. A follow-up names its parent
     // instead, and the server continues that report's thread with no checkpoint.
-    const job = await createResearch(question, method, conversationId.value, followUpOf, works)
+    const job = await createResearch(question, method, conversationId.value, followUpOf, works, focusOnly)
     researchJobId.value = job.id
     researchState.value = job.state
     researchFinished.value = 0
@@ -739,56 +741,32 @@ const followUpReport = computed(() => {
   return undefined
 })
 
-/**
- * stillOpen are the gaps the report itself named, offered as tickable rows.
- *
- * Ticking one is faster than retyping it and cannot paraphrase the gap into
- * something the report never asked, which is the whole point of carrying them.
- */
+/** stillOpen are the gaps the report itself named, offered as one-tap aims. */
 const stillOpen = computed(() => followUpReport.value?.open_questions ?? [])
 
 /**
  * tickCapClarify is how many gaps a clarification may take.
  *
  * A clarification answers one gap in one model call. Four gaps is a research
- * question wearing a follow-up's clothes, so the cap is the honest boundary
- * rather than an arbitrary number: research further accepts every row.
+ * question wearing a follow-up's clothes, so the cap is the honest boundary.
  */
 const tickCapClarify = 3
 
-const tickedQuestions = ref<string[]>([])
-
-/** tickLimit is the cap for the selected action, or Infinity for research further. */
-const tickLimit = computed(() => (followUpAction.value === 'clarify' ? tickCapClarify : Infinity))
-
-function toggleTick(question: string) {
-  if (tickedQuestions.value.includes(question)) {
-    tickedQuestions.value = tickedQuestions.value.filter((q) => q !== question)
-    return
-  }
-  if (tickedQuestions.value.length >= tickLimit.value) {
-    return
-  }
-  tickedQuestions.value = [...tickedQuestions.value, question]
-}
-
-/** tickDisabled reports whether a row may be ticked under the current action. */
-function tickDisabled(question: string): boolean {
-  return !tickedQuestions.value.includes(question) && tickedQuestions.value.length >= tickLimit.value
-}
+/** aims are the still-open questions the reader added, which travel in the question. */
+const aims = ref<string[]>([])
 
 /**
- * questionText appends the ticked gaps to what the reader typed.
+ * questionText appends the aims to what the reader typed.
  *
- * The request still carries one question string: the server has no field for a
- * list of gaps, and a reader who ticks two has asked one question that names both.
+ * The request still carries one question string: the server has no field for a list
+ * of gaps, and a reader who added two has asked one question that names both.
  */
 function questionText(typed: string): string {
   const base = typed.trim()
-  if (tickedQuestions.value.length === 0) {
+  if (aims.value.length === 0) {
     return base
   }
-  const gaps = tickedQuestions.value.map((gap) => `- ${gap}`).join('\n')
+  const gaps = aims.value.map((gap) => `- ${gap}`).join('\n')
   return base === '' ? `Please address these open questions:\n${gaps}` : `${base}\n\nAlso address:\n${gaps}`
 }
 
@@ -798,6 +776,12 @@ const inheritedMethod = ref('')
 /** focusWorks are works the reader added to this follow-up, by title. */
 const focusWorks = ref<string[]>([])
 
+/**
+ * focusOnly is the panel's scope switch: on, only the listed works are searched; off,
+ * they are read as well as the corpus.
+ */
+const focusOnly = ref(false)
+
 watch(
   followUpReport,
   (report) => {
@@ -805,24 +789,12 @@ watch(
     // describe this one. The method is inherited from the report, which is what makes
     // the inheritance visible rather than assumed.
     inheritedMethod.value = report?.method ?? ''
-    tickedQuestions.value = []
+    aims.value = []
     focusWorks.value = []
+    focusOnly.value = false
   },
   { immediate: true },
 )
-
-/**
- * chooseFollowUpAction changes the action, dropping ticks the new action cannot take.
- *
- * Switching to a clarification with four gaps ticked would otherwise leave the panel in
- * a state its own cap forbids.
- */
-function chooseFollowUpAction(action: 'clarify' | 'further') {
-  followUpAction.value = action
-  if (action === 'clarify') {
-    tickedQuestions.value = tickedQuestions.value.slice(0, tickCapClarify)
-  }
-}
 
 /**
  * addFocusWork pins a work to the follow-up.
@@ -837,7 +809,7 @@ function addFocusWork(title: string) {
     return
   }
   focusWorks.value = [...focusWorks.value, trimmed]
-  chooseFollowUpAction('further')
+  followUpAction.value = 'further'
 }
 
 function removeFocusWork(title: string) {
@@ -846,11 +818,23 @@ function removeFocusWork(title: string) {
 
 /** followUpSources is the title search behind the panel's work picker. */
 const followUpSources = ref<SourceOption[]>([])
-const followUpSourceQuery = ref('')
 
 async function searchFollowUpSources(query: string) {
-  followUpSourceQuery.value = query
   followUpSources.value = await searchSources(query).catch(() => [])
+}
+
+/**
+ * compareWorks asks research further to compare the works the reader picked.
+ *
+ * It reuses the compare-sources method rather than inventing a comparison mode: that
+ * method already tells the planner and the writer to set sources beside each other.
+ */
+function compareWorks(titles: string[]) {
+  const report = latestReportJobId.value
+  if (report === '' || titles.length < 2) {
+    return
+  }
+  void askResearch(compareQuestion(titles), report, 'compare-sources', titles, focusOnly.value)
 }
 
 /**
@@ -1330,7 +1314,7 @@ function onSubmit(payload: { text: string }) {
     void askClarification(report, question)
     return
   }
-  void askResearch(question, report, inheritedMethod.value, focusWorks.value)
+  void askResearch(question, report, inheritedMethod.value, focusWorks.value, focusOnly.value)
 }
 
 function copyAnswer(content: string, citations: CitationPayload[]) {
@@ -1658,83 +1642,27 @@ function answerError(message: string): string {
           <div :class="conversationSources.length > 0 ? 'border-border border-t' : undefined">
         <!-- The follow-up panel. It continues a finished report, so what it holds is
              what the next turn inherits and what it aims at — not an edit of the plan
-             that produced the report. -->
-        <div v-if="latestReportJobId !== ''" class="flex flex-col gap-3 px-3 pt-3">
-          <p class="text-muted-foreground text-xs">
-            This answer lands as a continuation in this thread, with no plan review.
-          </p>
-          <div v-if="stillOpen.length > 0" class="flex flex-col gap-1">
-            <p class="text-xs font-medium">Still open in the report</p>
-            <label
-              v-for="gap in stillOpen"
-              :key="gap"
-              class="flex items-start gap-2 text-sm"
-              :class="tickDisabled(gap) ? 'opacity-50' : ''"
-            >
-              <input
-                type="checkbox"
-                :checked="tickedQuestions.includes(gap)"
-                :disabled="tickDisabled(gap) || clarifying || streaming"
-                :data-testid="'follow-up-gap'"
-                @change="toggleTick(gap)"
-              />
-              <span>{{ gap }}</span>
-            </label>
-            <p v-if="followUpAction === 'clarify'" class="text-muted-foreground text-xs">
-              Answering from the report takes up to {{ tickCapClarify }} gaps. Ticking more is a new
-              research question, so choose Research further.
-            </p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="text-xs" for="follow-up-method">Method</label>
-            <select
-              id="follow-up-method"
-              v-model="inheritedMethod"
-              class="rounded border bg-transparent px-2 py-1 text-sm"
-              :disabled="clarifying || streaming"
-            >
-              <option v-for="method in researchMethods" :key="method.name" :value="method.name">
-                {{ methodLabel(method.name) }}
-              </option>
-            </select>
-            <span class="text-muted-foreground text-xs">inherited from the report</span>
-          </div>
-          <div class="flex flex-col gap-1">
-            <div class="flex flex-wrap items-center gap-2">
-              <input
-                v-model="followUpSourceQuery"
-                type="search"
-                placeholder="Add a work to read"
-                class="min-w-40 flex-1 rounded border bg-transparent px-2 py-1 text-sm"
-                :disabled="clarifying || streaming"
-                @input="searchFollowUpSources(($event.target as HTMLInputElement).value)"
-              />
-            </div>
-            <div v-if="followUpSources.length > 0" class="flex flex-wrap gap-1">
-              <button
-                v-for="work in followUpSources"
-                :key="work.id"
-                type="button"
-                class="hover:bg-muted rounded-full border px-2 py-0.5 text-xs"
-                @click="addFocusWork(work.title)"
-              >
-                + {{ work.title }}
-              </button>
-            </div>
-            <div v-if="focusWorks.length > 0" class="flex flex-wrap gap-1">
-              <span
-                v-for="work in focusWorks"
-                :key="work"
-                class="border-border bg-muted/40 flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
-              >
-                {{ work }}
-                <button type="button" :aria-label="`Remove ${work}`" @click="removeFocusWork(work)">×</button>
-              </span>
-            </div>
-          </div>
-          <button type="button" class="self-start text-xs underline" @click="startNew">
-            Start a new question
-          </button>
+             that produced the report. Collapsed by default: it sits under a long
+             report, and the reader's first act is usually to read. -->
+        <div v-if="latestReportJobId !== ''" class="px-3 pt-3">
+          <FollowUpPanel
+            :open-questions="stillOpen"
+            :citations="conversationSources"
+            :methods="researchMethods"
+            :method="inheritedMethod"
+            :focus-works="focusWorks"
+            :source-results="followUpSources"
+            :busy="clarifying || streaming"
+            :aim-limit="followUpAction === 'clarify' ? tickCapClarify : 99"
+            @update:method="inheritedMethod = $event"
+            @update:aims="aims = $event"
+            @add-work="addFocusWork"
+            @remove-work="removeFocusWork"
+            @search-works="searchFollowUpSources"
+            @start-new="startNew"
+            @compare="compareWorks"
+            @update:focus-only="focusOnly = $event"
+          />
         </div>
         <PromptInput
           :draft="composerDraft"

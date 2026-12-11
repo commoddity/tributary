@@ -836,6 +836,14 @@ describe('ChatView', () => {
         messages: [
           {
             id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+            // Two cited works, because the compare section offers what the report cited
+            // and a comparison needs two: the first appears twice to prove the picker
+            // deduplicates by document.
+            citations: [
+              { n: 1, document_id: 42, title: 'A Cited Book', kind: 'book', quote: 'q' },
+              { n: 2, document_id: 42, title: 'A Cited Book', kind: 'book', quote: 'q' },
+              { n: 3, document_id: 99, title: 'A Cited Article', kind: 'article', quote: 'q' },
+            ],
             payload: {
               job_id: 'job-1', question: 'q', exports: {}, method: 'literature-review',
               works: [{ title: 'The Focus Work', in_corpus: true }],
@@ -863,28 +871,92 @@ describe('ChatView', () => {
       return wrapper
     }
 
-    // A clarification answers one gap in one model call, so four ticks would be a
+    // A clarification answers one gap in one model call, so four aims would be a
     // research question wearing a follow-up's clothes. Research further takes them all.
     it('caps what a clarification may take and lets research further take every gap', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
-      const gaps = () => wrapper.findAll('[data-testid="follow-up-gap"]')
-      expect(gaps()).toHaveLength(4)
 
-      // Three tick, and the fourth is refused: the control is disabled rather than
-      // accepting a click it would ignore.
+      // The panel is collapsed by default: it sits under a long report, so the reader's
+      // first act is to read. Opening it is one click on the header.
+      const toggle = wrapper.get('[data-testid="follow-up-panel-toggle"]')
+      expect(toggle.attributes('aria-expanded')).toBe('false')
+      await toggle.trigger('click')
+      await flushPromises()
+      expect(toggle.attributes('aria-expanded')).toBe('true')
+
+      // The gaps are offered as "+ goal" chips, the same shape as adding a work, not
+      // checkboxes.
+      const adds = () => wrapper.findAll('[data-testid="follow-up-gap-add"]')
+      expect(adds()).toHaveLength(4)
+
+      // Three can be added, and the fourth chip stays visible but disabled, so the
+      // reader can see what is left and why it cannot be taken.
       for (let i = 0; i < 4; i++) {
-        await gaps()[i]!.setValue(true)
+        const next = adds().find((b) => !(b.element as HTMLButtonElement).disabled)
+        if (!next) break
+        await next.trigger('click')
         await flushPromises()
       }
-      expect(gaps().slice(0, 3).every((g) => (g.element as HTMLInputElement).checked)).toBe(true)
-      expect((gaps()[3]!.element as HTMLInputElement).disabled).toBe(true)
-      expect(wrapper.text()).toContain('up to 3 gaps')
+      expect(wrapper.findAll('[data-testid="follow-up-aim"]')).toHaveLength(3)
+      expect(adds()).toHaveLength(1)
+      expect((adds()[0]!.element as HTMLButtonElement).disabled).toBe(true)
+      expect(wrapper.text()).toContain('up to 3 aims')
 
-      // Switching to research further lifts the cap.
+      // Selecting Research further lifts the cap, because the remaining aim is allowed.
       const further = wrapper.findAll('button').find((b) => b.text() === 'Research further')
       await further?.trigger('click')
-      await gaps()[3]!.setValue(true)
-      expect(gaps().filter((g) => (g.element as HTMLInputElement).checked)).toHaveLength(4)
+      await flushPromises()
+      expect((adds()[0]!.element as HTMLButtonElement).disabled).toBe(false)
+      await adds()[0]!.trigger('click')
+      await flushPromises()
+      expect(wrapper.findAll('[data-testid="follow-up-aim"]')).toHaveLength(4)
+      wrapper.unmount()
+    })
+
+    // The compare section offers the report's cited works, twice each at most, and sends
+    // a comparison as research further with the compare-sources method.
+    it('offers the report cited works for comparison', async () => {
+      const wrapper = await mountReportThread(async (target, init) => {
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'Compare', state: 'planning',
+            method: 'compare-sources', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-2/events')) return sse([])
+        return listResponse()
+      })
+
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+
+      const works = () => wrapper.findAll('[data-testid="follow-up-compare-work"]')
+      expect(works()).toHaveLength(2)
+      // A comparison of one work says nothing about agreement, so it needs two.
+      const run = () => wrapper.get('[data-testid="follow-up-compare-run"]')
+      expect((run().element as HTMLButtonElement).disabled).toBe(true)
+
+      await works()[0]!.trigger('click')
+      await works()[1]!.trigger('click')
+      await flushPromises()
+      expect((run().element as HTMLButtonElement).disabled).toBe(false)
+      expect(run().text()).toContain('Compare 2 works')
+
+      await run().trigger('click')
+      await flushPromises()
+      wrapper.unmount()
+    })
+
+    // The scope switch decides whether the added works replace the corpus or join it.
+    it('offers an only-focus-on-these-works switch', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+
+      const toggle = wrapper.get('[data-testid="follow-up-focus-only"]')
+      expect((toggle.element as HTMLInputElement).checked).toBe(false)
+      await toggle.setValue(true)
+      expect((toggle.element as HTMLInputElement).checked).toBe(true)
       wrapper.unmount()
     })
 
