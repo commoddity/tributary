@@ -40,7 +40,7 @@ import {
 import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
 import FollowUpPanel from '@/components/FollowUpPanel.vue'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
-import { compareQuestion } from '@/components/follow-up'
+import { comparisonQuestion } from '@/components/follow-up'
 import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
@@ -855,6 +855,17 @@ const focusWorks = ref<string[]>([])
  */
 const focusOnly = ref(false)
 
+/**
+ * comparePair is the two cited works the next research turn will set beside each other,
+ * by document id.
+ *
+ * A parameter of the turn, not an action: the reader picks from two dropdowns, types
+ * what they want asked, and sends it with the composer like any other question. The old
+ * Compare button started a job of its own from a pair the reader had not yet asked
+ * anything about.
+ */
+const comparePair = ref<{ leftId: string; rightId: string }>({ leftId: '', rightId: '' })
+
 watch(
   followUpReport,
   (report) => {
@@ -865,6 +876,7 @@ watch(
     aims.value = []
     focusWorks.value = []
     focusOnly.value = false
+    comparePair.value = { leftId: '', rightId: '' }
   },
   { immediate: true },
 )
@@ -897,25 +909,19 @@ async function searchFollowUpSources(query: string) {
 }
 
 /**
- * compareWorks asks research further to compare the works the reader picked.
+ * actionClass is the pill shared by the two follow-up actions.
  *
- * It reuses the compare-sources method rather than inventing a comparison mode: that
- * method already tells the planner and the writer to set sources beside each other.
- */
-/**
- * compareWorks asks research further to compare the works the reader picked.
+ * Both are filled white. They are peers chosen before typing, and the previous version
+ * made the unselected one a grey outline that read as the unavailable choice. What tells
+ * them apart is the ring on the selected one, not a dimmed fill.
  *
- * It always sends focus-only, because picking works to compare *is* the narrow question:
- * a comparison that also searched the whole corpus would cite works the reader did not
- * choose, which is the opposite of what the button says. The panel's own switch is about
- * added works, so it is deliberately not consulted here.
+ * The disabled treatment is here because these are plain buttons, not the Button
+ * component: a white pill that ignores a click reads as broken unless it says so.
  */
-function compareWorks(titles: string[]) {
-  const report = latestReportJobId.value
-  if (report === '' || titles.length < 2) {
-    return
-  }
-  void askResearch(compareQuestion(titles), report, 'compare-sources', titles, true)
+function actionClass(selected: boolean): string {
+  return selected
+    ? 'bg-primary text-primary-foreground ring-ring border-transparent ring-2'
+    : 'bg-primary text-primary-foreground border-transparent hover:ring-1 hover:ring-ring'
 }
 
 /**
@@ -1381,6 +1387,14 @@ function onSubmit(payload: { text: string }) {
     stop()
     return
   }
+  // A comparison needs two works. Sending one would ask research further to compare a
+  // work with nothing, and dropping the pick silently would ignore what the reader chose.
+  if (compareIncomplete.value) {
+    showToast({
+      message: 'Choose a second work to compare, or clear the picker, before starting a turn.',
+    })
+    return
+  }
   // After a report the panel decides what the question is: a clarification answers
   // from the report's evidence, research further plans a new turn with no checkpoint.
   // Before a report there is only one question to ask. Ticked gaps are appended to the
@@ -1393,6 +1407,19 @@ function onSubmit(payload: { text: string }) {
   }
   if (followUpAction.value === 'clarify') {
     void askClarification(report, question)
+    return
+  }
+  // A comparison is a parameter of this turn: the pair scopes the search to those two
+  // works and the compare-sources method tells the writer to set them beside each other.
+  // It is never mixed with the added works, because the two describe different scopes.
+  if (compareTitles.value.length === 2) {
+    void askResearch(
+      comparisonQuestion(question, compareTitles.value),
+      report,
+      'compare-sources',
+      compareTitles.value,
+      true,
+    )
     return
   }
   void askResearch(question, report, inheritedMethod.value, focusWorks.value, focusOnly.value)
@@ -1438,6 +1465,51 @@ const conversationSources = computed(() => {
   }
   return out
 })
+
+/**
+ * compareTitles are the chosen works, in order, and empty when no pair is set.
+ *
+ * By title rather than id because that is what the request carries: the server scopes a
+ * turn to focus works by title, and a work with no title is not one a comparison can
+ * name. Resolved from the thread's own citations, so the title is the one the reader saw.
+ */
+const compareTitles = computed(() =>
+  [comparePair.value.leftId, comparePair.value.rightId]
+    .map((id) => conversationSources.value.find((source) => String(source.document_id) === id)?.title?.trim() ?? '')
+    .filter((title) => title !== ''),
+)
+
+/**
+ * compareIncomplete is one side chosen and not the other.
+ *
+ * A turn with one work chosen is not a comparison, and sending it would ask research
+ * further to compare a work with nothing. The composer refuses to send while this is
+ * true rather than silently dropping the pick.
+ */
+const compareIncomplete = computed(() => compareTitles.value.length === 1)
+
+/**
+ * A complete pair is a research turn, never a clarification.
+ *
+ * A clarification reads only the report's own works; a comparison is a new search of the
+ * two works the reader chose. Choosing the pair therefore switches the action, the same
+ * way adding an aim work does, rather than leaving a setting that the selected action
+ * would silently ignore.
+ */
+watch(compareTitles, (titles) => {
+  if (titles.length === 2) {
+    followUpAction.value = 'further'
+  }
+})
+
+/**
+ * comparing is whether a pair is set, which makes the turn a comparison.
+ *
+ * The clarification is disabled while it is true: a clarification answers from the
+ * report and never searches the pair, so allowing it would silently discard the two works
+ * the reader had just chosen.
+ */
+const comparing = computed(() => compareTitles.value.length === 2)
 
 /**
  * answerError turns a stream's error field into a sentence.
@@ -1792,6 +1864,7 @@ function answerError(message: string): string {
             :method="inheritedMethod"
             :focus-works="focusWorks"
             :focus-only="focusOnly"
+            :compare-ids="comparePair"
             :source-results="followUpSources"
             :busy="clarifying || streaming"
             :aim-limit="followUpAction === 'clarify' ? tickCapClarify : 99"
@@ -1801,7 +1874,7 @@ function answerError(message: string): string {
             @remove-work="removeFocusWork"
             @search-works="searchFollowUpSources"
             @start-new="startNew"
-            @compare="compareWorks"
+            @update:compare="comparePair = $event"
             @update:focus-only="focusOnly = $event"
           />
         </div>
@@ -1823,9 +1896,10 @@ function answerError(message: string): string {
                   type="button"
                   role="radio"
                   :aria-checked="followUpAction === 'clarify'"
-                  class="rounded-full border px-3 py-1 text-sm"
-                  :class="followUpAction === 'clarify' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
-                  :disabled="clarifying || streaming"
+                  class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
+                  :class="actionClass(followUpAction === 'clarify')"
+                  :disabled="clarifying || streaming || comparing"
+                  :title="comparing ? 'A comparison is a new research turn, not a clarification.' : undefined"
                   @click="followUpAction = 'clarify'"
                 >
                   Answer from this report
@@ -1834,8 +1908,8 @@ function answerError(message: string): string {
                   type="button"
                   role="radio"
                   :aria-checked="followUpAction === 'further'"
-                  class="rounded-full border px-3 py-1 text-sm"
-                  :class="followUpAction === 'further' ? 'bg-primary text-primary-foreground border-transparent' : 'hover:bg-muted'"
+                  class="rounded-full border px-3 py-1 text-sm disabled:opacity-50"
+                  :class="actionClass(followUpAction === 'further')"
                   :disabled="clarifying || streaming"
                   @click="followUpAction = 'further'"
                 >

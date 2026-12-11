@@ -51,3 +51,32 @@ export function compareQuestion(titles: string[]): string {
       : `${titles.slice(0, -1).join(', ')} and ${titles[titles.length - 1]}`
   return `Compare ${named}: where do they agree, and where do they contradict each other?`
 }
+
+/**
+ * comparisonHint is the one line under the pickers when a pair is set.
+ *
+ * It says what the next turn will do rather than quoting a question, because the reader
+ * still writes that question: the pair scopes the search and tells the writer to set the
+ * two works beside each other, and the typed text is what they are asked about.
+ */
+export function comparisonHint(left: string, right: string): string {
+  if (left === '' || right === '') {
+    return ''
+  }
+  return `The next research turn compares ${left} with ${right}. Type what you want asked about them.`
+}
+
+/**
+ * comparisonQuestion is the turn's question when a comparison is set.
+ *
+ * A reader can set the pair and press send with nothing typed, in which case the turn
+ * has no question at all — the comparison *is* the question, so the standard comparison
+ * ask is used. Typed text wins, because it is what the reader actually asked.
+ */
+export function comparisonQuestion(typed: string, titles: string[]): string {
+  const question = typed.trim()
+  if (question !== '') {
+    return question
+  }
+  return titles.length === 2 ? compareQuestion(titles) : question
+}

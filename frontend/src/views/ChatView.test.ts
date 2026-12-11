@@ -928,9 +928,9 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    // The compare section offers the report's cited works, twice each at most, and sends
-    // a comparison as research further with the compare-sources method.
-    it('offers the report cited works for comparison', async () => {
+    // A comparison is a parameter of the next turn, not an action of its own: setting
+    // both dropdowns makes the next research turn compare those two works.
+    it('sends a comparison as a parameter of the next turn', async () => {
       // The body matters as much as the button: a comparison that did not send
       // focus_only would search the whole corpus and cite works the reader never picked.
       let posted: Record<string, unknown> | undefined
@@ -958,9 +958,9 @@ describe('ChatView', () => {
         '[1] A Cited Book',
         '[3] A Cited Article',
       ])
-      // A comparison of one work says nothing about agreement, so it needs two.
-      const run = () => wrapper.get('[data-testid="follow-up-compare-run"]')
-      expect((run().element as HTMLButtonElement).disabled).toBe(true)
+      // Nothing is pressed to compare: the pickers are the parameter, so no compare
+      // button exists at all.
+      expect(wrapper.find('[data-testid="follow-up-compare-run"]').exists()).toBe(false)
 
       await left().setValue('42')
       await left().trigger('change')
@@ -971,15 +971,23 @@ describe('ChatView', () => {
         'Choose a work…',
         '[3] A Cited Article',
       ])
-      expect((run().element as HTMLButtonElement).disabled).toBe(true)
+      // One side only: no hint yet, and the turn cannot be sent.
+      expect(wrapper.find('[data-testid="follow-up-compare-hint"]').exists()).toBe(false)
 
       await right().setValue('99')
       await right().trigger('change')
       await flushPromises()
-      expect((run().element as HTMLButtonElement).disabled).toBe(false)
-      expect(run().text()).toContain('Compare selected works')
+      // Both set: one line saying what the turn will compare.
+      expect(wrapper.get('[data-testid="follow-up-compare-hint"]').text()).toContain('A Cited Book with A Cited Article')
+      // Choosing a pair is a research turn, never a clarification: the clarification
+      // would answer from the report and discard the pair, so it is disabled.
+      expect(wrapper.findAll('button').find((b) => b.text() === 'Research further')?.attributes('aria-checked')).toBe('true')
+      expect(
+        (wrapper.findAll('button').find((b) => b.text() === 'Answer from this report')?.element as HTMLButtonElement).disabled,
+      ).toBe(true)
 
-      await run().trigger('click')
+      await wrapper.get('textarea[placeholder*="follow-up"]').setValue('Which one explains the collapse?')
+      await wrapper.get('form').trigger('submit')
       await flushPromises()
 
       expect(posted).toBeDefined()
@@ -987,9 +995,91 @@ describe('ChatView', () => {
       expect(posted!.focus_only).toBe(true)
       expect(posted!.follow_up_of).toBe('job-1')
       expect(posted!.focus_works).toEqual(['A Cited Book', 'A Cited Article'])
-      expect(String(posted!.question)).toContain('A Cited Book and A Cited Article')
-      // The chips that show those works are asserted against a stored turn below: the
-      // reload that follows this request replaces the optimistic bubble.
+      // The reader's own question wins; the pair scopes the search, it does not replace
+      // what was asked.
+      expect(posted!.question).toBe('Which one explains the collapse?')
+      wrapper.unmount()
+    })
+
+    // Only one side set is not a comparison, so the turn is refused rather than sent
+    // with the pick silently dropped.
+    it('refuses to start a turn with only one work chosen', async () => {
+      let posted = false
+      const wrapper = await mountReportThread(async (target, init) => {
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          posted = true
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'Compare', state: 'planning',
+            method: 'compare-sources', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      })
+
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+      const left = wrapper.get('[data-testid="follow-up-compare-left"]')
+      await left.setValue('42')
+      await left.trigger('change')
+      await flushPromises()
+
+      await wrapper.findAll('button').find((b) => b.text() === 'Research further')?.trigger('click')
+      await wrapper.get('textarea[placeholder*="follow-up"]').setValue('Compare these')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(posted).toBe(false)
+      expect(document.body.querySelector('[data-testid="toast-message"]')?.textContent ?? '').toContain(
+        'Choose a second work',
+      )
+      wrapper.unmount()
+    })
+
+    // A reader who changes their mind can clear the pair, and the turn is no longer a
+    // comparison.
+    it('clears the comparison and sends a normal turn', async () => {
+      let posted: Record<string, unknown> | undefined
+      const wrapper = await mountReportThread(async (target, init) => {
+        if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+          posted = JSON.parse(String(init?.body)) as Record<string, unknown>
+          return new Response(JSON.stringify({
+            id: 'job-2', question: 'x', state: 'planning',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-2/events')) return sse([])
+        return listResponse()
+      })
+
+      await wrapper.get('[data-testid="follow-up-panel-toggle"]').trigger('click')
+      await flushPromises()
+      const left = wrapper.get('[data-testid="follow-up-compare-left"]')
+      const right = wrapper.get('[data-testid="follow-up-compare-right"]')
+      await left.setValue('42')
+      await left.trigger('change')
+      await right.setValue('99')
+      await right.trigger('change')
+      await flushPromises()
+
+      // The clear control only exists once something is picked.
+      await wrapper.get('[data-testid="follow-up-compare-clear"]').trigger('click')
+      await flushPromises()
+      expect((left.element as HTMLSelectElement).value).toBe('')
+      expect((right.element as HTMLSelectElement).value).toBe('')
+      expect(wrapper.find('[data-testid="follow-up-compare-hint"]').exists()).toBe(false)
+      // A cleared pair restores the inherited method rather than forcing a comparison.
+      expect(wrapper.findAll('button').find((b) => b.text() === 'Research further')?.attributes('aria-checked')).toBe('true')
+
+      await wrapper.get('textarea[placeholder*="follow-up"]').setValue('And then?')
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      expect(posted).toBeDefined()
+      expect(posted!.method).toBe('literature-review')
+      // A cleared pair sends neither the scope flag nor any focus works: the turn is a
+      // plain research further, not a comparison with an empty one.
+      expect(posted!.focus_only).toBeUndefined()
+      expect(posted!.focus_works).toBeUndefined()
       wrapper.unmount()
     })
 

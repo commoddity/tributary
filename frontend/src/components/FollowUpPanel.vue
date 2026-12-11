@@ -5,7 +5,7 @@ import { ChevronDownIcon } from '@lucide/vue'
 import type { CitationPayload } from '@/lib/api'
 import { methodLabel } from '@/lib/method-label'
 import type { ResearchMethod, SourceOption } from '@/lib/research'
-import { citedWorks, compareQuestion } from '@/components/follow-up'
+import { citedWorks, comparisonHint } from '@/components/follow-up'
 import { Switch } from '@/components/ui/switch'
 
 /**
@@ -36,6 +36,13 @@ const props = defineProps<{
    * be lying about what the next turn does.
    */
   focusOnly?: boolean
+  /**
+   * compareIds are the two works chosen for comparison, by document id.
+   *
+   * Props for the same reason: the view resets the pair when a new report arrives, and a
+   * picker still showing the old pair would describe a turn that will not happen.
+   */
+  compareIds?: { leftId: string; rightId: string }
   busy?: boolean
   /**
    * aimLimit is how many still-open questions may be taken at once.
@@ -55,8 +62,15 @@ const emit = defineEmits<{
   (e: 'start-new'): void
   /** Ticked aims changed, so the view can append them to the question. */
   (e: 'update:aims', value: string[]): void
-  /** The reader asked to compare these works. */
-  (e: 'compare', titles: string[]): void
+  /**
+   * The two works being compared, by document id.
+   *
+   * A comparison is a parameter of the next research turn, not an action of its own: the
+   * view needs the pair to build the request and to refuse an incomplete one, so the
+   * panel reports what is chosen rather than starting a turn itself. The ids travel
+   * upward because the view is what resolves them to titles.
+   */
+  (e: 'update:compare', value: { leftId: string; rightId: string }): void
   (e: 'update:focus-only', value: boolean): void
 }>()
 
@@ -70,20 +84,20 @@ const aims = ref<string[]>([])
  * Two dropdowns rather than a list of every cited work: a report can cite twenty-five
  * works, and the comparison only ever takes two. As chips, the section was a wall of
  * buttons where the reader had to hold their own two picks in their head.
+ *
+ * Setting both is a parameter of the next research turn, not a button that starts one:
+ * the reader still types what they want asked about the pair, and the turn is sent by the
+ * composer like any other.
  */
-const compareLeft = ref('')
-const compareRight = ref('')
+const compareLeft = computed(() => props.compareIds?.leftId ?? '')
+const compareRight = computed(() => props.compareIds?.rightId ?? '')
+
+function setCompare(leftId: string, rightId: string) {
+  emit('update:compare', { leftId, rightId })
+}
 
 /** aimCap is the cap for the selected action. */
 const aimCap = computed(() => props.aimLimit ?? 3)
-
-const summary = computed(() => {
-  const parts: string[] = []
-  if (aims.value.length > 0) parts.push(`${aims.value.length} aim${aims.value.length === 1 ? '' : 's'}`)
-  if (props.focusWorks.length > 0) parts.push(`${props.focusWorks.length} work${props.focusWorks.length === 1 ? '' : 's'} added`)
-  if (comparePicked.value.length > 0) parts.push(`${comparePicked.value.length} to compare`)
-  return parts.length > 0 ? parts.join(' · ') : 'Answer from this report, or research further'
-})
 
 function toggleOpen() {
   open.value = !open.value
@@ -134,25 +148,26 @@ function titleOf(documentId: string): string {
 /** comparePicked is the two works set side by side, in the order they were chosen. */
 const comparePicked = computed(() => [titleOf(compareLeft.value), titleOf(compareRight.value)].filter((t) => t !== ''))
 
-/**
- * compare sends Research further with the two works named in the question.
- *
- * It reuses the compare-sources method rather than inventing a comparison mode: that
- * method already tells the planner and the writer to set sources beside each other.
- */
-function compare() {
-  if (comparePicked.value.length < 2) {
-    return
-  }
-  emit('compare', comparePicked.value)
-}
+/** summary is what the collapsed header says the panel currently holds. */
+const summary = computed(() => {
+  const parts: string[] = []
+  if (aims.value.length > 0) parts.push(`${aims.value.length} aim${aims.value.length === 1 ? '' : 's'}`)
+  if (props.focusWorks.length > 0) parts.push(`${props.focusWorks.length} work${props.focusWorks.length === 1 ? '' : 's'} added`)
+  if (comparePicked.value.length > 0) parts.push(`${comparePicked.value.length} to compare`)
+  return parts.length > 0 ? parts.join(' · ') : 'Answer from this report, or research further'
+})
 
 function setFocusOnly(value: boolean) {
   emit('update:focus-only', value)
 }
 
-/** compareQuestionText is what the compare button will ask, shown before it is pressed. */
-const compareQuestionText = computed(() => compareQuestion(comparePicked.value))
+/** clearCompare empties both pickers, so the next turn is not a comparison. */
+function clearCompare() {
+  setCompare('', '')
+}
+
+/** compareHint is the one line saying what the turn will compare, when both are set. */
+const compareHint = computed(() => comparisonHint(titleOf(compareLeft.value), titleOf(compareRight.value)))
 
 /**
  * A pick that the report no longer cites is dropped when the panel is handed another
@@ -161,11 +176,10 @@ const compareQuestionText = computed(() => compareQuestion(comparePicked.value))
  */
 watch(reportedWorks, (works) => {
   const known = new Set(works.map((work) => String(work.documentId)))
-  if (compareLeft.value !== '' && !known.has(compareLeft.value)) {
-    compareLeft.value = ''
-  }
-  if (compareRight.value !== '' && !known.has(compareRight.value)) {
-    compareRight.value = ''
+  const leftStale = compareLeft.value !== '' && !known.has(compareLeft.value)
+  const rightStale = compareRight.value !== '' && !known.has(compareRight.value)
+  if (leftStale || rightStale) {
+    setCompare(leftStale ? '' : compareLeft.value, rightStale ? '' : compareRight.value)
   }
 })
 </script>
@@ -237,12 +251,25 @@ watch(reportedWorks, (works) => {
             </p>
           </div>
 
-          <!-- Compare: pick two works the report cited and ask for agreements and
-               contradictions between them. Two dropdowns, not a list of chips: a report
-               can cite twenty-five works, the comparison takes two, and the second
-               picker never offers what the first one chose. -->
+          <!-- Compare: pick two works the report cited and the next research turn sets
+               them beside each other. Two dropdowns, not a list of chips: a report can
+               cite twenty-five works, the comparison takes two, and the second picker
+               never offers what the first one chose. Choosing both is a parameter of the
+               turn the composer sends, not an action that starts one. -->
           <div v-if="reportedWorks.length >= 2" class="flex flex-col gap-2" data-testid="follow-up-compare">
-            <p class="text-xs font-medium">Compare cited works</p>
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-medium">Compare cited works</p>
+              <button
+                v-if="compareLeft !== '' || compareRight !== ''"
+                type="button"
+                class="text-muted-foreground hover:text-foreground text-xs underline"
+                :disabled="busy"
+                data-testid="follow-up-compare-clear"
+                @click="clearCompare"
+              >
+                Clear
+              </button>
+            </div>
             <div class="flex flex-wrap items-center gap-2">
               <select
                 class="min-w-40 flex-1 rounded border bg-transparent px-2 py-1 text-sm"
@@ -250,7 +277,7 @@ watch(reportedWorks, (works) => {
                 :disabled="busy"
                 aria-label="First work to compare"
                 data-testid="follow-up-compare-left"
-                @change="compareLeft = ($event.target as HTMLSelectElement).value"
+                @change="setCompare(($event.target as HTMLSelectElement).value, compareRight)"
               >
                 <option value="">Choose a work…</option>
                 <option v-for="work in leftOptions" :key="work.documentId" :value="String(work.documentId)">
@@ -264,7 +291,7 @@ watch(reportedWorks, (works) => {
                 :disabled="busy"
                 aria-label="Second work to compare"
                 data-testid="follow-up-compare-right"
-                @change="compareRight = ($event.target as HTMLSelectElement).value"
+                @change="setCompare(compareLeft, ($event.target as HTMLSelectElement).value)"
               >
                 <option value="">Choose a work…</option>
                 <option v-for="work in rightOptions" :key="work.documentId" :value="String(work.documentId)">
@@ -272,17 +299,14 @@ watch(reportedWorks, (works) => {
                 </option>
               </select>
             </div>
-            <button
-              type="button"
-              class="hover:bg-muted self-start rounded-full border px-3 py-1 text-xs"
-              :disabled="comparePicked.length < 2 || busy"
-              data-testid="follow-up-compare-run"
-              @click="compare"
+            <!-- One line, only when both are set: it says what the turn will ask, which
+                 is the only confirmation the reader needs now that nothing is pressed. -->
+            <p
+              v-if="compareHint !== ''"
+              class="text-muted-foreground text-xs"
+              data-testid="follow-up-compare-hint"
             >
-              Compare selected works
-            </button>
-            <p v-if="comparePicked.length >= 2" class="text-muted-foreground text-xs">
-              Asks research further: {{ compareQuestionText }}
+              {{ compareHint }}
             </p>
           </div>
 

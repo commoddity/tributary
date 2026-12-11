@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { citedWorks, compareQuestion } from './follow-up'
+import { citedWorks, compareQuestion, comparisonHint, comparisonQuestion } from './follow-up'
 
 /**
  * A report's cited works are what the compare section offers.
@@ -47,5 +47,44 @@ describe('compareQuestion', () => {
 
   it('reads naturally for exactly two works', () => {
     expect(compareQuestion(['A Work', 'Another Work'])).toContain('A Work and Another Work')
+  })
+})
+
+/**
+ * A comparison is a parameter of the next turn, so nothing is pressed and the line under
+ * the pickers is the only thing that says what the turn will do.
+ */
+describe('comparisonHint', () => {
+  it('says nothing until both works are chosen', () => {
+    expect(comparisonHint('', '')).toBe('')
+    expect(comparisonHint('A Work', '')).toBe('')
+    expect(comparisonHint('', 'Another Work')).toBe('')
+  })
+
+  it('names both works once the pair is set', () => {
+    const hint = comparisonHint('A Work', 'Another Work')
+    expect(hint).toContain('A Work')
+    expect(hint).toContain('Another Work')
+    expect(hint).toContain('next research turn')
+  })
+})
+
+describe('comparisonQuestion', () => {
+  it('keeps what the reader typed', () => {
+    expect(comparisonQuestion('Which one explains it?', ['A Work', 'Another Work'])).toBe(
+      'Which one explains it?',
+    )
+  })
+
+  // Setting a pair and pressing send with nothing typed still has to be a question: the
+  // comparison is the question.
+  it('asks the standard comparison when nothing was typed', () => {
+    expect(comparisonQuestion('   ', ['A Work', 'Another Work'])).toBe(
+      compareQuestion(['A Work', 'Another Work']),
+    )
+  })
+
+  it('does not invent a comparison from one work', () => {
+    expect(comparisonQuestion('', ['A Work'])).toBe('')
   })
 })
