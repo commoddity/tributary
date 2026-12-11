@@ -115,6 +115,14 @@ re-checks their quality-bar list rather than duplicating them.
       grey haze (`style.test.ts`: the gradient-only rule; `ChatView.test.ts`: both fades).
 - [x] The continue panel holds no Start a new question control; the sidebar's New chat is
       the way out (`ChatView.test.ts`: the absence case and the sidebar case).
+- [x] Every vector scan configures pgvector the same way. `SearchCosine` set `ef_search`
+      and `SearchCosineFiltered` also set `iterative_scan`, which is what HNSW needs to walk
+      past a rejected `embedding_set_id` filter; the unguarded one returned fewer rows than
+      its set held on a CI run. Both paths now call one helper, and a unit test pins all
+      three settings per call (`vector_scan_test.go`, proven to fail when the statement is
+      removed). A behavioural test is not possible on this machine: Postgres plans a two-row
+      set as a primary-key scan and a sort, never touching HNSW, which is why the CI failure
+      did not reproduce locally.
 - [x] The citation popover is frosted glass like the modal and 20% wider (28.8rem), while
       the cited passage stays fully opaque and runs the full card width
       (`CitationPopover.test.ts`: the glass, width and opacity cases).
