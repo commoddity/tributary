@@ -6,13 +6,13 @@ WHERE owner_subject = sqlc.arg(owner_subject)
 
 -- name: InsertResearchJob :one
 INSERT INTO research_jobs (
-  id, owner_subject, question, state, method, budget_usd, request_id
+  id, owner_subject, question, state, method, budget_usd, request_id, follow_up_of, focus_works
 ) VALUES (
-  $1, $2, $3, 'planning', $4, $5, $6
+  $1, $2, $3, 'planning', $4, $5, $6, sqlc.narg(follow_up_of)::uuid, sqlc.arg(focus_works)::text[]
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at;
+  created_at, updated_at, follow_up_of, focus_works;
 
 -- name: InsertResearchReservation :exec
 INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
@@ -24,7 +24,7 @@ DELETE FROM usage_reservations WHERE request_id = $1;
 -- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, plan_revision
+  created_at, updated_at, plan, plan_revision, follow_up_of, focus_works
 FROM research_jobs
 WHERE id = $1;
 
@@ -82,7 +82,7 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan;
+  created_at, updated_at, plan, follow_up_of, focus_works;
 
 -- name: ClaimResearchJobByID :one
 UPDATE research_jobs AS j
@@ -94,7 +94,7 @@ WHERE j.id = sqlc.arg(id)
   AND (j.lease_until IS NULL OR j.lease_until < now())
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan;
+  created_at, updated_at, plan, follow_up_of, focus_works;
 
 -- name: ReleaseResearchLease :exec
 UPDATE research_jobs

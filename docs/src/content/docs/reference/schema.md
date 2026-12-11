@@ -183,6 +183,7 @@ erDiagram
         string conversation_id FK
         int attempts
         int plan_revision
+        string follow_up_of FK
     }
     research_reports {
         string job_id PK, FK
@@ -279,6 +280,7 @@ erDiagram
     research_evidence }o--|| research_jobs : ""
     research_harvests }o--|| research_jobs : ""
     research_jobs }o--|| conversations : ""
+    research_jobs }o--|| research_jobs : ""
     research_reports }o--|| research_jobs : ""
     sections }o--|| documents : ""
     segments }o--|| documents : ""

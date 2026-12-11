@@ -45,7 +45,7 @@ func TestClarificationPersistence(t *testing.T) {
 	// created rather than the subject, since other tests use it too.
 	owner := "dev"
 
-	job, err := st.CreateResearchJob(ctx, owner, "what does alpha mean", "literature-review", 0.1, time.Now())
+	job, err := st.CreateResearchJob(ctx, owner, "what does alpha mean", "literature-review", uuid.Nil, nil, 0.1, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
