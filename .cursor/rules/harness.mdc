@@ -1,8 +1,8 @@
 ---
-description: Model interface, provider chain, quick-chat engine, citation verification, SSE protocol, research state machine, method documents, reports and exports
+description: Model interface, provider chain, clarification engine, citation verification, SSE protocol, research state machine, method documents, reports and exports
 globs:
   - "backend/model/**"
-  - "backend/chat/**"
+  - "backend/clarify/**"
   - "backend/research/**"
   - "backend/skills/**"
   - "backend/report/**"
