@@ -96,7 +96,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T60 | F10 | [Follow-up panel and clarification](./T60-followup-panel.md) | ✅ | T59 | T61 | L7 | Path: report → clarification → cited answer. Panel, clarify package and route, chat deletion |
 | T61 | F10 | [Research further](./T61-research-further.md) | ✅ | T60 | T62 | L5 | Path: report → research further → new report. follow_up_of, no checkpoint, inherited method |
 | T62 | F10 | [Follow-up aiming controls](./T62-followup-aiming-controls.md) | ✅ | T61 | T63 | L7 | Path: report → follow-up panel. Ticked open questions, focus-work picker, inherited method and works |
-| T63 | F10 | [F10 proof](./T63-f10-proof.md) | Pending | T62 | T64 | L8 | Holistic proof of F10 and of the research product |
+| T63 | F10 | [F10 proof](./T63-f10-proof.md) | ✅ | T62 | T64 | L8 | Holistic proof of F10 and of the research product |
 | T64 | F11 | [Method requirements](./T64-method-requirements.md) | Pending | T63 | T65 | L3 | Declared in front matter; the hard-coded compare-sources rule moves there |
 | T65 | F11 | [Per-stage instructions](./T65-per-stage-instructions.md) | Pending | T64 | T66 | L5 | plan/harvest/write sections; the harvest stops reading writing advice |
 | T66 | F11 | [Method-shaped reports](./T66-method-shaped-reports.md) | Pending | T65 | T67 | L5 | Per-work comparison, period-ordered timeline |

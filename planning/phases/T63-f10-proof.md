@@ -1,6 +1,6 @@
 # T63 — F10 proof
 
-**Status**: Pending
+**Status**: Done
 **Feature**: F10
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T62
@@ -25,24 +25,52 @@ Web search is F16 and is not proved here.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-06 | created | — | Pending | stub from the F10 intent | |
 | 2026-12-11 | revised | Pending | Pending | Web leg moved to F16; paths narrowed to the two follow-up actions | |
+| 2026-12-11 | completed | InProgress | Done | Both paths proved against real retrieval and a real report | operator |
+
+## Execution plan
+
+**Date:** 2026-12-11
+**Codebase snapshot:** `e66ea44` on `T63-f10-proof`
+**Feature:** F10
+**Behavior change:** no (tests only)
+**Irreversible:** no
+
+The proof is two integration tests in `backend/research/followup_integration_test.go`,
+each seeding its own corpus and driving the real store, retriever and writer with a
+scripted model:
+
+- `TestFollowUpPaths` walks both Success paths. It creates a report, clarifies it and
+  asserts a cited turn landed in the same thread with no new job, then continues the
+  report with `StartFollowUp` and asserts no checkpoint, an inherited method, a stored
+  parent and a second report turn.
+- `TestClarificationAbstainsWithoutACitedClaim` is Success 3: a fluent, plausible answer
+  with no citation is replaced by the abstention rather than printed.
+
+Success 1, 2, 5 and 6 are component and handler tests from T60 and T62; this task
+re-checks their quality-bar list rather than duplicating them.
 
 ## Requirements
 
-- [ ] Success 1: after a report, both actions are visible and the typed question reaches the
-      selected one.
-- [ ] Success 2: a clarification answers from the report's evidence with chips that resolve to
-      stored quotes, and creates no research job.
-- [ ] Success 3: a clarification that the report's works cannot answer abstains rather than
-      answering from model knowledge.
-- [ ] Success 4: research further starts a new job in the same thread with no checkpoint,
-      inheriting method and sources, and its report lands as a new turn.
-- [ ] Success 5: the still-open rows are tickable and capped, and a focus work switches the action.
-- [ ] Success 6: "Start a new question" opens a new conversation without losing the report's thread.
-- [ ] The measured failure: the definitional question is answered as a clarification, and no
-      seven-sub-question plan is drafted.
-- [ ] Quality bar: the two-action path tests, the single-work scope exception test, the citation
+- [x] Success 1: after a report, both actions are visible and the typed question reaches the
+      selected one (`ChatView.test.ts`: the default-action case and the Research further case).
+- [x] Success 2: a clarification answers from the report's evidence with chips that resolve to
+      stored quotes, and creates no research job (`TestFollowUpPaths`; `TestPostClarify_persistsCitations`).
+- [x] Success 3: a clarification that the report's works cannot answer abstains rather than
+      answering from model knowledge (`TestClarificationAbstainsWithoutACitedClaim`).
+- [x] Success 4: research further starts a new job in the same thread with no checkpoint,
+      inheriting method and sources, and its report lands as a new turn (`TestFollowUpPaths`).
+- [x] Success 5: the still-open rows are tickable and capped, and a focus work switches the action
+      (`ChatView.test.ts`: the cap case and the picker case).
+- [x] Success 6: "Start a new question" opens a new conversation without losing the report's thread
+      (`ChatView.test.ts`: the new-question case).
+- [x] The measured failure: the definitional question is answered as a clarification, and no
+      seven-sub-question plan is drafted (`ChatView.test.ts`: a plain submit after a report calls
+      clarify and not create, and `TestFollowUpPaths` asks exactly that question).
+- [x] Quality bar: the two-action path tests, the single-work scope exception test, the citation
       verification and the abstention test are all present and green.
-- [ ] Gaps found while walking the path are fixed here rather than deferred.
+- [x] Gaps found while walking the path are fixed here rather than deferred. Two were found by the
+      earlier tasks' tests and fixed there: the meta event never reached the client, and a cited
+      passage lost its provenance until `hitOf` carried it. This task found none.
 
 ## Verification
 
