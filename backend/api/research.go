@@ -210,11 +210,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		ConversationID string `json:"conversation_id"`
 		// Mode is "research" when the question came from the chat composer,
 		// which asks the server to open a thread for the job.
-		Mode    string `json:"mode"`
-		Filters *struct {
-			Topics  []string `json:"topics"`
-			Sources []string `json:"sources"`
-		} `json:"filters"`
+		Mode string `json:"mode"`
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxResearchBody+1))
 	if err != nil || len(raw) > maxResearchBody {
@@ -227,10 +223,6 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.TrimSpace(body.Question) == "" || utf8.RuneCountInString(body.Question) > 4000 {
 		h.fail(w, http.StatusBadRequest, "invalid_question", "question is empty or too long")
-		return
-	}
-	if body.Filters != nil && !validNameList(body.Filters.Topics, 32, 64) || body.Filters != nil && !validNameList(body.Filters.Sources, 32, 128) {
-		h.fail(w, http.StatusBadRequest, "invalid_filter", "filters are invalid")
 		return
 	}
 	var convID *uuid.UUID
@@ -650,19 +642,6 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 			"error_class", "internal", "error", err.Error())
 		writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")
 	}
-}
-
-func validNameList(values []string, maxN, maxLen int) bool {
-	if len(values) > maxN {
-		return false
-	}
-	for _, value := range values {
-		n := utf8.RuneCountInString(strings.TrimSpace(value))
-		if n == 0 || n > maxLen {
-			return false
-		}
-	}
-	return true
 }
 
 func researchLimitMessage(limit string) string {
