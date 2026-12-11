@@ -93,7 +93,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T57 | F09 | [Operator command tree](./T57-operator-commands.md) | ✅ | T56 | T58 | L6 | `tributary` serves; `tributary-cli` is the Cobra tree. Deletes `tributary-import` and `erdgen` |
 | T58 | F09 | [Import run logs](./T58-import-run-logs.md) | ✅ | T57 | T59 | L1 | JSON slog at `log.level`; item and batch lines |
 | T59 | F09 | [Operator CLI proof](./T59-cli-proof.md) | ✅ | T58 | T60 | L8 | Both binaries, import log, `backend/cli` coverage |
-| T60 | F10 | [Follow-up panel and clarification](./T60-followup-panel.md) | Pending | T59 | T61 | L7 | Path: report → clarification → cited answer. Panel, clarify package and route, chat deletion |
+| T60 | F10 | [Follow-up panel and clarification](./T60-followup-panel.md) | ✅ | T59 | T61 | L7 | Path: report → clarification → cited answer. Panel, clarify package and route, chat deletion |
 | T61 | F10 | [Research further](./T61-research-further.md) | Pending | T60 | T62 | L5 | Path: report → research further → new report. follow_up_of, no checkpoint, inherited method |
 | T62 | F10 | [Follow-up aiming controls](./T62-followup-aiming-controls.md) | Pending | T61 | T63 | L7 | Path: report → follow-up panel. Ticked open questions, focus-work picker, inherited method and works |
 | T63 | F10 | [F10 proof](./T63-f10-proof.md) | Pending | T62 | T64 | L8 | Holistic proof of F10 and of the research product |
