@@ -83,6 +83,12 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("GET /v1/research/{id}/export.md", auth.ResearchRun, h.ExportMarkdown)
 		srv.Handle("GET /v1/research/{id}/export.html", auth.ResearchRun, h.ExportHTML)
 		srv.Handle("GET /v1/research/{id}/export.epub", auth.ResearchRun, h.ExportEPUB)
+		// A thread holds several reports once it is followed up. Compiling writes one
+		// combined report into the thread; the formats are the same renderer over it.
+		srv.Handle("POST /v1/research/{id}/compile", auth.ResearchRun, h.Compile)
+		srv.Handle("GET /v1/research/{id}/compile.md", auth.ResearchRun, h.CompileMarkdown)
+		srv.Handle("GET /v1/research/{id}/compile.html", auth.ResearchRun, h.CompileHTML)
+		srv.Handle("GET /v1/research/{id}/compile.epub", auth.ResearchRun, h.CompileEPUB)
 	}
 	if d.Ingest != nil {
 		h := ingest.NewHandlers(*d.Ingest)

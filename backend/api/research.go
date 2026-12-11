@@ -43,6 +43,10 @@ type ResearchRunner interface {
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
+	// Compile is every report in the job's thread as one document.
+	Compile(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
+	// CompileIntoThread writes that document into the thread as a report turn.
+	CompileIntoThread(ctx context.Context, owner string, id uuid.UUID) error
 }
 
 // ReportView is the stored report as the API returns it.
@@ -58,20 +62,24 @@ type ReportView struct {
 
 // ResearchHandlers are the research routes, bound by the router.
 type ResearchHandlers struct {
-	Post           http.Handler
-	List           http.Handler
-	Methods        http.Handler
-	Sources        http.Handler
-	Get            http.Handler
-	PatchPlan      http.Handler
-	Edit           http.Handler
-	Approve        http.Handler
-	Cancel         http.Handler
-	Events         http.Handler
-	Report         http.Handler
-	ExportMarkdown http.Handler
-	ExportHTML     http.Handler
-	ExportEPUB     http.Handler
+	Post            http.Handler
+	List            http.Handler
+	Methods         http.Handler
+	Sources         http.Handler
+	Get             http.Handler
+	PatchPlan       http.Handler
+	Edit            http.Handler
+	Approve         http.Handler
+	Cancel          http.Handler
+	Events          http.Handler
+	Report          http.Handler
+	ExportMarkdown  http.Handler
+	ExportHTML      http.Handler
+	ExportEPUB      http.Handler
+	Compile         http.Handler
+	CompileMarkdown http.Handler
+	CompileHTML     http.Handler
+	CompileEPUB     http.Handler
 }
 
 // NewResearch builds the research handlers.
@@ -81,20 +89,24 @@ func NewResearch(runner ResearchRunner, log *slog.Logger) ResearchHandlers {
 	}
 	h := &researchHandler{runner: runner, log: logx.WithComponent(log.Handler(), "api")}
 	return ResearchHandlers{
-		Post:           http.HandlerFunc(h.post),
-		List:           http.HandlerFunc(h.list),
-		Methods:        http.HandlerFunc(h.methods),
-		Sources:        http.HandlerFunc(h.sources),
-		Get:            http.HandlerFunc(h.get),
-		PatchPlan:      http.HandlerFunc(h.patchPlan),
-		Edit:           http.HandlerFunc(h.edit),
-		Approve:        http.HandlerFunc(h.approve),
-		Cancel:         http.HandlerFunc(h.cancel),
-		Events:         http.HandlerFunc(h.events),
-		Report:         http.HandlerFunc(h.report),
-		ExportMarkdown: http.HandlerFunc(h.exportMarkdown),
-		ExportHTML:     http.HandlerFunc(h.exportHTML),
-		ExportEPUB:     http.HandlerFunc(h.exportEPUB),
+		Post:            http.HandlerFunc(h.post),
+		List:            http.HandlerFunc(h.list),
+		Methods:         http.HandlerFunc(h.methods),
+		Sources:         http.HandlerFunc(h.sources),
+		Get:             http.HandlerFunc(h.get),
+		PatchPlan:       http.HandlerFunc(h.patchPlan),
+		Edit:            http.HandlerFunc(h.edit),
+		Approve:         http.HandlerFunc(h.approve),
+		Cancel:          http.HandlerFunc(h.cancel),
+		Events:          http.HandlerFunc(h.events),
+		Report:          http.HandlerFunc(h.report),
+		ExportMarkdown:  http.HandlerFunc(h.exportMarkdown),
+		ExportHTML:      http.HandlerFunc(h.exportHTML),
+		ExportEPUB:      http.HandlerFunc(h.exportEPUB),
+		Compile:         http.HandlerFunc(h.compileIntoThread),
+		CompileMarkdown: http.HandlerFunc(h.compileMarkdown),
+		CompileHTML:     http.HandlerFunc(h.compileHTML),
+		CompileEPUB:     http.HandlerFunc(h.compileEPUB),
 	}
 }
 
@@ -115,16 +127,55 @@ func (h *researchHandler) export(w http.ResponseWriter, r *http.Request, format 
 		return
 	}
 	rep, err := h.runner.Export(r.Context(), id.Subject, jobID)
+	if err != nil {
+		h.writeExportErr(w, err)
+		return
+	}
+	h.render(w, rep, format, "report-"+jobID.String(), jobID)
+}
+
+// compile renders every report in the job's thread as one document.
+//
+// A thread that has been followed up twice holds three reports, and the reader who wants
+// one artifact had to open three. This is the same renderer as a single report, over the
+// composed model, so the markers and the source list agree across turns.
+func (h *researchHandler) compile(w http.ResponseWriter, r *http.Request, format string) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	rep, err := h.runner.Compile(r.Context(), id.Subject, jobID)
+	if err != nil {
+		h.writeExportErr(w, err)
+		return
+	}
+	h.render(w, rep, format, "thread-"+jobID.String(), jobID)
+}
+
+// writeExportErr maps a report read refusal onto the response.
+func (h *researchHandler) writeExportErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
-	case errors.Is(err, store.ErrReportNotFound):
+	case errors.Is(err, store.ErrReportNotFound), errors.Is(err, research.ErrNothingToCompile):
 		h.fail(w, http.StatusNotFound, "not_found", "this job has no report yet")
-	case err != nil:
+	default:
 		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
-		return
 	}
-	name := "report-" + jobID.String()
+}
+
+// render writes one report in one format.
+func (h *researchHandler) render(w http.ResponseWriter, rep report.Report, format, name string, jobID uuid.UUID) {
 	switch format {
 	case "md":
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
@@ -157,6 +208,18 @@ func (h *researchHandler) exportHTML(w http.ResponseWriter, r *http.Request) {
 
 func (h *researchHandler) exportEPUB(w http.ResponseWriter, r *http.Request) {
 	h.export(w, r, "epub")
+}
+
+func (h *researchHandler) compileMarkdown(w http.ResponseWriter, r *http.Request) {
+	h.compile(w, r, "md")
+}
+
+func (h *researchHandler) compileHTML(w http.ResponseWriter, r *http.Request) {
+	h.compile(w, r, "html")
+}
+
+func (h *researchHandler) compileEPUB(w http.ResponseWriter, r *http.Request) {
+	h.compile(w, r, "epub")
 }
 
 func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +257,31 @@ func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
 type researchHandler struct {
 	runner ResearchRunner
 	log    *slog.Logger
+}
+
+// compileIntoThread merges the thread's reports and writes the result into the thread,
+// where it can be read and exported like any other report.
+func (h *researchHandler) compileIntoThread(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	if err := h.runner.CompileIntoThread(r.Context(), id.Subject, jobID); err != nil {
+		h.writeExportErr(w, err)
+		return
+	}
+	h.log.Info("research_compile", "outcome", "written", "job_id", jobID.String())
+	writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID.String()})
 }
 
 func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {

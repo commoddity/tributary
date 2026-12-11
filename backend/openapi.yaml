@@ -1243,6 +1243,132 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile:
+    post:
+      summary: Merge every report in this job's thread into one report turn.
+      description: >
+        Composes the reports already written in the thread, in the order they were
+        written, with one shared source list. No model call, so the combined report
+        carries exactly the claims and citations the reader has already seen. A thread
+        whose newest report is already a compile is left alone, so pressing this twice
+        adds one turn.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The compile was written into the thread.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id]
+                properties:
+                  job_id: {type: string, format: uuid}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile.md:
+    get:
+      summary: Download every report in this job's thread as one Markdown document.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Each turn under its own heading, one numbered sources list for the thread.
+          content:
+            text/markdown:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile.html:
+    get:
+      summary: A print-friendly page of every report in this job's thread.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: A standalone page with print styles and one endnote list.
+          content:
+            text/html:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile.epub:
+    get:
+      summary: Download every report in this job's thread as one EPUB.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: An EPUB 3 package with two-way endnotes shared by every turn.
+          content:
+            application/epub+zip:
+              schema: {type: string, format: binary}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
   /v1/research/{id}/events:
     get:
       summary: Stream progress for one research job.

@@ -272,6 +272,8 @@ type researchFake struct {
 	// used it rather than creating a first question.
 	followUp uuid.UUID
 	asked    string
+	// compiled records that the thread's reports were merged into one turn.
+	compiled bool
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
@@ -345,6 +347,21 @@ func (f *researchFake) Report(_ context.Context, owner string, id uuid.UUID) (re
 		return research.ReportView{}, research.ErrNotFound
 	}
 	return research.ReportView{Summary: "It narrowed.", Partial: false}, nil
+}
+
+func (f *researchFake) Compile(_ context.Context, owner string, id uuid.UUID) (report.Report, error) {
+	if owner != "owner" || id != f.view.ID || f.view.State != "done" {
+		return report.Report{}, research.ErrNotFound
+	}
+	return report.Report{Question: "How did the term change?", Summary: "It narrowed."}, nil
+}
+
+func (f *researchFake) CompileIntoThread(_ context.Context, owner string, id uuid.UUID) error {
+	if owner != "owner" || id != f.view.ID || f.view.State != "done" {
+		return research.ErrNotFound
+	}
+	f.compiled = true
+	return nil
 }
 
 func (f *researchFake) Subscribe(string) (<-chan research.Event, func()) {
