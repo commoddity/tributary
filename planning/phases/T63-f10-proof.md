@@ -138,9 +138,10 @@ re-checks their quality-bar list rather than duplicating them.
       case on both sides).
 - [x] Compile sits in the composer's action row with the follow-up actions rather than in a
       block of its own (`ChatView.test.ts`: the compile case).
-- [x] The pinned question follows the newest research turn, so a follow-up's report sits under the
-      question it answers rather than the thread's first (`ChatView.test.ts`: the compiled-thread
-      case).
+- [x] The pinned question always shows the thread's **original** question, not the newest
+      turn's prompt: a follow-up is a continuation under that question, so the header must not
+      swap to it, and the follow-up stays where it was asked
+      (`ChatView.test.ts`: the original-question case, proven to fail under the old rule).
 - [x] Gaps found while walking the path are fixed here rather than deferred. Two were found by the
       earlier tasks' tests and fixed there: the meta event never reached the client, and a cited
       passage lost its provenance until `hitOf` carried it. The close-out's audit found three more,

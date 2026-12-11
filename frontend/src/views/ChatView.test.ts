@@ -1404,9 +1404,69 @@ describe('ChatView', () => {
         expect(wrapper.findAll('[data-testid="research-report"]').length).toBe(3)
       })
       expect(wrapper.find('[data-testid="compile-thread"]').exists()).toBe(false)
-      // A compile answers the whole thread, so it does not take the pinned question
-      // away from the follow-up it is actually about.
-      expect(wrapper.get('[data-testid="research-question"]').text()).toContain('And then?')
+      // A thread is one question with follow-ups under it, so the header keeps the original
+      // question even when the newest turn asked something narrower.
+      const question = wrapper.get('[data-testid="research-question"]')
+      expect(question.text()).toContain('First?')
+      expect(question.text()).not.toContain('And then?')
+      wrapper.unmount()
+    })
+
+    /**
+     * The header names the question the thread exists to answer, not the latest prompt.
+     *
+     * It used to follow the newest research turn, so a follow-up replaced the question the
+     * whole investigation belongs to: reading a continuation report, the header named the
+     * continuation and the original question was nowhere on screen.
+     */
+    it('keeps the original question in the header after a follow-up', async () => {
+      stubStorage()
+      const original =
+        'Where does this corpus locate the mechanism of change — in capital and rivalry between powers, in debt, exchange and monetary dependence or in simple force by a state? Where do the works disagree, and on what evidence?'
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.includes('/v1/conversations/c1')) {
+          return new Response(JSON.stringify({
+            id: 'c1',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-02T00:00:00Z',
+            messages: [
+              { id: 'm1', role: 'user', content: original, created_at: '2026-01-01T00:01:00Z' },
+              {
+                id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+                citations: [{ n: 1, document_id: 42, title: 'A Cited Book', quote: 'q' }],
+                payload: { job_id: 'job-1', exports: {}, method: 'literature-review' },
+                created_at: '2026-01-01T00:02:00Z',
+              },
+              // A continuation asks something else entirely.
+              {
+                id: 'm3', role: 'user', content: 'Compare the two mechanisms in more depth.',
+                created_at: '2026-01-01T00:03:00Z',
+              },
+              {
+                id: 'm4', role: 'assistant', content: 'They differ [2].', kind: 'research_report',
+                citations: [{ n: 2, document_id: 99, title: 'Another Work', quote: 'q' }],
+                payload: { job_id: 'job-2', exports: {}, method: 'compare-sources' },
+                created_at: '2026-01-01T00:04:00Z',
+              },
+            ],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.findAll('[data-testid="research-report"]').length).toBe(2)
+      })
+
+      const question = wrapper.get('[data-testid="research-question"]')
+      expect(question.text()).toContain(original)
+      expect(question.text()).not.toContain('Compare the two mechanisms')
+      // The follow-up is still in the thread where it was asked, so the record is intact.
+      expect(wrapper.text()).toContain('Compare the two mechanisms in more depth.')
       wrapper.unmount()
     })
 

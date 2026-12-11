@@ -149,6 +149,8 @@ Under it is the step bar: one segment per sub-question, filled as each finishes,
 
 The research question is a header above the transcript, not a turn in it. As a pinned turn it only appeared once the reader had scrolled down to the message that asked it, so partway through a report there was nothing on screen naming what the report answered. Being outside the scroll box also means it does not move as the transcript does, and the question turn itself is not printed twice: the header is where it appears. Its title is a collapse control, open by default, because four lines of the reader's own question permanently in front of the report is too much on a laptop. Under the question is **View all Sources (n)**, which opens the thread's one source list.
 
+The header always shows the thread's **original** question, never a follow-up's. A thread is one question with continuations under it, so a follow-up that replaced the header would leave a continuation report sitting under a prompt that is not the investigation it belongs to. Reading a third report, the reader still sees what the whole thread was asked.
+
 ## Progress
 
 `GET /v1/research/{id}/events` streams progress. The first event carries the current state; later events report each finished sub-question with its kept and dropped counts, and each written report with its section count. The stream is live only, so a client that reconnects reads the job row for what it missed. A heartbeat keeps the connection open.

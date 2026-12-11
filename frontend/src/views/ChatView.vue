@@ -217,34 +217,30 @@ const questionCollapsed = ref(false)
 /**
  * pinnedQuestionIndex is the user turn the header shows, or -1.
  *
- * The turn is not rendered in the transcript: the header above the scroll box already
- * shows it, and leaving both would print the same question twice. Only the newest
- * research turn's question is promoted, so an earlier question in the thread stays where
- * it was asked.
+ * The **original** question, always: the first user turn in the thread. It used to follow
+ * the newest research turn, so a follow-up replaced the question the whole thread exists to
+ * answer — reading a continuation report, the header named the continuation's prompt and not
+ * the investigation it belongs to. A thread is one question with follow-ups under it, so the
+ * header names that question for the thread's whole life.
+ *
+ * The turn is not rendered in the transcript: the header above the scroll box already shows
+ * it, and leaving both would print the same question twice. Later questions stay where they
+ * were asked, because they are continuations rather than the thread's subject.
  */
 const pinnedQuestionIndex = computed(() => {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
-    const message = messages.value[i]
-    if (!message || !message.payload) continue
-    if (message.kind !== 'research_plan' && message.kind !== 'research_report') continue
-    // A compiled report answers the whole thread, not the turn above it.
-    if (message.payload.compiled === true) continue
-    for (let j = i - 1; j >= 0; j--) {
-      if (messages.value[j]?.role === 'user') return j
-    }
+  for (let i = 0; i < messages.value.length; i++) {
+    if (messages.value[i]?.role === 'user') return i
   }
-  // A thread with no plan or report yet has no question to pin; the composer is the
-  // only thing on screen and the header would be empty.
+  // A thread with no question yet has nothing to pin; the composer is the only thing on
+  // screen and the header would be empty.
   return -1
 })
 
 /**
- * pinnedQuestion is the question the newest research turn answers.
+ * pinnedQuestion is the question the thread exists to answer.
  *
- * The newest REPORT or plan, whichever came last. Keying it to the plan alone pinned
- * the first question for the whole life of a thread: a follow-up writes no plan turn, so
- * after one every report sat under the original question and the reader had to scroll to
- * find out what the report they were reading was actually about.
+ * Read from the turn rather than from the newest job's payload: a follow-up's question is a
+ * different thing, and the header must not swap to it.
  */
 const pinnedQuestion = computed(() => {
   const index = pinnedQuestionIndex.value
