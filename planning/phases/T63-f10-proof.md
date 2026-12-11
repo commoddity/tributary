@@ -86,11 +86,12 @@ re-checks their quality-bar list rather than duplicating them.
 - [x] The three actions in the composer row share one height, the two white ones darken on
       hover, and each explains itself in a tooltip — including a disabled clarification,
       whose tooltip says why (`ChatView.test.ts`: the height, hover and tooltip cases).
-- [x] The thread's source list is one centred modal, opened from the dock above the
-      composer and from the cited-works count under the pinned question
-      (`SourcesModal.test.ts`, `ChatView.test.ts`: the two-doors case).
-- [x] A question that scoped a turn shows a count of the works the thread cites rather than
-      a row of chips naming them (`CitedWorksButton.test.ts`, `ChatView.test.ts`).
+- [x] The thread's source list is one centred modal of dark frosted glass, opened by the
+      same button above the composer and under the pinned question; its card is centred by
+      the overlay's grid, is most of the viewport wide, and only the list scrolls inside a
+      bounded card (`SourcesModal.test.ts`, `ChatView.test.ts`: the two-doors case).
+- [x] A question that scoped a turn shows no chip row; the shared **View all Sources (n)**
+      button with its expand icon is the one entry to the list (`SourcesButton.test.ts`).
 - [x] The scope setting is a switch with a real label, and its value reaches the request
       (`ChatView.test.ts`: the label case and the request-body case; `Switch.test.ts`).
 - [x] A comparison is two dropdowns, and a work chosen on one side is not offered on the
