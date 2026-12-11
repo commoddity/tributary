@@ -3,7 +3,7 @@ title: Server-sent events
 description: The event streams for chat and research.
 ---
 
-Quick chat answers stream from `POST /v1/research/{id}/clarify` as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html). The answer is written into the thread of the job whose report it clarifies.
+A clarification streams from `POST /v1/research/{id}/clarify` as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html). The answer is written into the thread of the job whose report it clarifies.
 
 ## Request
 
