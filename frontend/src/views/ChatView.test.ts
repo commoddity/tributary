@@ -824,6 +824,112 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
+    /**
+     * reportThread is a finished report carrying four open questions and the method a
+     * follow-up inherits, so the panel has something to aim at.
+     */
+    function reportThread() {
+      return new Response(JSON.stringify({
+        id: 'c1',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-02T00:00:00Z',
+        messages: [
+          {
+            id: 'm2', role: 'assistant', content: 'It narrowed [1].', kind: 'research_report',
+            payload: {
+              job_id: 'job-1', question: 'q', exports: {}, method: 'literature-review',
+              works: [{ title: 'The Focus Work', in_corpus: true }],
+              open_questions: ['gap one', 'gap two', 'gap three', 'gap four'],
+            },
+            created_at: '2026-01-01T00:05:00Z',
+          },
+        ],
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }
+
+    async function mountReportThread(fetchImpl: (url: string, init?: RequestInit) => Promise<Response>) {
+      stubStorage()
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.includes('/v1/conversations/c1')) return reportThread()
+        return fetchImpl(target, init)
+      }))
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      })
+      return wrapper
+    }
+
+    // A clarification answers one gap in one model call, so four ticks would be a
+    // research question wearing a follow-up's clothes. Research further takes them all.
+    it('caps what a clarification may take and lets research further take every gap', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const gaps = () => wrapper.findAll('[data-testid="follow-up-gap"]')
+      expect(gaps()).toHaveLength(4)
+
+      // Three tick, and the fourth is refused: the control is disabled rather than
+      // accepting a click it would ignore.
+      for (let i = 0; i < 4; i++) {
+        await gaps()[i]!.setValue(true)
+        await flushPromises()
+      }
+      expect(gaps().slice(0, 3).every((g) => (g.element as HTMLInputElement).checked)).toBe(true)
+      expect((gaps()[3]!.element as HTMLInputElement).disabled).toBe(true)
+      expect(wrapper.text()).toContain('up to 3 gaps')
+
+      // Switching to research further lifts the cap.
+      const further = wrapper.findAll('button').find((b) => b.text() === 'Research further')
+      await further?.trigger('click')
+      await gaps()[3]!.setValue(true)
+      expect(gaps().filter((g) => (g.element as HTMLInputElement).checked)).toHaveLength(4)
+      wrapper.unmount()
+    })
+
+    // A clarification reads only the report's works, so a pinned work has to change the
+    // action rather than be silently ignored.
+    it('switches to research further when the reader adds a work', async () => {
+      const wrapper = await mountReportThread(async (target) => {
+        if (target.startsWith('/v1/research/sources')) {
+          return new Response(JSON.stringify({
+            sources: [{ id: 7, title: 'A Pinned Work', in_corpus: true }],
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        return listResponse()
+      })
+
+      const clarify = wrapper.findAll('button').find((b) => b.text() === 'Answer from this report')
+      expect(clarify?.attributes('aria-checked')).toBe('true')
+
+      const picker = wrapper.get('input[placeholder="Add a work to read"]')
+      await picker.setValue('Pinned')
+      await vi.waitFor(() => {
+        expect(wrapper.findAll('button').some((b) => b.text().includes('A Pinned Work'))).toBe(true)
+      })
+      const add = wrapper.findAll('button').find((b) => b.text().includes('A Pinned Work'))
+      await add?.trigger('click')
+
+      const further = wrapper.findAll('button').find((b) => b.text() === 'Research further')
+      expect(further?.attributes('aria-checked')).toBe('true')
+      wrapper.unmount()
+    })
+
+    // The reader whose next thought is not a follow-up needs a way out that does not
+    // throw the report away.
+    it('starts a new question without losing the report thread', async () => {
+      const wrapper = await mountReportThread(async () => listResponse())
+      const startFresh = wrapper.findAll('button').find((b) => b.text() === 'Start a new question')
+      expect(startFresh).toBeTruthy()
+      await startFresh?.trigger('click')
+      await flushPromises()
+      // A fresh thread: no conversation in the URL, and the empty state is back.
+      expect(router.currentRoute.value.query.conversation_id).toBeUndefined()
+      expect(wrapper.text()).toContain('Ask a question.')
+      wrapper.unmount()
+    })
+
     // The reported job predates the failure record, so its thread holds a plan and
     // nothing else. The page has to ask the server rather than trust the payload,
     // which says awaiting_review forever.

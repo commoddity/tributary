@@ -125,6 +125,7 @@ export async function createResearch(
   method = '',
   conversationId = '',
   followUpOf = '',
+  focusWorks: string[] = [],
 ): Promise<ResearchJob> {
   const body: Record<string, unknown> = { question, mode: researchRequest }
   if (method) {
@@ -136,6 +137,9 @@ export async function createResearch(
   if (followUpOf) {
     // A follow-up continues that report in its own thread, with no checkpoint.
     body.follow_up_of = followUpOf
+  }
+  if (focusWorks.length > 0) {
+    body.focus_works = focusWorks
   }
   const res = await fetch('/v1/research', {
     method: 'POST',
