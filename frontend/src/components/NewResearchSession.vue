@@ -119,10 +119,8 @@ const shown = computed(() => {
          The two margins are deliberately unequal. Equal margins do not look equal: the
          subheader is all caps with no descenders, so its line box carries more empty
          space under the glyphs than the sentence below it does. Tuned against painted
-         pixels, not box edges — -22/-19 measures 10px of clear space above the sentence
-         and 10px below it, which costs 3px of height over the tightest setting. Re-measure
-         if the copy or the type scale changes. -->
-    <p class="text-muted-foreground mt-[-22px] mb-[-19px] max-w-3xl text-center text-[11px] leading-tight text-balance sm:text-xs sm:leading-snug">
+         pixels, not box edges. Re-measure if the copy or the type scale changes. -->
+    <p class="text-muted-foreground mt-[-22px] mb-[-15px] max-w-3xl text-center text-[11px] leading-tight text-balance sm:text-xs sm:leading-snug">
       If you are unsure how to begin, choose an example below to familiarize
       yourself with the research flow.
     </p>
