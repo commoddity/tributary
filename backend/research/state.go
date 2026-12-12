@@ -25,43 +25,57 @@ var States = []State{
 	Planning, AwaitingReview, Harvesting, Writing, Reviewing, Done, Failed, Cancelled,
 }
 
+// Transition is one move the machine allows.
+type Transition struct {
+	From State
+	To   State
+	// FollowUpOnly marks the edge a research-further turn may take and a plain
+	// question may not: it plans and harvests in one request, with no checkpoint.
+	FollowUpOnly bool
+	// OnReviewCap marks the review edge, which a third round may not take.
+	OnReviewCap bool
+}
+
+// Transitions is every allowed move. Allowed refuses anything absent from it,
+// except the two universal edges into Failed and Cancelled.
+var Transitions = []Transition{
+	{From: Planning, To: AwaitingReview},
+	{From: Planning, To: Harvesting, FollowUpOnly: true},
+	{From: AwaitingReview, To: Harvesting},
+	{From: Harvesting, To: Writing},
+	{From: Writing, To: Reviewing},
+	{From: Reviewing, To: Done},
+	{From: Reviewing, To: Harvesting, OnReviewCap: true},
+}
+
 // ErrTransition is a forbidden move. The text names the two states.
 var ErrTransition = errors.New("research: forbidden transition")
 
 // ErrReviewCap is a third reviewing → harvesting move.
 var ErrReviewCap = errors.New("research: review round cap")
 
+// Allowed reports whether the machine permits from → to. A terminal state has no
+// exit, including to itself.
 func Allowed(from, to State, reviewRounds int, followUp bool) error {
-	if from == to {
-		return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
-	}
-	if terminal(from) {
+	if from == to || Terminal(from) {
 		return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 	}
 	if to == Cancelled || to == Failed {
 		return nil
 	}
-	switch {
-	case from == Planning && to == AwaitingReview:
-		return nil
-	case from == Planning && to == Harvesting && followUp:
-		return nil
-	case from == AwaitingReview && to == Harvesting:
-		return nil
-	case from == Harvesting && to == Writing:
-		return nil
-	case from == Writing && to == Reviewing:
-		return nil
-	case from == Reviewing && to == Done:
-		return nil
-	case from == Reviewing && to == Harvesting:
-		if reviewRounds >= 2 {
+	for _, t := range Transitions {
+		if t.From != from || t.To != to {
+			continue
+		}
+		if t.FollowUpOnly && !followUp {
+			continue
+		}
+		if t.OnReviewCap && reviewRounds >= 2 {
 			return fmt.Errorf("%w: %d rounds already used", ErrReviewCap, reviewRounds)
 		}
 		return nil
-	default:
-		return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 	}
+	return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
 }
 
 // BudgetRoute is where a job goes when spend passes its budget.
@@ -73,7 +87,8 @@ func BudgetRoute(evidenceCount int) State {
 	return Failed
 }
 
-func terminal(s State) bool {
+// Terminal is a state with no exit.
+func Terminal(s State) bool {
 	return s == Done || s == Failed || s == Cancelled
 }
 
