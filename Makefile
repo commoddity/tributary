@@ -224,7 +224,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint lint-boundaries lint-numerals lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
@@ -276,16 +276,7 @@ ENV_LOCAL ?= .env.local
 # being run with the wrong variable.
 DEV_DB ?= development
 
-# db-reset drops and recreates one database, then applies migrations.
-#
-# This is the sanctioned way to start clean. It never removes the volume and
-# never touches a directory on the host, so a mistake cannot destroy anything
-# outside Postgres. Use DB=development to work on the
-# development corpus and DB=test_evals for the sample one; each is independent.
-#
-# It asks first, and the answer must be the database name. A bare "y" is what a
-# reflex types, and this target destroys data; spelling the name means the
-# operator has read which database is about to go.
+# db-reset drops and recreates one database, then migrates it. It asks for the name first.
 .PHONY: db-reset
 db-reset:
 	@printf 'This drops and recreates database "%s". Type the database name to continue: ' '$(DB)'; \
@@ -306,13 +297,8 @@ db-reset:
 		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
 	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
 
-# db-limits prints the spend guard, and db-limits-reset puts it back to the
-# migration's seeded defaults.
-#
-# The integration tests widen these so they can create jobs. They restore them
-# with t.Cleanup, but a killed run cannot run a cleanup, so a leak is always
-# possible. This target is the one-command answer, and it exists so nobody has to
-# remember what the defaults were: daily_quick 20, daily_research 1, cap $20.
+# db-limits prints the spend guard; db-limits-reset restores daily_quick 20,
+# daily_research 1, cap $20.
 .PHONY: db-limits
 db-limits:
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -c \
@@ -334,32 +320,14 @@ db-count:
 		 SELECT 'chunks '||count(*) FROM chunks UNION ALL \
 		 SELECT 'providers '||coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers"
 
-# --- Database isolation ---------------------------------------------------
-#
-# One Postgres server holds several databases. Each is a complete, independent
-# corpus with its own documents, embeddings and settings, so an eval over the
-# sample corpus and development against a real one cannot contaminate each other.
-#
-# Every target above already takes DB=<name>, so isolation needs no new
-# mechanism — only defaults that are hard to get wrong. The rule this section
-# enforces: anything that can destroy data names its database, and an eval never
-# defaults to the development database.
-#
-#   development   the development corpus (operator's own data)
-#   test_evals    the committed sample corpus, for evals and demos
-#   test_ci       scratch, for the integration suite
-
-# Guard used by anything that writes to or deletes from a database. It refuses
-# unless the database exists, so a typo cannot create a half-migrated empty one
-# that later looks like a corpus.
+# Anything that can destroy data names its database, and an eval never defaults to development.
 define require_database
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
 		"SELECT 1 FROM pg_database WHERE datname = '$(1)'" | grep -q 1 \
 		|| { echo "no database '$(1)'; create it with 'make db-create DB=$(1)'" >&2; exit 1; }
 endef
 
-# db-list shows every database with its document count, so "which one am I
-# about to touch" has a one-line answer.
+# db-list shows every database with its document count.
 db-list:
 	@printf '%-20s %-10s %s\n' DATABASE DOCUMENTS PROVIDERS
 	@for name in $$($(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
@@ -371,8 +339,7 @@ db-list:
 		printf '%-20s %-10s %s\n' "$$name" "$${docs:--}" "$${prov:--}"; \
 	done
 
-# db-which states which database the eval targets and which development uses,
-# which is the question that matters before a paid run.
+# db-which prints which database the eval targets and which development uses.
 db-which:
 	@echo "eval    $(EVAL_DB)"
 	@echo "dev     $(DB)"
@@ -380,9 +347,7 @@ db-which:
 		echo "WARNING: eval and dev target the same database" >&2; \
 	fi
 
-# db-create makes an empty database and migrates it. It refuses to touch one that
-# already exists, because the useful failure is "you already have that" rather
-# than "I merged two corpora".
+# db-create makes an empty database and migrates it, and refuses one that already exists.
 db-create:
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
 		"SELECT 1 FROM pg_database WHERE datname = '$(DB)'" | grep -q 1 \
@@ -392,11 +357,7 @@ db-create:
 	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
 	@echo "created $(DB); put data in it with 'make eval-load' or 'make samples-push DB=$(DB)'"
 
-# eval-load puts the committed sample corpus into EVAL_DB.
-#
-# It loads into a database of its own name and refuses to run against the
-# development database, so the sample set can never be mixed into real data. It
-# reuses `push`, which is idempotent per document, so running it twice is safe.
+# eval-load puts the committed sample corpus into EVAL_DB, never into development.
 eval-load:
 	@if [ "$(EVAL_DB)" = "$(DEV_DB)" ]; then \
 		echo "refusing to load the sample corpus into '$(EVAL_DB)': that is the development database" >&2; \
@@ -411,12 +372,8 @@ eval-load:
 	@echo "loading samples/ into $(EVAL_DB)"
 	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) push samples/
 
-# eval-retrieval scores retrieval only against EVAL_DB. It makes no model call, so
-# it is free apart from the query embedding and needs no cost decision.
-#
-# The reranker is off by default for scoring. A rerank is a paid call per query, and
-# measuring retrieval is about whether the right passage was found, not about how a
-# cross-encoder ordered it. Set EVAL_RERANK=1 to score with the configured reranker.
+# eval-retrieval scores retrieval only: no model call, and the reranker stays off
+# unless EVAL_RERANK=1.
 eval-retrieval:
 	$(call require_database,$(EVAL_DB))
 	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
@@ -424,12 +381,8 @@ eval-retrieval:
 		$(GO) run $(CLI_PKG) eval run \
 		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
 
-# eval-floor compares a stored controls label against the tracked floor record. It
-# makes no model call and needs no database: both sides are files, which is what makes
-# it cheap enough to run on every local change.
-#
-# Paths are absolute because GO runs with -C backend, so a relative path would resolve
-# inside backend/ and miss the file.
+# eval-floor compares a stored label against the floor record. Its paths are absolute
+# because GO runs with -C backend, where a relative one would miss the file.
 eval-floor:
 	@if [ -z '$(FLOOR_LABEL)' ]; then \
 		echo "eval-floor needs FLOOR_LABEL, for example: make eval-floor FLOOR_LABEL=split" >&2; \

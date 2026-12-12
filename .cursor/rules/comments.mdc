@@ -28,6 +28,7 @@ below on the whole tree; the rest is the judgment `/sweep-comments` applies.
 - A directive the toolchain reads: `//go:build`, `//go:generate`, `//go:embed`,
   `// +goose`, `//nolint:<linter> // <reason>`, `// prettier-ignore`,
   `// eslint-disable-next-line`. A suppression names what it stops and why.
+- The justification on a blank import (`_ "..."`), which `revive` requires.
 - One doc comment on an exported identifier: at most 3 lines and 240 characters,
   starting with the identifier, stating what a caller may rely on that the
   signature does not say. Delete it when it restates the signature.

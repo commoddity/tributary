@@ -22,28 +22,15 @@ func TestVerify(t *testing.T) {
 		{name: "quote marks", answer: `See [1] "Alpha “bravo” delta."`, wantOK: 1},
 		{name: "paraphrase", answer: `See [1] "Alpha foxtrot delta."`, wantBad: 1},
 		{name: "unknown number", answer: `See [9] "Alpha bravo delta."`, wantBad: 1},
-		// A bare marker is a claim in the model's own words pointing at a
-		// passage it was given. Requiring a verbatim span instead is what made
-		// every sentence a quotation with no prose between them.
 		{name: "bare marker", answer: `The method is the point [1].`, wantOK: 1},
 		{name: "bare marker unknown passage", answer: `See [9].`, wantBad: 1},
 		{name: "bare marker twice", answer: `First [1], then again [1].`, wantOK: 2},
-		// The model writes the span before the marker just as often. Both
-		// orders are one citation of the same passage, and a real answer mixed
-		// them freely: a synthesis that wrote only `"span" [n]` verified zero
-		// citations out of 57 markers, so the whole answer rendered with grey
-		// unlinked markers.
 		{name: "quote before marker", answer: `See "Alpha bravo delta." [1]`, wantOK: 1},
 		{name: "curly quote before marker", answer: `See “Alpha bravo delta.” [1]`, wantOK: 1},
 		{name: "quote before marker unknown", answer: `See “Alpha bravo delta.” [9]`, wantBad: 1},
 		{name: "quote before marker paraphrase", answer: `See “Alpha foxtrot delta.” [1]`, wantBad: 1},
 		{name: "mixed orders", answer: `“Alpha bravo delta.” [1] and [2] "Second passage here."`, wantOK: 2},
-		// Prose with one quotation and several bare pointers, which is the
-		// shape a synthesised answer takes.
 		{name: "prose with one quote and bare markers", answer: `Both passages agree [1] "Alpha bravo delta." The second extends it [2].`, wantOK: 2},
-		// The answer prompt asks for the author to be named in the prose and the
-		// marker to follow the claim, with a whole sentence quoted when the
-		// wording carries the point. These are the shapes that produces.
 		{name: "named author then bare marker", answer: `Ford argues that the collective worker is capital's own product [1].`, wantOK: 1},
 		{name: "named author then full-sentence quote", answer: `Ford writes, "Alpha bravo delta." [1]`, wantOK: 1},
 		{name: "named author then quote then marker, no comma", answer: `As Ford puts it "Alpha bravo delta" [1].`, wantOK: 1},
@@ -114,13 +101,6 @@ func TestVerify_notInCodeFence(t *testing.T) {
 	}
 }
 
-// TestDenseCitationsSkipNoNumber is the reported shape: an answer citing
-// passages 1, 3, 4 and 6 rendered "[1] [3] [4] [6]", and a reader had no way to
-// learn where 2 and 5 went.
-//
-// The passage slots are the model's private vocabulary. The answer's numbers are
-// reassigned in reading order, so the sequence is dense and the citation list
-// matches it.
 func TestDenseCitationsSkipNoNumber(t *testing.T) {
 	passages := []Passage{
 		{Number: 1, Text: "Alpha."},
@@ -136,27 +116,16 @@ func TestDenseCitationsSkipNoNumber(t *testing.T) {
 	if out != "First claim [1]. Second claim [2]. Third claim [3]. Fourth claim [4]." {
 		t.Fatalf("answer = %q", out)
 	}
-	// The event layer needs the slot, so the citation carries the passage it came
-	// from rather than only its new number.
 	if dense[1] != 1 || dense[3] != 2 || dense[4] != 3 || dense[6] != 4 {
 		t.Fatalf("map = %+v", dense)
 	}
 }
 
-// TestDenseCitationsRemoveAnUnverifiedMarker proves a marker with no source behind it
-// is removed from the prose.
-//
-// The earlier rule kept it, on the reasoning that it should not be handed a number the
-// citation list would never contain. That was half the fix: the marker still pointed at
-// a passage the reader could not find, and an eval over 40 questions showed judges
-// reporting exactly that as an unfaithful answer. Removing it leaves an uncited claim,
-// which is visible and honest, instead of a claim attached to a phantom number.
 func TestDenseCitationsRemoveAnUnverifiedMarker(t *testing.T) {
 	passages := []Passage{
 		{Number: 1, Text: "Alpha."},
 		{Number: 2, Text: "Bravo."},
 	}
-	// The quote is not in passage 2, so verification drops it.
 	draft := `Real claim [1]. Invented claim [2] "words that are not there."`
 	ok, bad := Verify(draft, passages)
 	if len(bad) != 1 {

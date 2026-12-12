@@ -43,9 +43,6 @@ func TestSearchSample(t *testing.T) {
 		"books/pg-6737.json",
 	})
 	h := searchHandler(t, st, policy.All)
-	// Scope every query to this test's provider. The local DB is shared, so an
-	// unscoped search ranks whatever else is in it — a real corpus on a
-	// developer machine outranks the two sample documents.
 	q := func(filter string) string {
 		return "/v1/search?q=Triburcio&provider=" + provider + filter
 	}

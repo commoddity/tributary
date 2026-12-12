@@ -67,9 +67,6 @@ func TestConversations_listAndGet(t *testing.T) {
 }
 
 func TestConversations_replayKeepsCitationProvenance(t *testing.T) {
-	// A citation stored with an author and an outbound link must come back the
-	// same way on replay. Losing them here is invisible in the store and shows
-	// up as a tooltip with no author and no action icons.
 	st := newMemChatStore()
 	id := uuid.New()
 	st.convs[id] = store.ConversationDetail{

@@ -110,7 +110,6 @@ func NewResearch(runner ResearchRunner, log *slog.Logger) ResearchHandlers {
 	}
 }
 
-// export loads the report and writes it in one format.
 func (h *researchHandler) export(w http.ResponseWriter, r *http.Request, format string) {
 	if h.runner == nil {
 		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
@@ -135,10 +134,6 @@ func (h *researchHandler) export(w http.ResponseWriter, r *http.Request, format 
 }
 
 // compile renders every report in the job's thread as one document.
-//
-// A thread that has been followed up twice holds three reports, and the reader who wants
-// one artifact had to open three. This is the same renderer as a single report, over the
-// composed model, so the markers and the source list agree across turns.
 func (h *researchHandler) compile(w http.ResponseWriter, r *http.Request, format string) {
 	if h.runner == nil {
 		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
@@ -295,19 +290,13 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Question       string `json:"question"`
-		Method         string `json:"method"`
-		ConversationID string `json:"conversation_id"`
-		// FollowUpOf names the finished job this question continues. It is what makes
-		// the job skip the checkpoint.
-		FollowUpOf string `json:"follow_up_of"`
-		// FocusWorks are works the reader pinned to this turn, by title.
-		FocusWorks []string `json:"focus_works"`
-		// FocusOnly searches only those works instead of adding them to the corpus.
-		FocusOnly bool `json:"focus_only"`
-		// Mode is "research" when the question came from the chat composer,
-		// which asks the server to open a thread for the job.
-		Mode string `json:"mode"`
+		Question       string   `json:"question"`
+		Method         string   `json:"method"`
+		ConversationID string   `json:"conversation_id"`
+		FollowUpOf     string   `json:"follow_up_of"`
+		FocusWorks     []string `json:"focus_works"`
+		FocusOnly      bool     `json:"focus_only"`
+		Mode           string   `json:"mode"`
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxResearchBody+1))
 	if err != nil || len(raw) > maxResearchBody {
@@ -331,8 +320,6 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		}
 		convID = &parsed
 	}
-	// A question from the chat composer asks for a thread, so its plan and
-	// report have somewhere to appear. A bare API call stays headless.
 	attach := body.Mode == "research" || convID != nil
 	var view research.View
 	if parent := strings.TrimSpace(body.FollowUpOf); parent != "" {
@@ -341,8 +328,6 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, http.StatusBadRequest, "invalid_follow_up", "follow_up_of is not a UUID")
 			return
 		}
-		// The parent's thread is the continuation's thread, so the id here is the
-		// parent rather than the caller's thread.
 		view, err = h.runner.StartFollowUp(r.Context(), id.Subject, research.FollowUp{
 			Parent: parentID, Question: body.Question, Method: body.Method,
 			FocusWorks: body.FocusWorks, FocusOnly: body.FocusOnly,
@@ -434,12 +419,6 @@ func (h *researchHandler) methods(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"methods": h.runner.MethodSummaries()})
 }
 
-// sources answers the checkpoint's Sources control: which corpus works match a
-// title search, so the reader can add one to the plan.
-//
-// It is a separate route from /v1/search because it searches works, not
-// passages: a search that returned chunks would make the reader pick a passage
-// to add a book.
 func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
 	if h.runner == nil {
 		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
@@ -450,9 +429,6 @@ func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	// An empty query is a valid state — the control shows nothing until the
-	// reader types — so it answers an empty list rather than an error. A search
-	// box that errors on focus is a worse experience than one that waits.
 	if query == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"sources": []research.SourceOption{}})
 		return
@@ -489,9 +465,6 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		// Revision is the integer the reader was given. It replaces a guard on
-		// the plan's prompt-version string, which never changed and so could not
-		// detect a concurrent edit.
 		Revision int           `json:"revision"`
 		Plan     research.Plan `json:"plan"`
 	}
@@ -540,11 +513,7 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Instruction string `json:"instruction"`
-		// Method switches the plan to a different method chosen from the list the
-		// server offers. It is applied directly rather than described in the
-		// instruction, because a reader picking compare-sources means it, and a
-		// model told to "use compare-sources" sometimes answers unchanged.
-		Method string `json:"method"`
+		Method      string `json:"method"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, maxResearchBody)).Decode(&body); err != nil {
 		h.fail(w, http.StatusBadRequest, "invalid_body", "request body is invalid")
@@ -565,10 +534,6 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 	case err != nil && strings.Contains(err.Error(), "unknown method"):
 		h.fail(w, http.StatusBadRequest, "unknown_method", "method is not loaded")
 	case err != nil:
-		// The reason, not just the class. A plan edit failed with a 500 that
-		// logged `error_class: internal` and nothing else, which left the reader
-		// with a silent no-op and no way to tell a model fault from a database
-		// one. The message names the stage ("revise plan", "switch method").
 		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "plan_edit_failed")
 	default:
 		h.log.Info("research", "outcome", "plan_revised", "job_id", jobID.String())
@@ -668,8 +633,6 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer sw.close()
-	// The current state is sent first, so a client that connects after the
-	// step started is not blind until the next progress line.
 	_ = sw.WriteEvent("status", map[string]any{"job_id": view.ID.String(), "state": view.State})
 	if terminalState(view.State) {
 		_ = sw.WriteEvent("done", map[string]any{"job_id": view.ID.String(), "state": view.State})
@@ -677,11 +640,6 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 	}
 	timeout := time.NewTimer(30 * time.Minute)
 	defer timeout.Stop()
-	// The hub carries step-level progress, but a state transition is published
-	// by the engine to the log, not to the hub. Without this tick a client would
-	// hear "harvesting" once and then silence through writing and reviewing, so
-	// a long job looked stalled. Reading the job is cheap and is the same source
-	// the transition committed to.
 	tick := time.NewTicker(statePollInterval)
 	defer tick.Stop()
 	state := view.State
@@ -700,8 +658,6 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 			state = got.State
 			detail := map[string]any{"job_id": got.ID.String(), "state": state}
 			if got.Error != "" {
-				// The same split as researchJSON: a sentence for the reader and
-				// redacted detail for whoever is diagnosing.
 				detail["error"] = research.RedactTechnical(got.Error)
 				detail["error_message"] = research.FailureSentence(got.Method, got.Error)
 			}
@@ -743,8 +699,6 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 			"error": "plan_invalid", "message": "the plan was not valid", "job": researchJSON(view),
 		})
 	case errors.Is(err, research.ErrNotFound):
-		// A follow-up's parent that is missing or another caller's reports the same
-		// 404 as a missing job.
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
 	case errors.Is(err, research.ErrNotFollowable):
 		h.fail(w, http.StatusConflict, "not_followable", "this job has not finished")
@@ -753,9 +707,6 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 	case strings.Contains(err.Error(), "question length"):
 		h.fail(w, http.StatusBadRequest, "invalid_question", "question is empty or too long")
 	default:
-		// Never swallow the reason. A bare `internal` here hid a failing start
-		// for two debugging rounds: the client saw a 500, the log said only
-		// "internal", and the job row looked healthy.
 		h.log.Error("research", "outcome", "failure", "operation", "start",
 			"error_class", "internal", "error", err.Error())
 		writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")
@@ -793,11 +744,6 @@ func researchJSON(view research.View) map[string]any {
 	return map[string]any{
 		"id": view.ID, "question": view.Question, "state": view.State,
 		"method": view.Method, "plan": plan,
-		// `error` is the operator's detail and `error_message` is the reader's
-		// sentence. Both are derived here rather than in the client so the engine's
-		// wording is never the thing a reader is shown: "research: report json:
-		// unexpected end of JSON input" is not a sentence, and an error string is
-		// the one place a credential turns up by accident.
 		"error":           failureDetail(view),
 		"error_message":   failureSentence(view),
 		"plan_revision":   view.PlanRevision,

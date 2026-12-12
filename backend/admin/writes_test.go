@@ -91,7 +91,6 @@ func writeServer(t *testing.T, w admin.UserWriter, ov *fakeOverrides, st admin.S
 	srv := server.New(server.Options{
 		Handler: slog.DiscardHandler, Auth: authtest.Token("admin-token", auth.AdminManage),
 	})
-	// The acting admin's subject comes from the token identity.
 	srv.Handle("GET /who", auth.AdminManage, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := auth.IdentityFromContext(r.Context())
 		_, _ = w.Write([]byte(id.Subject))
@@ -177,8 +176,6 @@ func TestSetRolesRefusesSelf(t *testing.T) {
 	}
 	server.Mount(srv, server.Deps{Admin: &server.AdminDeps{Write: &write}})
 
-	// The token identity's subject is "dev" (authtest.Token), so changing that
-	// subject's own role must be refused.
 	rec := do(t, srv, http.MethodPut, "/v1/admin/users/dev/roles", `{"role":"reader"}`)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403 when changing your own role", rec.Code)
@@ -223,7 +220,6 @@ func TestSetLimitsInvalidatesCache(t *testing.T) {
 	if !ok || got.DailyQuick != 5 || got.DailyResearch != 2 {
 		t.Fatalf("limits = %+v", got)
 	}
-	// The next request must read the new limit, not a 5-minute-old cache.
 	if len(ov.invalidated) != 1 || ov.invalidated[0] != "auth0|other" {
 		t.Fatalf("invalidated = %v, want the target subject", ov.invalidated)
 	}

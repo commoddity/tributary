@@ -258,7 +258,6 @@ func (h *writeHandler) roleID(name string) (string, bool) {
 }
 
 func (h *writeHandler) writeError(w http.ResponseWriter, r *http.Request, op, action string, err error) {
-	// A provider failure is not the caller's fault, and a duplicate email is.
 	switch {
 	case errors.Is(err, identity.ErrManagementConflict):
 		h.audit(r, action, "", "conflict")

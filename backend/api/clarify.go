@@ -125,9 +125,6 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Ownership is checked before the stream opens, so another caller gets a plain
-	// 404 rather than a stream that ends in an error event. The service's Get filters
-	// on the subject, which is the same rule every research route uses.
 	if _, err := h.deps.Runner.Get(r.Context(), id.Subject, jobID); err != nil {
 		if errors.Is(err, research.ErrNotFound) {
 			h.reject(w, "clarify", http.StatusNotFound, "not_found", "research job not found")
@@ -153,7 +150,6 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	defer sw.close()
 
 	engineCtx, cancel := context.WithCancel(r.Context())
-	// Every model call the answer makes records here; settle writes them all.
 	callRecorder := &usage.Recorder{}
 	engineCtx = usage.WithRecorder(engineCtx, callRecorder)
 	defer cancel()
@@ -171,8 +167,6 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(runErr, store.ErrReportNotFound):
 		_ = sw.WriteEvent("error", map[string]string{"code": "report_not_found", "message": "this job has no report yet"})
 	default:
-		// The refusal was written as a plain JSON response only when nothing has
-		// streamed yet; once the stream is open, the error is an event.
 		h.log.Info("clarify", "outcome", "failure", "operation", "clarify", "error_class", "answer_failed")
 		_ = sw.WriteEvent("error", map[string]string{"code": "answer_failed", "message": "answer failed"})
 	}
@@ -206,10 +200,6 @@ func (h *clarifyHandler) emitClarifyEvent(sw *sseWriter, ev clarify.Event) error
 			"title": ev.Title, "kind": ev.Kind, "source": ev.Source, "quote": quote,
 			"locator": ev.Locator, "deep_link": ev.DeepLink,
 		}
-		// The display name is what a citation shows; "source" above is the
-		// filter identifier and reads as a provider slug. Only the name is sent
-		// when present, so an unresolved source degrades to no label rather than
-		// to a slug.
 		if ev.SourceName != "" {
 			payload["source_name"] = ev.SourceName
 		}
@@ -222,9 +212,6 @@ func (h *clarifyHandler) emitClarifyEvent(sw *sseWriter, ev clarify.Event) error
 		if len(ev.Authors) > 0 {
 			payload["authors"] = ev.Authors
 		}
-		// The outbound link is decided by the server. It is the page for an
-		// article and the file for a book, which is what the download affordance
-		// keys on; withholding it made that impossible on the client.
 		if ev.SourceLink != "" {
 			payload["source_link"] = ev.SourceLink
 		}

@@ -1,9 +1,4 @@
 // Claim parsing for access tokens.
-//
-// The permission rule and the JWT payload shape live here because this package
-// owns the closed permission set: the validator enforces it and the session
-// endpoint reports it for rendering. Keeping one implementation is what stops the
-// two from drifting, which they did while each decoded the payload itself.
 
 package auth
 
@@ -27,10 +22,6 @@ type Claims struct {
 	ExpiresAt   int64    `json:"exp"`
 }
 
-// PermissionsFrom applies the claim rule: a client-credentials token reads its
-// space-separated scope, every other token reads the permissions array. Anything
-// outside the closed set is dropped, and a missing claim yields no permissions,
-// which the route helper answers with 403.
 func PermissionsFrom(permissions []string, scope, grantType string) []Permission {
 	raw := permissions
 	if grantType == GrantClientCredentials {
@@ -48,11 +39,6 @@ func PermissionsFrom(permissions []string, scope, grantType string) []Permission
 }
 
 // DecodeClaims reads a JWT payload WITHOUT verifying its signature.
-//
-// Only for rendering: `sub` on a session and the permission list the app shell
-// shows. Never for an authorization decision — the API verifies every token it
-// accepts through the validator, and a route's permission check runs on the
-// verified identity, not on the result of this function.
 func DecodeClaims(token string) (Claims, bool) {
 	parts := strings.Split(token, ".")
 	if len(parts) < 2 {
@@ -60,7 +46,6 @@ func DecodeClaims(token string) (Claims, bool) {
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		// Some encoders pad; RawURLEncoding rejects the padding.
 		raw, err = base64.URLEncoding.DecodeString(parts[1])
 		if err != nil {
 			return Claims{}, false

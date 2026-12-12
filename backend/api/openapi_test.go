@@ -82,9 +82,6 @@ func TestRoutesMatchSpec(t *testing.T) {
 		mcpOpts := mcp.Options{Keep: 12, Name: "tributary", Instructions: "instructions"}
 		adminRead := admin.Deps{Directory: adminFakeDirectory{}, Usage: adminFakeUsage{}}
 		adminWrite := admin.WriteDeps{Writer: adminFakeWriter{}, Overrides: nil, Settings: adminFakeSettings{}}
-		// The browser session family must be registered here even though its routes
-		// are excluded from the spec: an unregistered family is invisible to this
-		// check, so a route could ship undocumented with the test still green.
 		session, err := websession.NewHandlers(websession.HandlerConfig{
 			Client: mustClient(t), Store: websession.New(websession.Settings{}),
 		})

@@ -265,8 +265,6 @@ func TestPostClarify_citationCarriesProvenance(t *testing.T) {
 	h.PublishedAt = when
 	h.SourceLink = "https://example.test/river"
 	st := newClarifyStore()
-	// The cited passage comes from the report, so its provenance must be the report's:
-	// that is what a clarification has to render a citation from.
 	st.report.Sources = []report.Source{{
 		ChunkID: 10, DocumentID: 42, Title: "River Notes",
 		Kind: "article", SourceName: "Public Domain Shelf",

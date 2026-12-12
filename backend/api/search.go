@@ -82,28 +82,19 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		return search.SearchRequest{}, false
 	}
 	var body struct {
-		Q               string     `json:"q"`
-		Limit           int        `json:"limit"`
-		Kinds           []string   `json:"kinds"`
-		Topics          []string   `json:"topics"`
-		Sources         []string   `json:"sources"`
-		DocumentIDs     []int64    `json:"document_ids"`
-		Language        string     `json:"language"`
-		Provider        string     `json:"provider"`
-		PublishedAfter  *time.Time `json:"published_after"`
-		PublishedBefore *time.Time `json:"published_before"`
-		// SkipRerank measures the reranker's own contribution: the same query
-		// runs twice, once through the reranker and once on fused order, and
-		// the two orderings are compared. It is a diagnostic, not a user
-		// preference — a caller cannot ask for a cheaper answer.
-		SkipRerank bool `json:"skip_rerank"`
-		// ProseOnly excludes index, contents and bibliography sections. Useful to
-		// a caller that wants passages a person could cite.
-		ProseOnly bool `json:"prose_only"`
-		// UnlimitedPerDocument lifts the per-document cap for this request, for a
-		// caller asking about one long work. Diagnostic and research-facing: a
-		// public search wants diversity across documents, not depth within one.
-		UnlimitedPerDocument bool `json:"unlimited_per_document"`
+		Q                    string     `json:"q"`
+		Limit                int        `json:"limit"`
+		Kinds                []string   `json:"kinds"`
+		Topics               []string   `json:"topics"`
+		Sources              []string   `json:"sources"`
+		DocumentIDs          []int64    `json:"document_ids"`
+		Language             string     `json:"language"`
+		Provider             string     `json:"provider"`
+		PublishedAfter       *time.Time `json:"published_after"`
+		PublishedBefore      *time.Time `json:"published_before"`
+		SkipRerank           bool       `json:"skip_rerank"`
+		ProseOnly            bool       `json:"prose_only"`
+		UnlimitedPerDocument bool       `json:"unlimited_per_document"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
@@ -112,9 +103,6 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		return search.SearchRequest{}, false
 	}
 	if body.Limit != 0 && (body.Limit < 1 || body.Limit > h.deps.Keep) {
-		// A request that lifts the per-document cap may ask for a wider window,
-		// because that is what reading one long work needs. The ceiling still
-		// applies to everyone else.
 		if !body.UnlimitedPerDocument || body.Limit < 1 || body.Limit > maxUnlimitedLimit {
 			h.fail(w, http.StatusBadRequest, "invalid_limit", "limit is out of range")
 			return search.SearchRequest{}, false

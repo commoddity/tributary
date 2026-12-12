@@ -12,6 +12,8 @@ pre-commit:
       run: scripts/check-private-terms.sh --staged
     fixture-terms:
       run: scripts/check-fixture-terms.sh --staged
+    comments:
+      run: python3 scripts/lint-comments.py --staged
     verify:
       run: make verify
 

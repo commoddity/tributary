@@ -7,10 +7,6 @@ import (
 	"testing"
 )
 
-// TestDocsDescribeTheWebApp keeps the user-facing docs honest about how the app is
-// served and what the reader offers. It used to be named for the feature that
-// delivered the app; that name meant nothing to a reader of this file and made a
-// docs assertion look like API coverage.
 func TestDocsDescribeTheWebApp(t *testing.T) {
 	root := filepath.Join("..", "..")
 	tests := []struct {

@@ -8,9 +8,6 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// TestInitialRetrieve_oneSearch is the clarification contract: one search for the
-// question, with no rewrite step and no filter overlay. The old engine searched the
-// question plus up to three model rewrites; a follow-up is one question about one report.
 func TestInitialRetrieve_merge(t *testing.T) {
 	calls := 0
 	fake := &search.FakeRetriever{SearchFn: func(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
@@ -31,10 +28,6 @@ func TestInitialRetrieve_merge(t *testing.T) {
 	}
 }
 
-// TestInitialRetrieve_budget covers the rule that replaces a per-passage cap:
-// spend is fixed, and the number of passages follows from how long the sections
-// are. A short section costs little and many fit; a section too large for the
-// whole allowance falls back to a marked window rather than being dropped.
 func TestInitialRetrieve_budget(t *testing.T) {
 	tests := []struct {
 		name         string
@@ -115,20 +108,13 @@ func TestInitialRetrieve_budget(t *testing.T) {
 	}
 }
 
-// TestInitialRetrieve_dedupesSection is the regression for one work being
-// supplied twice.
-//
-// Two hits can land inside one section, and with a whole-section budget both
-// expand to the identical text. The model then reads the same work as two
-// sources and says so ("[2], duplicated as [3]"), while the citation list shows
-// one work — and the second copy is paid for twice.
 func TestInitialRetrieve_dedupesSection(t *testing.T) {
 	fake := &search.FakeRetriever{
 		SearchFn: func(_ context.Context, _ search.SearchRequest) (search.SearchResponse, error) {
 			return search.SearchResponse{Hits: []search.Hit{
 				{ChunkIDs: []int64{11}, Score: 3},
-				{ChunkIDs: []int64{12}, Score: 2}, // same section as 11
-				{ChunkIDs: []int64{13}, Score: 1}, // a different section
+				{ChunkIDs: []int64{12}, Score: 2},
+				{ChunkIDs: []int64{13}, Score: 1},
 			}}, nil
 		},
 		ExpandWholeFn: func(_ context.Context, id int64) (reading.Unit, int, error) {

@@ -29,10 +29,6 @@ func (m *chainModel) Stream(context.Context, string, model.GenerateRequest) (mod
 	return nil, errors.New("stream is not used here")
 }
 
-// TestEngineAnswerSearchesTheWholeCorpus is the claim the grounded evaluation baseline
-// rests on: `Answer` is the corpus-wide form, so a judged score there describes a path
-// the product still offers rather than a deleted one. It must search with no document
-// filter and still verify what it prints.
 func TestEngineAnswerSearchesTheWholeCorpus(t *testing.T) {
 	var got search.SearchRequest
 	retriever := &search.FakeRetriever{

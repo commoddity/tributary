@@ -8,6 +8,11 @@ Usage:
 
 A finding names the file, the line, the category and the fix. Exits 1 on any
 finding so the hook and `make verify` share one verdict.
+
+`segments` is the single reader of a comment's text. It walks the whole file
+with string state, so a `//` inside a URL in a raw string is not a comment, and
+each line is split into code and comment spans together with the function depth
+they sit at. `judge` classifies one comment; `scan` groups the runs.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ import pathlib
 import re
 import subprocess
 import sys
+from dataclasses import dataclass, field
 
 CAP_CHARS = 240
 CAP_LINES = 3
@@ -33,18 +39,23 @@ BANNER = re.compile(r"^[-=*_#~]{3,}$")
 DIRECTIVE = re.compile(
     r"^(go:build|go:generate|go:embed|go:noinline|go:nosplit|\+goose|"
     r"nolint\b|prettier-ignore|eslint-disable|ts-expect-error|ts-ignore|"
-    r"istanbul ignore|language=|!/|sh$|bash$)"
+    r"istanbul ignore|language=|!/|sh$|bash$|@vue-ignore|@vite-ignore|"
+    r"@ts-|webpackIgnore|name:\s)"
 )
 COMMENTED_CODE = re.compile(
     r"^(func |if |for |return\b|import |const |let |var |type |package |"
     r"class |def |echo |export )"
 )
 COMMENTED_CODE_END = re.compile(r"[;{}]\s*$")
+TS_FUNC_OPEN = re.compile(r"=>|\bfunction\b")
+BLANK_IMPORT = re.compile(r'^_\s+"')
 
 SPECS = {
-    "go": {"line": "//", "block": ("/*", "*/"), "quotes": "'\"`", "braces": True},
-    "ts": {"line": "//", "block": ("/*", "*/"), "quotes": "'\"`", "braces": True},
-    "css": {"line": None, "block": ("/*", "*/"), "quotes": "'\"", "braces": True},
+    "go": {"line": "//", "block": ("/*", "*/"), "quotes": "'\"`", "braces": True,
+           "func_scope": True, "word_start": True},
+    "ts": {"line": "//", "block": ("/*", "*/"), "quotes": "'\"`", "braces": True,
+           "ts_func_scope": True, "word_start": True},
+    "css": {"line": None, "block": ("/*", "*/"), "quotes": "'\"", "braces": False},
     "sql": {"line": "--", "block": ("/*", "*/"), "quotes": "'\"", "braces": False},
     "sh": {"line": "#", "block": None, "quotes": "'\"", "braces": False,
            "header": True, "word_start": True},
@@ -80,8 +91,29 @@ SKIP_PARTS = (
     "test-results/",
     "graphify-out/",
     "docker/compose/data/",
+    "__pycache__",
 )
 SKIP_NAMES = {"package.json", "yarn.lock", "go.sum", "LICENSE"}
+
+
+@dataclass
+class Finding:
+    line: int
+    span: int
+    column: int
+    category: str
+    fix: str
+    body: str
+
+
+@dataclass
+class Comment:
+    line: int
+    column: int
+    funcs: int
+    trailing: bool
+    lines: list[str] = field(default_factory=list)
+    blank_import: bool = False
 
 
 def spec_for(path: pathlib.Path) -> dict | None:
@@ -97,160 +129,239 @@ def skipped(rel: str) -> bool:
     return any(part in rel for part in SKIP_PARTS)
 
 
-def scan(text: str, spec: dict) -> list[tuple[int, str, str]]:
-    """Return (line, category, fix) for every comment outside the policy."""
-    findings: list[tuple[int, str, str]] = []
+def opener_is_func(statement: str, ts_mode: bool) -> bool:
+    """Whether the brace this statement opens belongs to a function body."""
+    compact = "".join(statement.split())
+    if ts_mode:
+        return bool(TS_FUNC_OPEN.search(compact))
+    return "func" in compact
+
+
+def segments(text: str, spec: dict) -> list[Comment]:
+    """Split the file into comments, with the function depth each sits at."""
     line_marker = spec["line"]
     block = spec["block"]
     quotes = spec["quotes"]
-    braces = spec["braces"]
-
-    depth = 0
-    in_block = False
-    block_lines: list[str] = []
-    block_start = 0
-    block_depth = 0
-    block_trailing = False
-
-    run_start = 0
-    run_depth = 0
-    run_lines: list[str] = []
-
-    seen_code = False
-    header_open = spec.get("header", False)
+    ts_mode = spec.get("ts_func_scope", False)
     word_start = spec.get("word_start", False)
+    func_scope = spec.get("func_scope", False) or ts_mode
 
-    def judge(start: int, body: str, at_depth: int, trailing: bool) -> None:
-        stripped = body.strip()
-        if DIRECTIVE.match(stripped):
-            return
-        if trailing:
-            findings.append((start, "trailing",
-                             "move it out of the statement, or delete it"))
-            return
-        if braces and at_depth > 0:
-            findings.append((start, "in-body",
-                             "extract a named function or introduce a constant"))
-            return
-        parts = [ln.strip() for ln in body.splitlines() if ln.strip()]
-        if len(parts) > CAP_LINES or len(stripped) > CAP_CHARS:
-            findings.append((start, "too long",
-                             f"{len(parts)} lines, {len(stripped)} chars; cap is "
-                             f"{CAP_LINES} lines and {CAP_CHARS} chars"))
-            return
-        if BANNER.match(stripped):
-            findings.append((start, "banner", "delete the divider"))
-            return
-        marker = MARKER.search(stripped)
-        if marker:
-            findings.append((start, "marker",
-                             f"'{marker.group(1)}': finish the work or raise it where "
-                             "it can be tracked"))
-            return
-        task = TASK_ID.search(stripped)
-        if task:
-            findings.append((start, "task id",
-                             f"'{task.group(1)}': delete it, git holds when it happened"))
-            return
-        narration = NARRATION.search(stripped)
-        if narration:
-            findings.append((start, "narration",
-                             f"'{narration.group(1).strip()}': reports history; delete "
-                             "it or state the rule it enforces"))
-            return
-        if COMMENTED_CODE.match(stripped) or COMMENTED_CODE_END.search(stripped):
-            findings.append((start, "commented code", "delete it"))
+    comments: list[Comment] = []
+    depth = 0
+    func_at_depth: list[bool] = []
+    funcs_open = 0
+    statement = ""
 
-    def judge_run() -> None:
-        nonlocal run_lines, header_open
-        if not run_lines:
-            return
-        body = "\n".join(run_lines)
-        run_lines = []
-        if header_open:
-            header_open = False
-            lines = [ln.strip() for ln in body.splitlines() if ln.strip()]
-            if len(lines) <= HEADER_LINES and len(body.strip()) <= HEADER_CHARS:
-                return
-        judge(run_start, body, run_depth, False)
+    cur: Comment | None = None
+    cur_has_code = False
+    state = None
+    quote = ""
+    block_body: list[str] = []
 
-    for number, raw in enumerate(text.splitlines(), 1):
-        i = 0
-        line_has_code = False
-        opened_here = False
-        trailing: list[str] = []
+    i = 0
+    line = 1
+    line_start = 0
+    n = len(text)
 
-        if not raw.strip() and not in_block:
-            judge_run()
+    def end_line() -> None:
+        nonlocal cur, cur_has_code, statement
+        if cur is not None:
+            comments.append(cur)
+        cur = None
+        cur_has_code = False
+        statement = ""
+
+    while i < n:
+        ch = text[i]
+        col = i - line_start + 1
+
+        if state == "line":
+            if ch == "\n":
+                state = None
+                end_line()
+                line += 1
+                line_start = i + 1
+                i += 1
+                continue
+            if cur is not None:
+                cur.lines[-1] += ch
+            i += 1
             continue
 
-        while i < len(raw):
-            if in_block:
-                end = raw.find(block[1], i) if block else -1
-                if end == -1:
-                    block_lines.append(raw[i:])
-                    i = len(raw)
-                    continue
-                block_lines.append(raw[i:end])
-                in_block = False
-                judge(block_start, "\n".join(block_lines), block_depth, block_trailing)
-                block_lines = []
-                i = end + len(block[1])
-                opened_here = False
+        if state == "block":
+            if block and text.startswith(block[1], i):
+                state = None
+                if cur is not None:
+                    cur.lines = block_body
+                    comments.append(cur)
+                    cur = None
+                i += len(block[1])
                 continue
-            if block and raw.startswith(block[0], i):
-                judge_run()
-                block_start = number
-                block_depth = depth
-                block_trailing = line_has_code or opened_here
-                in_block = True
-                opened_here = True
-                block_lines = []
-                i += len(block[0])
+            if ch == "\n":
+                block_body.append("")
+                line += 1
+                line_start = i + 1
+                i += 1
                 continue
-            if line_marker and raw.startswith(line_marker, i):
-                if word_start and i > 0 and not raw[i - 1].isspace():
-                    line_has_code = True
-                    i += 1
-                    continue
-                body = raw[i + len(line_marker):]
-                if line_has_code:
-                    trailing.append(body)
-                else:
-                    if not run_lines or run_depth != depth:
-                        judge_run()
-                        run_start = number
-                        run_depth = depth
-                    run_lines.append(body)
-                i = len(raw)
-                continue
-            ch = raw[i]
-            if ch in quotes:
-                close = raw.find(ch, i + 1)
-                if close == -1:
-                    line_has_code = True
-                    break
-                i = close + 1
-                line_has_code = True
-                continue
-            if ch == "{":
-                depth += 1
-            elif ch == "}":
-                depth = max(0, depth - 1)
-            if not ch.isspace():
-                line_has_code = True
+            block_body[-1] += ch
             i += 1
+            continue
 
-        if line_has_code:
-            seen_code = True
+        if state == "string":
+            if ch == "\\" and quote != "`":
+                if text.startswith("\\\n", i):
+                    line += 1
+                    line_start = i + 2
+                    statement = ""
+                i += 2
+                continue
+            if ch == quote:
+                state = None
+            if ch == "\n":
+                line += 1
+                line_start = i + 1
+                statement = ""
+            i += 1
+            continue
+
+        if block and text.startswith(block[0], i):
+            cur = Comment(line, col, funcs_open, cur_has_code, [""])
+            block_body = [""]
+            state = "block"
+            i += len(block[0])
+            continue
+        if line_marker and text.startswith(line_marker, i):
+            if word_start and i > 0 and not text[i - 1].isspace():
+                statement = (statement + ch)[-400:]
+                cur_has_code = True
+                i += 1
+                continue
+            if cur is not None and not cur_has_code and cur.line + len(cur.lines) == line:
+                cur.lines.append("")
+            else:
+                if cur is not None:
+                    comments.append(cur)
+                prefix = text[line_start:i].strip()
+                cur = Comment(line, col, funcs_open, cur_has_code, [""],
+                              bool(BLANK_IMPORT.match(prefix)))
+            i += len(line_marker)
+            state = "line"
+            continue
+        if ch in quotes:
+            state = "string"
+            quote = ch
+            cur_has_code = True
+            i += 1
+            continue
+        if ch == "\n":
+            end_line()
+            line += 1
+            line_start = i + 1
+            i += 1
+            continue
+        if ch == "{":
+            func_at_depth.append(opener_is_func(statement, ts_mode))
+            if func_at_depth[-1]:
+                funcs_open += 1
+            depth += 1
+            statement = ""
+            cur_has_code = True
+        elif ch == "}":
+            depth = max(0, depth - 1)
+            if func_at_depth and func_at_depth.pop():
+                funcs_open = max(0, funcs_open - 1)
+            statement = ""
+            cur_has_code = True
+        elif ch == ";":
+            statement = ""
+            cur_has_code = True
+        elif not ch.isspace():
+            statement = (statement + ch)[-400:]
+            cur_has_code = True
+        i += 1
+
+    if cur is not None:
+        comments.append(cur)
+
+    if not func_scope:
+        for c in comments:
+            c.funcs = 0
+    return comments
+
+
+def judge(c: Comment, header_ok: bool) -> Finding | None:
+    body = "\n".join(c.lines)
+    stripped = body.strip()
+    if DIRECTIVE.match(stripped) or c.blank_import:
+        return None
+    if c.trailing:
+        return Finding(c.line, len(c.lines), c.column, "trailing",
+                       "move it out of the statement, or delete it", body)
+    if c.funcs > 0:
+        return Finding(c.line, len(c.lines), c.column, "in-body",
+                       "extract a named function or introduce a constant", body)
+    parts = [ln.strip() for ln in c.lines if ln.strip()]
+    if header_ok and len(parts) <= HEADER_LINES and len(stripped) <= HEADER_CHARS:
+        return None
+    if len(parts) > CAP_LINES or len(stripped) > CAP_CHARS:
+        return Finding(c.line, len(c.lines), c.column, "too long",
+                       f"{len(parts)} lines, {len(stripped)} chars; cap is "
+                       f"{CAP_LINES} lines and {CAP_CHARS} chars", body)
+    if BANNER.match(stripped):
+        return Finding(c.line, len(c.lines), c.column, "banner", "delete the divider",
+                       body)
+    marker = MARKER.search(stripped)
+    if marker:
+        return Finding(c.line, len(c.lines), c.column, "marker",
+                       f"'{marker.group(1)}': finish the work or raise it where it can "
+                       "be tracked", body)
+    task = TASK_ID.search(stripped)
+    if task:
+        return Finding(c.line, len(c.lines), c.column, "task id",
+                       f"'{task.group(1)}': delete it, git holds when it happened", body)
+    narration = NARRATION.search(stripped)
+    if narration:
+        return Finding(c.line, len(c.lines), c.column, "narration",
+                       f"'{narration.group(1).strip()}': reports history; delete it or "
+                       "state the rule it enforces", body)
+    if COMMENTED_CODE.match(stripped) or COMMENTED_CODE_END.search(stripped):
+        return Finding(c.line, len(c.lines), c.column, "commented code", "delete it",
+                       body)
+    return None
+
+
+def scan(text: str, spec: dict) -> list[Finding]:
+    """Return every comment outside the policy, grouping consecutive lines."""
+    findings: list[Finding] = []
+    header_open = spec.get("header", False)
+    run: Comment | None = None
+
+    def flush() -> None:
+        nonlocal run, header_open
+        if run is None:
+            return
+        result = judge(run, header_open and run.line == 1)
+        if run.line == 1:
             header_open = False
-            judge_run()
-        for body in trailing:
-            judge(number, body, depth, True)
-
-    judge_run()
-    if in_block and block_lines:
-        judge(block_start, "\n".join(block_lines), block_depth, block_trailing)
+        if run.trailing:
+            header_open = True
+        if result is not None:
+            findings.append(result)
+        run = None
+    for c in segments(text, spec):
+        if c.trailing:
+            flush()
+            result = judge(c, False)
+            if result is not None:
+                findings.append(result)
+            continue
+        if (run is not None and run.line + len(run.lines) == c.line
+                and run.funcs == c.funcs):
+            run.lines.extend(c.lines)
+            continue
+        flush()
+        run = c
+    flush()
     return findings
 
 
@@ -288,8 +399,8 @@ def main(argv: list[str]) -> int:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        for line, category, fix in scan(text, spec):
-            print(f"{rel}:{line}: {category}: {fix}")
+        for f in scan(text, spec):
+            print(f"{rel}:{f.line}: {f.category}: {f.fix}")
             total += 1
 
     if total:

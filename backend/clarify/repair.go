@@ -4,19 +4,6 @@ import (
 	"strings"
 )
 
-// RepairCitationForm rewrites the citation-form faults a draft can have without
-// changing its meaning.
-//
-// The naming rule is partly mechanical, and a model told it still broke it in every
-// measured run: "the passages" in the closing limitation, paragraphs opening with a
-// bare marker. Both are rewritable without knowing the subject, so the code does
-// them instead of paying for another generation.
-//
-// It fixes only what it can do faithfully: "the passages"/"the corpus"/"the sources"
-// become the works actually cited, and a bare leading marker is joined to the
-// sentence before it. It does not expand a deficient first mention — substituting
-// the passage's "Author, *Title*" works on a single citation but corrupts a sentence
-// listing several works, and there is no reliable way to tell a list from prose.
 func RepairCitationForm(draft string, passages []Passage) (string, int) {
 	if draft == "" || len(passages) == 0 {
 		return draft, 0
@@ -26,14 +13,6 @@ func RepairCitationForm(draft string, passages []Passage) (string, int) {
 	return out, vague + leads
 }
 
-// repairVagueSubjects replaces "the passages" and its relatives with the works
-// the answer actually cites.
-//
-// The substitution is skipped when the cited-work list is long *and* the phrase
-// is a list subject: a sentence naming five works as one subject reads as though
-// they share an argument nobody claimed. Up to four works the swap reads
-// correctly, which covers the measured failures ("these texts do not make one
-// argument", "## Where the sources stop").
 func repairVagueSubjects(draft string, passages []Passage) (string, int) {
 	named, count := citedWorks(draft, passages)
 	if named == "" || count > 4 {
@@ -60,12 +39,6 @@ func trailingNewline(s string) string {
 }
 
 // replaceVagueSubjectsLine rewrites one line.
-//
-// The substitution is a plain noun-phrase swap. An earlier version tried a
-// "neither X nor Y" form for the closing limitation and produced "neither *Capital*
-// and *Accumulation* do not settle the point" — a double negative. A plain
-// substitution reads correctly in both the affirmative and the negative case, so
-// that is what it does.
 func replaceVagueSubjectsLine(line, named string) string {
 	if checkedSources.MatchString(line) {
 		return line
@@ -75,13 +48,6 @@ func replaceVagueSubjectsLine(line, named string) string {
 	})
 }
 
-// citedWorks names the distinct works an answer cites, in the order their first
-// marker appears, joined for prose. It also returns the count, so a caller can
-// decide whether the list is short enough to substitute.
-//
-// Distinct works, not distinct passages: the same book is often supplied as two
-// passages, and citing both would otherwise inflate the count and defeat the
-// substitution — a measured answer citing six works produced a list of eight.
 func citedWorks(draft string, passages []Passage) (string, int) {
 	byN := make(map[int]Passage, len(passages))
 	for _, p := range passages {
@@ -133,16 +99,6 @@ func WorkName(p Passage) string {
 	return "the cited work"
 }
 
-// repairLeadingMarkers rewrites a sentence that opens with a marker so the marker
-// follows a claim.
-//
-// Two shapes are handled, and neither changes what the sentence asserts:
-//
-//   - When a previous sentence exists, the two are joined and the marker is placed
-//     after the first clause of the former opening sentence: "[2] shows the same
-//     movement in the accounts" becomes "…, and [2] shows the same movement in the
-//     accounts". The joining word keeps the grammar readable.
-//   - With no previous sentence, the marker moves to follow the first clause.
 func repairLeadingMarkers(draft string) (string, int) {
 	lines := strings.Split(draft, "\n")
 	fixed := 0
@@ -164,8 +120,6 @@ func repairLeadingMarkers(draft string) (string, int) {
 			continue
 		}
 		rest = upperFirst(rest)
-		// Look back past blank lines: paragraphs are separated by one, and the
-		// previous sentence is still the thing the marker should follow.
 		prevAt := len(out) - 1
 		for prevAt >= 0 && strings.TrimSpace(out[prevAt]) == "" {
 			prevAt--
@@ -176,8 +130,6 @@ func repairLeadingMarkers(draft string) (string, int) {
 			continue
 		}
 		prev := strings.TrimRight(out[prevAt], " \t")
-		// Join with "and", which is a grammatical continuation and adds no words
-		// of its own. The marker keeps its place in the clause.
 		joined := prev
 		if !strings.HasSuffix(joined, ".") && !strings.HasSuffix(joined, "!") && !strings.HasSuffix(joined, "?") {
 			joined += ","
@@ -185,7 +137,6 @@ func repairLeadingMarkers(draft string) (string, int) {
 			joined = strings.TrimSuffix(joined, ".")
 		}
 		out[prevAt] = joined + ", and [" + m[1] + "] " + lowerFirst(rest)
-		// Drop the line the marker came from; its content moved up.
 		fixed++
 	}
 	return strings.Join(out, "\n"), fixed
@@ -223,8 +174,6 @@ func lowerFirst(s string) string {
 		return s
 	}
 	r := []rune(s)
-	// Only lower a first word that is not a proper noun we cannot recognise: a
-	// leading marker or a lower-case article is safe, an author name is not.
 	if len(r) > 1 && r[0] >= 'A' && r[0] <= 'Z' && r[1] >= 'A' && r[1] <= 'Z' {
 		return s
 	}

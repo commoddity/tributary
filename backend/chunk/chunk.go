@@ -31,14 +31,14 @@ type Chunk struct {
 	TokenCount     int
 	ContentHash    string
 	ChunkerVersion string
-	SectionPath    []string // nil for transcripts; non-nil, possibly empty, for text
+	SectionPath    []string
 	SectionIndex   *int
 	StartChar      *int
 	EndChar        *int
 	StartMs        *int64
 	EndMs          *int64
-	SegmentStart   *int // inclusive index into Document.Segments
-	SegmentEnd     *int // exclusive
+	SegmentStart   *int
+	SegmentEnd     *int
 	Words          []contract.Word
 }
 
