@@ -331,6 +331,22 @@ func writeTokens(promptChars int) int {
 }
 
 // sourcesOf indexes the stored evidence by chunk id, in no particular order.
+func scopeOf(job store.ResearchJob, plan Plan) *report.Scope {
+	scope := &report.Scope{
+		Method: job.Method, Kinds: job.Scope.Kinds,
+		NewsExcluded: !job.Scope.IncludeJournalism,
+		After:        job.Scope.PublishedAfter, Before: job.Scope.PublishedBefore,
+	}
+	if job.Method == methodCompareSources {
+		for _, concept := range plan.Concepts {
+			if isSourceKind(concept.Kind) {
+				scope.Works = append(scope.Works, concept.Term)
+			}
+		}
+	}
+	return scope
+}
+
 func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 	out := make(map[int64]report.Source, len(rows))
 	for _, row := range rows {
@@ -388,6 +404,7 @@ func (c *citer) sources() []report.Source {
 func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64]report.Source) (report.Report, error) {
 	c := newCiter(rows)
 	rep := report.Report{Question: job.Question, Method: job.Method}
+	rep.Scope = scopeOf(job, plan)
 
 	summary, _, _ := placeMarkers(draft.Summary, nil, c)
 	rep.Summary = summary
