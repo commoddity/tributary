@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -182,7 +183,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 			_ = e.Backend.Release(clean, worker, job.ID)
 			return false, err
 		}
-		state, attempts, ferr := e.Backend.FailStep(clean, worker, job.ID, job.State, e.maxAttempts(), err.Error())
+		state, attempts, ferr := e.Backend.FailStep(clean, worker, job.ID, job.State, e.maxAttemptsFor(err), err.Error())
 		if ferr != nil {
 			_ = e.Backend.Release(clean, worker, job.ID)
 			return false, err
@@ -239,6 +240,16 @@ func (e *Engine) maxAttempts() int {
 		return e.MaxStepAttempts
 	}
 	return defaultMaxStepAttempts
+}
+
+// maxAttemptsFor is the failure budget for one error. A plan that replaced the
+// subject is not retried: the same prompt produced a plan about another field
+// once, and the second run would spend the budget to produce another.
+func (e *Engine) maxAttemptsFor(err error) int {
+	if errors.Is(err, ErrPlanOffTopic) {
+		return 1
+	}
+	return e.maxAttempts()
 }
 
 // defaultMaxStepAttempts is the budget when none is configured.

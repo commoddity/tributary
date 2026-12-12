@@ -75,22 +75,20 @@ func TestDraftPlanCarriesTheReportItContinues(t *testing.T) {
 		t.Fatal(err)
 	}
 	parent := &Continuation{
-		Question: "What happened to civil liberties in countries that adopted anti-terror laws written for another conflict?",
-		Summary:  "Transplanted counter-terror powers criminalised protest, journalism and association.",
-		Works:    []string{"A Work On Counter-Terror", "A Work On Detention"},
+		Question: "How is the term introduced, and what later formulation revises it?",
+		Summary:  "The term is introduced as the product of labour and later revised.",
+		Works:    []string{"A Work On Value"},
 	}
 	fake := &scriptModel{texts: []string{string(good)}}
 	if _, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{},
-		"Please address these open questions: - What independent evidence supports or refutes official security-necessity claims for each restriction?",
+		"Please address these open questions: - Where is the later formulation introduced?",
 		"literature-review", []string{"literature-review"}, nil, parent); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
 		"This turn continues a finished report",
-		"anti-terror laws written for another conflict",
-		"criminalised protest",
-		"A Work On Counter-Terror",
-		"A Work On Detention",
+		"later formulation",
+		"A Work On Value",
 		"without the earlier report",
 	} {
 		if !strings.Contains(fake.last, want) {

@@ -542,24 +542,26 @@ func queryForTurn(sub SubQuestion, call int) string {
 	}
 }
 
+// queryStop is the question scaffolding a search would not phrase either.
+var queryStop = map[string]bool{
+	"what": true, "how": true, "why": true, "does": true, "do": true, "did": true,
+	"is": true, "are": true, "was": true, "were": true, "the": true, "a": true,
+	"an": true, "of": true, "in": true, "on": true, "to": true, "and": true,
+	"or": true, "for": true, "with": true, "by": true, "as": true, "that": true,
+	"this": true, "it": true, "its": true, "his": true, "her": true, "their": true,
+	"which": true, "when": true, "where": true, "who": true, "be": true,
+	"has": true, "have": true, "had": true, "from": true, "at": true, "into": true,
+}
+
 // keywords drops question scaffolding so a query is closer to how a passage
 // would phrase the same idea. It never returns empty: if nothing survives, the
 // original text is the query.
 func keywords(text string) string {
-	stop := map[string]bool{
-		"what": true, "how": true, "why": true, "does": true, "do": true, "did": true,
-		"is": true, "are": true, "was": true, "were": true, "the": true, "a": true,
-		"an": true, "of": true, "in": true, "on": true, "to": true, "and": true,
-		"or": true, "for": true, "with": true, "by": true, "as": true, "that": true,
-		"this": true, "it": true, "its": true, "his": true, "her": true, "their": true,
-		"which": true, "when": true, "where": true, "who": true, "be": true,
-		"has": true, "have": true, "had": true, "from": true, "at": true, "into": true,
-	}
 	words := strings.Fields(strings.ToLower(text))
 	kept := make([]string, 0, len(words))
 	for _, word := range words {
 		clean := strings.Trim(word, "?,.;:!\"'()")
-		if clean == "" || stop[clean] {
+		if clean == "" || queryStop[clean] {
 			continue
 		}
 		kept = append(kept, clean)

@@ -14,19 +14,15 @@ import (
 
 const planPromptFile = "research_plan.prompt"
 
-// Continuation is the finished report a follow-up extends, as the planner needs
-// it: a follow-up says "these restrictions" and only the parent says which ones.
+// Continuation is the finished report a follow-up extends, as the planner needs it.
 type Continuation struct {
 	Question string
 	// Summary is the parent's own summary, clipped: it is the antecedent of
 	// whatever the follow-up names without spelling out.
 	Summary string
-	// Works are the titles the parent cited, in citation order. They keep the
-	// new search inside the literature the earlier report actually read.
-	Works []string
+	Works   []string
 }
 
-// continuationBlock is the prompt section that answers "what does 'these' mean".
 func continuationBlock(c *Continuation) string {
 	if c == nil || strings.TrimSpace(c.Question) == "" {
 		return ""
@@ -78,6 +74,11 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 	}
 	plan, err := completePlan(ctx, m, prompt, methods)
 	if err == nil {
+		if drift := parentSubjectDrift(plan, parent); drift != nil {
+			err = drift
+		}
+	}
+	if err == nil {
 		plan.Version = version
 		return plan, nil
 	}
@@ -85,6 +86,9 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 	plan, err = completePlan(ctx, m, retry, methods)
 	if err != nil {
 		return Plan{}, err
+	}
+	if drift := parentSubjectDrift(plan, parent); drift != nil {
+		return Plan{}, drift
 	}
 	plan.Version = version
 	return plan, nil
