@@ -61,19 +61,37 @@ func TestLoad(t *testing.T) {
 			c.EmbedRequestTimeout = 120 * time.Second
 			c.DisplayFullText = policy.All
 			c.Models = ModelsConfig{
-				ChatChain:    []ChainEntry{{Provider: "deepseek", Model: "deepseek-flash"}},
-				UtilityChain: []ChainEntry{{Provider: "deepseek", Model: "deepseek-flash"}},
-				Providers:    map[string]ProviderConfig{"deepseek": {Kind: "deepseek", Implementation: "genkit"}},
-				Limits:       map[string]LimitConfig{"deepseek": {Concurrency: 4, RequestsPerMinute: 60}},
-				Prices: []PriceRow{{
-					Provider: "deepseek", Model: "deepseek-flash",
-					InputPerMtok: 0.30, OutputPerMtok: 1.20, ReasoningPerMtok: 1.20,
-					CachedInputPerMtok: 0.006,
-					OffPeak: &PriceRates{
-						InputPerMtok: 0.15, OutputPerMtok: 0.60, ReasoningPerMtok: 0.60,
-						CachedInputPerMtok: 0.003,
+				ChatChain: []ChainEntry{
+					{Provider: "deepseek", Model: "deepseek-flash"},
+					{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
+				},
+				UtilityChain: []ChainEntry{
+					{Provider: "deepseek", Model: "deepseek-flash"},
+					{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
+				},
+				Providers: map[string]ProviderConfig{
+					"deepseek":  {Kind: "deepseek", Implementation: "genkit"},
+					"deepinfra": {Kind: "openai_compatible", BaseURL: "https://api.deepinfra.com/v1/openai", Implementation: "genkit"},
+				},
+				Limits: map[string]LimitConfig{
+					"deepseek":  {Concurrency: 4, RequestsPerMinute: 60},
+					"deepinfra": {Concurrency: 4, RequestsPerMinute: 60},
+				},
+				Prices: []PriceRow{
+					{
+						Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct",
+						InputPerMtok: 0.23, OutputPerMtok: 0.40,
 					},
-				}},
+					{
+						Provider: "deepseek", Model: "deepseek-flash",
+						InputPerMtok: 0.30, OutputPerMtok: 1.20, ReasoningPerMtok: 1.20,
+						CachedInputPerMtok: 0.006,
+						OffPeak: &PriceRates{
+							InputPerMtok: 0.15, OutputPerMtok: 0.60, ReasoningPerMtok: 0.60,
+							CachedInputPerMtok: 0.003,
+						},
+					},
+				},
 				PriceWindows: []PriceWindow{
 					{Name: "peak", StartHour: 1, EndHour: 4, Weekdays: []int{1, 2, 3, 4, 5}},
 					{Name: "peak", StartHour: 6, EndHour: 10, Weekdays: []int{1, 2, 3, 4, 5}},

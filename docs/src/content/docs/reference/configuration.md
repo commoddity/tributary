@@ -262,6 +262,16 @@ Empty chains let the server start headless; chat and utility handlers return `no
 
 Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is the YAML provider key uppercased, for example `TRIBUTARY_MODELS__DEEPSEEK_API_KEY` for a `deepseek` row.
 
+### A fallback for a refused answer
+
+A model that declines ("I am sorry, I cannot answer that question") is treated as a failed hop, and the chain moves to the next entry. A hop with no API key is skipped, so a chain works unchanged until the fallback's key is set.
+
+**The fallback must be a different model family.** Censorship is in the weights, not the serving host: on the same refused prompt, DeepInfra's copy of `deepseek-ai/DeepSeek-V4-Pro` declined identically to DeepSeek direct, and `Qwen/Qwen3-Max` returned `data_inspection_failed`. A same-family fallback therefore refuses too.
+
+The committed example uses `meta-llama/Llama-3.3-70B-Instruct` on DeepInfra: it answers the refused prompts, produces `[n]` citation markers the verifier recognises, and returns the planner's JSON. Measured against DeepSeek on the same questions, it matched on cited synthesis and caught a contradicting source that the primary had missed. At 0.23 / 0.40 per million tokens it is cheaper than DeepSeek's peak sheet (0.30 / 1.20) and dearer than its off-peak one on input alone (0.15 / 0.60).
+
+Two cheaper candidates were rejected: `mistralai/Mistral-Small-3.2-24B-Instruct-2506` writes `(1)(2)(3)` rather than `[1]`, which the citation parser does not recognise, so its citations would be dropped and every answer would become "the corpus does not cover this"; `ibm-granite/granite-4.2-30b` returned empty content.
+
 ## Research
 
 | Key | Default |
