@@ -1,18 +1,3 @@
-/**
- * Downloads a research export through the authenticated API.
- *
- * The report carries URLs like /v1/research/<id>/export.md, and the obvious way
- * to use one is an anchor. That cannot work here: auth is a bearer token the SPA
- * holds in memory and attaches only inside `fetch`, so a navigation sends no
- * credential and the API answers 401. The browser then saves the JSON error body
- * under the URL's last segment — which is the "export.json failed to download"
- * a reader sees, and which looks like a broken server rather than a missing
- * header.
- *
- * So the bytes are fetched with the token and handed over as a blob URL. The
- * filename comes from the server's Content-Disposition, because the server knows
- * the job id and this code does not.
- */
 import { authHeaders, APIError } from './api'
 
 /** ExportKind is one format the server can render. */
@@ -30,17 +15,6 @@ const fallbackName: Record<ExportKind, string> = {
   epub: 'report.epub',
 }
 
-/**
- * downloadExport fetches one export and saves or opens it.
- *
- * HTML is opened rather than saved: the server's print page is meant to be read
- * in a tab and printed from there, and an EPUB or Markdown file is meant to be
- * kept. Both go through the same authenticated fetch, so the only difference is
- * what happens to the blob.
- *
- * It throws an APIError with the server's own message on a failure, so the card
- * can say why instead of leaving the reader with a failed download.
- */
 export async function downloadExport(url: string, kind: ExportKind): Promise<void> {
   let res: Response
   try {
@@ -68,14 +42,6 @@ export async function downloadExport(url: string, kind: ExportKind): Promise<voi
   const objectURL = URL.createObjectURL(blob)
   try {
     if (kind === 'html') {
-      // A new tab, then released: the tab keeps its own reference to the
-      // document, and holding the blob any longer would leak it.
-      //
-      // Opened without `noopener` on purpose. That feature makes window.open
-      // return null even when the tab opened, so the null check below reported
-      // "the browser blocked the print tab" for every successful click. The
-      // opener is dropped on the returned window instead, which is the same
-      // guarantee and leaves null meaning what it says.
       const opened = window.open(objectURL, '_blank')
       if (opened === null) {
         throw new APIError(0, 'popup_blocked', 'The browser blocked the print tab. Allow pop-ups for this site.')

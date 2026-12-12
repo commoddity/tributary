@@ -44,8 +44,6 @@ describe('excerptAround', () => {
 
   it('snaps to a sentence boundary rather than mid-clause', () => {
     const got = excerptAround(paragraph, 'concrete analysis', 20)
-    // Whatever the pad, the window must begin where a sentence begins, not in
-    // the middle of one.
     const at = paragraph.indexOf(got.before)
     const lead = paragraph.slice(0, at)
     expect(lead === '' || /[.!?]["'”’)]*\s+$/.test(lead)).toBe(true)

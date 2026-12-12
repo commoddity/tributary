@@ -3,18 +3,6 @@ import { computed } from 'vue'
 
 import { Shimmer } from '@/components/ai-elements/shimmer'
 
-/**
- * What a running research job is doing, in one line that updates in place.
- *
- * The old screen showed a state word ("harvesting") and nothing else, so a job
- * that was working and a job that had silently died looked identical. The line
- * takes the same shimmer treatment the chat answer uses while it is progressing,
- * and turns into the real error when the job stops.
- *
- * The wording names the work rather than the state machine. A reader does not
- * know what "harvesting" is, and a percentage of an unknown job says nothing;
- * "Reading the corpus — 2 of 6 questions" does.
- */
 const props = defineProps<{
   state: string
   /** Sub-questions finished so far, and how many there are in total. */
@@ -44,20 +32,13 @@ const label = computed(() => {
       return 'Writing the report from what it read…'
     case 'reviewing':
       return 'Checking its own report for gaps…'
-    // An edit is its own wait: the model is called, and the page has no job state
-    // to show while it runs. Without these the buttons simply greyed out.
     case 'switching':
       return 'Reworking the plan for the new method…'
     case 'editing':
-      // A modified plan is still an execution of a plan, so the label says so while
-      // the step bar below keeps showing where the run has reached.
       return 'Applying your change to the plan, then reading the corpus…'
     case 'done':
       return 'Done.'
     case 'failed':
-      // The server sends a whole sentence now, so prefixing it would read
-      // "Stopped: The model stopped responding…". The sentence already says the
-      // job stopped, which is why it is shown on its own.
       return props.error !== '' && props.error !== undefined
         ? props.error
         : 'The research stopped before it finished. Trying again is the first thing to do.'
@@ -68,13 +49,6 @@ const label = computed(() => {
   }
 })
 
-/**
- * failed and running decide which affordances the line shows.
- *
- * `running` is deliberately wider than harvesting: every state between a job being
- * planned and its report being checked is work happening, so the spinner and the bar
- * belong in all of them.
- */
 const failed = computed(() => props.state === 'failed' || props.state === 'cancelled')
 const running = computed(
   () =>
@@ -86,14 +60,6 @@ const running = computed(
     props.state === 'editing',
 )
 
-/**
- * steps is the plan's sub-question count whenever a run is active.
- *
- * It used to be counted only in `harvesting`, so modifying a plan and starting the run
- * replaced the whole bar with the "applying your change" line: the reader lost sight of
- * how far the job had got at exactly the moment it started. The bar is the run's
- * progress whatever state precedes it.
- */
 const steps = computed(() => {
   if (failed.value) {
     return 0
@@ -102,12 +68,6 @@ const steps = computed(() => {
 })
 const done = computed(() => Math.min(props.finished ?? 0, steps.value))
 
-/**
- * indeterminate is a run whose plan size the page does not know yet.
- *
- * Planning, and an edit in flight, have no sub-question count. Drawing nothing then
- * made those phases look stalled; one moving segment says "working, size unknown".
- */
 const indeterminate = computed(() => steps.value === 0)
 
 /** showBar is true whenever work is happening or has been counted, and never failed. */

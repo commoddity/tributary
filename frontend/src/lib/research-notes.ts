@@ -1,10 +1,3 @@
-/**
- * Lifts a trailing disagreement or limit out of an answer.
- *
- * The model is asked to end with one line, `Disagreement:` or `Limit:`, and
- * only then. The argument stays the page; that line is shown under it. A line
- * of either kind earlier in the answer is left where the model wrote it.
- */
 
 export type ResearchNote = {
   kind: 'limit' | 'disagreement'

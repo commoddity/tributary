@@ -2,12 +2,6 @@
 import { onBeforeUnmount, watch } from 'vue'
 import { useStickToBottomContext } from 'vue-stick-to-bottom'
 
-/**
- * Reports whether the transcript is parked at either end.
- *
- * A fade is only a cue that more text is off-screen. At the top or the bottom
- * that cue would hide the text the reader just arrived at.
- */
 const emit = defineEmits<{
   edge: [edge: { atTop: boolean; atBottom: boolean }]
 }>()

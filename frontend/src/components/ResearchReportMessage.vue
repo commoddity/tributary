@@ -7,15 +7,6 @@ import SectionHeading from '@/components/SectionHeading.vue'
 import type { CitationPayload, ResearchTurnPayload } from '@/lib/api'
 import { citationContextKey, citeHref, type CitationContext } from '@/lib/citation-context'
 
-/**
- * A finished research report, read as a chat answer.
- *
- * The page is the argument; the citations are the audit layer. Reusing
- * CitedAnswer means the same chips, the same popover and the same "Read …"
- * line a chat answer gets, so a report does not invent a second reading
- * experience. A report that could not fill a sub-question says so first,
- * because a thin report that looks complete is worse than one that admits it.
- */
 const props = defineProps<{
   payload: ResearchTurnPayload
   citations: CitationPayload[]
@@ -42,13 +33,6 @@ const sections = computed(() => props.payload.sections ?? [])
 const contradictions = computed(() => props.payload.contradictions ?? [])
 const questions = computed(() => props.payload.open_questions ?? [])
 
-/**
- * The export URLs the server wrote into the payload. They are not used as href:
- * the API authenticates with a bearer token that only `fetch` can attach, so an
- * anchor navigates without it and the browser saves a 401 JSON body as
- * "export.json". Each button fetches the bytes and hands them to the browser
- * instead.
- */
 const exportFormats = computed(() => {
   const links = props.payload.exports ?? {}
   return [

@@ -1,14 +1,3 @@
-/**
- * Widens a cited span to the paragraph around it.
- *
- * A citation's quote is chosen by the model and can be a single clause, which
- * tells a reader what was said but not what it was responding to. The expanded
- * passage is available from the API, so the popover shows a window of it with
- * the quoted span marked, rather than the bare fragment.
- *
- * The window is bounded so a whole chapter never lands in a tooltip, and it is
- * snapped to sentence edges so the excerpt does not begin or end mid-clause.
- */
 
 /** Characters of context kept on each side of the quote. */
 const DEFAULT_PAD = 420
@@ -111,12 +100,6 @@ function snapForward(text: string, at: number): number {
   return text.length
 }
 
-/**
- * excerptAround returns a readable window of `text` containing `quote`.
- *
- * When the quote cannot be found the whole (already bounded) text is returned
- * unmarked, so the caller still has something honest to show.
- */
 export function excerptAround(text: string, quote: string, pad: number = DEFAULT_PAD): Excerpt {
   const body = text.trim()
   if (body === '') return { before: '', mark: '', after: '' }

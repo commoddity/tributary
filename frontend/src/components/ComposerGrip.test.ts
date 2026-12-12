@@ -10,12 +10,6 @@ function mountGrip(height = 109) {
 }
 
 describe('ComposerGrip', () => {
-  /**
-   * A drag must move the height it reports, not a copy of it.
-   *
-   * The first version bound the height but never declared it, so the box measured the same
-   * after every drag: the handle was there and did nothing.
-   */
   it('reports a taller height when dragged down', async () => {
     const wrapper = mountGrip()
     const grip = wrapper.get('[data-testid="composer-grip"]')
@@ -43,12 +37,6 @@ describe('ComposerGrip', () => {
     wrapper.unmount()
   })
 
-  /**
-   * A pointer is not the only way to reach a corner grip, so the arrows resize too.
-   *
-   * The step is a line of text (16px), and shift takes a larger one, so the box can be
-   * opened up without a mouse.
-   */
   it('resizes with the arrow keys', async () => {
     const wrapper = mountGrip(183)
     const grip = wrapper.get('[data-testid="composer-grip"]')
@@ -67,8 +55,6 @@ describe('ComposerGrip', () => {
     wrapper.unmount()
   })
 
-  // A separator rather than a button alone: the role is what tells a screen reader this
-  // changes the size of something, and the value makes the current size readable.
   it('names itself as a horizontal separator with its range', () => {
     const wrapper = mountGrip(120)
     const grip = wrapper.get('[data-testid="composer-grip"]')

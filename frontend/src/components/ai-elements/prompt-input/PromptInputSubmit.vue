@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// import type { InputGroupButtonVariants } from '@/components/ui/input-group'
 import type { ChatStatus } from '@/components/ai-elements/local-ai'
 import type { HTMLAttributes } from 'vue'
 import { CornerDownLeftIcon, Loader2Icon, SquareIcon, XIcon } from '@lucide/vue'
@@ -14,13 +13,6 @@ interface Props extends /* @vue-ignore */ InputGroupButtonProps {
   status?: ChatStatus
   variant?: InputGroupButtonProps['variant']
   size?: InputGroupButtonProps['size']
-  /**
-   * label puts visible words beside the icon.
-   *
-   * Absent in the dock by default: the composer's action is chosen by the segmented
-   * control beside it, so a bare enter mark was enough. A labelled variant exists because
-   * an icon-only button reads as decoration next to two labelled ones.
-   */
   label?: string
 }
 

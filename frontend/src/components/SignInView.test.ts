@@ -11,7 +11,6 @@ describe('SignInView', () => {
     const buttons = wrapper.findAll('button')
     expect(buttons).toHaveLength(1)
     expect(buttons[0].text()).toMatch(/sign in/i)
-    // Public sign-up is disabled in the auth server; the app never links to it.
     expect(wrapper.find('a').exists()).toBe(false)
     expect(wrapper.text().toLowerCase()).not.toContain('sign up')
     expect(wrapper.text().toLowerCase()).not.toContain('register')
@@ -27,7 +26,6 @@ describe('SignInView', () => {
   it('is reachable by keyboard', () => {
     const wrapper = mount(SignInView, { props: { onSignIn: vi.fn() } })
     const button = wrapper.find('button').element as HTMLButtonElement
-    // A native button is focusable and activates on Enter or Space.
     expect(button.tagName).toBe('BUTTON')
     expect(button.disabled).toBe(false)
     expect(button.tabIndex).toBe(0)

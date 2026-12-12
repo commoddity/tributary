@@ -2,13 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { citedWorks, compareQuestion, comparisonHint, comparisonQuestion } from './follow-up'
 
-/**
- * A report's cited works are what the compare section offers.
- *
- * Distinct by document, not by citation: a book cited from nine passages is one
- * work a reader can pick, and listing it nine times would make the picker read as
- * nine sources.
- */
 describe('citedWorks', () => {
   const citations = [
     { n: 1, document_id: 42, title: 'A Cited Book', kind: 'book' },
@@ -76,8 +69,6 @@ describe('comparisonQuestion', () => {
     )
   })
 
-  // Setting a pair and pressing send with nothing typed still has to be a question: the
-  // comparison is the question.
   it('asks the standard comparison when nothing was typed', () => {
     expect(comparisonQuestion('   ', ['A Work', 'Another Work'])).toBe(
       compareQuestion(['A Work', 'Another Work']),

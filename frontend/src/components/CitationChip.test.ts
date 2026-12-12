@@ -8,10 +8,6 @@ import type { CitationPayload } from '@/lib/api'
 
 const base: CitationPayload = { n: 1, quote: 'A quoted sentence.', title: 'River Notes', source: 'Example' }
 
-// The card body is a reka-ui hover card: its content is portalled and only
-// mounts on a real pointer interaction, which jsdom does not simulate. The
-// chip's own contract is what these tests cover, so the body is stubbed and its
-// rendered output asserted through the slot content the chip passes down.
 function render(citation: CitationPayload) {
   return mount(CitationChip, {
     props: { citation },

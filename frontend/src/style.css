@@ -1,37 +1,15 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn-vue/tailwind.css";
-/*
-  The font faces are not imported here: they live in `src/fonts.css`, which
-  `index.html` links directly. A font imported by a module is only requested after
-  the module graph has run, so the text paints in a fallback face and reflows when
-  the real one arrives. Linking the faces from the document starts those requests
-  alongside the script instead of behind it.
-
-  Chivo is the display-minus face: everything except the wordmark and section
-  headings. Aboreto is the display face. Both are self-hosted, which is what keeps
-  them inside the CSP — `font-src` falls back to `default-src 'self'` — and nothing
-  here reaches a third-party font CDN.
-
-  Chivo ships as a variable font, so the whole 100–900 weight range is one pair of
-  files rather than one file per weight. The italic file is imported too: the
-  research surfaces set helper notes and relation verbs in italic, and without it
-  the browser synthesises an oblique, which is visibly worse and is not the design.
-*/
+/* The faces live in fonts.css, linked from index.html, so they are fetched before first paint. */
 
 @custom-variant dark (&:where(.dark, .dark *));
-
 
 body {
   font-family: 'Chivo Variable',
   system-ui,
   sans-serif;
-  /*
-    Unstyled text is the majority of the page — every paragraph that carries no
-    weight utility inherits this — so the body rule is what actually sets the
-    page's colour. It must match `--font-weight-normal`, or the classed text
-    shifts and the bulk of the page does not.
-  */
+  /* Must match --font-weight-normal: unclassed paragraphs inherit this rule. */
   font-weight: 300;
 }
 
@@ -84,19 +62,7 @@ body {
   --font-sans: 'Chivo Variable', system-ui, sans-serif;
   --font-heading: var(--font-sans);
   --font-display: 'Aboreto', ui-serif, Georgia, serif;
-  /*
-    Chivo carries more weight at the same numeric value than the system sans it
-    replaced, so every utility rendered a step too heavy: body copy read like
-    emphasis and emphasis read like a heading. The scale is shifted down here
-    rather than at each call site, so `font-medium` keeps meaning "a little
-    heavier than the text around it" instead of "600".
-
-    Two steps under the conventional 400/500/600. It is a variable face, so these
-    are real weights rather than snapped approximations: 300 body copy keeps the
-    colour of the page light while 400/500/600 still carry the hierarchy, and a
-    half step would not have been enough — the page read heavy at 400 and still
-    read slightly heavy at 350.
-  */
+  /* Chivo reads a step heavy at the conventional scale, so the scale sits two steps low. */
   --font-weight-normal: 300;
   --font-weight-medium: 400;
   --font-weight-semibold: 500;
@@ -177,12 +143,7 @@ body {
   --sidebar-ring: oklch(0.708 0 0);
 }
 
-/*
- * Dark tokens, applied by a class rather than the OS query.
- *
- * There is a theme switch in the header, so the reader decides; `public/theme.js` sets
- * `.dark` from their choice before the first paint.
- */
+/* Dark tokens, applied by a class: public/theme.js sets `.dark` before first paint. */
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
@@ -244,14 +205,8 @@ body {
   }
 }
 
-/* Transcript text fades into the page as it leaves the scroll box, at the top edge under
-   the question header and at the bottom above the composer.
-
-   No `backdrop-filter` on either. Blurring a region that holds near-white text on a dark
-   page spreads the white pixels into the surrounding dark and reads as a grey haze over
-   the fade — a whitening effect rather than a fade to the page colour. The gradient alone
-   composits against `--background`, so the text goes to the page's own colour and nothing
-   else. The mask went with the blur: it only existed to keep the blur inside the band. */
+/* No backdrop-filter here: blurring near-white text into a dark page reads as a grey haze.
+   The fix is a plain gradient. */
 .plan-scroll-fade-down {
   background: linear-gradient(to bottom, var(--background) 0%, transparent 100%);
 }
@@ -260,10 +215,7 @@ body {
   background: linear-gradient(to top, var(--background) 0%, transparent 100%);
 }
 
-/* A rule that fades out at both ends, so it separates two blocks without ending in a blunt
-   stop. A plain border reads as a hard edge on a centred column; the gradient ties the line
-   to the page instead. The fade is a fixed 4rem rather than a percentage, so it looks the
-   same on a narrow column and a wide one. */
+/* A fixed 4rem fade, not a percentage, so it looks the same on any column width. */
 .feathered-rule {
   background: linear-gradient(
     to right,
@@ -274,9 +226,7 @@ body {
   );
 }
 
-/* The progress bar of an unknown length: one segment travelling the track. It
-   exists so planning and an in-flight edit show motion rather than a gap where
-   the step bar usually sits. */
+/* One segment travelling the track, so a planning step shows motion. */
 .progress-sweep {
   animation: progress-sweep 1.4s ease-in-out infinite;
 }
@@ -304,13 +254,7 @@ body {
   }
 }
 
-/*
- * The composer's two small motions.
- *
- * The submit's word fades in when the armed action changes: at a fixed width the letters
- * swap in place, and an instant swap reads as the wrong word having been there. The
- * selected segment's label pops, so choosing a mode registers as a press.
- */
+/* The submit word fades in on an armed action, and the chosen segment's label pops. */
 @keyframes action-label-fade {
   from {
     opacity: 0;

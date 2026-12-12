@@ -1,9 +1,4 @@
 // A signed-in session for view tests.
-//
-// The real session asks the API who the cookie belongs to, so a test that only
-// needs the app shell to render past the sign-in gate installs this instead of
-// standing up a fake auth server. Kept beside the module rather than in a test
-// file so the three view specs that need it share one definition.
 
 import { reactive } from 'vue'
 

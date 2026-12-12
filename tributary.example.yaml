@@ -1,18 +1,3 @@
-# Local-dev configuration. `make quickstart` copies this file to
-# tributary.local.yaml when that file is absent. `make dev-up` uses
-# tributary.local.yaml when it exists, and this file otherwise.
-# Secrets are environment variables, never keys in this file.
-#
-# A production deployment supplies its own file with --config or
-# TRIBUTARY_CONFIG. This repository does not ship one.
-#
-#   TRIBUTARY_DB__URL          database URL (no default; empty means the DB is not configured)
-#   TRIBUTARY_AUTH__PUSH_TOKEN   bearer token that tributary-cli push sends (ingest:write)
-#   TRIBUTARY_EMBED__API_KEY   embedding endpoint key (empty sends no Authorization header)
-#   TRIBUTARY_EMBED__LOCAL_API_KEY, TRIBUTARY_EMBED__BULK_API_KEY  keys for `tributary-cli embed check` only
-#
-# Override a key below with TRIBUTARY_<SECTION>__<KEY>, for example TRIBUTARY_HTTP__LISTEN.
-# Unknown keys and unknown TRIBUTARY_* variables fail startup.
 
 http:
   listen: 127.0.0.1:8080
@@ -28,11 +13,6 @@ chunk:
   transcript_window: 90s
 embed:
   # base_url stops at the version prefix; the client appends /embeddings.
-  # Set base_url and model together. A host Ollama daemon is
-  #   base_url: http://127.0.0.1:11434/v1   model: qwen3-embedding:4b
-  # The Compose ollama service is http://ollama:11434/v1. Only one embedding
-  # set is active at a time; reset the database before the first ingest under
-  # a new endpoint_label.
   base_url: https://api.deepinfra.com/v1/openai
   model: Qwen/Qwen3-Embedding-8B
   # Schema stores only halfvec(1024). Qwen3-8B is natively wider; Matryoshka
@@ -54,18 +34,6 @@ search:
   max_per_document: 3
   max_per_source: 4
   max_query_bytes: 2000
-# chat.context_budget_tokens bounds the total passage text supplied to one chat
-# answer, across every retrieved passage. Spend is fixed by this number however
-# long the sections are; the number of passages follows from it, so short
-# sections fit more passages and one huge section is supplied as a marked
-# extract rather than bloating the prompt. min_passages is the floor included
-# even when the budget is spent. 16000-1000000 and 1-10 respectively.
-#
-# Measured on a ~4,600-document corpus over 20 questions: 16,000 scored 61% of
-# judged dimensions at $0.0061 per question, while 64,000 scored 55% at $0.0105.
-# The larger budget admitted loosely relevant passages that answers then cited
-# for claims they did not support, so it cost more and answered less faithfully.
-# 16,000 is the floor the config permits; see concepts/tuning-retrieval.
 chat:
   context_budget_tokens: 16000
   min_passages: 3
@@ -74,10 +42,10 @@ chat:
 # Private method files stay outside this repository.
 research:
   method_dirs: ""
-  job_budget_usd: 0.25   # 0.05..2, reserved when a job is created
-  rerank: false         # research searches use fused order; the reranker costs ~10s per query
-  lease_ttl: 30s         # 5s..120s, how long a worker holds a job
-  temperature: ""        # 0..2, sent on every research model call; empty keeps the provider default
+  job_budget_usd: 0.25
+  rerank: false
+  lease_ttl: 30s
+  temperature: ""
 reading:
   transcript_pad: 120s
 links:
@@ -95,16 +63,12 @@ rerank:
 mcp:
   name: tributary
   instructions: "Search the corpus, then fetch a document by its id to read a page. Call expand with a chunk_id to read the surrounding section. Cite the title and the url returned by the tool. Verbatim text follows the server display policy and may be shorter than the stored passage."
-# identity is a non-secret section: the issuer and audience name the auth server's
-# API, and are safe in this file. Set both or neither; serve refuses to start
-# without them. issuer must equal discovery's `issuer` byte for byte, trailing
-# slash included.
 identity:
-  issuer: ""            # e.g. https://auth.example.test/
-  audience: ""          # the API identifier, e.g. https://api.example.test
-  jwks_cache_ttl: 10m   # 1m..24h
-  leeway: 30s           # 0..5m of clock skew for exp and nbf
-  ca_file: ""           # extra CA for the issuer's TLS, e.g. /etc/tributary/ca.pem
+  issuer: ""
+  audience: ""
+  jwks_cache_ttl: 10m
+  leeway: 30s
+  ca_file: ""
 # usage seeds the instance limits on first migration. The admin API changes
 # them at runtime without a restart; these values are only the defaults.
 usage:
@@ -112,17 +76,12 @@ usage:
   daily_research: 1
   monthly_cap_usd: 20
   estimate_output_tokens: 800
-# web_auth configures the browser app. Everything here except client_secret is
-# served to the browser at GET /v1/auth/config. The app is a confidential client:
-# the API performs the code exchange and holds the tokens, so client_secret comes
-# only from TRIBUTARY_WEB_AUTH__CLIENT_SECRET and is never in this file. Leave
-# issuer empty to run with the API only.
 web_auth:
-  issuer: ""                                   # e.g. https://auth.example.test/
-  client_id: ""                                # the web application's client id
-  audience: ""                                 # the same API identifier as identity.audience
-  redirect_uri: ""                             # e.g. https://app.example.test/v1/auth/callback
-  logout_redirect_uri: ""                      # e.g. https://app.example.test/
+  issuer: ""
+  client_id: ""
+  audience: ""
+  redirect_uri: ""
+  logout_redirect_uri: ""
 models:
   chat_chain:
     - provider: deepseek
@@ -137,20 +96,6 @@ models:
     deepseek:
       concurrency: 4
       requests_per_minute: 60
-  # Prices are required for any paid path: the usage ledger and the evaluation
-  # cost cap both multiply tokens by these rates, and a model with no row is
-  # treated as free rather than unknown. `tributary-cli eval run` refuses to start
-  # when a model it will call has no price here.
-  #
-  # The four rates on a row are the peak sheet. A provider that discounts outside
-  # peak hours adds an `off_peak` sheet, and `price_windows` says when the peak
-  # sheet applies. Nothing about that is in the Go code: the windows are your
-  # provider's published terms, so they live here where their owner can change
-  # them without a release.
-  #
-  # A run prints the window it was billed in, and prices every call at the sheet in
-  # force when that call arrived. A run straddling a boundary is priced correctly,
-  # which a rate fixed at startup would get wrong.
   prices:
     - provider: deepseek
       model: deepseek-flash
@@ -171,8 +116,6 @@ models:
         cached_input_per_mtok: 0.003
 
   # When the peak sheet applies, in UTC. Half-open intervals: [start_hour, end_hour).
-  # Empty means the peak sheet applies at every hour, which is what a provider with a
-  # single rate wants. 1 is Monday and 5 is Friday, matching Go's time.Weekday.
   price_windows:
     - name: peak
       start_hour: 1
@@ -182,6 +125,3 @@ models:
       start_hour: 6
       end_hour: 10
       weekdays: [1, 2, 3, 4, 5]
-# API keys: TRIBUTARY_MODELS__<PROVIDER>_API_KEY (provider name uppercased, e.g. TRIBUTARY_MODELS__DEEPSEEK_API_KEY)
-# A built-in scripted model needs no key. Name it as a provider here only for
-# an offline UI smoke test, and do not commit that file.

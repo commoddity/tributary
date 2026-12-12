@@ -1,12 +1,4 @@
 <script setup lang="ts">
-/**
- * Confirms a file download before it starts.
- *
- * A single click that silently writes an EPUB to disk is the wrong default:
- * the reader cannot tell a preview from a transfer, and on a metered or shared
- * connection the size is the thing they would have wanted to know first. The
- * dialog states what is about to happen, and does nothing until asked.
- */
 import { computed } from 'vue'
 
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'

@@ -4,14 +4,6 @@ const origin = 'http://127.0.0.1:4173'
 
 export default defineConfig({
   testDir: './e2e',
-  // These drive the real Compose stack: a real sign-in, and in one case a real
-  // research job. The CI suite runs on an isolated origin with no API behind it,
-  // so they only fail there, and for the wrong reason. The list is explicit rather
-  // than a glob, because the isolated suite still runs playback.spec.ts.
-  //
-  // The exclusion is conditional because Playwright applies testIgnore to an
-  // explicitly-named file too, which would make `yarn test:e2e-live` find no
-  // tests. TRIBUTARY_E2E_LIVE=1 is what that script sets.
   testIgnore:
     process.env.TRIBUTARY_E2E_LIVE === '1'
       ? []

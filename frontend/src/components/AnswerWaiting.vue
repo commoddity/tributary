@@ -1,13 +1,4 @@
 <script setup lang="ts">
-/**
- * The placeholder shown while an answer is still being produced.
- *
- * "Waiting" for thirty seconds tells a reader nothing and looks like a hang.
- * The phase the engine reports — searching, reading, writing — is a real
- * signal, so it is shown as a verb in a shimmer that keeps moving, and the
- * descriptions rotate so the wait visibly progresses even when the phase is
- * unchanged for a while.
- */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 import { Shimmer } from '@/components/ai-elements/shimmer'

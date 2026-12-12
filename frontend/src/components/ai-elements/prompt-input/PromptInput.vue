@@ -15,15 +15,6 @@ const props = defineProps<{
   maxFiles?: number
   maxFileSize?: number
   initialInput?: string
-  /**
-   * draft puts text back in the composer when the parent owns it.
-   *
-   * A research request that the server refuses stores nothing, so the composer
-   * had already cleared itself and the reader's question was gone. The parent
-   * sends the text it wants restored; the composer adopts it. It is an object
-   * with a sequence number rather than a plain string, so restoring the same
-   * text twice still triggers the watcher.
-   */
   draft?: { text: string; seq: number }
 }>()
 
@@ -86,14 +77,6 @@ if (!context) {
 
 const { fileInputRef, addFiles, submitForm, setTextInput } = context
 
-// A failed research request puts its question back. Watched rather than read once, because
-// the failure arrives after the composer has already cleared.
-//
-// `immediate` is not optional: a refused first question takes the start screen away, so the
-// composer that received the failure unmounts and a different one mounts in the dock. A
-// non-immediate watcher only fires on a change, so that new instance started empty and the
-// reader's words were lost anyway. The sequence number makes each restore apply once, so
-// remounting cannot resurrect an older draft over what the reader has since typed.
 let appliedDraft = 0
 watch(
   () => props.draft,

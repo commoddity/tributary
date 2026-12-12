@@ -15,19 +15,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import type { SourceOption } from '@/lib/research'
 import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
 
-/**
- * The plan checkpoint's one editable surface, docked above the composer.
- *
- * It lives here rather than inside the plan card because the card scrolls away
- * with the transcript: a reader reviewing a long plan, or a long report above it,
- * loses the controls they need at exactly the moment they are deciding. Docked,
- * the next action is always on screen — collapsed to a chevron with a hint, or
- * open to edit.
- *
- * Start research is outside the collapsible content on purpose. It is the
- * decision the checkpoint exists for, so it is visible whether the panel is open
- * or closed, and it sits where the chat composer's submit button sits.
- */
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
 type PlanConcept = { id?: string; term: string; kind?: string; period?: string; sense?: string; gloss?: string }
 type PlanMethod = { name: string; description?: string; when_to_use?: string }
@@ -36,13 +23,6 @@ type PlanWork = {
   author?: string
   year?: number
   in_corpus: boolean
-  /**
-   * True for a work the reader added. Only those can be taken back: the planner's
-   * own choices are the plan's proposal about what to read.
-   *
-   * It comes from the plan rather than from this component's state, because a
-   * reload clears local state and every work then looked planner-chosen.
-   */
   added_by_reader?: boolean
 }
 
@@ -55,15 +35,6 @@ const props = defineProps<{
   busy?: boolean
   /** Results of a source search, supplied by the parent. */
   sourceResults?: SourceOption[]
-  /**
-   * Works the corpus actually offers for this plan, from the same search the card
-   * previews.
-   *
-   * The card shows these read-only, and the panel is the only place a source can be
-   * added — so listing them here is what turns "here is what the corpus has" into
-   * something the reader can act on. Without it the reader had to know a title and
-   * type it into the search, while the app had already found the relevant works.
-   */
   suggestions?: PlanWork[]
   sourceSearching?: boolean
 }>()
@@ -76,21 +47,9 @@ const emit = defineEmits<{
   searchSources: [query: string]
 }>()
 
-/**
- * PlanModification is what this panel hands the parent when the reader applies.
- *
- * A diff, not a whole plan: the turn payload omits the queries, so a plan rebuilt
- * from it fails the server's validator. The parent applies this to the stored
- * plan it fetched.
- */
 type PlanModification = {
   method: string
   addedSources: string[]
-  /**
-   * Works the reader removed. Only a work the plan marks `added_by_reader` can
-   * appear here, so this takes back a reader's own addition and never one the
-   * planner chose.
-   */
   removedSources: string[]
   instruction: string
   /** Set by Start: write the change, then approve. */
@@ -100,13 +59,6 @@ type PlanModification = {
 const heldWorks = computed(() => (props.works ?? []).filter((work) => work.in_corpus))
 /** planWorks are the works the plan reads, with their origin. */
 const planWorks = computed(() => heldWorks.value.filter((work) => !removedStaged.value.includes(work.title)))
-/**
- * removedStaged holds works the reader removed from the plan.
- *
- * Only works the plan marks `added_by_reader` can enter this list, so a removal
- * here always takes back something the reader added. It is kept so the write can
- * send it, not so the UI can express arbitrary deletion.
- */
 const removedStaged = ref<string[]>([])
 
 /** removeStoredSource stages the removal of a work the reader added. */
@@ -125,12 +77,6 @@ const missingWorks = computed(() =>
 )
 const methodChoices = computed(() => props.methods ?? [])
 
-/**
- * methodDescriptionOf is what a method does, for the option text and the tooltip.
- *
- * It reads `description`, not `when_to_use`: the picker's job is to say what each
- * method *is*, while "when to use it" is a judgement the reader is making.
- */
 function methodDescriptionOf(choice: PlanMethod): string {
   const description = (choice.description ?? '').trim()
   return description !== '' ? description : (choice.when_to_use ?? '').trim()
@@ -153,11 +99,6 @@ const sourceQuery = ref('')
 const pickerOpen = ref(false)
 const pickerQuery = ref('')
 
-/**
- * Reset when the plan changes, so a refresh after applying does not leave a
- * phantom diff. The snapshot is a string because the props are fresh arrays on
- * every render, and watching them by reference fired on mount.
- */
 const planFingerprint = computed(() =>
   JSON.stringify([props.method, props.works ?? [], props.subQuestions ?? []]),
 )
@@ -186,11 +127,6 @@ const remainingSources = computed(
   () => Math.max(0, heldWorks.value.length - removedStaged.value.length + addedSources.value.length),
 )
 
-/**
- * WORKS_FIXED_HINT explains the fixed badge. Only a work the reader added can be
- * removed, so the template binds remove to `work.added_by_reader`; the test pins
- * the held-work badge.
- */
 const WORKS_FIXED_HINT =
   'This work came with the plan, because the question is about it. Add another to read alongside it.'
 
@@ -215,15 +151,6 @@ const selectableResults = computed(() => {
   return (props.sourceResults ?? []).filter((item) => !already.has(item.title.trim().toLowerCase()))
 })
 
-/**
- * comparisonNeedsAnotherSource is the one rule the server enforces per method.
- *
- * compare-sources says the report sets works beside each other, and one work
- * cannot be compared with anything. Saying so here — before the reader presses a
- * button and gets a rejection — is the difference between a rule and a trap. It
- * counts what the plan would read after the staged changes, so adding or removing
- * a work updates it immediately.
- */
 const comparisonNeedsAnotherSource = computed(
   () => stagedMethod.value === 'compare-sources' && remainingSources.value === 1,
 )
@@ -250,14 +177,6 @@ function addSource(option: SourceOption) {
   sourceQuery.value = ''
 }
 
-/**
- * removeSource takes back an addition the reader made.
- *
- * That is the only removal there is: a work the plan came with has no remove
- * control, so this cannot be reached with one. It is called "remove" because that
- * is the word on the button, and it undoes staging rather than deleting anything
- * the plan proposed.
- */
 function removeSource(title: string) {
   const at = addedSources.value.findIndex((t) => t.toLowerCase() === title.toLowerCase())
   if (at >= 0) {
@@ -290,14 +209,6 @@ function onStartClick() {
   confirmStart.value = true
 }
 
-/**
- * collapseForStart folds the panel away once the research begins.
- *
- * Starting is the end of the decision this panel exists for: the reader has
- * chosen, and an open editing panel over a running job invites changes that can no
- * longer be applied. Collapsing leaves the plan and the progress line as the
- * things on screen.
- */
 function collapseForStart() {
   open.value = false
   confirmStart.value = false
@@ -319,12 +230,6 @@ function confirmStartAndStart() {
   })
 }
 
-/**
- * Start without applying: the plan goes as it stands.
- *
- * Its own exit because the alternative was cancel, watch the staged state clear,
- * then press Start — three actions for one decision.
- */
 function confirmStartDiscarding() {
   collapseForStart()
   stagedMethod.value = props.method

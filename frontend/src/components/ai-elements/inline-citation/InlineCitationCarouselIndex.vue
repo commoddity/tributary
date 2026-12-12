@@ -26,7 +26,6 @@ const stop = watch(carouselApi, (api) => {
   if (!api)
     return
 
-  // Watch only once
   nextTick(() => stop())
 
   updateState()

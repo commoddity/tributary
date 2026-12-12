@@ -16,8 +16,6 @@ describe('SourcesButton', () => {
     expect(wrapper.text()).toContain('View all Sources (2)')
   })
 
-  // A book cited from nine passages is one work. Counting passages would tell the
-  // reader the library grew when it did not.
   it('counts a work once however many passages cite it', () => {
     const wrapper = mount(SourcesButton, {
       props: {
@@ -34,18 +32,10 @@ describe('SourcesButton', () => {
     expect(mount(SourcesButton, { props: { citations: [] } }).find('button').exists()).toBe(false)
   })
 
-  /**
-   * The icon is the affordance.
-   *
-   * A chevron said "this opens a list below it", which was true of the old anchored
-   * panel and wrong once the list became a modal. A maximise mark says it opens
-   * something over what the reader is looking at.
-   */
   it('carries an expand icon and announces a dialog', () => {
     const wrapper = mount(SourcesButton, { props: { citations } })
     const button = wrapper.get('button')
     expect(button.attributes('aria-haspopup')).toBe('dialog')
-    // The icon renders as an svg with no text, so it cannot be mistaken for a label.
     const icon = button.find('svg')
     expect(icon.exists()).toBe(true)
     expect(icon.classes().join(' ')).toMatch(/lucide-maximize-2/)

@@ -55,7 +55,6 @@ describe('citationDetails', () => {
       n: 1,
       quote: 'a span',
       title: 'An Article',
-      // The provider slug the server sends for filtering.
       source: 'example-feed',
       source_name: 'Hood Communist',
       source_link: 'https://hoodcommunist.org/x',
@@ -82,8 +81,6 @@ describe('citationDetails', () => {
     })
   })
 
-  // A citation field is attacker-adjacent: it comes from ingested documents.
-  // A non-http scheme must never reach an anchor or a download.
   it('refuses a non-http link scheme', () => {
     const details = citationDetails({
       n: 5,
@@ -137,8 +134,6 @@ describe('citationActions', () => {
     expect(actions).toEqual(['external', 'download', 'expand'])
   })
 
-  // Expand is the one action that works without a resolved link: the passage is
-  // already in the database, so the reader can always see it in context.
   it('always offers expand', () => {
     expect(citationActions(citationDetails({ n: 3, quote: 'q' }))).toEqual(['expand'])
   })

@@ -1,37 +1,12 @@
 <script setup lang="ts">
-/**
- * The empty state of a new chat.
- *
- * It has to answer one question in a first glance: what can I ask this library? So it says
- * what the product does in two sentences, then offers three example questions drawn from the
- * corpus's own subjects rather than two fixed prompts that would fit any corpus.
- *
- * The three are a random pick from a stored pool of fifty (see `research.Suggestions`). The
- * pool is generated in the background, so this component may be handed nothing at all: it then
- * falls back to its fixed pair, which is why those still exist.
- */
 import { computed } from 'vue'
 
 const props = defineProps<{
   /** Example questions drawn from the corpus, at most three. May be empty. */
   suggestions: string[]
-  /**
-   * counts is how much the library holds, for the banner under the title.
-   *
-   * Absent while the facets are loading, and absent for good if the request fails: the
-   * banner is context, not a control, so a missing count must not hold up the screen.
-   */
   counts?: { documents: number; books: number; articles: number }
 }>()
 
-/**
- * counter states the library's size in works, which is what makes the examples credible.
- *
- * Books and articles are named separately because they are the two kinds a reader asks
- * about; anything else in the corpus is counted only in the total. Two sizes, not one: a
- * library of four thousand articles and one book is a different collection from the reverse,
- * and the reader decides what to ask from that.
- */
 const counter = computed(() => {
   const counts = props.counts
   if (!counts || counts.documents <= 0) {
@@ -56,13 +31,6 @@ const emit = defineEmits<{
 /** The fixed pair, shown when the pool is not written yet or the corpus is empty. */
 const FALLBACK = ['What subjects are in the corpus?', 'Which documents mention a place?']
 
-/**
- * shown is what the reader sees.
- *
- * A stored pool wins outright rather than being topped up with the fallback: three examples
- * about this corpus and one generic question would look like a mistake, and the fallback pair
- * is about the tool rather than the library.
- */
 const shown = computed(() => {
   const fromPool = props.suggestions.filter((question) => question.trim() !== '')
   return fromPool.length > 0 ? fromPool : FALLBACK

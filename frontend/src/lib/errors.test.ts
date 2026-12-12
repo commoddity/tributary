@@ -20,8 +20,6 @@ describe('noticeFor', () => {
   })
 
   it('uses the caller sentence for a failure that is not an API refusal', () => {
-    // A dropped connection has no code and no status; the caller knows what it was
-    // doing, so its sentence is better than a generic one.
     const { message, detail } = noticeFor(new TypeError('Failed to fetch'), 'The report could not be downloaded.')
     expect(message).toBe('The report could not be downloaded.')
     expect(message.endsWith('.')).toBe(true)
@@ -38,8 +36,6 @@ describe('noticeFor', () => {
   })
 
   it('has a sentence for every code the API can send', () => {
-    // The generic fallback is the failure this feature exists to remove, so every
-    // code the research handlers emit gets its own advice.
     const codes = [
       'wrong_state', 'stale_plan', 'plan_invalid', 'invalid_plan', 'unknown_method',
       'limit_reached', 'unauthorized', 'not_found', 'too_large', 'not_configured',
@@ -84,22 +80,16 @@ describe('redact', () => {
   })
 
   it('drops the credential after an auth scheme, not just the scheme', () => {
-    // `Authorization: Basic abc` once came back as `Authorization:[redacted] abc`,
-    // which removed the word and displayed the secret.
     expect(redact('Authorization: Basic dXNlcjpwYXNz')).toBe('Authorization: Basic [redacted]')
     expect(redact('authorization: bearer sk-lower')).toBe('authorization: bearer [redacted]')
   })
 
   it('terminates on repeated markers instead of looping', () => {
-    // The naive rescan rewrote `Bearer x` to `Bearer [redacted]`, found the marker
-    // again at the same index, and hung. This is the regression guard.
     const out = redact('Bearer a Bearer b Bearer c')
     expect(out).toBe('Bearer [redacted] Bearer [redacted] Bearer [redacted]')
   })
 
   it('keeps the cause before and after a marker', () => {
-    // The mirrored regression: a builder that only writes from the marker onward
-    // returns a bare `Bearer [redacted]` and throws the diagnosis away.
     const out = redact('research: provider failed: Bearer sk-live-9 then gave up')
     expect(out).toContain('research: provider failed:')
     expect(out).toContain('then gave up')
@@ -107,8 +97,6 @@ describe('redact', () => {
   })
 
   it('removes a credential containing a colon whole', () => {
-    // Why a colon is not a terminator: a base64 secret can contain one, and
-    // stopping there would print the rest of the key.
     const out = redact('api_key=abc:def:ghi then the call failed')
     expect(out).not.toContain('def')
     expect(out).not.toContain('ghi')

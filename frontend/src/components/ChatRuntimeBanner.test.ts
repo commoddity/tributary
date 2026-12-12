@@ -15,7 +15,6 @@ describe('ChatRuntimeBanner', () => {
   it('does not name a provider the operator may not use', () => {
     const wrapper = render({ mode: 'fake' })
     const text = wrapper.text()
-    // The chain is configurable, so no provider name may be hardcoded.
     expect(text.toLowerCase()).not.toContain('deepseek')
     expect(text).toMatch(/scripted|offline/i)
   })

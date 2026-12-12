@@ -1,15 +1,3 @@
-/**
- * Presentation for the research methods.
- *
- * A method's name is a slug because the loader keys files by it (`compare-sources`
- * is `compare-sources.md`), and it reached the page unchanged: a reader was asked
- * to choose between "literature-review" and "build-a-timeline", which read as
- * identifiers rather than as things you would want done.
- *
- * The two strings a method carries are different questions and are shown apart:
- * `description` is what the method does, `when_to_use` is why you would pick it
- * over the others.
- */
 
 /** methodLabel turns a slug into the phrase a reader expects. */
 export function methodLabel(name: string): string {

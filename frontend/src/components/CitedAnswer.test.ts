@@ -38,8 +38,6 @@ describe('CitedAnswer', () => {
     wrapper.unmount()
   })
 
-  // Copy belongs to this answer: it copies the text above it. The source list
-  // moved to the dock above the prompt, so it is deliberately absent here.
   it('keeps a copy control beside the answer and no source list', async () => {
     const wrapper = mount(CitedAnswer, {
       props: { content: 'An answer [1].', citations },
@@ -63,9 +61,6 @@ describe('CitedAnswer', () => {
 })
 
 describe('CitedAnswer works read', () => {
-  // The reader's report: seventeen works arrived as one run-on line joined by
-  // dots. It read as the beginning of the answer rather than as context, and it
-  // was impossible to scan. It is now a quiet panel with one work per row.
   const many = Array.from({ length: 17 }, (_, i) => ({
     n: i + 1,
     quote: `quote ${i}`,
@@ -83,8 +78,6 @@ describe('CitedAnswer works read', () => {
   it('counts the works and is collapsed by default', () => {
     const wrapper = mount(CitedAnswer, { props: { content: 'An answer [1].', citations: many } })
     const block = wrapper.get('[data-testid="works-read"]')
-    // A disclosure, because this is context: it should not push the answer down
-    // the page once the reader has seen it.
     expect(block.element.tagName.toLowerCase()).toBe('details')
     expect((block.element as HTMLDetailsElement).open).toBe(false)
     expect(block.text()).toContain('Cited 17 works')

@@ -45,9 +45,6 @@ describe('ResearchReportMessage', () => {
   it('offers the three exports as buttons, never as unauthenticated links', () => {
     const wrapper = mountReport({ payload, citations, content: 'The term narrowed [1].' })
     const controls = wrapper.get('[data-testid="research-report-exports"]')
-    // An anchor cannot carry the bearer token, so a link here downloads a 401
-    // JSON body instead of the report. The buttons go through an authenticated
-    // fetch in the view.
     expect(controls.findAll('a')).toHaveLength(0)
     const buttons = controls.findAll('button')
     expect(buttons.map((b) => b.text())).toEqual(['Markdown', 'Print / PDF', 'EPUB'])
@@ -85,16 +82,12 @@ describe('ResearchReportMessage', () => {
     const text = wrapper.get('[data-testid="research-report-contradictions"]').text()
     expect(text).toContain('It rose.')
     expect(text).toContain('It fell.')
-    // Both markers render as the same chip the prose uses. Printed as plain text
-    // they were the only citations in the report that opened nothing.
     const chips = wrapper
       .findAll('[data-testid="research-report-contradictions"] button')
       .filter((button) => /^\[[0-9]+\]$/.test(button.text().trim()))
     expect(chips.map((chip) => chip.text().trim())).toEqual(['[1]', '[2]'])
   })
 
-  // Two reports in one thread otherwise open the same way, so a continuation says what
-  // it continues before it says anything else.
   it('says what a continued report extends', () => {
     const wrapper = mountReport({
       payload: { ...payload, continues: 'This report continues an earlier one on: Why?' },
@@ -109,7 +102,6 @@ describe('ResearchReportMessage', () => {
     expect(wrapper.find('[data-testid="research-report-continues"]').exists()).toBe(false)
   })
 
-  // A compiled report is not a "Research result": it is every result the thread holds.
   it('heads a compiled report as one', () => {
     const wrapper = mountReport({ payload: { ...payload, compiled: true }, citations, content: 'x [1].' })
     const heading = wrapper.text()

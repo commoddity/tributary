@@ -6,15 +6,6 @@ import { Button } from '@/components/ui/button'
 import { APIError } from '@/lib/api'
 import { listResearch, type ResearchJobSummary } from '@/lib/research'
 
-/**
- * Past research jobs, newest first.
- *
- * Research itself happens in the chat thread, where the plan and the report are
- * turns. This page is the index: it answers "what did I ask, and where is it
- * now", and opens the conversation a job belongs to. The old version of this
- * page was a plan editor; it was replaced because a checkpoint is a decision,
- * not a form, and the place to read one is the thread it belongs to.
- */
 const router = useRouter()
 const jobs = ref<ResearchJobSummary[]>([])
 const loadError = ref('')

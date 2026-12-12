@@ -9,13 +9,6 @@ type PromptInputTextareaProps = InstanceType<typeof InputGroupTextarea>['$props'
 
 interface Props extends /* @vue-ignore */ PromptInputTextareaProps {
   class?: HTMLAttributes['class']
-  /**
-   * The hint shown when the composer is empty.
-   *
-   * A prop rather than a constant because the right hint depends on the thread: a
-   * reader with a finished report is continuing a conversation, and "What would you
-   * like to know?" reads as a blank page with nothing behind it.
-   */
   placeholder?: string
 }
 

@@ -8,15 +8,6 @@ import type { ResearchMethod, SourceOption } from '@/lib/research'
 import { citedWorks, comparisonHint } from '@/components/follow-up'
 import { Switch } from '@/components/ui/switch'
 
-/**
- * The follow-up panel. It continues a finished report, so what it holds is what the
- * next turn inherits and what it aims at — not an edit of the plan that produced the
- * report.
- *
- * Collapsed by default, because it sits under a long report and the reader's first act
- * is usually to read, not to configure. The header states the current aim so a
- * collapsed panel is not a blank one.
- */
 const props = defineProps<{
   /** The report's still-open questions, offered as one-tap aims. */
   openQuestions: string[]
@@ -28,29 +19,9 @@ const props = defineProps<{
   focusWorks: string[]
   /** Title-search results for the work picker. */
   sourceResults?: SourceOption[]
-  /**
-   * focusOnly is the scope switch: on, only the listed works are searched.
-   *
-   * A prop rather than local state because the view resets it when a new report
-   * arrives, and a switch showing "on" for a scope the request no longer carries would
-   * be lying about what the next turn does.
-   */
   focusOnly?: boolean
-  /**
-   * compareIds are the two works chosen for comparison, by document id.
-   *
-   * Props for the same reason: the view resets the pair when a new report arrives, and a
-   * picker still showing the old pair would describe a turn that will not happen.
-   */
   compareIds?: { leftId: string; rightId: string }
   busy?: boolean
-  /**
-   * aimLimit is how many still-open questions may be taken at once.
-   *
-   * A clarification answers one gap in one model call, so its limit is three.
-   * Research further is a new job, so it takes every row: the panel's owner passes
-   * the limit that belongs to the selected action.
-   */
   aimLimit?: number
 }>()
 
@@ -61,14 +32,6 @@ const emit = defineEmits<{
   (e: 'search-works', query: string): void
   /** Ticked aims changed, so the view can append them to the question. */
   (e: 'update:aims', value: string[]): void
-  /**
-   * The two works being compared, by document id.
-   *
-   * A comparison is a parameter of the next research turn, not an action of its own: the
-   * view needs the pair to build the request and to refuse an incomplete one, so the
-   * panel reports what is chosen rather than starting a turn itself. The ids travel
-   * upward because the view is what resolves them to titles.
-   */
   (e: 'update:compare', value: { leftId: string; rightId: string }): void
   (e: 'update:focus-only', value: boolean): void
 }>()
@@ -76,18 +39,6 @@ const emit = defineEmits<{
 const open = ref(false)
 const aims = ref<string[]>([])
 
-/**
- * compareLeft and compareRight are the two works being set beside each other, by
- * document id.
- *
- * Two dropdowns rather than a list of every cited work: a report can cite twenty-five
- * works, and the comparison only ever takes two. As chips, the section was a wall of
- * buttons where the reader had to hold their own two picks in their head.
- *
- * Setting both is a parameter of the next research turn, not a button that starts one:
- * the reader still types what they want asked about the pair, and the turn is sent by the
- * composer like any other.
- */
 const compareLeft = computed(() => props.compareIds?.leftId ?? '')
 const compareRight = computed(() => props.compareIds?.rightId ?? '')
 
@@ -125,13 +76,6 @@ const aimsLeft = computed(() => props.openQuestions.filter((q) => !aims.value.in
 /** reportedWorks is the report's cited works, deduplicated, for the compare pickers. */
 const reportedWorks = computed(() => citedWorks(props.citations))
 
-/**
- * leftOptions and rightOptions are each other's complement.
- *
- * A work chosen on one side is not offered on the other, so a reader cannot set a work
- * beside itself — the one comparison that is meaningless. The choice is by document id,
- * so two cited passages of the same book are one option, not two.
- */
 const leftOptions = computed(() =>
   reportedWorks.value.filter((work) => String(work.documentId) !== compareRight.value),
 )
@@ -168,11 +112,6 @@ function clearCompare() {
 /** compareHint is the one line saying what the turn will compare, when both are set. */
 const compareHint = computed(() => comparisonHint(titleOf(compareLeft.value), titleOf(compareRight.value)))
 
-/**
- * A pick that the report no longer cites is dropped when the panel is handed another
- * report: the ids belong to the citations above it, and a stale one would compare a work
- * that is not on the page.
- */
 watch(reportedWorks, (works) => {
   const known = new Set(works.map((work) => String(work.documentId)))
   const leftStale = compareLeft.value !== '' && !known.has(compareLeft.value)

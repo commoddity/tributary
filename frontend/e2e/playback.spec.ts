@@ -113,15 +113,6 @@ function json(body: unknown) {
   }
 }
 
-/**
- * fulfillSession answers the session probe the app makes on load.
- *
- * Sign-in itself now belongs to the API: it performs the exchange and keeps the
- * tokens, and the browser only ever holds a session cookie. This suite has no API
- * behind it, so the honest stub is "the API says you are signed in" — there is no
- * browser-side flow left to fake, and the playback proofs are about the citation
- * pane, not about how a session was obtained.
- */
 function fulfillSession(route: Route) {
   return route.fulfill(json({
     subject: 'auth0|e2e',
@@ -172,8 +163,6 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
     return
   }
   if (path === '/v1/chat') {
-    // Unused by the UI since F07 removed the Chat mode, but left stubbed so a
-    // stray call does not 404 into a confusing failure.
     await route.fulfill({
       status: 200,
       contentType: 'text/event-stream',
@@ -238,13 +227,6 @@ async function fulfillApi(route: Route, citation: CitationBody, document: Docume
   await route.fulfill(json({}))
 }
 
-/**
- * signIn waits for the app to reach the chat view.
- *
- * There is nothing to click: the API reports the session on load, so a signed-in
- * reader never sees the gate. The stub answers /v1/auth/session above, which is
- * the same shape a real API returns.
- */
 async function signIn(page: Page) {
   // The composer's hint now names the thread's state, so it is not always the
   // empty-thread wording. Wait for the textarea itself: this helper is about
@@ -265,9 +247,6 @@ async function openSource(page: Page, citation: CitationBody, document: Document
       return
     }
     if (host === 'auth.example.test') {
-      // The browser talks to the auth server only by top-level redirect, which
-      // never reaches this handler. Any fetch from the page to it means a token
-      // flow has crept back into the browser.
       forbidden.push(url.href)
       await route.abort()
       return
@@ -302,30 +281,12 @@ async function openSource(page: Page, citation: CitationBody, document: Document
   await page.locator('textarea[name="message"]').fill('hello')
   // On a new chat the submit is the start screen's own button, which reads "Start research".
   await page.getByTestId('start-research').click()
-  // The chip reads as a bare number; its accessible name still carries the work,
-  // so a screen-reader user knows what [1] points at before opening it. The pane
-  // is behind the popover's explicit "Show in context" action.
-  // The passage request starts when the popover opens. Register the waiter
-  // first: on a slow runner the card is positioned while it is still short,
-  // then the chapter arrives and the action row drops below this 800×600
-  // viewport. A click in that window fails even with `force`, because `force`
-  // does not skip the viewport check.
   const passage = page.waitForResponse(
     (res) => res.url().includes('/v1/documents/') && res.url().includes('/content') && res.ok(),
   )
   await page.getByRole('button', { name: /Citation \[1\]/ }).click()
   await passage
   // `force` here is deliberate, and the one place in these specs it is used.
-  //
-  // The popover's actions row animates in with a zoom, and the transform on its
-  // subtree means the button's box keeps changing fractionally, so Playwright's
-  // "stable" check never settles and the click times out — it does not fail, it
-  // hangs, which is why this took a trace to see.
-  //
-  // The assertions around it keep the click honest: the popover must already be
-  // open (its close button is focused above), the action must be visible,
-  // enabled, and inside the viewport before the click, and the panel is asserted
-  // afterwards. What `force` skips is only the stability wait.
   const action = page.getByRole('button', { name: 'Show in context' })
   await expect(action).toBeVisible()
   await expect(action).toBeEnabled()

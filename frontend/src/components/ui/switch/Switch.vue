@@ -9,16 +9,6 @@ import {
   useForwardPropsEmits,
 } from 'reka-ui'
 
-/**
- * A switch is the right control for a setting that takes effect immediately, which is
- * what every switch in this app is: the scope of a follow-up is applied to the next
- * request, not saved by a submit button beside it.
- *
- * The styling keys on `data-state` because that is what reka-ui's SwitchRoot emits in
- * this version. The generator writes `data-checked:`, which selects an attribute the
- * component never sets, so the track rendered in its off colour whether it was on or
- * off.
- */
 const props = withDefaults(defineProps<SwitchRootProps & {
   class?: HTMLAttributes['class']
   size?: 'sm' | 'default'

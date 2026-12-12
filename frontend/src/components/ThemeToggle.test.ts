@@ -21,10 +21,6 @@ describe('ThemeToggle', () => {
     document.documentElement.classList.remove('dark')
   })
 
-  /**
-   * The choice is stored, because a switch that forgets is worse than none: the reader
-   * sets it once and finds the OS theme back on the next reload.
-   */
   it('records the choice in local storage', async () => {
     const wrapper = mountToggle()
     expect(document.documentElement.classList.contains('dark')).toBe(false)
@@ -40,12 +36,6 @@ describe('ThemeToggle', () => {
     wrapper.unmount()
   })
 
-  /**
-   * The label names the theme a click switches TO.
-   *
-   * A label naming the current theme reads as a status, and its click as unexplained:
-   * the reader sees "Dark" over a dark page and cannot tell what pressing it does.
-   */
   it('names the theme it switches to, not the current one', async () => {
     const wrapper = mountToggle()
     expect(wrapper.get('[data-testid="theme-toggle"]').attributes('aria-label')).toBe('Switch to dark theme')
@@ -55,8 +45,6 @@ describe('ThemeToggle', () => {
     wrapper.unmount()
   })
 
-  // The switch starts from whatever the pre-paint script decided, or it shows the wrong
-  // icon on a page that is already dark.
   it('reads the theme the page loaded with', () => {
     document.documentElement.classList.add('dark')
     const wrapper = mountToggle()

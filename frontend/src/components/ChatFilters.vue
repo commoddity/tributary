@@ -1,14 +1,4 @@
 <script setup lang="ts">
-/**
- * Filter panel for the chat prompt.
- *
- * Kinds are two fixed toggles rather than a tag cloud: a reader filters by
- * article or by book far more often than by anything else, and pinning them
- * means the current state is always visible without opening the panel. Sources
- * are a searchable multiselect, because a corpus can carry dozens of
- * publications and a wall of chips is unreadable — the count beside each name
- * is what makes the long tail scannable.
- */
 import { computed, ref } from 'vue'
 import { CheckIcon, ChevronDownIcon, SearchIcon } from '@lucide/vue'
 

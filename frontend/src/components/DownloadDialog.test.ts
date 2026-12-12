@@ -31,8 +31,6 @@ function mountDialog(overrides: Partial<Props> = {}) {
 }
 
 afterEach(() => {
-  // Reka keeps portals in body between tests when a wrapper is not cleanly
-  // unmounted; clearing it keeps each case honest.
   document.body.innerHTML = ''
 })
 

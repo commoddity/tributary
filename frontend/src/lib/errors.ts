@@ -1,12 +1,3 @@
-/**
- * Turns an API failure into a sentence, and separates the part a reader acts on
- * from the part an operator diagnoses with.
- *
- * The rule the UI follows: a notification is always a sentence — capitalised, ending
- * in a full stop, naming what to do next — and the raw cause lives behind a
- * disclosure. "the job is not in a state that allows this" is the failure this
- * exists to stop: lowercase, no full stop, and written for a machine.
- */
 import { APIError } from './api'
 
 export type ErrorNotice = {
@@ -16,17 +7,6 @@ export type ErrorNotice = {
   detail?: string
 }
 
-/**
- * noticeFor maps an error to a sentence.
- *
- * It keys on `code` first, because the codes are a fixed set the server documents,
- * and falls back to the status, because a proxy can answer 502 with no body at all.
- *
- * `fallback` is the caller's sentence for a failure that is not an API refusal at
- * all — a dropped connection, a blob that could not be written. The caller knows
- * what it was trying to do and this function does not, so the sentence names the
- * action ("The report could not be downloaded") instead of shrugging at it.
- */
 export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
   if (!(err instanceof APIError)) {
     return {
@@ -74,10 +54,6 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
         message: 'That item is no longer there. Reload the thread.',
         detail,
       }
-    // The API names what is missing rather than saying "not found", so the reader
-    // learns whether the thread or the report went. These are separate from the
-    // generic `not_found` on purpose: an unrecognised code fell through to
-    // "That request was refused", which reads like a permission problem.
     case 'conversation_not_found':
       return {
         message: 'That conversation no longer exists. Start a new one.',
@@ -167,11 +143,6 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
       detail,
     }
   }
-  // An unrecognised code still has to say something true. The previous sentence here
-  // was "That request was refused" for everything, which read as a permission
-  // problem: a deleted conversation (404 `conversation_not_found`) told the reader
-  // they had been denied rather than that the thread was gone. Keyed on status,
-  // which every response has, instead of on a code this build may not know.
   if (err.status === 404) {
     return {
       message: 'That item is no longer there. Reload the page and try again.',
@@ -196,13 +167,6 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
   }
 }
 
-/**
- * redact removes credentials from a cause before it is displayed.
- *
- * The same rule as the server's RedactTechnical: the detail exists to diagnose with,
- * so it is not stripped to nothing, but a token that reached an error string must not
- * reach the screen.
- */
 export function redact(text: string): string {
   let out = text
   for (const marker of ['Authorization:', 'Bearer ', 'api_key=', 'apikey=', 'token=']) {
@@ -213,20 +177,6 @@ export function redact(text: string): string {
 
 const AUTH_SCHEMES = new Set(['basic', 'bearer', 'digest', 'negotiate'])
 
-/**
- * redactMarker replaces the value that follows one marker, and repeats to the end.
- *
- * The value starts after the separator, not at it. A header is written
- * `Authorization: Basic abc`, so treating the space as the terminator leaves
- * `Basic abc` in place — the credential this most needs to remove. The scheme word is
- * kept because it says how to read the redaction; the token after it is what goes.
- * Each pass resumes past the marker rather than rescanning from the start, because
- * rewriting `Bearer x` to `Bearer [redacted]` leaves the marker at the same index and
- * the rescan would never terminate.
- *
- * This mirrors RedactTechnical in internal/research/failure.go; the server is the one
- * that matters for a stored turn, and this covers errors that never reach it.
- */
 function redactMarker(text: string, marker: string): string {
   let out = ''
   let rest = text
@@ -261,13 +211,6 @@ function redactMarker(text: string, marker: string): string {
   }
 }
 
-/**
- * isTokenBreak reports whether a character ends a credential.
- *
- * A colon is deliberately not a break. It is tempting, because an error reads
- * `Bearer sk-live-1 report json: ...` and a colon looks like a boundary, but a
- * base64 token can contain one and stopping there would display the remainder.
- */
 function isTokenBreak(char: string): boolean {
   return (
     char === ' ' ||

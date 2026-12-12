@@ -1,9 +1,4 @@
 // The browser's session, as this app sees it.
-//
-// There is no token here. Sign-in is completed by the API, which keeps the tokens
-// and hands the browser one HttpOnly cookie; this module only asks who that cookie
-// belongs to. That is why a reload no longer costs a sign-in: the cookie is the
-// session, and it is sent with every request by the browser itself.
 
 import { reactive } from 'vue'
 
