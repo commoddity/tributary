@@ -191,6 +191,10 @@ func (f *failingCreate) Create(context.Context, string, string, string, uuid.UUI
 	return store.ResearchJob{}, f.err
 }
 
+func (f *failingCreate) SetScope(context.Context, uuid.UUID, store.JobScope) error {
+	return f.err
+}
+
 func TestARefusedStartCreatesNoThread(t *testing.T) {
 	mem := newMem()
 	writer := &fakeTurns{}

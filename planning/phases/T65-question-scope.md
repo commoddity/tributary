@@ -262,7 +262,8 @@ report line states what was asked, never what was measured.
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the question scope plan. | `867f823` |
-| S2 | Store a job's scope on its row. | — |
+| S2 | Store a job's scope on its row. | `512eea9` |
+| S3 | Resolve and validate a create's scope. | — |
 
 S2 departs from the plan's original shape in one way worth recording: rather than threading a
 `JobScope` argument through `Backend.Create`, `Engine.Create`, `Service.start` and twenty test

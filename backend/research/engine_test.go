@@ -429,6 +429,15 @@ func (m *memStore) Cancel(_ context.Context, id uuid.UUID, _ string) error {
 	return nil
 }
 
+func (m *memStore) SetScope(_ context.Context, id uuid.UUID, scope store.JobScope) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if job := m.jobs[id]; job != nil {
+		job.Scope = scope
+	}
+	return nil
+}
+
 // mustJSON marshals a value for a scripted model answer.
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()

@@ -29,3 +29,13 @@ var ErrPlanOffTopic = errors.New("research: plan_off_topic")
 
 // ErrDebugUnavailable means the service has no store a bundle can be read from.
 var ErrDebugUnavailable = errors.New("research: debug export is not configured")
+
+// The question scope shapes a create can be refused for.
+var (
+	ErrScopeEmptyKinds    = errors.New("research: question scope names no kinds to search")
+	ErrScopeOtherKind     = errors.New("research: the other kind is never searched")
+	ErrScopeUnknownKind   = errors.New("research: question scope names a kind this library does not hold")
+	ErrScopeRepeatedKind  = errors.New("research: question scope names the same kind twice")
+	ErrScopeInvertedRange = errors.New("research: the from date is after the to date")
+	ErrScopeRangeSilent   = errors.New("research: a date bound was set without saying the range was chosen")
+)

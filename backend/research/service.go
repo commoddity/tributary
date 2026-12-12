@@ -287,7 +287,26 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 }
 
 func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
-	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false)
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false, store.DefaultScope())
+}
+
+// StartScoped creates a first question with the reader's scope already resolved
+// and the works they named carried onto the job.
+func (s *Service) StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (View, error) {
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, focusWorks, false, scope)
+}
+
+// ResolveJobScopeRequest turns a create's request into the ceiling the job will
+// store. It reads the held kinds so an omitted list resolves to what the library
+// actually has, rather than to a list compiled into the binary.
+func (s *Service) ResolveJobScopeRequest(ctx context.Context, req JobScopeRequest) (store.JobScope, error) {
+	facets := s.Facets
+	if s.Ground != nil {
+		if got, err := s.Ground.ListFacets(ctx); err == nil {
+			facets = got
+		}
+	}
+	return ResolveJobScope(req, facets)
 }
 
 // FollowUp is one request to continue a finished report.
@@ -323,7 +342,7 @@ func (s *Service) StartFollowUp(ctx context.Context, owner string, req FollowUp)
 	if hasConv {
 		convPtr = &conversation
 	}
-	return s.start(ctx, owner, convPtr, hasConv, question, method, parentID, focusWorks, focusOnly)
+	return s.start(ctx, owner, convPtr, hasConv, question, method, parentID, focusWorks, focusOnly, parent.Scope)
 }
 
 // jobConversation is the thread a job writes into, when it has one.
@@ -334,7 +353,7 @@ func (s *Service) jobConversation(ctx context.Context, id uuid.UUID) (uuid.UUID,
 	return s.Conversations.ResearchJobConversation(ctx, id)
 }
 
-func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, followUpOf uuid.UUID, focusWorks []string, focusOnly bool) (View, error) {
+func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, followUpOf uuid.UUID, focusWorks []string, focusOnly bool, scope store.JobScope) (View, error) {
 	if method == "" {
 		method = "literature-review"
 	}
@@ -352,6 +371,11 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 	if err != nil {
 		return View{}, err
 	}
+	if err := s.Engine.Backend.SetScope(ctx, job.ID, scope); err != nil {
+		_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+		return View{}, err
+	}
+	job.Scope = scope
 	if focusOnly {
 		if err := s.setFocusOnly(ctx, job.ID); err != nil {
 			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
