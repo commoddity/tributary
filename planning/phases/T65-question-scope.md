@@ -98,3 +98,8 @@ one.
   it is the task that first sends them.
 - `research_jobs` is created in `00008_research_jobs.sql`; the new columns arrive as a new
   migration, never an edit to that file.
+- T64 shipped the search side: `search.SearchRequest.ExcludeNews` and `store.Filter.ExcludeNews`
+  exist and the predicate is in both query branches. This task stores the reader's positive
+  choice (`include_journalism`, default `true`) on the job and flips it into `ExcludeNews` at the
+  search boundary, so the column's zero value never means "exclude". The newest migration is now
+  `00019_journalism.sql`, so this task adds `00020`.

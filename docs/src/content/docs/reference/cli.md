@@ -168,6 +168,13 @@ optional. When `source.id` is omitted it defaults to the provider, and when
 `source.url` is omitted it defaults to the locator's origin. A `file` item has no
 origin, so it falls back to a placeholder URL.
 
+`is_journalism` is optional and defaults to false. It is the provider's mark that
+the publication reports events, and it is the field a search's `exclude_news`
+filter drops. It describes the publication, not the text, so it does not separate
+a paper from an opinion piece. It is part of the extraction fingerprint: adding it
+to an item invalidates that item's stored extraction, so the next run re-extracts
+it rather than reporting `unchanged`.
+
 `kind` is one of `article`, `book`, `podcast_episode`, `video`, `documentary`,
 `report`, `other`. `translator` and `edition` are accepted on books only. An
 empty string is treated as absent everywhere, so `"translator": ""` and leaving
