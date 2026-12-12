@@ -101,6 +101,7 @@ type Querier interface {
 	InsertResearchReport(ctx context.Context, arg InsertResearchReportParams) error
 	InsertResearchReservation(ctx context.Context, arg InsertResearchReservationParams) error
 	InsertResearchSuggestion(ctx context.Context, arg InsertResearchSuggestionParams) error
+	InsertResearchTrace(ctx context.Context, arg InsertResearchTraceParams) error
 	InsertSection(ctx context.Context, arg InsertSectionParams) error
 	InsertSegment(ctx context.Context, arg InsertSegmentParams) error
 	InsertUsageEvent(ctx context.Context, arg InsertUsageEventParams) error
@@ -110,6 +111,7 @@ type Querier interface {
 	ListChunksByDocument(ctx context.Context, documentID int64) ([]ListChunksByDocumentRow, error)
 	ListChunksByIDs(ctx context.Context, dollar_1 []int64) ([]ListChunksByIDsRow, error)
 	ListCitationsByMessage(ctx context.Context, messageID pgtype.UUID) ([]MessageCitation, error)
+	ListConversationResearchJobs(ctx context.Context, conversationID pgtype.UUID) ([]ListConversationResearchJobsRow, error)
 	ListConversations(ctx context.Context, arg ListConversationsParams) ([]ListConversationsRow, error)
 	ListDocumentTopics(ctx context.Context, documentID int64) ([]ListDocumentTopicsRow, error)
 	ListExternalIDsByProvider(ctx context.Context, slug string) ([]ListExternalIDsByProviderRow, error)
@@ -118,11 +120,14 @@ type Querier interface {
 	ListMessagesByConversation(ctx context.Context, conversationID pgtype.UUID) ([]Message, error)
 	ListReadingSections(ctx context.Context, documentID int64) ([]ListReadingSectionsRow, error)
 	ListReadingSegments(ctx context.Context, documentID int64) ([]ListReadingSegmentsRow, error)
+	ListResearchEvents(ctx context.Context, jobID pgtype.UUID) ([]ListResearchEventsRow, error)
 	ListResearchEvidence(ctx context.Context, jobID pgtype.UUID) ([]ListResearchEvidenceRow, error)
 	ListResearchJobs(ctx context.Context, arg ListResearchJobsParams) ([]ListResearchJobsRow, error)
+	ListResearchReports(ctx context.Context, jobID pgtype.UUID) ([]ListResearchReportsRow, error)
 	// The whole pool for one corpus state, in question order so a reader who reloads twice
 	// sees the same list rather than a reshuffled one.
 	ListResearchSuggestions(ctx context.Context, fingerprint string) ([]ListResearchSuggestionsRow, error)
+	ListResearchTrace(ctx context.Context, jobID pgtype.UUID) ([]ListResearchTraceRow, error)
 	// Candidate documents for a title the plan named loosely.
 	//
 	// The plan is written by a model that has never seen this corpus, so it shortens

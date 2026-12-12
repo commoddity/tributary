@@ -9,6 +9,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/usage"
 )
 
 // Step runs one claimed state and returns the move to commit.
@@ -103,6 +105,7 @@ type Engine struct {
 	Backend   Backend
 	BudgetUSD float64
 	Lease     time.Duration
+	Prices    model.PriceTable
 	// MaxStepAttempts is how many consecutive failures of one state are allowed
 	// before the job fails. Zero uses defaultMaxStepAttempts.
 	MaxStepAttempts int
@@ -175,9 +178,13 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		return false, nil
 	}
 	stepCtx, stopHeartbeat := e.keepLease(ctx, worker, job)
-	result, err := step(stepCtx, job)
+	calls := &usage.Recorder{}
+	result, err := step(usage.WithRecorder(stepCtx, calls), job)
 	stopHeartbeat()
 	clean := context.WithoutCancel(ctx)
+	if err == nil {
+		result.SpendDelta += e.costOf(calls.Records())
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			_ = e.Backend.Release(clean, worker, job.ID)
@@ -254,6 +261,14 @@ func (e *Engine) maxAttemptsFor(err error) int {
 
 // defaultMaxStepAttempts is the budget when none is configured.
 const defaultMaxStepAttempts = 3
+
+func (e *Engine) costOf(records []model.UsageRecord) float64 {
+	var total float64
+	for _, rec := range records {
+		total += rec.WithCostAt(e.Prices, rec.Provider, rec.Model, rec.At).USD
+	}
+	return total
+}
 
 func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attempts int, cause error) {
 	reason := cause.Error()

@@ -52,13 +52,13 @@ func counterTerrorPlan() Plan {
 
 func TestAPlanAboutAnotherFieldIsNotAFollowUp(t *testing.T) {
 	if keepsParentSubject(sanctionsPlan(), antiTerrorParent()) {
-		t.Fatalf("a sanctions plan passed as a follow-up of an anti-terror report; shared %v", sharedSubjectWords(sanctionsPlan(), antiTerrorParent()))
+		t.Fatalf("a sanctions plan passed as a follow-up of an anti-terror report; shared %v", sharedQuestionWords(sanctionsPlan(), antiTerrorParent()))
 	}
 }
 
 func TestAPlanThatStaysOnSubjectIsAFollowUp(t *testing.T) {
 	if !keepsParentSubject(counterTerrorPlan(), antiTerrorParent()) {
-		t.Fatalf("a counter-terror plan was refused; shared %v", sharedSubjectWords(counterTerrorPlan(), antiTerrorParent()))
+		t.Fatalf("a counter-terror plan was refused; shared %v", sharedQuestionWords(counterTerrorPlan(), antiTerrorParent()))
 	}
 }
 
@@ -80,7 +80,7 @@ func TestTheSummaryDoesNotCarryTheSubject(t *testing.T) {
 		ID: "sq1", Text: "What evidence supports security necessity for restrictions on countries?", Queries: []string{"security necessity evidence restrictions"},
 	}}}
 	if keepsParentSubject(drifted, parent) {
-		t.Fatalf("the summary carried the subject: %v", sharedSubjectWords(drifted, parent))
+		t.Fatalf("the summary carried the subject: %v", sharedQuestionWords(drifted, parent))
 	}
 }
 
@@ -90,7 +90,7 @@ func TestAGenericSharedWordIsNotASubject(t *testing.T) {
 		ID: "sq1", Text: "Which countries export grain?", Queries: []string{"grain export countries"},
 	}}}
 	if keepsParentSubject(one, parent) {
-		t.Fatalf("one generic shared word passed: %v", sharedSubjectWords(one, parent))
+		t.Fatalf("one generic shared word passed: %v", sharedQuestionWords(one, parent))
 	}
 }
 

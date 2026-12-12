@@ -45,6 +45,7 @@ export default defineConfig({
             'reference/mcp',
             'reference/sse',
             'reference/configuration',
+            'reference/debug-export',
             'reference/cli',
             'reference/schema',
             'reference/method-documents',

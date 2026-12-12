@@ -1,6 +1,7 @@
 # Doc and field comments the newer rules refuse, per file, as they stand today.
 # A file may not exceed its count; lower it when you fix one, never raise it.
 # A file with no line here may have none.
+
 backend/admin/admin.go 2
 backend/admin/admin_test.go 2
 backend/admin/writes.go 10
@@ -34,10 +35,10 @@ backend/clarify/passage.go 2
 backend/clarify/repair.go 2
 backend/clarify/repair_test.go 3
 backend/clarify/retrieve.go 1
-backend/clarify/specifics.go 5
+backend/clarify/specifics.go 4
 backend/clarify/specifics_boundary_test.go 2
 backend/clarify/specifics_test.go 4
-backend/clarify/verify.go 4
+backend/clarify/verify.go 3
 backend/clarify/verify_test.go 2
 backend/cli/cobra_legacy.go 3
 backend/cli/embed_test.go 1
@@ -53,10 +54,10 @@ backend/cli/import_run.go 2
 backend/cli/migrate.go 1
 backend/cli/root.go 1
 backend/cmd/tributary/auth_test.go 2
-backend/cmd/tributary/main.go 8
+backend/cmd/tributary/main.go 7
 backend/cmd/tributary/ready.go 1
 backend/cmd/tributary/routes_test.go 5
-backend/config/config.go 18
+backend/config/config.go 17
 backend/config/models.go 8
 backend/contract/document.go 1
 backend/contract/normalize.go 2
@@ -76,7 +77,7 @@ backend/corpus/extract_pdf.go 4
 backend/corpus/extract_test.go 4
 backend/corpus/fetch.go 15
 backend/corpus/fetch_skip_test.go 2
-backend/corpus/html_defer.go 8
+backend/corpus/html_defer.go 7
 backend/corpus/html_strategies.go 2
 backend/corpus/html_strategy.go 11
 backend/corpus/html_strategy_test.go 9
@@ -123,16 +124,16 @@ backend/erd/erd_test.go 1
 backend/erd/mermaid.go 4
 backend/evals/baseline.go 1
 backend/evals/baseline_test.go 2
-backend/evals/calibration.go 19
+backend/evals/calibration.go 18
 backend/evals/calibration_test.go 5
 backend/evals/citations.go 5
 backend/evals/citations_test.go 6
-backend/evals/claims.go 14
+backend/evals/claims.go 13
 backend/evals/claims_split_test.go 3
 backend/evals/claims_test.go 4
 backend/evals/comparison.go 12
 backend/evals/comparison_rubric_test.go 2
-backend/evals/contactsheet.go 7
+backend/evals/contactsheet.go 6
 backend/evals/contactsheet_dimensions_test.go 5
 backend/evals/contactsheet_test.go 4
 backend/evals/continuation_set_test.go 2
@@ -144,7 +145,7 @@ backend/evals/controlguard_test.go 1
 backend/evals/controlparallel_test.go 7
 backend/evals/controlresults.go 10
 backend/evals/controlresults_test.go 9
-backend/evals/controls.go 21
+backend/evals/controls.go 19
 backend/evals/controls_test.go 10
 backend/evals/controlscore.go 3
 backend/evals/controlset.go 3
@@ -164,7 +165,7 @@ backend/evals/floorrecord_test.go 11
 backend/evals/form_guide_test.go 2
 backend/evals/forms.go 6
 backend/evals/forms_test.go 8
-backend/evals/intake.go 11
+backend/evals/intake.go 9
 backend/evals/intake_sheet_test.go 1
 backend/evals/intake_test.go 9
 backend/evals/judge.go 12
@@ -173,7 +174,7 @@ backend/evals/judge_retry_test.go 1
 backend/evals/judgeagreement.go 7
 backend/evals/judgeagreement_test.go 4
 backend/evals/labels_test.go 5
-backend/evals/labelsheet_parse.go 3
+backend/evals/labelsheet_parse.go 1
 backend/evals/labelsheet_parse_test.go 2
 backend/evals/mechanics_recount_test.go 1
 backend/evals/metrics.go 9
@@ -186,7 +187,7 @@ backend/evals/ranking_test.go 2
 backend/evals/readerreview.go 8
 backend/evals/readerreview_research_test.go 2
 backend/evals/readerreview_test.go 6
-backend/evals/reading.go 5
+backend/evals/reading.go 4
 backend/evals/reading_judge_test.go 10
 backend/evals/reading_test.go 8
 backend/evals/readingcall.go 2
@@ -223,8 +224,8 @@ backend/evals/sweep_test.go 6
 backend/evals/targets_test.go 9
 backend/evals/ungrounded_test.go 3
 backend/identity/keys.go 12
-backend/identity/keys_test.go 12
-backend/identity/management.go 6
+backend/identity/keys_test.go 11
+backend/identity/management.go 5
 backend/identity/management_test.go 3
 backend/identity/overrides.go 2
 backend/identity/overrides_test.go 2
@@ -258,8 +259,8 @@ backend/reading/quote.go 2
 backend/reading/quote_test.go 6
 backend/report/epub.go 2
 backend/report/export_test.go 1
-backend/report/html.go 4
-backend/report/report.go 10
+backend/report/html.go 3
+backend/report/report.go 9
 backend/report/synthesis.go 4
 backend/report/synthesis_test.go 4
 backend/rerank/deepinfra.go 4
@@ -267,7 +268,7 @@ backend/rerank/deepinfra_test.go 1
 backend/research/claim_integration_test.go 3
 backend/research/compile.go 6
 backend/research/compile_test.go 12
-backend/research/conversation.go 30
+backend/research/conversation.go 29
 backend/research/conversation_test.go 14
 backend/research/engine.go 3
 backend/research/engine_integration_test.go 2
@@ -303,7 +304,7 @@ backend/research/state_test.go 4
 backend/research/suggester.go 2
 backend/research/suggestions.go 7
 backend/research/suggestions_test.go 10
-backend/research/write.go 16
+backend/research/write.go 15
 backend/research/write_context_test.go 4
 backend/research/write_evidence_shape_test.go 1
 backend/research/write_evidence_test.go 3

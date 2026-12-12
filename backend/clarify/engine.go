@@ -14,8 +14,9 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// promptFile is the system prompt for one clarification answer.
-const promptFile = "clarify_answer.prompt"
+// PromptFile is the clarification answer prompt. Exported so the debug bundle
+// lists the prompt a clarify turn ran, not just the research prompts.
+const PromptFile = "clarify_answer.prompt"
 
 // Engine answers one question from a supplied set of passages.
 type Engine struct {
@@ -54,11 +55,11 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 }
 
 func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Passage, start int, sink Sink) error {
-	ansText, err := e.Prompts.Text(promptFile)
+	ansText, err := e.Prompts.Text(PromptFile)
 	if err != nil {
 		return err
 	}
-	ansVer, err := e.Prompts.Version(promptFile)
+	ansVer, err := e.Prompts.Version(PromptFile)
 	if err != nil {
 		return err
 	}
@@ -73,15 +74,16 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Pas
 	}
 
 	resp, err := e.Chain.Generate(ctx, model.GenerateRequest{
-		Role:     model.RoleChat,
-		Messages: []model.Message{{Role: "system", Content: answerPrompt(ansText, question, passages)}},
-		Extra:    map[string]any{"prompt_version": ansVer},
+		Role:       model.RoleChat,
+		Messages:   []model.Message{{Role: "system", Content: answerPrompt(ansText, question, passages)}},
+		Extra:      map[string]any{"prompt_version": ansVer},
+		AllowShort: true,
 	})
 	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(resp.Text) == "" {
-		return fmt.Errorf("clarify: empty draft")
+		return fmt.Errorf("clarify: the model returned no text (finish reason %q); raise the output budget", resp.FinishReason)
 	}
 	draft := resp.Text
 	if repaired, fixes := RepairCitationForm(draft, passages); fixes > 0 {

@@ -30,6 +30,16 @@ describe('noticeFor', () => {
       err: new APIError(503, 'usage_unavailable', 'usage unavailable'),
       want: 'could not be checked',
     },
+    {
+      name: 'debug export switched off',
+      err: new APIError(404, 'debug_export_disabled', 'debug export is not enabled'),
+      want: 'switched off',
+    },
+    {
+      name: 'a model that declined the question',
+      err: new APIError(502, 'model_refused', 'the model declined to answer this question from the report'),
+      want: 'declined',
+    },
   ]
 
   for (const c of cases) {

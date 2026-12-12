@@ -34,6 +34,15 @@ NARRATION = re.compile(
     re.IGNORECASE,
 )
 MARKER = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
+# A comment that says the code deliberately does less than it should, and why, is
+# the justification of a shortcut the guard exists to refuse: the fix belongs in
+# the code, and the comment is where the omission was written down instead.
+LAZY = re.compile(
+    r"\b(for now|for the moment|temporarily|good enough|usually right|"
+    r"usually correct|was too slow|too slow to|was too expensive|could be better|"
+    r"not worth it|acceptable because)\b",
+    re.IGNORECASE,
+)
 TASK_ID = re.compile(r"\b([FT]\d{2,}|S[1-9]\d*)\b(?![a-z])")
 BANNER = re.compile(r"^[-=*_#~]{3,}$")
 DIRECTIVE = re.compile(
@@ -106,6 +115,30 @@ GO_FIELD = re.compile(r"^[A-Za-z_]\w*(\s*,\s*[A-Za-z_]\w*)*\s+\S")
 # package's own test binary, so it is not the "caller may rely on it" a doc
 # comment exists for. `Testify_*` and `Testifyx` are not test entry points.
 GO_TEST = re.compile(r"^(Test|Benchmark|Example|Fuzz)(?![a-z])")
+# A package-level var holding a table literal (word list, lookup map, slice of
+# pairs). Its meaning is the reason it exists apart from a similar table, which
+# neither its name nor its type can carry and no test can assert without
+# restating the comment. A scalar var gets no such exemption.
+GO_COLLECTION_VAR = re.compile(
+    r"^var\s+[A-Za-z_]\w*\s*(?:\[[^\]]*\])?\s*=\s*(?:map\[|\[\])"
+)
+# Every package-level identifier a comment could name to place itself.
+GO_DECL_NAME = re.compile(r"^(?:func|type|var|const)\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)",
+                           re.MULTILINE)
+
+# A file-purpose comment sits at the top of a Go file, separated from the package
+# clause and any declaration, and says why the file exists: the question it
+# answers. The package has one doc comment and many files, so this is the only
+# place that can be said.
+FILE_PURPOSE_LINES = 3
+FILE_PURPOSE_CHARS = 300
+
+# An exported function's doc comment may explain its purpose across more lines
+# than the generic cap, because a caller deciding whether to use it needs to know
+# what it does, what it costs and what it refuses. It still faces every ban:
+# a comment that justifies a shortcut is narration and is refused.
+EXPORTED_FUNC_LINES = 5
+EXPORTED_FUNC_CHARS = 500
 
 DEBT_FILE = pathlib.Path(__file__).resolve().parent / "lint-comments-debt.txt"
 
@@ -311,7 +344,63 @@ def segments(text: str, spec: dict) -> list[Comment]:
     return comments
 
 
-def judge(c: Comment, header_ok: bool) -> Finding | None:
+def _generic(c: Comment, stripped: str, body: str) -> Finding | None:
+    """The checks an otherwise-allowed comment still faces."""
+    if BANNER.match(stripped):
+        return Finding(c.line, len(c.lines), c.column, "banner", "delete the divider", body)
+    marker = MARKER.search(stripped)
+    if marker:
+        return Finding(c.line, len(c.lines), c.column, "marker",
+                       f"'{marker.group(1)}': finish the work or raise it where it can "
+                       "be tracked", body)
+    task = TASK_ID.search(stripped)
+    if task:
+        return Finding(c.line, len(c.lines), c.column, "task id",
+                       f"'{task.group(1)}': delete it, git holds when it happened", body)
+    narration = NARRATION.search(stripped)
+    if narration:
+        return Finding(c.line, len(c.lines), c.column, "narration",
+                       f"'{narration.group(1).strip()}': reports history; delete it or "
+                       "state the rule it enforces", body)
+    if COMMENTED_CODE.match(stripped) or COMMENTED_CODE_END.search(stripped):
+        return Finding(c.line, len(c.lines), c.column, "commented code", "delete it", body)
+    lazy = LAZY.search(stripped)
+    if lazy:
+        return Finding(c.line, len(c.lines), c.column, "shortcut justification",
+                       f"'{lazy.group(1).strip()}': the code should do the thing, not explain "
+                       "why it does not", body)
+    return None
+
+
+def table_rationale(c: Comment, package_names: set[str] | None) -> bool:
+    """Whether a table's comment names a sibling it must be told apart from."""
+    if not package_names:
+        return False
+    body = "\n".join(c.lines)
+    if len([ln for ln in c.lines if ln.strip()]) > CAP_LINES:
+        return False
+    for name in package_names:
+        if name == c.symbol or len(name) < 5:
+            continue
+        if re.search(rf"\b{re.escape(name)}\b", body):
+            return True
+    return False
+
+
+def package_identifiers(path: pathlib.Path) -> set[str]:
+    """Every top-level identifier in the Go package path belongs to."""
+    names: set[str] = set()
+    for sibling in path.parent.glob("*.go"):
+        if sibling.name.endswith("_test.go"):
+            continue
+        try:
+            names.update(GO_DECL_NAME.findall(sibling.read_text(encoding="utf-8")))
+        except (UnicodeDecodeError, OSError):
+            continue
+    return names
+
+
+def judge(c: Comment, header_ok: bool, package_names: set[str] | None = None) -> Finding | None:
     body = "\n".join(c.lines)
     stripped = body.strip()
     if DIRECTIVE.match(stripped) or c.blank_import:
@@ -325,15 +414,32 @@ def judge(c: Comment, header_ok: bool) -> Finding | None:
         return Finding(c.line, len(c.lines), c.column, "in-body",
                        "extract a named function or introduce a constant", body)
     parts = [ln.strip() for ln in c.lines if ln.strip()]
+    if c.kind == "file":
+        if len(parts) > FILE_PURPOSE_LINES or len(stripped) > FILE_PURPOSE_CHARS:
+            return Finding(c.line, len(c.lines), c.column, "file purpose too long",
+                           f"{len(parts)} lines, {len(stripped)} chars; a file-purpose comment "
+                           f"caps at {FILE_PURPOSE_LINES} lines and {FILE_PURPOSE_CHARS} chars",
+                           body)
+        return _generic(c, stripped, body)
+    if c.kind == "func" and c.symbol and c.symbol[0].isupper():
+        if len(parts) > EXPORTED_FUNC_LINES or len(stripped) > EXPORTED_FUNC_CHARS:
+            return Finding(c.line, len(c.lines), c.column, "exported func too long",
+                           f"{len(parts)} lines, {len(stripped)} chars; an exported function's "
+                           f"doc comment caps at {EXPORTED_FUNC_LINES} lines and "
+                           f"{EXPORTED_FUNC_CHARS} chars",
+                           body, c.symbol)
+        return _generic(c, stripped, body)
     if header_ok and len(parts) <= HEADER_LINES and len(stripped) <= HEADER_CHARS:
         return None
     # Before the length cap, so a file's debt does not change category when someone
     # shortens a comment: it is the same doc comment on the same symbol either way.
-    if c.kind == "const" and c.symbol and c.symbol[0].islower():
+    if c.kind == "table" and c.symbol and table_rationale(c, package_names):
+        return None
+    if c.kind in ("const", "var") and c.symbol and c.symbol[0].islower():
         if len(parts) > 1:
-            return Finding(c.line, len(c.lines), c.column, "const block comment",
-                           f"'{c.symbol}' carries its limit in one line: shorten this, or "
-                           "name the constant so the second sentence is unnecessary",
+            return Finding(c.line, len(c.lines), c.column, "block comment",
+                           f"'{c.symbol}' carries its meaning in one line: shorten this, or "
+                           "name it so the second sentence is unnecessary",
                            body, c.symbol)
         return None
     if c.kind == "test":
@@ -378,16 +484,30 @@ def judge(c: Comment, header_ok: bool) -> Finding | None:
     return None
 
 
-def scan(text: str, spec: dict, go_mode: bool = False) -> list[Finding]:
+def scan(text: str, spec: dict, go_mode: bool = False,
+         package_names: set[str] | None = None) -> list[Finding]:
     """Return every comment outside the policy, grouping consecutive lines."""
     findings: list[Finding] = []
     header_open = spec.get("header", False)
     run: Comment | None = None
     lines = text.splitlines()
+    if package_names is None:
+        package_names = set(GO_DECL_NAME.findall(text)) if go_mode else set()
 
     def documented_symbol(c: Comment) -> tuple[str, str]:
-        """The kind and name a doc comment attaches to, or ("", "")."""
+        """The kind and name a doc comment attaches to, or ("", "").
+
+        A file comment is the one at the top of the file separated from the
+        package clause by a blank line. The package doc comment sits directly on
+        `package`, which is Go's own distinction.
+        """
         index = c.line + len(c.lines) - 1
+        if c.line == 1 and index < len(lines) and not lines[index].strip():
+            probe = index
+            while probe < len(lines) and not lines[probe].strip():
+                probe += 1
+            if probe < len(lines) and lines[probe].strip().startswith("package "):
+                return "file", ""
         while index < len(lines) and not lines[index].strip():
             index += 1
         if index >= len(lines):
@@ -399,6 +519,8 @@ def scan(text: str, spec: dict, go_mode: bool = False) -> list[Finding]:
             symbol = match.group(0) if match else ""
             if text.startswith("func") and GO_TEST.match(symbol):
                 return "test", symbol
+            if text.startswith("var") and GO_COLLECTION_VAR.match(text):
+                return "table", symbol
             return text.split()[0], symbol
         # A struct or interface field, told apart from a var/const block entry by the
         # indentation and by the absence of "=": a field declares a type, not a value.
@@ -415,7 +537,7 @@ def scan(text: str, spec: dict, go_mode: bool = False) -> list[Finding]:
             return
         if go_mode:
             run.kind, run.symbol = documented_symbol(run)
-        result = judge(run, header_open and run.line == 1)
+        result = judge(run, header_open and run.line == 1, package_names)
         if run.line == 1:
             header_open = False
         if run.trailing:
@@ -440,7 +562,7 @@ def scan(text: str, spec: dict, go_mode: bool = False) -> list[Finding]:
     return findings
 
 
-NEW_CATEGORIES = ("unexported doc comment", "const block comment", "field comment",
+NEW_CATEGORIES = ("unexported doc comment", "block comment", "field comment",
                   "test doc comment")
 
 
@@ -478,7 +600,81 @@ def load_debt() -> dict[str, int]:
     return out
 
 
+def selftest() -> int:
+    """Prove each comment allowance accepts what it should and refuses the rest."""
+    go = SPECS["go"]
+    package_names = {"queryStop", "closedClassWords", "maxWords"}
+    cases = [
+        ("a table naming a sibling it must be told apart from", True,
+         "package p\n"
+         "// closedClassWords are function words. They are separated from queryStop\n"
+         "// because a harvest query keeps them.\n"
+         "var closedClassWords = map[string]bool{\"against\": true}\n", go),
+        ("a table describing only its own contents", False,
+         "package p\n"
+         "// closedClassWords is a list of function words.\n"
+         "var closedClassWords = map[string]bool{\"against\": true}\n", go),
+        ("a scalar var naming a sibling in one line", True,
+         "package p\n"
+         "// maxWords is the cap, chosen because queryStop is large.\n"
+         "var maxWords = 40\n", go),
+        ("a one-line comment on a scalar var", True,
+         "package p\n"
+         "// maxWords is the cap the planner may spend on a preview query.\n"
+         "var maxWords = 40\n", go),
+        ("a two-line comment on a scalar var", False,
+         "package p\n"
+         "// maxWords is the cap the planner may spend.\n"
+         "// It was chosen after measuring a slow run.\n"
+         "var maxWords = 40\n", go),
+        ("a file purpose comment of three lines", True,
+         "// This file answers one question: whether a follow-up plan is about the\n"
+         "// same subject as the report it continues. Nothing else lives here.\n"
+         "// See keepsParentSubject for the rule.\n"
+         "package p\n", go),
+        ("a file purpose comment of four lines", False,
+         "// one\n// two\n// three\n// four\npackage p\n", go),
+        ("an exported func explaining its purpose in five lines", True,
+         "package p\n"
+         "// DraftPlan asks the model for a plan, validates it, and retries once\n"
+         "// when the first draft is invalid. It reads facet names so the skeleton\n"
+         "// can use the corpus vocabulary. It does not search, because retrieval\n"
+         "// waits for approval, and a plan that searched before approval would\n"
+         "// spend the job budget on a plan nobody has read yet.\n"
+         "func DraftPlan() {}\n", go),
+        ("an exported func narrating its history", False,
+         "package p\n"
+         "// DraftPlan asks the model for a plan. It used to retry three times.\n"
+         "func DraftPlan() {}\n", go),
+        ("an exported func justifying a shortcut", False,
+         "package p\n"
+         "// DraftPlan asks the model for a plan. It skips validation because the\n"
+         "// model is usually right.\n"
+         "func DraftPlan() {}\n", go),
+        ("an unexported func with the same comment", False,
+         "package p\n"
+         "// draftPlan asks the model for a plan and retries once when the first\n"
+         "// draft is invalid, reading facet names so the skeleton can use the\n"
+         "// corpus vocabulary rather than invented terms.\n"
+         "func draftPlan() {}\n", go),
+    ]
+    failed = 0
+    for name, want_allowed, source, spec in cases:
+        findings = scan(source, spec, go_mode=True, package_names=package_names)
+        allowed = not findings
+        if allowed != want_allowed:
+            print(f"FAIL {name}: allowed={allowed}, want {want_allowed}", file=sys.stderr)
+            failed += 1
+    if failed:
+        print(f"lint-comments: selftest failed on {failed} case(s)", file=sys.stderr)
+        return 1
+    print(f"lint-comments: selftest clean ({len(cases)} comment-allowance cases)")
+    return 0
+
+
 def main(argv: list[str]) -> int:
+    if argv and argv[0] == "--selftest":
+        return selftest()
     if argv and argv[0] == "--all":
         paths = tracked()
     elif argv and argv[0] == "--staged":
@@ -506,7 +702,8 @@ def main(argv: list[str]) -> int:
         allowance = debt.get(rel, 0)
         seen = 0
         go_mode = path.suffix == ".go"
-        for f in scan(text, spec, go_mode=go_mode):
+        names = package_identifiers(path) if go_mode else set()
+        for f in scan(text, spec, go_mode=go_mode, package_names=names):
             if f.category in NEW_CATEGORIES:
                 seen += 1
                 if seen <= allowance:

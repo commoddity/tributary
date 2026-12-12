@@ -280,9 +280,7 @@ identity:
 `issuer` must match what
 `https://<issuer-host>/.well-known/openid-configuration` reports, trailing slash
 included. Set both `issuer` and `audience` or neither; `serve` refuses to start
-otherwise. The same keys are environment variables: `TRIBUTARY_IDENTITY__ISSUER`,
-`TRIBUTARY_IDENTITY__AUDIENCE`, `TRIBUTARY_IDENTITY__JWKS_CACHE_TTL`,
-`TRIBUTARY_IDENTITY__LEEWAY`, `TRIBUTARY_IDENTITY__CA_FILE`.
+otherwise. These keys are file-only, like every other non-secret setting.
 
 The browser needs the client id and the callback URLs. They are served publicly at
 `GET /v1/auth/config`, so they live in the non-secret `web_auth` section:
@@ -300,10 +298,8 @@ The client **secret** is the one value here that is not public, and it must not 
 the file: `web_auth` is served to the browser, so `client_secret` is refused in YAML
 and comes only from `TRIBUTARY_WEB_AUTH__CLIENT_SECRET`.
 
-Environment names: `TRIBUTARY_WEB_AUTH__ISSUER`, `TRIBUTARY_WEB_AUTH__CLIENT_ID`,
-`TRIBUTARY_WEB_AUTH__CLIENT_SECRET`, `TRIBUTARY_WEB_AUTH__AUDIENCE`,
-`TRIBUTARY_WEB_AUTH__REDIRECT_URI`, `TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI`. Without
-them the web app shows "Sign-in is not configured" and cannot call the API.
+Every other `web_auth` key is non-secret and file-only. Without them the web app
+shows "Sign-in is not configured" and cannot call the API.
 
 The session cookie is `HttpOnly` and `SameSite=Lax`. Lax is required, not incidental:
 the callback arrives as a redirect from the auth server's origin, and `Strict` would

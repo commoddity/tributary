@@ -223,6 +223,14 @@ erDiagram
         string question
         string created_at
     }
+    research_trace {
+        int id PK
+        string job_id FK
+        string at
+        string writing
+        string kind
+        string payload
+    }
     sections {
         int id PK
         int document_id FK
@@ -306,6 +314,7 @@ erDiagram
     research_jobs }o--|| conversations : ""
     research_jobs }o--|| research_jobs : ""
     research_reports }o--|| research_jobs : ""
+    research_trace }o--|| research_jobs : ""
     sections }o--|| documents : ""
     segments }o--|| documents : ""
     sources }o--|| providers : ""

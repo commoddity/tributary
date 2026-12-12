@@ -46,6 +46,11 @@ research:
   rerank: false
   lease_ttl: 30s
   temperature: ""
+# debug.research_export records every prompt, query and passage a research job
+# saw, serves the bundle at /v1/conversations/{id}/debug.json and shows the
+# DEBUG button. Off by default: the trace holds corpus text.
+debug:
+  research_export: false
 reading:
   transcript_pad: 120s
 links:
@@ -86,17 +91,34 @@ models:
   chat_chain:
     - provider: deepseek
       model: deepseek-flash
+    # A different model family: DeepSeek's censorship is in the weights, so
+    # DeepInfra's copy of the same model declines identically. Skipped when
+    # its API key is absent.
+    - provider: deepinfra
+      model: meta-llama/Llama-3.3-70B-Instruct
   utility_chain:
     - provider: deepseek
       model: deepseek-flash
+    - provider: deepinfra
+      model: meta-llama/Llama-3.3-70B-Instruct
   providers:
     deepseek:
       kind: deepseek
+    deepinfra:
+      kind: openai_compatible
+      base_url: https://api.deepinfra.com/v1/openai
   limits:
     deepseek:
       concurrency: 4
       requests_per_minute: 60
+    deepinfra:
+      concurrency: 4
+      requests_per_minute: 60
   prices:
+    - provider: deepinfra
+      model: meta-llama/Llama-3.3-70B-Instruct
+      input_per_mtok: 0.23
+      output_per_mtok: 0.40
     - provider: deepseek
       model: deepseek-flash
       # Peak rates. These are the rows for deepseek-flash, not the retired

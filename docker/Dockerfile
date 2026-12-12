@@ -7,7 +7,12 @@ RUN go mod download
 COPY backend/ .
 COPY tributary.example.yaml /src/tributary.example.yaml
 ENV CGO_ENABLED=0
-RUN go build -trimpath -ldflags="-s -w" -o /out/tributary ./cmd/tributary
+# A debug bundle records this, so a run can be traced to a commit. `.git` is not
+# in the build context, so the caller passes the stamp; unset means "dev".
+ARG VERSION=dev
+RUN go build -trimpath \
+    -ldflags="-s -w -X github.com/commoddity/tributary/backend/buildinfo.version=${VERSION}" \
+    -o /out/tributary ./cmd/tributary
 
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt

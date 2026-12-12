@@ -1,23 +1,34 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
+import DebugExportButton from '@/components/DebugExportButton.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import logoUrl from '@/assets/tributary.svg'
 import { authGate } from '@/lib/auth-gate'
-import { getRuntime, type ChatRuntime } from '@/lib/api'
+import { getRuntime, type ChatRuntime, type DebugRuntime } from '@/lib/api'
 import { noticeFor } from '@/lib/errors'
 import { session } from '@/lib/session'
 import type { Auth } from '@/lib/session'
 
 const chatRuntime = ref<ChatRuntime | null>(null)
+const debugRuntime = ref<DebugRuntime | null>(null)
 const runtimeError = ref('')
 const auth = ref<Auth | null>(null)
 const configured = ref(false)
 const ready = ref(false)
+
+const route = useRoute()
+
+// The bundle is per conversation, so the button appears only on a thread.
+const conversationId = computed(() =>
+  typeof route.query.conversation_id === 'string' ? route.query.conversation_id : '',
+)
+const debugExportOn = computed(() => debugRuntime.value?.research_export === true)
 
 // Sign-in completes on the API, not here: the callback path belongs to the Go
 // service, so the shell has no route to special-case and no code to exchange.
@@ -56,6 +67,7 @@ async function loadRuntime() {
   try {
     const body = await getRuntime()
     chatRuntime.value = body.chat ?? null
+    debugRuntime.value = body.debug ?? null
     runtimeError.value = ''
   } catch (err) {
     runtimeError.value = noticeFor(err, 'The API could not be reached, so chat is unavailable.').message
@@ -93,6 +105,7 @@ async function signOut() {
         </nav>
       </div>
       <div class="flex items-center gap-1">
+        <DebugExportButton v-if="view === 'app' && debugExportOn" :conversation-id="conversationId" />
         <ThemeToggle />
         <SettingsMenu
           v-if="view === 'app' && state && 'subject' in state"

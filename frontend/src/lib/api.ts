@@ -112,8 +112,14 @@ export type ChatRuntime = {
   ready: boolean;
 };
 
+/** DebugRuntime reports the debug switches this instance has turned on. */
+export type DebugRuntime = {
+  research_export: boolean;
+};
+
 export type RuntimeResponse = {
   chat: ChatRuntime;
+  debug?: DebugRuntime;
 };
 
 export class APIError extends Error {

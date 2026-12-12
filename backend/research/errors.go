@@ -26,3 +26,6 @@ var ErrNoInlineCitations = errors.New("research: citations were not placed in th
 
 // ErrPlanOffTopic means a follow-up's plan replaced the report's subject.
 var ErrPlanOffTopic = errors.New("research: plan_off_topic")
+
+// ErrDebugUnavailable means the service has no store a bundle can be read from.
+var ErrDebugUnavailable = errors.New("research: debug export is not configured")

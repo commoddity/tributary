@@ -75,6 +75,7 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("POST /v1/research/{id}/clarify", auth.ResearchRun, h.Post)
 		srv.Handle("GET /v1/conversations", auth.ChatUse, h.List)
 		srv.Handle("GET /v1/conversations/{id}", auth.ChatUse, h.Get)
+		srv.Handle("GET /v1/conversations/{id}/debug.json", auth.ChatUse, h.DebugExport)
 		srv.Handle("PATCH /v1/conversations/{id}", auth.ChatUse, h.Patch)
 		srv.Handle("DELETE /v1/conversations/{id}", auth.ChatUse, h.Delete)
 	}

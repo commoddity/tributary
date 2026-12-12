@@ -89,6 +89,12 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
         message: 'Research is not set up on this instance yet. An administrator needs to finish configuring it.',
         detail,
       }
+    case 'model_refused':
+      return {
+        message:
+          'The model declined to answer that question from this report. Ask it a narrower way, or about one part of the report.',
+        detail,
+      }
     case 'invalid_question':
       return {
         message: 'The question is empty, or too long to send. Shorten it and try again.',
@@ -112,6 +118,11 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
     case 'invalid_limit':
       return {
         message: 'That value is out of the range this instance accepts.',
+        detail,
+      }
+    case 'debug_export_disabled':
+      return {
+        message: 'Debug export is switched off on this instance. An administrator turns it on with debug.research_export.',
         detail,
       }
     case 'cancelled':

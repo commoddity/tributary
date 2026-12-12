@@ -15,5 +15,6 @@ Docs: https://pkg.go.dev/go.yaml.in/yaml/v4
 - Decoding into `yaml.Node` does not reject duplicate keys even with `WithUniqueKeys` (checked 2026-12-01); the config walker rejects them itself. `yaml.Load` errors on zero documents (comments-only input); `WithAllDocuments` returns an empty slice instead.
 - Durations are strings in YAML (`10s`) parsed with `time.ParseDuration`. Do not rely on the library to decode `time.Duration`.
 - Secret namespaces (`db`, `auth`) are rejected before the values are kept. Do not add a secret as a struct field with a yaml tag.
+- **The environment carries secrets and the config path, nothing else.** A non-secret setting comes from the file and nowhere else: an env var would be applied *after* the YAML and always win, so a compose `${VAR:-false}` would shadow a file that says `true` with nothing to show why. Adding a non-secret override is refused by `SECRET`-not-matching in `scripts/lint-config-channels.py` (`make lint-channels`), and the runtime refuses it with `config: TRIBUTARY_<SECTION>__<KEY> is not a secret`. A container that needs different non-secret values mounts an overlay and lists it in `TRIBUTARY_CONFIG`, which merges comma-separated paths with the later one winning. <!-- verified: 2026-12 -->
 
 <!-- last-verified: 2026-12 -->

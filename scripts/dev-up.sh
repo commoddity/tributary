@@ -25,6 +25,9 @@ export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
 export TRIBUTARY_DB_NAME="${TRIBUTARY_DB_NAME:-development}"
 export TRIBUTARY_DB__URL="${TRIBUTARY_DB__URL:-postgres://tributary:tributary@127.0.0.1:5432/$TRIBUTARY_DB_NAME?sslmode=disable}"
 export CGO_ENABLED="${CGO_ENABLED:-0}"
+# Stamped into the image so a debug bundle downloaded from this run names the
+# commit it was built from. The build context has no .git, so it comes from here.
+export BUILD_VERSION="${BUILD_VERSION:-$(git -C "$ROOT" describe --tags --always --dirty 2>/dev/null || echo dev)}"
 
 if [[ ! -f "$TRIBUTARY_CONFIG" ]]; then
 	echo "dev-up: missing config $TRIBUTARY_CONFIG" >&2

@@ -36,7 +36,9 @@ type ClarifyDeps struct {
 	Prompts         prompts.Loader
 	Log             *slog.Logger
 	// Limiter meters and limits a clarification. Nil leaves it unmetered.
-	Limiter ClarifyLimiter
+	Limiter      ClarifyLimiter
+	Debug        DebugRunner
+	DebugEnabled bool
 }
 
 // ClarifyRunner answers one follow-up question from a finished report.
@@ -80,11 +82,12 @@ type clarifyHandler struct {
 
 // ClarifyHandlers are the clarification and conversation routes, bound by the router.
 type ClarifyHandlers struct {
-	Post   http.Handler
-	List   http.Handler
-	Get    http.Handler
-	Patch  http.Handler
-	Delete http.Handler
+	Post        http.Handler
+	List        http.Handler
+	Get         http.Handler
+	Patch       http.Handler
+	Delete      http.Handler
+	DebugExport http.Handler
 }
 
 // NewClarify builds the clarification and conversation handlers.
@@ -97,11 +100,12 @@ func NewClarify(d ClarifyDeps) ClarifyHandlers {
 	}
 	h := &clarifyHandler{deps: d, log: logx.WithComponent(d.Log.Handler(), "api")}
 	return ClarifyHandlers{
-		Post:   http.HandlerFunc(h.postClarify),
-		List:   http.HandlerFunc(h.listConversations),
-		Get:    http.HandlerFunc(h.getConversation),
-		Patch:  http.HandlerFunc(h.patchConversation),
-		Delete: http.HandlerFunc(h.deleteConversation),
+		Post:        http.HandlerFunc(h.postClarify),
+		List:        http.HandlerFunc(h.listConversations),
+		Get:         http.HandlerFunc(h.getConversation),
+		Patch:       http.HandlerFunc(h.patchConversation),
+		Delete:      http.HandlerFunc(h.deleteConversation),
+		DebugExport: http.HandlerFunc(h.getDebugExport),
 	}
 }
 
@@ -166,8 +170,16 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(runErr, context.Canceled), errors.Is(runErr, context.DeadlineExceeded):
 	case errors.Is(runErr, store.ErrReportNotFound):
 		_ = sw.WriteEvent("error", map[string]string{"code": "report_not_found", "message": "this job has no report yet"})
+	case errors.Is(runErr, model.ErrRefused):
+		h.log.Info("clarify", "outcome", "failure", "operation", "clarify",
+			"error_class", "model_refused", "error", redactedClarifyErr(runErr))
+		_ = sw.WriteEvent("error", map[string]string{
+			"code":    "model_refused",
+			"message": "the model declined to answer this question from the report",
+		})
 	default:
-		h.log.Info("clarify", "outcome", "failure", "operation", "clarify", "error_class", "answer_failed")
+		h.log.Info("clarify", "outcome", "failure", "operation", "clarify",
+			"error_class", "answer_failed", "error", redactedClarifyErr(runErr))
 		_ = sw.WriteEvent("error", map[string]string{"code": "answer_failed", "message": "answer failed"})
 	}
 
@@ -263,6 +275,13 @@ func (h *clarifyHandler) reserveUsage(w http.ResponseWriter, r *http.Request, su
 	}
 	h.reject(w, "clarify", http.StatusServiceUnavailable, "usage_unavailable", "usage limits are unavailable")
 	return nil, false
+}
+
+func redactedClarifyErr(err error) string {
+	if err == nil {
+		return ""
+	}
+	return research.RedactTechnical(err.Error())
 }
 
 // limitMessage names the limit in the copy the user sees.

@@ -1,5 +1,8 @@
 # Wires the Tributary API to the local zeroauthy stack in docker/auth.
-
+#
+# The auth host resolves only inside this network, so its settings are a YAML
+# overlay rather than environment variables. The client secret stays in the
+# environment: it is the one value here that is a credential.
 services:
   tributary:
     networks:
@@ -9,23 +12,14 @@ services:
       - "localhost:172.28.0.10"
     volumes:
       - ../auth/certs/ca.pem:/certs/tributary-ca.pem:ro
+      - ./tributary.auth.yaml:/config/tributary.auth.yaml:ro
     environment:
-      TRIBUTARY_IDENTITY__ISSUER: https://localhost:8443/
-      TRIBUTARY_IDENTITY__AUDIENCE: https://api.example.test
-      TRIBUTARY_IDENTITY__CA_FILE: /certs/tributary-ca.pem
-      TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID: tributary-admin
-      # Published local-development value from docker/auth/seed.yaml, exactly like
-      # the other test credentials there. Override it for any real deployment.
+      # A fixed container path list, never ${TRIBUTARY_CONFIG}: that variable is
+      # a host path, and interpolating it would both point the container at a
+      # file it does not have and drop the container overlay.
+      TRIBUTARY_CONFIG: /config/tributary.active.yaml,/config/tributary.container.yaml,/config/tributary.auth.yaml
       TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET: ${TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET:-local-admin-secret-not-for-production}
-      TRIBUTARY_IDENTITY__CONNECTION: Username-Password-Authentication
-      TRIBUTARY_WEB_AUTH__ISSUER: https://localhost:8443/
-      TRIBUTARY_WEB_AUTH__CLIENT_ID: tributary-web
-      # The browser app is a confidential client: the API holds the secret, never
-      # the browser. Published local-dev value, like the others above.
       TRIBUTARY_WEB_AUTH__CLIENT_SECRET: ${TRIBUTARY_WEB_AUTH__CLIENT_SECRET:-local-web-secret-not-for-production}
-      TRIBUTARY_WEB_AUTH__AUDIENCE: https://api.example.test
-      TRIBUTARY_WEB_AUTH__REDIRECT_URI: http://127.0.0.1:5173/v1/auth/callback
-      TRIBUTARY_WEB_AUTH__LOGOUT_REDIRECT_URI: http://127.0.0.1:5173/
 
 networks:
   # The zeroauthy stack's network, created by docker/auth/compose.yaml.

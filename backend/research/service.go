@@ -257,8 +257,10 @@ type Service struct {
 	Conversations ConversationWriter
 	// Clarifier answers a follow-up from a finished report. A zero value reports
 	// that the job has no report rather than panicking.
-	Clarifier CorpusClarifier
-	Hub       *Hub
+	Clarifier   CorpusClarifier
+	Hub         *Hub
+	Trace       TraceFunc
+	Temperature *float64
 	// Log records the conversation writer's own failures, which must never
 	// fail the step that produced the content.
 	Log  *slog.Logger
@@ -525,10 +527,23 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
 	deps.Continues = s.continuationOf(ctx, job)
+	deps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Writing), Kind: "write"}, deps.Model)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
 	if err != nil {
+		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+			Stage: string(Writing), Kind: "assemble", Payload: map[string]any{"error": err.Error()},
+		})
 		return StepResult{}, err
 	}
+	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+		Stage: string(Writing), Kind: "assemble",
+		Payload: map[string]any{
+			"revision": job.ReviewRounds + 1, "sections": len(rep.Sections),
+			"synthesis": len(rep.Synthesis), "sources": len(rep.Sources),
+			"open_questions": len(rep.OpenQuestions), "partial": rep.Partial,
+			"unanswered": rep.Unanswered,
+		},
+	})
 	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
 	}
@@ -613,9 +628,11 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	if err != nil {
 		rep = report.Report{Question: job.Question}
 	}
-	draft, err := Review(ctx, job, rep, s.Writer)
+	reviewDeps := s.Writer
+	reviewDeps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Reviewing), Kind: "review"}, s.Writer.Model)
+	draft, err := Review(ctx, job, rep, reviewDeps)
 	if err != nil {
-		return StepResult{Next: Done}, nil
+		return s.skipReview(ctx, job, err)
 	}
 	gaps := append([]string{}, draft.Gaps...)
 	for _, claim := range draft.Unsupported {
@@ -623,6 +640,14 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 			gaps = append(gaps, "The evidence does not support this claim; find support or drop it: "+trimmed)
 		}
 	}
+	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
+	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+		Stage: string(Reviewing), Kind: "review_verdict",
+		Payload: map[string]any{
+			"unsupported": draft.Unsupported, "gaps": draft.Gaps,
+			"rounds": job.ReviewRounds, "prompt_version": reviewVersion,
+		},
+	})
 	if len(gaps) == 0 {
 		return StepResult{Next: Done}, nil
 	}
@@ -631,6 +656,16 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	s.nextGaps = gaps
 	return StepResult{Next: Harvesting, Reason: "review_gaps"}, nil
+}
+
+func (s *Service) skipReview(ctx context.Context, job store.ResearchJob, err error) (StepResult, error) {
+	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+		Stage: string(Reviewing), Kind: "review_skipped", Payload: map[string]any{"error": err.Error()},
+	})
+	if s.Log != nil {
+		s.Log.Warn("research_review", "outcome", "skipped", "job_id", job.ID.String(), "error", err.Error())
+	}
+	return StepResult{Next: Done}, nil
 }
 
 // harvestStep runs the plan's sub-questions and moves the job to writing with
@@ -668,6 +703,16 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 	if parent := s.parentReport(ctx, job); parent != nil {
 		deps.StandingQuestion = parent.Question
 	}
+	deps.Trace = s.Trace
+	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+		Stage: string(Harvesting), Kind: "plan",
+		Payload: map[string]any{
+			"sub_questions": plan.SubQuestions, "gaps": deps.Gaps,
+			"scope": deps.Scope, "extra_works": deps.ExtraWorks,
+			"standing_question": deps.StandingQuestion, "candidates": harvestCandidates,
+			"max_tool_calls": s.Harvest.Config.MaxToolCalls, "concurrency": s.Harvest.Config.Concurrency,
+		},
+	})
 	result, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err
@@ -711,12 +756,17 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
-	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job))
+	plan, err := DraftPlan(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
+		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job))
 	if err != nil {
+		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+			Stage: string(Planning), Kind: "plan_rejected", Payload: map[string]any{"error": err.Error()},
+		})
 		return StepResult{}, err
 	}
 	plan = mergeFocusWorks(plan, job.FocusWorks)
 	plan.FocusOnly = job.FocusOnly
+	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan_accepted", Payload: plan})
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return StepResult{}, err

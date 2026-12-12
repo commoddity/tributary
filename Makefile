@@ -6,6 +6,10 @@ GO ?= go -C backend
 GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
+# The version stamped into a release binary. A debug bundle records it so a run
+# can be traced back to a commit; an unstamped binary reports "dev" instead.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS ?= -s -w -X github.com/commoddity/tributary/backend/buildinfo.version=$(VERSION)
 MAIN_PKG ?= ./cmd/tributary
 CLI_PKG ?= ./cmd/tributary-cli
 GO_PKGS ?= ./...
@@ -18,7 +22,7 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
@@ -71,6 +75,7 @@ lint:
 # The comment policy in .cursor/rules/comments.mdc. One check for Go, Vue, SQL,
 # shell and YAML, so the hook and this target cannot disagree.
 lint-comments:
+	@python3 scripts/lint-comments.py --selftest
 	@python3 scripts/lint-comments.py --all
 
 lint-boundaries:
@@ -81,6 +86,13 @@ lint-numerals:
 
 lint-subject:
 	@sh scripts/lint-commit-subject.sh --selftest
+
+lint-guard:
+	@sh scripts/test-guard-shell.sh
+
+lint-channels:
+	@python3 scripts/lint-config-channels.py --selftest
+	@python3 scripts/lint-config-channels.py
 
 lint-e2e-live:
 	@python3 scripts/lint-e2e-live.py
@@ -213,7 +225,7 @@ build-binary:
 	@mkdir -p "$(DIST)"
 	# An absolute path: GO runs with -C backend, so a relative -o would land inside
 	# backend/ and leave the dist/tributary the CLI commands run stale.
-	CGO_ENABLED=0 $(GO) build -o "$(CURDIR)/$(DIST)/$(BINARY)" $(MAIN_PKG)
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o "$(CURDIR)/$(DIST)/$(BINARY)" $(MAIN_PKG)
 
 # Multi-platform binaries (not part of `verify` — run explicitly for releases).
 build-all:
@@ -224,11 +236,11 @@ build-all:
 	    out="$(CURDIR)/$(DIST)/$(BINARY)-$${goos}-$${goarch}"; \
 	    echo "→ $$out"; \
 	    GOOS=$${goos} GOARCH=$${goarch} CGO_ENABLED=0 \
-	      $(GO) build -trimpath -ldflags="-s -w" -o "$$out" $(MAIN_PKG); \
+	      $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o "$$out" $(MAIN_PKG); \
 	  done; \
 	done
 
-verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-channels lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \

@@ -1,19 +1,17 @@
-# Dev overlay for the API container. Identity and embed API keys come from
-# .env.local. embed.base_url comes from the mounted config YAML (DeepInfra by
-# default in tributary.example.yaml / tributary.local.yaml).
+# Dev overlay for the API container. Embed and model API keys come from
+# .env.local. Every non-secret setting comes from a mounted YAML file, merged in
+# order: the operator's config, then the container overlay that binds all
+# interfaces.
 services:
   tributary:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
       - ../../${DEV_ACTIVE_CONFIG:-tributary.example.yaml}:/config/tributary.active.yaml:ro
+      - ./tributary.container.yaml:/config/tributary.container.yaml:ro
     environment:
-      TRIBUTARY_CONFIG: /config/tributary.active.yaml
+      TRIBUTARY_CONFIG: /config/tributary.active.yaml,/config/tributary.container.yaml
       TRIBUTARY_MODELS__DEEPSEEK_API_KEY: ${TRIBUTARY_MODELS__DEEPSEEK_API_KEY:-}
       TRIBUTARY_EMBED__API_KEY: ${TRIBUTARY_EMBED__API_KEY:-}
       TRIBUTARY_RERANK__API_KEY: ${TRIBUTARY_RERANK__API_KEY:-}
-      TRIBUTARY_IDENTITY__ISSUER: ${TRIBUTARY_IDENTITY__ISSUER:-}
-      TRIBUTARY_IDENTITY__AUDIENCE: ${TRIBUTARY_IDENTITY__AUDIENCE:-}
-      TRIBUTARY_IDENTITY__CA_FILE: ${TRIBUTARY_IDENTITY__CA_FILE:-}
       TRIBUTARY_DB__URL: postgres://tributary:tributary@db:5432/${TRIBUTARY_DB_NAME:-development}?sslmode=disable
-      TRIBUTARY_HTTP__LISTEN: 0.0.0.0:8080

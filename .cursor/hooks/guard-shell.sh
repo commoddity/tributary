@@ -23,9 +23,22 @@ allow() {
 
 [ -n "$command" ] || allow
 
+ADD_ALL='git[[:space:]]+add([[:space:]]+-[A-Za-z-]+)*[[:space:]]+(-A|--all)([[:space:]]|$)'
+ADD_ALL_AFTER='git[[:space:]]+add[[:space:]]+.*[[:space:]](-A|--all)([[:space:]]|$)'
+ADD_DOT='git[[:space:]]+add([[:space:]]+-[A-Za-z-]+)*[[:space:]]+\.([[:space:]]|$)'
+
+deny_whole_tree() {
+	if printf '%s' "$command" | grep -Eq "$ADD_ALL|$ADD_ALL_AFTER|$ADD_DOT"; then
+		deny "git add -A is forbidden: stage the paths the commit sentence names (general.mdc, Commits)."
+	fi
+}
+
 case "$command" in
-*"git add -A"* | "git add -A"* | *"git add ."* | *"git add --all"*)
-	deny "git add -A is forbidden: stage the paths the commit sentence names (general.mdc, Commits)."
+*"git add"*)
+	# A named path is what the rule wants, and `git add .cursor/...` merely
+	# contains the characters `git add .`. Only a bare `.`, `-A` or `--all`
+	# stages the tree.
+	deny_whole_tree
 	;;
 *"--no-verify"*)
 	deny "--no-verify is forbidden: fix the hook failure and commit again (general.mdc, Never)."
