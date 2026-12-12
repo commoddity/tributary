@@ -28,7 +28,7 @@ help:
 	@echo "  make verify             - every gate: lint, checks, test, web, build"
 	@echo "  make lint               - golangci-lint run (.golangci.yml)"
 	@echo "  make lint-comments      - comments outside .cursor/rules/comments.mdc"
-	@echo "  make lint-boundaries    - os.Getenv and database/sqlc import boundaries"
+	@echo "  make lint-boundaries    - os.Getenv, database/sqlc and sentinel-error boundaries"
 	@echo "  make lint-numerals      - bare five-digit literals in Go"
 	@echo "  make lint-subject       - the commit-subject check still accepts and refuses"
 	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"

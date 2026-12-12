@@ -3,7 +3,6 @@ package research
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -11,9 +10,6 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/report"
 )
-
-// ErrNothingToCompile means the thread has no report yet.
-var ErrNothingToCompile = errors.New("research: this thread has no report to compile")
 
 // threadReader is the conversation read a compile needs. The store implements it; a
 // service without it cannot compile rather than compiling from nothing.

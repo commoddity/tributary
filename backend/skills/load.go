@@ -19,9 +19,6 @@ import (
 
 const maxFileBytes = 64 * 1024
 
-// ErrNotFound is returned when Get is asked for a name that was not loaded.
-var ErrNotFound = errors.New("skills: method not found")
-
 // Summary is what a planner lists. It does not include the procedure.
 type Summary struct {
 	Name        string

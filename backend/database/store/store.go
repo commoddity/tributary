@@ -27,9 +27,6 @@ import (
 	db "github.com/commoddity/tributary/backend/database/sqlc"
 )
 
-// ErrUnavailable reports that the database could not be reached.
-var ErrUnavailable = errors.New("store: database unavailable")
-
 // Store is a connection pool plus the queries built on it.
 type Store struct {
 	pool *pgxpool.Pool

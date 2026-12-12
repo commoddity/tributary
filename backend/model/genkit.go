@@ -2,7 +2,6 @@ package model
 
 import (
 	"context"
-	"errors"
 	"io"
 	"strings"
 
@@ -111,9 +110,6 @@ func toAIMessages(msgs []Message) []*ai.Message {
 	}
 	return out
 }
-
-// ErrStreamAfterToken is returned when a stream fails after output started.
-var ErrStreamAfterToken = errors.New("model: stream failed after first token")
 
 // bufferedStream is a simple token iterator for genkit/raw completions.
 type bufferedStream struct {

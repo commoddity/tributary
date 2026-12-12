@@ -1,0 +1,3 @@
+# Sentinel errors still declared outside their package's errors.go.
+# Empty is the goal and the current state: every sentinel lives in errors.go.
+# A file may not exceed its count; lower it when you move one, never raise it.

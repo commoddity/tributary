@@ -3,7 +3,6 @@ package corpus
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,10 +17,6 @@ import (
 // defaultMaxHostFailures is how many transport failures a host may produce
 // before its remaining items are skipped for this run.
 const defaultMaxHostFailures = 3
-
-// ErrHostSkipped reports that a host failed too often and its items are being
-// skipped for the rest of the run.
-var ErrHostSkipped = errors.New("host skipped after repeated failures")
 
 // noteFailure counts a transport failure and reports whether the host should now
 // be skipped. A 404 or a 5xx is not counted: the host answered, which proves it

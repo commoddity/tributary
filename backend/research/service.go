@@ -175,13 +175,6 @@ func isWorkKind(kind string) bool {
 	}
 }
 
-// ErrNotFound is a missing job or a job owned by someone else.
-var ErrNotFound = errors.New("research: job not found")
-
-// ErrPlanInvalid means the model did not produce a valid plan. The job stays
-// in planning.
-var ErrPlanInvalid = errors.New("research: plan invalid")
-
 // View is what the API returns for one job.
 type View struct {
 	ID             uuid.UUID
@@ -294,8 +287,6 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
 	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false)
 }
-
-var ErrNotFollowable = errors.New("research: this job cannot be continued")
 
 // FollowUp is one request to continue a finished report.
 type FollowUp struct {

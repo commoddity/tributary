@@ -12,9 +12,6 @@ import (
 	"github.com/commoddity/tributary/backend/report"
 )
 
-// ErrReportNotFound is a job with no stored report.
-var ErrReportNotFound = errors.New("store: research report not found")
-
 // EvidenceRows is the job's evidence, read from the evidence table.
 func (s *Store) EvidenceRows(ctx context.Context, jobID uuid.UUID) ([]EvidenceRow, error) {
 	return s.ListEvidence(ctx, jobID)

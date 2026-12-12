@@ -2,7 +2,6 @@
 package research
 
 import (
-	"errors"
 	"fmt"
 )
 
@@ -47,12 +46,6 @@ var Transitions = []Transition{
 	{From: Reviewing, To: Done},
 	{From: Reviewing, To: Harvesting, OnReviewCap: true},
 }
-
-// ErrTransition is a forbidden move. The text names the two states.
-var ErrTransition = errors.New("research: forbidden transition")
-
-// ErrReviewCap is a third reviewing → harvesting move.
-var ErrReviewCap = errors.New("research: review round cap")
 
 // Allowed reports whether the machine permits from → to. A terminal state has no
 // exit, including to itself.

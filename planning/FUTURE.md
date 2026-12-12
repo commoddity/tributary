@@ -711,3 +711,13 @@ pre-question panel.
 Confirmed as [`planning/intents/F18.md`](planning/intents/F18.md) with tasks T89–T94. It draws the
 runtime architecture, the research-job lifecycle, and the schema ERD with Archify, and refreshes
 the first two at feature close-out. Nothing here is deferred.
+
+## Outside the feature sequence
+
+Work the operator asks for that belongs to no feature: a defect found in a live run, a tool for
+diagnosing one. These carry `debug:` commits and are not scheduled by `/setup-tasks`.
+
+The sweep that moved every sentinel error into its package's `errors.go` was done this way on
+2026-12-12 and is complete. `scripts/lint-errors-debt.txt` stands empty, which is the state the
+check enforces: a new `var Err… = errors.New(…)` outside an `errors.go` is refused rather than
+counted.

@@ -428,10 +428,6 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 	return rep, nil
 }
 
-// ErrNoInlineCitations means the model wrote an argument without saying which
-// passage each claim rests on.
-var ErrNoInlineCitations = errors.New("research: citations were not placed in the prose")
-
 func countBlocks(rep report.Report) int {
 	n := len(rep.Synthesis)
 	for _, section := range rep.Sections {

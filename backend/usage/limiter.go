@@ -18,9 +18,6 @@ const (
 	KindResearch = "research"
 )
 
-// ErrUnavailable reports that the limits could not be read right now.
-var ErrUnavailable = errors.New("usage: limits unavailable")
-
 // Settings are the instance-wide defaults a limiter falls back to.
 type Settings struct {
 	DailyQuick    int

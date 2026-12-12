@@ -14,6 +14,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | Commit subject shape and `debug:`/`cleanup:` exceptions | `scripts/lint-commit-subject.sh` (commit-msg), `make lint-subject` |
 | Comment categories and length, `comments.mdc` | `make lint-comments` |
 | `os.Getenv` only in `backend/config` | `scripts/lint-boundaries.py` |
+| Sentinel errors live in the package's `errors.go` | `scripts/lint-boundaries.py` |
 | `database/sqlc` imported only by `database/store` | depguard, `scripts/lint-boundaries.py` |
 | Generated sqlc output matches its source | `make sqlc-check` |
 | ERD matches the migrations | `make erd-check` |

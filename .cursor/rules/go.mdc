@@ -16,6 +16,7 @@ Docs: https://go.dev/doc/ · https://golangci-lint.run/docs/
 - Tests are table-driven (`tests := []struct{…}` + `t.Run(tt.name, …)`); use `t.Setenv`, `t.TempDir`, `t.Context()`. Unit tests need no DB, network or paid API.
 - Everything lives in `backend/`. Export only what crosses packages.
 - Wrap errors with context: `fmt.Errorf("embed batch: %w", err)`. Use sentinel or typed errors only where a caller branches on them.
+- A package's sentinel errors live in its `errors.go`, one file per package beside the code it belongs to. A `var Err… = errors.New(…)` in a file that also does something else cannot be found by a caller looking for what it can match on. `scripts/lint-boundaries.py` refuses a new one; `scripts/lint-errors-debt.txt` holds the count each file still has. <!-- verified: 2026-12 -->
 - `ctx context.Context` comes first on any I/O function. Bound concurrency with `errgroup.SetLimit`.
 - Standard library first (`net/http` patterns, `log/slog`, `encoding/json`, `embed`). Stay buildable with `CGO_ENABLED=0`.
 - Only `backend/config` reads the environment; config flows into constructors. Durations are `time.Duration` (`"3s"`); times are UTC.
