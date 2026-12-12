@@ -63,7 +63,7 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 	if lastErr == nil {
 		lastErr = ErrAllProvidersFailed
 	}
-	return GenerateResponse{}, fmt.Errorf("%w: %v", ErrAllProvidersFailed, lastErr)
+	return GenerateResponse{}, fmt.Errorf("%w: %w", ErrAllProvidersFailed, lastErr)
 }
 
 // Stream applies failover only before the first token.
@@ -119,7 +119,7 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 	if lastErr == nil {
 		lastErr = ErrAllProvidersFailed
 	}
-	return nil, fmt.Errorf("%w: %v", ErrAllProvidersFailed, lastErr)
+	return nil, fmt.Errorf("%w: %w", ErrAllProvidersFailed, lastErr)
 }
 
 func (c *Chain) hops(role Role) []Hop {

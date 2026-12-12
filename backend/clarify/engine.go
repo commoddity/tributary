@@ -73,15 +73,16 @@ func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Pas
 	}
 
 	resp, err := e.Chain.Generate(ctx, model.GenerateRequest{
-		Role:     model.RoleChat,
-		Messages: []model.Message{{Role: "system", Content: answerPrompt(ansText, question, passages)}},
-		Extra:    map[string]any{"prompt_version": ansVer},
+		Role:       model.RoleChat,
+		Messages:   []model.Message{{Role: "system", Content: answerPrompt(ansText, question, passages)}},
+		Extra:      map[string]any{"prompt_version": ansVer},
+		AllowShort: true,
 	})
 	if err != nil {
 		return err
 	}
 	if strings.TrimSpace(resp.Text) == "" {
-		return fmt.Errorf("clarify: empty draft")
+		return fmt.Errorf("clarify: the model returned no text (finish reason %q); raise the output budget", resp.FinishReason)
 	}
 	draft := resp.Text
 	if repaired, fixes := RepairCitationForm(draft, passages); fixes > 0 {

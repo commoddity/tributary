@@ -170,8 +170,16 @@ func (h *clarifyHandler) postClarify(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(runErr, context.Canceled), errors.Is(runErr, context.DeadlineExceeded):
 	case errors.Is(runErr, store.ErrReportNotFound):
 		_ = sw.WriteEvent("error", map[string]string{"code": "report_not_found", "message": "this job has no report yet"})
+	case errors.Is(runErr, model.ErrRefused):
+		h.log.Info("clarify", "outcome", "failure", "operation", "clarify",
+			"error_class", "model_refused", "error", redactedClarifyErr(runErr))
+		_ = sw.WriteEvent("error", map[string]string{
+			"code":    "model_refused",
+			"message": "the model declined to answer this question from the report",
+		})
 	default:
-		h.log.Info("clarify", "outcome", "failure", "operation", "clarify", "error_class", "answer_failed")
+		h.log.Info("clarify", "outcome", "failure", "operation", "clarify",
+			"error_class", "answer_failed", "error", redactedClarifyErr(runErr))
 		_ = sw.WriteEvent("error", map[string]string{"code": "answer_failed", "message": "answer failed"})
 	}
 
@@ -267,6 +275,13 @@ func (h *clarifyHandler) reserveUsage(w http.ResponseWriter, r *http.Request, su
 	}
 	h.reject(w, "clarify", http.StatusServiceUnavailable, "usage_unavailable", "usage limits are unavailable")
 	return nil, false
+}
+
+func redactedClarifyErr(err error) string {
+	if err == nil {
+		return ""
+	}
+	return research.RedactTechnical(err.Error())
 }
 
 // limitMessage names the limit in the copy the user sees.
