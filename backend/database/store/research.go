@@ -18,17 +18,6 @@ import (
 // reservationMaxAgeSeconds is how long a usage reservation is believed.
 const reservationMaxAgeSeconds = 30 * 60
 
-// ErrResearchJobNotFound is a missing research job.
-var ErrResearchJobNotFound = errors.New("store: research job not found")
-
-var ErrResearchLeaseLost = errors.New("store: research lease lost")
-
-// ErrStalePlan means the plan changed since the caller read it.
-var ErrStalePlan = errors.New("store: research plan is stale")
-
-// ErrWrongState means the job is not in a state that accepts this write.
-var ErrWrongState = errors.New("store: research job is in the wrong state")
-
 // ResearchSummary is one row of a caller's jobs list.
 type ResearchSummary struct {
 	ID             uuid.UUID

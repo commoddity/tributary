@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,10 +15,15 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
+// parentQuestion is the subject every follow-up in these tests continues. It has
+// to share words with samplePlan, or the off-topic guard correctly refuses the
+// plan and every follow-up test measures the guard instead of its own subject.
+const parentQuestion = "How is the term introduced, and what later formulation revises it?"
+
 // finishedParent seeds a completed job for a follow-up to continue.
 func finishedParent(t *testing.T, mem *memStore, owner, method string) store.ResearchJob {
 	t.Helper()
-	job, err := mem.Create(context.Background(), owner, "the first question", method, uuid.Nil, nil, 0.25,
+	job, err := mem.Create(context.Background(), owner, parentQuestion, method, uuid.Nil, nil, 0.25,
 		time.Date(2026, 12, 5, 12, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
@@ -158,6 +164,38 @@ func TestFollowUpMergesTheFocusWorksTheModelDropped(t *testing.T) {
 	}
 	if seen[plan.Concepts[0].Term] > 1 {
 		t.Fatalf("a title was duplicated: %+v", plan.Concepts)
+	}
+}
+
+// TestFollowUpPlansFromTheReportItContinues covers the path that went wrong:
+// the planner was given the bare question, so "these restrictions" resolved to
+// nothing and the plan described a different field.
+func TestFollowUpPlansFromTheReportItContinues(t *testing.T) {
+	mem := newMem()
+	parent := finishedParent(t, mem, "owner", "literature-review")
+	raw, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mdl := &scriptModel{repeat: string(raw), keepAllPrompts: true}
+	svc := &Service{
+		Engine:      engine(mem, nil),
+		Model:       mdl,
+		MethodNames: []string{"literature-review"},
+	}
+	if _, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{
+		Parent: parent.ID, Question: "What independent evidence refutes official security-necessity claims for each restriction?",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(mdl.allPrompts) == 0 {
+		t.Fatal("the planner was never called")
+	}
+	if !strings.Contains(mdl.allPrompts[0], "This turn continues a finished report") {
+		t.Fatalf("the planner did not receive the report it continues:\n%s", mdl.allPrompts[0])
+	}
+	if !strings.Contains(mdl.allPrompts[0], "later formulation") {
+		t.Fatalf("the planner did not receive the parent's question:\n%s", mdl.allPrompts[0])
 	}
 }
 

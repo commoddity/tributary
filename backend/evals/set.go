@@ -138,7 +138,8 @@ type Question struct {
 	MustCite []string `yaml:"must_cite"`
 	Targets  *Targets `yaml:"targets"`
 	// Flags marks a question as needing something the harness cannot supply.
-	Flags []string `yaml:"flags"`
+	Flags      []string `yaml:"flags"`
+	FollowUpOf string   `yaml:"follow_up_of,omitempty"`
 }
 
 // Answerable reports whether retrieval is expected to find something. A
@@ -227,7 +228,31 @@ func Parse(raw []byte) (Set, error) {
 			return Set{}, err
 		}
 	}
+	if err := validateFollowUps(set); err != nil {
+		return Set{}, err
+	}
 	return set, nil
+}
+
+func validateFollowUps(set Set) error {
+	index := make(map[string]int, len(set.Questions))
+	for i, q := range set.Questions {
+		index[q.ID] = i
+	}
+	for i, q := range set.Questions {
+		parent := strings.TrimSpace(q.FollowUpOf)
+		if parent == "" {
+			continue
+		}
+		at, ok := index[parent]
+		if !ok {
+			return fmt.Errorf("%s: follow_up_of %q is not a question in this set", q.ID, parent)
+		}
+		if at >= i {
+			return fmt.Errorf("%s: follow_up_of %q must name an earlier question", q.ID, parent)
+		}
+	}
+	return nil
 }
 
 // validateTargets rejects a target a judge could not act on.

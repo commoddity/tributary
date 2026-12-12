@@ -16,9 +16,6 @@ import (
 	"github.com/commoddity/tributary/backend/reading"
 )
 
-// ErrConversationNotFound reports a missing conversation for the owner.
-var ErrConversationNotFound = errors.New("store: conversation not found")
-
 // ChatTurn is one user question and a reserved assistant message row.
 type ChatTurn struct {
 	ConversationID     uuid.UUID

@@ -711,3 +711,33 @@ pre-question panel.
 Confirmed as [`planning/intents/F18.md`](planning/intents/F18.md) with tasks T89–T94. It draws the
 runtime architecture, the research-job lifecycle, and the schema ERD with Archify, and refreshes
 the first two at feature close-out. Nothing here is deferred.
+
+## Outside the feature sequence
+
+Work the operator asks for that belongs to no feature: a defect found in a live run, a tool for
+diagnosing one. These carry `debug:` commits and are not scheduled by `/setup-tasks`.
+
+The sweep that moved every sentinel error into its package's `errors.go` was done this way on
+2026-12-12 and is complete. `scripts/lint-errors-debt.txt` stands empty, which is the state the
+check enforces: a new `var Err… = errors.New(…)` outside an `errors.go` is refused rather than
+counted.
+
+### Sweep the doc and field comments the newer rules refuse
+
+- **What:** Delete the doc comments on unexported identifiers, the multi-line comments on
+  unexported constants, the struct-field comments, and the doc comments on test entry points that
+  `.cursor/rules/comments.mdc` bans.
+- **Why deferred:** 329 files carry 1,668 of them, counted in `scripts/lint-comments-debt.txt`.
+  The rule and its check landed in the follow-up-drift work, ratcheted per file so the tree could
+  stay green; paying the debt in that change would have meant a diff of thousands of comment
+  deletions wrapped around the actual fix. Three classes were invisible until then: the scanner
+  could not see a struct field's comment at all, it treated a multi-line comment on a constant as
+  allowed, and it read a `Test…` function as a public identifier, so the 483 doc comments on test
+  entry points were never checked.
+- **Depends on:** Nothing. `make lint-comments` runs in `make verify`.
+- **How to start:** One package per commit. Delete a comment rather than shortening it: the rule
+  keeps a doc comment only on an exported identifier, and one line above a constant whose name
+  cannot carry the measured limit. Where a comment carried a constraint rather than a restatement,
+  encode it first as a named constant or a test, then delete the prose. Lower that package's count
+  in `scripts/lint-comments-debt.txt` in the same commit; a file that reaches zero loses its line,
+  and the guard names whatever is left.

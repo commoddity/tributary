@@ -4,7 +4,6 @@ package corpus
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,9 +17,6 @@ const (
 	lockFileName      = "state.lock"
 	watermarkFileName = "watermark.json"
 )
-
-// ErrStateLocked means another run holds the lock for this state directory.
-var ErrStateLocked = errors.New("state directory is locked by another run")
 
 // StateLock is a held lock. Release is idempotent.
 type StateLock struct {

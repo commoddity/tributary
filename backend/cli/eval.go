@@ -24,6 +24,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	internprompts "github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
+	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/stack"
@@ -473,6 +474,10 @@ type researchJobDriver interface {
 	State(ctx context.Context, id uuid.UUID) (string, error)
 }
 
+type followUpDriver interface {
+	StartFollowUp(ctx context.Context, owner string, parent uuid.UUID, question string) (researchJob, error)
+}
+
 // researchJob is what the driver reports after creating a job.
 type researchJob struct {
 	ID    uuid.UUID
@@ -484,6 +489,14 @@ type researchServiceDriver struct{ svc *research.Service }
 
 func (d researchServiceDriver) Start(ctx context.Context, owner, question string) (researchJob, error) {
 	view, err := d.svc.Start(ctx, owner, nil, false, question, "literature-review")
+	if err != nil {
+		return researchJob{}, err
+	}
+	return researchJob{ID: view.ID, State: view.State}, nil
+}
+
+func (d researchServiceDriver) StartFollowUp(ctx context.Context, owner string, parent uuid.UUID, question string) (researchJob, error) {
+	view, err := d.svc.StartFollowUp(ctx, owner, research.FollowUp{Parent: parent, Question: question})
 	if err != nil {
 		return researchJob{}, err
 	}
@@ -556,6 +569,42 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 	return "", fmt.Errorf("did not finish within %d steps", maxResearchSteps)
 }
 
+type finishedJob struct {
+	ID       uuid.UUID
+	Question string
+	Report   report.Report
+}
+
+func reportTitles(rep report.Report) []string {
+	seen := make(map[string]bool, len(rep.Sources))
+	out := make([]string, 0, len(rep.Sources))
+	for _, src := range rep.Sources {
+		title := strings.TrimSpace(src.Title)
+		if title == "" || seen[title] {
+			continue
+		}
+		seen[title] = true
+		out = append(out, title)
+	}
+	return out
+}
+
+func startResearchJob(ctx context.Context, driver researchJobDriver, owner string, q evals.Question, finished map[string]finishedJob) (researchJob, error) {
+	parentID := strings.TrimSpace(q.FollowUpOf)
+	if parentID == "" {
+		return driver.Start(ctx, owner, q.Question)
+	}
+	parent, ok := finished[parentID]
+	if !ok {
+		return researchJob{}, fmt.Errorf("follow-up parent %q did not finish", parentID)
+	}
+	follow, ok := driver.(followUpDriver)
+	if !ok {
+		return researchJob{}, fmt.Errorf("this driver cannot continue a report")
+	}
+	return follow.StartFollowUp(ctx, owner, parent.ID, q.Question)
+}
+
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	driver := researchServiceDriver{svc: stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
@@ -569,6 +618,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
 	spent := 0.0
+	finished := make(map[string]finishedJob, len(d.set.Questions))
 	for _, q := range d.set.Questions {
 		if !q.Answerable() || q.Mode != evals.ModeResearch {
 			switch {
@@ -583,7 +633,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: not run, cost cap reached", q.ID))
 			break
 		}
-		job, err := driver.Start(ctx, owner, q.Question)
+		job, err := startResearchJob(ctx, driver, owner, q, finished)
 		if err != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: start: %v", q.ID, err))
 			continue
@@ -628,6 +678,16 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 
 		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
 		ans.Report = &rep
+		if parent, ok := finished[q.FollowUpOf]; ok && q.FollowUpOf != "" {
+			metric := evals.ContinuationOf(parent.Question, reportTitles(parent.Report), reportTitles(rep))
+			ans.Continuation = &metric
+			if !metric.OnSubject {
+				out.Notes = append(out.Notes, fmt.Sprintf(
+					"%s: cited none of the %d works its parent cited, so it left the subject",
+					q.ID, metric.ParentWorks))
+			}
+		}
+		finished[q.ID] = finishedJob{ID: job.ID, Question: q.Question, Report: rep}
 		ans = judge.JudgeAnswer(ctx, q, ans, false)
 		if ans.Err != "" {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))

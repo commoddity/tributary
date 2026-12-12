@@ -3,7 +3,6 @@ package model
 
 import (
 	"context"
-	"errors"
 )
 
 // Role names a configured provider chain.
@@ -68,10 +67,3 @@ type Stream interface {
 	Next(ctx context.Context) (string, error)
 	Complete() GenerateResponse
 }
-
-// Typed errors for chain callers.
-var (
-	ErrNotConfigured      = errors.New("model: not configured")
-	ErrAllProvidersFailed = errors.New("model: all providers failed")
-	ErrRefused            = errors.New("model: refused")
-)

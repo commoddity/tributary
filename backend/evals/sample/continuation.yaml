@@ -1,0 +1,60 @@
+# A follow-up pair over the public-domain sample corpus.
+
+name: public-continuation
+description: >
+  One parent question and one follow-up on it, so the arm that continues a report
+  is measured rather than assumed. The follow-up names its subject only as "each
+  case", which is what a follow-up written beside a report does; the run is what
+  proves the planner received the parent and stayed on it.
+
+questions:
+  - id: reform-from-within
+    question: >
+      In The Social Cancer, does Rizal present colonial injustice as something
+      that could be reformed from within, or only by a rupture?
+    kind: comparative
+    class: work_in_corpus
+    mode: research
+    content_types: [book]
+    difficulty: medium
+    gold:
+      - provider: sample
+        external_id: pg-6737
+    must_cite: [Rizal]
+    notes: >
+      A good answer separates the reformist characters from the novel's own
+      outcome. Ibarra returns intending to build a school, which is reform from
+      within; the novel then shows that intention destroyed by the friars and the
+      state, which is the rupture it actually depicts. An answer that reports only
+      the intention, or only the outcome, has not read the tension.
+
+    targets:
+      tensions:
+        - Ibarra's intention to reform from within, against the novel's account of that intention being destroyed.
+      mechanisms:
+        - The novel destroys the reformist intention by having the friars and the state attack Ibarra through his father's fate and the school, so the reform path is closed by the order it hoped to change.
+
+  - id: reform-evidence-for-each-case
+    question: >
+      What independent evidence does the corpus offer for or against the claim
+      that reform from within could have worked for each case?
+    kind: theory
+    class: work_in_corpus
+    mode: research
+    content_types: [book]
+    difficulty: hard
+    gold:
+      - provider: sample
+        external_id: pg-6737
+    must_cite: [Rizal]
+    follow_up_of: reform-from-within
+    notes: >
+      This is the measured failure shape: the question says "each case" and names
+      nothing, because it was written beside the report that named the cases. A
+      correct run stays on The Social Cancer and answers from it. A run that leaves
+      the subject will cite none of the parent's works, which the continuation
+      metric reports without a judge.
+
+    targets:
+      mechanisms:
+        - The evidence for reform working is the school and the characters who back it, against the evidence that the order closed every route it opened.

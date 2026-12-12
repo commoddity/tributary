@@ -175,13 +175,6 @@ func isWorkKind(kind string) bool {
 	}
 }
 
-// ErrNotFound is a missing job or a job owned by someone else.
-var ErrNotFound = errors.New("research: job not found")
-
-// ErrPlanInvalid means the model did not produce a valid plan. The job stays
-// in planning.
-var ErrPlanInvalid = errors.New("research: plan invalid")
-
 // View is what the API returns for one job.
 type View struct {
 	ID             uuid.UUID
@@ -294,8 +287,6 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
 	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false)
 }
-
-var ErrNotFollowable = errors.New("research: this job cannot be continued")
 
 // FollowUp is one request to continue a finished report.
 type FollowUp struct {
@@ -569,6 +560,51 @@ func (s *Service) continuationOf(ctx context.Context, job store.ResearchJob) *re
 	return out
 }
 
+// parentReport reads the report a follow-up extends. It returns the question from
+// the parent's own row even when the report is missing, because the question alone
+// is enough to say what "these" refers to.
+func (s *Service) parentReport(ctx context.Context, job store.ResearchJob) *Continuation {
+	if job.FollowUpOf == uuid.Nil {
+		return nil
+	}
+	out := &Continuation{}
+	if parent, err := s.Engine.Backend.Get(ctx, job.FollowUpOf); err == nil {
+		out.Question = parent.Question
+	}
+	if s.Writer.Store != nil {
+		if rep, err := s.Writer.Store.LatestReport(ctx, job.FollowUpOf); err == nil {
+			out.Summary = rep.Summary
+			out.Works = citedTitles(rep)
+		}
+	}
+	if strings.TrimSpace(out.Question) == "" && strings.TrimSpace(out.Summary) == "" {
+		return nil
+	}
+	return out
+}
+
+// maxContinuationWorks bounds the cited titles quoted back to the planner. A long
+// report can cite forty; the point is the field it worked in, not the bibliography.
+const maxContinuationWorks = 12
+
+// citedTitles lists the works a report cited, in citation order and without repeats.
+func citedTitles(rep report.Report) []string {
+	seen := make(map[string]bool, len(rep.Sources))
+	out := make([]string, 0, maxContinuationWorks)
+	for _, src := range rep.Sources {
+		title := strings.TrimSpace(src.Title)
+		if title == "" || seen[title] {
+			continue
+		}
+		seen[title] = true
+		out = append(out, title)
+		if len(out) == maxContinuationWorks {
+			break
+		}
+	}
+	return out
+}
+
 func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Done}, nil
@@ -629,6 +665,9 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		}
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
+	if parent := s.parentReport(ctx, job); parent != nil {
+		deps.StandingQuestion = parent.Question
+	}
 	result, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err
@@ -672,7 +711,7 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
-	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks)
+	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job))
 	if err != nil {
 		return StepResult{}, err
 	}

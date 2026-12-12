@@ -166,6 +166,11 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
+	if d.Continues != nil && strings.TrimSpace(d.Continues.Question) != "" {
+		b.WriteString("\n\nThis report continues an earlier one, whose question was: ")
+		b.WriteString(strings.TrimSpace(d.Continues.Question))
+		b.WriteString("\nA pronoun or a bare noun in this question refers to that report's subject, not to the corpus at large.")
+	}
 	if body, glossary := methodOf(d, plan.Method); body != "" {
 		b.WriteString("\n\nMethod:\n")
 		b.WriteString(body)
@@ -427,10 +432,6 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 	}
 	return rep, nil
 }
-
-// ErrNoInlineCitations means the model wrote an argument without saying which
-// passage each claim rests on.
-var ErrNoInlineCitations = errors.New("research: citations were not placed in the prose")
 
 func countBlocks(rep report.Report) int {
 	n := len(rep.Synthesis)

@@ -5,13 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"errors"
 	"sync"
 	"time"
 )
-
-// ErrNoSession means the cookie names a session this server does not hold.
-var ErrNoSession = errors.New("websession: no such session")
 
 // Tokens is one sign-in's worth of credentials.
 type Tokens struct {

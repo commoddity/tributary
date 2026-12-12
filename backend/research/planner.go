@@ -14,10 +14,44 @@ import (
 
 const planPromptFile = "research_plan.prompt"
 
+// Continuation is the finished report a follow-up extends, as the planner needs it.
+type Continuation struct {
+	Question string
+	// Summary is the parent's own summary, clipped: it is the antecedent of
+	// whatever the follow-up names without spelling out.
+	Summary string
+	Works   []string
+}
+
+func continuationBlock(c *Continuation) string {
+	if c == nil || strings.TrimSpace(c.Question) == "" {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nThis turn continues a finished report, so the question is about that report.\n")
+	b.WriteString("The earlier question was: ")
+	b.WriteString(strings.TrimSpace(c.Question))
+	b.WriteString("\n")
+	if summary := strings.TrimSpace(c.Summary); summary != "" {
+		b.WriteString("That report concluded: ")
+		b.WriteString(clip(summary, 1200))
+		b.WriteString("\n")
+	}
+	if len(c.Works) > 0 {
+		b.WriteString("It cited these works: ")
+		b.WriteString(strings.Join(c.Works, "; "))
+		b.WriteString("\n")
+	}
+	b.WriteString("A pronoun or a bare noun in the new question refers to that subject, not to the corpus at large. " +
+		"Write each sub-question so it can be answered without the earlier report: spell out what \"these\", \"such\" and \"that\" stand for, " +
+		"and keep the search inside the earlier report's subject and works.")
+	return b.String()
+}
+
 // DraftPlan asks the utility model for a plan, validates it, and retries once
 // when the first draft is invalid. It reads facet names so the skeleton can
 // use the corpus vocabulary. It does not search. Retrieval waits for approval.
-func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string) (Plan, error) {
+func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string, parent *Continuation) (Plan, error) {
 	if strings.TrimSpace(question) == "" || utf8Len(question) > maxQuestionRunes {
 		return Plan{}, fmt.Errorf("research: question length")
 	}
@@ -32,13 +66,18 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 	if err != nil {
 		return Plan{}, err
 	}
-	prompt := text + "\n\nQuestion:\n" + question + "\nMethod: " + method +
+	prompt := text + continuationBlock(parent) + "\n\nQuestion:\n" + question + "\nMethod: " + method +
 		"\nWhat the library holds:\n" + facetLines(facets)
 	if len(focusWorks) > 0 {
 		prompt += "\nThe reader asked to read these works, so the plan must name them:\n- " +
 			strings.Join(focusWorks, "\n- ")
 	}
 	plan, err := completePlan(ctx, m, prompt, methods)
+	if err == nil {
+		if drift := parentSubjectDrift(plan, parent); drift != nil {
+			err = drift
+		}
+	}
 	if err == nil {
 		plan.Version = version
 		return plan, nil
@@ -47,6 +86,9 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 	plan, err = completePlan(ctx, m, retry, methods)
 	if err != nil {
 		return Plan{}, err
+	}
+	if drift := parentSubjectDrift(plan, parent); drift != nil {
+		return Plan{}, drift
 	}
 	plan.Version = version
 	return plan, nil

@@ -18,7 +18,7 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
@@ -28,8 +28,9 @@ help:
 	@echo "  make verify             - every gate: lint, checks, test, web, build"
 	@echo "  make lint               - golangci-lint run (.golangci.yml)"
 	@echo "  make lint-comments      - comments outside .cursor/rules/comments.mdc"
-	@echo "  make lint-boundaries    - os.Getenv and database/sqlc import boundaries"
+	@echo "  make lint-boundaries    - os.Getenv, database/sqlc and sentinel-error boundaries"
 	@echo "  make lint-numerals      - bare five-digit literals in Go"
+	@echo "  make lint-subject       - the commit-subject check still accepts and refuses"
 	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"
 	@echo "  make vet                - go vet ./..."
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
@@ -77,6 +78,9 @@ lint-boundaries:
 
 lint-numerals:
 	@python3 scripts/lint-numerals.py --all
+
+lint-subject:
+	@sh scripts/lint-commit-subject.sh --selftest
 
 lint-e2e-live:
 	@python3 scripts/lint-e2e-live.py
@@ -224,7 +228,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint lint-comments lint-boundaries lint-numerals lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
@@ -261,8 +265,11 @@ DB_CONFIG ?= tributary.example.yaml
 # for a development task cannot redirect an eval into the development corpus.
 EVAL_DB ?= test_evals
 EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
-EVAL_SET ?= backend/evals/sample/questions.yaml
-EVAL_OUT ?= backend/evals/out
+# Absolute, because GO carries `-C backend`: a repo-root path resolves to
+# backend/backend/..., and evals.OutputDir refuses a relative out path that does
+# not contain backend/evals/out.
+EVAL_SET ?= $(CURDIR)/backend/evals/sample/questions.yaml
+EVAL_OUT ?= $(CURDIR)/backend/evals/out
 EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
 BASELINES ?= grounded,plain_llm

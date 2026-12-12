@@ -49,10 +49,14 @@ commit both. The same applies to any file carrying a generator's header. See `da
 Subject = one line: `F01 T05 S1 Add the document contract types.`
 Must match `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`. One slice, one
 sentence; no body, trailer, prefix or emoji. Next `S` = highest used for that task
-+ 1. A maintenance branch outside the feature sequence (`cleanup/<topic>`) uses
-`cleanup: <sentence>.` instead, matching `^cleanup: [A-Z][^.!?]*\.$`; it carries no
-feature or task, and it never mixes product behavior with the sweep.
-`scripts/lint-commit-subject.sh` refuses anything else in the `commit-msg` hook.
++ 1. Work the operator asks for outside the feature sequence — a defect found in
+a live run, a tool for debugging one — has no `Fnn`/`Tnn` to name it and uses
+`debug: <sentence>.` instead, matching `^debug: [A-Z][^.!?]*\.$`; so does a
+maintenance branch outside the feature sequence (`cleanup/<topic>`), with
+`cleanup: <sentence>.`. Both carry no feature or task, and neither mixes product
+behavior with a sweep. `scripts/lint-commit-subject.sh` refuses anything else in
+the `commit-msg` hook, and `make lint-subject` proves the check still accepts and
+refuses: it once ran with no body and passed every subject.
 Stage named paths (never `git add -A`). `/task-1-plan` opens the task
 branch off the current branch. Commits only from `/task-2-execute` and
 `/task-3-complete`, on that branch, never `main`. `/task-3-complete` runs

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/commoddity/tributary/backend/database/store"
 )
 
 func questionOf(prompt string) string {
@@ -68,6 +70,33 @@ func firstSentence(text string) string {
 		return text[:120]
 	}
 	return text
+}
+
+// TestAFollowUpCarriesItsStandingQuestionIntoTheHarvest covers the prompt a
+// sub-agent reads: a follow-up's sub-question says "these restrictions", so the
+// extraction prompt has to name the report those belong to.
+func TestAFollowUpCarriesItsStandingQuestionIntoTheHarvest(t *testing.T) {
+	job := store.ResearchJob{Question: "What independent evidence refutes official security-necessity claims for each restriction?"}
+	sub := SubQuestion{ID: "sq1", Text: "What evidence do the sources give?", Rationale: "r"}
+	standing := "What happened to civil liberties in countries that adopted anti-terror laws for another conflict?"
+
+	with := shortlistPrompt("base", job, sub, "literature-review", nil, "q", nil, standing)
+	if !strings.Contains(with, "anti-terror laws") {
+		t.Fatalf("the shortlist prompt omitted the standing question:\n%s", with)
+	}
+	if !strings.Contains(with, "refers to that report's subject") {
+		t.Fatalf("the shortlist prompt did not say what a pronoun refers to:\n%s", with)
+	}
+
+	read := readPrompt("base", job, sub, "literature-review", nil, nil, standing)
+	if !strings.Contains(read, "anti-terror laws") {
+		t.Fatalf("the read prompt omitted the standing question:\n%s", read)
+	}
+
+	first := shortlistPrompt("base", job, sub, "literature-review", nil, "q", nil, "")
+	if strings.Contains(first, "continues a finished report") {
+		t.Fatalf("a first question's prompt claimed to continue a report:\n%s", first)
+	}
 }
 
 func TestFirstPassageSkipsThePromptProseAndTheProvenanceLabel(t *testing.T) {

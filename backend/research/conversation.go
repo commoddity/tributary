@@ -434,14 +434,12 @@ func shiftMarkers(text string, offset int) string {
 }
 
 // reportContent is the prose a consumer that does not render the payload sees.
+// It omits the continuation sentence, which the card and every export draw
+// themselves; a copy here printed it twice.
 func reportContent(payload reportPayload) string {
 	var b strings.Builder
 	if payload.Compiled {
 		b.WriteString("Every report in this thread, compiled into one document.\n\n")
-	}
-	if payload.Continues != "" {
-		b.WriteString(payload.Continues)
-		b.WriteString("\n\n")
 	}
 	if payload.Partial {
 		b.WriteString("Partial report: the job reached its budget before every section finished.\n\n")

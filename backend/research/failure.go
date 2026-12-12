@@ -17,6 +17,8 @@ func FailureSentence(method, reason string) string {
 	case strings.Contains(lower, "no evidence"),
 		strings.Contains(lower, "no_evidence"):
 		return "The research found nothing it could cite, so there was no report to write. Widening the question, or adding a source, is the way forward."
+	case strings.Contains(lower, "plan_off_topic"):
+		return "The follow-up plan came back about a different subject than the report it continues, so no report was written. Asking the follow-up again from the report, with the subject named in the question, is the way forward."
 	case strings.Contains(lower, "budget"):
 		return "The job ran out of its budget before it could finish. Raise the job budget or narrow the question."
 	case strings.Contains(lower, "unknown method"):

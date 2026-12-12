@@ -146,6 +146,8 @@ The question that scoped a turn is not followed by a row of chips naming those w
 
 A continued report says so. It opens with a heading naming it a continuation and a preamble carrying the earlier question and that report's own conclusion, both composed by the server from the parent's row and stored report rather than written by the model, so the two cannot disagree.
 
+**The continuation reaches every step that reads the question, not only the report's opening.** A follow-up is written beside the report that raised it, so it says "these restrictions" or "each case" and names nothing. The planner therefore receives the parent's question, its conclusion and the works it cited, and the harvest and writer prompts carry the parent's question alongside each sub-question. A plan that shares no term with its parent is redrawn once with the parent's subject named, and a second drifted plan fails the job as `plan_off_topic` rather than writing a report about another field. Open questions are written to stand on their own for the same reason: a gap a reader can only understand next to the report cannot be used as a follow-up aim.
+
 ## Compile
 
 Once a thread holds more than one report, it offers **Compile all reports** in the composer's action row, beside **Answer from this report** and **Research further**, because it is an action on the thread rather than a new question. `POST /v1/research/{id}/compile` merges every report in the thread into one turn, in the order they were written, under one shared source list. It composes the turns already stored — every paragraph, marker and source is the one a reader has already seen — so it costs no model call and the combined document cannot disagree with the reports it is made of.
