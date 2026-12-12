@@ -13,6 +13,7 @@ needs no prose, and a bullet that only restates its check is deleted.
 | --- | --- |
 | Commit subject shape and `debug:`/`cleanup:` exceptions | `scripts/lint-commit-subject.sh` (commit-msg), `make lint-subject` |
 | Tree-wide staging, amend, force-push, `--no-verify`, `sudo rm` | `.cursor/hooks/guard-shell.sh`, `scripts/test-guard-shell.sh` (`make lint-guard`) |
+| A file-only config section carries no environment override | `scripts/lint-config-channels.py` (`make lint-channels`) |
 | Comment categories and length, `comments.mdc` | `make lint-comments` |
 | `os.Getenv` only in `backend/config` | `scripts/lint-boundaries.py` |
 | Sentinel errors live in the package's `errors.go` | `scripts/lint-boundaries.py` |

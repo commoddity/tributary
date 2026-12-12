@@ -15,5 +15,6 @@ Docs: https://pkg.go.dev/go.yaml.in/yaml/v4
 - Decoding into `yaml.Node` does not reject duplicate keys even with `WithUniqueKeys` (checked 2026-12-01); the config walker rejects them itself. `yaml.Load` errors on zero documents (comments-only input); `WithAllDocuments` returns an empty slice instead.
 - Durations are strings in YAML (`10s`) parsed with `time.ParseDuration`. Do not rely on the library to decode `time.Duration`.
 - Secret namespaces (`db`, `auth`) are rejected before the values are kept. Do not add a secret as a struct field with a yaml tag.
+- **A setting has one channel, and the default is YAML.** Environment variables are applied *after* the file, so an env var always wins: a compose `${VAR:-false}` shadows a YAML `true` with nothing to show why. Add an override only for what a deployment varies (host, port, URL, model id), never for fixed behaviour. That decision is the judgment; `FILE_ONLY` in `scripts/lint-config-channels.py` records it, and `make lint-channels` refuses the second channel. <!-- verified: 2026-12 -->
 
 <!-- last-verified: 2026-12 -->
