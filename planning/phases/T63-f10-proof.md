@@ -253,6 +253,13 @@ re-checks their quality-bar list rather than duplicating them.
 
 - `make verify-all` green.
 - The two paths are walked by automated tests with fake or scripted models and real retrieval.
+- Observability: nothing new to observe. The browser session and the suggestion worker log to
+  the component logs that already exist — `websession` logs `success`, `redirect`, `rejected`
+  and `error` outcomes, and `research` logs `suggestions_generated` and
+  `suggestions_refresh`, which is enough for an operator to tell whether sign-in and pool
+  generation worked without reading the source.
+- Manual test: steps 11–14 of `planning/learnings/F10.md` (the surfaces this session added)
+  checked in a real browser. Steps 1–10 belong to the earlier proof and were not re-run.
 
 ## Notes
 
