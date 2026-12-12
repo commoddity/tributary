@@ -17,7 +17,7 @@ const THREAD = '5cc960c0-600f-4c85-a129-bd21cd36d5be'
 test('every relation in the seven-idea plan is drawn', async ({ page }) => {
   await page.goto('/')
   const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.getByPlaceholder('What would you like to know?')).first()
+  await button.or(page.locator('textarea[name="message"]')).first()
     .waitFor({ timeout: 30_000 })
   if (await button.isVisible().catch(() => false)) {
     await button.click()
@@ -26,7 +26,7 @@ test('every relation in the seven-idea plan is drawn', async ({ page }) => {
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 
   await page.evaluate((id) => {

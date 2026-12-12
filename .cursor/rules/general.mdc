@@ -33,7 +33,7 @@ the intent, follow the intent and fix the rule.
 
 ## Gate and tooling
 
-- `make verify` = golangci-lint (`.golangci.yml`) + `go test ./...` + build (web build once `frontend/` exists). Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit with the private-term scan.
+- `make verify` = golangci-lint (`.golangci.yml`) + `go test ./...` + build (web build once `frontend/` exists). Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit beside the private-term and fixture-term scans and the comment-length check.
 - DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
 - Behavior change → write the test, see it fail for the right reason, then fix.
 - Yarn 4 via corepack only (never npm/npx/pnpm). Images pinned by digest.
@@ -140,12 +140,12 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | `backend/rerank/**` | `reranker.mdc`, `retrieval.mdc` |
 | `backend/mcp/**` | `mcp-go-sdk.mdc`, `retrieval.mdc`, `security.mdc` |
 | `backend/model/**`, `backend/prompts/**` | `genkit.mdc`, `harness.mdc` |
-| `backend/chat/**`, `backend/research/**`, `backend/skills/**` | `harness.mdc` |
+| `backend/clarify/**`, `backend/research/**`, `backend/skills/**` | `harness.mdc` |
 | `backend/report/**` | `harness.mdc`, `epub.mdc` |
 | `backend/auth/**`, `backend/identity/**`, `backend/usage/**`, `backend/admin/**` | `accounts.mdc`, `zeroauthy.mdc`, `jwt.mdc`, `security.mdc` |
 | `docker/auth/**` | `zeroauthy.mdc`, `local-stack.mdc` |
 | `backend/server/**`, `frontend/src/**` | `security.mdc` |
-| `frontend/src/lib/oidc.ts`, `frontend/src/lib/auth.ts`, `frontend/src/lib/session.ts`, `frontend/src/App.vue` | `pkce.mdc`, `security.mdc` |
+| `backend/websession/**`, `backend/auth/**`, `frontend/src/lib/session.ts`, `frontend/src/App.vue`, `docker/auth/**`, `docker/compose/compose.auth.yaml` | `pkce.mdc`, `security.mdc` |
 | `frontend/**` | `vue.mdc` |
 | `docs/**`, `README.md`, `planning/FUTURE.md` | `astro.mdc`, `docs.mdc` |
 | `.github/**` | `ci.mdc` |

@@ -35,24 +35,23 @@ test('a research question keeps its question, hides its queries, and edits in pl
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 
   // A generic question: the checks below are about the research surface, not about
   // what happens to be in the ingested corpus. Naming a specific work here made the
   // spec depend on that work being present.
   const question = 'How do the sources in this library describe uneven economic growth?'
-  await page.getByRole('button', { name: 'Research', exact: true }).click()
-  await page.getByPlaceholder('What would you like to know?').fill(question)
-  await page.getByPlaceholder('What would you like to know?').press('Enter')
+  await page.locator('textarea[name="message"]').fill(question)
+  await page.locator('textarea[name="message"]').press('Enter')
 
   const plan = page.getByTestId('research-plan')
   await expect(plan).toBeVisible({ timeout: 150_000 })
 
-  // 1. The question is in the thread, not only in the composer.
-  await expect(page.getByTestId('research-plan-question')).toContainText(
-    'uneven economic growth',
-  )
+  // 1. The question is in the thread: the plan card does not restate it (that made
+  // the plan look like a second question), so the pinned question above the card is
+  // where a reader checks what was asked.
+  await expect(page.getByTestId('research-question')).toContainText('uneven economic growth')
 
   // 2. The plan shows a reason per question and never the raw search strings.
   await expect(page.getByTestId('research-plan-rationale').first()).toBeVisible()
@@ -75,23 +74,37 @@ test('a research question keeps its question, hides its queries, and edits in pl
   await expect(page.getByTestId('research-plan-works')).toBeVisible()
   await expect(page.getByTestId('research-plan-concepts')).toBeVisible()
 
-  // 5. Change something opens an input the reader can type into.
-  await page.getByRole('button', { name: 'Change something' }).click()
+  // 5. The Modify plan panel takes an instruction the reader can type into.
+  // The panel is docked above the composer and collapses to a header, so it is
+  // opened first; the instruction box only exists while it is open.
+  await page.getByTestId('research-plan-modify-toggle').click()
   const box = page.getByTestId('research-plan-instruction')
   await expect(box).toBeVisible()
-  await expect(box).toBeFocused()
   await box.fill('Ask about the chapter numbers explicitly.')
-  await expect(page.getByRole('button', { name: 'Apply the change' })).toBeEnabled()
+  await expect(page.getByTestId('research-plan-modify-apply')).toBeEnabled()
   await page.screenshot({ path: 'test-results/research-plan.png', fullPage: true })
 
-  // 6. Starting the job shows live progress rather than a frozen page.
-  await page.getByRole('button', { name: 'Cancel' }).click()
-  await page.getByRole('button', { name: 'Start research' }).click()
+  // 6. Starting the job shows live progress rather than a frozen page. A staged
+  // instruction makes the panel ask before it applies, which is the panel's own
+  // contract, so the confirmation is part of the path rather than a surprise.
+  await page.getByTestId('research-plan-start').click()
+  await page.getByTestId('research-plan-start-confirm').click()
   await expect(page.getByTestId('research-status')).toBeVisible({ timeout: 30_000 })
   await expect(page.getByTestId('research-status')).toContainText(
     /Reading the corpus|Writing the report|Checking/,
     { timeout: 150_000 },
   )
   await page.screenshot({ path: 'test-results/research-running.png', fullPage: true })
+
+  // 7. The report lands, and the composer carries the two follow-up actions with
+  // Clarification selected. This is the F10 surface: the same job run above now
+  // ends in a panel rather than a plain composer.
+  await expect(page.getByTestId('research-report')).toBeVisible({ timeout: 600_000 })
+  const clarify = page.getByRole('radio', { name: 'Answer from this report' })
+  const further = page.getByRole('radio', { name: 'Research more' })
+  await expect(clarify).toBeVisible()
+  await expect(further).toBeVisible()
+  await expect(clarify).toHaveAttribute('aria-checked', 'true')
+  await page.screenshot({ path: 'test-results/research-follow-up.png', fullPage: true })
 })
 

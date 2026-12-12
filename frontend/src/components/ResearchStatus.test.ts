@@ -46,4 +46,47 @@ describe('ResearchStatus', () => {
     const stopped = mount(ResearchStatus, { props: { state: 'failed', error: 'no_evidence' } })
     expect(stopped.find('.animate-spin').exists()).toBe(false)
   })
+
+  /**
+   * The bar is the run's progress, not harvesting's.
+   *
+   * Applying a modified plan used to replace the whole bar with the "applying your
+   * change" line, so the reader lost the step count at exactly the moment the run
+   * started. The label may say a modification is being applied; the bar must stay.
+   */
+  it('keeps the step bar while an edit is applied', () => {
+    for (const state of ['editing', 'switching', 'planning', 'writing', 'reviewing']) {
+      const wrapper = mount(ResearchStatus, { props: { state, finished: 1, total: 5 } })
+      const bar = wrapper.get('[data-testid="research-progress-dots"]')
+      expect(bar.attributes('aria-valuemax')).toBe('5')
+      expect(bar.attributes('aria-valuenow')).toBe('1')
+    }
+  })
+
+  it('says a modification is being applied, then reading', () => {
+    const wrapper = mount(ResearchStatus, { props: { state: 'editing', total: 3 } })
+    expect(wrapper.text()).toContain('Applying your change to the plan')
+  })
+
+  /** Before the plan exists there is no count, and a gap where the bar goes reads as stalled. */
+  it('shows a moving bar while the plan size is unknown', () => {
+    const wrapper = mount(ResearchStatus, { props: { state: 'planning' } })
+    expect(wrapper.find('[data-testid="research-progress-indeterminate"]').exists()).toBe(true)
+  })
+
+  it('shows no bar once the job has stopped', () => {
+    const wrapper = mount(ResearchStatus, { props: { state: 'failed', error: 'no_evidence', total: 5 } })
+    expect(wrapper.find('[data-testid="research-progress-dots"]').exists()).toBe(false)
+  })
+
+  /** The bar spans the content area: a fixed w-40 was a third of it on a wide screen. */
+  it('lets the bar fill the width it is given', () => {
+    const wrapper = mount(ResearchStatus, { props: { state: 'harvesting', finished: 1, total: 4 } })
+    const bar = wrapper.get('[data-testid="research-progress-dots"]')
+    expect(bar.classes()).toContain('w-full')
+    expect(bar.classes()).not.toContain('w-40')
+    // A thicker track: 1px was invisible at a glance, which is the one job it has.
+    const track = bar.get('span')
+    expect(track.classes()).toContain('h-2')
+  })
 })

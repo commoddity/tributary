@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -117,22 +118,25 @@ func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
 	return s.resolveScope(ctx, resolver, plan) != nil
 }
 
-// resolveScope decides whether a sub-question's searches are confined to the
-// works the plan named.
+// resolveScope decides whether a sub-question's searches are confined to the works the
+// plan named.
 //
-// It scopes only when the corpus holds EVERY named work. The scope is a filter that
-// excludes everything else including articles, so scoping to one of four named works
-// would answer a request for a synthesis with one book and no articles. When any work is
-// missing the plan is a survey — the reader asked about a topic and the model guessed
-// titles — so corpus-wide search is the honest reading.
+// Only a work the planner named confines, because the question turns on that text; two held
+// works is the floor, since one is a monograph rather than a comparison. A work the reader
+// added means "read this as well", and confining there deleted the corpus from a survey.
+//
+// Plan.FocusOnly is the reader asking for the narrower question: then every named work
+// confines, down to one.
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
 	named := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {
 		if !isWorkKind(c.Kind) {
 			continue
 		}
-		if term := strings.TrimSpace(c.Term); term != "" {
-			named = append(named, term)
+		if plan.FocusOnly || !c.AddedByReader {
+			if term := strings.TrimSpace(c.Term); term != "" {
+				named = append(named, term)
+			}
 		}
 	}
 	if len(named) == 0 {
@@ -142,13 +146,13 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	// Two held works is the floor, whether or not the rest are missing.
+	// Two held works is the floor for a plan that is not explicitly focus-only.
 	//
 	// Scoping to a single document is what produced a report citing one book for a
 	// question about six. But abandoning the scope whenever one name is absent threw away
 	// the depth it exists for: a held book gets 24 passages instead of 6. Two is the
 	// smallest number that is a comparison rather than a monograph.
-	if len(found) < minScopedWorks {
+	if !plan.FocusOnly && len(found) < minScopedWorks {
 		return nil
 	}
 	// Deterministic when a question names several works: the planner's order, so
@@ -166,6 +170,49 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 		return nil
 	}
 	return scope
+}
+
+// extraWorks resolves the works the reader added, which are searched in addition to
+// the corpus rather than instead of it.
+//
+// Nil when the plan is focus-only, because then resolveScope already confines the search
+// to every named work including these, and a second pass would be the same query twice.
+func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
+	if plan.FocusOnly {
+		return nil
+	}
+	resolver, ok := s.Harvest.Store.(titleResolver)
+	if !ok {
+		return nil
+	}
+	named := make([]string, 0, len(plan.Concepts))
+	for _, c := range plan.Concepts {
+		if !isWorkKind(c.Kind) || !c.AddedByReader {
+			continue
+		}
+		if term := strings.TrimSpace(c.Term); term != "" {
+			named = append(named, term)
+		}
+	}
+	if len(named) == 0 {
+		return nil
+	}
+	found, err := resolver.ResolveDocumentTitles(ctx, named)
+	if err != nil {
+		return nil
+	}
+	// One id per document, so a title the corpus holds once is not searched twice.
+	seen := make(map[int64]bool, len(found))
+	out := make([]int64, 0, len(found))
+	for _, title := range named {
+		doc, ok := found[title]
+		if !ok || seen[doc.ID] {
+			continue
+		}
+		seen[doc.ID] = true
+		out = append(out, doc.ID)
+	}
+	return out
 }
 
 // isWorkKind reports whether a concept kind names a work rather than an idea.
@@ -236,6 +283,22 @@ type CheckpointStore interface {
 	UpdateResearchPlan(ctx context.Context, id uuid.UUID, expectedRevision int, plan []byte, method string) (store.ResearchJob, error)
 }
 
+// focusOnlyStore records the reader's choice to confine a job's search to the works it
+// names. Optional, so a store double that does not care about the switch need not grow
+// a method for it.
+type focusOnlyStore interface {
+	SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnly bool) error
+}
+
+// setFocusOnly records the choice when the store can hold it.
+func (s *Service) setFocusOnly(ctx context.Context, id uuid.UUID) error {
+	writer, ok := s.Store.(focusOnlyStore)
+	if !ok {
+		return nil
+	}
+	return writer.SetResearchFocusOnly(ctx, id, true)
+}
+
 // Service creates a job and runs the planning step.
 type Service struct {
 	Engine      *Engine
@@ -254,7 +317,10 @@ type Service struct {
 	// Conversations writes plan, progress and report turns into the chat
 	// thread that asked for the job. Nil keeps a job API-only.
 	Conversations ConversationWriter
-	Hub           *Hub
+	// Clarifier answers a follow-up from a finished report. A zero value reports
+	// that the job has no report rather than panicking.
+	Clarifier CorpusClarifier
+	Hub       *Hub
 	// Log records the conversation writer's own failures, which must never
 	// fail the step that produced the content.
 	Log  *slog.Logger
@@ -285,6 +351,70 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 // caller's thread, or to a new one, so the plan arrives as a turn in the chat
 // that asked for it.
 func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false)
+}
+
+// ErrNotFollowable means the job named as a follow-up's parent cannot be continued:
+// it is not the caller's, or it has not finished. A parent that is someone else's
+// reports ErrNotFound instead, so a probe cannot tell "not yours" from "missing".
+var ErrNotFollowable = errors.New("research: this job cannot be continued")
+
+// FollowUp is one request to continue a finished report.
+//
+// A struct rather than a parameter list: the inputs already outnumber what a caller can
+// read at the call site, and two adjacent booleans in a signature is how arguments get
+// swapped. A later field costs one line here and nothing at any caller.
+type FollowUp struct {
+	// Parent is the finished job being continued.
+	Parent uuid.UUID
+	// Question is what the reader asked.
+	Question string
+	// Method overrides the parent's method when the reader chose one.
+	Method string
+	// FocusWorks are works the reader added, by title.
+	FocusWorks []string
+	// FocusOnly searches only those works instead of adding them to the corpus.
+	FocusOnly bool
+}
+
+// StartFollowUp creates a job that continues a finished one.
+//
+// The parent supplies the method when the caller does not, and the new job skips the
+// checkpoint: its plan is drafted and harvested in one request. The caller's thread is
+// the parent's thread, because a continuation writes its report into the same place.
+func (s *Service) StartFollowUp(ctx context.Context, owner string, req FollowUp) (View, error) {
+	parentID := req.Parent
+	question, method, focusWorks, focusOnly := req.Question, req.Method, req.FocusWorks, req.FocusOnly
+	parent, err := s.ownJob(ctx, owner, parentID)
+	if err != nil {
+		return View{}, err
+	}
+	if parent.State != string(Done) {
+		return View{}, ErrNotFollowable
+	}
+	conversation, hasConv := s.jobConversation(ctx, parentID)
+	if method == "" {
+		// The previous turn's method is the continuation's method unless the reader
+		// chose another one. Reading it from the row rather than the plan keeps the two
+		// from disagreeing, which they already have once.
+		method = parent.Method
+	}
+	var convPtr *uuid.UUID
+	if hasConv {
+		convPtr = &conversation
+	}
+	return s.start(ctx, owner, convPtr, hasConv, question, method, parentID, focusWorks, focusOnly)
+}
+
+// jobConversation is the thread a job writes into, when it has one.
+func (s *Service) jobConversation(ctx context.Context, id uuid.UUID) (uuid.UUID, bool) {
+	if s.Conversations == nil {
+		return uuid.Nil, false
+	}
+	return s.Conversations.ResearchJobConversation(ctx, id)
+}
+
+func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, followUpOf uuid.UUID, focusWorks []string, focusOnly bool) (View, error) {
 	if method == "" {
 		method = "literature-review"
 	}
@@ -297,13 +427,33 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 	// question with no job behind it: a refused request looked like a question
 	// the system had accepted and then ignored, and a refresh showed the question
 	// and no answer. A refusal must write nothing at all.
-	job, err := s.Engine.Create(ctx, owner, question, method)
+	//
+	// Exactly one job is created. Creating a first question and then replacing it with
+	// a follow-up left the first row in planning, where a worker's RunOnce claims it and
+	// plans a question nobody asked: the follow-up appeared to run twice, and an
+	// unrelated job was answered under the wrong thread.
+	create := func() (store.ResearchJob, error) {
+		if followUpOf != uuid.Nil {
+			return s.Engine.CreateFollowUp(ctx, owner, question, method, followUpOf, focusWorks)
+		}
+		return s.Engine.Create(ctx, owner, question, method)
+	}
+	job, err := create()
 	if err != nil {
 		return View{}, err
 	}
+	// Recorded on the row before the planner runs, because the planner reads the job and
+	// a follow-up has no checkpoint where the flag could otherwise be set.
+	if focusOnly {
+		if err := s.setFocusOnly(ctx, job.ID); err != nil {
+			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+			return View{}, err
+		}
+		job.FocusOnly = true
+	}
 	conv := uuid.Nil
 	if attach {
-		conv, err = s.ensureConversation(ctx, owner, conversationID, question)
+		conv, err = s.ensureConversation(ctx, owner, conversationID, question, focusWorks)
 		if err != nil {
 			// The job exists now but has nowhere to report. Cancel it rather than
 			// leave a job that runs with no reader and no thread to appear in.
@@ -365,6 +515,12 @@ type UserTurnWriter interface {
 	AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error
 }
 
+// ScopedUserTurnWriter also records the works a follow-up was scoped to, so the
+// thread can show them as chips instead of leaving them buried in the question's prose.
+type ScopedUserTurnWriter interface {
+	AppendUserTurnWithWorks(ctx context.Context, owner string, conversationID uuid.UUID, text string, works []string) error
+}
+
 // ensureConversation returns the thread a job writes into, creating one when the caller
 // asked from chat with no conversation yet; otherwise the plan and report had nowhere to
 // appear.
@@ -372,11 +528,19 @@ type UserTurnWriter interface {
 // The question is written as the user's turn here, not left to the client. The chat view
 // reloads the thread to pick up the plan and a reload replaces the optimistic bubble with
 // whatever the server stored, so an empty user turn made the question vanish.
-func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID, question string) (uuid.UUID, error) {
+func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID, question string, works []string) (uuid.UUID, error) {
 	if s.Conversations == nil {
 		return uuid.Nil, nil
 	}
 	if conversationID != nil {
+		if len(works) > 0 {
+			// The turn the reader will see again after a reload must say what it was
+			// scoped to: a comparison whose works are only in the prose cannot be read
+			// back as a comparison.
+			if writer, ok := s.Conversations.(ScopedUserTurnWriter); ok {
+				return *conversationID, writer.AppendUserTurnWithWorks(ctx, owner, *conversationID, question, works)
+			}
+		}
 		if writer, ok := s.Conversations.(UserTurnWriter); ok {
 			if err := writer.AppendUserTurn(ctx, owner, *conversationID, question); err != nil {
 				return uuid.Nil, err
@@ -481,6 +645,7 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	deps := s.Writer
 	deps.Partial = job.State == string(Writing) && job.Error == "budget_exhausted"
 	deps.Unanswered = s.unansweredNames(job.ID, plan)
+	deps.Continues = s.continuationOf(ctx, job)
 	rep, err := Write(ctx, job, plan, job.ReviewRounds+1, deps)
 	if err != nil {
 		return StepResult{}, err
@@ -497,6 +662,32 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 		}})
 	}
 	return StepResult{Next: Reviewing}, nil
+}
+
+// continuationOf describes the report a follow-up extends, or nil for a first report.
+//
+// Read from the parent's own row and its stored report, so the link says what that turn
+// actually asked and concluded. A parent whose report cannot be read is reported without
+// its conclusion rather than failing this write: the new report is valid on its own.
+func (s *Service) continuationOf(ctx context.Context, job store.ResearchJob) *report.Continuation {
+	if job.FollowUpOf == uuid.Nil {
+		return nil
+	}
+	out := &report.Continuation{}
+	if parent, err := s.Engine.Backend.Get(ctx, job.FollowUpOf); err == nil {
+		out.Question = parent.Question
+	}
+	if s.Writer.Store != nil {
+		if rep, err := s.Writer.Store.LatestReport(ctx, job.FollowUpOf); err == nil {
+			out.Summary = rep.Summary
+		}
+	}
+	if out.Question == "" && out.Summary == "" {
+		// Nothing to link to: a preamble naming neither the question nor its answer
+		// would be a heading with no content.
+		return nil
+	}
+	return out
 }
 
 // reviewStep asks for gaps. With gaps, rounds left and budget, the job goes
@@ -567,6 +758,8 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 			deps.Scope = scope
 		}
 	}
+	// A work the reader added is read as well as the corpus, not instead of it.
+	deps.ExtraWorks = s.extraWorks(ctx, plan)
 	result, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err
@@ -620,13 +813,23 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
-	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames)
+	plan, err := DraftPlan(ctx, s.Model, s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks)
 	if err != nil {
 		return StepResult{}, err
 	}
+	plan = mergeFocusWorks(plan, job.FocusWorks)
+	// The reader's scope switch travels on the job, because the plan is drafted here in
+	// a worker and a follow-up has no checkpoint where it could otherwise be set.
+	plan.FocusOnly = job.FocusOnly
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return StepResult{}, err
+	}
+	if job.FollowUpOf != uuid.Nil {
+		// A follow-up is a continuation: its plan was drafted and approved in the same
+		// request, so there is no checkpoint for the reader to pass and no plan turn to
+		// render. Writing one would put a plan card in the thread that nobody can act on.
+		return StepResult{Next: Harvesting, Plan: raw}, nil
 	}
 	// The plan reaches the thread now that it is stored on the job, so the
 	// turn the writer shows is the plan the person approved.
@@ -634,6 +837,39 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "plan_turn", "job_id", job.ID.String())
 	}
 	return StepResult{Next: AwaitingReview, Plan: raw}, nil
+}
+
+// mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
+//
+// A follow-up's reader has already named what they want read, and a planner that
+// dropped it would answer a different question with no checkpoint to catch it. A work
+// the model already named is left alone, so the merge never duplicates a title. It stops
+// at the source cap rather than producing a plan the validator would refuse.
+func mergeFocusWorks(plan Plan, works []string) Plan {
+	seen := make(map[string]bool, len(plan.Concepts))
+	sources := 0
+	for _, concept := range plan.Concepts {
+		seen[strings.ToLower(strings.TrimSpace(concept.Term))] = true
+		if isSourceKind(concept.Kind) {
+			sources++
+		}
+	}
+	for _, work := range works {
+		if sources >= maxSources {
+			break
+		}
+		title := strings.TrimSpace(work)
+		if title == "" || seen[strings.ToLower(title)] {
+			continue
+		}
+		seen[strings.ToLower(title)] = true
+		sources++
+		plan.Concepts = append(plan.Concepts, Concept{
+			ID: "reader-" + strconv.Itoa(len(plan.Concepts)+1), Term: title,
+			Kind: "work", AddedByReader: true,
+		})
+	}
+	return plan
 }
 
 func viewOf(job store.ResearchJob) View {

@@ -196,6 +196,24 @@ func (s *Store) HighestCitationNumber(ctx context.Context, conversationID uuid.U
 // It returns ErrConversationNotFound when the thread is missing or belongs to
 // someone else, so a caller cannot write into a thread it does not own.
 func (s *Store) AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error {
+	return s.appendUserTurn(ctx, owner, conversationID, text, nil)
+}
+
+// AppendUserTurnWithWorks records the question together with the works the reader
+// pinned to it.
+//
+// The prose already names them, but a name inside a sentence is not a control: the
+// thread could only show a paragraph the reader had to re-read to see what the turn
+// was scoped to. The payload is what the view turns into chips.
+func (s *Store) AppendUserTurnWithWorks(ctx context.Context, owner string, conversationID uuid.UUID, text string, works []string) error {
+	payload, err := json.Marshal(map[string]any{"focus_works": works})
+	if err != nil {
+		return err
+	}
+	return s.appendUserTurn(ctx, owner, conversationID, text, payload)
+}
+
+func (s *Store) appendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string, payload []byte) error {
 	return s.WithinTx(ctx, func(q db.Querier) error {
 		row, err := q.GetConversationByID(ctx, db.GetConversationByIDParams{
 			ID: pgUUID(conversationID), OwnerSubject: owner,
@@ -208,7 +226,7 @@ func (s *Store) AppendUserTurn(ctx context.Context, owner string, conversationID
 		}
 		if _, err := q.InsertMessage(ctx, db.InsertMessageParams{
 			ID: pgUUID(uuid.New()), ConversationID: row.ID, Role: "user", Content: text,
-			Kind: MessageKindChat,
+			Kind: MessageKindChat, Payload: payload,
 		}); err != nil {
 			return fmt.Errorf("store: insert user message: %w", err)
 		}

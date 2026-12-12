@@ -29,7 +29,7 @@ Docs: https://github.com/occupysaas/zeroauthy/blob/main/docs/compatibility.md ·
 - Management API token: client credentials, audience `https://<tenant-host>/api/v2/`, least scopes, cached until expiry.
 - `PATCH` replaces whole objects: connection `options` (e.g. `disable_signup: true`) and `app_metadata.tributary` → GET, modify, PATCH the full object.
 - No tenant-level invitation endpoint (Organizations only): an invite is a passwordless user + roles, or a user + `POST /api/v2/tickets/password-change`.
-- SPA: code + PKCE S256, request the API `audience`, refresh rotation on.
+- Web app: `regular_web` + `client_secret_post`. The Go API is the confidential client and performs the exchange; the browser holds only an `HttpOnly` session cookie. Request the API `audience`, refresh rotation on.
 - HTTPS locally too; trust the local CA via a configured CA file, never `InsecureSkipVerify`.
 - Unit tests sign with local RSA keys served by an `httptest` JWKS.
 - JWT library: `golang-jwt/jwt/v5` v5.4.0 for signature and claim checks (`jwt.mdc`); Tributary's own `backend/identity` does discovery and the JWKS cache. Rejected: `keyfunc/v3` + `jwkset` (extra modules and a background goroutine), `lestrrat-go/jwx/v3` (too large), `coreos/go-oidc/v3` (built for ID tokens).

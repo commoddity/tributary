@@ -5,6 +5,7 @@ import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   ChevronRightIcon,
+  CornerDownLeftIcon,
   PanelLeftCloseIcon,
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
@@ -12,10 +13,11 @@ import {
   Trash2Icon,
 } from '@lucide/vue'
 
-import ChatFilters from '@/components/ChatFilters.vue'
 import AnswerWaiting from '@/components/AnswerWaiting.vue'
 import CitedAnswer from '@/components/CitedAnswer.vue'
-import SourcesDock from '@/components/SourcesDock.vue'
+import ComposerGrip from '@/components/ComposerGrip.vue'
+import PinnedQuestion from '@/components/PinnedQuestion.vue'
+import SourcesModal from '@/components/SourcesModal.vue'
 import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import { Button } from '@/components/ui/button'
@@ -24,7 +26,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import {
   Conversation,
   ConversationContent,
-  ConversationEmptyState,
 } from '@/components/ai-elements/conversation'
 import { Loader } from '@/components/ai-elements/loader'
 import {
@@ -37,32 +38,38 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from '@/components/ai-elements/prompt-input'
-import { Suggestion, Suggestions } from '@/components/ai-elements/suggestion'
+import NewResearchSession from '@/components/NewResearchSession.vue'
+import FollowUpPanel from '@/components/FollowUpPanel.vue'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
+import { comparisonQuestion } from '@/components/follow-up'
 import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
-import { useChat } from '@/composables/useChat'
+import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
 import { useToast } from '@/composables/useToast'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { noticeFor } from '@/lib/errors'
 
 import {
-  listFacets,
+  APIError,
   type CitationPayload,
   type ConversationSummary,
-  type FacetsResponse,
   type ResearchTurnPayload,
+  listFacets,
 } from '@/lib/api'
 import {
   approveResearch,
+  clarifyResearch,
+  compileResearch,
   createResearch,
   editResearch,
   followResearchEvents,
   getResearch,
   listMethods,
+  listSuggestions,
   savePlan,
   searchSources,
   type ResearchJob,
@@ -71,6 +78,7 @@ import {
   type SourceOption,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
+import { methodLabel } from '@/lib/method-label'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -85,12 +93,11 @@ const {
   loadError,
   refreshConversations,
   loadConversation,
-  send,
   stop,
   newConversation,
   archiveConversation,
   removeConversation,
-} = useChat()
+} = useConversation()
 const { location, open } = useSourcePane()
 const {
   leftWidth,
@@ -122,22 +129,28 @@ function sideWidth(side: PanelSide) {
   return side === 'left' ? leftWidth.value : rightWidth.value
 }
 
-const facetKinds = ref<FacetsResponse['kinds']>([])
-const facetSources = ref<FacetsResponse['sources']>([])
-const selectedKinds = ref<string[]>([])
-const selectedSources = ref<string[]>([])
-const filtersError = ref('')
-const filtersOpen = ref(false)
 /**
  * Research is the only path. The Chat/Research toggle is gone: quick chat was a
  * second, uncited way to answer a question, and the product's value is answers
  * grounded in the corpus with a citation on every claim. Keeping the toggle
  * invited the wrong one.
  *
- * `internal/chat` and `POST /v1/chat` stay in the server — F10's Clarification
- * reuses that engine against a report's evidence — but nothing in the UI sends
- * to it.
+ * A follow-up after a report goes to one of two actions: a clarification, which
+ * answers from the report's own evidence, or research further, which plans and
+ * harvests a new turn. The action is chosen before typing because the costs differ
+ * by orders of magnitude.
  */
+const followUpAction = ref<'clarify' | 'further'>('clarify')
+/** True while a clarification streams; the panel disables itself meanwhile. */
+const clarifying = ref(false)
+/**
+ * clarifyAbort cancels the clarification in flight.
+ *
+ * The submit button reads "Stop" while one runs, so it has to be able to stop it: a
+ * clarification is a model call that can take a while, and before this the only way
+ * out was leaving the page.
+ */
+let clarifyAbort: AbortController | null = null
 const researchJobId = ref('')
 /** A transient line for work that has no job state to report: an edit in flight. */
 const researchStatus = ref('')
@@ -156,6 +169,29 @@ const researchCurrent = ref('')
 const researchQuestion = ref('')
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
+/**
+ * suggestions are the example questions a new chat offers.
+ *
+ * A random pick from the corpus's pool, so each new chat shows different ways in.
+ */
+const suggestions = ref<string[]>([])
+
+/**
+ * startReady is false until the empty state has everything it displays.
+ *
+ * The empty state renders once, with its real content, or not at all. Rendering it
+ * first with the fallback pair and then replacing them moved everything below: the
+ * example row grew from 80px to 103px on a wide window and to 218px on a narrow one,
+ * and the counter added a line above the heading. Measured by sampling every child's
+ * position while the page was visible, that was the shift the reader reported — no
+ * font was involved.
+ *
+ * It never blocks a first paint: `loadSuggestions` and `loadCorpusCounts` run on
+ * mount, and the screen appears as soon as they settle. A failure leaves the fallback
+ * pair in place, which is a complete screen.
+ */
+const startReady = ref(false)
+
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
 const sourceSearching = ref(false)
@@ -205,30 +241,55 @@ const activePlan = computed(() => {
 })
 
 /**
- * stickyQuestionId is the question the open plan is answering.
+ * questionCollapsed folds the question header down to its title.
  *
- * It stays pinned at the top of the transcript while the plan scrolls, so a
- * long plan does not carry the question off the screen.
+ * Open by default: the question is what the report answers, and a reader arriving in a
+ * thread needs to see it. Collapsed, the header still identifies the thread in one line,
+ * which is what a reader re-reading a long report wants.
  */
+const questionCollapsed = ref(false)
+
 /**
- * pinnedQuestionIndex is the user turn the latest plan is answering.
+ * pinnedQuestionIndex is the user turn the header shows, or -1.
  *
- * Matched by position, not by id: a turn saved without an id, or a plan object
- * that is no longer the same reference, used to leave the question as an ordinary
- * right-hand bubble and the scroll fade never mounted.
+ * The **original** question, always: the first user turn in the thread. It used to follow
+ * the newest research turn, so a follow-up replaced the question the whole thread exists to
+ * answer — reading a continuation report, the header named the continuation's prompt and not
+ * the investigation it belongs to. A thread is one question with follow-ups under it, so the
+ * header names that question for the thread's whole life.
+ *
+ * The turn is not rendered in the transcript: the header above the scroll box already shows
+ * it, and leaving both would print the same question twice. Later questions stay where they
+ * were asked, because they are continuations rather than the thread's subject.
  */
 const pinnedQuestionIndex = computed(() => {
-  for (let i = messages.value.length - 1; i >= 0; i--) {
-    const message = messages.value[i]
-    if (!message || message.kind !== 'research_plan' || !message.payload) continue
-    for (let j = i - 1; j >= 0; j--) {
-      if (messages.value[j]?.role === 'user') return j
-    }
+  for (let i = 0; i < messages.value.length; i++) {
+    if (messages.value[i]?.role === 'user') return i
   }
+  // A thread with no question yet has nothing to pin; the composer is the only thing on
+  // screen and the header would be empty.
   return -1
 })
 
-/** True when the transcript has nowhere further to scroll in that direction. */
+/**
+ * pinnedQuestion is the question the thread exists to answer.
+ *
+ * Read from the turn rather than from the newest job's payload: a follow-up's question is a
+ * different thing, and the header must not swap to it.
+ */
+const pinnedQuestion = computed(() => {
+  const index = pinnedQuestionIndex.value
+  if (index < 0) return ''
+  return messages.value[index]?.content.trim() ?? ''
+})
+
+/**
+ * transcriptAtTop and transcriptAtBottom are whether the transcript has more text above
+ * or below the visible box.
+ *
+ * A fade is only a cue that text continues in that direction. At the edge itself the cue
+ * would dim the very lines the reader just scrolled to, so each fade hides at its own end.
+ */
 const transcriptAtTop = ref(true)
 const transcriptAtBottom = ref(true)
 
@@ -260,9 +321,30 @@ type PlanModificationEvent = {
 
 onMounted(() => {
   void refreshConversations()
-  void loadFacets()
   void loadMethods()
+  void startScreenSettled()
 })
+
+/**
+ * startScreenSettled loads the empty state's own data — the example questions and the
+ * corpus counts — and records that it finished.
+ *
+ * The empty state renders only once this has run (see `startReady`). Both values change
+ * the height of what they sit in: the counter adds a line, and the pool replaces a
+ * two-question fallback with three longer ones that wrap. Rendering the screen and then
+ * filling it in moves everything below by tens of pixels, which is what the reader saw;
+ * rendering it empty and then complete moves nothing.
+ *
+ * Failure counts as finished. A corpus that cannot be counted, or a request that fails,
+ * leaves the fallback pair on screen — a complete screen, not a broken one.
+ */
+async function startScreenSettled() {
+  try {
+    await Promise.all([loadSuggestions(), loadCorpusCounts()])
+  } finally {
+    startReady.value = true
+  }
+}
 
 /**
  * loadMethods fills the plan card's picker. A failure is silent: the card falls
@@ -277,36 +359,40 @@ async function loadMethods() {
   }
 }
 
-async function loadFacets() {
+/**
+ * loadSuggestions fetches a fresh pick for the empty state.
+ *
+ * Called on mount and whenever a new chat starts, so the three bubbles differ between
+ * sessions rather than being decided once per page load. A failure is silent by design —
+ * `listSuggestions` returns an empty list and the view keeps its fixed copy.
+ */
+/**
+ * corpusCounts is how much the library holds, for the new-session banner.
+ *
+ * Read from the facets endpoint the search page already uses, and narrowed to the two kinds
+ * a reader asks about. Undefined until it loads and on failure: the banner is context, so a
+ * missing count must not hold up the empty state.
+ */
+const corpusCounts = ref<{ documents: number; books: number; articles: number } | undefined>(undefined)
+
+async function loadCorpusCounts() {
   try {
     const facets = await listFacets()
-    facetKinds.value = facets.kinds
-    facetSources.value = facets.sources
-    filtersError.value = ''
+    const countOf = (kind: string) => facets.kinds.find((item) => item.kind === kind)?.count ?? 0
+    corpusCounts.value = {
+      documents: facets.counts.documents,
+      books: countOf('book'),
+      articles: countOf('article'),
+    }
   } catch {
-    // Inline rather than a toast: this one belongs beside the filters it disables,
-    // and it is a degraded state rather than a failed action, so a sentence here
-    // is more useful than a notification floating over the transcript.
-    filtersError.value = 'The filters could not be loaded.'
+    // The banner stays absent rather than showing zeros: "0 works" over a full library is
+    // worse than no line at all.
+    corpusCounts.value = undefined
   }
 }
 
-function toggleValue(list: string[], value: string) {
-  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value]
-}
-
-function toggleKind(kind: string) {
-  selectedKinds.value = toggleValue(selectedKinds.value, kind)
-}
-
-function toggleSource(id: string) {
-  selectedSources.value = toggleValue(selectedSources.value, id)
-}
-
-function sourceChipLabel(id: string) {
-  const source = facetSources.value.find((item) => item.id === id)
-  const name = source?.name.trim() ?? ''
-  return name === '' ? id : name
+async function loadSuggestions() {
+  suggestions.value = await listSuggestions()
 }
 
 function openSource(citation: CitationPayload) {
@@ -319,6 +405,15 @@ function openSource(citation: CitationPayload) {
     open(href)
   }
 }
+
+/**
+ * sourcesOpen is the thread's one source list, as a modal.
+ *
+ * One state for two triggers — the dock above the composer and the count under the
+ * pinned question — because they show the same list. Two panels meant the same works
+ * appeared in two different shapes depending on which control the reader found.
+ */
+const sourcesOpen = ref(false)
 
 const exporting = ref(false)
 
@@ -341,8 +436,115 @@ async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
   }
 }
 
-function ask(text: string) {
-  void send(text, { kinds: selectedKinds.value, sources: selectedSources.value })
+/** compiling is true while the thread's reports are being merged into one. */
+const compiling = ref(false)
+
+/**
+ * compileThread merges every report in this thread into one, in place.
+ *
+ * The server composes what is already written, so this is one request and no model
+ * call. The result arrives as a report turn like any other, which means it can be read
+ * and exported like one rather than living only in a download.
+ */
+async function compileThread() {
+  const job = latestReportJobId.value
+  if (job === '' || compiling.value || streaming.value) {
+    return
+  }
+  compiling.value = true
+  try {
+    await compileResearch(job)
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+  } catch (err) {
+    raise(err, 'The thread could not be compiled.')
+  } finally {
+    compiling.value = false
+  }
+}
+
+/**
+ * askClarification answers one question from the report's evidence.
+ *
+ * The server writes both turns, so this streams and then reloads rather than
+ * trusting the events. Both get a local placeholder first: the request is a model
+ * call, and a composer that cleared with nothing moving read as a dead button.
+ */
+async function askClarification(reportJobId: string, text: string) {
+  const question = text.trim()
+  if (question === '' || clarifying.value) {
+    return
+  }
+  clarifying.value = true
+  researchStatusError.value = ''
+  const controller = new AbortController()
+  clarifyAbort = controller
+  const askedId = `pending-${Date.now()}`
+  const answerId = `${askedId}-answer`
+  messages.value.push(
+    { id: askedId, role: 'user', content: question, citations: [], warning: '', error: '', phase: '', streaming: false, pending: true },
+    { id: answerId, role: 'assistant', content: '', citations: [], warning: '', error: '', phase: '', streaming: true, pending: true },
+  )
+  let refusal: unknown = null
+  // meta is sent after BeginChatTurn has written the question, so its arrival is the
+  // one signal that the reader's words are stored and must not be re-sent.
+  let stored = false
+  try {
+    await clarifyResearch(
+      reportJobId,
+      question,
+      (ev) => {
+        const answer = messages.value.find((message) => message.id === answerId)
+        switch (ev.event) {
+          // The route opens the stream before it reads the report, so its refusals
+          // arrive as events on a 200 rather than as a rejected request.
+          case 'error':
+            refusal = new APIError(502, ev.data.code ?? 'answer_failed', ev.data.message ?? 'answer failed')
+            break
+          case 'meta':
+            stored = true
+            break
+          case 'status':
+            if (answer && ev.data.phase) answer.phase = ev.data.phase
+            break
+          case 'token':
+            if (answer) answer.content += ev.data.text ?? ''
+            break
+          case 'done':
+            if (answer) answer.streaming = false
+            break
+        }
+      },
+      controller.signal,
+    )
+  } catch (err) {
+    refusal = err
+  }
+  clarifying.value = false
+  clarifyAbort = null
+  if (conversationId.value) {
+    await loadConversation(conversationId.value, { force: true })
+  }
+  if (!stored) {
+    // The server wrote neither turn, so both placeholders go and the words return to
+    // the composer. They are the one thing a reader cannot recover, and a refusal that
+    // also ate the question is the bug this fixes.
+    messages.value = messages.value.filter((message) => message.id !== askedId && message.id !== answerId)
+    restoreComposer(question)
+  } else {
+    // The reload replaced the thread with the server's own turns. If it failed, the
+    // placeholders are still here; settle them so a spinner does not keep turning on
+    // an answer that has already ended.
+    for (const message of messages.value) {
+      if (message.id === askedId || message.id === answerId) {
+        message.streaming = false
+      }
+    }
+  }
+  if (refusal !== null && !controller.signal.aborted) {
+    raise(refusal, 'The clarification could not be answered.')
+  }
 }
 
 /**
@@ -355,7 +557,7 @@ function ask(text: string) {
  * than silently lost — a refused request used to leave the page exactly as it
  * was before the reader typed, which reads as "nothing happened".
  */
-async function askResearch(text: string) {
+async function askResearch(text: string, followUpOf = '', method = '', works: string[] = [], focusOnly = false) {
   const question = text.trim()
   if (question === '' || streaming.value) {
     return
@@ -406,8 +608,9 @@ async function askResearch(text: string) {
       return
     }
     // Always sent, even when empty: the server then opens a thread for the job,
-    // so the plan has somewhere to appear in this chat.
-    const job = await createResearch(question, '', conversationId.value)
+    // so the plan has somewhere to appear in this chat. A follow-up names its parent
+    // instead, and the server continues that report's thread with no checkpoint.
+    const job = await createResearch(question, method, conversationId.value, followUpOf, works, focusOnly)
     researchJobId.value = job.id
     researchState.value = job.state
     researchFinished.value = 0
@@ -422,6 +625,11 @@ async function askResearch(text: string) {
     await followResearch(job.id)
   } catch (err) {
     raise(err, 'The research job could not be started.')
+    // The optimistic bubble goes with the failure. The server stored no turn, so leaving it
+    // would show a question in the thread that has no plan behind it — and, because a thread
+    // with any message is no longer a new session, it also swapped the start screen for the
+    // composer dock and put the reader's words in a different box from the one they typed in.
+    messages.value = messages.value.filter((message) => !message.pending)
     // The composer cleared itself on submit and the server never stored the
     // question, so without this the reader's words are gone and the page looks
     // untouched.
@@ -492,6 +700,9 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   stagedRemoved.value = [...(change.removedSources ?? [])]
   try {
     const current = await getResearch(jobId)
+    // The plan's size is known before the edit lands, so the step bar shows the run's
+    // real length rather than an indeterminate sweep while the change is applied.
+    researchTotal.value = current.plan?.sub_questions?.length ?? researchTotal.value
     const staged = applyDiff(current, change)
     if (change.instruction.trim() !== '') {
       // The instruction is prose, so only the model can act on it. It goes
@@ -626,6 +837,15 @@ async function searchPlanSources(query: string) {
  */
 const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
 
+// The resting height, and it is a view ref rather than CSS so a drag survives the start
+// screen re-rendering around the composer.
+const startPromptHeight = ref(131)
+
+// The dock composer's own height. Separate from the start screen's: they are different
+// screens, and a reader who grew one should not find the other changed. 64 is the grip's
+// own floor, so the resting size and the smallest a drag can make it agree.
+const dockPromptHeight = ref(64)
+
 function restoreComposer(text: string) {
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
 }
@@ -634,11 +854,31 @@ function restoreComposer(text: string) {
  * reportCount is how many reports this thread holds.
  *
  * A thread can carry several once research further exists, so the hint says "a
- * follow-up" rather than "the follow-up".
+ * follow-up" rather than "the follow-up". A compiled report is not a turn of its own:
+ * it is made of the other reports, so counting it would offer to compile a compile.
  */
 const reportCount = computed(
-  () => messages.value.filter((message) => message.kind === 'research_report').length,
+  () =>
+    messages.value.filter(
+      (message) => message.kind === 'research_report' && message.payload?.compiled !== true,
+    ).length,
 )
+
+/**
+ * compileState is how many reports a compile would merge here, or zero.
+ *
+ * Zero when the newest report turn is already a compile of every other turn: pressing
+ * the action again would append a copy of a document that says the same thing. This is
+ * the same rule the server applies, so the button and the endpoint agree.
+ */
+const compileState = computed(() => {
+  const reports = messages.value.filter((message) => message.kind === 'research_report')
+  const newest = reports[reports.length - 1]
+  if (!newest || newest.payload?.compiled === true) {
+    return 0
+  }
+  return reports.filter((message) => message.payload?.compiled !== true).length
+})
 
 /** hasStoppedPlan is whether any plan in this thread belongs to a job that gave up. */
 const hasStoppedPlan = computed(() =>
@@ -705,6 +945,149 @@ const composerHint = computed(() => {
   }
   return 'What would you like to know?'
 })
+
+/**
+ * latestReportJobId is the job whose report the follow-up panel continues.
+ *
+ * The newest report turn wins. A failed follow-up writes its failure above the
+ * report, so the panel still points at the last report a reader actually has.
+ */
+const latestReportJobId = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (message?.kind === 'research_report' && message.payload?.job_id) {
+      return message.payload.job_id
+    }
+  }
+  return ''
+})
+
+/** followUpReport is the newest report turn, which the panel aims the follow-up at. */
+const followUpReport = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const message = messages.value[i]
+    if (message?.kind === 'research_report' && message.payload?.job_id) {
+      return message.payload
+    }
+  }
+  return undefined
+})
+
+/** stillOpen are the gaps the report itself named, offered as one-tap aims. */
+const stillOpen = computed(() => followUpReport.value?.open_questions ?? [])
+
+/**
+ * tickCapClarify is how many gaps a clarification may take.
+ *
+ * A clarification answers one gap in one model call. Four gaps is a research
+ * question wearing a follow-up's clothes, so the cap is the honest boundary.
+ */
+const tickCapClarify = 3
+
+/** aims are the still-open questions the reader added, which travel in the question. */
+const aims = ref<string[]>([])
+
+/**
+ * questionText appends the aims to what the reader typed.
+ *
+ * The request still carries one question string: the server has no field for a list
+ * of gaps, and a reader who added two has asked one question that names both.
+ */
+function questionText(typed: string): string {
+  const base = typed.trim()
+  if (aims.value.length === 0) {
+    return base
+  }
+  const gaps = aims.value.map((gap) => `- ${gap}`).join('\n')
+  return base === '' ? `Please address these open questions:\n${gaps}` : `${base}\n\nAlso address:\n${gaps}`
+}
+
+/** inheritedMethod is the method a follow-up would run, changeable in the panel. */
+const inheritedMethod = ref('')
+
+/** focusWorks are works the reader added to this follow-up, by title. */
+const focusWorks = ref<string[]>([])
+
+/**
+ * focusOnly is the panel's scope switch: on, only the listed works are searched; off,
+ * they are read as well as the corpus.
+ */
+const focusOnly = ref(false)
+
+/**
+ * comparePair is the two cited works the next research turn will set beside each other,
+ * by document id.
+ *
+ * A parameter of the turn, not an action: the reader picks from two dropdowns, types
+ * what they want asked, and sends it with the composer like any other question. The old
+ * Compare button started a job of its own from a pair the reader had not yet asked
+ * anything about.
+ */
+const comparePair = ref<{ leftId: string; rightId: string }>({ leftId: '', rightId: '' })
+
+watch(
+  followUpReport,
+  (report) => {
+    // A new report resets what the panel aims at: the previous turn's choices do not
+    // describe this one. The method is inherited from the report, which is what makes
+    // the inheritance visible rather than assumed.
+    inheritedMethod.value = report?.method ?? ''
+    aims.value = []
+    focusWorks.value = []
+    focusOnly.value = false
+    comparePair.value = { leftId: '', rightId: '' }
+  },
+  { immediate: true },
+)
+
+/**
+ * addFocusWork pins a work to the follow-up.
+ *
+ * Adding one switches the action to Research further: a clarification reads only the
+ * report's own works, and a control that is silently ignored is worse than one that
+ * changes the action.
+ */
+function addFocusWork(title: string) {
+  const trimmed = title.trim()
+  if (trimmed === '' || focusWorks.value.includes(trimmed)) {
+    return
+  }
+  focusWorks.value = [...focusWorks.value, trimmed]
+  followUpAction.value = 'further'
+}
+
+function removeFocusWork(title: string) {
+  focusWorks.value = focusWorks.value.filter((work) => work !== title)
+}
+
+/** followUpSources is the title search behind the panel's work picker. */
+const followUpSources = ref<SourceOption[]>([])
+
+async function searchFollowUpSources(query: string) {
+  followUpSources.value = await searchSources(query).catch(() => [])
+}
+
+/**
+ * actionPill is the shape every action in the composer row shares.
+ *
+ * Height is not in here: the segmented control's halves fill their 28px container
+ * (`h-full`), while the standalone compile button sets `h-7` itself. Putting one of those
+ * in the shared constant would make the other wrong.
+ */
+const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
+
+/**
+ * actionClass is the fill of the two follow-up actions.
+ *
+ * These are a SELECT, not two actions: clicking one chooses what the next submit does.
+ * So the pair reads as one control with a filled side, not two white buttons that both
+ * look pressable-and-done.
+ */
+function actionClass(selected: boolean): string {
+  return selected
+    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+}
 
 /**
  * raise shows a failure as a toast rather than a paragraph.
@@ -1106,6 +1489,9 @@ function chooseConversation(id: string) {
 function startNew() {
   newConversation()
   void router.replace({ path: '/', query: {} })
+  // A fresh pick for the empty state: the point of a stored pool is that two new chats
+  // offer different ways in, which a page-load-only fetch would defeat.
+  void loadSuggestions()
 }
 
 async function toggleArchive(id: string, archived: boolean) {
@@ -1169,10 +1555,48 @@ function onSubmit(payload: { text: string }) {
     stop()
     return
   }
-  // Every question is a research question now. The Chat path still exists on the
-  // server for F10's Clarification, but nothing in this view sends to it: an
-  // uncited answer is the one thing this product is not.
-  void askResearch(payload.text)
+  // A running clarification is a model call, and the submit button says "Stop" while
+  // it runs. Stopping it removes the placeholders it added and puts the words back.
+  if (clarifying.value) {
+    clarifyAbort?.abort()
+    return
+  }
+  // A comparison needs two works. Sending one would ask research further to compare a
+  // work with nothing, and dropping the pick silently would ignore what the reader chose.
+  if (compareIncomplete.value) {
+    showToast({
+      message: 'Choose a second work to compare, or clear the picker, before starting a turn.',
+    })
+    return
+  }
+  // After a report the panel decides what the question is: a clarification answers
+  // from the report's evidence, research further plans a new turn with no checkpoint.
+  // Before a report there is only one question to ask. Ticked gaps are appended to the
+  // one question string, so the server's contract is unchanged.
+  const report = latestReportJobId.value
+  const question = questionText(payload.text)
+  if (report === '') {
+    void askResearch(payload.text)
+    return
+  }
+  if (followUpAction.value === 'clarify') {
+    void askClarification(report, question)
+    return
+  }
+  // A comparison is a parameter of this turn: the pair scopes the search to those two
+  // works and the compare-sources method tells the writer to set them beside each other.
+  // It is never mixed with the added works, because the two describe different scopes.
+  if (compareTitles.value.length === 2) {
+    void askResearch(
+      comparisonQuestion(question, compareTitles.value),
+      report,
+      'compare-sources',
+      compareTitles.value,
+      true,
+    )
+    return
+  }
+  void askResearch(question, report, inheritedMethod.value, focusWorks.value, focusOnly.value)
 }
 
 function copyAnswer(content: string, citations: CitationPayload[]) {
@@ -1215,6 +1639,73 @@ const conversationSources = computed(() => {
   }
   return out
 })
+
+/**
+ * compareTitles are the chosen works, in order, and empty when no pair is set.
+ *
+ * By title rather than id because that is what the request carries: the server scopes a
+ * turn to focus works by title, and a work with no title is not one a comparison can
+ * name. Resolved from the thread's own citations, so the title is the one the reader saw.
+ */
+const compareTitles = computed(() =>
+  [comparePair.value.leftId, comparePair.value.rightId]
+    .map((id) => conversationSources.value.find((source) => String(source.document_id) === id)?.title?.trim() ?? '')
+    .filter((title) => title !== ''),
+)
+
+/**
+ * compareIncomplete is one side chosen and not the other.
+ *
+ * A turn with one work chosen is not a comparison, and sending it would ask research
+ * further to compare a work with nothing. The composer refuses to send while this is
+ * true rather than silently dropping the pick.
+ */
+const compareIncomplete = computed(() => compareTitles.value.length === 1)
+
+/**
+ * A complete pair is a research turn, never a clarification.
+ *
+ * A clarification reads only the report's own works; a comparison is a new search of the
+ * two works the reader chose. Choosing the pair therefore switches the action, the same
+ * way adding an aim work does, rather than leaving a setting that the selected action
+ * would silently ignore.
+ */
+watch(compareTitles, (titles) => {
+  if (titles.length === 2) {
+    followUpAction.value = 'further'
+  }
+})
+
+/**
+ * comparing is whether a pair is set, which makes the turn a comparison.
+ *
+ * The clarification is disabled while it is true: a clarification answers from the
+ * report and never searches the pair, so allowing it would silently discard the two works
+ * the reader had just chosen.
+ */
+const comparing = computed(() => compareTitles.value.length === 2)
+
+/**
+ * submitLabel names what the submit will do, because the segmented control beside it
+ * chooses the action. It names the armed action rather than both, and the button has a
+ * fixed width, so switching changes the word without changing the layout.
+ */
+const submitLabel = computed(() => {
+  if (streaming.value || clarifying.value) {
+    return 'Stop'
+  }
+  if (latestReportJobId.value === '') {
+    return 'Ask'
+  }
+  return followUpAction.value === 'clarify' ? 'Clarify' : 'Research'
+})
+
+/** clarifyTooltip says what the action does, or why it is unavailable right now. */
+const clarifyTooltip = computed(() =>
+  comparing.value
+    ? 'A comparison is a new research turn, not a clarification. Clear the pickers to answer from the report.'
+    : 'Answers from the report and its cited works, in one model call. Creates no new research.',
+)
 
 /**
  * answerError turns a stream's error field into a sentence.
@@ -1355,96 +1846,153 @@ function answerError(message: string): string {
       <p v-if="loadError" role="alert" class="text-destructive px-4 pt-3 text-sm">
         {{ loadError }}
       </p>
+      <!-- The question the thread answers, as a header rather than a sticky turn. It is
+           outside the scroll box, so it is on screen from the first pixel of the report
+           instead of only once the reader scrolls to the message that asked it. -->
+      <PinnedQuestion
+        v-if="pinnedQuestion !== ''"
+        :question="pinnedQuestion"
+        :citations="conversationSources"
+        :collapsed="questionCollapsed"
+        @update:collapsed="questionCollapsed = $event"
+        @show-sources="sourcesOpen = true"
+      />
       <div class="relative min-h-0 flex-1">
-        <Conversation class="min-h-0 h-full flex-1">
+        <!-- Text sliding up out of the scroll box softens into the page rather than
+             being cut off by a hard line at the header's edge. Inside this box, so it
+             covers the transcript only and never the question header above it. -->
+        <div
+          v-if="!transcriptAtTop"
+          aria-hidden="true"
+          class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-0 z-10 h-16"
+          data-testid="transcript-fade-top"
+        />
+        <!-- A thread opens at its newest turn, instantly-ish; the empty state does not
+             scroll at all. `<StickToBottom>` sticks to the bottom when `initial` is not
+             `false`, and the start screen is taller than the viewport, so sticking to the
+             bottom opened the new-chat screen scrolled past its own heading and then slid
+             it into place. A boolean: the component's runtime prop is `Object | Boolean`
+             even though its types also allow the string `"instant"`, so the string warns
+             in the console and is not worth carrying. -->
+        <Conversation
+          class="min-h-0 h-full flex-1"
+          :initial="messages.length !== 0"
+          resize="instant"
+        >
           <TranscriptEdges @edge="onTranscriptEdge" />
-          <ConversationContent class="mx-auto w-full max-w-3xl">
-            <ConversationEmptyState v-if="messages.length === 0" title="Ask a question." description="">
-              <p class="text-lg">Ask a question.</p>
-              <Suggestions class="justify-center">
-                <Suggestion suggestion="What subjects are in the corpus?" @click="ask" />
-                <Suggestion suggestion="Which documents mention a place?" @click="ask" />
-              </Suggestions>
-            </ConversationEmptyState>
-            <Message
-              v-for="(message, index) in messages"
-              :key="message.id || message.role + message.content"
-              :from="message.role"
-              :class="index === pinnedQuestionIndex ? 'sticky top-0 z-20 !ml-0 !w-full !max-w-none justify-center' : undefined"
-              :data-testid="index === pinnedQuestionIndex ? 'sticky-question' : undefined"
-            >
-              <div
-                v-if="message.role === 'user'"
-                :class="index === pinnedQuestionIndex ? 'relative flex w-full flex-col' : 'contents'"
-              >
-                <div :class="index === pinnedQuestionIndex ? 'bg-background flex w-full justify-center px-2 pt-2 pb-1' : 'contents'">
-                  <MessageContent v-if="index !== pinnedQuestionIndex">
-                    {{ message.content }}
-                  </MessageContent>
-                  <div
-                    v-else
-                    class="border-border bg-muted/40 relative z-10 mx-auto w-full max-w-2xl rounded-lg border px-4 pt-3 pb-3 text-center"
-                  >
-                    <p class="font-display text-xs tracking-[0.14em] uppercase">Research question</p>
-                    <div class="border-border my-2 border-t" />
-                    <p class="text-sm text-balance">{{ message.content }}</p>
-                  </div>
-                </div>
-                <div
-                  v-if="index === pinnedQuestionIndex && !transcriptAtTop"
-                  aria-hidden="true"
-                  class="plan-scroll-fade-down pointer-events-none absolute inset-x-0 top-full z-10 h-16 w-full"
-                />
-              </div>
-              <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
-                <!-- A plan turn and a report turn carry a payload the chat view
-                     renders instead of prose, so the checkpoint and the report
-                     read like the rest of the conversation. -->
-                <ResearchPlanCard
-                  v-if="message.kind === 'research_plan' && message.payload"
-                  :sub-questions="message.payload.sub_questions ?? []"
-                  :concepts="message.payload.concepts ?? []"
-                  :works="message.payload.works ?? []"
-                  :scoped="message.payload.scoped ?? false"
-                  :expected="message.payload.expect ?? []"
-                  :relations="message.payload.relations ?? []"
-                  :spent="planSpent(message.payload)"
-                  :failed="planStopped(message.payload)"
-                  :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
-                  :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
-                />
-                <ResearchReportMessage
-                  v-else-if="message.kind === 'research_report' && message.payload"
-                  :payload="message.payload"
-                  :citations="message.citations"
-                  :content="message.content"
-                  @open="openSource"
-                  @copy="copyAnswer(message.content, message.citations)"
-                  @export="(kind) => runExport(message.payload!, kind)"
-                />
-                <template v-else>
-                  <AnswerWaiting
-                    v-if="message.streaming && message.content === ''"
-                    :phase="message.phase"
+          <!-- The empty state is outside ConversationContent's reading measure: its three
+               bubbles span 150% of that width (max-w-6xl is 72rem against the transcript's
+               48rem), so they need their own wider container rather than max-w-3xl.
+
+               Rendered only once its own data has arrived. It used to render first with
+               the fallback pair and fill in afterwards, which grew the example row from
+               80px to 103px on a wide window and to 218px on a narrow one, moving the
+               composer and everything below it while the reader watched. -->
+          <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
+            <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
+              <template #prompt>
+                <!-- The same composer as the dock, so text, restore-after-failure and the
+                     disabled states behave identically; only its placement and its submit
+                     label differ. It is mounted only on the empty state, so the two never
+                     exist at once and cannot share a draft. -->
+                <PromptInput :draft="composerDraft" @submit="onSubmit">
+                  <PromptInputTextarea
+                    :disabled="composerLocked"
+                    placeholder="Enter your research query or inquiry to begin the session..."
+                    class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4 pb-0"
+                    :style="{ height: `${startPromptHeight}px` }"
                   />
-                  <!-- Kept for screen readers and existing assertions: the phase
-                       word is the accessible name of the animated placeholder. -->
-                  <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
-                    {{ phaseWord(message.phase) }}
-                  </p>
-                  <CitedAnswer
-                    v-if="message.content !== ''"
-                    :content="message.content"
+                  <!-- One stripe spanning the box's full width, carrying the action. It
+                       is a shade off the field's colour with a top border, so the typed
+                       area and the action read as two bands of one box rather than a
+                       field with a floating button on it. The field's own bottom padding
+                       is dropped so the stripe reaches the rounded corners. -->
+                  <PromptInputFooter class="bg-muted border-border relative justify-end border-t px-3 py-2">
+                    <!-- The grip sits in the field's bottom-right corner, flush with the
+                         border: it is about resizing the field, so it belongs to that area
+                         rather than to the action row. `bottom-full` pins the button's
+                         lower edge to the stripe's top border; the negative offsets cancel
+                         the button's own centring (the 16px glyph inside a 28px hit area)
+                         so the drawn strokes, not just the hit box, reach the corner. -->
+                    <span class="absolute bottom-full -right-2 -mb-[5px]">
+                      <ComposerGrip v-model:height="startPromptHeight" />
+                    </span>
+                    <button
+                      type="submit"
+                      class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex items-center gap-2 rounded-md px-5 py-1.5 text-sm"
+                      :disabled="composerLocked"
+                      data-testid="start-research"
+                    >
+                      Start research
+                      <CornerDownLeftIcon aria-hidden="true" class="size-4 shrink-0" />
+                    </button>
+                  </PromptInputFooter>
+                </PromptInput>
+              </template>
+            </NewResearchSession>
+          </div>
+          <ConversationContent v-else class="mx-auto w-full max-w-3xl">
+            <template v-for="(message, index) in messages" :key="message.id || message.role + message.content">
+              <!-- The promoted question lives in the header, not here, so it is not
+                   printed twice. -->
+              <Message
+                v-if="index !== pinnedQuestionIndex"
+                :from="message.role"
+              >
+                <div v-if="message.role === 'user'" class="flex flex-col items-end gap-1">
+                  <MessageContent>{{ message.content }}</MessageContent>
+                </div>
+                <div v-else class="flex min-w-0 flex-1 flex-col gap-2">
+                  <!-- A plan turn and a report turn carry a payload the chat view
+                       renders instead of prose, so the checkpoint and the report
+                       read like the rest of the conversation. -->
+                  <ResearchPlanCard
+                    v-if="message.kind === 'research_plan' && message.payload"
+                    :sub-questions="message.payload.sub_questions ?? []"
+                    :concepts="message.payload.concepts ?? []"
+                    :works="message.payload.works ?? []"
+                    :scoped="message.payload.scoped ?? false"
+                    :expected="message.payload.expect ?? []"
+                    :relations="message.payload.relations ?? []"
+                    :spent="planSpent(message.payload)"
+                    :failed="planStopped(message.payload)"
+                    :pending-added="isActivePlan(message.payload) ? stagedAdded : []"
+                    :pending-removed="isActivePlan(message.payload) ? stagedRemoved : []"
+                  />
+                  <ResearchReportMessage
+                    v-else-if="message.kind === 'research_report' && message.payload"
+                    :payload="message.payload"
                     :citations="message.citations"
+                    :content="message.content"
                     @open="openSource"
                     @copy="copyAnswer(message.content, message.citations)"
+                    @export="(kind) => runExport(message.payload!, kind)"
                   />
-                </template>
-                <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
-                  {{ answerError(message.error) }}
-                </p>
-              </div>
-            </Message>
+                  <template v-else>
+                    <AnswerWaiting
+                      v-if="message.streaming && message.content === ''"
+                      data-testid="pending-answer"
+                      :phase="message.phase"
+                    />
+                    <!-- Kept for screen readers and existing assertions: the phase
+                         word is the accessible name of the animated placeholder. -->
+                    <p v-if="message.streaming && message.content === ''" class="sr-only" role="status">
+                      {{ phaseWord(message.phase) }}
+                    </p>
+                    <CitedAnswer
+                      v-if="message.content !== ''"
+                      :content="message.content"
+                      :citations="message.citations"
+                      @open="openSource"
+                      @copy="copyAnswer(message.content, message.citations)"
+                    />
+                  </template>
+                  <p v-if="message.error !== '' && !message.streaming" role="alert" class="text-destructive text-sm">
+                    {{ answerError(message.error) }}
+                  </p>
+                </div>
+              </Message>
+            </template>
           </ConversationContent>
         </Conversation>
         <!-- Softens the last lines as they leave the scroll box. Stays inside
@@ -1453,9 +2001,16 @@ function answerError(message: string): string {
           v-if="!transcriptAtBottom"
           aria-hidden="true"
           class="plan-scroll-fade-up pointer-events-none absolute inset-x-0 bottom-0 z-10 h-16"
+          data-testid="transcript-fade-bottom"
         />
       </div>
-      <div class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4">
+      <!-- The dock is for a thread that exists. On the empty state the composer sits under
+           the examples instead, and two live prompt boxes would be two places to type. -->
+      <div
+        v-if="messages.length > 0"
+        class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        data-testid="composer-dock"
+      >
         <!-- The state of the job this thread is following. Without it a job
              that is reading looked identical to one that had died: the plan
              card is static and nothing else on the page moves. It disappears
@@ -1490,65 +2045,170 @@ function answerError(message: string): string {
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
         />
-        <!-- Sources occupy the header row Modify Research Plan uses, so the
-             composer card is the same shape in both modes. -->
-        <div
-          v-else
-          :class="conversationSources.length > 0 ? 'border-border bg-muted/40 rounded-lg border' : undefined"
-        >
-          <SourcesDock :citations="conversationSources" @open="openSource" />
-          <div :class="conversationSources.length > 0 ? 'border-border border-t' : undefined">
-        <PromptInput
-          :draft="composerDraft"
-          :class="conversationSources.length > 0 ? '[&_[data-slot=input-group]]:rounded-none [&_[data-slot=input-group]]:border-0 [&_[data-slot=input-group]]:bg-transparent [&_[data-slot=input-group]]:shadow-none' : undefined"
-          @submit="onSubmit"
-        >
-          <PromptInputTextarea :disabled="composerLocked" :placeholder="composerHint" />
-          <PromptInputFooter>
-            <div class="flex min-w-0 flex-1 flex-col gap-2">
-              <p v-if="filtersError" role="alert" class="text-destructive text-sm">
-                {{ filtersError }}
-              </p>
-              <template v-else>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    class="hover:bg-muted flex items-center gap-1 rounded-full border px-3 py-1 text-sm"
-                    :aria-expanded="filtersOpen"
-                    @click="filtersOpen = !filtersOpen"
-                  >
-                    Filters
-                    <ChevronRightIcon class="size-3.5 transition-transform" :class="filtersOpen ? 'rotate-90' : ''" />
-                  </button>
-                  <!-- Kind toggles sit next to the button whether or not the
-                       panel is open: the current filter is never hidden. -->
-                  <ChatFilters
-                    v-if="!filtersOpen"
-                    :kinds="facetKinds"
-                    :sources="[]"
-                    :selected-kinds="selectedKinds"
-                    :selected-sources="[]"
-                    @toggle-kind="toggleKind"
-                    @toggle-source="toggleSource"
-                  />
-                </div>
-              <ChatFilters
-                v-if="filtersOpen"
-                :kinds="facetKinds"
-                :sources="facetSources"
-                :selected-kinds="selectedKinds"
-                :selected-sources="selectedSources"
-                @toggle-kind="toggleKind"
-                @toggle-source="toggleSource"
-              />
-              </template>
-            </div>
-            <PromptInputSubmit :status="streaming ? 'streaming' : 'ready'" />          </PromptInputFooter>
-        </PromptInput>
-          </div>
-        </div>
+        <!-- The continue panel takes the row the plan editor uses, above the prompt, so
+             the composer area has the same shape in both modes: the decision the reader
+             makes before typing, then the text box. The source list is reached from the
+             pinned question alone. -->
+        <template v-else>
+          <!-- The follow-up panel. It continues a finished report, so what it holds is
+               what the next turn inherits and what it aims at — not an edit of the plan
+               that produced the report. Collapsed by default: it sits under a long
+               report, and the reader's first act is usually to read. -->
+          <FollowUpPanel
+            v-if="latestReportJobId !== ''"
+            class="mb-2"
+            :open-questions="stillOpen"
+            :citations="conversationSources"
+            :methods="researchMethods"
+            :method="inheritedMethod"
+            :focus-works="focusWorks"
+            :focus-only="focusOnly"
+            :compare-ids="comparePair"
+            :source-results="followUpSources"
+            :busy="clarifying || streaming"
+            :aim-limit="followUpAction === 'clarify' ? tickCapClarify : 99"
+            @update:method="inheritedMethod = $event"
+            @update:aims="aims = $event"
+            @add-work="addFocusWork"
+            @remove-work="removeFocusWork"
+            @search-works="searchFollowUpSources"
+            @update:compare="comparePair = $event"
+            @update:focus-only="focusOnly = $event"
+          />
+          <PromptInput
+            :draft="composerDraft"
+            @submit="onSubmit"
+          >
+            <!-- min-h-12 rather than the component's min-h-16: the action row no longer
+                 carries a hint line under the buttons, so the panel is shorter overall
+                 instead of that space reappearing as an empty band in the prompt.
+                 The height is a ref so the grip can change it, and `flex-none` is what
+                 lets an explicit height win over the base `flex-1`. -->
+            <PromptInputTextarea
+              :disabled="composerLocked"
+              :placeholder="composerHint"
+              class="field-sizing-fixed max-h-none flex-none resize-none"
+              :style="{ height: `${dockPromptHeight}px` }"
+            />
+            <!-- justify-between until there is an action row to sit opposite the button; with
+                 one child it would leave the submit at the composer's left edge. -->
+            <PromptInputFooter :class="['relative', latestReportJobId === '' ? 'justify-end' : '']">
+              <!-- The grip sits in the field's bottom-right corner, the same place it holds
+                   on the start screen: `bottom-full` pins its lower edge to this row's top,
+                   which is the field's bottom border. -->
+              <span class="absolute bottom-full -right-2 -mb-[5px]">
+                <ComposerGrip v-model:height="dockPromptHeight" />
+              </span>
+              <!-- After a report, the action is chosen before typing: a clarification
+                   is one model call, research further is a job with a budget. Showing
+                   the choice here is what makes the cost difference visible at the
+                   moment the reader decides. Compile sits in this row because it is the
+                   same kind of thing: an action on the thread, not a new question. -->
+              <div v-if="latestReportJobId !== ''" class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <!-- One provider for the row, so the three tooltips share a delay and
+                     only one is ever open. -->
+                <TooltipProvider :ignore-non-keyboard-focus="true">
+                  <div class="divide-border border-border bg-background grid h-7 w-[25rem] shrink-0 grid-cols-2 divide-x overflow-hidden rounded-full border" role="radiogroup" aria-label="Follow-up action">
+                    <!-- One segmented control, not two buttons: the pair chooses what the
+                         next submit does, so the selected side is filled and the other is
+                         the field's own colour. Two white pills read as two actions that
+                         had already run, which is what made a click look like nothing
+                         happened. -->
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <span class="inline-flex h-full" data-testid="follow-up-action-clarify-trigger">
+                          <button
+                            type="button"
+                            role="radio"
+                            :aria-checked="followUpAction === 'clarify'"
+                            :class="[
+                              actionPill,
+                              'h-full w-full justify-center disabled:pointer-events-none disabled:opacity-50',
+                              actionClass(followUpAction === 'clarify'),
+                            ]"
+                            :disabled="clarifying || streaming || comparing"
+                            data-testid="follow-up-action-clarify"
+                            @click="followUpAction = 'clarify'"
+                          >
+                            <!-- Keyed on the selection so becoming the chosen half remounts
+                                 the label and replays the pop. On the button itself the
+                                 animation would run once at mount and never again. -->
+                            <span :key="followUpAction === 'clarify' ? 'on' : 'off'" :class="followUpAction === 'clarify' ? 'action-select-pop' : ''">
+                              Clarify report
+                            </span>
+                          </button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent class="max-w-64" data-testid="follow-up-action-clarify-tip">
+                        {{ clarifyTooltip }}
+                      </TooltipContent>
+                    </Tooltip>
+                    <Tooltip>
+                      <TooltipTrigger as-child>
+                        <span class="inline-flex h-full" data-testid="follow-up-action-further-trigger">
+                          <button
+                            type="button"
+                            role="radio"
+                            :aria-checked="followUpAction === 'further'"
+                            :class="[
+                              actionPill,
+                              'h-full w-full justify-center disabled:pointer-events-none disabled:opacity-50',
+                              actionClass(followUpAction === 'further'),
+                            ]"
+                            :disabled="clarifying || streaming"
+                            data-testid="follow-up-action-further"
+                            @click="followUpAction = 'further'"
+                          >
+                            <span :key="followUpAction === 'further' ? 'on' : 'off'" :class="followUpAction === 'further' ? 'action-select-pop' : ''">
+                              Research more
+                            </span>
+                          </button>
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent class="max-w-64" data-testid="follow-up-action-further-tip">
+                        Plans and reads a new turn in this thread, with no plan review. Uses the turn's budget.
+                      </TooltipContent>
+                    </Tooltip>
+                  </div>
+                  <!-- Absent until there is more than one report: compiling a single one
+                       would only add a copy of it. -->
+                  <Tooltip v-if="compileState > 1">
+                    <TooltipTrigger as-child>
+                      <span class="inline-flex" data-testid="compile-thread-trigger">
+                        <button
+                          type="button"
+                          :class="[actionPill, 'rounded-full border border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
+                          :disabled="compiling || streaming"
+                          data-testid="compile-thread"
+                          @click="compileThread"
+                        >
+                          {{ compiling ? 'Compiling…' : `Compile all ${compileState} reports` }}
+                        </button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent class="max-w-64" data-testid="compile-thread-tip">
+                      One document, every report in this thread, one shared source list. No new reading and no model call.
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </div>
+              <PromptInputSubmit
+                :status="streaming || clarifying ? 'streaming' : 'ready'"
+                :label="submitLabel"
+                size="sm"
+                class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex h-7 w-[12.5rem] shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm"
+              /></PromptInputFooter>
+          </PromptInput>
+        </template>
       </div>
     </section>
+    <!-- The thread's one source list, opened by the button under the pinned question. -->
+    <SourcesModal
+      :citations="conversationSources"
+      :open="sourcesOpen"
+      @update:open="sourcesOpen = $event"
+      @open-source="openSource"
+    />
     <PanelResizer
       v-if="sourceOpen"
       side="right"

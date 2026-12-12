@@ -16,7 +16,7 @@ func TestAllowed(t *testing.T) {
 	}
 	for _, from := range States {
 		for _, to := range States {
-			err := Allowed(from, to, 0)
+			err := Allowed(from, to, 0, false)
 			want := ok[[2]State{from, to}] || (!terminalState(from) && from != to && (to == Failed || to == Cancelled))
 			if want && err != nil {
 				t.Errorf("Allowed(%s, %s) = %v, want nil", from, to, err)
@@ -28,11 +28,27 @@ func TestAllowed(t *testing.T) {
 	}
 }
 
+// TestFollowUpMaySkipTheCheckpoint is the edge research further needs: a follow-up
+// plans and harvests in one request, while a plain question still stops for review.
+func TestFollowUpMaySkipTheCheckpoint(t *testing.T) {
+	if err := Allowed(Planning, Harvesting, 0, true); err != nil {
+		t.Fatalf("a follow-up may skip review: %v", err)
+	}
+	// The same move without the flag is the regression this guards: a first question
+	// that skips its checkpoint is the feature inverted.
+	if err := Allowed(Planning, Harvesting, 0, false); err == nil {
+		t.Fatal("a plain job reached harvesting without review")
+	}
+	if err := Allowed(Planning, AwaitingReview, 0, true); err != nil {
+		t.Fatalf("a follow-up may still stop: %v", err)
+	}
+}
+
 func TestReviewCap(t *testing.T) {
-	if err := Allowed(Reviewing, Harvesting, 1); err != nil {
+	if err := Allowed(Reviewing, Harvesting, 1, false); err != nil {
 		t.Fatalf("round 2: %v", err)
 	}
-	err := Allowed(Reviewing, Harvesting, 2)
+	err := Allowed(Reviewing, Harvesting, 2, false)
 	if !errors.Is(err, ErrReviewCap) {
 		t.Fatalf("round 3: %v, want ErrReviewCap", err)
 	}

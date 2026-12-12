@@ -24,7 +24,7 @@ func TestFinishedJobReleasesItsReservation(t *testing.T) {
 	defer restore()
 	owner := "usage-release-" + uuid.NewString()
 
-	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", 0.10, time.Now())
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, nil, 0.10, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

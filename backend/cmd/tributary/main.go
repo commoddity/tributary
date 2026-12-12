@@ -15,7 +15,6 @@ import (
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth"
-	"github.com/commoddity/tributary/backend/chat"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/identity"
@@ -25,12 +24,12 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/policy"
 	"github.com/commoddity/tributary/backend/prompts"
-	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/skills"
 	"github.com/commoddity/tributary/backend/stack"
 	usagepkg "github.com/commoddity/tributary/backend/usage"
+	"github.com/commoddity/tributary/backend/websession"
 )
 
 func main() {
@@ -89,6 +88,49 @@ func main() {
 }
 
 const jwksMinRefresh = 30 * time.Second
+
+// newWebSession builds the browser session: one confidential OIDC client plus the
+// in-memory store its tokens live in. It returns nil handlers when the web app is
+// not configured, which leaves the bearer-token routes exactly as they were.
+func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handlers, error) {
+	if cfg.WebAuth.Issuer == "" || cfg.WebAuth.ClientID == "" {
+		return nil, nil
+	}
+	if cfg.WebAuth.ClientSecret == "" {
+		return nil, errors.New("web_auth.client_secret is not configured; set TRIBUTARY_WEB_AUTH__CLIENT_SECRET")
+	}
+	// One client, shared: the token endpoint and discovery are behind the same CA
+	// as the JWKS the validator already trusts.
+	httpClient, err := identity.NewHTTPClient(cfg.IdentityCAFile)
+	if err != nil {
+		return nil, fmt.Errorf("identity.ca_file: %w", err)
+	}
+	client, err := websession.NewClient(websession.ClientConfig{
+		Issuer:       cfg.WebAuth.Issuer,
+		ClientID:     cfg.WebAuth.ClientID,
+		ClientSecret: cfg.WebAuth.ClientSecret,
+		Audience:     cfg.WebAuth.Audience,
+		RedirectURI:  cfg.WebAuth.RedirectURI,
+		Scope:        "openid profile offline_access",
+	}, httpClient, nil)
+	if err != nil {
+		return nil, err
+	}
+	store := websession.New(websession.Settings{Refresher: client})
+	handlers, err := websession.NewHandlers(websession.HandlerConfig{
+		Client: client,
+		Store:  store,
+		// Secure follows the redirect URI: a loopback http origin cannot set a
+		// Secure cookie, and anything else must.
+		Secure:     !websession.IsLoopback(cfg.WebAuth.RedirectURI),
+		PostLogout: cfg.WebAuth.LogoutRedirectURI,
+		Log:        logx.WithComponent(handler, "websession"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return handlers, nil
+}
 
 // newAuthenticator builds the access-token validator from the identity
 // settings. serve refuses to start when they are missing.
@@ -173,9 +215,20 @@ func buildServer(
 	if err != nil {
 		return nil, err
 	}
+	// The browser's session is built before the server so its middleware can be
+	// part of the server's own configuration.
+	webSession, err := newWebSession(cfg, handler)
+	if err != nil {
+		return nil, err
+	}
+	var sessionBearer func(http.Handler) http.Handler
+	if webSession != nil {
+		sessionBearer = webSession.Bearer
+	}
 	srv := server.New(server.Options{
 		Listen: cfg.HTTPListen, ShutdownTimeout: cfg.ShutdownTimeout,
 		Handler: handler, Auth: authn, Ready: checks,
+		SessionBearer: sessionBearer,
 	})
 	svc := &ingest.Pipeline{
 		Store: st, Embedder: emb, Log: logx.WithComponent(handler, "ingest"),
@@ -254,7 +307,6 @@ func buildServer(
 		})
 	}
 
-	var chatEng *chat.Engine
 	var chain *model.Chain
 	if retriever != nil && len(cfg.Models.ChatChain) > 0 {
 		var err error
@@ -262,30 +314,57 @@ func buildServer(
 		if err != nil {
 			return nil, err
 		}
-		if len(chain.Chat) > 0 {
-			chatEng = chat.NewEngine(retriever, chain, slog.New(handler), cfg.SearchKeep)
-			chatEng.Budget = reading.Budget{
-				Tokens:      cfg.ChatContextBudgetTokens,
-				MinPassages: cfg.ChatMinPassages,
-			}
-		}
 	}
 	routes.WebAuth = &cfg.WebAuth
+	if webSession != nil {
+		routes.WebSession = webSession
+		// Sessions expire on access, so an abandoned one would otherwise hold a
+		// refresh token for the life of the process.
+		srv.SetBackground(func(ctx context.Context) {
+			ticker := time.NewTicker(15 * time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+					if n := webSession.Sweep(); n > 0 {
+						logx.WithComponent(handler, "websession").Info("sweep", "outcome", "success", "dropped", n)
+					}
+				}
+			}
+		})
+	}
 	chatDescribe := model.DescribeChat(cfg.Models, cfg.ModelAPIKeys, chain)
 	routes.Runtime = &api.RuntimeDeps{Chat: chatDescribe}
 	if st != nil {
-		chatDeps := api.ChatDeps{
-			Engine: chatEng, Store: st,
+		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
+		// The empty state's examples: a stored pool, generated in the background so a new
+		// chat never waits for a model call.
+		pool := stack.NewSuggestionPool(st, retriever, chain, handler)
+		routes.Research = &server.ResearchDeps{
+			Runner:      svc,
+			Suggestions: &research.Suggester{Store: st},
+			Log:         slog.New(handler),
+		}
+		clarifyDeps := api.ClarifyDeps{
+			Runner: svc, Store: st,
 			Policy:          policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
 			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
 			Limiter: api.UsageAdapter{Limiter: limiter},
 			Log:     slog.New(handler),
 		}
-		routes.Chat = &chatDeps
-		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
-		routes.Research = &server.ResearchDeps{Runner: svc, Log: slog.New(handler)}
+		routes.Chat = &clarifyDeps
 		srv.SetBackground(func(ctx context.Context) {
 			svc.Steps()
+			// The suggestion pool refreshes independently of the job worker: it needs a
+			// model but no retrieval loop, and a job pipeline that is unconfigured must not
+			// take the empty state's examples down with it.
+			if pool != nil {
+				go stack.SuggestionRefresher{
+					Deps: pool, Log: logx.WithComponent(handler, "research"),
+				}.Run(ctx)
+			}
 			if svc.Harvest.Retriever == nil || svc.Harvest.Model == nil {
 				// No retrieval or model configured: a job stays in harvesting
 				// rather than failing at the first tool call.

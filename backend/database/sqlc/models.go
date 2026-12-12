@@ -217,6 +217,9 @@ type ResearchJob struct {
 	// The state `attempts` counts. Empty when the last step succeeded.
 	AttemptState string
 	PlanRevision int32
+	FollowUpOf   pgtype.UUID
+	FocusWorks   []string
+	FocusOnly    bool
 }
 
 type ResearchReport struct {
@@ -233,6 +236,13 @@ type ResearchReport struct {
 	PromptWrite    string
 	PromptReview   string
 	CreatedAt      pgtype.Timestamptz
+}
+
+type ResearchSuggestion struct {
+	ID          int64
+	Question    string
+	Fingerprint string
+	CreatedAt   pgtype.Timestamptz
 }
 
 type Section struct {

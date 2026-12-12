@@ -18,8 +18,13 @@ func (r Report) PrintHTML() string {
 	b.WriteString("</title>\n<style>")
 	b.WriteString(printCSS)
 	b.WriteString("</style>\n</head>\n<body>\n<main>\n<h1>")
-	b.WriteString(html.EscapeString(r.Question))
+	b.WriteString(html.EscapeString(r.Heading()))
 	b.WriteString("</h1>\n")
+	if preamble := r.Preamble(); preamble != "" {
+		// Before the summary: a reader opening a continuation needs to know what it
+		// extends before reading what it argues.
+		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
+	}
 	if r.Partial {
 		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")
 	}
@@ -61,15 +66,27 @@ func (r Report) PrintHTML() string {
 		b.WriteString("</ul>\n</section>\n")
 	}
 	if len(r.Sources) > 0 {
-		b.WriteString("<section class=\"endnotes\">\n<h2>Sources</h2>\n<ol>\n")
+		// Each number is written out when the numbering has gaps, which a compiled
+		// report's does: an <ol> counts from 1 and would disagree with the prose above it.
+		tag, attr := "ol", ""
+		gapped := r.gapped()
+		if gapped {
+			tag, attr = "ul", ` class="numbered"`
+		}
+		fmt.Fprintf(&b, "<section class=\"endnotes\">\n<h2>Sources</h2>\n<%s%s>\n", tag, attr)
 		for i, src := range r.Sources {
-			fmt.Fprintf(&b, "<li id=\"footnote-%d\">%s", i+1, html.EscapeString(src.Definition()))
+			n := r.numberAt(i)
+			if gapped {
+				fmt.Fprintf(&b, "<li id=\"footnote-%d\"><span class=\"num\">[%d]</span> %s", n, n, html.EscapeString(src.Definition()))
+			} else {
+				fmt.Fprintf(&b, "<li id=\"footnote-%d\">%s", n, html.EscapeString(src.Definition()))
+			}
 			if src.DeepLink != "" {
 				fmt.Fprintf(&b, ` <a href="%s">Read</a>`, html.EscapeString(src.DeepLink))
 			}
 			b.WriteString("</li>\n")
 		}
-		b.WriteString("</ol>\n</section>\n")
+		fmt.Fprintf(&b, "</%s>\n</section>\n", tag)
 	}
 	b.WriteString("</main>\n</body>\n</html>\n")
 	return b.String()
@@ -85,7 +102,10 @@ p { margin: 0 0 0.9rem; }
 a { color: inherit; }
 .mark { vertical-align: super; font-size: 0.7em; text-decoration: none; }
 .partial { border: 1px solid #b00; color: #b00; padding: 0.5rem 0.75rem; }
-.endnotes ol { padding-left: 1.25rem; font-size: 0.9rem; }
+.continues { border-left: 2px solid #999; padding-left: 0.75rem; font-style: italic; }
+.endnotes ol, .endnotes ul { padding-left: 1.25rem; font-size: 0.9rem; }
+.endnotes ul.numbered { list-style: none; padding-left: 0; }
+.endnotes .num { font-weight: 600; }
 .endnotes li { margin-bottom: 0.75rem; }
 @media print {
   main { max-width: none; padding: 0; }

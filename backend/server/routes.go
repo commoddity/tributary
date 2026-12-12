@@ -2,6 +2,7 @@ package server
 
 import (
 	"log/slog"
+	"net/http"
 
 	"github.com/commoddity/tributary/backend/admin"
 	"github.com/commoddity/tributary/backend/api"
@@ -9,26 +10,31 @@ import (
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/ingest"
 	"github.com/commoddity/tributary/backend/mcp"
+	"github.com/commoddity/tributary/backend/websession"
 )
 
 // Deps is everything the route table binds. A nil value omits that family,
 // which is how tests register a subset or how an instance without a database
 // or Management API starts.
 type Deps struct {
-	Ingest    *ingest.Deps
-	Retrieval *api.Deps
-	MCP       *mcp.Options
-	WebAuth   *config.WebAuthConfig
-	Runtime   *api.RuntimeDeps
-	Chat      *api.ChatDeps
-	Research  *ResearchDeps
-	Admin     *AdminDeps
+	Ingest     *ingest.Deps
+	Retrieval  *api.Deps
+	MCP        *mcp.Options
+	WebAuth    *config.WebAuthConfig
+	WebSession *websession.Handlers
+	Runtime    *api.RuntimeDeps
+	Chat       *api.ClarifyDeps
+	Research   *ResearchDeps
+	Admin      *AdminDeps
 }
 
 // ResearchDeps is the research family.
 type ResearchDeps struct {
 	Runner api.ResearchRunner
-	Log    *slog.Logger
+	// Suggestions answers the empty state's example questions. Nil leaves the route
+	// serving an empty list, so an instance with no suggester still opens a new chat.
+	Suggestions api.SuggestionReader
+	Log         *slog.Logger
 }
 
 // AdminDeps is the admin family. Either side may be nil when tests mount one half.
@@ -47,6 +53,15 @@ func Mount(srv *Server, d Deps) {
 	if d.WebAuth != nil {
 		srv.HandlePublic("GET /v1/auth/config", api.AuthConfigHandler(*d.WebAuth))
 	}
+	// The browser's sign-in. Login and callback are public by necessity: the
+	// point of them is that no session exists yet. Logout and session are public
+	// for the same reason in reverse, and neither grants access to anything.
+	if d.WebSession != nil {
+		srv.HandlePublic("GET /v1/auth/login", http.HandlerFunc(d.WebSession.Login))
+		srv.HandlePublic("GET /v1/auth/callback", http.HandlerFunc(d.WebSession.Callback))
+		srv.HandlePublic("GET /v1/auth/logout", http.HandlerFunc(d.WebSession.Logout))
+		srv.HandlePublic("GET /v1/auth/session", http.HandlerFunc(d.WebSession.Session))
+	}
 	if d.Runtime != nil {
 		srv.Handle("GET /v1/runtime", auth.ChatUse, api.NewRuntime(*d.Runtime))
 	}
@@ -60,8 +75,8 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("GET /v1/facets", auth.ChatUse, h.GetFacets)
 	}
 	if d.Chat != nil {
-		h := api.NewChat(*d.Chat)
-		srv.Handle("POST /v1/chat", auth.ChatUse, h.Post)
+		h := api.NewClarify(*d.Chat)
+		srv.Handle("POST /v1/research/{id}/clarify", auth.ResearchRun, h.Post)
 		srv.Handle("GET /v1/conversations", auth.ChatUse, h.List)
 		srv.Handle("GET /v1/conversations/{id}", auth.ChatUse, h.Get)
 		srv.Handle("PATCH /v1/conversations/{id}", auth.ChatUse, h.Patch)
@@ -71,6 +86,10 @@ func Mount(srv *Server, d Deps) {
 		h := api.NewResearch(d.Research.Runner, d.Research.Log)
 		srv.Handle("POST /v1/research", auth.ResearchRun, h.Post)
 		srv.Handle("GET /v1/research", auth.ResearchRun, h.List)
+		// The empty state's examples. Registered under the research family but its own
+		// reader: it is a cheap read a first paint waits on, not a job lookup.
+		srv.Handle("GET /v1/research/suggestions", auth.ResearchRun,
+			http.HandlerFunc(api.NewSuggestions(d.Research.Suggestions).Get))
 		srv.Handle("GET /v1/research/methods", auth.ResearchRun, h.Methods)
 		srv.Handle("GET /v1/research/sources", auth.ResearchRun, h.Sources)
 		srv.Handle("GET /v1/research/{id}", auth.ResearchRun, h.Get)
@@ -83,6 +102,12 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("GET /v1/research/{id}/export.md", auth.ResearchRun, h.ExportMarkdown)
 		srv.Handle("GET /v1/research/{id}/export.html", auth.ResearchRun, h.ExportHTML)
 		srv.Handle("GET /v1/research/{id}/export.epub", auth.ResearchRun, h.ExportEPUB)
+		// A thread holds several reports once it is followed up. Compiling writes one
+		// combined report into the thread; the formats are the same renderer over it.
+		srv.Handle("POST /v1/research/{id}/compile", auth.ResearchRun, h.Compile)
+		srv.Handle("GET /v1/research/{id}/compile.md", auth.ResearchRun, h.CompileMarkdown)
+		srv.Handle("GET /v1/research/{id}/compile.html", auth.ResearchRun, h.CompileHTML)
+		srv.Handle("GET /v1/research/{id}/compile.epub", auth.ResearchRun, h.CompileEPUB)
 	}
 	if d.Ingest != nil {
 		h := ingest.NewHandlers(*d.Ingest)

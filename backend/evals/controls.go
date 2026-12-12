@@ -404,16 +404,8 @@ var causalPattern = regexp.MustCompile(`(?i)\b(because|therefore|thus|hence|so t
 // stripCausal deletes the elaboration from every paragraph, leaving each block's opening
 // claim and its citation.
 //
-// A connective-based version was tried twice and cannot work on this corpus. Measured
-// across the 14 stored reports it removed 4-17% of sentences, because the reasoning is
-// carried by *sequence* — a block states a position in sentence one and supports it in
-// sentences two to five — rather than by "because" and "therefore". A control that leaves
-// 90% of the reasoning in place is not one the judge can fairly be blamed for passing; it
-// is a control that carries no defect.
-//
-// So the rule is structural: keep the first sentence of each block, drop the rest. That is
-// the shape a report has when its support is gone and only its claims remain. Measured on
-// the same reports it removes 73% of sentences while every surviving block still cites.
+// Structural, not connective-based: keeping the first sentence of each block removes 73% of
+// sentences, where a connective version removed 4-17% and left the reasoning intact.
 func stripCausal(a *Answer) (string, ControlInvariants) {
 	rep := a.Report
 	removed := 0

@@ -67,6 +67,14 @@ type ResearchJob struct {
 	// back and expects next time. Monotonic, so an editor holding an old number
 	// is refused rather than silently overwriting a newer plan.
 	PlanRevision int
+	// FollowUpOf is the finished job this one continues, or uuid.Nil for a first
+	// question. A follow-up skips the checkpoint.
+	FollowUpOf uuid.UUID
+	// FocusWorks are the works the reader pinned to this turn, carried to the planner.
+	FocusWorks []string
+	// FocusOnly is the reader's choice to search only those works rather than those
+	// works as well as the corpus.
+	FocusOnly bool
 }
 
 // ResearchFinish is the transition a worker commits with its step output.
@@ -85,7 +93,10 @@ type ResearchFinish struct {
 // CreateResearchJob inserts a planning job and reserves its budget against
 // the monthly cap. The daily research count is jobs this subject already
 // created today. The count is not refunded if the job is later cancelled.
-func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method string, budget float64, now time.Time) (ResearchJob, error) {
+//
+// followUpOf names the finished job this question continues, or uuid.Nil for a first
+// question. A follow-up skips the checkpoint.
+func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method string, followUpOf uuid.UUID, focusWorks []string, budget float64, now time.Time) (ResearchJob, error) {
 	if budget <= 0 {
 		return ResearchJob{}, fmt.Errorf("store: research budget must be positive")
 	}
@@ -142,6 +153,7 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		row, err := q.InsertResearchJob(ctx, db.InsertResearchJobParams{
 			ID: pgUUID(id), OwnerSubject: owner, Question: question, Method: method,
 			BudgetUsd: numericFromFloat(budget), RequestID: pgUUID(req),
+			FollowUpOf: pgUUIDOrNull(followUpOf), FocusWorks: nonNilStrings(focusWorks),
 		})
 		if err != nil {
 			return err
@@ -152,12 +164,31 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 			return err
 		}
 		out = researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, nil)
+		out.FollowUpOf = parentJobOf(row.FollowUpOf)
+		out.FocusWorks = row.FocusWorks
+		out.FocusOnly = row.FocusOnly
 		return nil
 	})
 	if err != nil {
 		return ResearchJob{}, err
 	}
 	return out, nil
+}
+
+// SetResearchFocusOnly records the reader's choice to confine a job's search to the
+// works it names.
+//
+// A separate statement rather than a parameter on CreateResearchJob: the column defaults
+// to false, which is every existing job's behaviour, and only the request that carries
+// the switch needs to set it.
+func (s *Store) SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnly bool) error {
+	_, err := s.pool.Exec(ctx,
+		"UPDATE research_jobs SET focus_only = $2, updated_at = now() WHERE id = $1",
+		pgUUID(id), focusOnly)
+	if err != nil {
+		return fmt.Errorf("store: set research focus_only: %w", err)
+	}
+	return nil
 }
 
 // ClaimResearchJob leases one runnable job. ok is false when none is free.
@@ -173,7 +204,11 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	if err != nil {
 		return ResearchJob{}, false, err
 	}
-	return researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan), true, nil
+	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan)
+	job.FollowUpOf = parentJobOf(row.FollowUpOf)
+	job.FocusWorks = row.FocusWorks
+	job.FocusOnly = row.FocusOnly
+	return job, true, nil
 }
 
 // ClaimResearchJobByID leases one specific runnable job. It is what a caller
@@ -189,7 +224,11 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	if err != nil {
 		return ResearchJob{}, false, err
 	}
-	return researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan), true, nil
+	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, row.Plan)
+	job.FollowUpOf = parentJobOf(row.FollowUpOf)
+	job.FocusWorks = row.FocusWorks
+	job.FocusOnly = row.FocusOnly
+	return job, true, nil
 }
 
 // ReleaseResearchLease drops a lease without changing state, so a failed step
@@ -457,6 +496,9 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job := researchJob(row.ID, row.OwnerSubject, row.Question, row.State, row.Method, row.BudgetUsd, row.SpendUsd, row.ReviewRounds, row.EvidenceCount, row.Error, row.RequestID, nil)
 	job.Plan = row.Plan
 	job.PlanRevision = int(row.PlanRevision)
+	job.FollowUpOf = parentJobOf(row.FollowUpOf)
+	job.FocusWorks = row.FocusWorks
+	job.FocusOnly = row.FocusOnly
 	return job, nil
 }
 
@@ -507,6 +549,22 @@ func researchJob(id pgtype.UUID, owner, question, state, method string, budget, 
 		BudgetUSD: budgetF, SpendUSD: spendF, ReviewRounds: int(rounds), Evidence: int(evidence),
 		Error: errText, RequestID: uuidFromPg(request), Plan: plan,
 	}
+}
+
+// followUpOf is the parent job id when the row names one, and uuid.Nil otherwise.
+func parentJobOf(id pgtype.UUID) uuid.UUID {
+	if !id.Valid {
+		return uuid.Nil
+	}
+	return uuidFromPg(id)
+}
+
+// pgUUIDOrNull encodes uuid.Nil as SQL NULL, which is what "a first question" means.
+func pgUUIDOrNull(id uuid.UUID) pgtype.UUID {
+	if id == uuid.Nil {
+		return pgtype.UUID{}
+	}
+	return pgUUID(id)
 }
 
 // SearchDocuments finds works whose title contains q, for the plan

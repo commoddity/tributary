@@ -21,28 +21,28 @@ const (
 	maxConvLimit     = 100
 )
 
-func (h *chatHandler) listConversations(w http.ResponseWriter, r *http.Request) {
+func (h *clarifyHandler) listConversations(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Store == nil {
-		h.chatReject(w, "conversations", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
+		h.reject(w, "conversations", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
 		return
 	}
 	id, ok := auth.IdentityFromContext(r.Context())
 	if !ok {
-		h.chatReject(w, "conversations", http.StatusUnauthorized, "unauthorized", "missing identity")
+		h.reject(w, "conversations", http.StatusUnauthorized, "unauthorized", "missing identity")
 		return
 	}
 	limit := defaultConvLimit
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > maxConvLimit {
-			h.chatReject(w, "conversations", http.StatusBadRequest, "invalid_limit", "limit is out of range")
+			h.reject(w, "conversations", http.StatusBadRequest, "invalid_limit", "limit is out of range")
 			return
 		}
 		limit = n
 	}
 	rows, err := h.deps.Store.ListConversations(r.Context(), id.Subject, limit)
 	if err != nil {
-		h.chatReject(w, "conversations", http.StatusInternalServerError, "internal", "internal error")
+		h.reject(w, "conversations", http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 	out := make([]map[string]any, len(rows))
@@ -57,19 +57,19 @@ func (h *chatHandler) listConversations(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"conversations": out})
 }
 
-func (h *chatHandler) patchConversation(w http.ResponseWriter, r *http.Request) {
+func (h *clarifyHandler) patchConversation(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Store == nil {
-		h.chatReject(w, "conversation", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
+		h.reject(w, "conversation", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
 		return
 	}
 	id, ok := auth.IdentityFromContext(r.Context())
 	if !ok {
-		h.chatReject(w, "conversation", http.StatusUnauthorized, "unauthorized", "missing identity")
+		h.reject(w, "conversation", http.StatusUnauthorized, "unauthorized", "missing identity")
 		return
 	}
 	convID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		h.chatReject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
+		h.reject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
 		return
 	}
 	var body struct {
@@ -77,74 +77,74 @@ func (h *chatHandler) patchConversation(w http.ResponseWriter, r *http.Request) 
 	}
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1_024))
 	if err != nil {
-		h.chatReject(w, "conversation", http.StatusRequestEntityTooLarge, "too_large", "request body too large")
+		h.reject(w, "conversation", http.StatusRequestEntityTooLarge, "too_large", "request body too large")
 		return
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&body); err != nil || body.Archived == nil {
-		h.chatReject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
+		h.reject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
 		return
 	}
 	if err := h.deps.Store.SetConversationArchived(r.Context(), id.Subject, convID, *body.Archived); err != nil {
 		if errors.Is(err, store.ErrConversationNotFound) {
-			h.chatReject(w, "conversation", http.StatusNotFound, "conversation_not_found", "conversation not found")
+			h.reject(w, "conversation", http.StatusNotFound, "conversation_not_found", "conversation not found")
 			return
 		}
-		h.chatReject(w, "conversation", http.StatusInternalServerError, "internal", "internal error")
+		h.reject(w, "conversation", http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": convID.String(), "archived": *body.Archived})
 }
 
-func (h *chatHandler) deleteConversation(w http.ResponseWriter, r *http.Request) {
+func (h *clarifyHandler) deleteConversation(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Store == nil {
-		h.chatReject(w, "conversation", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
+		h.reject(w, "conversation", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
 		return
 	}
 	id, ok := auth.IdentityFromContext(r.Context())
 	if !ok {
-		h.chatReject(w, "conversation", http.StatusUnauthorized, "unauthorized", "missing identity")
+		h.reject(w, "conversation", http.StatusUnauthorized, "unauthorized", "missing identity")
 		return
 	}
 	convID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		h.chatReject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
+		h.reject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
 		return
 	}
 	if err := h.deps.Store.DeleteConversation(r.Context(), id.Subject, convID); err != nil {
 		if errors.Is(err, store.ErrConversationNotFound) {
-			h.chatReject(w, "conversation", http.StatusNotFound, "conversation_not_found", "conversation not found")
+			h.reject(w, "conversation", http.StatusNotFound, "conversation_not_found", "conversation not found")
 			return
 		}
-		h.chatReject(w, "conversation", http.StatusInternalServerError, "internal", "internal error")
+		h.reject(w, "conversation", http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h *chatHandler) getConversation(w http.ResponseWriter, r *http.Request) {
+func (h *clarifyHandler) getConversation(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Store == nil {
-		h.chatReject(w, "conversation", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
+		h.reject(w, "conversation", http.StatusServiceUnavailable, "not_configured", "chat is not configured")
 		return
 	}
 	id, ok := auth.IdentityFromContext(r.Context())
 	if !ok {
-		h.chatReject(w, "conversation", http.StatusUnauthorized, "unauthorized", "missing identity")
+		h.reject(w, "conversation", http.StatusUnauthorized, "unauthorized", "missing identity")
 		return
 	}
 	convID, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
-		h.chatReject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
+		h.reject(w, "conversation", http.StatusBadRequest, "invalid_body", "invalid request body")
 		return
 	}
 	detail, err := h.deps.Store.GetConversation(r.Context(), id.Subject, convID)
 	if err != nil {
 		if errors.Is(err, store.ErrConversationNotFound) {
-			h.chatReject(w, "conversation", http.StatusNotFound, "conversation_not_found", "conversation not found")
+			h.reject(w, "conversation", http.StatusNotFound, "conversation_not_found", "conversation not found")
 			return
 		}
-		h.chatReject(w, "conversation", http.StatusInternalServerError, "internal", "internal error")
+		h.reject(w, "conversation", http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
 	msgs := make([]map[string]any, len(detail.Messages))

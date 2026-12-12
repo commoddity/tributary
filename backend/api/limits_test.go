@@ -8,30 +8,25 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/commoddity/tributary/backend/api"
 	"github.com/commoddity/tributary/backend/auth/authtest"
-	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/model"
-	"github.com/commoddity/tributary/backend/policy"
-	"github.com/commoddity/tributary/backend/prompts"
-	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/server"
 	"github.com/commoddity/tributary/backend/usage"
 )
 
-// fakeLimiter lets a test choose the admission outcome.
 type fakeLimiter struct {
-	reserveErr  error
-	settleErr   error
-	releaseErr  error
-	releases    int
-	settles     int
-	records     int
-	settledRecs []model.UsageRecord
+	reserveErr error
+	settles    int
+	releases   int
+	records    int
 }
 
 func (f *fakeLimiter) Reserve(context.Context, usage.ReserveInput) (api.UsageHandle, error) {
@@ -44,42 +39,24 @@ func (f *fakeLimiter) Reserve(context.Context, usage.ReserveInput) (api.UsageHan
 func (f *fakeLimiter) Settle(_ context.Context, recs []model.UsageRecord) error {
 	f.settles++
 	f.records += len(recs)
-	f.settledRecs = append(f.settledRecs, recs...)
-	return f.settleErr
+	return nil
 }
 
 func (f *fakeLimiter) Release(context.Context) error {
 	f.releases++
-	return f.releaseErr
+	return nil
 }
 
-func chatDeps(t *testing.T, limiter api.ChatLimiter) api.ChatDeps {
-	t.Helper()
-	st := newMemChatStore()
-	eng := testChatEngine(t, `Answer [1] "Alpha bravo delta."`)
-	return api.ChatDeps{
-		Engine: eng, Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60},
-		MaxMessageBytes: 2000, Heartbeat: time.Hour, Prompts: prompts.Loader{},
-		Limiter: limiter,
-	}
-}
-
-func postChat(t *testing.T, deps api.ChatDeps) *httptest.ResponseRecorder {
-	t.Helper()
-	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	server.Mount(srv, server.Deps{Chat: &deps})
-	req := httptest.NewRequest(http.MethodPost, "/v1/chat", strings.NewReader(`{"message":"question long enough"}`))
-	req.Header.Set("Authorization", "Bearer dev-token")
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	srv.Handler().ServeHTTP(rec, req)
-	return rec
-}
-
-func TestPostChat_limitedBeforeStream(t *testing.T) {
+// TestPostClarify_limitedBeforeStream is the ordering the accounts rule requires: the
+// refusal is a plain JSON 429, not a 200 with a broken stream.
+func TestPostClarify_limitedBeforeStream(t *testing.T) {
 	reset := time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC)
 	limiter := &fakeLimiter{reserveErr: &usage.LimitReachedError{Limit: usage.LimitDaily, ResetAt: reset}}
-	rec := postChat(t, chatDeps(t, limiter))
+	st := newClarifyStore()
+	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())
+	c.Store = st
+	srv := serveClarify(t, clarifyDeps{runner: c, store: st, limiter: limiter})
+	rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
 
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("code = %d, want 429; body %s", rec.Code, rec.Body.String())
@@ -95,11 +72,8 @@ func TestPostChat_limitedBeforeStream(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("body is not JSON: %v: %q", err, rec.Body.String())
 	}
-	if body.Code != "limit_reached" {
-		t.Fatalf("code = %q, want limit_reached", body.Code)
-	}
-	if body.Message == "" {
-		t.Fatal("a refusal must carry a message")
+	if body.Code != "limit_reached" || body.Message == "" {
+		t.Fatalf("body = %+v, want a limit_reached refusal with a message", body)
 	}
 	if body.ResetsAt != reset.Format(time.RFC3339) {
 		t.Fatalf("resets_at = %q, want %q", body.ResetsAt, reset.Format(time.RFC3339))
@@ -109,9 +83,13 @@ func TestPostChat_limitedBeforeStream(t *testing.T) {
 	}
 }
 
-func TestPostChat_limiterUnavailable(t *testing.T) {
+func TestPostClarify_limiterUnavailable(t *testing.T) {
 	limiter := &fakeLimiter{reserveErr: usage.ErrUnavailable}
-	rec := postChat(t, chatDeps(t, limiter))
+	st := newClarifyStore()
+	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())
+	c.Store = st
+	srv := serveClarify(t, clarifyDeps{runner: c, store: st, limiter: limiter})
+	rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("code = %d, want 503; body %s", rec.Code, rec.Body.String())
 	}
@@ -124,9 +102,13 @@ func TestPostChat_limiterUnavailable(t *testing.T) {
 	}
 }
 
-func TestPostChat_settlesUsage(t *testing.T) {
+func TestPostClarify_settlesUsage(t *testing.T) {
 	limiter := &fakeLimiter{}
-	rec := postChat(t, chatDeps(t, limiter))
+	st := newClarifyStore()
+	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())
+	c.Store = st
+	srv := serveClarify(t, clarifyDeps{runner: c, store: st, limiter: limiter})
+	rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("code = %d; body %s", rec.Code, rec.Body.String())
 	}
@@ -141,54 +123,53 @@ func TestPostChat_settlesUsage(t *testing.T) {
 	}
 }
 
-func TestPostChat_releasesOnEngineFailure(t *testing.T) {
-	deps := chatDeps(t, &fakeLimiter{})
-	// An engine whose retriever fails after admission must release, not settle.
-	deps.Engine = failingEngine(t)
-	rec := postChat(t, deps)
+// TestPostClarify_releasesOnAnswerFailure keeps the reservation from leaking when no
+// answer was produced: a failed run releases rather than settling.
+func TestPostClarify_releasesOnAnswerFailure(t *testing.T) {
+	limiter := &fakeLimiter{}
+	st := newClarifyStore()
+	srv := serveClarify(t, clarifyDeps{
+		runner: failingRunner{}, store: st, limiter: limiter,
+	})
+	rec := postClarify(t, srv, uuid.New().String(), `{"question":"q"}`, true)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("an SSE path sets 200 before the failure; got %d", rec.Code)
 	}
-	lim := deps.Limiter.(*fakeLimiter)
-	if lim.releases != 1 {
-		t.Fatalf("releases = %d, want 1", lim.releases)
+	if limiter.releases != 1 {
+		t.Fatalf("releases = %d, want 1", limiter.releases)
 	}
-	if lim.settles != 0 {
-		t.Fatalf("a failed answer settled usage: %d", lim.settles)
+	if limiter.settles != 0 {
+		t.Fatalf("a failed answer settled usage: %d", limiter.settles)
 	}
 }
 
-func TestPostChat_searchUnaffectedByLimit(t *testing.T) {
+func TestPostClarify_searchUnaffectedByLimit(t *testing.T) {
 	// A refusing limiter must not touch the retrieval routes at all.
 	limiter := &fakeLimiter{reserveErr: &usage.LimitReachedError{Limit: usage.LimitCap, ResetAt: time.Now()}}
+	st := newClarifyStore()
+	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())
+	c.Store = st
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	chat := chatDeps(t, limiter)
+	deps := api.ClarifyDeps{Runner: c, Store: st, Limiter: limiter}
 	retrieval := api.Deps{Keep: 4}
-	server.Mount(srv, server.Deps{Chat: &chat, Retrieval: &retrieval})
+	server.Mount(srv, server.Deps{Chat: &deps, Retrieval: &retrieval})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/search?q=pigeons", nil)
 	req.Header.Set("Authorization", "Bearer dev-token")
 	rec := httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, req)
 	if rec.Code == http.StatusTooManyRequests {
-		t.Fatal("search was metered by the chat limiter")
+		t.Fatal("search was metered by the clarify limiter")
 	}
 }
 
-// failingEngine returns an engine whose retrieval fails, so Answer returns an
-// error after admission.
-func failingEngine(t *testing.T) *chat.Engine {
-	t.Helper()
-	rec := &model.MemRecorder{}
-	fake := &search.FakeRetriever{
-		SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
-			return search.SearchResponse{}, errors.New("retrieval down")
-		},
-	}
-	chain := &model.Chain{
-		Utility:  []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: `{"rewrites":[]}`}}, rec)}}},
-		Chat:     []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{{Text: "unused"}}, rec)}}},
-		Recorder: usage.ChainRecorder{},
-	}
-	return chat.NewEngine(fake, chain, slog.New(slog.DiscardHandler), 4)
+// failingRunner fails after admission, which is what a retrieval outage looks like.
+type failingRunner struct{}
+
+func (failingRunner) Get(context.Context, string, uuid.UUID) (research.View, error) {
+	return research.View{State: "done"}, nil
+}
+
+func (failingRunner) Clarify(context.Context, string, uuid.UUID, string, func(clarify.Event) error) error {
+	return errors.New("retrieval down")
 }

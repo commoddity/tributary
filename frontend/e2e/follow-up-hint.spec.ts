@@ -22,7 +22,7 @@ const THREAD = 'd0c7adb2-ea4c-4873-9f7b-3e63cba50859'
 async function signIn(page: import('@playwright/test').Page) {
   await page.goto('/')
   const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.getByPlaceholder('What would you like to know?')).first()
+  await button.or(page.locator('textarea[name="message"]')).first()
     .waitFor({ timeout: 30_000 })
   if (await button.isVisible().catch(() => false)) {
     await button.click()
@@ -31,7 +31,7 @@ async function signIn(page: import('@playwright/test').Page) {
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 }
 
@@ -46,14 +46,15 @@ async function open(page: import('@playwright/test').Page, id: string) {
 test('a reloaded thread names its state instead of offering a blank page', async ({ page }) => {
   await signIn(page)
 
-  // The blank case first, so the assertion below means something.
-  await expect(page.locator('textarea[placeholder="What would you like to know?"]')).toBeVisible()
+  // The blank case first, so the assertion below means something. On a new chat the prompt
+  // is on the start screen, and its placeholder asks for a research query.
+  await expect(page.locator('[data-testid="new-research-session"] textarea')).toBeVisible()
 
   await open(page, THREAD)
 
-  // The hint names one of the thread's real states. Waiting on the pattern itself
-  // rather than on "a textarea" is what makes this reliable: the composer is
-  // swapped out while the plan panel is showing, and an earlier handle goes stale.
+  // The hint names one of the thread's real states. Waiting on the pattern itself rather
+  // than on "a textarea" is what makes this reliable: the composer is swapped out while the
+  // plan panel is showing, and an earlier handle goes stale.
   const named = page.locator(
     'textarea[placeholder*="Reading the corpus"],' +
     'textarea[placeholder*="follow-up"],' +
@@ -62,7 +63,9 @@ test('a reloaded thread names its state instead of offering a blank page', async
     'textarea[placeholder*="Applying your change"]',
   )
   await expect(named).toHaveCount(1, { timeout: 30_000 })
-  await expect(page.locator('textarea[placeholder="What would you like to know?"]')).toHaveCount(0)
+  // And the start screen's own prompt is gone: a thread is not a new session, so the blank
+  // hint must not be the one at the place the reader acts next.
+  await expect(page.locator('[data-testid="new-research-session"] textarea')).toHaveCount(0)
 
   await page.screenshot({ path: '/tmp/follow-up-hint.png' })
 })

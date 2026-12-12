@@ -3,7 +3,7 @@ package evals_test
 import (
 	"testing"
 
-	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/evals"
 	"github.com/commoddity/tributary/backend/reading"
 )
@@ -17,7 +17,7 @@ import (
 // anything but zero is the same class of defect as a dimension that always passes: it
 // looks like a measurement and carries no information.
 func TestToPassages_keepsTheDeepLink(t *testing.T) {
-	in := []chat.Passage{{
+	in := []clarify.Passage{{
 		Number:     1,
 		Text:       "A passage with enough text to be judged.",
 		DocumentID: 42,

@@ -77,6 +77,14 @@ components:
               year: {type: integer}
               kind: {type: string}
               source_name: {type: string}
+    ResearchSuggestions:
+      type: object
+      required: [questions]
+      properties:
+        questions:
+          type: array
+          description: Always present. An empty array means the pool is not written yet, not that the request failed.
+          items: {type: string}
     ResearchReport:
       type: object
       required: [summary, sections, sources]
@@ -1034,9 +1042,41 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
     post:
       summary: Start a research job and draft a plan.
+      description: |
+        Without `follow_up_of` the job stops at the plan checkpoint for review. With
+        it, the job continues that finished report in the report's own thread and goes
+        straight to harvest: a follow-up has no checkpoint, and its method is inherited
+        from the parent when `method` is omitted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [question]
+              properties:
+                question: {type: string}
+                method:
+                  type: string
+                  description: A loaded method name. Omitted, a first question uses literature-review and a follow-up inherits its parent's.
+                conversation_id: {type: string, format: uuid}
+                follow_up_of:
+                  type: string
+                  format: uuid
+                  description: The finished job this question continues. It must be the caller's, in `done`, and in the same thread.
+                focus_works:
+                  type: array
+                  items: {type: string}
+                  description: Works the reader pinned to this turn, by title. Merged into the drafted plan as reader-added works.
+                focus_only:
+                  type: boolean
+                  description: Confines every search to those works instead of adding them to the corpus. Defaults to false.
+                mode:
+                  type: string
+                  description: "`research` when the question came from the web composer, which asks for a thread to be opened."
       responses:
         "200":
-          description: The job reached awaiting review with a valid plan.
+          description: The job reached awaiting review with a valid plan, or went straight to harvest for a follow-up.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchJob"}
@@ -1052,6 +1092,16 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "403":
           description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The follow-up's parent job does not exist for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The follow-up's parent has not finished, so it cannot be continued.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1085,6 +1135,30 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchSources"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/suggestions:
+    get:
+      summary: Example questions the empty state offers on a new chat.
+      description: |
+        Reads a stored pool and picks a few at random, so two readers opening a
+        new chat see different ways in. Generation happens in the background
+        against the corpus, never on this request: an empty list is a success and
+        means the pool is not written yet, not that the request failed.
+      responses:
+        "200":
+          description: Questions to show, possibly none.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ResearchSuggestions"}
         "401":
           description: Missing or invalid token.
           content:
@@ -1198,6 +1272,132 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: No such job for this caller, or no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile:
+    post:
+      summary: Merge every report in this job's thread into one report turn.
+      description: >
+        Composes the reports already written in the thread, in the order they were
+        written, with one shared source list. No model call, so the combined report
+        carries exactly the claims and citations the reader has already seen. A thread
+        whose newest report is already a compile is left alone, so pressing this twice
+        adds one turn.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The compile was written into the thread.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id]
+                properties:
+                  job_id: {type: string, format: uuid}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile.md:
+    get:
+      summary: Download every report in this job's thread as one Markdown document.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Each turn under its own heading, one numbered sources list for the thread.
+          content:
+            text/markdown:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile.html:
+    get:
+      summary: A print-friendly page of every report in this job's thread.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: A standalone page with print styles and one endnote list.
+          content:
+            text/html:
+              schema: {type: string}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/compile.epub:
+    get:
+      summary: Download every report in this job's thread as one EPUB.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: An EPUB 3 package with two-way endnotes shared by every turn.
+          content:
+            application/epub+zip:
+              schema: {type: string, format: binary}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller, or the thread has no report yet.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1491,43 +1691,30 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
-  /v1/chat:
+  /v1/research/{id}/clarify:
     post:
-      summary: Ask a question and stream the answer.
+      summary: Answer one follow-up question from a finished report's evidence.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [message]
+              required: [question]
               properties:
-                conversation_id: {type: string, format: uuid}
-                message: {type: string}
-                kinds:
-                  type: array
-                  items: {type: string}
-                topics:
-                  type: array
-                  items: {type: string}
-                sources:
-                  type: array
-                  items: {type: string}
-                document_ids:
-                  type: array
-                  items: {type: integer}
-                language: {type: string}
-                provider: {type: string}
-                published_after: {type: string, format: date-time}
-                published_before: {type: string, format: date-time}
+                question: {type: string}
       responses:
         "200":
-          description: Server-sent events for meta, status, token, citation, warning, error, and done.
+          description: >-
+            Server-sent events for meta, status, token, citation, warning, error and
+            done. The answer is stored as a chat turn with its citations.
           content:
             text/event-stream:
               schema: {type: string}
         "400":
-          description: The body is invalid.
+          description: The question is empty or too long.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
@@ -1542,12 +1729,17 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
         "404":
-          description: The conversation does not exist.
+          description: The research job does not exist for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "429":
+          description: The daily answer limit or the monthly cap has been reached.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
         "503":
-          description: Chat is not configured.
+          description: Clarification is not configured, or usage limits are unavailable.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

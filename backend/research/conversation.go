@@ -49,9 +49,12 @@ type planPayload struct {
 	//
 	// False means the search stays corpus-wide and will find sources this card
 	// never named, so the section must not promise that the report cites only what
-	// is listed. It is the same rule resolveScope applies, reported to the reader:
-	// a plan is scoped only when the corpus holds every work it names.
+	// is listed. It is the same rule resolveScope applies, reported to the reader.
 	Scoped bool `json:"scoped,omitempty"`
+	// FocusOnly is the reader's own choice to confine the search to the named works.
+	// The card and the panel both show it, so the switch a reader set is visible on
+	// the plan it produced.
+	FocusOnly bool `json:"focus_only,omitempty"`
 }
 
 type planSubQuestion struct {
@@ -232,6 +235,7 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	// report will cite sources this list never showed, so the card has to say so
 	// rather than promise a closed set it cannot deliver.
 	payload.Scoped = s.planIsScoped(ctx, plan)
+	payload.FocusOnly = plan.FocusOnly
 	// What the corpus actually holds on this plan, so the card previews the
 	// sources rather than only the titles the model named.
 	payload.Expect = s.expectedSources(ctx, plan)
@@ -302,6 +306,18 @@ type reportPayload struct {
 	Contradictions []reportContradiction  `json:"contradictions"`
 	OpenQuestions  []string               `json:"open_questions"`
 	Exports        map[string]string      `json:"exports"`
+	// Method and Works are what a follow-up inherits. They are true forever once the
+	// report is written, so the follow-up panel reads them here rather than fetching
+	// the job it is continuing.
+	Method string     `json:"method,omitempty"`
+	Works  []planWork `json:"works,omitempty"`
+	// Continues is the sentence linking this report to the one it extends, or empty on
+	// a first report. The server composes it from the parent's own row and report, so
+	// the thread cannot describe the link differently from the export.
+	Continues string `json:"continues,omitempty"`
+	// Compiled marks a report that merges every earlier report in the thread. Its
+	// exports are the thread's, not one job's.
+	Compiled bool `json:"compiled,omitempty"`
 }
 
 type reportSectionPayload struct {
@@ -335,11 +351,28 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 	payload := reportPayload{
 		JobID: job.ID.String(), Partial: rep.Partial, Unanswered: rep.Unanswered,
 		Summary: rep.Summary, OpenQuestions: rep.OpenQuestions,
+		Method: job.Method,
 		Exports: map[string]string{
 			"markdown": fmt.Sprintf("/v1/research/%s/export.md", job.ID),
 			"html":     fmt.Sprintf("/v1/research/%s/export.html", job.ID),
 			"epub":     fmt.Sprintf("/v1/research/%s/export.epub", job.ID),
 		},
+	}
+	// The works a follow-up inherits, so its panel never has to fetch the job it
+	// continues. A plan that will not decode leaves them out rather than failing the
+	// report that already exists.
+	if len(job.Plan) > 0 {
+		var plan Plan
+		if err := json.Unmarshal(job.Plan, &plan); err == nil {
+			payload.Works = s.planWorks(ctx, plan)
+		}
+	}
+	if job.FollowUpOf != uuid.Nil {
+		// Read from the report that was written, not recomputed: the thread must show
+		// the same link the report itself carries.
+		if c := s.continuationOf(ctx, job); c != nil {
+			payload.Continues = report.Report{Question: job.Question, Continues: c}.Preamble()
+		}
 	}
 	for _, section := range rep.Sections {
 		entry := reportSectionPayload{Title: section.Title}
@@ -434,6 +467,9 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 		Summary:        shiftMarkers(payload.Summary, offset),
 		OpenQuestions:  payload.OpenQuestions,
 		Exports:        payload.Exports,
+		Method:         payload.Method,
+		Works:          payload.Works,
+		Continues:      payload.Continues,
 		Sections:       make([]reportSectionPayload, 0, len(payload.Sections)),
 		Synthesis:      make([]reportBlockPayload, 0, len(payload.Synthesis)),
 		Contradictions: make([]reportContradiction, 0, len(payload.Contradictions)),
@@ -481,6 +517,15 @@ func shiftMarkers(text string, offset int) string {
 // the payload held paragraphs nothing rendered.
 func reportContent(payload reportPayload) string {
 	var b strings.Builder
+	if payload.Compiled {
+		b.WriteString("Every report in this thread, compiled into one document.\n\n")
+	}
+	if payload.Continues != "" {
+		// The plain-text body a CLI or a screen reader reads says it is a continuation
+		// too, or the two renderings describe different documents.
+		b.WriteString(payload.Continues)
+		b.WriteString("\n\n")
+	}
 	if payload.Partial {
 		b.WriteString("Partial report: the job reached its budget before every section finished.\n\n")
 	}

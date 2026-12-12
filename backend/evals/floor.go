@@ -1,16 +1,7 @@
 // Regression floors for the four key dimensions.
 //
-// A dimension's number is only worth printing once controls show it can fail, and a
-// number that can be printed can also silently rot: a rubric edit, a new judge model
-// or a rewritten check moves it, and nothing notices. This file records what the four
-// dimensions measured, so a later change that lowers one is caught as a difference
-// against a record rather than argued from memory.
-//
-// Two numbers live here and they are not interchangeable. The instrument floor is the
-// judge's own sensitivity — whether it catches a report broken on purpose. The product
-// floor is the share of real reports that pass. A high instrument floor measuring a
-// saturated pass rate says the measurement works, not that the app is good, and only
-// the second number answers whether the app got worse as it grew.
+// Recording them turns a rubric edit or a new judge into a difference against a record. The
+// instrument floor is the judge's sensitivity; the product floor is the share that passes.
 package evals
 
 import (

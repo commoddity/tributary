@@ -27,6 +27,8 @@ const maxResearchBody = 16_384
 // ResearchRunner creates a plan, reads it back, and runs the checkpoint.
 type ResearchRunner interface {
 	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
+	// StartFollowUp continues a finished job in its own thread, with no checkpoint.
+	StartFollowUp(ctx context.Context, owner string, req research.FollowUp) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
 	MethodSummaries() []map[string]string
@@ -41,6 +43,10 @@ type ResearchRunner interface {
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
+	// Compile is every report in the job's thread as one document.
+	Compile(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
+	// CompileIntoThread writes that document into the thread as a report turn.
+	CompileIntoThread(ctx context.Context, owner string, id uuid.UUID) error
 }
 
 // ReportView is the stored report as the API returns it.
@@ -56,20 +62,24 @@ type ReportView struct {
 
 // ResearchHandlers are the research routes, bound by the router.
 type ResearchHandlers struct {
-	Post           http.Handler
-	List           http.Handler
-	Methods        http.Handler
-	Sources        http.Handler
-	Get            http.Handler
-	PatchPlan      http.Handler
-	Edit           http.Handler
-	Approve        http.Handler
-	Cancel         http.Handler
-	Events         http.Handler
-	Report         http.Handler
-	ExportMarkdown http.Handler
-	ExportHTML     http.Handler
-	ExportEPUB     http.Handler
+	Post            http.Handler
+	List            http.Handler
+	Methods         http.Handler
+	Sources         http.Handler
+	Get             http.Handler
+	PatchPlan       http.Handler
+	Edit            http.Handler
+	Approve         http.Handler
+	Cancel          http.Handler
+	Events          http.Handler
+	Report          http.Handler
+	ExportMarkdown  http.Handler
+	ExportHTML      http.Handler
+	ExportEPUB      http.Handler
+	Compile         http.Handler
+	CompileMarkdown http.Handler
+	CompileHTML     http.Handler
+	CompileEPUB     http.Handler
 }
 
 // NewResearch builds the research handlers.
@@ -79,20 +89,24 @@ func NewResearch(runner ResearchRunner, log *slog.Logger) ResearchHandlers {
 	}
 	h := &researchHandler{runner: runner, log: logx.WithComponent(log.Handler(), "api")}
 	return ResearchHandlers{
-		Post:           http.HandlerFunc(h.post),
-		List:           http.HandlerFunc(h.list),
-		Methods:        http.HandlerFunc(h.methods),
-		Sources:        http.HandlerFunc(h.sources),
-		Get:            http.HandlerFunc(h.get),
-		PatchPlan:      http.HandlerFunc(h.patchPlan),
-		Edit:           http.HandlerFunc(h.edit),
-		Approve:        http.HandlerFunc(h.approve),
-		Cancel:         http.HandlerFunc(h.cancel),
-		Events:         http.HandlerFunc(h.events),
-		Report:         http.HandlerFunc(h.report),
-		ExportMarkdown: http.HandlerFunc(h.exportMarkdown),
-		ExportHTML:     http.HandlerFunc(h.exportHTML),
-		ExportEPUB:     http.HandlerFunc(h.exportEPUB),
+		Post:            http.HandlerFunc(h.post),
+		List:            http.HandlerFunc(h.list),
+		Methods:         http.HandlerFunc(h.methods),
+		Sources:         http.HandlerFunc(h.sources),
+		Get:             http.HandlerFunc(h.get),
+		PatchPlan:       http.HandlerFunc(h.patchPlan),
+		Edit:            http.HandlerFunc(h.edit),
+		Approve:         http.HandlerFunc(h.approve),
+		Cancel:          http.HandlerFunc(h.cancel),
+		Events:          http.HandlerFunc(h.events),
+		Report:          http.HandlerFunc(h.report),
+		ExportMarkdown:  http.HandlerFunc(h.exportMarkdown),
+		ExportHTML:      http.HandlerFunc(h.exportHTML),
+		ExportEPUB:      http.HandlerFunc(h.exportEPUB),
+		Compile:         http.HandlerFunc(h.compileIntoThread),
+		CompileMarkdown: http.HandlerFunc(h.compileMarkdown),
+		CompileHTML:     http.HandlerFunc(h.compileHTML),
+		CompileEPUB:     http.HandlerFunc(h.compileEPUB),
 	}
 }
 
@@ -113,16 +127,55 @@ func (h *researchHandler) export(w http.ResponseWriter, r *http.Request, format 
 		return
 	}
 	rep, err := h.runner.Export(r.Context(), id.Subject, jobID)
+	if err != nil {
+		h.writeExportErr(w, err)
+		return
+	}
+	h.render(w, rep, format, "report-"+jobID.String(), jobID)
+}
+
+// compile renders every report in the job's thread as one document.
+//
+// A thread that has been followed up twice holds three reports, and the reader who wants
+// one artifact had to open three. This is the same renderer as a single report, over the
+// composed model, so the markers and the source list agree across turns.
+func (h *researchHandler) compile(w http.ResponseWriter, r *http.Request, format string) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	rep, err := h.runner.Compile(r.Context(), id.Subject, jobID)
+	if err != nil {
+		h.writeExportErr(w, err)
+		return
+	}
+	h.render(w, rep, format, "thread-"+jobID.String(), jobID)
+}
+
+// writeExportErr maps a report read refusal onto the response.
+func (h *researchHandler) writeExportErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
-	case errors.Is(err, store.ErrReportNotFound):
+	case errors.Is(err, store.ErrReportNotFound), errors.Is(err, research.ErrNothingToCompile):
 		h.fail(w, http.StatusNotFound, "not_found", "this job has no report yet")
-	case err != nil:
+	default:
 		h.fail(w, http.StatusInternalServerError, "internal", "internal error")
-		return
 	}
-	name := "report-" + jobID.String()
+}
+
+// render writes one report in one format.
+func (h *researchHandler) render(w http.ResponseWriter, rep report.Report, format, name string, jobID uuid.UUID) {
 	switch format {
 	case "md":
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
@@ -155,6 +208,18 @@ func (h *researchHandler) exportHTML(w http.ResponseWriter, r *http.Request) {
 
 func (h *researchHandler) exportEPUB(w http.ResponseWriter, r *http.Request) {
 	h.export(w, r, "epub")
+}
+
+func (h *researchHandler) compileMarkdown(w http.ResponseWriter, r *http.Request) {
+	h.compile(w, r, "md")
+}
+
+func (h *researchHandler) compileHTML(w http.ResponseWriter, r *http.Request) {
+	h.compile(w, r, "html")
+}
+
+func (h *researchHandler) compileEPUB(w http.ResponseWriter, r *http.Request) {
+	h.compile(w, r, "epub")
 }
 
 func (h *researchHandler) report(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +259,31 @@ type researchHandler struct {
 	log    *slog.Logger
 }
 
+// compileIntoThread merges the thread's reports and writes the result into the thread,
+// where it can be read and exported like any other report.
+func (h *researchHandler) compileIntoThread(w http.ResponseWriter, r *http.Request) {
+	if h.runner == nil {
+		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
+		return
+	}
+	id, ok := auth.IdentityFromContext(r.Context())
+	if !ok {
+		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
+		return
+	}
+	jobID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+		return
+	}
+	if err := h.runner.CompileIntoThread(r.Context(), id.Subject, jobID); err != nil {
+		h.writeExportErr(w, err)
+		return
+	}
+	h.log.Info("research_compile", "outcome", "written", "job_id", jobID.String())
+	writeJSON(w, http.StatusOK, map[string]any{"job_id": jobID.String()})
+}
+
 func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 	if h.runner == nil {
 		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
@@ -208,13 +298,16 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		Question       string `json:"question"`
 		Method         string `json:"method"`
 		ConversationID string `json:"conversation_id"`
+		// FollowUpOf names the finished job this question continues. It is what makes
+		// the job skip the checkpoint.
+		FollowUpOf string `json:"follow_up_of"`
+		// FocusWorks are works the reader pinned to this turn, by title.
+		FocusWorks []string `json:"focus_works"`
+		// FocusOnly searches only those works instead of adding them to the corpus.
+		FocusOnly bool `json:"focus_only"`
 		// Mode is "research" when the question came from the chat composer,
 		// which asks the server to open a thread for the job.
-		Mode    string `json:"mode"`
-		Filters *struct {
-			Topics  []string `json:"topics"`
-			Sources []string `json:"sources"`
-		} `json:"filters"`
+		Mode string `json:"mode"`
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxResearchBody+1))
 	if err != nil || len(raw) > maxResearchBody {
@@ -229,10 +322,6 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, http.StatusBadRequest, "invalid_question", "question is empty or too long")
 		return
 	}
-	if body.Filters != nil && !validNameList(body.Filters.Topics, 32, 64) || body.Filters != nil && !validNameList(body.Filters.Sources, 32, 128) {
-		h.fail(w, http.StatusBadRequest, "invalid_filter", "filters are invalid")
-		return
-	}
 	var convID *uuid.UUID
 	if raw := strings.TrimSpace(body.ConversationID); raw != "" {
 		parsed, perr := uuid.Parse(raw)
@@ -245,7 +334,22 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 	// A question from the chat composer asks for a thread, so its plan and
 	// report have somewhere to appear. A bare API call stays headless.
 	attach := body.Mode == "research" || convID != nil
-	view, err := h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
+	var view research.View
+	if parent := strings.TrimSpace(body.FollowUpOf); parent != "" {
+		parentID, perr := uuid.Parse(parent)
+		if perr != nil {
+			h.fail(w, http.StatusBadRequest, "invalid_follow_up", "follow_up_of is not a UUID")
+			return
+		}
+		// The parent's thread is the continuation's thread, so the id here is the
+		// parent rather than the caller's thread.
+		view, err = h.runner.StartFollowUp(r.Context(), id.Subject, research.FollowUp{
+			Parent: parentID, Question: body.Question, Method: body.Method,
+			FocusWorks: body.FocusWorks, FocusOnly: body.FocusOnly,
+		})
+	} else {
+		view, err = h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
+	}
 	if err != nil {
 		h.writeStartErr(w, err, view)
 		return
@@ -638,6 +742,12 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"error": "plan_invalid", "message": "the plan was not valid", "job": researchJSON(view),
 		})
+	case errors.Is(err, research.ErrNotFound):
+		// A follow-up's parent that is missing or another caller's reports the same
+		// 404 as a missing job.
+		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, research.ErrNotFollowable):
+		h.fail(w, http.StatusConflict, "not_followable", "this job has not finished")
 	case strings.Contains(err.Error(), "unknown method"):
 		h.fail(w, http.StatusBadRequest, "unknown_method", "method is not loaded")
 	case strings.Contains(err.Error(), "question length"):
@@ -650,19 +760,6 @@ func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view r
 			"error_class", "internal", "error", err.Error())
 		writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")
 	}
-}
-
-func validNameList(values []string, maxN, maxLen int) bool {
-	if len(values) > maxN {
-		return false
-	}
-	for _, value := range values {
-		n := utf8.RuneCountInString(strings.TrimSpace(value))
-		if n == 0 || n > maxLen {
-			return false
-		}
-	}
-	return true
 }
 
 func researchLimitMessage(limit string) string {

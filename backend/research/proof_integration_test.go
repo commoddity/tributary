@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -311,7 +312,7 @@ func TestResearchDailyLimit(t *testing.T) {
 	st := openResearchDB(t)
 	owner := fmt.Sprintf("research-limit-%d", time.Now().UnixNano())
 	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
-	if _, err := st.CreateResearchJob(ctx, owner, "first", "literature-review", 0.1, time.Now()); err != nil {
+	if _, err := st.CreateResearchJob(ctx, owner, "first", "literature-review", uuid.Nil, nil, 0.1, time.Now()); err != nil {
 		t.Fatalf("first job: %v", err)
 	}
 	// Narrow the limit *after* the first job, and confirm it took.
@@ -331,7 +332,7 @@ func TestResearchDailyLimit(t *testing.T) {
 	if settings.DailyResearch != 1 {
 		t.Skipf("another integration test widened the daily limit to %d; this test needs it at 1", settings.DailyResearch)
 	}
-	_, err = st.CreateResearchJob(ctx, owner, "second", "literature-review", 0.1, time.Now())
+	_, err = st.CreateResearchJob(ctx, owner, "second", "literature-review", uuid.Nil, nil, 0.1, time.Now())
 	var limited *store.ErrLimitReached
 	if !asLimitErr(err, &limited) || limited.Limit != "daily" {
 		t.Fatalf("second job err = %v", err)

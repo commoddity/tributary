@@ -39,17 +39,9 @@ func (r readOnly) LatestReport(ctx context.Context, jobID uuid.UUID) (report.Rep
 
 // Replay re-runs the write step from a stored job's own plan and evidence.
 //
-// This exists because a normal run cannot answer the question a variable score raises. A run
-// re-derives its plan and re-retrieves, so when two runs of the same question differ by seven
-// judged dimensions there is no way to say whether the planner chose a different shape, the
-// harvest found different passages, or the writer said something different with the same
-// material. Freezing the first two leaves one variable.
-//
-// Nothing is searched and nothing is harvested: the evidence rows are the ones the job kept,
-// and the plan is the one a person approved. A replay therefore measures the writer alone.
-//
-// The report is deliberately not persisted. The original is the baseline the replay is compared
-// against, and overwriting it would destroy the comparison the replay exists to make.
+// A normal run re-derives the plan and re-retrieves, so two runs of one question that differ
+// cannot say whether the planner, the harvest or the writer moved. Freezing the first two
+// leaves one variable. The report is not persisted: the original is the baseline.
 func Replay(ctx context.Context, in ReplayInput) (report.Report, error) {
 	if in.Deps.Model == nil || in.Deps.Store == nil {
 		return report.Report{}, errors.New("research: replay needs a model and a store")

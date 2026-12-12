@@ -1,24 +1,28 @@
 ---
-description: Browser sign-in with authorization code + PKCE — session lifetime, redirect survival, and the route that completes it
+description: Browser sign-in with authorization code + PKCE — the API is the confidential client, the browser holds one cookie
 globs:
-  - "frontend/src/lib/oidc.ts"
-  - "frontend/src/lib/auth.ts"
+  - "backend/websession/**"
+  - "backend/auth/**"
   - "frontend/src/lib/session.ts"
   - "frontend/src/App.vue"
-  - "frontend/src/views/CallbackView.vue"
-  - "frontend/src/views/AdminPage.vue"
+  - "docker/auth/**"
+  - "docker/compose/compose.auth.yaml"
 alwaysApply: false
 
-Docs: https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth · https://www.rfc-editor.org/rfc/rfc7636
+Docs: https://openid.net/specs/openid-connect-core-1_0.html#CodeFlowAuth · https://www.rfc-editor.org/rfc/rfc7636 · https://datatracker.ietf.org/doc/draft-ietf-oauth-browser-based-apps/
 
 # Browser sign-in (PKCE)
 
-- Authorization code + PKCE S256, no SDK. `crypto.subtle` for the challenge, `crypto.getRandomValues` for state and nonce. Works on `http://127.0.0.1` and `http://localhost`; a LAN address is not a secure context and `crypto.subtle` is absent.
-- **The PKCE challenge must outlive the redirect.** Symptom: sign-in returns to the app and lands back on the sign-in screen with no error. Cause: `verifier`/`state`/`nonce` held in module memory are destroyed because the auth server's redirect back to `/callback` is a full page load. Fix: keep them in `sessionStorage` under one key, and clear that key on success and on every failure path. Never put the access token there.
-- **An async singleton assigned after an `await` is not a singleton.** Symptom: the token exchange returns 200 but the shell still shows signed out. Cause: the shell and the callback page both call the session getter while it is still awaiting config, so each builds its own auth instance; the callback signs in on the object the shell never sees. Fix: cache the in-flight promise, not just the resolved value.
-- **A route that completes sign-in must render before the auth gate.** Symptom: `/callback?code=…` renders the sign-in view and the code is never exchanged. Cause: the gate wraps `<router-view>`, so a signed-out shell never mounts the callback component. Fix: special-case the callback path above the gate.
-- The access token reaches the API through one accessor pair in `lib/api.ts`. Whatever holds the session must push the token into it whenever the session state changes; otherwise every request is unauthenticated, answers 401, and the session is marked expired straight after a successful sign-in.
-- Validate `state` **and** the `id_token` nonce before exchanging; reject a callback that carries an `error` parameter. A failed start must return to the signed-out view with a message naming the failing step, never leave a "Signing in…" button that does nothing.
+- The web app is a **confidential** client and the API is the only party that talks to the token endpoint. The browser receives one opaque `HttpOnly` session cookie and no token; the API keeps access and refresh tokens in memory, keyed by that id. This is the BFF shape in the browser-apps BCP §6.1. <!-- verified: 2026-12 -->
+- **A session cookie must be `SameSite=Lax`, never `Strict`.** Symptom: sign-in "works" then returns to the sign-in screen with no error, on every attempt. Cause: the callback arrives as a redirect from the auth server's origin, and `Strict` withholds the cookie on that navigation, so the state check fails and no session is created. Fix: `Lax` on the session and state cookies. `None; Secure` is only for a web app and API on different *sites*, and it needs credentialed CORS.
+- **A cookie in front of mutating routes needs an origin check.** `Lax` keeps the cookie off a cross-site POST, but that is one lock and it depends on the browser. Fix: a state-changing request carrying a session cookie must come from this origin, judged by `Sec-Fetch-Site` or `Origin`; bearer-only clients are left untouched so the CLI and MCP are unaffected. Proven non-vacuous by disabling it and watching three cases fail (`websession/origin_test.go`).
+- **A `Secure` flag derived from a prefix match is a hole.** Symptom: none until a deployment, then the session cookie travels in clear text. Cause: `strings.HasPrefix(uri, "http://127.0.0.1")` also matches `http://127.0.0.1.evil.example`. Fix: parse the URL and compare the hostname, never the prefix (`IsLoopback`).
+- **The permission claim rule has one implementation, `auth.PermissionsFrom`.** A client-credentials token reads its space-separated `scope`; every other token reads the `permissions` array. Two copies drifted once and that is an authorization bug, not a display bug.
+- **`auth.DecodeClaims` is for rendering only.** It does not verify a signature. `sub` for the session and the permission list the app shell shows; never an authorization decision, which runs on the validator's identity.
+- **The PKCE verifier and state must outlive the redirect.** They are carried in a signed `HttpOnly` cookie for ten minutes and cleared on every success and failure path. The access token is never in that cookie.
+- **Sessions are in memory, so a restart signs everyone out.** Deliberate: persisting them would mean writing down the refresh token, which is what this design removes from the browser. `Store.Sweep` drops expired sessions on a ticker because expiry is otherwise only checked on access, so an abandoned one would hold a token for the life of the process.
+- **Refresh happens under the store's lock.** With rotation on, two concurrent requests that spend the same refresh token make the loser look like a replay, and the auth server revokes the whole family.
+- **A token endpoint response body names the OAuth error** (`invalid_grant`), which is the diagnostic an operator needs. Never log the request form: it carries the client secret.
 - A browser hides a rejected certificate behind a bare `TypeError` from `fetch`. The fetch never leaves the machine, so the server log shows nothing — that absence is the diagnostic.
 
 <!-- last-verified: 2026-12 -->

@@ -58,14 +58,17 @@ The tool contains its own custom AI harness, vector and embedding pipeline and R
 
 ```mermaid
 flowchart LR
-  You --> UI[Web app]
-  UI -->|questions| Service[Tributary]
-  UI -->|sign in| ZeroAuthy
-  Service -->|tokens| ZeroAuthy
+  You -->|asks| UI[Vue Web App]
+  UI --> Service[Tributary API]
+  Service -->|sign-in + tokens| ZeroAuthy
   Service --> Database[(Database)]
   Service -->|embeddings| DeepInfra
   Service -->|answers| DeepSeek
 ```
+
+*The browser holds one `HttpOnly` cookie, never a token. The API is a confidential
+client that performs the sign-in exchange and keeps the tokens, so a page refresh
+costs nothing and a script in the page has nothing to steal.*
 
 > 🚧 Please note that technical documentation is a work in progress; currently it contains a lot of information, but is not yet fully organized or indexed.
 

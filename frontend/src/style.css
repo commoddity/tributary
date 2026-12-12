@@ -2,22 +2,25 @@
 @import "tw-animate-css";
 @import "shadcn-vue/tailwind.css";
 /*
-  Both faces are self-hosted, which is what keeps them inside the CSP: `font-src`
-  falls back to `default-src 'self'`, and nothing here reaches a third-party font
-  CDN. Aboreto is the display face (wordmark and section headings); Chivo is
-  everything else.
+  The font faces are not imported here: they live in `src/fonts.css`, which
+  `index.html` links directly. A font imported by a module is only requested after
+  the module graph has run, so the text paints in a fallback face and reflows when
+  the real one arrives. Linking the faces from the document starts those requests
+  alongside the script instead of behind it.
+
+  Chivo is the display-minus face: everything except the wordmark and section
+  headings. Aboreto is the display face. Both are self-hosted, which is what keeps
+  them inside the CSP — `font-src` falls back to `default-src 'self'` — and nothing
+  here reaches a third-party font CDN.
 
   Chivo ships as a variable font, so the whole 100–900 weight range is one pair of
   files rather than one file per weight. The italic file is imported too: the
   research surfaces set helper notes and relation verbs in italic, and without it
-  the browser synthesises an oblique, which is visibly worse and is not the
-  design.
+  the browser synthesises an oblique, which is visibly worse and is not the design.
 */
-@import "@fontsource/aboreto/400.css";
-@import "@fontsource-variable/chivo/wght.css";
-@import "@fontsource-variable/chivo/wght-italic.css";
 
-@custom-variant dark (@media (prefers-color-scheme: dark));
+@custom-variant dark (&:where(.dark, .dark *));
+
 
 body {
   font-family: 'Chivo Variable',
@@ -174,40 +177,44 @@ body {
   --sidebar-ring: oklch(0.708 0 0);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --chart-1: oklch(0.87 0 0);
-    --chart-2: oklch(0.556 0 0);
-    --chart-3: oklch(0.439 0 0);
-    --chart-4: oklch(0.371 0 0);
-    --chart-5: oklch(0.269 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-  }
+/*
+ * Dark tokens, applied by a class rather than the OS query.
+ *
+ * There is a theme switch in the header, so the reader decides; `public/theme.js` sets
+ * `.dark` from their choice before the first paint.
+ */
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 }
 
 @layer base {
@@ -237,18 +244,106 @@ body {
   }
 }
 
-/* Transcript text softens as it slides under the pinned question. Blur only on
-   the top fade — a blurred rectangle at the bottom reads as a hard slab. */
+/* Transcript text fades into the page as it leaves the scroll box, at the top edge under
+   the question header and at the bottom above the composer.
+
+   No `backdrop-filter` on either. Blurring a region that holds near-white text on a dark
+   page spreads the white pixels into the surrounding dark and reads as a grey haze over
+   the fade — a whitening effect rather than a fade to the page colour. The gradient alone
+   composits against `--background`, so the text goes to the page's own colour and nothing
+   else. The mask went with the blur: it only existed to keep the blur inside the band. */
 .plan-scroll-fade-down {
   background: linear-gradient(to bottom, var(--background) 0%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, transparent 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
 }
 
 .plan-scroll-fade-up {
   background: linear-gradient(to top, var(--background) 0%, transparent 100%);
-  mask-image: linear-gradient(to top, #000 0%, transparent 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+}
+
+/* A rule that fades out at both ends, so it separates two blocks without ending in a blunt
+   stop. A plain border reads as a hard edge on a centred column; the gradient ties the line
+   to the page instead. The fade is a fixed 4rem rather than a percentage, so it looks the
+   same on a narrow column and a wide one. */
+.feathered-rule {
+  background: linear-gradient(
+    to right,
+    transparent 0,
+    var(--border) min(4rem, 15%),
+    var(--border) calc(100% - min(4rem, 15%)),
+    transparent 100%
+  );
+}
+
+/* The progress bar of an unknown length: one segment travelling the track. It
+   exists so planning and an in-flight edit show motion rather than a gap where
+   the step bar usually sits. */
+.progress-sweep {
+  animation: progress-sweep 1.4s ease-in-out infinite;
+}
+
+@keyframes progress-sweep {
+  0% {
+    left: 0;
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% - 33.333%);
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress-sweep {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.5;
+  }
+}
+
+/*
+ * The composer's two small motions.
+ *
+ * The submit's word fades in when the armed action changes: at a fixed width the letters
+ * swap in place, and an instant swap reads as the wrong word having been there. The
+ * selected segment's label pops, so choosing a mode registers as a press.
+ */
+@keyframes action-label-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes action-select-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.07);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.action-label-fade {
+  animation: action-label-fade 160ms ease-out;
+}
+
+.action-select-pop {
+  display: inline-block;
+  animation: action-select-pop 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .action-label-fade,
+  .action-select-pop {
+    animation: none;
+  }
 }

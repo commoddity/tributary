@@ -34,3 +34,22 @@ SELECT to_char(date_trunc('month', published_at AT TIME ZONE 'UTC'), 'YYYY-MM') 
 FROM documents
 GROUP BY to_char(date_trunc('month', published_at AT TIME ZONE 'UTC'), 'YYYY-MM')
 ORDER BY month;
+
+-- name: FacetAuthors :many
+-- The people behind the corpus, most prolific first.
+--
+-- `::text` is load-bearing: without it sqlc types the unnested column as `interface{}`.
+SELECT author::text AS name, count(*)::bigint AS document_count
+FROM documents, unnest(authors) AS author
+WHERE author <> ''
+GROUP BY author
+ORDER BY document_count DESC, author;
+
+-- name: FacetFoundational :many
+-- The oldest works, with who wrote them. Age is the only selection: naming a canon in the
+-- source would pin it, and a different corpus has a different set of old books.
+SELECT title, authors, date_part('year', published_at)::int AS year
+FROM documents
+WHERE kind = 'book' AND title <> '' AND published_at IS NOT NULL
+ORDER BY published_at ASC;
+

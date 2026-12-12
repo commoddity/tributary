@@ -3,7 +3,104 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>Tributary</title>
+    <!--
+      Preload the two faces the first screen draws with.
+
+      A `@font-face` in a linked stylesheet is still only a declaration: the browser
+      does not fetch a face until something uses the family, which is after the app
+      has rendered. Measured on a cold cache, Aboreto finished loading 32ms AFTER
+      first paint, and the heading re-laid out 438px -> 387px while the reader
+      watched. Preloading makes the request start with the document instead.
+
+      `/fonts/…` is a stable path served from `public/`, so these links and the
+      `@font-face` srcs in `src/fonts.css` cannot drift apart — which they would if
+      either side used a hashed build filename.
+
+      All three are preloaded, italic included. It was left out at first on the
+      reasoning that the start screen does not use it; that was wrong — the first
+      paragraph is wrapped in <em>, so it renders in italic, and the face arrived 18ms
+      after the page was revealed and re-wrapped that paragraph from 95px to 68px in
+      front of the reader.
+    -->
+    <link
+      rel="preload"
+      href="/fonts/aboreto-latin-400-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/chivo-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link
+      rel="preload"
+      href="/fonts/chivo-latin-wght-italic.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <!--
+      The font faces are linked before the app's module, so the declarations exist
+      before anything renders.
+    -->
+    <link rel="stylesheet" href="/src/fonts.css" />
+    <!--
+      The theme class, before the critical paint below reads it.
+
+      A classic script: it blocks parsing, so `.dark` is on <html> by the time the
+      browser resolves the background colour. A module would be deferred, and the page
+      would paint light and then flip. Lives in public/ because the production CSP is
+      `script-src 'self'` with no unsafe-inline.
+    -->
+    <script src="/theme.js"></script>
+    <!--
+      Critical paint, before any stylesheet or module arrives.
+
+      The app's styles are a module import, so on a cold reload the browser paints
+      its own canvas first: transparent body, default white. In dark mode that is a
+      white flash on every reload. Painting the page's own colour here, from the
+      same media query the theme uses, removes it; `color-scheme` also makes the
+      browser's default scrollbar and canvas match instead of going light-then-dark.
+
+      These are the two values of `--background` in src/style.css
+      (oklch(1 0 0) and oklch(0.145 0 0)), converted to sRGB: the token itself is
+      not available this early.
+    -->
+    <style>
+      :root {
+        color-scheme: light dark;
+        background-color: #ffffff;
+      }
+      /* The theme script above sets `.dark` on <html> before this paints, so the two
+         agree. The media query remains as the answer for a browser that runs no script
+         at all: the app renders nothing then, but the canvas should still match the OS. */
+      html.dark {
+        background-color: #0a0a0a;
+        color-scheme: dark;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not(.light) {
+          background-color: #0a0a0a;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      /* The shell renders nothing until it knows the session, so reserve the
+         viewport rather than letting a short page flash a white band at the
+         bottom on a tall window. */
+      #app {
+        min-height: 100dvh;
+      }
+    </style>
   </head>
   <body>
     <div id="app"></div>

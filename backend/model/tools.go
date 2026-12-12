@@ -1,15 +1,11 @@
 package model
 
 // ToolCall is one model-requested tool invocation.
+//
+// No answer path declares tools today: the clarification makes one generation call, and
+// the harvest runs its own two-stage prompt loop. The type stays because a response can
+// still carry tool calls and the chain has to recognise them.
 type ToolCall struct {
 	Name      string
 	Arguments string
 }
-
-// Chat tool names used by the quick-chat engine.
-const (
-	ToolSearch = "search"
-	ToolExpand = "expand"
-)
-
-// Live Genkit tool loops must replay resp.History() unchanged on thinking models (see genkit.mdc).

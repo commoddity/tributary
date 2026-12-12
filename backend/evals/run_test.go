@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/commoddity/tributary/backend/chat"
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/contract"
 	"github.com/commoddity/tributary/backend/evals"
@@ -158,7 +158,7 @@ type harness struct {
 	// chain and engine expose the scripted fakes so a test can build a runner with
 	// different Options over the same script.
 	chain  *model.Chain
-	engine *chat.Engine
+	engine *clarify.Engine
 }
 
 type harnessOpts struct {
@@ -224,7 +224,7 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		Chat:     []model.Hop{{Provider: "fake", Caller: model.FakeCaller{Fake: model.NewFake(chatSteps(o), rec)}}},
 		Recorder: rec,
 	}
-	engine := chat.NewEngine(retriever, chain, nil, 12)
+	engine := clarify.NewEngine(retriever, chain, nil, 12)
 	var loader prompts.Loader
 	h := &harness{chain: chain, engine: engine}
 	h.runner = evals.NewRunner(evals.Options{
@@ -333,7 +333,7 @@ func TestRunner_citationMechanicsFailsIndependently(t *testing.T) {
 	if ans.Judgement.PassedFor(q1()) {
 		t.Fatal("a mechanics failure must fail the question")
 	}
-	if ans.Attribution[chat.ReasonLeader] < 1 {
+	if ans.Attribution[clarify.ReasonLeader] < 1 {
 		t.Fatalf("attribution = %v", ans.Attribution)
 	}
 }

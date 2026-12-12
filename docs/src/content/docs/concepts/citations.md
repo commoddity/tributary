@@ -3,7 +3,7 @@ title: Citations
 description: How answers are cited, verified, and streamed.
 ---
 
-The quick-chat engine numbers every passage it supplies to the answer model, then checks the draft answer in code before anything is exposed on the wire.
+The clarification answerer numbers every passage it supplies to the answer model, then checks the draft answer in code before anything is exposed on the wire.
 
 ## What the model is given
 
@@ -53,6 +53,8 @@ Invalid citations are dropped and logged at warning level with a short reason co
 
 Clicking a chip opens a panel with the work's metadata, then the cited passage in its context. The passage occupies its own scrollable region below the metadata, so a long chapter cannot push the actions off the card. It is fetched lazily on first open from `/v1/documents/{id}/content`, asked for the cited section starting a little before the cited span.
 
+The card is dark frosted glass, like the sources modal it opens from: a translucent surface with a backdrop blur. The cited passage is the exception and stays fully opaque, edge to edge inside the card. It is the only block of running text in the popover, and a paragraph at 85% opacity over a report behind it is harder to read than the same words on a solid surface. The card is 28.8rem wide — a fifth wider than the 24rem it was, so a book's paragraph reads in fewer lines.
+
 The passage request sends a section **and** a document-absolute `char_start`. The server rebases that offset onto the section's own start before slicing, because a section rarely begins at character 0 — a section starting at char 108,941 asked for its own char 139,066 returned nothing, which is why the passage could be blank. `next_offset` stays in document coordinates so paging never mixes the two.
 
 When the quote cannot be found verbatim — a paraphrase — the surrounding text is shown unmarked rather than falling back to the bare fragment. The context is what the reader opened the panel for.
@@ -60,7 +62,7 @@ When the quote cannot be found verbatim — a paraphrase — the surrounding tex
 "Show in context" opens the reader at `/read/{document_id}` with the same locator, and lands on the same span.
 
 ## Marker numbers are per answer
-`n` is the passage's position in the context supplied for **one** answer. The same work cited by two answers can therefore be `[3]` in the first and `[7]` in the second, so the web app's conversation source list does not renumber its rows to a conversation-wide sequence. A list numbered 1..n invites the reader to match marker `[4]` in the prose to entry 4, and that entry is a different work whenever the answer cited fewer passages or the conversation holds more than one answer. The dock lists works without numbers.
+`n` is the passage's position in the context supplied for **one** answer. The same work cited by two answers can therefore be `[3]` in the first and `[7]` in the second, so the web app's conversation source list does not renumber its rows to a conversation-wide sequence. A list numbered 1..n invites the reader to match marker `[4]` in the prose to entry 4, and that entry is a different work whenever the answer cited fewer passages or the conversation holds more than one answer. The source list groups by work and shows every passage number that cites it, rather than renumbering.
 
 ## Not covered
 

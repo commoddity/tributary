@@ -27,7 +27,7 @@ func TestUpdatePlanStaleVersion(t *testing.T) {
 	owner := "research-stale-" + time.Now().Format(time.RFC3339Nano)
 	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
 
-	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", 0.1, time.Now())
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, nil, 0.1, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestUpdatePlanStaleVersion(t *testing.T) {
 	}
 
 	// Back in awaiting_review, an old version is stale and a matching one wins.
-	second, err := st.CreateResearchJob(ctx, owner+"-b", "q", "literature-review", 0.1, time.Now())
+	second, err := st.CreateResearchJob(ctx, owner+"-b", "q", "literature-review", uuid.Nil, nil, 0.1, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestAReaderAddedWorkSurvivesTheStore(t *testing.T) {
 	owner := "plan-origin-" + time.Now().Format(time.RFC3339Nano)
 	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
 
-	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", 0.1, time.Now())
+	job, err := st.CreateResearchJob(ctx, owner, "q", "literature-review", uuid.Nil, nil, 0.1, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

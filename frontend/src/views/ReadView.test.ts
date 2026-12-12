@@ -4,8 +4,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { setToken } from '@/lib/api'
-import { createAuth } from '@/lib/auth'
-import { installSession, resetSession } from '@/lib/session'
+import { resetSession } from '@/lib/session'
+import { signIn } from '@/lib/session.fake'
 import App from '@/App.vue'
 import { router } from '@/router'
 
@@ -41,33 +41,6 @@ function jsonResponse(body: unknown) {
     status: 200,
     headers: { 'Content-Type': 'application/json' },
   })
-}
-
-// signIn installs a session that is already signed in, so App.vue renders the
-// app rather than the sign-in view.
-function signIn() {
-  const auth = createAuth({
-    config: {
-      issuer: 'https://auth.test/',
-      clientId: 'spa',
-      audience: 'https://api.test',
-      redirectURI: 'http://127.0.0.1:5173/callback',
-      logoutRedirectURI: 'http://127.0.0.1:5173/',
-    },
-    discover: async () => ({
-      issuer: 'https://auth.test/',
-      authorization_endpoint: 'https://auth.test/authorize',
-      token_endpoint: 'https://auth.test/token',
-    }),
-    exchangeCode: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
-    refresh: async () => ({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }),
-    navigate: () => {},
-    now: () => Date.now(),
-    challengeFor: async () => 'c',
-    randomString: () => 'r',
-  })
-  auth.onSignInOk({ accessToken: 'at', refreshToken: 'rt', expiresIn: 3600 }, 3600)
-  installSession(auth)
 }
 
 describe('ReadView', () => {
@@ -240,8 +213,8 @@ describe('the app gate', () => {
   })
 
   it('never renders the app without a configured sign-in', async () => {
-    // No installSession and no /v1/auth/config: the app must not render the
-    // transcript, because there is no way to get a token.
+    // No signIn and no /v1/auth/config: the app must not render the
+    // transcript, because there is no way to get a session.
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not found', { status: 404 })))
     await router.push('/')
     await router.isReady()

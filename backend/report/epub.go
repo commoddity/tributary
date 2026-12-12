@@ -60,6 +60,8 @@ const epubCSS = `body{font-family:Georgia,serif;line-height:1.5;margin:1rem}
 h1{font-size:1.4em}h2{font-size:1.1em;margin-top:1.5em}
 .mark{vertical-align:super;font-size:.7em;text-decoration:none}
 .partial{color:#b00}
+.continues{border-left:2px solid #999;padding-left:.75em;font-style:italic}
+ul.numbered{list-style:none;padding-left:0} ul.numbered .mark{vertical-align:baseline;font-weight:600}
 `
 
 // Identifier is a stable urn:uuid for the report. It uses the finish time and
@@ -110,7 +112,10 @@ func (r Report) reportXHTML() string {
 	b.WriteString(`<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">` + "\n<head><title>")
 	b.WriteString(html.EscapeString(r.Question))
 	b.WriteString(`</title><link rel="stylesheet" href="style.css" type="text/css"/></head>` + "\n<body>\n")
-	fmt.Fprintf(&b, "<h1>%s</h1>\n", html.EscapeString(r.Question))
+	fmt.Fprintf(&b, "<h1>%s</h1>\n", html.EscapeString(r.Heading()))
+	if preamble := r.Preamble(); preamble != "" {
+		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
+	}
 	if r.Partial {
 		b.WriteString("<p class=\"partial\">Partial report: the job reached its budget before every section was finished.</p>\n")
 	}
@@ -141,12 +146,28 @@ func (r Report) reportXHTML() string {
 		b.WriteString("</ul>\n")
 	}
 	if len(r.Sources) > 0 {
-		b.WriteString(`<section epub:type="endnotes" role="doc-endnotes" id="endnotes">` + "\n<h2>Sources</h2>\n<ol>\n")
-		for i, src := range r.Sources {
-			fmt.Fprintf(&b, `<li id="note-%d">%s <a epub:type="backlink" role="doc-backlink" href="#ref-%d">Back</a></li>`+"\n",
-				i+1, html.EscapeString(src.Definition()), i+1)
+		// A compiled report's numbering has gaps, so those numbers are written out: an
+		// ordered list counts from 1 and would contradict the prose above it.
+		tag := "ol"
+		if r.gapped() {
+			tag = "ul"
 		}
-		b.WriteString("</ol>\n</section>\n")
+		fmt.Fprintf(&b, `<section epub:type="endnotes" role="doc-endnotes" id="endnotes">`+"\n<h2>Sources</h2>\n<%s", tag)
+		if r.gapped() {
+			b.WriteString(` class="numbered"`)
+		}
+		b.WriteString(">\n")
+		for i, src := range r.Sources {
+			n := r.numberAt(i)
+			if r.gapped() {
+				fmt.Fprintf(&b, `<li id="note-%d"><span class="mark">[%d]</span> %s <a epub:type="backlink" role="doc-backlink" href="#ref-%d">Back</a></li>`+"\n",
+					n, n, html.EscapeString(src.Definition()), n)
+				continue
+			}
+			fmt.Fprintf(&b, `<li id="note-%d">%s <a epub:type="backlink" role="doc-backlink" href="#ref-%d">Back</a></li>`+"\n",
+				n, html.EscapeString(src.Definition()), n)
+		}
+		fmt.Fprintf(&b, "</%s>\n</section>\n", tag)
 	}
 	b.WriteString("</body>\n</html>\n")
 	return b.String()

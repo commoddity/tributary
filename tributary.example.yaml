@@ -112,14 +112,17 @@ usage:
   daily_research: 1
   monthly_cap_usd: 20
   estimate_output_tokens: 800
-# web_auth is served to the browser at GET /v1/auth/config. It holds no secret:
-# a SPA client id is public. Leave it empty to run with the API only.
+# web_auth configures the browser app. Everything here except client_secret is
+# served to the browser at GET /v1/auth/config. The app is a confidential client:
+# the API performs the code exchange and holds the tokens, so client_secret comes
+# only from TRIBUTARY_WEB_AUTH__CLIENT_SECRET and is never in this file. Leave
+# issuer empty to run with the API only.
 web_auth:
   issuer: ""                                   # e.g. https://auth.example.test/
-  client_id: ""                                # the Single Page Application's client id
+  client_id: ""                                # the web application's client id
   audience: ""                                 # the same API identifier as identity.audience
-  redirect_uri: ""                             # e.g. http://127.0.0.1:5173/callback
-  logout_redirect_uri: ""                      # e.g. http://127.0.0.1:5173/
+  redirect_uri: ""                             # e.g. https://app.example.test/v1/auth/callback
+  logout_redirect_uri: ""                      # e.g. https://app.example.test/
 models:
   chat_chain:
     - provider: deepseek

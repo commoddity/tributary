@@ -17,9 +17,18 @@ const THREADS = [
 ]
 
 test('the plan diagram routes its edges without covering a node', async ({ page }) => {
+  // A Component handed to Vue Flow's reactive store gets proxied, and Vue then warns on
+  // every edge that mounts. It is a warning rather than a break, so nothing failed
+  // visibly — but it means the renderer is being re-wrapped once per edge.
+  const warnings: string[] = []
+  page.on('console', (m) => {
+    const text = m.text()
+    if (text.includes('Vue warn')) warnings.push(text.slice(0, 200))
+  })
+
   await page.goto('/')
   const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.getByPlaceholder('What would you like to know?')).first()
+  await button.or(page.locator('textarea[name="message"]')).first()
     .waitFor({ timeout: 30_000 })
   if (await button.isVisible().catch(() => false)) {
     await button.click()
@@ -28,7 +37,7 @@ test('the plan diagram routes its edges without covering a node', async ({ page 
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 
   for (const [index, thread] of THREADS.entries()) {
@@ -52,4 +61,8 @@ test('the plan diagram routes its edges without covering a node', async ({ page 
     const bezierEdges = await page.locator('.vue-flow__edge-default').count()
     expect(bezierEdges).toBe(0)
   }
+
+  // Checked after the graphs have mounted, because the warning is emitted by an edge
+  // component as it renders, not by the page load.
+  expect(warnings.filter((w) => w.includes('made a reactive object'))).toEqual([])
 })

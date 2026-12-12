@@ -52,16 +52,17 @@ Add answer-quality scoring to the T53 runner: generate Tributary quick-mode answ
 ## Reality notes (recorded 2026-12-07, corrected after F10 review)
 
 1. **`mode: quick` named a product path that no longer exists.** F07 removed Chat; every
-   question a reader types becomes a research job. `internal/chat` and `POST /v1/chat`
-   survive as the machinery F10's *clarification* reuses, not as a user-facing mode. The
-   field is renamed `grounded | research` and now names the **shape of answer** a
-   question is scored against, not a route through the UI. Any remaining "quick mode"
-   language in this task or its docs is stale.
+   question a reader types becomes a research job. `POST /v1/chat` and `backend/chat` were
+   deleted by F10's T60, which replaced them with the report-scoped clarification; the
+   `grounded` baseline is produced by that answerer, not by the deleted engine. The field
+   is `grounded | research` and names the **shape of answer** a question is scored against,
+   not a route through the UI. Any remaining "quick mode" language in this task or its docs
+   is stale.
 2. **F10 makes research the only path.** That reverses the emphasis the original F08 stub
    implied. `mode: research` is the path that matters for the product's value; `grounded`
-   exists to measure the answer machinery a clarification reuses and is also the shape the
-   chat engine produces. The judged runner should therefore default to research scoring
-   and treat a grounded question as the narrower rubric, not the other way round.
+   exists to measure the answer machinery a clarification uses, which is a single retrieval
+   and one generation. The judged runner should therefore default to research scoring and
+   treat a grounded question as the narrower rubric, not the other way round.
 3. **A baseline answer is not a failed cited answer.** T55's `plain_llm` baseline produces
    an answer with no retrieval, so the citation dimensions do not apply to it at all.
    `UngroundedDimensions` returns a rubric without them. Scoring it on citation precision
@@ -90,7 +91,7 @@ The rubric is now split by **answer shape**:
 
 | Shape | When | Rubric |
 | --- | --- | --- |
-| `mode: grounded` | The short cited answer `backend/chat` produces, which a clarification reuses | faithfulness, citation precision, attribution, completeness, abstention, citation scholarship, mechanics |
+| `mode: grounded` | The short cited answer the clarification answerer produces | faithfulness, citation precision, attribution, completeness, abstention, citation scholarship, mechanics |
 | `mode: research` | The multi-source report a research job writes — the product's only typed path | the grounded set plus provenance, section fidelity, sense accuracy, contradiction integrity, dialectical structure, comprehensiveness, critical reflexivity, analytic depth |
 | `work_absent` (any mode) | A question naming a work the corpus does not hold | absent-work honesty, abstention, citation precision — there is no passage to be faithful to |
 | ungrounded (T55 baseline) | An answer produced with no retrieval | completeness, abstention, and for research-shaped questions comprehensiveness, reflexivity, analytic depth. **No citation dimensions.** |

@@ -74,6 +74,35 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
         message: 'That item is no longer there. Reload the thread.',
         detail,
       }
+    // The API names what is missing rather than saying "not found", so the reader
+    // learns whether the thread or the report went. These are separate from the
+    // generic `not_found` on purpose: an unrecognised code fell through to
+    // "That request was refused", which reads like a permission problem.
+    case 'conversation_not_found':
+      return {
+        message: 'That conversation no longer exists. Start a new one.',
+        detail,
+      }
+    case 'report_not_found':
+      return {
+        message: 'That report is no longer in the thread. Reload it and try again.',
+        detail,
+      }
+    case 'empty_question':
+      return {
+        message: 'The question is empty. Type one and send it again.',
+        detail,
+      }
+    case 'question_too_long':
+      return {
+        message: 'That question is too long to send. Shorten it and try again.',
+        detail,
+      }
+    case 'usage_unavailable':
+      return {
+        message: 'Usage could not be checked just now, so the request was not started. Try again in a moment.',
+        detail,
+      }
     case 'too_large':
       return {
         message: 'That file or request is too large for this instance.',
@@ -138,8 +167,31 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
       detail,
     }
   }
+  // An unrecognised code still has to say something true. The previous sentence here
+  // was "That request was refused" for everything, which read as a permission
+  // problem: a deleted conversation (404 `conversation_not_found`) told the reader
+  // they had been denied rather than that the thread was gone. Keyed on status,
+  // which every response has, instead of on a code this build may not know.
+  if (err.status === 404) {
+    return {
+      message: 'That item is no longer there. Reload the page and try again.',
+      detail,
+    }
+  }
+  if (err.status === 400 || err.status === 422) {
+    return {
+      message: 'The server could not accept that request. Reload the page and try again.',
+      detail,
+    }
+  }
+  if (err.status === 401) {
+    return {
+      message: 'Your session has expired. Sign in again to continue.',
+      detail,
+    }
+  }
   return {
-    message: 'That request was refused. The technical detail says why.',
+    message: 'That request could not be completed. Reload the page and try again.',
     detail,
   }
 }

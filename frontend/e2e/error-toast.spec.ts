@@ -16,7 +16,7 @@ test.use({ baseURL: 'http://127.0.0.1:5173' })
 async function signIn(page: import('@playwright/test').Page) {
   await page.goto('/')
   const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.getByPlaceholder('What would you like to know?')).first()
+  await button.or(page.locator('textarea[name="message"]')).first()
     .waitFor({ timeout: 30_000 })
   if (await button.isVisible().catch(() => false)) {
     await button.click()
@@ -25,7 +25,7 @@ async function signIn(page: import('@playwright/test').Page) {
     await page.locator('input[name=password]').fill('Local-Admin-Password-1')
     await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
     await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.getByPlaceholder('What would you like to know?').waitFor({ timeout: 30_000 })
+    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
   }
 }
 
@@ -49,7 +49,7 @@ test('a failure arrives as a sentence with the cause behind a disclosure', async
     })
   })
 
-  const area = page.getByPlaceholder('What would you like to know?')
+  const area = page.locator('textarea[name="message"]')
   await area.fill('What does Rodney argue about extraction?')
   await area.press('Enter')
 

@@ -48,6 +48,18 @@ describe('ResearchPlanGraph', () => {
     wrapper.unmount()
   })
 
+  // Vue Flow keeps its node and edge renderers in a reactive store, so a plain
+  // component object put in the map is read back as a proxy. Vue warns on every edge
+  // about a Component made reactive, which is one warning per edge in a long plan.
+  it('registers its renderers without letting Vue make them reactive', () => {
+    const wrapper = mount(ResearchPlanGraph, { props: { concepts, relations } })
+    // Rendered, so the maps reached Vue Flow rather than being skipped.
+    expect(wrapper.findAll('.vue-flow__node')).toHaveLength(3)
+    expect(wrapper.vm.$.setupState.edgeTypes.labelled.__v_skip).toBe(true)
+    expect(wrapper.vm.$.setupState.nodeTypes.plan.__v_skip).toBe(true)
+    wrapper.unmount()
+  })
+
   // Vue Flow draws an edge only once both endpoint nodes have measured
   // non-zero dimensions, and jsdom lays nothing out. The edge data is asserted
   // where it is built instead; the browser test covers the drawing.

@@ -9,9 +9,16 @@ import (
 )
 
 // OpenAPIExcludedRoutes are registered in production but intentionally absent
-// from openapi.yaml. GET /v1/auth/config is public browser sign-in settings,
-// not part of the authenticated product API contract.
-var OpenAPIExcludedRoutes = []string{"GET /v1/auth/config"}
+// from openapi.yaml. The auth family is the browser's sign-in: it is public by
+// necessity, it speaks redirects rather than JSON, and it is not part of the
+// authenticated product API contract.
+var OpenAPIExcludedRoutes = []string{
+	"GET /v1/auth/config",
+	"GET /v1/auth/login",
+	"GET /v1/auth/callback",
+	"GET /v1/auth/logout",
+	"GET /v1/auth/session",
+}
 
 // CheckRoutes reports when the OpenAPI paths and the registered patterns differ.
 // Patterns listed in OpenAPIExcludedRoutes are ignored.

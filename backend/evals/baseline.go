@@ -24,9 +24,9 @@ const (
 	// BaselineResearch drives a real research job: plan, harvest, write. It is the
 	// product's primary arm, because research is the only path a reader can take.
 	BaselineResearch Baseline = "research"
-	// BaselineGrounded answers through the chat engine, which is the machinery a
-	// clarification reuses. It is one retrieval and one generation, so it is the
-	// cheap comparison arm.
+	// BaselineGrounded answers through the clarification answerer over corpus-wide
+	// retrieval. It is one retrieval and one generation, so it is the cheap
+	// comparison arm.
 	BaselineGrounded Baseline = "grounded"
 	// BaselinePlainLLM answers the same question from the same model with no
 	// retrieval at all. It is never scored on the citation dimensions.

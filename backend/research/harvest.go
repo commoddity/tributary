@@ -111,9 +111,16 @@ type HarvestDeps struct {
 	// Without it a question about a book competed against every article written
 	// about it: the top hits were all commentary, the model correctly found nothing
 	// quotable, and five of six sub-questions kept no evidence.
-	Scope  *SubQuestionScope
-	Config HarvestConfig
-	Log    *slog.Logger
+	Scope *SubQuestionScope
+	// ExtraWorks are documents the reader added at the checkpoint, searched on every
+	// sub-question in addition to the corpus.
+	//
+	// Naming a work in the plan is not enough to get it read: the sub-question's queries
+	// are about the plan's ideas, so a work about a different aspect never surfaces.
+	// Without this pass "add a work to read" was a promise the harvest did not keep.
+	ExtraWorks []int64
+	Config     HarvestConfig
+	Log        *slog.Logger
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit func(event string, detail map[string]any)
 }
@@ -391,6 +398,28 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		resp, gerr := d.Retriever.Search(ctx, req)
 		if gerr != nil {
 			return kept, dropped, gerr
+		}
+		// The works the reader added are read on every turn, in addition to the corpus.
+		// A scoped search over just those documents would narrow the question; this adds
+		// their passages to the candidates the shortlist chooses from.
+		if len(d.ExtraWorks) > 0 && len(scopeIDs) == 0 {
+			extra, xerr := d.Retriever.Search(ctx, search.SearchRequest{
+				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
+				DocumentIDs: d.ExtraWorks, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
+			})
+			if xerr == nil {
+				seenHit := make(map[int64]bool, len(resp.Hits))
+				for _, h := range resp.Hits {
+					if len(h.ChunkIDs) > 0 {
+						seenHit[h.ChunkIDs[0]] = true
+					}
+				}
+				for _, h := range extra.Hits {
+					if len(h.ChunkIDs) > 0 && !seenHit[h.ChunkIDs[0]] {
+						resp.Hits = append(resp.Hits, h)
+					}
+				}
+			}
 		}
 		// A scoped search that finds nothing is not the end of the search: the
 		// reader's question may be about how the work is discussed, which lives

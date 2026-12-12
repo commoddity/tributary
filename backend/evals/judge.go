@@ -100,7 +100,7 @@ var AllDimensions = []Dimension{
 }
 
 // groundedDimensions is the rubric for a short cited answer drawn from retrieved
-// passages, which is what `backend/chat` produces and what a clarification reuses.
+// passages, which is what the clarification answerer produces.
 //
 // It judges the answer against the sources it was given: was it faithful, were
 // its citations apposite, did it attribute claims correctly, did it cover the

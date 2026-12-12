@@ -124,6 +124,9 @@ export async function createResearch(
   question: string,
   method = '',
   conversationId = '',
+  followUpOf = '',
+  focusWorks: string[] = [],
+  focusOnly = false,
 ): Promise<ResearchJob> {
   const body: Record<string, unknown> = { question, mode: researchRequest }
   if (method) {
@@ -131,6 +134,17 @@ export async function createResearch(
   }
   if (conversationId) {
     body.conversation_id = conversationId
+  }
+  if (followUpOf) {
+    // A follow-up continues that report in its own thread, with no checkpoint.
+    body.follow_up_of = followUpOf
+  }
+  if (focusWorks.length > 0) {
+    body.focus_works = focusWorks
+  }
+  if (focusOnly) {
+    // The reader chose the narrower question: search only the named works.
+    body.focus_only = true
   }
   const res = await fetch('/v1/research', {
     method: 'POST',
@@ -285,6 +299,26 @@ export async function listMethods(): Promise<ResearchMethod[]> {
 }
 
 /**
+ * listSuggestions returns example questions for a new chat.
+ *
+ * An empty list is a success, not a failure: the pool is generated in the background, so a
+ * cold start answers with nothing and the view keeps its fixed copy. A refusal is swallowed
+ * for the same reason — a new chat must open whether or not suggestions are available.
+ */
+export async function listSuggestions(): Promise<string[]> {
+  try {
+    const res = await fetch('/v1/research/suggestions', { headers: authHeaders() })
+    if (!res.ok) {
+      return []
+    }
+    const body = (await res.json()) as { questions?: string[] }
+    return (body.questions ?? []).filter((question) => typeof question === 'string' && question.trim() !== '')
+  } catch {
+    return []
+  }
+}
+
+/**
  * savePlan writes a whole plan, guarded by the revision the caller read.
  *
  * It was written long before it was called and its guard was useless: the
@@ -409,6 +443,23 @@ export async function approveResearch(id: string): Promise<ResearchJob> {
   return (await res.json()) as ResearchJob
 }
 
+/**
+ * compileResearch merges every report in the thread into one turn.
+ *
+ * It is the synthesis action: the server composes the reports it already has, so this
+ * costs no model call and the combined document carries the claims the reader has
+ * already seen. The reload that follows puts the compiled report in the thread.
+ */
+export async function compileResearch(id: string): Promise<void> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/compile`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+}
+
 export async function cancelResearch(id: string): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}/cancel`, {
     method: 'POST',
@@ -429,3 +480,50 @@ export function moveSubQuestion<T>(list: T[], from: number, to: number): T[] {
   copy.splice(to, 0, item)
   return copy
 }
+
+/** One event from a clarification's stream. */
+export type ClarifyEvent = {
+  event: string
+  data: {
+    conversation_id?: string
+    message_id?: string
+    phase?: string
+    text?: string
+    n?: number
+    quote?: string
+    title?: string
+    code?: string
+    message?: string
+  }
+}
+
+/**
+ * clarifyResearch streams one answer from a finished report's evidence.
+ *
+ * The server writes both turns, so the caller waits for the stream to end and
+ * reloads the thread rather than assembling a message from the events.
+ */
+export async function clarifyResearch(
+  jobId: string,
+  question: string,
+  onEvent: (ev: ClarifyEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(jobId)}/clarify`, {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json', Accept: 'text/event-stream' }),
+    body: JSON.stringify({ question }),
+    signal,
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  if (!res.body) {
+    throw new APIError(502, 'no_body', 'empty response body')
+  }
+  const reader = res.body.getReader()
+  for await (const ev of feedSSE(reader)) {
+    onEvent(ev as ClarifyEvent)
+  }
+}
+

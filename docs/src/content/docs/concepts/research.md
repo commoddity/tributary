@@ -59,7 +59,11 @@ Three different things used to share the word "source", which made the card hard
 | **Search results** | What this library returns for the plan's ideas right now | One retrieval pass over the plan's concept terms, shown as a preview |
 | **Cited** | The works the report actually quoted | The evidence the writer cited, numbered in the report |
 
-**Focus works are not a promise.** When the corpus holds every focus work, the harvest is confined to them and every claim cites one. When it holds only some, the search is corpus-wide and the focus works get no special treatment — the card says so, because a plan naming six books the library lacks would otherwise read as a reading list that the report then ignored. A plan naming no works at all is valid and common: the question is about a topic, so the corpus is the subject and the search chooses. That card says **No focus works** and shows only the search results.
+**A focus work you add is read as well as the corpus, not instead of it.** Naming a work in the plan is not enough to get it read, because a sub-question's queries are about the plan's ideas; so a work you add at the checkpoint is searched on every sub-question in addition to the corpus-wide search. The **Only focus on these works** switch in the panel changes that: on, the search is confined to the named works and nothing else. The card states which of those you are getting, because a reader approving a plan needs to know whether the report will cite only what is listed.
+
+The planner's own named works still narrow the search when the corpus holds at least two of them — that is the depth a question about particular texts wants. One is a monograph rather than a comparison, so a single named work leaves the search corpus-wide unless the switch is on.
+
+A plan naming no works at all is valid and common: the question is about a topic, so the corpus is the subject and the search chooses. That card says **No focus works** and shows only the search results.
 
 The plan card has one always-open **Modify plan** section holding the method, a focus-work search, and a free-text instruction. Nothing is written until the reader presses **Modify plan**, or **Start research**, which applies any staged changes first behind a confirmation dialog. A method or focus-work change is written directly through `PATCH /plan`; an instruction is prose, so it goes to `POST /v1/research/{id}/edit` and only the model can act on it.
 
@@ -69,7 +73,11 @@ The plan card has one always-open **Modify plan** section holding the method, a 
 
 Research is the only mode. There is no Chat/Research switch: an uncited quick answer was a second, weaker way to ask the same question, and a cited answer is this product's whole value. Every question from the composer creates a research job against that conversation (`"conversation_id"` on the create request), and the plan and the report arrive as turns in the same thread. `/research` lists past jobs and opens the thread each belongs to.
 
-The composer is disabled while a job runs — between `planning` and `done`, and while a plan waits for review — because there is nowhere for the text to go. It re-enables when the report lands. `backend/chat` and `POST /v1/chat` still exist and are unused by the UI; F10's clarification reuses that engine against a finished report's evidence.
+The composer is disabled while a job runs — between `planning` and `done`, and while a plan waits for review — because there is nowhere for the text to go. It re-enables when the report lands, and from then on the composer carries the **Follow-up** actions.
+
+A follow-up is one of two things, chosen before typing. **Answer from this report** is a clarification: one retrieval confined to the report's cited works, one generation, and the citation contract a report gets, streamed into the thread as a `chat` turn. It creates no job, no plan and no checkpoint. **Research further** starts a new job in the same thread with no plan review, inheriting the previous turn's method and focus works.
+
+`POST /v1/research/{id}/clarify` streams a clarification. A clarification answers only from the report's evidence and the passages a search of the cited works returns; it never searches the wider corpus, and it says so when those works cannot answer.
 
 ## Harvest
 
@@ -105,11 +113,43 @@ The three routes authenticate with a bearer token, so a plain link cannot fetch 
 
 A finished report is a turn in the conversation, rendered as a chat answer with the same citation chips and the same source list. Below it are three export buttons: Markdown, a print page (browser print or save as PDF), and EPUB. A report that could not answer every sub-question says so at the top, naming them; a report cut short by the budget is marked partial.
 
-When the report lands, the composer returns to **Chat**. A report is an answer, not the end of the thread: staying in Research meant the next question silently started a second job with its own plan instead of continuing the conversation.
+When the report lands, the composer carries the **Follow-up** actions. A report is an answer, not the end of the thread: the next question goes to whichever action is selected, and the choices differ by orders of magnitude in cost.
+
+## Follow-up
+
+After a report the composer is accompanied by a **Continue Report** panel above it, in the row the plan editor occupies during a checkpoint. It is collapsed by default and opens from its header, because it sits under a long report and the reader's first act is usually to read; the collapsed header states what the panel currently aims at. It is the decision made before typing, so it sits with the prompt rather than inside it.
+
+- **Answer from this report** is a clarification, and it is the default because most follow-ups are questions *about* the report: a definition, a re-reading, which work said something. It is one retrieval confined to the report's cited works plus one generation, and the answer streams into the thread as a `chat` turn with verified citation chips. It creates no job, no plan and no checkpoint. A question it cannot answer from those works says so rather than answering from the model's own knowledge.
+- **Research further** starts a new job in the same thread with no plan review. It plans and harvests in one step, inheriting the previous turn's method and focus works, and its report lands as a new turn whose citations continue the conversation's numbering.
+- **Still open in the report** offers the report's own gaps as `+` chips. A clarification takes up to three; the rest stay visible and disabled until the action changes, because four gaps is a new research question rather than a clarification. Added aims travel inside the one question string the request carries.
+- **Compare cited works** asks research further to set two cited works beside each other: where they agree and where they contradict. Two dropdowns, not a list of chips: a report can cite twenty-five works, the comparison takes two, and the second picker filters out what the first one chose so a work can never be compared with itself. Choosing both is a **parameter of the next turn**, not a button: it scopes the search to those two works and switches the action to Research further (a clarification would answer from the report and discard the pair), the typed text is what the reader is asked about, and a reader who sends with nothing typed gets the standard comparison question. One line under the pickers says what the turn will compare; choosing only one side refuses the turn with a sentence rather than silently dropping the pick, and **Clear** empties both. It reuses the `compare-sources` method rather than adding a comparison mode.
+- **Only focus on these works** switches the scope. Off, the works you add are read *as well as* the corpus. On, the search is confined to the named works. It is a switch rather than a checkbox because the setting is live: it decides what the next request does, and there is no save beside it.
+
+Changing the method, the works or the switch on the panel changes what a follow-up inherits. It never rewrites the plan that produced the report.
+
+The panel holds no **Start a new question** control. It is a panel about continuing this thread, so a control that abandoned the thread contradicted the thing it sat in; the sidebar's **New chat** already opens a fresh conversation without throwing the report away.
+
+The question that scoped a turn is not followed by a row of chips naming those works. Its own prose names them, and the pinned question carries the **View all Sources (n)** button, which opens the thread's one source list, so a comparison question does not repeat the list inline.
+
+A continued report says so. It opens with a heading naming it a continuation and a preamble carrying the earlier question and that report's own conclusion, both composed by the server from the parent's row and stored report rather than written by the model, so the two cannot disagree.
+
+## Compile
+
+Once a thread holds more than one report, it offers **Compile all reports** in the composer's action row, beside **Answer from this report** and **Research further**, because it is an action on the thread rather than a new question. `POST /v1/research/{id}/compile` merges every report in the thread into one turn, in the order they were written, under one shared source list. It composes the turns already stored — every paragraph, marker and source is the one a reader has already seen — so it costs no model call and the combined document cannot disagree with the reports it is made of.
+
+The conversation numbers citations once, so a passage cited in two reports is the same number twice, not two entries. Numbers can therefore have gaps, and a compiled report writes each one out instead of leaving it to a list marker a renderer would count from 1. Pressing the action again after the newest report is already a compile does nothing: it would append a copy of a document that says the same thing. A new report makes the compile stale again.
+
+The same document is downloadable as `compile.md`, `compile.html` and `compile.epub`.
 
 The plan card is a reading surface, not a form. It leads with a **Research** heading, separates each part with a rule, and gives each relation as `term → verb → term` with a sentence saying what the relation claims. Ideas are bullets with their definition; the diagram below them shows the same ideas in a few words each, so the picture adds a shape rather than repeating the list. Sources the corpus holds are listed as what will be read; works the question names but the library lacks are listed separately under **Background**, because they cannot be searched.
 
 While a job runs, the thread shows one line that updates: writing a plan, reading two of six sub-questions, writing the report, checking its own work. On failure the line carries the real reason rather than a generic error.
+
+Under it is the step bar: one segment per sub-question, filled as each finishes, spanning the full width of the composer's content area. The bar is the run's progress in every state, including while a plan change is being applied — the label may say a modification is being applied, but the bar stays, because it was disappearing at exactly the moment the run started. Before the plan exists the size is unknown, so one segment sweeps the track rather than leaving a gap where the bar goes.
+
+The research question is a header above the transcript, not a turn in it. As a pinned turn it only appeared once the reader had scrolled down to the message that asked it, so partway through a report there was nothing on screen naming what the report answered. Being outside the scroll box also means it does not move as the transcript does, and the question turn itself is not printed twice: the header is where it appears. Its title is a collapse control, open by default, because four lines of the reader's own question permanently in front of the report is too much on a laptop. Under the question is **View all Sources (n)**, which opens the thread's one source list.
+
+The header always shows the thread's **original** question, never a follow-up's. A thread is one question with continuations under it, so a follow-up that replaced the header would leave a continuation report sitting under a prompt that is not the investigation it belongs to. Reading a third report, the reader still sees what the whole thread was asked.
 
 ## Progress
 

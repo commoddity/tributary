@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, type FunctionalComponent } from 'vue'
+import { computed, h, markRaw, type FunctionalComponent } from 'vue'
 import { VueFlow, Handle, Position, type NodeProps, type EdgeTypesObject } from '@xyflow/vue'
 
 import PlanEdge from '@/components/PlanEdge.vue'
@@ -89,8 +89,12 @@ const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
  * Vue Flow resolves a node's renderer through this map, not through a template
  * slot: a `#node-plan` slot is ignored, which is why the boxes rendered empty and
  * every edge resolved to nothing.
+ *
+ * markRaw on the component because Vue Flow's store is reactive, so it proxies
+ * whatever is put in the map. An SFC object read back out of a proxy warned on
+ * every edge mount that a Component was made reactive.
  */
-const nodeTypes = { plan: PlanNode }
+const nodeTypes = { plan: markRaw(PlanNode) }
 
 /**
  * edgeTypes maps the 'labelled' edge to the component that draws its word.
@@ -102,7 +106,7 @@ const nodeTypes = { plan: PlanNode }
  * requires a `type` narrowed to the registered names, which an SFC cannot declare,
  * while the component receives the same props either way.
  */
-const edgeTypes = { labelled: PlanEdge } as unknown as EdgeTypesObject<PlanEdgeShape>
+const edgeTypes = { labelled: markRaw(PlanEdge) } as unknown as EdgeTypesObject<PlanEdgeShape>
 
 const graph = computed(() => buildGraph(props.concepts, props.relations))
 

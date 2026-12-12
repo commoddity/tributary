@@ -34,6 +34,77 @@ func (q *Queries) CountDocumentsByProvider(ctx context.Context, slug string) (in
 	return column_1, err
 }
 
+const facetAuthors = `-- name: FacetAuthors :many
+SELECT author::text AS name, count(*)::bigint AS document_count
+FROM documents, unnest(authors) AS author
+WHERE author <> ''
+GROUP BY author
+ORDER BY document_count DESC, author
+`
+
+type FacetAuthorsRow struct {
+	Name          string
+	DocumentCount int64
+}
+
+// The people behind the corpus, most prolific first.
+//
+// `::text` is load-bearing: without it sqlc types the unnested column as `interface{}`.
+func (q *Queries) FacetAuthors(ctx context.Context) ([]FacetAuthorsRow, error) {
+	rows, err := q.db.Query(ctx, facetAuthors)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FacetAuthorsRow
+	for rows.Next() {
+		var i FacetAuthorsRow
+		if err := rows.Scan(&i.Name, &i.DocumentCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const facetFoundational = `-- name: FacetFoundational :many
+SELECT title, authors, date_part('year', published_at)::int AS year
+FROM documents
+WHERE kind = 'book' AND title <> '' AND published_at IS NOT NULL
+ORDER BY published_at ASC
+`
+
+type FacetFoundationalRow struct {
+	Title   string
+	Authors []string
+	Year    int32
+}
+
+// The oldest works, with who wrote them. Age is the only selection: naming a canon in the
+// source would pin it, and a different corpus has a different set of old books.
+func (q *Queries) FacetFoundational(ctx context.Context) ([]FacetFoundationalRow, error) {
+	rows, err := q.db.Query(ctx, facetFoundational)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FacetFoundationalRow
+	for rows.Next() {
+		var i FacetFoundationalRow
+		if err := rows.Scan(&i.Title, &i.Authors, &i.Year); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const facetKinds = `-- name: FacetKinds :many
 SELECT kind, count(*)::bigint AS document_count
 FROM documents

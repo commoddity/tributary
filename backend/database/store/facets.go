@@ -31,6 +31,19 @@ type MonthFacet struct {
 	Count int64
 }
 
+// AuthorFacet is one person behind the corpus and how many works carry their name.
+type AuthorFacet struct {
+	Name  string
+	Count int64
+}
+
+// FoundationalFacet is one of the library's oldest works.
+type FoundationalFacet struct {
+	Title   string
+	Authors []string
+	Year    int
+}
+
 // CountDocuments returns the number of stored documents.
 func (s *Store) CountDocuments(ctx context.Context) (int64, error) {
 	n, err := db.New(s.pool).CountDocuments(ctx)
@@ -97,6 +110,32 @@ func (s *Store) FacetMonths(ctx context.Context) ([]MonthFacet, error) {
 	out := make([]MonthFacet, len(rows))
 	for i, row := range rows {
 		out[i] = MonthFacet{Month: row.Month, Count: row.DocumentCount}
+	}
+	return out, nil
+}
+
+// FacetAuthors returns the people behind the corpus, most prolific first.
+func (s *Store) FacetAuthors(ctx context.Context) ([]AuthorFacet, error) {
+	rows, err := db.New(s.pool).FacetAuthors(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("store: facet authors: %w", err)
+	}
+	out := make([]AuthorFacet, len(rows))
+	for i, row := range rows {
+		out[i] = AuthorFacet{Name: row.Name, Count: row.DocumentCount}
+	}
+	return out, nil
+}
+
+// FacetFoundational returns the library's oldest books, oldest first.
+func (s *Store) FacetFoundational(ctx context.Context) ([]FoundationalFacet, error) {
+	rows, err := db.New(s.pool).FacetFoundational(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("store: facet foundational: %w", err)
+	}
+	out := make([]FoundationalFacet, len(rows))
+	for i, row := range rows {
+		out[i] = FoundationalFacet{Title: row.Title, Authors: row.Authors, Year: int(row.Year)}
 	}
 	return out, nil
 }

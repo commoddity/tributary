@@ -14,7 +14,18 @@ defineOptions({
 })
 
 const props = withDefaults(
-  defineProps<PopoverContentProps & { class?: HTMLAttributes['class'] }>(),
+  defineProps<PopoverContentProps & {
+    class?: HTMLAttributes['class']
+    /**
+     * portalTo is where the popover's DOM goes, instead of `<body>`.
+     *
+     * A popover opened from inside a modal dialog has to live in the dialog's subtree:
+     * the dialog hides everything outside itself from assistive technology, so a
+     * body-level popover is invisible to a screen reader and outside the dialog's focus
+     * trap, which then pulls focus back to the dialog the moment the popover opens.
+     */
+    portalTo?: string | HTMLElement
+  }>(),
   {
     align: 'center',
     sideOffset: 4,
@@ -22,13 +33,13 @@ const props = withDefaults(
 )
 const emits = defineEmits<PopoverContentEmits>()
 
-const delegatedProps = reactiveOmit(props, 'class')
+const delegatedProps = reactiveOmit(props, 'class', 'portalTo')
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
 </script>
 
 <template>
-  <PopoverPortal>
+  <PopoverPortal :to="portalTo">
     <PopoverContent
       data-slot="popover-content"
       v-bind="{ ...$attrs, ...forwarded }"

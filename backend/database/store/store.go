@@ -437,6 +437,31 @@ func (s *Store) SearchBM25(ctx context.Context, query string, limit int) ([]db.S
 	return rows, nil
 }
 
+// vectorScanExec is the part of a transaction the vector-scan settings need, so the
+// statements are testable without a database.
+type vectorScanExec interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// applyVectorScanSettings configures pgvector for a nearest-neighbour scan of one
+// embedding set.
+//
+// All three are load-bearing. ef_search sizes the initial window; iterative_scan keeps the
+// scan walking past a rejected embedding_set_id (HNSW post-filters, so without it a scan
+// returns short or empty); max_scan_tuples bounds that walk.
+func applyVectorScanSettings(ctx context.Context, tx vectorScanExec, efSearch int) error {
+	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.ef_search', $1, true)", strconv.Itoa(efSearch)); err != nil {
+		return fmt.Errorf("store search: ef_search: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.iterative_scan', 'relaxed_order', true)"); err != nil {
+		return fmt.Errorf("store search: iterative_scan: %w", err)
+	}
+	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.max_scan_tuples', '1000000', true)"); err != nil {
+		return fmt.Errorf("store search: max_scan_tuples: %w", err)
+	}
+	return nil
+}
+
 // SearchCosine returns the chunks nearest v in one embedding set, nearest first.
 func (s *Store) SearchCosine(ctx context.Context, embeddingSetID int64, v pgvector.HalfVector, limit int) ([]db.SearchChunksByCosineRow, error) {
 	if limit < 1 {
@@ -447,8 +472,8 @@ func (s *Store) SearchCosine(ctx context.Context, embeddingSetID int64, v pgvect
 		return nil, fmt.Errorf("store search: begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.ef_search', $1, true)", strconv.Itoa(max(limit, efSearch))); err != nil {
-		return nil, fmt.Errorf("store search: ef_search: %w", err)
+	if err := applyVectorScanSettings(ctx, tx, max(limit, efSearch)); err != nil {
+		return nil, err
 	}
 	rows, err := db.New(tx).SearchChunksByCosine(ctx, db.SearchChunksByCosineParams{
 		Column1: v, EmbeddingSetID: embeddingSetID, Limit: int32(limit),

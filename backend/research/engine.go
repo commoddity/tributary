@@ -26,7 +26,7 @@ type StepResult struct {
 // Backend is the persistence an engine needs. The Postgres implementation is
 // StoreBackend. Tests use a memory double.
 type Backend interface {
-	Create(ctx context.Context, owner, question, method string, budget float64, now time.Time) (store.ResearchJob, error)
+	Create(ctx context.Context, owner, question, method string, followUpOf uuid.UUID, focusWorks []string, budget float64, now time.Time) (store.ResearchJob, error)
 	Claim(ctx context.Context, worker string, lease time.Duration) (store.ResearchJob, bool, error)
 	// ClaimByID leases one specific job, so a caller steps the job it created
 	// rather than whichever job happens to be oldest.
@@ -54,8 +54,8 @@ type Backend interface {
 // StoreBackend is the Postgres backend.
 type StoreBackend struct{ Store *store.Store }
 
-func (b StoreBackend) Create(ctx context.Context, owner, question, method string, budget float64, now time.Time) (store.ResearchJob, error) {
-	return b.Store.CreateResearchJob(ctx, owner, question, method, budget, now)
+func (b StoreBackend) Create(ctx context.Context, owner, question, method string, followUpOf uuid.UUID, focusWorks []string, budget float64, now time.Time) (store.ResearchJob, error) {
+	return b.Store.CreateResearchJob(ctx, owner, question, method, followUpOf, focusWorks, budget, now)
 }
 func (b StoreBackend) Claim(ctx context.Context, worker string, lease time.Duration) (store.ResearchJob, bool, error) {
 	return b.Store.ClaimResearchJob(ctx, worker, lease)
@@ -121,7 +121,15 @@ type Engine struct {
 
 // Create starts a job in planning.
 func (e *Engine) Create(ctx context.Context, owner, question, method string) (store.ResearchJob, error) {
-	return e.Backend.Create(ctx, owner, question, method, e.BudgetUSD, e.now())
+	return e.Backend.Create(ctx, owner, question, method, uuid.Nil, nil, e.BudgetUSD, e.now())
+}
+
+// CreateFollowUp starts a job that continues a finished one.
+//
+// The parent is stored rather than inferred, so the planner knows the new question
+// continues a report and the state machine knows it may skip the checkpoint.
+func (e *Engine) CreateFollowUp(ctx context.Context, owner, question, method string, parent uuid.UUID, focusWorks []string) (store.ResearchJob, error) {
+	return e.Backend.Create(ctx, owner, question, method, parent, focusWorks, e.BudgetUSD, e.now())
 }
 
 // Approve lets a human move awaiting_review to harvesting.
@@ -225,7 +233,7 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 	if State(job.State) == Reviewing && next == Harvesting {
 		rounds = job.ReviewRounds + 1
 	}
-	if err := Allowed(State(job.State), next, job.ReviewRounds); err != nil {
+	if err := Allowed(State(job.State), next, job.ReviewRounds, job.FollowUpOf != uuid.Nil); err != nil {
 		_ = e.Backend.Release(clean, worker, job.ID)
 		return false, err
 	}

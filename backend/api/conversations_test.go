@@ -26,7 +26,7 @@ func TestConversations_listAndGet(t *testing.T) {
 		ID: id, Title: "What subjects are in the corpus?",
 	}}
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	chat := api.ChatDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}}
+	chat := api.ClarifyDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}}
 	server.Mount(srv, server.Deps{Chat: &chat})
 
 	listReq := httptest.NewRequest(http.MethodGet, "/v1/conversations", nil)
@@ -86,7 +86,7 @@ func TestConversations_replayKeepsCitationProvenance(t *testing.T) {
 		}},
 	}
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	chat := api.ChatDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}}
+	chat := api.ClarifyDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}}
 	server.Mount(srv, server.Deps{Chat: &chat})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/conversations/"+id.String(), nil)
@@ -130,7 +130,7 @@ func TestConversations_archiveAndDelete(t *testing.T) {
 		ID: id, Title: "Old question",
 	}}
 	srv := server.New(server.Options{Auth: authtest.DevToken("dev-token"), Handler: slog.NewJSONHandler(io.Discard, nil)})
-	chat := api.ChatDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}}
+	chat := api.ClarifyDeps{Store: st, Policy: policy.Settings{FullText: policy.All, QuoteWords: 60}, Prompts: prompts.Loader{}}
 	server.Mount(srv, server.Deps{Chat: &chat})
 
 	do := func(method, path, body string) *httptest.ResponseRecorder {

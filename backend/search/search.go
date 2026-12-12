@@ -83,6 +83,15 @@ type searchStore interface {
 	FacetMonths(ctx context.Context) ([]store.MonthFacet, error)
 }
 
+// suggestionFacets is the optional half of the store that the suggestion writer uses.
+//
+// Separate from `searchStore` so every test fake in this package does not have to implement
+// it: a store without it simply reports no authors, and the prompt falls back to topics.
+type suggestionFacets interface {
+	FacetAuthors(ctx context.Context) ([]store.AuthorFacet, error)
+	FacetFoundational(ctx context.Context) ([]store.FoundationalFacet, error)
+}
+
 type queryEmbedder interface {
 	EmbedQuery(ctx context.Context, query string) ([]float32, error)
 }
