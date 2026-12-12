@@ -31,6 +31,8 @@ below on the whole tree; the rest is the judgment `/sweep-comments` applies.
   signature does not say. Delete it when it restates the signature.
 - One line above a constant whose name cannot carry the measured limit.
 - A published URL or RFC the code implements, with the section number.
+- The tag beside a pinned action SHA in a workflow (`@<sha> # v7.0.1`). A bare
+  SHA cannot be read; `ci.mdc` requires the tag on the same line.
 
 ## Banned
 

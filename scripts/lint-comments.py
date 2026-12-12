@@ -49,7 +49,8 @@ COMMENTED_CODE = re.compile(
 COMMENTED_CODE_END = re.compile(r"[;{}]\s*$")
 TS_FUNC_OPEN = re.compile(r"=>|\bfunction\b")
 BLANK_IMPORT = re.compile(r'^_\s+"')
-
+VERSION_TAG = re.compile(r"^v?\d+\.\d+")
+PINNED_ACTION = re.compile(r"@[0-9a-f]{40}\s*$")
 SPECS = {
     "go": {"line": "//", "block": ("/*", "*/"), "quotes": "'\"`", "braces": True,
            "func_scope": True, "word_start": True},
@@ -116,6 +117,7 @@ class Comment:
     trailing: bool
     lines: list[str] = field(default_factory=list)
     blank_import: bool = False
+    keep: bool = False
 
 
 def spec_for(path: pathlib.Path) -> dict | None:
@@ -245,7 +247,8 @@ def segments(text: str, spec: dict) -> list[Comment]:
                     comments.append(cur)
                 prefix = text[line_start:i].strip()
                 cur = Comment(line, col, funcs_open, cur_has_code, [""],
-                              bool(BLANK_IMPORT.match(prefix)))
+                              bool(BLANK_IMPORT.match(prefix)),
+                              bool(PINNED_ACTION.search(prefix)))
             i += len(line_marker)
             state = "line"
             continue
@@ -295,6 +298,8 @@ def judge(c: Comment, header_ok: bool) -> Finding | None:
     body = "\n".join(c.lines)
     stripped = body.strip()
     if DIRECTIVE.match(stripped) or c.blank_import:
+        return None
+    if c.keep and VERSION_TAG.match(stripped):
         return None
     if c.trailing:
         return Finding(c.line, len(c.lines), c.column, "trailing",
