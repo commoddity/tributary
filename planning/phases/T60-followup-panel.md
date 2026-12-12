@@ -212,7 +212,7 @@ Binding choices (a later task copies only what it must obey):
 ### Out of scope
 
 - Research further's no-checkpoint path (T61), and the panel's aiming controls (T62).
-- Any web-search code (F16).
+- Any web-search code (now F14).
 
 ## Requirements
 
@@ -248,8 +248,8 @@ Binding choices (a later task copies only what it must obey):
   rather than adding a composable with one caller.
 - [x] The empty-state suggestion chips move off the deleted `ask()` path; they ask a research question.
 - [x] The composer's Filters control and the unvalidated `filters` request field are removed. It
-  validates and is never passed to `Start`, so it has never affected a research question; F15
-  reintroduces structured constraints.
+  validates and is never passed to `Start`, so it has never affected a research question; F11's
+  T69 reintroduces structured constraints.
 - [x] `BaselineGrounded` keeps its name and key and runs through the same answerer with corpus-wide
   retrieval (`Engine.Answer`), so `backend/cli/eval.go` and `backend/evals` kept their call shape.
 - [x] ADR `0033` supersedes [0017](../../docs/src/content/docs/decisions/0017-quick-chat.md) and says

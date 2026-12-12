@@ -1,10 +1,10 @@
-# T91 — Publish the research lifecycle diagram
+# T83 — Publish the research lifecycle diagram
 
 **Status**: Pending
-**Feature**: F18
+**Feature**: F15
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T90
-**Next**: T92
+**Depends-on**: T82
+**Next**: T84
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
@@ -15,8 +15,8 @@ The research concept page shows the job machine as an interactive lifecycle. The
 prose under the current diagram stays. The page's Mermaid `stateDiagram-v2` block
 goes, so one picture of the machine remains.
 
-The chain through T90 is index order. This diagram does not read the architecture
-diagram. It needs the pin from T89.
+The chain through T82 is index order. This diagram does not read the architecture
+diagram. It needs the pin from T81.
 
 ## Status History
 
@@ -37,7 +37,7 @@ diagram. It needs the pin from T89.
 - [ ] `docs/src/content/docs/concepts/research.md` replaces the `stateDiagram-v2`
       block with an iframe of `/tributary/diagrams/research-job.html` and a link to
       that file full page. The prose under the block stays.
-- [ ] Finalize uses the T89 pin and runs with the update check and the update notice
+- [ ] Finalize uses the T81 pin and runs with the update check and the update notice
       disabled.
 
 ## Verification

@@ -1,10 +1,10 @@
-# T69 — Ingest from the checkpoint
+# T88 — Ingest from the checkpoint
 
 **Status**: Pending
-**Feature**: F12
+**Feature**: F16
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T68
-**Next**: T70
+**Depends-on**: T87
+**Next**: T89
 **Layer**: L7
 **Behavior change**: yes
 **Irreversible**: no
@@ -22,7 +22,7 @@ reader discovers they need to.
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
-| 2026-12-06 | created | — | Pending | from the F12 intent | |
+| 2026-12-06 | created | — | Pending | from the F12 intent, now F16 | |
 
 ## Requirements
 

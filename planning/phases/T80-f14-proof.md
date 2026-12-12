@@ -1,10 +1,10 @@
-# T84 — F16 proof
+# T80 — F14 proof
 
 **Status**: Pending
-**Feature**: F16
+**Feature**: F14
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T83
-**Next**: T85
+**Depends-on**: T79
+**Next**: T81
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -13,15 +13,15 @@
 
 Path: report with web sources. This task proves the web leg end to end on the local
 stack with the sample corpus, scripted models and a fake search endpoint, and
-re-checks the F16 quality bar. It comes last because it needs the schema (T82) and
-the client and section (T83).
+re-checks the F14 quality bar. It comes last because it needs the schema (T78) and
+the client and section (T79).
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-06 | created | — | Pending | stub from the F10 intent | |
-| 2026-12-11 | moved | Pending | Pending | F10's web proof, now F16 | |
+| 2026-12-11 | moved | Pending | Pending | F10's web proof, now F14 | |
 
 ## Requirements
 

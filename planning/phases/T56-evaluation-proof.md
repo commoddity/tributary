@@ -19,7 +19,7 @@ Prove F08 end to end and, as the last task, the whole product: walk every F08 Su
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-01 | created | — | Pending | stub seeded by bootstrap | |
 | 2026-12-07 | planned | Pending | Planned | Plan written; the paid run is a pause point with a dry-run first | |
-| 2026-12-10 | closed | Planned | Done | Four dimensions instrumented; depth and citation mechanics validate, dialectical and sense do not and say why. Two publication bullets descoped into F14 and a sweep. | |
+| 2026-12-10 | closed | Planned | Done | Four dimensions instrumented; depth and citation mechanics validate, dialectical and sense do not and say why. Two publication bullets descoped into F17 (then F14) and a sweep. | |
 
 ## Requirements
 
@@ -30,7 +30,7 @@ Status checked 2026-12-10 against the code and the stored reports.
   - **Retrieval metrics: not produced by this path.** `eval run` without `--retrieval-only` calls `Runner.Run`, which answers and judges; `report.json` from that run has no `retrieval` key and `report.md` contains no recall, nDCG or MRR. Retrieval is a separate branch (`evalScoreRetrieval`) and the two are never merged into one report. A reader wanting both must run `eval run` twice and compare two files.
   - **Baselines: not run.** `--baselines` is rejected as unbuilt.
 - [x] F08 Success 2: the same command against a private set (path outside tracked files) writes only under `backend/evals/out/`; `git status` and the private-term scan show nothing private in tracked files (F08 D2) — `TestOutputDir`, `TestIsPublicSet`, the CLI refusal case, and `make check-private-terms` on the whole history.
-- [ ] F08 Success 3: docs Evaluation page shows the latest public-set results (method + numbers + run config + judge agreement) (F08 D9, D5) — **descoped**: needs the sample corpus pushed and 30 human labels (F14).
+- [ ] F08 Success 3: docs Evaluation page shows the latest public-set results (method + numbers + run config + judge agreement) (F08 D9, D5) — **descoped**: needs the sample corpus pushed and 30 human labels (now F17).
 - [ ] F08 Success 4: one report compares two models or two rerankers; chosen defaults recorded in the instance configuration and in the docs (F08 D7) — **descoped**: no paid sweep was run.
 - [x] **All three question classes are represented and reported separately.** `report.md` carries a `Judged by class` table, and `report.go` says why: an average would let a class that answers well carry one that does not.
 - [x] **Class B has a recorded criterion.** Decided 2026-12-07 in `planning/intents/F08.md`: criterion 1, refuse at the checkpoint. The one `work_absent` question declares `expected_behaviour: refuse`.
@@ -265,7 +265,7 @@ their status, so the descope is visible rather than silent.
 | Original | Status |
 | --- | --- |
 | Every Success bullet checked with evidence | **Met** — this list |
-| Docs site shows public-set results; defaults recorded | **Descoped** — needs a push token and 30 human labels (F14); no sweep was run |
+| Docs site shows public-set results; defaults recorded | **Descoped** — needs a push token and 30 human labels (now F17); no sweep was run |
 | Product path walked on the local stack, gaps fixed or filed | **Not done** — needs Compose up and a manual walk; `/task-3-complete` |
 | Every paid run had a dry-run, a cap and the operator's yes | **Met** — every run this session printed an estimate first and stayed under its cap |
 | Docs, README and `FUTURE.md` updated | **Met** for `FUTURE.md` and the evaluation page; README unchanged this session |

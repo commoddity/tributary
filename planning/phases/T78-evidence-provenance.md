@@ -1,10 +1,10 @@
-# T82 — Evidence provenance and the web schema
+# T78 — Evidence provenance
 
 **Status**: Pending
-**Feature**: F16
+**Feature**: F14
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T81
-**Next**: T83
+**Depends-on**: T77
+**Next**: T79
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
@@ -23,14 +23,14 @@ the writer ever sees it.
 
 This task settles the schema and changes every path that assumes a corpus row, so a
 web result can be stored, cited and rendered without a sentinel that silently merges
-sources. It comes first because every later F16 task writes evidence.
+sources. It comes first because every later F14 task writes evidence.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-06 | created | — | Pending | stub from the F10 intent | |
-| 2026-12-11 | moved | Pending | Pending | F10's evidence task, now F16 with web search | |
+| 2026-12-11 | moved | Pending | Pending | F10's evidence task, now F14 with web search | |
 
 ## Requirements
 

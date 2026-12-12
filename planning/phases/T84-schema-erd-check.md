@@ -1,10 +1,10 @@
-# T92 — Check the schema diagram against the migrations
+# T84 — Check the schema diagram against the migrations
 
 **Status**: Pending
-**Feature**: F18
+**Feature**: F15
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T91
-**Next**: T93
+**Depends-on**: T83
+**Next**: T85
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no
@@ -13,7 +13,7 @@
 
 The published schema diagram is an Archify ERD, and `make verify` fails when that
 ERD disagrees with the migrations. The Mermaid generator goes away in the same
-change. The chain through T91 is index order. This task needs the pin from T89,
+change. The chain through T83 is index order. This task needs the pin from T81,
 not the other two diagrams.
 
 ## Status History
@@ -62,4 +62,4 @@ not the other two diagrams.
   Markdown splice. The JSON field names come from the pinned ERD schema, read in
   this task.
 - A task that later edits a migration updates this JSON and re-finalizes the HTML
-  in that same task. The close-out hook in T93 does not do that work.
+  in that same task. The close-out hook in T85 does not do that work.

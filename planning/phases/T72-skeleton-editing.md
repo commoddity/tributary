@@ -1,10 +1,10 @@
-# T79 — Skeleton alternatives and editing
+# T72 — Skeleton alternatives and editing
 
 **Status**: Pending
-**Feature**: F15
+**Feature**: F12
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T78
-**Next**: T80
+**Depends-on**: T71
+**Next**: T73
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
@@ -24,11 +24,15 @@ and it costs two utility calls at the point where they are cheapest.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-11 | created | — | Pending | Skeleton choice and editing | |
+| 2026-12-12 | reality-checked | Pending | Pending | Under the merged F11 the method's requirement must still hold after a skeleton is chosen, e.g. a timeline needs its periods | |
 
 ## Requirements
 
 - [ ] Two or three skeletons are drafted for a plan (one extra utility call per alternative) and the
       reader picks one at the checkpoint. The unchosen alternatives are discarded.
+- [ ] A chosen skeleton still satisfies the method's declared requirement — a `build-a-timeline`
+      skeleton declares at least two periods, a `compare-sources` one names its works — and a
+      skeleton that does not is not offered as a choice rather than being refused after the pick.
 - [ ] A concept can be added (term, kind, gloss), edited and deleted while the job is
       `awaiting_review`. Its `AddedByReader` flag is set for concepts the reader added, matching the
       existing work convention.

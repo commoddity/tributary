@@ -1,10 +1,10 @@
-# T70 — F12 proof
+# T89 — F16 proof
 
 **Status**: Pending
-**Feature**: F12
+**Feature**: F16
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T69
-**Next**: —
+**Depends-on**: T88
+**Next**: T90
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -22,7 +22,7 @@ F07: the system knows exactly which work it needs and can now accept it.
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
-| 2026-12-06 | created | — | Pending | from the F12 intent | |
+| 2026-12-06 | created | — | Pending | from the F12 intent, now F16 | |
 
 ## Requirements
 
@@ -47,6 +47,6 @@ F07: the system knows exactly which work it needs and can now accept it.
 
 ## Notes
 
-- `planning/intents/F12.md`'s open questions must all be settled by the time this task
+- `planning/intents/F16.md`'s open questions must all be settled by the time this task
   closes: the provider attribution for an uploaded file, the permission a reader needs, the
   progress source, and whether an EPUB's chapters are one work or several.

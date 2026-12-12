@@ -297,7 +297,7 @@ The server has a documented **no-fetch property**: only `tributary-cli import` (
 (see `ingest.mdc` and `corpus-import.mdc`), and `planning/FUTURE.md` records that building the importer into the
 server was rejected on purpose because an empty SSRF surface is worth more than a simpler deployment.
 
-The web leg is now its own feature, [`planning/intents/F16.md`](planning/intents/F16.md). Two of its
+The web leg is now its own feature, [`planning/intents/F14.md`](planning/intents/F14.md). Two of its
 decisions replace what an earlier draft of this item said:
 
 - **The server makes one authenticated POST to DeepSeek's Search API, not a provider-side model
@@ -310,8 +310,9 @@ decisions replace what an earlier draft of this item said:
   earlier "no local copy is kept" shape could not verify a quote.
 
 What this item adds on top is the *secondary-source toggle and its filters*; the search leg itself
-belongs to F16, and the switch that turns it on is F17's pre-question **Question scope** panel. F17
-also carries the news-outlet and date controls this item's filter set describes; what stays deferred
+belongs to F14, and the switch that turns it on is the **Search the web** control in F11's
+research-setup dock. F11 also carries the news-outlet and date controls this item's filter set
+describes; what stays deferred
 here is the secondary *evidence kind* and its routing through the plan.
 
 #### The schema fact that shapes it
@@ -319,7 +320,7 @@ here is the secondary *evidence kind* and its routing through the plan.
 `research_evidence` has `chunk_id` and `document_id` **NOT NULL**, its primary key includes
 `chunk_id`, and a web result has neither. A web evidence row therefore needs nullable columns plus a
 provenance kind, or a separate table, and the upsert's conflict target has to be chosen with that in
-mind. This is settled in F16's T82, because every citation path reads that table.
+mind. This is settled in F14's T78, because every citation path reads that table.
 
 #### The filter set
 
@@ -346,8 +347,8 @@ it is a catch-all and its inclusion would silently widen the search.
 - **Language**, when the corpus grows beyond English.
 - **Publication** (`sources`), already a filter: a reader may trust some outlets and not others.
 - **Peer-reviewed vs journalistic vs advocacy**, which is a judgement about publication rather than
-  about text. One part of this now ships: F17 adds a per-document `is_journalism` boolean, imported
-  optionally, and a **News outlets** control on the pre-question panel that drops marked documents.
+  about text. One part of this now ships: F11 adds a per-document `is_journalism` boolean (T64), imported
+  optionally, and a **News outlets** control on the pre-question dock (T71) that drops marked documents.
   It is the provider's publication flag, not a genre: it does not separate a paper from an opinion
   piece. Peer-reviewed versus advocacy is still deferred, because it needs a source-level attribute
   the corpus does not record.
@@ -422,10 +423,10 @@ what produced the failure that started this: a question about the book's recepti
 - **Depends on:** The plan checkpoint contract (`concept.gloss` and `relation.why` now carry the
   diagram's text) and a way to store an edited plan, which `PATCH /v1/research/{id}/plan` already
   provides. The layout library choice must be MIT or Apache-2.0 and ship its own types.
-- **Where the editing half lives now:** [`planning/intents/F15.md`](planning/intents/F15.md) (T79)
-  owns reader editing of concepts and relations, because it also makes the edited skeleton a contract
-  the writer and reviewer answer. This item keeps the layout-library half. Do not build a second
-  editor; T79's endpoint and validator are the ones to use.
+- **Where the editing half lives now:** [`planning/intents/F11.md`](planning/intents/F11.md) (T68–T71)
+  owns reader editing of a plan, and [`planning/intents/F12.md`](planning/intents/F12.md) (T72–T73)
+  makes the edited skeleton a contract the writer and reviewer answer. This item keeps the
+  layout-library half. Do not build a second editor; T72's endpoint and validator are the ones to use.
 - **How to start:** Swap `buildGraph`'s layout step for the library, keeping its return shape
   (`nodes`, `edges`, `width`, `height`) so the "no scrolling" contract and its tests survive. Measure a
   twenty-node graph before and after. Only then add edge editing, and make an edited relation a stored
@@ -545,7 +546,7 @@ what produced the failure that started this: a question about the book's recepti
 - **What:** The docs site cannot show public-set results, and one F08 success bullet is descoped because of it.
 - **Why:** Two blockers, both operator steps. `make samples-push` needs `TRIBUTARY_AUTH__PUSH_TOKEN` carrying `ingest:write`, which is unset, so the local database holds the operator's own corpus rather than the sample corpus. And `backend/evals/sample/labels.yaml` does not exist, so `eval publish-check` refuses every report for want of 30 human labels.
 - **Measured consequence:** a live `eval run --only nation-language-problem` scored the question against Stalin, a Leninist curriculum, and two articles on Black nationalism, because none of the question's three gold documents (`pg-40766`, `pg-6842`, `pg-6737`) is in the database. It failed completeness for exactly that reason, and **nothing in the command warned**.
-- **Depends on:** The push token, and F14 for the human labels.
+- **Depends on:** The push token, and F17 for the human labels.
 - **How to start:** Push the sample corpus, then run the public set. Separately, make `eval run` warn when a question's gold documents are absent — a silent wrong-corpus measurement is worse than a refusal.
 
 ### A `work_absent` question is never asked — found 2026-12-09
@@ -565,10 +566,12 @@ what produced the failure that started this: a question about the book's recepti
 ## F10 — Research is the only path
 
 Confirmed as [`planning/intents/F10.md`](planning/intents/F10.md) with tasks T60–T63. On
-2026-12-11 web search moved to [`planning/intents/F16.md`](planning/intents/F16.md) (T82–T84)
-and the plan-modification surface to [`planning/intents/F15.md`](planning/intents/F15.md)
-(T77–T81). What follows is what that intent deliberately leaves open or defers, so it is not
-lost. F15 and F16 carry their own deferred items.
+2026-12-11 web search moved to its own intent (now [`planning/intents/F14.md`](planning/intents/F14.md),
+T78–T80) and the plan-modification surface to its own (now absorbed into
+[`planning/intents/F11.md`](planning/intents/F11.md), T68–T71). On 2026-12-12 F11, the old F15 and the
+old F17 merged into one feature, so the plan-modification and question-scope material below is now
+F11's T64–T71 and F12's T72–T74. What follows is what those intents deliberately leave open or defer,
+so it is not lost.
 
 ### Clarification is not measured yet — deferred 2026-12-11
 
@@ -623,76 +626,33 @@ lost. F15 and F16 carry their own deferred items.
   still never reach the browser. Decide first whether the stored refresh token is encrypted at
   rest; that decision is the reason this was deferred rather than done.
 
-## F15 — The plan is the reader's
+## F11 — Scope, method and the reader's plan
 
-Confirmed as [`planning/intents/F15.md`](planning/intents/F15.md) with tasks T77–T81.
+Confirmed as [`planning/intents/F11.md`](planning/intents/F11.md) with tasks T64–T71. Merged on
+2026-12-12 from three intents that had been planned apart: methods as flows, the plan as the
+reader's, and scope before the question. The absorbed reasoning is in
+`planning/intents/absorbed/`, and F11's Provenance table maps each old decision to the one that
+replaced it.
 
-### A concept the corpus cannot support
-
-- **What:** Let a reader add a concept the plan's named works cannot ground, and have the report
-  say so rather than drop it.
-- **Why deferred:** The skeleton becomes a contract in T80, and a declared relation the evidence
-  cannot support is currently a coverage failure. Whether the writer should answer around it or
-  the reviewer should refuse the plan is a product question, and it needs the coverage dimension
-  from T80 to measure.
-- **Depends on:** T80's skeleton-coverage dimension.
-- **How to start:** Measure how often a real plan declares a relation the evidence cannot reach.
-  If it is common, the checkpoint is the place to warn, not the writer.
-
-### A method that declares no skeleton
-
-- **What:** A method whose periods or works *are* its skeleton, so the planner does not draft a
-  separate concept graph.
-- **Why deferred:** F11's requirements decide what a method may declare; F15's editor assumes a
-  skeleton exists. The interaction belongs to a method, not to the editor.
-- **Depends on:** F11 (T67) and T79.
-- **How to start:** Add the declaration to the method front matter and have the checkpoint skip the
-  skeleton section when it is set. Leave the writer contract unchanged.
-
-## F16 — Research can reach the web
-
-Confirmed as [`planning/intents/F16.md`](planning/intents/F16.md) with tasks T82–T84. Everything
-settled about the web leg before the move is preserved in that intent, including the Search API
-choice, the no-fetch rule and the open schema decision. What follows is additional context.
-
-### Web search: the shape that was settled, and the shape that was not
-
-- **Settled:** DeepSeek's **Search API** (`POST /v1/tools/search`), not the `deepseek_web_search`
-  server tool. The provider's docs direct agents to the API, and the server tools exist for
-  conversations where the model chooses to browse. `need_content: true` returns the page as
-  Markdown, so a citation rests on text we hold rather than a snippet taken on trust.
-  `rerank_score` (0–3) and `authority` (0–4) are grounding levers the corpus path does not have.
-- **Settled:** the server makes one POST to a configured endpoint and never dials a search
-  engine or a result page — the same egress shape as `backend/embed` and `backend/rerank`.
-  This needed a recorded decision and got one in T83.
-- **Not settled:** a second provider, or a fallback when DeepSeek is unreachable. The config
-  follows the `rerank` pattern, which already has `none`/`voyage`/`deepinfra`, so a second
-  implementation is cheap once one works.
-- **Not settled:** how a web source participates in a contradiction. A corpus claim against a
-  web claim is plausible and would make the contradictions section more useful, but it needs
-  the provenance distinction from T82 first.
-
-## F17 — Scope a question before it is asked
-
-Confirmed as [`planning/intents/F17.md`](planning/intents/F17.md) with tasks T85–T88. It settles what
-F16 left open about the web enable: the job column is `web_search`, and the only switch is F17's
-pre-question panel.
+What is deferred here came from the scope half of that merge. The web enable it used to discuss is
+settled on F14's job column, and the only switch is the **Search the web** control in F11's
+research-setup dock.
 
 ### Scope the question to named publications
 
 - **What:** A publisher picker on the pre-question panel: include only named publications, or exclude
   named ones, before the question is asked. It uses the `sources` filter the search request already
   accepts, so no new query surface is needed.
-- **Why deferred:** F17's panel is deliberately four controls, and a corpus can hold dozens of titles,
+- **Why deferred:** The dock is deliberately a glance rather than a form, and a corpus can hold dozens of titles,
   so a searchable multiselect is a different kind of control from the pills and dates beside it. The
   panel would grow from a glance to a form. The filter is genuinely useful — a reader may trust some
   outlets and not others — so it belongs in the panel once a corpus makes it worth the room.
-- **Depends on:** F17's stored job scope and its panel. A source chosen here must be stored on the
-  job like the kinds and dates, so a follow-up keeps it.
+- **Depends on:** F11's stored job scope and T71's dock. A source chosen here must be stored on
+  the job like the kinds and dates, so a follow-up keeps it.
 - **How to start:** Add a publisher multi-select to the panel, stored as a source allow-list (or
   deny-list) on the job and passed to every corpus search. Reuse the facet source picker the chat
   filters already render rather than writing a second one. Do not add it to the Modify Plan
-  checkpoint: per-line scope stays in F15.
+  checkpoint: per-line scope stays in F11 (T69).
 
 ### A piece-level genre (news, scholarship, opinion)
 
@@ -706,9 +666,59 @@ pre-question panel.
   on a labelled sample, and offer it as a second pill only once the two disagree often enough to
   matter.
 
-## F18 — Diagrams of the running system
+## F12 — The skeleton is a contract
 
-Confirmed as [`planning/intents/F18.md`](planning/intents/F18.md) with tasks T89–T94. It draws the
+Confirmed as [`planning/intents/F12.md`](planning/intents/F12.md) with tasks T72–T74. Split out of
+F11 on 2026-12-12 because it changes what every report looks like and will want its own eval run.
+
+### A concept the corpus cannot support
+
+- **What:** Let a reader add a concept the plan's named works cannot ground, and have the report
+  say so rather than drop it.
+- **Why deferred:** The skeleton becomes a contract in T73, and a declared relation the evidence
+  cannot support is currently a coverage failure. Whether the writer should answer around it or
+  the reviewer should refuse the plan is a product question, and it needs the coverage dimension
+  from T73 to measure.
+- **Depends on:** T73's skeleton-coverage dimension.
+- **How to start:** Measure how often a real plan declares a relation the evidence cannot reach.
+  If it is common, the checkpoint is the place to warn, not the writer.
+
+### A method that declares no skeleton
+
+- **What:** A method whose periods or works *are* its skeleton, so the planner does not draft a
+  separate concept graph.
+- **Why deferred:** F11's requirements decide what a method may declare; T72's editor assumes a
+  skeleton exists. The interaction belongs to a method, not to the editor.
+- **Depends on:** F11 (T66) and T72.
+- **How to start:** Add the declaration to the method front matter and have the checkpoint skip the
+  skeleton section when it is set. Leave the writer contract unchanged.
+
+## F14 — Research can reach the web
+
+Confirmed as [`planning/intents/F14.md`](planning/intents/F14.md) with tasks T78–T80. Everything
+settled about the web leg before the move is preserved in that intent, including the Search API
+choice, the no-fetch rule and the open schema decision. What follows is additional context.
+
+### Web search: the shape that was settled, and the shape that was not
+
+- **Settled:** DeepSeek's **Search API** (`POST /v1/tools/search`), not the `deepseek_web_search`
+  server tool. The provider's docs direct agents to the API, and the server tools exist for
+  conversations where the model chooses to browse. `need_content: true` returns the page as
+  Markdown, so a citation rests on text we hold rather than a snippet taken on trust.
+  `rerank_score` (0–3) and `authority` (0–4) are grounding levers the corpus path does not have.
+- **Settled:** the server makes one POST to a configured endpoint and never dials a search
+  engine or a result page — the same egress shape as `backend/embed` and `backend/rerank`.
+  This needed a recorded decision and got one in T79.
+- **Not settled:** a second provider, or a fallback when DeepSeek is unreachable. The config
+  follows the `rerank` pattern, which already has `none`/`voyage`/`deepinfra`, so a second
+  implementation is cheap once one works.
+- **Not settled:** how a web source participates in a contradiction. A corpus claim against a
+  web claim is plausible and would make the contradictions section more useful, but it needs
+  the provenance distinction from T78 first.
+
+## F15 — Diagrams of the running system
+
+Confirmed as [`planning/intents/F15.md`](planning/intents/F15.md) with tasks T81–T86. It draws the
 runtime architecture, the research-job lifecycle, and the schema ERD with Archify, and refreshes
 the first two at feature close-out. Nothing here is deferred.
 

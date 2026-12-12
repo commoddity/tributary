@@ -1,10 +1,10 @@
-# T94 — F18 proof
+# T86 — F15 proof
 
 **Status**: Pending
-**Feature**: F18
+**Feature**: F15
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T93
-**Next**: —
+**Depends-on**: T85
+**Next**: T87
 **Layer**: L8
 **Behavior change**: no
 **Irreversible**: no
@@ -29,7 +29,7 @@ migrations, the README sketch is untouched, and close-out names the refresh rule
 - [ ] The README still has its Mermaid sketch and does not embed an Archify HTML
       file.
 - [ ] `/task-3-complete` and `planning/checklists/definition-of-done.md` contain the
-      T93 rules.
+      T85 rules.
 - [ ] The published HTML was finalized with the update notice disabled.
 
 ## Verification

@@ -1,10 +1,10 @@
-# T68 — Source upload and the no-fetch decision
+# T87 — Source upload
 
 **Status**: Pending
-**Feature**: F12
+**Feature**: F16
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T67
-**Next**: T69
+**Depends-on**: T86
+**Next**: T88
 **Layer**: L4
 **Behavior change**: yes
 **Irreversible**: no
@@ -22,7 +22,7 @@ This task records the decision and builds the path that respects it.
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
-| 2026-12-06 | created | — | Pending | from the F12 intent | |
+| 2026-12-06 | created | — | Pending | from the F12 intent, now F16 | |
 
 ## Requirements
 

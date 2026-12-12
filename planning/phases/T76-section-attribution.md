@@ -1,10 +1,10 @@
-# T72 — Per-section attribution
+# T76 — Per-section attribution
 
 **Status**: Pending
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T71
-**Next**: T73
+**Depends-on**: T75
+**Next**: T77
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no

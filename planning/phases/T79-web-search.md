@@ -1,10 +1,10 @@
-# T83 — Web search client and report section
+# T79 — Web search
 
 **Status**: Pending
-**Feature**: F16
+**Feature**: F14
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T82
-**Next**: T84
+**Depends-on**: T78
+**Next**: T80
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
@@ -25,7 +25,7 @@ time the server's egress targets a search service.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-06 | created | — | Pending | stub from the F10 intent | |
-| 2026-12-11 | moved | Pending | Pending | F10's web task, now F16 | |
+| 2026-12-11 | moved | Pending | Pending | F10's web task, now F14 | |
 
 ## Requirements
 
@@ -36,14 +36,16 @@ time the server's egress targets a search service.
       Off by default.
 - [ ] A job records whether the web leg runs, in `research_jobs.web_search`
       (`NOT NULL DEFAULT false`), so a reloaded job can say what it did; the request field
-      and the column are added together. This task adds no control: the switch is F17's
-      pre-question panel, which writes the same field.
+      and the column are added together. This task also adds the one control that writes it:
+      a **Search the web** switch in F11's research-setup dock (T71), rendered only when a
+      search provider is configured, with the copy the intent settled. Until now the dock
+      shipped without that control on purpose, so no reader met a switch nothing answered.
 - [ ] Client for `POST /v1/tools/search` with `need_content: true`, returning title, url,
       snippet, summary, content, site name, date and the two scores.
 - [ ] A minimum `rerank_score` (and optionally `authority`) gates what may be cited, so a
       content farm cannot enter a report by ranking.
 - [ ] The harvest runs a web search per sub-question only when the job enables it, recording
-      the results as web evidence through T82's shape.
+      the results as web evidence through T78's shape.
 - [ ] The page content is stored, and a quote that does not appear in it is dropped rather than
       printed. The writer prompt has a measured output cap, so page bodies are bounded rather
       than pasted whole.
@@ -72,7 +74,7 @@ time the server's egress targets a search service.
   browse. Genkit also strips builtin tools and discards response annotations, so the
   model-tool path is unreachable anyway.
 - `site:`, `-site:`, `lang:`, `after:` and `before:` are query operators, so the recency,
-  language and publication filters in `planning/FUTURE.md` need no new schema. F17 passes
+  language and publication filters in `planning/FUTURE.md` need no new schema. F11's dock passes
   a job's date bounds through `after:`/`before:`; this task must accept them and must not
   add a UI control of its own.
 - Every production research step currently returns a `StepResult` with no `SpendDelta`; only

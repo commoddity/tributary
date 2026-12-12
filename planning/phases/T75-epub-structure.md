@@ -1,10 +1,10 @@
-# T71 — EPUB structure
+# T75 — EPUB structure
 
 **Status**: Pending
 **Feature**: F13
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: —
-**Next**: T72
+**Next**: T76
 **Layer**: L3
 **Behavior change**: yes
 **Irreversible**: no

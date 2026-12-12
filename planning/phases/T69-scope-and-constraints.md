@@ -1,10 +1,10 @@
-# T78 — Scope and constraints
+# T69 — Scope and constraints
 
 **Status**: Pending
-**Feature**: F15
+**Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
-**Depends-on**: T77
-**Next**: T79
+**Depends-on**: T68
+**Next**: T70
 **Layer**: L5
 **Behavior change**: yes
 **Irreversible**: no
@@ -30,11 +30,12 @@ map to filters the search request already accepts.
 - [ ] A pinned work survives a reload: it is stored on the plan, not in page state.
 - [ ] Structured constraints replace the deleted composer filters: "only this author", "exclude this
       work", "after 1970" are chips that map to filters `search.SearchRequest` already accepts. A
-      date chip narrows inside the job's scope from F17 and never widens it.
+      date chip narrows inside the job's scope from T65 and never widens it.
 - [ ] A constraint is visible in the report's provenance when it shaped the search, so a reader can
       see the corpus was narrowed deliberately.
-- [ ] The plan-wide scope rules are unchanged: `planIsScoped` still requires every named work to be
-      held before narrowing, and a single named work still searches the corpus.
+- [ ] The narrow rules follow F11's Decision 7: the job scope is a ceiling nothing here may
+      widen; a per-line pin is a reader instruction and may narrow to one work; a planner-named
+      narrow still needs two held works, so `planIsScoped` is unchanged.
 - [ ] Validation refuses a pinned work that is not in the plan's concepts, with a reason.
 
 ## Verification

@@ -1,10 +1,10 @@
-# T89 — Pin the Archify renderer
+# T81 — Pin the Archify renderer
 
 **Status**: Pending
-**Feature**: F18
+**Feature**: F15
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: —
-**Next**: T90
+**Next**: T82
 **Layer**: L6
 **Behavior change**: yes
 **Irreversible**: no
@@ -15,7 +15,7 @@ Archify `v3.3.5` is available to an agent at a pin, in a gitignored cache, with 
 update check off. The skill and the spoke say how to finalize a diagram. `make verify`
 does not download the tool and does not render.
 
-This task does not draw a diagram. F11–F17 do not block it: the pictures are of the
+This task does not draw a diagram. F11–F14 do not block it: the pictures are of the
 system that is built when the later tasks run.
 
 ## Status History
@@ -47,7 +47,7 @@ system that is built when the later tasks run.
 ## Notes
 
 - Finalize's browser check needs Chromium on the machine that renders. That need
-  belongs to T90–T92. This task only makes the binary reachable.
+  belongs to T82–T84. This task only makes the binary reachable.
 - Read the pinned package's own skill for the finalize command. Do not invent flags.
 - Docs opened for the pin: https://github.com/tt-a1i/archify (tag `v3.3.5`, stable
   line stated in the README as of 2026-12-12).
