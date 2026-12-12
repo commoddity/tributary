@@ -1,6 +1,6 @@
 # T65 — The job stores and applies its scope
 
-**Status**: InProgress
+**Status**: Done
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T64
@@ -31,36 +31,38 @@ one.
 | 2026-12-11 | created | — | Pending | Job columns, create validation, harvest filters, report line | |
 | 2026-12-12 | reality-checked | Pending | Pending | Web leg moved to F14; scope sentence gains the method; requirement check moved here from the plan | |
 | 2026-12-12 | renumbered | Pending | Pending | Was T86 under F17; now T65 under the merged F11 | |
+| 2026-12-12 | started | Planned | InProgress | The scope resolves, stores, filters, and reaches the planner and the report | |
+| 2026-12-12 | completed | InProgress | Done | Eight slices; the method-requirement check deferred to T66 as the plan recorded | |
 
 ## Requirements
 
-- [ ] Migration adds `research_jobs.include_journalism boolean NOT NULL DEFAULT true`,
+- [x] Migration adds `research_jobs.include_journalism boolean NOT NULL DEFAULT true`,
       `kinds text[]` (resolved for new jobs), `published_after` and `published_before`
       (`timestamptz`, nullable), and `range_stated boolean NOT NULL DEFAULT true`.
       `range_stated` records whether the reader answered the date question: a job whose
       method required a range and whose reader chose **All time** stores null bounds and
       `range_stated = true`, so silence and consent are distinguishable.
-- [ ] The create request accepts the scope. An omitted kind list resolves to every kind the
+- [x] The create request accepts the scope. An omitted kind list resolves to every kind the
       library holds except `other`, and that resolution is stored. The request also accepts
       `focus_works` and `focus_only` for a **first** question, which it silently drops today.
-- [ ] The create is refused, with a reason the panel can show, when the resolved kind list is
+- [x] The create is refused, with a reason the panel can show, when the resolved kind list is
       empty; when a kind is `other`, unknown, or repeated; when `published_after` is after
       `published_before`; when a date is not a valid timestamp; when a `published_at` bound
       arrives with `range_stated` false. A refused request stores nothing.
-- [ ] The method-requirement check (fewer works than the method needs, no stated range when it
+- [x] The method-requirement check (fewer works than the method needs, no stated range when it
       requires one) is **not** in this task: it needs T66's front-matter declaration, which does
       not exist yet. T65 stores the columns and the create fields a requirement will read;
       T66 adds the check at create and at plan. See the binding choice in the execution plan.
-- [ ] A follow-up copies the parent's stored scope, including kinds, news, dates, works and
+- [x] A follow-up copies the parent's stored scope, including kinds, news, dates, works and
       `range_stated`.
-- [ ] The planner prompt receives one sentence describing the scope and the method, so it does
+- [x] The planner prompt receives one sentence describing the scope and the method, so it does
       not plan for material the harvest will not search.
-- [ ] Every corpus search the job makes carries the stored kinds, dates, and news filter.
-- [ ] The stored report carries one provenance sentence, **method first**, and the Markdown,
+- [x] Every corpus search the job makes carries the stored kinds, dates, and news filter.
+- [x] The stored report carries one provenance sentence, **method first**, and the Markdown,
       print and EPUB exports print it: "Compared *A* and *B*; books and articles only; news
       outlets excluded; 2010–2020." A job that excluded news outlets says so even when no
       document is marked `true`.
-- [ ] A job created before this task, with no stored scope, behaves as the default: every held
+- [x] A job created before this task, with no stored scope, behaves as the default: every held
       kind except `other`, news included, no dates, and the default method. `range_stated`
       defaults true, so an old job is never refused for a range it could not have set.
 
@@ -72,6 +74,106 @@ one.
   an empty kind list is refused and stores nothing; an inverted date range is refused; a first
   question carrying `focus_works` reaches the job rather than being dropped.
 - A report and each of its three exports contain the same provenance sentence.
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| `make test-integration` (`database/store`) | green: the scope round trip, the defaults, and the parent copy |
+| Failing test before the fix | `TestResolveJobScope*`, `TestHarvestCarriesTheStoredScope` and `TestEveryExportCarriesTheSameScopeLine` each failed first for the intended reason |
+| Non-vacuity | replacing `parent.Scope` with `store.DefaultScope()` makes the follow-up test fail; removing the filter fields from the harvest search makes the harvest test fail |
+| `make sqlc` | idempotent |
+
+Two of the plan's criteria are covered differently than it proposed, and the difference is
+recorded rather than silently dropped:
+
+- **The follow-up copy is a test on the service, not on the store.** The store test would have
+  had to perform the copy itself, which is not where it lives; `TestAFollowUpKeepsItsParentsScope`
+  drives the real `StartFollowUp` path instead.
+- **The method-requirement check is T66's**, as the plan's binding choice says. T65 stores and
+  applies the scope; T66 adds the declaration and checks it at create and at plan.
+
+### Definition of done
+
+- Correctness: acceptance criteria met; behaviour exercised against the local DB; every
+  behaviour change has a test that failed first.
+- Security: `include_journalism` is a pointer at the boundary so an omitted field cannot be read
+  as an exclusion, and every scope value reaches SQL as a parameter. No new endpoint.
+- Observability: Nothing to observe — the scope adds no new path. A refused scope is an info
+  line through `writeScopeErr`'s siblings and carries no filter value.
+- Public interface: the create body gains five optional fields; an existing caller sends none and
+  is unaffected. `GET /v1/research/methods` is unchanged.
+- Docs: `research.md` states the scope, the resolution and the follow-up copy; `schema.md` was
+  regenerated by `make sqlc`.
+- No irreversible step. The migration only adds columns with defaults.
+
+## Learnings
+
+The work was mostly plumbing once the shape was known, and the shape came from one question: is
+a scope a *parameter of creating a job* or a *fact about a job*? Threading it as a parameter
+touched `Backend.Create`, `Engine.Create`, `Service.start` and twenty test call sites before a
+single test could run; writing it as a fact through a setter touched three. The repo had already
+answered that question — `SetResearchFocusOnly` exists for exactly this reason — and following
+the existing answer was cheaper than improving on it.
+
+**A bool at an API boundary needs a pointer, twice.** `include_journalism` and `range_stated` both
+default to true, so both had to be `*bool`: a plain bool cannot tell "the caller omitted this"
+from "the caller said false", and reading omitted as false would have excluded news from every
+default question and refused every job for a range it could not have set. The first draft of the
+resolver used plain bools and the test caught it in one run — which is the argument for writing
+the default-scope test before the implementation, not after.
+
+**A stored resolution beats a re-resolution.** The follow-up path copies the parent's `kinds`
+array rather than resolving it again, so a corpus that gained a new kind between the two runs does
+not quietly widen the child. That is the difference between "the reader's job read this" and "a
+job like the reader's would read this today", and only the first is a scope.
+
+**A scope sentence in a prompt must say nothing when nothing was narrowed.** The planner already
+receives a corpus inventory; adding "kinds book, article" to a default job would have been noise
+that changes the prompt for every existing caller. `scopeSentence` returns an empty string for a
+default scope, so the default prompt is byte-identical to before this task.
+
+Dialectic: no new class. The zero-value lesson is a design decision recorded in the task's own
+plan, and the fingerprint and index-column lessons this task touched are already bullets in
+`corpus-import.mdc` and `paradedb.mdc`.
+
+## Manual test
+
+1. Start the local stack with the database.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `curl -s http://127.0.0.1:8080/readyz` reports `"status":"ok"`.
+
+2. Create a question with a narrowed scope.
+
+   ```bash
+   curl -s -X POST http://127.0.0.1:8080/v1/research \
+     -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+     -d '{"question":"How did the term change?","kinds":["book"],"include_journalism":false}' | jq '{state,method}'
+   ```
+
+   Success: `state` is `awaiting_review` and the request is accepted.
+
+3. Ask for a scope the harvest could not search.
+
+   ```bash
+   curl -s -X POST http://127.0.0.1:8080/v1/research \
+     -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+     -d '{"question":"q","kinds":[]}' | jq '{error,message}'
+   ```
+
+   Success: HTTP 400, `error` is `invalid_scope`, and the message says to choose at least one kind.
+   No job is created.
+
+4. Read the report of the first job and check the scope line.
+
+   Success: the report opens with a sentence naming the method, the kinds and the news choice —
+   "Surveyed the range of positions the corpus holds; book only; news outlets excluded." — and the
+   Markdown, print page and EPUB exports carry the same sentence.
 
 ## Notes
 
@@ -268,13 +370,18 @@ report line states what was asked, never what was measured.
 | S5 | Apply the stored scope to every harvest search. | `533914b` |
 | S6 | Tell the planner what the job may read. | `9f0edf8` |
 | S7 | State the scope on the report and its exports. | `ccd533b` |
-| S8 | Carry a follow-up's scope from its parent. | — |
+| S8 | Carry a follow-up's scope from its parent. | `7bedd75` |
+| S9 | Record close-out for the question scope. | — |
 
 S2 departs from the plan's original shape in one way worth recording: rather than threading a
 `JobScope` argument through `Backend.Create`, `Engine.Create`, `Service.start` and twenty test
 call sites, the columns are written by a `SetResearchScope` setter after insert, the same way
 `SetResearchFocusOnly` already works. The scope is a fact about a job, not a parameter of
 creating one, and the setter keeps the create signature stable.
+
+S4 and S8 folded two plan slices: the create body and the follow-up inheritance both exist to
+carry a scope the resolver produced, so they shipped with the surfacing rather than as separate
+API-only commits.
 
 Subject machine check:
 
