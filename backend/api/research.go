@@ -27,6 +27,10 @@ const maxResearchBody = 16_384
 // ResearchRunner creates a plan, reads it back, and runs the checkpoint.
 type ResearchRunner interface {
 	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
+	// StartScoped creates a first question with the reader's scope resolved.
+	StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (research.View, error)
+	// ResolveJobScopeRequest turns a create's request into the ceiling the job stores.
+	ResolveJobScopeRequest(ctx context.Context, req research.JobScopeRequest) (store.JobScope, error)
 	// StartFollowUp continues a finished job in its own thread, with no checkpoint.
 	StartFollowUp(ctx context.Context, owner string, req research.FollowUp) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
@@ -290,13 +294,18 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Question       string   `json:"question"`
-		Method         string   `json:"method"`
-		ConversationID string   `json:"conversation_id"`
-		FollowUpOf     string   `json:"follow_up_of"`
-		FocusWorks     []string `json:"focus_works"`
-		FocusOnly      bool     `json:"focus_only"`
-		Mode           string   `json:"mode"`
+		Question        string     `json:"question"`
+		Method          string     `json:"method"`
+		ConversationID  string     `json:"conversation_id"`
+		FollowUpOf      string     `json:"follow_up_of"`
+		FocusWorks      []string   `json:"focus_works"`
+		FocusOnly       bool       `json:"focus_only"`
+		Mode            string     `json:"mode"`
+		Kinds           []string   `json:"kinds"`
+		IncludeNews     *bool      `json:"include_journalism"`
+		PublishedAfter  *time.Time `json:"published_after"`
+		PublishedBefore *time.Time `json:"published_before"`
+		RangeStated     *bool      `json:"range_stated"`
 	}
 	raw, err := io.ReadAll(io.LimitReader(r.Body, maxResearchBody+1))
 	if err != nil || len(raw) > maxResearchBody {
@@ -333,7 +342,16 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			FocusWorks: body.FocusWorks, FocusOnly: body.FocusOnly,
 		})
 	} else {
-		view, err = h.runner.Start(r.Context(), id.Subject, convID, attach, body.Question, body.Method)
+		scope, serr := h.runner.ResolveJobScopeRequest(r.Context(), research.JobScopeRequest{
+			Kinds: body.Kinds, IncludeJournalism: body.IncludeNews,
+			PublishedAfter: body.PublishedAfter, PublishedBefore: body.PublishedBefore,
+			RangeStated: body.RangeStated,
+		})
+		if serr != nil {
+			h.writeScopeErr(w, serr)
+			return
+		}
+		view, err = h.runner.StartScoped(r.Context(), id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, scope)
 	}
 	if err != nil {
 		h.writeStartErr(w, err, view)
@@ -681,6 +699,25 @@ func (h *researchHandler) events(w http.ResponseWriter, r *http.Request) {
 
 func terminalState(state string) bool {
 	return state == "done" || state == "failed" || state == "cancelled"
+}
+
+func (h *researchHandler) writeScopeErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, research.ErrScopeEmptyKinds):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "choose at least one kind of work to search")
+	case errors.Is(err, research.ErrScopeOtherKind):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "anything filed as other is never searched, so remove it")
+	case errors.Is(err, research.ErrScopeUnknownKind):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "this library does not hold that kind of work")
+	case errors.Is(err, research.ErrScopeRepeatedKind):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "the same kind was chosen twice")
+	case errors.Is(err, research.ErrScopeInvertedRange):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "the from date is after the to date")
+	case errors.Is(err, research.ErrScopeRangeSilent):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "say whether the range was chosen, or clear the dates")
+	default:
+		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "scope_resolve_failed")
+	}
 }
 
 func (h *researchHandler) writeStartErr(w http.ResponseWriter, err error, view research.View) {
