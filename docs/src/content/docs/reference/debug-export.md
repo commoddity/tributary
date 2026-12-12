@@ -19,9 +19,9 @@ debug:
   research_export: true
 ```
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `debug.research_export` | `false` | `TRIBUTARY_DEBUG__RESEARCH_EXPORT` |
+| Key | Default |
+| --- | --- |
+| `debug.research_export` | `false` |
 
 The flag is read at startup and does all three of these or none of them:
 
@@ -33,6 +33,11 @@ The flag is read at startup and does all three of these or none of them:
 
 It is reported to the browser as `debug.research_export` on `GET /v1/runtime`, so
 the app shows the button only on an instance that also serves the route.
+
+There is no environment variable for it, and setting one fails startup rather than
+being ignored: `config: unknown environment variable "TRIBUTARY_DEBUG__RESEARCH_EXPORT"`.
+The flag is a development switch, so it belongs in the config file beside the
+corpus it describes, not in a deployment environment.
 
 Turn it off again when the diagnosis is done. The trace stores passages
 verbatim, which is the same corpus text a search API already returns, but it

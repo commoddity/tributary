@@ -497,9 +497,9 @@ func TestLoad(t *testing.T) {
 			want: with(func(c *Config) { c.DebugResearchExport = true }),
 		},
 		{
-			name:    "debug export from env",
+			name:    "debug export is YAML only",
 			environ: []string{"TRIBUTARY_DEBUG__RESEARCH_EXPORT=true"},
-			want:    with(func(c *Config) { c.DebugResearchExport = true }),
+			errHas:  []string{`unknown environment variable "TRIBUTARY_DEBUG__RESEARCH_EXPORT"`},
 		},
 		{name: "bad debug export", yaml: "debug:\n  research_export: canary\n", errHas: []string{"debug.research_export"}, errNot: "canary"},
 		{name: "missing file", path: "does-not-exist.yaml", errHas: []string{"config: open"}},

@@ -202,7 +202,6 @@ var envKeys = map[string]string{
 	"TRIBUTARY_RESEARCH__LEASE_TTL":            "research.lease_ttl",
 	"TRIBUTARY_RESEARCH__RERANK":               "research.rerank",
 	"TRIBUTARY_RESEARCH__TEMPERATURE":          "research.temperature",
-	"TRIBUTARY_DEBUG__RESEARCH_EXPORT":         "debug.research_export",
 	"TRIBUTARY_READING__TRANSCRIPT_PAD":        "reading.transcript_pad",
 	"TRIBUTARY_LINKS__DENY_HOSTS":              "links.deny_hosts",
 	"TRIBUTARY_DISPLAY__FULL_TEXT":             "display.full_text",
