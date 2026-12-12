@@ -51,6 +51,15 @@
     -->
     <link rel="stylesheet" href="/src/fonts.css" />
     <!--
+      The theme class, before the critical paint below reads it.
+
+      A classic script: it blocks parsing, so `.dark` is on <html> by the time the
+      browser resolves the background colour. A module would be deferred, and the page
+      would paint light and then flip. Lives in public/ because the production CSP is
+      `script-src 'self'` with no unsafe-inline.
+    -->
+    <script src="/theme.js"></script>
+    <!--
       Critical paint, before any stylesheet or module arrives.
 
       The app's styles are a module import, so on a cold reload the browser paints
@@ -68,8 +77,15 @@
         color-scheme: light dark;
         background-color: #ffffff;
       }
+      /* The theme script above sets `.dark` on <html> before this paints, so the two
+         agree. The media query remains as the answer for a browser that runs no script
+         at all: the app renders nothing then, but the canvas should still match the OS. */
+      html.dark {
+        background-color: #0a0a0a;
+        color-scheme: dark;
+      }
       @media (prefers-color-scheme: dark) {
-        :root {
+        html:not(.light) {
           background-color: #0a0a0a;
         }
       }

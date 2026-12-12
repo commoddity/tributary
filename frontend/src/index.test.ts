@@ -45,16 +45,32 @@ function oklchHex(value: string): string {
 describe('first paint', () => {
   const root = oneRule(':root')
   const dark = (() => {
-    // `lastIndexOf`: the first match is `@custom-variant dark (@media
-    // (prefers-color-scheme: dark))` near the top, not the theme block.
-    const start = css.lastIndexOf('@media (prefers-color-scheme: dark)')
+    // Dark tokens are a class now, applied by the theme script before paint, because
+    // there is a switch in the header and the reader decides.
+    const start = css.indexOf('.dark {')
     return css.slice(start, start + 600)
   })()
 
   it('paints the page background before any stylesheet loads', () => {
     expect(html).toContain('background-color')
-    // Both schemes, or one of them flashes the browser's own default.
+    // Both themes, or one of them flashes the browser's own default.
+    expect(html).toContain('html.dark')
     expect(html).toMatch(/@media \(prefers-color-scheme: dark\)/)
+  })
+
+  /**
+   * The class is set before the critical paint reads it, or the page flips.
+   *
+   * A module script would be deferred, so the theme would arrive after the first paint.
+   * The script must be classic and must come before the style block that uses `.dark`.
+   */
+  it('sets the theme class before the paint that reads it', () => {
+    const script = html.indexOf('/theme.js')
+    const style = html.indexOf('html.dark')
+    expect(script).toBeGreaterThan(-1)
+    expect(script).toBeLessThan(style)
+    const tag = html.slice(html.lastIndexOf('<script', script), script)
+    expect(tag).not.toContain('type="module"')
   })
 
   /**

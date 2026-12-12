@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 
 import ChatRuntimeBanner from '@/components/ChatRuntimeBanner.vue'
 import SettingsMenu from '@/components/SettingsMenu.vue'
+import ThemeToggle from '@/components/ThemeToggle.vue'
 import Toast from '@/components/ui/toast/Toast.vue'
 import SignInView from '@/components/SignInView.vue'
 import logoUrl from '@/assets/tributary.svg'
@@ -91,11 +92,14 @@ async function signOut() {
           <router-link to="/research" class="text-muted-foreground hover:text-foreground">Research</router-link>
         </nav>
       </div>
-      <SettingsMenu
-        v-if="view === 'app' && state && 'subject' in state"
-        :subject="state.subject"
-        :on-sign-out="signOut"
-      />
+      <div class="flex items-center gap-1">
+        <ThemeToggle />
+        <SettingsMenu
+          v-if="view === 'app' && state && 'subject' in state"
+          :subject="state.subject"
+          :on-sign-out="signOut"
+        />
+      </div>
     </header>
 
     <p v-if="view === 'loading'" class="text-muted-foreground px-3 py-6 text-sm" role="status">Loading…</p>
