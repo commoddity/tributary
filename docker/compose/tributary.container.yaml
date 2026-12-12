@@ -1,0 +1,8 @@
+# Container settings for the API image, merged over the operator's config.
+#
+# A container binds all interfaces and reads its config from a mounted path; the
+# operator's file says 127.0.0.1 because it is written for a host process. This
+# file supplies the difference, so compose sets no non-secret environment
+# variable at all: TRIBUTARY_CONFIG is a comma-separated list and later files win.
+http:
+  listen: 0.0.0.0:8080

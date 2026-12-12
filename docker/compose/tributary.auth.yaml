@@ -1,0 +1,16 @@
+# Local zeroauthy wiring, merged over the operator's config and the container
+# overlay. The auth host resolves only inside this Compose network, so these
+# values cannot live in the operator's file. Secrets stay in the environment.
+identity:
+  issuer: https://localhost:8443/
+  audience: https://api.example.test
+  ca_file: /certs/tributary-ca.pem
+  management_client_id: tributary-admin
+  connection: Username-Password-Authentication
+
+web_auth:
+  issuer: https://localhost:8443/
+  client_id: tributary-web
+  audience: https://api.example.test
+  redirect_uri: http://127.0.0.1:5173/v1/auth/callback
+  logout_redirect_uri: http://127.0.0.1:5173/
