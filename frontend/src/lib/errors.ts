@@ -89,6 +89,12 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
         message: 'Research is not set up on this instance yet. An administrator needs to finish configuring it.',
         detail,
       }
+    case 'model_refused':
+      return {
+        message:
+          'The model declined to answer that question from this report. Ask it a narrower way, or about one part of the report.',
+        detail,
+      }
     case 'invalid_question':
       return {
         message: 'The question is empty, or too long to send. Shorten it and try again.',
