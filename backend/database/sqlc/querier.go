@@ -53,6 +53,13 @@ type Querier interface {
 	DeleteSegmentsByDocument(ctx context.Context, documentID int64) error
 	DeleteSourcesByProvider(ctx context.Context, slug string) error
 	DeleteUsageReservation(ctx context.Context, requestID pgtype.UUID) error
+	// The people behind the corpus, most prolific first.
+	//
+	// `::text` is load-bearing: without it sqlc types the unnested column as `interface{}`.
+	FacetAuthors(ctx context.Context) ([]FacetAuthorsRow, error)
+	// The oldest works, with who wrote them. Age is the only selection: naming a canon in the
+	// source would pin it, and a different corpus has a different set of old books.
+	FacetFoundational(ctx context.Context) ([]FacetFoundationalRow, error)
 	FacetKinds(ctx context.Context) ([]FacetKindsRow, error)
 	FacetMonths(ctx context.Context) ([]FacetMonthsRow, error)
 	FacetSources(ctx context.Context) ([]FacetSourcesRow, error)

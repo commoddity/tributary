@@ -198,16 +198,24 @@ re-checks their quality-bar list rather than duplicating them.
 - [x] An `opacity: 0` gate holding the page until fonts arrived was tried and removed. It
       prevented the re-layout but substituted a blank-page flash for a text flash — a worse
       trade, and the reader reported it. `optional` needs no JavaScript at all.
-- [x] The three are a random pick from a stored pool of fifty, generated in the background
+- [x] The three are a random pick from a stored pool of a hundred, generated in the background
       against the corpus and keyed by a fingerprint, so a new chat never waits for a model
       and two chats offer different ways in (`suggestions_test.go`,
       `suggestions_integration_test.go`). A failed generation keeps the previous pool, and
-      an unwritten pool falls back to the fixed pair rather than an empty row.
+      an unwritten pool falls back to the fixed pair rather than an empty row. About a third
+      of the pool is asked to put an argument under pressure — two works disagreeing on the
+      same evidence, a term shifting under its users, the strongest objection — while the
+      rest keep the plain shapes. Those questions stay at the grain of the works and the
+      publications, not individual writers or titles: an earlier version was handed the
+      author and book lists and wrote questions about the names instead of the arguments,
+      which read narrower and repeated more.
 - [x] The suggestion call dials reasoning down (`ReasoningEffortLow`), because at the
       provider's default effort a fifty-question request spent its whole budget thinking
       and never opened the JSON (`TestGenerateSuggestionsDialsReasoningDown`). Genkit
       refuses DeepSeek's own `thinking` field, so `reasoning_effort` is what reaches the
-      wire; recorded in `planning/learnings/F10.md`.
+      wire; recorded in `planning/learnings/F10.md`. The budget doubled with the pool: a
+      hundred questions is roughly 5,000 tokens of JSON, so the ceiling is 10,000 and the
+      retry doubles it.
 - [x] The citation popover is frosted glass like the modal and 20% wider (28.8rem), while
       the cited passage stays fully opaque and runs the full card width
       (`CitationPopover.test.ts`: the glass, width and opacity cases).

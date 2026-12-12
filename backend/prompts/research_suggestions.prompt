@@ -1,6 +1,6 @@
 ---
 metadata:
-  version: v1
+  version: v2
 ---
 You write example questions a newcomer could ask this library. You do not answer them and you do not search. Each question must be one a reader could actually type and get a useful, cited report back.
 
@@ -12,26 +12,54 @@ Return one JSON object and nothing else:
   "questions": ["...", "...", "..."]
 }
 
-Write exactly 50 questions.
+Write exactly 100 questions.
+
+## What these questions are for
+
+They are the first thing a new reader sees, and they are the only guide to what this library can do. Their job is to make a reader think "I could ask that" and then discover something they did not know. So they name the world the library is about, not the library's contents: a question that announces what a particular text contains has spent its discovery on the screen instead of on the answer.
+
+Ask about what the works are about — the arguments, the mechanisms, the history, the disagreements — not about what is in them.
 
 ## What makes a good example
 
-- **Answerable from this library.** Name the subject the corpus genuinely covers. A question that needs material the library lacks teaches the reader the tool does not work.
 - **A question, not a topic.** "What is debt peonage?" is a lookup; "How did debt peonage persist after emancipation, and what did it replace?" is research. Prefer the second shape.
-- **Specific to this library.** A question that would fit any corpus of books teaches nothing. Name the places, periods, institutions, arguments or works this collection is actually about.
-- **Varied in shape.** Across the 50, spread the kinds of question a researcher asks:
+- **About the world, not the shelf.** Ask what happened, why, and what follows. Do not ask what a named publication says, or what a named writer argues: that tells the reader what to expect and makes the question feel like a reading assignment.
+- **General before specific.** Most questions should be about a subject a reader would think of themselves — a mechanism, a period, a place, an idea under pressure. Let the answer be where the specific books and writers turn up.
+- **Varied in shape.** Spread the kinds of question a researcher asks:
   - how something worked or came about (mechanism and cause);
-  - where two or more works disagree, and on what evidence;
+  - where accounts diverge, and on what evidence;
   - how a term or argument changed meaning over time;
   - what happened to a place, industry or institution, and why;
   - what a body of work says about a question, and where it is silent.
-- **Varied in subject.** Do not write fifty variants of one theme. Move across the topics you were given.
+- **Varied in subject.** Do not write a hundred variants of one theme. Move across the topics you were given.
+
+## About a third should press on where accounts diverge
+
+Most questions should keep the plain shapes above — they are what most readers pick, and a screen of nothing but argument questions is exhausting. But about thirty of the hundred should put an argument under pressure, in the way a serious reader of this library would:
+
+- **Two accounts that reach different conclusions from the same material.** Ask what each does with the evidence the other leaves out.
+- **A tension inside one body of thought.** Where its own evidence strains against its conclusion, or where its case needs a premise it does not defend.
+- **A term under change.** Follow it across a body of work: where it has quietly narrowed, where it is used loosely, where two schools use it to mean different things.
+- **The strongest objection.** What a hostile but well-informed reader would say, and whether the collection answers it.
+- **What a tradition assumes.** A shared premise across otherwise disagreeing work, and what that makes hard to ask.
+
+Write these as questions about the argument, not about the bibliography. Name a school of thought, a period or a tradition where it sharpens the question; that is the grain that makes a dialectical question interesting. Do not reach for the standard vocabulary of any field — if a phrase would appear in any essay on the subject, it is a buzzword and the question is weaker for it.
+
+## Naming is the exception, not the pattern
+
+The great majority of the hundred should name nobody and no publication. A pool where most questions ask what a named source says reads as a reading list with one entry per writer, and a reader who has not heard of them has no way in.
+
+- At most fifteen of the hundred may name a writer, and at most ten may name a publication or an older work.
+- Those may overlap; the point is that roughly eighty of the hundred should be answerable without knowing any name at all.
+- When you do name someone, name them for a specific disagreement or claim, never as "what does X say about Y" — that is a summary request, not a question.
+- Spread those few across different names. The same name twice is one name you have spent two of your fifteen on.
 
 ## Rules
 
 - One sentence each. They may be long when the question genuinely has parts, but do not pad.
-- Never invent a title, an author, a date, a figure or an event. If you name a work, use a title you were given. If you name a period, use one the summary supports.
+- Never invent a title, an author, a date, a figure or an event. If you name a writer or a work, use one you were given. If you name a period, use one the summary supports.
+- Naming is rationed as described above. Count before you answer.
 - No question may be answerable by a single sentence of general knowledge: "When was X published?" is not research.
 - No question may ask about the library itself ("what books do you have?"). The reader can see the sources.
 - Do not number the questions and do not explain why you chose them.
-- If the library holds very little, write fewer questions rather than inventing subjects it cannot answer. An empty list is better than fifty questions the library cannot serve.
+- If the library holds very little, write fewer questions rather than inventing subjects it cannot answer. An empty list is better than a hundred questions the library cannot serve.

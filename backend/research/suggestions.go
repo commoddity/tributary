@@ -17,11 +17,12 @@ const suggestionsPromptFile = "research_suggestions.prompt"
 
 // SuggestionPoolSize is how many questions one generation call asks for.
 //
-// A new chat shows three of them, so 50 gives 19,600 possible triples: a reader meets a
+// A new chat shows three of them, so 100 gives 161,700 possible triples: a reader meets a
 // repeated suggestion only after a long session, and a repeated triple effectively never.
 // Larger pools cost one longer call and drift in quality within the batch, which is why
-// this is a number rather than "as many as the model will give".
-const SuggestionPoolSize = 50
+// this is a number rather than "as many as the model will give". 100 is the current
+// balance: enough variety that the empty state rarely repeats, still one call.
+const SuggestionPoolSize = 100
 
 // SuggestionPick is how many the empty state shows at once.
 //
@@ -60,7 +61,7 @@ type generatedPool struct {
 //
 // It returns the questions it can trust: trimmed, non-empty, deduplicated
 // case-insensitively, and capped at the pool size. A model that returns fewer than asked
-// is fine — a small library genuinely cannot support fifty — so only an empty list is an
+// is fine — a small library genuinely cannot support a hundred — so only an empty list is an
 // error, and the caller decides whether that is worth reporting.
 func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, facets search.Facets) ([]string, error) {
 	if d.Model == nil {
@@ -72,14 +73,14 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, facets search.F
 	}
 	prompt := text + "\n\nWhat the library holds:\n" + suggestionFacetLines(facets)
 	// Reasoning is dialled down for this call. Measured on deepseek-flash: with full
-	// reasoning, a fifty-question request spent its whole 6,000-token budget thinking and
+	// reasoning, a fifty-question request spent its whole budget thinking and
 	// the JSON never opened, so the pool was never written. There is nothing to deliberate
 	// about in brainstorming, and the budget is the thing it was eating.
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages: []model.Message{{Role: "user", Content: prompt}},
-		// Fifty one-sentence questions is roughly 2,500 tokens of JSON. The retry below
-		// covers a model that truncates anyway; this ceiling covers a runaway one.
-		MaxTokens: 6_000,
+		// A hundred one-sentence questions is roughly 5,000 tokens of JSON. The retry
+		// below covers a model that truncates anyway; this ceiling covers a runaway one.
+		MaxTokens: 10_000,
 		Role:      model.RoleUtility,
 		// Structured: `{"questions":[]}` is a valid answer for an empty library.
 		AllowShort:      true,
@@ -94,7 +95,7 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, facets search.F
 		// the same wall, which is why this doubles rather than repeating.
 		if again, serr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:  []model.Message{{Role: "user", Content: prompt}},
-			MaxTokens: 12_000, Role: model.RoleUtility, AllowShort: true,
+			MaxTokens: 20_000, Role: model.RoleUtility, AllowShort: true,
 			ReasoningEffort: model.ReasoningEffortLow,
 		}); serr == nil && again.FinishReason != "length" {
 			resp = again
@@ -118,13 +119,103 @@ func GenerateSuggestions(ctx context.Context, d SuggestionsDeps, facets search.F
 	if len(questions) == 0 {
 		return nil, fmt.Errorf("research: the suggestion model returned no questions")
 	}
-	return questions, nil
+	// Enforcement of the prompt's naming ration: a model that ignores it fills the pool
+	// with "what does X argue", which is the reading-list shape we are avoiding.
+	return limitNaming(questions, facets), nil
+}
+
+// Naming limits. The prompt asks for the same numbers.
+const (
+	maxNamingWriter = 15
+	// Publications and older works share one budget: both name a source, which is the
+	// shape that made questions read as a reading list.
+	maxNamingSource = 10
+)
+
+// limitNaming drops questions naming a writer or source beyond those limits.
+//
+// It drops rather than rewrites and keeps order. Matching is case-sensitive and on the whole
+// name, because a lowercase match dropped good questions that used the same word in prose.
+func limitNaming(questions []string, facets search.Facets) []string {
+	writers := make([]string, 0, len(facets.Authors))
+	for _, a := range facets.Authors {
+		if len(a.Name) >= 4 {
+			writers = append(writers, a.Name)
+		}
+		// The surname alone is how "what does Umi's work argue" names someone without the
+		// full name, and counting only full names let those through.
+		if parts := strings.Fields(a.Name); len(parts) > 1 {
+			if last := parts[len(parts)-1]; len(last) >= 5 && !isCommonWord(last) {
+				writers = append(writers, last)
+			}
+		}
+	}
+	sources := make([]string, 0, len(facets.Foundational)+len(facets.Sources))
+	for _, w := range facets.Foundational {
+		if len(w.Title) >= 8 {
+			sources = append(sources, w.Title)
+		}
+	}
+	for _, s := range facets.Sources {
+		if len(s.Name) >= 4 {
+			sources = append(sources, s.Name)
+		}
+	}
+	if len(writers) == 0 && len(sources) == 0 {
+		return questions
+	}
+
+	namedWriters, namedSources := 0, 0
+	out := make([]string, 0, len(questions))
+	for _, question := range questions {
+		if namesAny(question, sources) {
+			if namedSources == maxNamingSource {
+				continue
+			}
+			namedSources++
+			out = append(out, question)
+			continue
+		}
+		if namesAny(question, writers) {
+			if namedWriters == maxNamingWriter {
+				continue
+			}
+			namedWriters++
+		}
+		out = append(out, question)
+	}
+	return out
+}
+
+// isCommonWord reports whether a word is ordinary English rather than a surname.
+//
+// A false negative here only means the limiter under-counts, which is the safe direction.
+func isCommonWord(word string) bool {
+	switch strings.ToLower(word) {
+	case "movement", "movements", "revolution", "revolutions", "review", "report",
+		"china", "africa", "america", "europe", "asia", "people", "peoples", "press",
+		"news", "journal", "times", "worker", "workers", "labour", "labor", "state",
+		"world", "global", "international", "history", "theory", "capital", "capitalism",
+		"socialism", "communism", "empire", "nation", "nations", "league", "front":
+		return true
+	}
+	return false
+}
+
+// namesAny reports whether text contains one of the names.
+func namesAny(text string, names []string) bool {
+	for _, name := range names {
+		if strings.Contains(text, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // cleanQuestions trims, drops blanks, deduplicates and caps an answer.
 //
 // Deduplication is case-insensitive and ignores trailing punctuation: a model asked for
-// fifty questions will reuse one, and two suggestions that differ only in a full stop
+// a hundred questions will reuse one, and two suggestions that differ only in a full stop
 // read as a mistake in the empty state.
 func cleanQuestions(in []string, max int) []string {
 	seen := make(map[string]bool, len(in))
@@ -149,10 +240,13 @@ func cleanQuestions(in []string, max int) []string {
 
 // suggestionFacetLines describes the corpus for the suggestion prompt.
 //
-// Deliberately a different shape from the planner's facetLines: the planner needs to know
-// what it may *cite*, while this needs to know what the library is *about*. So topics and
-// sources are listed with their counts, kinds are named, and the total is stated once.
+// Not the planner's shape: that one needs what it may cite, this what the library is about.
 func suggestionFacetLines(facets search.Facets) string {
+	// Small on purpose: a long list of names is what produced "what does X argue" as the
+	// dominant shape.
+	const maxAuthors = 12
+	// A handful: more turns the description into a canon list and pulls the pool toward it.
+	const maxFoundational = 15
 	var b strings.Builder
 	if facets.Counts.Documents > 0 {
 		fmt.Fprintf(&b, "- %d works in the library\n", facets.Counts.Documents)
@@ -169,10 +263,30 @@ func suggestionFacetLines(facets search.Facets) string {
 			fmt.Fprintf(&b, "  - %s (%s): %d\n", topic.Name, topic.Category, topic.Count)
 		}
 	}
-	if len(facets.Sources) > 0 {
-		b.WriteString("- Publications:\n")
-		for _, source := range facets.Sources {
-			fmt.Fprintf(&b, "  - %s: %d\n", source.Name, source.Count)
+	// The publications list is deliberately absent: naming sources in the context produced
+	// "how do works in X and Y explain" as the dominant shape, which announces the corpus
+	// instead of opening it.
+	if len(facets.Authors) > 0 {
+		b.WriteString("- Writers whose work appears here:\n")
+		for i, author := range facets.Authors {
+			if i == maxAuthors {
+				break
+			}
+			fmt.Fprintf(&b, "  - %s\n", author.Name)
+		}
+	}
+	if len(facets.Foundational) > 0 {
+		// Described by age, not by a tradition: the specific titles come from the corpus.
+		b.WriteString("- Its oldest works, which the newer writing keeps returning to:\n")
+		for i, work := range facets.Foundational {
+			if i == maxFoundational {
+				break
+			}
+			if len(work.Authors) > 0 {
+				fmt.Fprintf(&b, "  - %s (%d) — %s\n", work.Title, work.Year, strings.Join(work.Authors, ", "))
+			} else {
+				fmt.Fprintf(&b, "  - %s (%d)\n", work.Title, work.Year)
+			}
 		}
 	}
 	if b.Len() == 0 {

@@ -97,8 +97,10 @@ func TestGenerateSuggestionsDeduplicatesAndCaps(t *testing.T) {
 }
 
 func TestGenerateSuggestionsCapsAtThePoolSize(t *testing.T) {
-	questions := make([]string, 0, 80)
-	for i := 0; i < 80; i++ {
+	// More than the pool size, so the cap is what is being measured.
+	asks := SuggestionPoolSize + 20
+	questions := make([]string, 0, asks)
+	for i := 0; i < asks; i++ {
 		questions = append(questions, `"distinct question `+string(rune('a'+i%26))+` `+strings.Repeat("x", i)+`?"`)
 	}
 	deps := suggestionDeps(newMemPool("f1"), `{"questions":[`+strings.Join(questions, ",")+`]}`)
