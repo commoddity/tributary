@@ -40,12 +40,8 @@ func (m *followUpModel) Generate(_ context.Context, req model.GenerateRequest) (
 	switch {
 	case strings.Contains(prompt, "You answer one question about a finished research report"):
 		m.clarifyQ = questionOf(prompt)
-		// Cite the first numbered passage the prompt supplied, quoting its opening so
-		// the quote check has something real to verify.
 		id, text := firstPassage(prompt)
 		if id == 0 {
-			// No evidence at all: the answer must abstain, and this is what a model
-			// that ignores the rule writes. The code drops it.
 			return model.GenerateResponse{Text: "Rupture is a term from geology.", Provider: "fake", Model: "fake"}, nil
 		}
 		quote := firstSentence(text)
@@ -76,9 +72,6 @@ func (m *followUpModel) Stream(context.Context, model.GenerateRequest) (model.St
 	return nil, model.ErrNotConfigured
 }
 
-// TestFollowUpPaths is the F10 proof: a finished report is clarified from its own
-// evidence, and the same report is continued by research further with no checkpoint.
-// Retrieval, storage and the report writer are real; the model is scripted.
 func TestFollowUpPaths(t *testing.T) {
 	ctx := t.Context()
 	st := openResearchDB(t)
@@ -108,7 +101,6 @@ func TestFollowUpPaths(t *testing.T) {
 		},
 	}
 	svc.Steps()
-	// The clarifier's engine answers, so give it the scripted model through a chain.
 	svc.Clarifier.Engine.Chain = chainOf(mdl)
 
 	owner := fmt.Sprintf("f10-proof-%d", time.Now().UnixNano())
@@ -129,7 +121,6 @@ func TestFollowUpPaths(t *testing.T) {
 	}
 	driveToDone(t, ctx, svc, st, view.ID)
 
-	// --- Path 1: a clarification answers from the report's evidence. ---
 	var convID uuid.UUID
 	convID = conv.ConversationID
 	var events []clarify.Event
@@ -156,7 +147,6 @@ func TestFollowUpPaths(t *testing.T) {
 	if strings.Contains(text.String(), "geology") {
 		t.Fatal("an answer with no valid citation was printed")
 	}
-	// It created no job: the thread's job count is unchanged.
 	jobs, err := st.ListResearchJobs(ctx, owner, 20)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +154,6 @@ func TestFollowUpPaths(t *testing.T) {
 	if len(jobs) != 1 {
 		t.Fatalf("a clarification created a job: %d jobs", len(jobs))
 	}
-	// The answer is a turn in the same thread, and its citation resolves.
 	detail, err := st.GetConversation(ctx, owner, convID)
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +173,6 @@ func TestFollowUpPaths(t *testing.T) {
 		t.Fatalf("the clarification left no cited turn in the thread: %d messages", len(detail.Messages))
 	}
 
-	// --- Path 2: research further continues the report with no checkpoint. ---
 	before := mdl.plans
 	next, err := svc.StartFollowUp(ctx, owner, FollowUp{Parent: view.ID, Question: "Widen this to the reception"})
 	if err != nil {
@@ -211,7 +199,6 @@ func TestFollowUpPaths(t *testing.T) {
 	}
 	driveToDone(t, ctx, svc, st, next.ID)
 
-	// Its report lands as a new turn in the same thread.
 	after, err := st.GetConversation(ctx, owner, convID)
 	if err != nil {
 		t.Fatal(err)
@@ -249,10 +236,6 @@ func (abstainModel) Stream(context.Context, model.GenerateRequest) (model.Stream
 	return nil, model.ErrNotConfigured
 }
 
-// TestClarificationAbstainsWithoutACitedClaim is Success 3: a report whose works cannot
-// answer the question gets the abstention, not an uncited answer from the model's own
-// knowledge. The claim is fluent and plausible, which is exactly why the code check has
-// to catch it.
 func TestClarificationAbstainsWithoutACitedClaim(t *testing.T) {
 	ctx := t.Context()
 	st := openResearchDB(t)
@@ -272,8 +255,6 @@ func TestClarificationAbstainsWithoutACitedClaim(t *testing.T) {
 	if err := st.LinkResearchJob(ctx, job.ID, conv); err != nil {
 		t.Fatal(err)
 	}
-	// One stored report citing one real chunk, so there is evidence to cite and the
-	// model still refuses to cite it.
 	resp, err := retriever.Search(ctx, searchRequestForEvidence())
 	if err != nil || len(resp.Hits) == 0 {
 		t.Fatalf("no chunk to cite: %v", err)
@@ -329,11 +310,6 @@ func searchRequestForEvidence() search.SearchRequest {
 }
 
 // cleanOwner removes every row a test created for one subject, in dependency order.
-//
-// The shared database is why this matters: a job left in planning is runnable, so a
-// later test's `RunOnce` claims it and counts a planner call against itself. Events and
-// effects have no cascade, so deleting the job first silently fails and leaves the
-// subject behind — which is how this was found.
 func cleanOwner(t *testing.T, st *store.Store, owner string) {
 	t.Helper()
 	t.Cleanup(func() {
@@ -358,8 +334,6 @@ func driveToDone(t *testing.T, ctx context.Context, svc *Service, st *store.Stor
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		// RunJob, not RunOnce: RunOnce claims the oldest runnable job in the shared
-		// database, so it stepped another test's job and was counted against this one.
 		if _, err := svc.Engine.RunJob(ctx, "proof", id); err != nil {
 			t.Fatalf("worker: %v", err)
 		}

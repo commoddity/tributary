@@ -18,11 +18,6 @@ type flusherRecorder struct {
 
 func (f *flusherRecorder) Flush() { f.flushes++ }
 
-// unwrappable is the access-log wrapper's shape: it embeds a ResponseWriter and
-// deliberately does not re-export Flush. A wrapper like this is what made every
-// research progress event invisible: the type assertion to http.Flusher failed,
-// the writer fell back to a no-op, and nothing reached the browser until the
-// handler returned.
 type unwrappable struct {
 	http.ResponseWriter
 }

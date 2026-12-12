@@ -1,9 +1,4 @@
 // Building a floor from a stored label.
-//
-// The tracked record is derived from a stored label rather than typed in, because a
-// hand-typed figure is a memory and a derived one can be re-checked against the file
-// it came from. Targets are the exception: where the work should go is a person's
-// judgement, so those are applied afterwards.
 package evals
 
 import (
@@ -19,11 +14,6 @@ import (
 const FloorFile = "backend/evals/floor.yaml"
 
 // FloorHeader is the explanation written above a recorded floor.
-//
-// It lives in code rather than in the file because the file is regenerated from a
-// stored label, and a comment in a generated file is lost the first time it is
-// rewritten. Measured: one `floor set` dropped the whole header, leaving a record that
-// states figures without saying what they measure.
 const FloorHeader = `# The recorded state of the four key dimensions.
 #
 # Updated only when a measured change is accepted, never edited to match a number
@@ -44,10 +34,6 @@ const FloorHeader = `# The recorded state of the four key dimensions.
 `
 
 // FloorFromLabel derives a floor record from one stored controls label.
-//
-// The figure and the status come from the label's own validation, never from a
-// caller's argument. A dimension the label says is unvalidated gets no floor, which
-// is the difference between "we measured zero" and "we cannot measure it".
 func FloorFromLabel(label string, results ControlResults) (Floor, error) {
 	if len(results.Validation) == 0 {
 		return Floor{}, fmt.Errorf("evals: label %q carries no validation to record", label)
@@ -79,18 +65,12 @@ func FloorFromLabel(label string, results ControlResults) (Floor, error) {
 			Dimension: key,
 			Label:     label,
 			Instrument: FloorInstrument{
-				// Rounded to the precision the file speaks in, so a re-record does not
-				// write twenty decimal places for a figure that is a ratio of small
-				// integers.
 				Sensitivity:    round2(bestSensitivity(*found)),
 				StabilityKappa: round2(found.Stability.Value),
 				OffTarget:      round2(found.OffTarget),
 				Status:         found.Status,
 			},
 		}
-		// The floor is the figure just measured, and only on a validated instrument.
-		// Setting it lower would accept a future fall on day one; setting it at zero
-		// would make it a decorative number.
 		if found.Validated() {
 			value := round2(bestSensitivity(*found))
 			record.Instrument.MinSensitivity = &value
@@ -140,11 +120,6 @@ func WithTarget(f Floor, d Dimension, sensitivity float64) Floor {
 }
 
 // CarryForward keeps the parts of a record that are a person's judgement.
-//
-// A target and its note say where the work should go, and a product note says what a
-// pass rate does not mean. None of those can be derived from a label, so re-recording
-// the figures must not erase them — the alternative is that a routine `floor set`
-// quietly deletes the goals it was meant to track.
 func CarryForward(previous, next Floor) Floor {
 	out := next
 	out.Dimensions = append([]FloorDimension(nil), next.Dimensions...)
@@ -170,10 +145,6 @@ func CarryForward(previous, next Floor) Floor {
 }
 
 // RefuseLoweredFloors reports a dimension whose floor would fall.
-//
-// A floor moving down is a smaller claim than the one already published, and the
-// difference between noticing that and quietly accepting it is the whole point of
-// having a record. The caller must opt in and say why in the commit.
 func RefuseLoweredFloors(previous, next Floor) error {
 	var lowered []string
 	for _, before := range previous.Dimensions {
@@ -211,10 +182,6 @@ type DimensionRate struct {
 }
 
 // ReadReportDimensionRates reads a stored run and returns each dimension's pass rate.
-//
-// The rates come from the answers rather than from a per-dimension summary, because a
-// stored comparison aggregates agreement with a person while this needs the share of
-// answers that passed. Both shapes exist and only one answers "is the app still good".
 func ReadReportDimensionRates(path string) (map[Dimension]DimensionRate, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

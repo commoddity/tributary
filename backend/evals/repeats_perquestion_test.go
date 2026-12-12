@@ -7,13 +7,6 @@ import (
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// TestCompare_showsPerQuestionSpread checks that a pooled rate cannot hide an unstable
-// question.
-//
-// Measured overnight: five identical runs of five questions. The pooled judged spread was
-// 0.217, which read as "the system is unstable". Per question, four were stable (one verdict
-// apart) and one swung 7 of 15 dimensions. Pooled, the unstable question is invisible; the
-// per-question table is what says which question to look at.
 func TestCompare_showsPerQuestionSpread(t *testing.T) {
 	samples := []evals.RunSample{
 		{Name: "run-1", Judged: 0.55, JudgedVerdicts: 15,
@@ -35,9 +28,6 @@ func TestCompare_showsPerQuestionSpread(t *testing.T) {
 	}
 }
 
-// TestCompare_perQuestionShowsEveryGroupsQuestions is the regression for a silent omission:
-// the table used to read its question list from the first group only, so a question measured
-// by a later configuration was dropped without a trace.
 func TestCompare_perQuestionShowsEveryGroupsQuestions(t *testing.T) {
 	a := evals.Summarise("research", []evals.RunSample{
 		{Name: "r1", Judged: 0.8, JudgedVerdicts: 15, PerQuestion: map[string]float64{"q1": 0.9}},

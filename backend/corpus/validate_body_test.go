@@ -150,9 +150,6 @@ func TestValidatorRejectsListLike(t *testing.T) {
 }
 
 func TestValidatorRejectsNonProse(t *testing.T) {
-	// Long enough and not link-dense, but no sentence structure: the shape of a
-	// tag cloud or a flattened table. Either shape check may catch it; what
-	// matters is that it is refused.
 	var b strings.Builder
 	for i := 0; i < 120; i++ {
 		b.WriteString("geography migration agriculture scholarship cooperation governance ")
@@ -198,9 +195,6 @@ where the words are shorter and the sentences do not end`
 }
 
 func TestValidatorRejectsBoilerplatePage(t *testing.T) {
-	// Real consent, paywall and error pages are not short: they are full of
-	// prose about cookies, subscriptions and error codes. Each fixture is
-	// therefore long enough to clear the floor on its own.
 	filler := " We use this information to improve the service and to measure how " +
 		"the site performs for visitors on every device and connection. You can " +
 		"change your choices at any time from the settings panel in the footer of " +
@@ -238,8 +232,6 @@ func TestValidatorKeepsProseAboutBoilerplateTopics(t *testing.T) {
 }
 
 func TestValidatorReportsEveryIssue(t *testing.T) {
-	// Short and a consent page: both reasons must appear, so a caller sees the
-	// whole picture rather than the first failure.
 	issues := DefaultValidator.Validate("We value your privacy.", chromePage())
 	if len(issues) < 2 {
 		t.Fatalf("issues = %v, want more than one reason", issues)

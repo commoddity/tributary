@@ -7,9 +7,6 @@ import (
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// TestReport_scoredQuestionsCountsComparisonAnswers checks that the headline count comes
-// from every answer the report holds. The research arm judges inside the comparison, so a
-// count of r.Questions printed "0 scored" directly above a real judged score.
 func TestReport_scoredQuestionsCountsComparisonAnswers(t *testing.T) {
 	r := evals.Report{
 		Set: "research-rubric", StartedAt: "2026-12-09T00:00:00Z",

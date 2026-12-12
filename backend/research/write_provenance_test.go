@@ -10,10 +10,6 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 )
 
-// TestEvidenceProvenance_namesWhatThePassageIs checks the line the writer reads above each
-// passage. The judge is told "a passage whose kind is book is primary text; an article
-// discussing that theorist is commentary" and is given those fields. The writer was given
-// only source and title, so it could not answer the question the judge scores it on.
 func TestEvidenceProvenance_namesWhatThePassageIs(t *testing.T) {
 	published := time.Date(1887, 1, 1, 0, 0, 0, 0, time.UTC)
 
@@ -35,8 +31,6 @@ func TestEvidenceProvenance_namesWhatThePassageIs(t *testing.T) {
 			Authors: []string{"A. Writer"}, Kind: "article",
 			SectionPath: []string{"Section 2"},
 		},
-		// The failure this exists for: the body quotes Marx, the title says curriculum, and
-		// without the kind the writer cannot tell which voice it is writing in.
 		want: []string{"A. Writer", "article", "Section 2"},
 	}, {
 		name: "a row with no section still names what it is",
@@ -69,11 +63,8 @@ func TestEvidenceProvenance_namesWhatThePassageIs(t *testing.T) {
 	}
 }
 
-// TestWrite_marksAPassageClippedByTheWriter checks the writer is told when the text it reads
-// is a window, not the whole passage. The judge can see that a passed truncated=true; a
-// writer that does not know will treat a partial argument as the author's complete position.
 func TestWrite_marksAPassageClippedByTheWriter(t *testing.T) {
-	long := strings.Repeat("a passage of real argument. ", 400) // well over evidenceContextChars
+	long := strings.Repeat("a passage of real argument. ", 400)
 	m := &requestModel{text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
 	if _, err := Write(context.Background(), store.ResearchJob{
 		ID: uuidMust(t), Question: "q", Method: "literature-review",

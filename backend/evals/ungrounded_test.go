@@ -10,10 +10,6 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 )
 
-// TestPlainLLM_isScoredWithoutCitationDimensions is the rule that makes the
-// baseline a fair comparison: an answer produced with no retrieval cannot fail to
-// cite what it was never given. Scoring it on citation precision would report a
-// guaranteed zero and read as a retrieval defect.
 func TestPlainLLM_isScoredWithoutCitationDimensions(t *testing.T) {
 	q := evals.Question{
 		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral,
@@ -74,7 +70,6 @@ func TestPlainLLM_makesNoRetrievalCall(t *testing.T) {
 		answer:    answer,
 		judge:     judge,
 	})
-	// A retriever that fails the test if it is ever called.
 	h.runner = evals.NewRunner(evals.Options{
 		Set:       evals.Set{Name: "s", Questions: []evals.Question{q}},
 		Chain:     h.chain,
@@ -100,26 +95,12 @@ func TestPlainLLM_makesNoRetrievalCall(t *testing.T) {
 	}
 }
 
-// TestPlainLLM_doesNotRunThePerClaimPass is the guard on a comparison that was
-// silently poisoned.
-//
-// The per-claim pass verifies a quote against a supplied passage. An ungrounded
-// answer has no passages by design, so running it there marks every claim
-// unsupported — not because the answer was wrong but because there was nothing to
-// check against. In one measured run that turned 209 of 209 claims into
-// "unsupported", which reads as a catastrophic grounding failure in the very arm
-// that exists to be the honest comparison.
 func TestPlainLLM_doesNotRunThePerClaimPass(t *testing.T) {
 	q := evals.Question{
 		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral,
 		Mode: evals.ModeGrounded, Question: "What is X?", Notes: "It must say Y.",
 	}
-	// One long sentence, so ExtractClaims would find a claim to judge.
 	answer := "Capital tends to concentrate because the larger firm can afford machinery that the smaller one cannot, and the advantage compounds over time."
-	// Script the rubric judgement and then a claim reply, so the per-claim pass has
-	// something to consume. Without the extra step the fake chain simply runs dry and
-	// the pass is skipped for the wrong reason, which would make this test pass
-	// whatever the code did.
 	claimReply := `{"verdict":"supported","passage":1,"quote":"A passage.","note":"ok"}`
 	h := newHarness(t, harnessOpts{
 		questions:     []evals.Question{q},

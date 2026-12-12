@@ -33,7 +33,6 @@ ctx = ssl.create_default_context(cafile=ca)
 # Published local-development values from docker/auth/seed.yaml.
 ADMIN_CLIENT = ("tributary-admin", "local-admin-secret-not-for-production")
 
-
 def call(path, body=None, token=None, form=False):
     data, ctype = None, None
     if body is not None:
@@ -56,7 +55,6 @@ def call(path, body=None, token=None, form=False):
         return e.code, detail
     except urllib.error.URLError as e:
         sys.exit(f"auth-bootstrap: cannot reach {base}: {e.reason}")
-
 
 status, tok = call(
     "/oauth/token",
@@ -105,14 +103,6 @@ print(f"auth-bootstrap: {assigned} role assignment(s) applied")
 PY
 
 # The browser must trust the local dev CA in docker/auth/certs/ca.pem.
-#
-# The CA is stable (unlike a throwaway one), so this runs once per machine; it
-# is idempotent. Two stores matter, and a snap-packaged Chromium cannot read
-# the first:
-#   ~/.pki/nssdb                          distribution Chromium and Chrome
-#   ~/snap/chromium/current/.pki/nssdb    snap Chromium (confined: it cannot
-#                                         see ~/.pki, so a CA added there is
-#                                         ignored)
 NICKNAME="tributary local dev CA"
 add_ca() {
 	local db="$1"

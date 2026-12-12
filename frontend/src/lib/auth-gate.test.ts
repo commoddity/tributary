@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 
-import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { authGate, type GateInput } from './auth-gate'
@@ -35,16 +34,12 @@ describe('authGate', () => {
   })
 
   it('shows a configuration notice when sign-in is not configured', () => {
-    // Without web_auth the app cannot authenticate at all; say so instead of
-    // offering a button that cannot work.
     expect(authGate(input({ configured: false }))).toBe('unconfigured')
   })
 })
 
 describe('TokenField removal', () => {
   it('is deleted and nothing references it', async () => {
-    // Read the source files as text: a bundler import of a missing file fails
-    // at build time, so this asserts on the strings instead.
     const files = import.meta.glob('../**/*.{ts,vue}', { query: '?raw', import: 'default', eager: true }) as Record<
       string,
       string

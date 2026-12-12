@@ -71,9 +71,6 @@ func (h *handler) writeErr(w http.ResponseWriter, operation string, err error) {
 		h.log.Info(operation, "outcome", "failure", "operation", operation, "error_class", "not_found")
 		writeAPIError(w, http.StatusNotFound, "not_found", "chunk not found")
 	default:
-		// Never swallow the reason. A bare `internal` here hid the cause of a
-		// failing search for two rounds: the client saw a 500 and the log said
-		// only "internal".
 		h.log.Error(operation, "outcome", "failure", "operation", operation,
 			"error_class", "internal", "error", err.Error())
 		writeAPIError(w, http.StatusInternalServerError, "internal", "internal error")

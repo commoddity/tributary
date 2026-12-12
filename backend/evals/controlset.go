@@ -1,9 +1,4 @@
 // Control sets on disk.
-//
-// A control is a stored report with one defect in it, and judging the same controls
-// before and after a rubric change is the only way to tell whether the change made
-// the instrument better or merely different. That requires the controls to be a
-// file: byte-stable, re-readable, and never regenerated underneath a measurement.
 package evals
 
 import (
@@ -51,10 +46,6 @@ const SpotCheckFile = "spot-check.md"
 const ConfirmationsFile = "confirmations.yaml"
 
 // WithinPrivateOut reports whether a path may be written by a controls command.
-//
-// Generated and broken reports carry corpus text, so they are private material
-// wherever the original set came from. Refusing an outside path is the same rule
-// OutputDir applies to a run.
 func WithinPrivateOut(path string) bool {
 	if strings.TrimSpace(path) == "" {
 		return false
@@ -62,14 +53,6 @@ func WithinPrivateOut(path string) bool {
 	return withinDir(path, PrivateOutDir)
 }
 
-// LoadOriginals reads a stored run and returns the answers a control can be built
-// from, each paired with its question.
-//
-// An answer needs a report because the transforms edit report structure, and it
-// needs passages because a generated rewrite and the citation layers both read them.
-// The question comes from the run's own QuestionSet rather than a file on disk: a
-// report is evidence of the rubric it was judged against, and the set may have
-// changed since.
 func LoadOriginals(path string) ([]Question, []Answer, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -92,8 +75,6 @@ func LoadOriginals(path string) ([]Question, []Answer, error) {
 		}
 		q, ok := byID[a.QuestionID]
 		if !ok {
-			// Without the question the transforms have no rubric and the generated
-			// rewrites no subject. Skipping is honest; inventing a question is not.
 			continue
 		}
 		if seen[a.QuestionID] {
@@ -110,11 +91,6 @@ func LoadOriginals(path string) ([]Question, []Answer, error) {
 	return questions, answers, nil
 }
 
-// RenderControlSheet writes spot-check.md and confirmations.yaml from the stored
-// controls.json, leaving controls.json itself untouched.
-//
-// Answers already in confirmations.yaml are carried across, so re-rendering the sheet
-// in a new order never costs a person the work they had done.
 func RenderControlSheet(dir string) error {
 	set, err := ReadControlSet(dir)
 	if err != nil {
@@ -123,19 +99,10 @@ func RenderControlSheet(dir string) error {
 	if err := os.WriteFile(filepath.Join(dir, SpotCheckFile), []byte(RenderSpotCheck(set)), 0o644); err != nil {
 		return fmt.Errorf("evals: write %s: %w", SpotCheckFile, err)
 	}
-	// A re-render changes only the order, so every answer still describes the text it
-	// was written about and the set on disk is both before and after.
 	return writeConfirmations(dir, set, set)
 }
 
 // WriteControlSet writes controls.json, spot-check.md and confirmations.yaml.
-//
-// Existing generated controls are kept exactly as they are: re-running `make` after
-// a rubric change must judge the same generated text, or the comparison measures the
-// rewriter as well as the judge.
-//
-// The caller decides whether dir may be written; commands check it with
-// WithinPrivateOut. The library takes the directory so a test can use a temp tree.
 func WriteControlSet(dir string, set ControlSet) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fmt.Errorf("evals: create controls dir: %w", err)
@@ -157,9 +124,6 @@ func WriteControlSet(dir string, set ControlSet) error {
 	if err := os.WriteFile(filepath.Join(dir, SpotCheckFile), []byte(RenderSpotCheck(set)), 0o644); err != nil {
 		return fmt.Errorf("evals: write %s: %w", SpotCheckFile, err)
 	}
-	// Answers already written are carried across, but only for a control whose text this
-	// rebuild did not change. A confirmation is a reading of specific prose: carrying it
-	// onto regenerated text would attribute a judgement to a page nobody read.
 	if err := writeConfirmations(dir, set, previous); err != nil {
 		return err
 	}
@@ -167,12 +131,6 @@ func WriteControlSet(dir string, set ControlSet) error {
 }
 
 // writeConfirmations renders the yes/no file, keeping any answer already on disk.
-//
-// An answer is kept only when the control it describes is unchanged. A confirmation is a
-// person's judgement about specific text, so carrying "yes" onto a regenerated control
-// would attribute a reading to a page they never saw — the same mistake as comparing two
-// labels measured with different prompts. previous is the set as it was before this
-// write; a control whose text or transform changed starts blank.
 func writeConfirmations(dir string, set, previous ControlSet) error {
 	doc := renderConfirmations(set)
 	answers, err := ReadConfirmations(dir)
@@ -193,7 +151,6 @@ func writeConfirmations(dir string, set, previous ControlSet) error {
 		}
 		before, ok := was[id]
 		if !ok {
-			// The set had no such control when the answer was written.
 			continue
 		}
 		after, ok := now[id]
@@ -230,11 +187,6 @@ func sameControlText(before, after Control) bool {
 }
 
 // ControlSetDigest fingerprints the control text in a set.
-//
-// A floor records it so a change to a transform is visible as drift. The prompt versions
-// can all match while a control's own text has been rewritten underneath — that happened
-// when strip_causal moved from a connective rule to a structural one — and a comparison
-// across that change measures the control as well as the judge.
 func ControlSetDigest(set ControlSet) string {
 	h := sha256.New()
 	ids := make([]string, 0, len(set.Items))
@@ -246,8 +198,6 @@ func ControlSetDigest(set ControlSet) string {
 	sort.Strings(ids)
 	for _, id := range ids {
 		c := byID[id]
-		// A hash.Hash never returns an error, so Write is the honest call here and
-		// Fprintf would only add an unchecked return.
 		_, _ = h.Write([]byte(c.ID))
 		_, _ = h.Write([]byte{0})
 		_, _ = h.Write([]byte(c.Transform))
@@ -262,9 +212,6 @@ func ControlSetDigest(set ControlSet) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-// keepGenerated replaces a generated control's answer with the one already on disk, so a
-// rebuild reproduces the deterministic controls without changing what was judged. A control
-// absent from the new build is carried forward rather than dropped.
 func keepGenerated(fresh, previous []Control) []Control {
 	held := make(map[string]Control, len(previous))
 	regenerated := make(map[string]bool, len(fresh))
@@ -314,11 +261,6 @@ func ReadControlSet(dir string) (ControlSet, error) {
 }
 
 // renderConfirmations writes the yes/no file a person fills in.
-//
-// Ordered by mechanism rather than alphabetically, and grouped under a heading per
-// transform, because the answers are judgements about a rewrite *type*: a person
-// decides what "the explanation was removed" means once, then applies it fourteen
-// times. An alphabetical list of fifty-six ids gives them no way to see that.
 func renderConfirmations(set ControlSet) string {
 	grouped := make(map[string][]Control)
 	present := make(map[string]bool)

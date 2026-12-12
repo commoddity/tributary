@@ -62,10 +62,6 @@ type Config struct {
 	SearchMaxPerSource     int
 	SearchMaxQueryBytes    int
 
-	// ChatContextBudgetTokens bounds the total passage text supplied to one
-	// chat answer. It replaces a per-passage cap: spend is fixed by this number
-	// however long the retrieved sections are, and the number of passages falls
-	// out of it.
 	ChatContextBudgetTokens int
 	ChatMinPassages         int
 
@@ -114,9 +110,6 @@ type Config struct {
 	// query and pushed the harvest past its lease.
 	ResearchRerank bool
 	// ResearchTemperature, when set, is sent on every model call a research job makes.
-	// Nil means unset and leaves the provider's default in place, which is what every
-	// configuration before this expected. Zero is a deliberate choice, not the absence of
-	// one, so this is a pointer and the config key defaults to empty rather than "0".
 	ResearchTemperature *float64
 
 	WebAuth WebAuthConfig
@@ -398,9 +391,6 @@ func load(path string, environ []string) (Config, error) {
 	}
 	parsed, err := parseYAML(data)
 	if err != nil {
-		// Name the file. A bare "unknown key" sends the operator hunting through
-		// whichever config they think is in use, and the default path is a
-		// gitignored local file that can be stale for weeks.
 		return Config{}, fmt.Errorf("%w (in %s)", err, path)
 	}
 	values := parsed.values
@@ -430,8 +420,6 @@ func load(path string, environ []string) (Config, error) {
 		case "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET":
 			cfg.ManagementClientSecret = value
 		case "TRIBUTARY_WEB_AUTH__CLIENT_SECRET":
-			// Never in YAML: web_auth is served to the browser, so only this one
-			// value is kept out of it. Goes through values so loadWebAuth sees it.
 			values["web_auth.client_secret"] = value
 		default:
 			if provider, ok := modelAPIKeyEnv(name); ok {
@@ -572,9 +560,6 @@ func loadIdentity(cfg *Config, values map[string]string) error {
 	if err != nil || leeway < 0 || leeway > maxIdentityLeeway {
 		return fmt.Errorf("config: invalid identity.leeway")
 	}
-	// The issuer is checked first: a bad issuer, or an audience with no
-	// issuer to belong to, is an issuer error. Only a good issuer with no
-	// audience is an audience error.
 	if issuer == "" {
 		if audience != "" {
 			return fmt.Errorf("config: invalid identity.issuer")
@@ -784,10 +769,6 @@ func loadResearch(cfg *Config, values map[string]string) error {
 }
 
 // optionalTemperature parses a setting whose absence is meaningful.
-//
-// An empty value means unset and returns nil, which leaves the provider's default in place.
-// The alternative — defaulting to a number — would make "not configured" indistinguishable
-// from temperature 0, and those are different requests.
 func optionalTemperature(raw string) (*float64, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil

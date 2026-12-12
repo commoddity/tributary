@@ -88,7 +88,6 @@ func TestParseQuestionIntake_readsTheSheet(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	// Two answered questions; the third is blank and must not be imported.
 	if len(got) != 2 {
 		t.Fatalf("got %d questions, want 2: %+v", len(got), got)
 	}
@@ -174,9 +173,6 @@ func TestParseQuestionIntake_isForgivingAboutProse(t *testing.T) {
 	}
 }
 
-// TestIntakeToSet_isJudgingOnly is the decision that keeps a guess out of the answer key. The
-// author's "where I would look" was written before seeing the corpus, so treating it as gold
-// would decide in advance that the answer must be found there.
 func TestIntakeToSet_isJudgingOnly(t *testing.T) {
 	got, _, err := ParseQuestionIntake(intakeSheet())
 	if err != nil {
@@ -195,7 +191,6 @@ func TestIntakeToSet_isJudgingOnly(t *testing.T) {
 			t.Fatalf("%s has no notes", q.ID)
 		}
 	}
-	// And it must actually load, which is the point of building a Set rather than a list.
 	raw, merr := yaml.Marshal(set)
 	if merr != nil {
 		t.Fatalf("marshal: %v", merr)
@@ -223,11 +218,6 @@ func TestIntakeToSet_recordsTheGuessAsAGuess(t *testing.T) {
 	}
 }
 
-// TestParseQuestionIntake_ignoresProseThatStartsWithALabelWord is a trap the shipped template
-// falls into: its closing note reads "Your questions will be used only to develop and evaluate
-// the system…", which begins with the field label "Your question". Without a word boundary the
-// parser imports the rest of that sentence as a question, and the import then fails validation
-// with a message about a question nobody wrote.
 func TestParseQuestionIntake_ignoresProseThatStartsWithALabelWord(t *testing.T) {
 	sheet := strings.Join([]string{
 		"**Your question.**",
@@ -273,9 +263,6 @@ func TestIntakeToSet_keepsTheAnythingElseNote(t *testing.T) {
 	}
 }
 
-// TestParseQuestionIntake_readsTheFromLine keeps provenance. The web form writes "From: A Name"
-// at the top, and a question written by a person is worth more than one written by whoever
-// built the system — a set that cannot say who wrote them cannot make that distinction later.
 func TestParseQuestionIntake_readsTheFromLine(t *testing.T) {
 	sheet := strings.Join([]string{
 		"# Questions for the research assistant",
@@ -306,12 +293,10 @@ func TestParseQuestionIntake_readsTheFromLine(t *testing.T) {
 	if got[0].Author != "Test Person" {
 		t.Fatalf("author is %q, want %q", got[0].Author, "Test Person")
 	}
-	// And it must reach the set, not be dropped on the way.
 	set := IntakeToSet("imported", got)
 	if !strings.Contains(set.Description, "Test Person") {
 		t.Fatalf("the author was dropped from the set: %q", set.Description)
 	}
-	// The attribution line must not become a question.
 	for _, q := range set.Questions {
 		if strings.Contains(q.Question, "From:") {
 			t.Fatalf("the attribution leaked into a question: %q", q.Question)
@@ -319,13 +304,6 @@ func TestParseQuestionIntake_readsTheFromLine(t *testing.T) {
 	}
 }
 
-// TestIntakeToSet_skipsAQuestionWithNoStandard is the difference between one respondent's
-// omission and a failed import.
-//
-// The set contract rejects empty notes for a good reason: the judge would score the question
-// against nothing and it would pass by default. But a form collects several people's answers at
-// once, and one person leaving one field blank must not stop everybody else's questions from
-// being run. The parser reports the omission, so it is chased up rather than silently dropped.
 func TestIntakeToSet_skipsAQuestionWithNoStandard(t *testing.T) {
 	set := IntakeToSet("imported", []IntakeQuestion{
 		{Question: "A complete one?", Standard: "It must do the thing."},

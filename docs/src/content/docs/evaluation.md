@@ -194,6 +194,8 @@ Two commands serve that, and neither produces a pass rate.
 
 A question set built by searching the corpus for documents that score well, then writing questions covering them, validates the set against the set — a high score is the expected outcome and a hole cannot be found. The set has to come from the subject matter.
 
+The sheet to send someone is [`backend/evals/sample/question-intake.md`](https://github.com/commoddity/tributary/blob/main/backend/evals/sample/question-intake.md), and [`question-intake.example.md`](https://github.com/commoddity/tributary/blob/main/backend/evals/sample/question-intake.example.md) beside it is the same sheet filled in over the sample corpus. Both are neutral: they describe the shape of a good question and never a particular corpus. Copy the blank one somewhere writable, replace its "What this is" section with a sentence on what your library holds, and send it. [`question-form-fields.md`](https://github.com/commoddity/tributary/blob/main/backend/evals/sample/question-form-fields.md) is the same sheet as a Google Form: the column titles must be copied exactly, because the CSV importer classifies columns by title.
+
 ```bash
 tributary-cli eval question-import \
   --sheet backend/evals/out/labelling/question-intake.md \
@@ -201,7 +203,11 @@ tributary-cli eval question-import \
 tributary-cli eval run --set backend/evals/out/reader-questions.yaml --max-cost 2.00
 ```
 
+The local copy under `backend/evals/out/labelling/` is the one you send, because it carries the operator's own description of the corpus. It must stay a copy of the tracked sheet with only the "What this is" section rewritten: the headings are what the importer reads, and `TestPublicIntakeSheetParses` pins them.
+
 The intake sheet asks for a question, the standard a good answer would have to meet, and optionally where the author would look. The imported set is **judging-only**: the guessed location was written before seeing the library, so treating it as gold would decide in advance that the answer must be found there. A question that comes back without a standard is reported rather than imported, because the notes are what the judge scores against and a question scored against nothing passes by default.
+
+`TestPublicIntakeSheetParses` imports the example and asserts it yields two complete questions, so a heading the importer stopped recognising fails `make verify` rather than silently importing nothing.
 
 ### A few answers, reviewed by hand
 

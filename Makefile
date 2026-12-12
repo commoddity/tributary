@@ -18,15 +18,19 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
 
 help:
 	@echo "Targets:"
-	@echo "  make verify             - lint + test + web test + web build + build"
+	@echo "  make verify             - every gate: lint, checks, test, web, build"
 	@echo "  make lint               - golangci-lint run (.golangci.yml)"
+	@echo "  make lint-comments      - comments outside .cursor/rules/comments.mdc"
+	@echo "  make lint-boundaries    - os.Getenv and database/sqlc import boundaries"
+	@echo "  make lint-numerals      - bare five-digit literals in Go"
+	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"
 	@echo "  make vet                - go vet ./..."
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
 	@echo "  make test               - unit tests: go test ./..."
@@ -36,6 +40,10 @@ help:
 	@echo "  make build              - go build ./... (cmd/tributary and cmd/tributary-cli)"
 	@echo "  make build-binary       - CGO_ENABLED=0 API server at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
+	@echo "  make web-lint           - eslint over frontend/src, e2e and server tests"
+	@echo "  make web-typecheck      - vue-tsc with the app project"
+	@echo "  make web-test           - vitest unit suite"
+	@echo "  make web-build          - production Vite build"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
 	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
@@ -59,6 +67,20 @@ help:
 lint:
 	cd backend && $(GOLANGCI_LINT) run ./...
 
+# The comment policy in .cursor/rules/comments.mdc. One check for Go, Vue, SQL,
+# shell and YAML, so the hook and this target cannot disagree.
+lint-comments:
+	@python3 scripts/lint-comments.py --all
+
+lint-boundaries:
+	@python3 scripts/lint-boundaries.py --all
+
+lint-numerals:
+	@python3 scripts/lint-numerals.py --all
+
+lint-e2e-live:
+	@python3 scripts/lint-e2e-live.py
+
 vet:
 	$(GO) vet $(GO_PKGS)
 
@@ -74,6 +96,20 @@ web-test:
 	  cd "$(WEB_DIR)" && yarn install --immutable && yarn test; \
 	else \
 	  echo "web-test: $(WEB_DIR)/package.json not present, skipping"; \
+	fi
+
+web-lint:
+	@if [ -f "$(WEB_DIR)/eslint.config.js" ]; then \
+	  cd "$(WEB_DIR)" && yarn install --immutable && yarn eslint .; \
+	else \
+	  echo "web-lint: $(WEB_DIR)/eslint.config.js not present, skipping"; \
+	fi
+
+web-typecheck:
+	@if [ -f "$(WEB_DIR)/package.json" ]; then \
+	  cd "$(WEB_DIR)" && yarn install --immutable && yarn typecheck; \
+	else \
+	  echo "web-typecheck: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
 
 test-integration:
@@ -188,13 +224,13 @@ build-all:
 	  done; \
 	done
 
-verify: lint sqlc-check test web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
 	  cd "$(DOCS_DIR)" && yarn install --immutable && yarn build; \
 	else \
-	  echo "docs: $(DOCS_DIR)/package.json not present yet (T04)"; \
+	  echo "docs: $(DOCS_DIR)/package.json not present, skipping"; \
 	fi
 
 stack-up:
@@ -227,7 +263,7 @@ EVAL_DB ?= test_evals
 EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
 EVAL_SET ?= backend/evals/sample/questions.yaml
 EVAL_OUT ?= backend/evals/out
-EVAL_CONTROLS ?= backend/evals/out/controls/baseline-set
+EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
 BASELINES ?= grounded,plain_llm
 # Keys live in the gitignored .env.local, which `go run` does not read on its own.
@@ -240,16 +276,7 @@ ENV_LOCAL ?= .env.local
 # being run with the wrong variable.
 DEV_DB ?= development
 
-# db-reset drops and recreates one database, then applies migrations.
-#
-# This is the sanctioned way to start clean. It never removes the volume and
-# never touches a directory on the host, so a mistake cannot destroy anything
-# outside Postgres. Use DB=development to work on the
-# development corpus and DB=test_evals for the sample one; each is independent.
-#
-# It asks first, and the answer must be the database name. A bare "y" is what a
-# reflex types, and this target destroys data; spelling the name means the
-# operator has read which database is about to go.
+# db-reset drops and recreates one database, then migrates it. It asks for the name first.
 .PHONY: db-reset
 db-reset:
 	@printf 'This drops and recreates database "%s". Type the database name to continue: ' '$(DB)'; \
@@ -270,13 +297,8 @@ db-reset:
 		-c "CREATE DATABASE $(DB) OWNER $(DB_USER)"
 	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
 
-# db-limits prints the spend guard, and db-limits-reset puts it back to the
-# migration's seeded defaults.
-#
-# The integration tests widen these so they can create jobs. They restore them
-# with t.Cleanup, but a killed run cannot run a cleanup, so a leak is always
-# possible. This target is the one-command answer, and it exists so nobody has to
-# remember what the defaults were: daily_quick 20, daily_research 1, cap $20.
+# db-limits prints the spend guard; db-limits-reset restores daily_quick 20,
+# daily_research 1, cap $20.
 .PHONY: db-limits
 db-limits:
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d $(DB) -c \
@@ -298,32 +320,14 @@ db-count:
 		 SELECT 'chunks '||count(*) FROM chunks UNION ALL \
 		 SELECT 'providers '||coalesce(string_agg(slug,',' ORDER BY slug),'(none)') FROM providers"
 
-# --- Database isolation ---------------------------------------------------
-#
-# One Postgres server holds several databases. Each is a complete, independent
-# corpus with its own documents, embeddings and settings, so an eval over the
-# sample corpus and development against a real one cannot contaminate each other.
-#
-# Every target above already takes DB=<name>, so isolation needs no new
-# mechanism — only defaults that are hard to get wrong. The rule this section
-# enforces: anything that can destroy data names its database, and an eval never
-# defaults to the development database.
-#
-#   development   the development corpus (operator's own data)
-#   test_evals    the committed sample corpus, for evals and demos
-#   test_ci       scratch, for the integration suite
-
-# Guard used by anything that writes to or deletes from a database. It refuses
-# unless the database exists, so a typo cannot create a half-migrated empty one
-# that later looks like a corpus.
+# Anything that can destroy data names its database, and an eval never defaults to development.
 define require_database
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
 		"SELECT 1 FROM pg_database WHERE datname = '$(1)'" | grep -q 1 \
 		|| { echo "no database '$(1)'; create it with 'make db-create DB=$(1)'" >&2; exit 1; }
 endef
 
-# db-list shows every database with its document count, so "which one am I
-# about to touch" has a one-line answer.
+# db-list shows every database with its document count.
 db-list:
 	@printf '%-20s %-10s %s\n' DATABASE DOCUMENTS PROVIDERS
 	@for name in $$($(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
@@ -335,8 +339,7 @@ db-list:
 		printf '%-20s %-10s %s\n' "$$name" "$${docs:--}" "$${prov:--}"; \
 	done
 
-# db-which states which database the eval targets and which development uses,
-# which is the question that matters before a paid run.
+# db-which prints which database the eval targets and which development uses.
 db-which:
 	@echo "eval    $(EVAL_DB)"
 	@echo "dev     $(DB)"
@@ -344,9 +347,7 @@ db-which:
 		echo "WARNING: eval and dev target the same database" >&2; \
 	fi
 
-# db-create makes an empty database and migrates it. It refuses to touch one that
-# already exists, because the useful failure is "you already have that" rather
-# than "I merged two corpora".
+# db-create makes an empty database and migrates it, and refuses one that already exists.
 db-create:
 	@$(COMPOSE) exec -T db psql -U $(DB_USER) -d postgres -tAc \
 		"SELECT 1 FROM pg_database WHERE datname = '$(DB)'" | grep -q 1 \
@@ -356,11 +357,7 @@ db-create:
 	@TRIBUTARY_DB__URL='$(DB_URL)' $(GO) run $(CLI_PKG) migrate --config $(DB_CONFIG)
 	@echo "created $(DB); put data in it with 'make eval-load' or 'make samples-push DB=$(DB)'"
 
-# eval-load puts the committed sample corpus into EVAL_DB.
-#
-# It loads into a database of its own name and refuses to run against the
-# development database, so the sample set can never be mixed into real data. It
-# reuses `push`, which is idempotent per document, so running it twice is safe.
+# eval-load puts the committed sample corpus into EVAL_DB, never into development.
 eval-load:
 	@if [ "$(EVAL_DB)" = "$(DEV_DB)" ]; then \
 		echo "refusing to load the sample corpus into '$(EVAL_DB)': that is the development database" >&2; \
@@ -375,12 +372,8 @@ eval-load:
 	@echo "loading samples/ into $(EVAL_DB)"
 	@TRIBUTARY_DB__URL='$(EVAL_DB_URL)' $(GO) run $(CLI_PKG) push samples/
 
-# eval-retrieval scores retrieval only against EVAL_DB. It makes no model call, so
-# it is free apart from the query embedding and needs no cost decision.
-#
-# The reranker is off by default for scoring. A rerank is a paid call per query, and
-# measuring retrieval is about whether the right passage was found, not about how a
-# cross-encoder ordered it. Set EVAL_RERANK=1 to score with the configured reranker.
+# eval-retrieval scores retrieval only: no model call, and the reranker stays off
+# unless EVAL_RERANK=1.
 eval-retrieval:
 	$(call require_database,$(EVAL_DB))
 	@set -a; [ -f '$(ENV_LOCAL)' ] && . './$(ENV_LOCAL)'; set +a; \
@@ -388,15 +381,17 @@ eval-retrieval:
 		$(GO) run $(CLI_PKG) eval run \
 		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
 
-# eval-floor compares a stored controls label against the tracked floor record. It
-# makes no model call and needs no database: both sides are files, which is what makes
-# it cheap enough to run on every local change.
-#
-# Paths are absolute because GO runs with -C backend, so a relative path would resolve
-# inside backend/ and miss the file.
+# eval-floor compares a stored label against the floor record. Paths are absolute
+# because GO runs with -C backend. The controls are operator material, so a fresh
+# clone has none until .private is restored.
 eval-floor:
 	@if [ -z '$(FLOOR_LABEL)' ]; then \
 		echo "eval-floor needs FLOOR_LABEL, for example: make eval-floor FLOOR_LABEL=split" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f '$(EVAL_CONTROLS)/controls.json' ]; then \
+		echo "eval-floor: no controls at $(EVAL_CONTROLS)" >&2; \
+		echo "they are operator material kept in .private/evals/controls; set EVAL_CONTROLS to another set" >&2; \
 		exit 1; \
 	fi
 	$(GO) run $(CLI_PKG) eval floor check \
@@ -406,6 +401,10 @@ eval-floor:
 eval-floor-gap:
 	@if [ -z '$(FLOOR_LABEL)' ] || [ -z '$(FLOOR_DIMENSION)' ]; then \
 		echo "eval-floor-gap needs FLOOR_LABEL and FLOOR_DIMENSION" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f '$(EVAL_CONTROLS)/controls.json' ]; then \
+		echo "eval-floor-gap: no controls at $(EVAL_CONTROLS); set EVAL_CONTROLS" >&2; \
 		exit 1; \
 	fi
 	$(GO) run $(CLI_PKG) eval floor gap \

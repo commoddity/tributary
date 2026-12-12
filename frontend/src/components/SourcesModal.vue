@@ -1,26 +1,4 @@
 <script setup lang="ts">
-/**
- * The thread's sources, as a centred frosted-glass modal.
- *
- * One dialog reached from two places — the button in the composer card and the one under
- * the pinned question — because a source list is one thing.
- *
- * Three layout decisions carry the whole thing:
- *
- * - The overlay is the centring container (`grid place-items-center`), not a translated
- *   absolutely-positioned box. The generated dialog centres itself with `top-1/2
- *   left-1/2 -translate-*`, which left it sitting with its top-left corner at the middle
- *   of the screen when the translate failed to apply.
- * - The content is a flex column with a max height, and only the list scrolls. A grid
- *   with an auto row let the list push the modal past the viewport, so the last entries
- *   were cut off with no scrollbar to reach them.
- * - The surface is translucent plus a blur, which is what makes it read as glass over the
- *   report rather than as another panel.
- *
- * The list is works, not passages: a book cited from nine passages is one entry with nine
- * numbers, since a reader asking "where does this book say that" wants the book once and
- * the places in it.
- */
 import { computed } from 'vue'
 
 import type { CitationPayload } from '@/lib/api'
@@ -48,15 +26,6 @@ const worksLabel = computed(() => {
   return n === 1 ? '1 work' : `${n} works`
 })
 
-/**
- * openSource opens the passage in the reading panel and closes the dialog.
- *
- * Only reached from the popover's "Show in context" action. Clicking a number shows the
- * citation in a popover over the modal instead: the reader is usually deciding whether a
- * source is worth following, and a click that navigated away from the list every time
- * made reading it a sequence of round trips. The panel opens beside the transcript, so a
- * dialog left on top of it would cover the very thing the click asked to see.
- */
 function openSource(citation: CitationPayload) {
   emit('update:open', false)
   emit('open-source', citation)

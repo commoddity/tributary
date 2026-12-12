@@ -94,9 +94,6 @@ func TestFleissKappa(t *testing.T) {
 			items: [][]bool{{true}, {false}},
 		},
 		{
-			// A few items that lost a repeat are dropped and the modal rating count
-			// is pooled. Measured on the baseline controls, five judge errors out of
-			// 104 items otherwise left every dimension's stability undefined.
 			name: "an item with a missing repeat is dropped, not fatal",
 			items: [][]bool{
 				{true, true, true},
@@ -149,8 +146,6 @@ func TestAgreement_reportsKappaAndPassRates(t *testing.T) {
 	}
 	rep := evals.Agreement(human, judge)
 
-	// Faithfulness: one agreement in two, and each side passes one of two, so
-	// chance agreement is 0.5 and kappa is 0.
 	f := rep.Dimensions[evals.DimFaithfulness]
 	if f == nil {
 		t.Fatal("faithfulness missing from the comparison")
@@ -165,8 +160,6 @@ func TestAgreement_reportsKappaAndPassRates(t *testing.T) {
 		t.Fatalf("pass rates = %v/%v, want 0.5/1", f.HumanPassRate, f.JudgePassRate)
 	}
 
-	// Analytic depth: every rating true, so agreement is 100% and kappa cannot be
-	// computed. Reporting it as perfect would be the saturated-metric defect.
 	d := rep.Dimensions[evals.DimAnalyticDepth]
 	if d == nil {
 		t.Fatal("analytic depth missing from the comparison")

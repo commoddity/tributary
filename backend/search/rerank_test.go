@@ -108,9 +108,6 @@ func TestSearchAppliesRerank(t *testing.T) {
 		{ChunkID: 3, DocumentID: 20, Score: 0.4, Ordinal: 1, SectionPath: []string{"chapter"}, StartChar: &start, EndChar: &end},
 	}
 	texts := map[int64]string{1: "alpha", 2: "beta", 3: "gamma"}
-	// A fused list shorter than the floor is deliberately never reranked, so
-	// this fixture is padded past it. The extra rows rank last and their
-	// passages are filler; every assertion below is about the first three.
 	for i := 4; i <= rerankMinimumCandidates+2; i++ {
 		id := int64(i)
 		rows = append(rows, store.CandidateRow{

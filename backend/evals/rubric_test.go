@@ -7,12 +7,6 @@ import (
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// judgeReply builds a complete judgement for the dimensions a question is scored
-// on, so a test that changes one dimension does not have to restate the rest.
-//
-// A reading dimension is answered with a verdict per named check rather than one
-// holistic pass. The failing dimension is failed by making its requirement absent,
-// which is the shape the check contract uses for "does not hold".
 func judgeReply(dims []evals.Dimension, failing evals.Dimension) string {
 	parts := make([]string, 0, len(dims))
 	for _, d := range dims {
@@ -34,23 +28,19 @@ func judgeReply(dims []evals.Dimension, failing evals.Dimension) string {
 // rubric drifted from the intent the first time.
 func TestAllDimensions_coversTheRubric(t *testing.T) {
 	required := []evals.Dimension{
-		// Quick mode, from the intent's decision 4.
 		evals.DimFaithfulness,
 		evals.DimCitationPrecision,
 		evals.DimCompleteness,
 		evals.DimAttributionCorrectness,
 		evals.DimAbstentionCorrectness,
-		// Research mode, on top of the quick set.
 		evals.DimComprehensiveness,
 		evals.DimContradictionIntegrity,
 		evals.DimSenseAccuracy,
 		evals.DimCriticalReflexivity,
 		evals.DimAnalyticDepth,
-		// The five dialectical dimensions.
 		evals.DimDialecticalStructure,
 		evals.DimSectionFidelity,
 		evals.DimProvenanceCompleteness,
-		// Scored in code, and the absent-work behaviour.
 		evals.DimCitationMechanics,
 		evals.DimWorkAbsentHonesty,
 	}
@@ -68,11 +58,6 @@ func TestAllDimensions_coversTheRubric(t *testing.T) {
 	}
 }
 
-// TestApplicableDimensions is the single authority on which dimensions a question
-// is scored on.
-//
-// If the judge decided this itself, two runs could disagree about the rubric and
-// their scores would not be comparable.
 func TestApplicableDimensions(t *testing.T) {
 	grounded := evals.Question{ID: "q", Kind: evals.KindLookup, Class: evals.ClassGeneral, Mode: evals.ModeGrounded}
 	research := evals.Question{ID: "q", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch}
@@ -114,8 +99,6 @@ func TestApplicableDimensions(t *testing.T) {
 	if contains(groundedDims, evals.DimWorkAbsentHonesty) {
 		t.Error("a held-work question must not be scored on the absent-work behaviour")
 	}
-	// An absent-work question is refused before anything is retrieved, so there is
-	// no source to reason about.
 	if contains(absentDims, evals.DimSectionFidelity) {
 		t.Error("a work_absent question is not scored on a passage it never read")
 	}
@@ -149,7 +132,6 @@ func TestParseJudgement_requiresTheNewDimensions(t *testing.T) {
 		t.Fatalf("a complete judgement was rejected: %v", err)
 	}
 
-	// Drop one dimension at a time and expect a named error.
 	for _, drop := range want {
 		partial := make([]evals.Dimension, 0, len(want)-1)
 		for _, d := range want {
@@ -174,7 +156,6 @@ func TestParseJudgement_rejectsCitationMechanics(t *testing.T) {
 	verdicts := judgeReply(evals.JudgeDimensionsFor(q), "")
 	verdicts = strings.Replace(verdicts, `"summary":"s"`,
 		`{"dimension":"citation_mechanics","pass":true,"note":"n"}],"summary":"s"`, 1)
-	// The replacement above closes the array early; rebuild it properly instead.
 	verdicts = strings.Replace(verdicts, `"summary":"s"`, "", 1)
 	if _, err := evals.ParseJudgementFor(verdicts, q); err == nil {
 		t.Fatal("a judgement scoring citation_mechanics was accepted")

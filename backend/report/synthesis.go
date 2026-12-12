@@ -6,11 +6,6 @@ import (
 )
 
 // sourceNumber is the number a source is printed under.
-//
-// A compiled report carries the thread's own numbering rather than restarting at 1, so a
-// marker a reader followed in one report still points at the same passage in the combined
-// one. Gaps are allowed and printed: renumbering would move every marker in prose that is
-// already written.
 func sourceNumber(index int, src Source) int {
 	if src.N > 0 {
 		return src.N
@@ -33,26 +28,15 @@ type Turn struct {
 }
 
 // Combine merges a thread's reports into one document.
-//
-// It composes rather than rewrites. Every paragraph, marker and source is the one a
-// reader already saw, so the combined report cannot disagree with the reports it is made
-// of, and it costs no model call. The work it does do is the ordering (the thread's
-// order), the headings (each report's own question) and one source list shared by every
-// turn.
 func Combine(turns []Turn) Report {
 	if len(turns) == 0 {
 		return Report{}
 	}
 	out := Report{Question: "Every report in this thread"}
-	// One source per passage number. The thread numbers citations once, so the same
-	// passage cited in two reports is the same number twice, not two entries.
 	seen := make(map[int]bool)
 	for i, part := range turns {
 		heading := fmt.Sprintf("Turn %d — %s", i+1, strings.TrimSpace(part.Question))
 		if body := strings.TrimSpace(part.Summary); body != "" {
-			// The summary is the turn's own judgement and cites like any paragraph. A
-			// compiled report that dropped it would lose exactly what each turn
-			// concluded.
 			out.Sections = append(out.Sections, Section{Title: heading, Blocks: []Block{{Text: body}}})
 		}
 		for _, section := range part.Sections {

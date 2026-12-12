@@ -8,12 +8,6 @@ import (
 	"time"
 )
 
-// TestSuggestionsReplacePerCorpus is the table's contract: one pool at a time, keyed by the
-// corpus fingerprint.
-//
-// The pool is generated as a batch, so a half-written one is meaningless and rows from an
-// older corpus would otherwise accumulate for ever. `ReplaceSuggestions` therefore drops
-// every other fingerprint in the same transaction it writes the new one.
 func TestSuggestionsReplacePerCorpus(t *testing.T) {
 	ctx := t.Context()
 	t.Cleanup(func() {
@@ -23,7 +17,6 @@ func TestSuggestionsReplacePerCorpus(t *testing.T) {
 		}
 	})
 
-	// Start from an empty table so a previous failed run cannot make this pass.
 	if _, err := testStore.pool.Exec(ctx, "DELETE FROM research_suggestions"); err != nil {
 		t.Fatal(err)
 	}
@@ -49,8 +42,6 @@ func TestSuggestionsReplacePerCorpus(t *testing.T) {
 		}
 	}
 
-	// A new corpus replaces the pool rather than adding to it, so the old fingerprint's
-	// rows are gone.
 	if err := testStore.ReplaceSuggestions(ctx, "fingerprint-b", []string{"What did the poor law do?"}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,14 +88,11 @@ func TestCorpusFingerprintTracksTheCorpus(t *testing.T) {
 		t.Fatalf("the fingerprint did not change when a document was added: %q", added)
 	}
 
-	// An edit that keeps the count produces a later `updated_at`, so the fingerprint moves
-	// again: a count alone would call this corpus unchanged.
 	id, err := testStore.FindDocument(ctx, p, "fingerprint-doc")
 	if err != nil {
 		t.Fatal(err)
 	}
 	edited := textDoc(p, "fingerprint-doc", "Fog rolled over the breakwater once more.")
-	// The contract's UpdatedAt is what reaches the column the fingerprint reads.
 	edited.Doc.UpdatedAt = edited.Doc.UpdatedAt.Add(time.Hour)
 	if err := testStore.UpdateDocumentMeta(ctx, id, edited.Doc, "embedded"); err != nil {
 		t.Fatal(err)

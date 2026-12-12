@@ -30,19 +30,12 @@ func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer
 	log := logx.WithComponent(logx.NewHandler(stderr, cfg.LogLevel), "corpus-import")
 	fetcher := corpus.NewFetcher(corpus.FetchOptions{})
 
-	// oneRun performs a single walk. In sync mode it sends the previous run's
-	// watermark as `since`, so only changed items are returned. A full sweep
-	// ignores the watermark and re-reads everything, which is the safety net
-	// for an item the export never reported as changed.
 	oneRun := func(ctx context.Context, full bool) error {
 		startedAt := time.Now()
 		since := opts.Since
 		if opts.Sync && since.IsZero() && !full {
 			since = corpus.LoadWatermark(stateDir)
 		}
-		// A batched walk continues from where the last batch stopped. A full
-		// sweep deliberately starts over, because its purpose is to re-read
-		// everything.
 		resumeCursor := corpus.LoadCursor(stateDir)
 		if full {
 			resumeCursor = ""
@@ -64,8 +57,6 @@ func importRun(ctx context.Context, opts ImportOptions, stdout, stderr io.Writer
 			Log:          log,
 		})
 		if err != nil {
-			// An interrupted or fatal run still reports what it achieved, so an
-			// operator restarting a long import knows where it stopped.
 			if ctx.Err() != nil {
 				_, _ = fmt.Fprint(stdout, res.Summary())
 				log.Info("import", "outcome", "interrupted",

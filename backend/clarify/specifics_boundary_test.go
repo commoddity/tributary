@@ -9,19 +9,9 @@ func specificsPassage(text string) Passage {
 	return Passage{Number: 1, Title: "A Work", Text: text}
 }
 
-// TestUngroundedSpecifics_ignoresAQuoteBoundaryPunctuation is the guard on a check that
-// cried wolf on 20 of 80 quotations in a measured run.
-//
-// An answer quoting a span mid-sentence naturally ends it with the punctuation of its own
-// sentence: "…service of a higher unity," where the source reads "…service of a higher
-// unity." The words are verbatim. A containment test that includes the trailing comma
-// reports the whole quotation as invented, and a reader who checks it by eye finds the
-// passage and concludes the check is broken — which is worse than not having it, because the
-// real findings get dismissed with the false ones.
 func TestUngroundedSpecifics_ignoresAQuoteBoundaryPunctuation(t *testing.T) {
 	supplied := "They confront each other, but not in the service of a higher unity. " +
 		"Governed by a purely Aristotelian logic, they follow the dictates of mutual exclusion."
-	// The answer quotes the span and ends it with a comma, as it would mid-sentence.
 	answer := `As the passage puts it, they "confront each other, but not in the service of a ` +
 		`higher unity," which is the whole point about mutual exclusion.`
 
@@ -39,7 +29,6 @@ func TestUngroundedSpecifics_ignoresAQuoteBoundaryPunctuation(t *testing.T) {
 func TestUngroundedSpecifics_stillCatchesAnAlteredQuote(t *testing.T) {
 	supplied := "They confront each other, but not in the service of a higher unity. " +
 		"Governed by a purely Aristotelian logic, they follow the dictates of mutual exclusion."
-	// "harmony" where the source says "unity" — one word changed, same length.
 	answer := `As the passage puts it, they "confront each other, but not in the service of a ` +
 		`higher harmony," which is the whole point about mutual exclusion.`
 
@@ -55,10 +44,6 @@ func TestUngroundedSpecifics_stillCatchesAnAlteredQuote(t *testing.T) {
 	}
 }
 
-// TestUngroundedSpecifics_ignoresAnApostropheDifference covers the same class: the answer
-// writes "colonist's" where the extraction has "colonists", which is one character and no
-// difference in meaning. Quote normalisation already removes apostrophes, so this asserts the
-// normalisation is actually applied on both sides of the comparison.
 func TestUngroundedSpecifics_ignoresAnApostropheDifference(t *testing.T) {
 	supplied := "My life is worth as much as the colonists, his look can no longer strike fear " +
 		"into me or nail me to the spot and his voice can no longer petrify me."

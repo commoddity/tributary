@@ -1,9 +1,4 @@
 // Ranking variants by quality per cost.
-//
-// The figure exists to make a component choice defensible: a report can say that a
-// model bought four units of score per dollar and another bought two, rather than
-// that one felt better. Two choices are deliberate and recorded here because a naive
-// implementation would make the opposite one.
 package evals
 
 import "sort"
@@ -27,12 +22,6 @@ type VariantScore struct {
 }
 
 // RankVariants orders variants best-first by quality per dollar.
-//
-// In order: a variant with no recorded cost is not treated as free, because ranking it first
-// recommends exactly the configuration nobody priced, so it sorts after every priced variant
-// with a non-zero score. A variant that scored nothing sorts last regardless of cost. Then
-// quality per dollar, descending. Ties break on name ascending so two runs agree. The input
-// is not modified.
 func RankVariants(in []VariantScore) []VariantScore {
 	out := append([]VariantScore(nil), in...)
 	for i := range out {
@@ -41,23 +30,19 @@ func RankVariants(in []VariantScore) []VariantScore {
 			out[i].QualityPerDollar = out[i].Quality / out[i].CostUSD
 			out[i].CostUnknown = false
 		case out[i].CostUSD == 0 && out[i].Quality == 0:
-			// Nothing measured. Leave both figures at zero; it sorts last.
 			out[i].QualityPerDollar = 0
 			out[i].CostUnknown = false
 		default:
-			// Real quality with no cost recorded: the cost is unknown, not zero.
 			out[i].QualityPerDollar = 0
 			out[i].CostUnknown = true
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		// A variant that scored nothing is last, whatever else is true of it.
 		aZero, bZero := a.Quality == 0, b.Quality == 0
 		if aZero != bZero {
 			return bZero
 		}
-		// An unpriced variant with a real score never outranks a priced one.
 		if a.CostUnknown != b.CostUnknown {
 			return b.CostUnknown
 		}

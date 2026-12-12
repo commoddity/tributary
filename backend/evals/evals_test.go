@@ -101,8 +101,6 @@ func TestLoad_shippedTheorySet(t *testing.T) {
 	if len(set.Questions) < 8 {
 		t.Fatalf("questions = %d, want at least 8", len(set.Questions))
 	}
-	// The question this set exists for must be present and must carry notes,
-	// since without a standard the judge has nothing to score against.
 	found := false
 	for _, q := range set.Questions {
 		if q.ID == "socialisation-organic-composition" {
@@ -117,13 +115,6 @@ func TestLoad_shippedTheorySet(t *testing.T) {
 	}
 }
 
-// validJudgement is a complete research-mode judgement: the full judged rubric is
-// the strictest contract, so a fixture that satisfies it satisfies every question.
-//
-// A reading dimension is answered with a verdict per named check rather than one
-// holistic pass, and each requirement quotes the harness answer so code verifies it.
-// Section fidelity is the deliberately failing dimension: it is not a reading
-// dimension, so one plain verdict is its whole shape.
 func validJudgement() string {
 	q := evals.Question{Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch}
 	dims := evals.JudgeDimensionsFor(q)
@@ -151,8 +142,6 @@ func TestParseJudgement(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ParseJudgement: %v", err)
 		}
-		// The reading dimensions' levels are computed from their checks against the
-		// answer, which is what the runner does after parsing.
 		j, err = evals.ScoreJudgement(j, q, harnessAnswerQuote)
 		if err != nil {
 			t.Fatalf("ScoreJudgement: %v", err)
@@ -182,8 +171,6 @@ func TestParseJudgement(t *testing.T) {
 		}
 	})
 
-	// A judge that skips the dimension it finds hard would report a better score
-	// than the answer earned, so a missing dimension is an error, not a pass.
 	t.Run("a missing dimension is an error", func(t *testing.T) {
 		raw := `{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"x"}],"summary":"s"}`
 		_, err := evals.ParseJudgement(raw)
@@ -213,8 +200,6 @@ func TestParseJudgement(t *testing.T) {
 		}
 	})
 
-	// citation_form was the conflated dimension. Accepting it would put a
-	// surname slip and a leading marker back on the same score.
 	t.Run("the old citation_form name is rejected", func(t *testing.T) {
 		raw := strings.Replace(validJudgement(), `"dimension":"citation_scholarship"`, `"dimension":"citation_form"`, 1)
 		_, err := evals.ParseJudgement(raw)
@@ -340,8 +325,6 @@ func TestReport_markdownAndJSON(t *testing.T) {
 		},
 		Skipped: []string{"q3"},
 	}
-	// finish is unexported; the counts are the report writer's job, so call the
-	// exported path that computes them.
 	report.Finish()
 	if report.PassCount != 1 || report.DimCount != 2 || report.Failed != 1 {
 		t.Fatalf("totals = pass %d dim %d failed %d, want 1/2/1",

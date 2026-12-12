@@ -108,15 +108,7 @@ type Engine struct {
 	Steps           map[State]Step
 	Log             *slog.Logger
 	Now             func() time.Time
-	// OnFailed is called once when a job gives up, so the thread it belongs to can
-	// record that it stopped and why.
-	//
-	// The engine has no conversation writer and should not grow one: it runs jobs,
-	// and a job that is API-only has no thread. The service owns the thread, so it
-	// supplies this. Without it a failed job left a thread holding a plan and
-	// nothing else, and the plan card offered Start again after a reload because
-	// the page had no way to know the job was over.
-	OnFailed func(ctx context.Context, job store.ResearchJob, reason string)
+	OnFailed        func(ctx context.Context, job store.ResearchJob, reason string)
 }
 
 // Create starts a job in planning.
@@ -175,43 +167,27 @@ func (e *Engine) RunJob(ctx context.Context, worker string, id uuid.UUID) (bool,
 	return e.run(ctx, worker, job)
 }
 
-// run executes the claimed step and commits the transition. The lease is
-// renewed while the step runs: a step that outlives it would otherwise be
-// reclaimed and restarted by the same worker, which is how a slow harvest
-// looped forever without ever storing a passage.
 func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) (bool, error) {
 	step := e.Steps[State(job.State)]
 	if step == nil {
-		// No handler for this state yet. Release it quietly so a worker loop
-		// does not log an error every tick for a step a later slice adds.
 		_ = e.Backend.Release(context.WithoutCancel(ctx), worker, job.ID)
 		return false, nil
 	}
 	stepCtx, stopHeartbeat := e.keepLease(ctx, worker, job)
 	result, err := step(stepCtx, job)
 	stopHeartbeat()
-	// The step's context is cancelled when the worker is stopped. Releasing
-	// the lease has to use a context that is still live, or the job stays
-	// leased until the lease expires.
 	clean := context.WithoutCancel(ctx)
 	if err != nil {
 		if ctx.Err() != nil {
-			// The worker is shutting down. Release and leave the job alone: a
-			// shutdown is not the job's failure, and counting it would spend the
-			// budget on deploys.
 			_ = e.Backend.Release(clean, worker, job.ID)
 			return false, err
 		}
 		state, attempts, ferr := e.Backend.FailStep(clean, worker, job.ID, job.State, e.maxAttempts(), err.Error())
 		if ferr != nil {
-			// A lost lease is expected: the job was cancelled, taken over, or
-			// already moved on. There is nothing to count and nothing to fail.
 			_ = e.Backend.Release(clean, worker, job.ID)
 			return false, err
 		}
 		if state != job.State {
-			// The budget is spent and the job is now failed. Record the
-			// transition so the thread and the UI can say why.
 			e.log().Info("research_job", "outcome", "gave_up", "job_id", job.ID.String(),
 				"state", job.State, "attempts", attempts, "error", err.Error())
 			e.recordFailure(clean, job, attempts, err)
@@ -249,25 +225,15 @@ func (e *Engine) run(ctx context.Context, worker string, job store.ResearchJob) 
 		return false, err
 	}
 	e.transition(job.ID, State(job.State), next, worker)
-	// A step that decides to stop the job — budget exhaustion is the common one —
-	// commits through Finish rather than failing, so it never reaches
-	// recordFailure. Without this the thread of a job that ran out of budget ended
-	// on its last progress line, and the plan card offered Start on a dead job.
 	if next == Failed && e.OnFailed != nil {
 		e.OnFailed(clean, job, reason)
 	}
-	// The step committed, so its failure budget is spent correctly: the next
-	// state starts from zero.
 	if err := e.Backend.ClearAttempts(clean, job.ID); err != nil {
 		e.log().Warn("research_job", "outcome", "attempts_not_cleared", "job_id", job.ID.String(), "error", err.Error())
 	}
 	return true, nil
 }
 
-// maxAttempts is how many consecutive failures of one state are allowed before
-// the job is failed. A step failure is usually deterministic — a bad prompt, an
-// output budget too small for the provider, a schema the model cannot satisfy —
-// so a third try is not a retry, it is a loop.
 func (e *Engine) maxAttempts() int {
 	if e.MaxStepAttempts > 0 {
 		return e.MaxStepAttempts
@@ -278,10 +244,6 @@ func (e *Engine) maxAttempts() int {
 // defaultMaxStepAttempts is the budget when none is configured.
 const defaultMaxStepAttempts = 3
 
-// recordFailure writes the failed transition into the event log, so a job that
-// gave up is distinguishable from one that was never claimed. The row was
-// already moved to failed by FailStep, which owns the atomic part; this only
-// records history and must never undo that decision.
 func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attempts int, cause error) {
 	reason := cause.Error()
 	if reason == "" {
@@ -292,9 +254,6 @@ func (e *Engine) recordFailure(ctx context.Context, job store.ResearchJob, attem
 			"job_id", job.ID.String(), "attempts", attempts, "error", err.Error())
 	}
 	if e.OnFailed != nil {
-		// The thread records that the job stopped. Without it a reload showed a plan
-		// whose Start button returned 409, because nothing on the page said the job
-		// was over.
 		e.OnFailed(ctx, job, reason)
 	}
 	e.transition(job.ID, State(job.State), Failed, "worker")
@@ -314,9 +273,6 @@ func (e *Engine) keepLease(ctx context.Context, worker string, job store.Researc
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
-	// Renew at a third of the lease. The floor is 50ms, not a second: a floor
-	// longer than the lease would mean the lease expires before the first
-	// renewal, which is the failure this heartbeat exists to prevent.
 	every := lease / 3
 	if every < 50*time.Millisecond {
 		every = 50 * time.Millisecond
@@ -333,8 +289,6 @@ func (e *Engine) keepLease(ctx context.Context, worker string, job store.Researc
 			case <-t.C:
 				ok, err := e.Backend.Renew(context.WithoutCancel(ctx), worker, job.ID, job.State, lease)
 				if err != nil {
-					// A transient failure is not fatal: the next tick retries,
-					// and the step still finishes or expires on its own.
 					continue
 				}
 				if !ok {

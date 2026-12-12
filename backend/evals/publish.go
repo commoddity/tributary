@@ -1,9 +1,4 @@
 // The publication gate.
-//
-// A report existing is not the same as a number being publishable. This is the
-// difference between the two, and every rule here exists because publishing without it
-// would make a claim the run did not earn: a score nobody calibrated, a calibration
-// written by a model, or a private set's numbers presented as a public result.
 package evals
 
 import (
@@ -16,10 +11,6 @@ import (
 const MinimumLabelledAnswers = 30
 
 // Publishable reports why a report may not be published, or nil when it may.
-//
-// setPath is the set path the run used. It is checked rather than the report's hash
-// because only the caller knows where the set came from, and a report over a private
-// set must never be presented as a public result whatever its numbers say.
 func Publishable(r Report, setPath string) error {
 	var problems []string
 
@@ -45,9 +36,6 @@ func Publishable(r Report, setPath string) error {
 		problems = append(problems, "no judge model is recorded, so the score cannot be traced to what produced it")
 	}
 
-	// A research row that reports judged dimensions must have the answers behind them.
-	// The arm now loads each finished job's report and judges it, so the invariant is: a
-	// dimension with no judged answers under it is a score nothing produced.
 	if r.Comparison != nil {
 		for _, b := range r.Comparison.Baselines {
 			if b.Baseline != BaselineResearch {

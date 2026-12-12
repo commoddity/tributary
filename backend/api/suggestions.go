@@ -25,10 +25,6 @@ func NewSuggestions(reader SuggestionReader) SuggestionsHandler {
 }
 
 // Get returns the questions to show.
-//
-// An empty list is a success, not a 404: the pool is generated in the background, so "no
-// questions yet" is an ordinary state and the client keeps its fallback copy. Treating it
-// as an error would make every cold start look broken.
 func (h SuggestionsHandler) Get(w http.ResponseWriter, r *http.Request) {
 	questions := []string{}
 	if h.reader != nil {

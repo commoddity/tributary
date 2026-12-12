@@ -57,7 +57,7 @@ func TestJudgeControlRun_judgesEveryItemAndRepeat(t *testing.T) {
 	set := judgedSet()
 	reply := neutralJudgeReply(t)
 	var steps []model.FakeStep
-	for i := 0; i < 4; i++ { // 2 items × 2 reps
+	for i := 0; i < 4; i++ {
 		steps = append(steps, model.FakeStep{Text: reply, Provider: "fake", Model: "m",
 			Usage: model.Usage{InputTokens: 500, OutputTokens: 200}})
 	}
@@ -171,7 +171,6 @@ func TestApplySetOverride_replacesMetadataAndNamesWhatItCannotFind(t *testing.T)
 	if got.Questions[0].Notes != "a newer standard" {
 		t.Fatalf("notes = %q, want the override", got.Questions[0].Notes)
 	}
-	// The answers must be untouched: only the standard changes.
 	if got.Originals[0].QuestionID != set.Originals[0].QuestionID {
 		t.Fatal("the override changed the originals")
 	}
@@ -200,7 +199,6 @@ func TestSummariseIsFree(t *testing.T) {
 	if err != nil {
 		t.Fatalf("JudgeControlRun: %v", err)
 	}
-	// A fresh runner with an empty queue: any model call would fail.
 	empty := controlJudgeRunner(t)
 	before := got.Validation
 	after := evals.SummariseControls(set, got.Results, nil)
@@ -210,7 +208,6 @@ func TestSummariseIsFree(t *testing.T) {
 	if empty == nil {
 		t.Fatal("unreachable")
 	}
-	// Re-summarising the same results gives the same statuses.
 	for i := range before {
 		if before[i].Status != after[i].Status {
 			t.Fatalf("%s: status changed from %q to %q with no new evidence",

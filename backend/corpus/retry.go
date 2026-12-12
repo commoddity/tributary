@@ -11,14 +11,6 @@ import (
 )
 
 // RetryPolicy bounds in-run retries for transient failures.
-//
-// Retrying in-process keeps a single blip from costing a whole sync window. It
-// is safe because every write is an idempotent upsert keyed by
-// (provider, external_id), so a repeated batch cannot duplicate a document.
-//
-// A retry never turns a permanent failure into a success: 401, 403, 400 and
-// other client errors stop immediately, because retrying them only burns the
-// budget and delays the real error.
 type RetryPolicy struct {
 	// MaxAttempts includes the first try, so 5 means four retries.
 	MaxAttempts int
@@ -116,11 +108,6 @@ func sleepContext(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// retryingDo sends a request built by build until it returns a status accept
-// approves, the policy runs out of attempts, or a non-transient status arrives.
-//
-// The response is returned with its body unread, so the caller parses it. A
-// retried response is drained and closed here, never leaked.
 func retryingDo(ctx context.Context, client *http.Client, policy RetryPolicy, build func() (*http.Request, error), accept func(int) bool) (*http.Response, error) {
 	policy = policy.normalized()
 	if client == nil {
@@ -134,12 +121,10 @@ func retryingDo(ctx context.Context, client *http.Client, policy RetryPolicy, bu
 		}
 		req, err := build()
 		if err != nil {
-			// A malformed request will not become valid on a retry.
 			return nil, err
 		}
 		resp, err := client.Do(req)
 		if err != nil {
-			// Transport error: retryable unless the caller cancelled.
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}

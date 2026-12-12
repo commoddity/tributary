@@ -548,6 +548,13 @@ what produced the failure that started this: a question about the book's recepti
 - **Depends on:** The push token, and F14 for the human labels.
 - **How to start:** Push the sample corpus, then run the public set. Separately, make `eval run` warn when a question's gold documents are absent — a silent wrong-corpus measurement is worse than a refusal.
 
+### A `work_absent` question is never asked — found 2026-12-09
+
+- **What:** The rubric defines `DimWorkAbsentHonesty` and every `work_absent` question declares `expected_behaviour: refuse`, but no run ever asks one. The public report prints "Absent-work honesty: 0 failed", which reads as a pass and means "never asked".
+- **Why:** `Question.Answerable()` returns false for `ClassWorkAbsent`, which is right for retrieval, since there is no gold document to find. The same predicate gates the answering paths: `eval.go:573`, `eval.go:719`, `metrics.go:163` and `retrieval.go:95` each skip the question, so the class is defined, the rubric is written, and the answer path is unreachable.
+- **Depends on:** Nothing external. This is a behaviour change rather than a close-out fix, which is why it was recorded rather than folded into F08.
+- **How to start:** Give the eval a path that starts the job, stops at the plan checkpoint, and judges the refusal against `ExpectedBehaviour`. Keep `Answerable()` for retrieval only; give the answer path its own predicate that admits a class whose expected behaviour is a refusal.
+
 ### A human-endorsed reference report per question
 
 - **What:** One exemplar report per question, for reference-relative scoring.

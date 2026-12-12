@@ -9,9 +9,6 @@ import (
 )
 
 // facetsWith returns facets whose lists the naming limiter can match against.
-//
-// The names are invented on purpose: this package's tests must not carry real corpus
-// vocabulary, and the limiter's job is arithmetic on whatever lists it is handed.
 func facetsWith(writers []string, works []string) search.Facets {
 	f := search.Facets{}
 	for _, w := range writers {
@@ -34,7 +31,6 @@ func TestLimitNamingKeepsOnlyTheRation(t *testing.T) {
 	works := []string{"Notes on Land Tenure", "A Study of Wages"}
 	facets := facetsWith(writers, works)
 
-	// Forty questions naming a writer, plus one that names nothing.
 	var questions []string
 	for i := 0; i < 40; i++ {
 		questions = append(questions, fmt.Sprintf("What does %s argue about question %d?", writers[i%len(writers)], i))
@@ -56,7 +52,6 @@ func TestLimitNamingKeepsOnlyTheRation(t *testing.T) {
 	if named != maxNamingWriter {
 		t.Fatalf("kept %d questions naming a writer, want the ration of %d", named, maxNamingWriter)
 	}
-	// The unnamed question survives whatever the ration: it costs nothing.
 	if !strings.Contains(strings.Join(got, " "), "land tenure") {
 		t.Fatal("a question naming nobody was dropped")
 	}
@@ -92,9 +87,6 @@ func TestLimitNamingCountsASurname(t *testing.T) {
 	}
 }
 
-// A surname that is also an ordinary word must not match prose. The case-sensitive match
-// and the common-word guard both exist because the first version matched on lower case and
-// silently dropped good questions that used "movement", "revolution" or "china".
 func TestLimitNamingIgnoresProseThatMatchesAName(t *testing.T) {
 	t.Parallel()
 	facets := facetsWith([]string{"Rosa Movement", "Karl Revolution"}, nil)

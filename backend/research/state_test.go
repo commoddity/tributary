@@ -6,36 +6,44 @@ import (
 )
 
 func TestAllowed(t *testing.T) {
-	ok := map[[2]State]bool{
-		{Planning, AwaitingReview}:   true,
-		{AwaitingReview, Harvesting}: true,
-		{Harvesting, Writing}:        true,
-		{Writing, Reviewing}:         true,
-		{Reviewing, Done}:            true,
-		{Reviewing, Harvesting}:      true,
-	}
 	for _, from := range States {
 		for _, to := range States {
-			err := Allowed(from, to, 0, false)
-			want := ok[[2]State{from, to}] || (!terminalState(from) && from != to && (to == Failed || to == Cancelled))
-			if want && err != nil {
-				t.Errorf("Allowed(%s, %s) = %v, want nil", from, to, err)
-			}
-			if !want && err == nil {
-				t.Errorf("Allowed(%s, %s) = nil, want an error", from, to)
+			for _, followUp := range []bool{false, true} {
+				err := Allowed(from, to, 0, followUp)
+				want := expected(from, to, followUp)
+				if want && err != nil {
+					t.Errorf("Allowed(%s, %s, followUp=%t) = %v, want nil", from, to, followUp, err)
+				}
+				if !want && err == nil {
+					t.Errorf("Allowed(%s, %s, followUp=%t) = nil, want an error", from, to, followUp)
+				}
 			}
 		}
 	}
 }
 
-// TestFollowUpMaySkipTheCheckpoint is the edge research further needs: a follow-up
-// plans and harvests in one request, while a plain question still stops for review.
+func expected(from, to State, followUp bool) bool {
+	if from == to || Terminal(from) {
+		return false
+	}
+	if to == Failed || to == Cancelled {
+		return true
+	}
+	for _, tr := range Transitions {
+		if tr.From == from && tr.To == to {
+			if tr.FollowUpOnly && !followUp {
+				continue
+			}
+			return true
+		}
+	}
+	return false
+}
+
 func TestFollowUpMaySkipTheCheckpoint(t *testing.T) {
 	if err := Allowed(Planning, Harvesting, 0, true); err != nil {
 		t.Fatalf("a follow-up may skip review: %v", err)
 	}
-	// The same move without the flag is the regression this guards: a first question
-	// that skips its checkpoint is the feature inverted.
 	if err := Allowed(Planning, Harvesting, 0, false); err == nil {
 		t.Fatal("a plain job reached harvesting without review")
 	}
@@ -48,8 +56,7 @@ func TestReviewCap(t *testing.T) {
 	if err := Allowed(Reviewing, Harvesting, 1, false); err != nil {
 		t.Fatalf("round 2: %v", err)
 	}
-	err := Allowed(Reviewing, Harvesting, 2, false)
-	if !errors.Is(err, ErrReviewCap) {
+	if err := Allowed(Reviewing, Harvesting, 2, false); !errors.Is(err, ErrReviewCap) {
 		t.Fatalf("round 3: %v, want ErrReviewCap", err)
 	}
 }
@@ -63,6 +70,67 @@ func TestBudgetRoute(t *testing.T) {
 	}
 }
 
-func terminalState(s State) bool {
-	return s == Done || s == Failed || s == Cancelled
+// TestEveryStateReachable proves the table has no island: a state a reader can
+// see but the machine cannot enter is dead vocabulary in the UI and the logs.
+func TestEveryStateReachable(t *testing.T) {
+	seen := map[State]bool{Planning: true}
+	changed := true
+	for changed {
+		changed = false
+		for _, tr := range Transitions {
+			if seen[tr.From] && !seen[tr.To] {
+				seen[tr.To] = true
+				changed = true
+			}
+		}
+		if !seen[Failed] {
+			seen[Failed] = true
+			changed = true
+		}
+		if !seen[Cancelled] {
+			seen[Cancelled] = true
+			changed = true
+		}
+	}
+	for _, s := range States {
+		if !seen[s] {
+			t.Errorf("%s is unreachable from %s", s, Planning)
+		}
+	}
+}
+
+// TestTerminalStatesAbsorb proves a finished job cannot move: every exit from
+// Done, Failed or Cancelled is refused.
+func TestTerminalStatesAbsorb(t *testing.T) {
+	for _, from := range []State{Done, Failed, Cancelled} {
+		for _, to := range States {
+			if err := Allowed(from, to, 0, true); err == nil {
+				t.Errorf("%s → %s is allowed; a finished job must not move", from, to)
+			}
+		}
+	}
+}
+
+// TestDeclaredStatesAreComplete proves States lists every constant the package
+// declares, so a new state cannot be added without appearing in the diagram.
+func TestDeclaredStatesAreComplete(t *testing.T) {
+	declared := []State{Planning, AwaitingReview, Harvesting, Writing, Reviewing, Done, Failed, Cancelled}
+	if len(declared) != len(States) {
+		t.Fatalf("States has %d entries, the package declares %d", len(States), len(declared))
+	}
+	for i, s := range declared {
+		if States[i] != s {
+			t.Errorf("States[%d] = %s, want %s", i, States[i], s)
+		}
+	}
+}
+
+// TestRunnableExcludesHumanAndTerminal proves a worker never claims the
+// checkpoint or a finished job.
+func TestRunnableExcludesHumanAndTerminal(t *testing.T) {
+	for _, s := range []State{AwaitingReview, Done, Failed, Cancelled} {
+		if Runnable(s) {
+			t.Errorf("Runnable(%s) = true; a worker must not claim it", s)
+		}
+	}
 }

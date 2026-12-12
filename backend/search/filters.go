@@ -68,26 +68,10 @@ type SearchRequest struct {
 	Provider        string
 	DocumentIDs     []int64
 	Limit           int
-	// SkipRerank bypasses the reranker for this request. Research harvest
-	// searches set it: ranking a hundred candidates through a remote model
-	// cost ten seconds per query, and fusion order is enough to choose what to
-	// read in full.
-	SkipRerank bool
+	SkipRerank      bool
 	// ProseOnly excludes index, contents, bibliography and similar apparatus.
-	//
-	// A book's index names every term a question could contain and can never
-	// answer one, and it outranks the argument for exactly the term-heavy
-	// questions a reader asks. Research sets this because it wants passages a
-	// person could cite.
 	ProseOnly bool
 	// MaxPerDocument overrides the configured per-document cap for this request.
-	//
-	// Zero means "use the service setting". A question about one named work sets
-	// it to a value large enough to read that work, because diversity across
-	// documents and coverage within one are opposite goals: the cap exists so a
-	// broad query is not filled by one article's near-duplicates, and applying it
-	// to a 2,000-chunk book limits the reader to 0.15% of it. Negative means no
-	// cap at all.
 	MaxPerDocument int
 }
 
@@ -119,10 +103,6 @@ func Validate(req SearchRequest, maxQueryBytes int) (SearchRequest, error) {
 	if len(req.Query) > maxQueryBytes {
 		return req, &Error{Code: CodeQueryTooLong}
 	}
-	// The public limit stays small: it is how many results an API caller asked
-	// for, and a UI shows a handful. A research harvest asks for a wider window
-	// through maxPerDocument, and the check below allows that one case rather
-	// than raising the ceiling for everyone.
 	maxLimit := maxAPIResults
 	if req.MaxPerDocument != 0 {
 		maxLimit = maxHarvestResults

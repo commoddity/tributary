@@ -23,8 +23,6 @@ func TestAssemble_numbering(t *testing.T) {
 }
 
 func TestAssemble_carriesTruncation(t *testing.T) {
-	// The unit knows whether Select returned a window inside the section. The
-	// passage must repeat it, because the model reads the passage.
 	exp := []ExpandedHit{
 		{Hit: search.Hit{ChunkIDs: []int64{1}}, Unit: reading.Unit{Text: "window", Truncated: true}},
 		{Hit: search.Hit{ChunkIDs: []int64{2}}, Unit: reading.Unit{Text: "whole"}},

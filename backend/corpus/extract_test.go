@@ -102,8 +102,6 @@ func TestExtractHTMLRejectsClientRenderedPage(t *testing.T) {
 	if err == nil {
 		t.Fatal("a page with no article body must not import as a document")
 	}
-	// Any of these is a correct rejection: the library finding nothing, our own
-	// floor, or no main content. What must not happen is a document.
 	if err == nil {
 		t.Fatal("a page with no article body must not import as a document")
 	}
@@ -136,9 +134,6 @@ func TestExtractHTMLKeepsRealArticle(t *testing.T) {
 }
 
 func TestExtractPDF(t *testing.T) {
-	// The fixture is a small PDF with a text layer and numbered section
-	// headings. Heading levels are inferred, so only titles and order are
-	// asserted.
 	item := Item{Line: 1, Kind: contract.KindBook, Locator: LocatorFile, File: "testdata/sample.pdf"}
 	body, err := Extract(context.Background(), item, Options{})
 	if err != nil {
@@ -158,8 +153,6 @@ func TestExtractPDF(t *testing.T) {
 }
 
 func TestExtractEPUB(t *testing.T) {
-	// The fixture's spine is the reverse of its filename order, so a reader
-	// that sorts by name fails here.
 	item := Item{Line: 1, Kind: contract.KindBook, Locator: LocatorFile, File: "testdata/sample.epub"}
 	body, err := Extract(context.Background(), item, Options{})
 	if err != nil {

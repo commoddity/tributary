@@ -242,12 +242,7 @@ type embeddingRequest struct {
 	Model          string   `json:"model"`
 	Input          []string `json:"input"`
 	EncodingFormat string   `json:"encoding_format"`
-	// Dimensions is sent explicitly, because models differ in their native
-	// width and an OpenAI-compatible endpoint need not default to the width the
-	// schema stores. Asking for it turns truncation into a stated choice: a
-	// Matryoshka model truncates cleanly, and a model that cannot produce the
-	// width fails here rather than at the next step.
-	Dimensions int `json:"dimensions"`
+	Dimensions     int      `json:"dimensions"`
 }
 
 type embeddingResponse struct {

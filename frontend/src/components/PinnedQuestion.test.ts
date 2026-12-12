@@ -23,14 +23,6 @@ describe('PinnedQuestion', () => {
     expect(wrapper.text()).toContain('Where does the mechanism sit?')
   })
 
-  /**
-   * It is a bar, not a sticky turn.
-   *
-   * As a `sticky` message inside the transcript it only appeared once the reader had
-   * scrolled down to that message, so partway through a report there was no reminder of
-   * what the report answered. Being a header outside the scroll box is the whole point,
-   * so the component must not re-introduce `sticky` or `absolute` positioning.
-   */
   it('is a plain header rather than a sticky overlay', () => {
     const wrapper = mountQuestion()
     const root = wrapper.get('[data-testid="research-question"]')
@@ -58,38 +50,20 @@ describe('PinnedQuestion', () => {
     expect(wrapper.emitted('show-sources')).toHaveLength(1)
   })
 
-  /**
-   * The button sits balanced in the card, with a little more room below than above.
-   *
-   * Equal padding values did not look equal: the button is a bordered pill, so its own
-   * border sits above the card's bottom edge and the gap read as tight underneath. The
-   * card's bottom padding is the single source of that gap, and the paragraph above
-   * contributes the one over the button.
-   */
   it('gives the source button a little more room below than above', () => {
     const wrapper = mountQuestion()
     const card = wrapper.get('[data-testid="research-question"] > div')
-    // A few px more than the paragraph's padding above it, and only one source of it.
     expect(card.classes()).toContain('pb-2')
     expect(card.classes()).not.toContain('pb-3')
-    // The button's own row adds nothing below it, so the two cannot stack up.
     const row = wrapper.get('[data-testid="view-sources-button"]').element.parentElement
     expect(row?.className ?? '').not.toContain('pb-')
   })
 
-  /**
-   * The rule stays when the question is collapsed.
-   *
-   * It lived inside the fold, so collapsing took it away and the header's text sat
-   * directly against the source button. The rule separates the header from what follows,
-   * which is a fact about the card rather than about the question's height.
-   */
   it('keeps its rule when collapsed', () => {
     for (const collapsed of [false, true]) {
       const wrapper = mountQuestion({ collapsed })
       const rules = wrapper.findAll('.border-t')
       expect(rules.length).toBeGreaterThan(0)
-      // And outside the collapsing grid, so no fold can hide it.
       const inFold = rules.some((rule) => rule.element.closest('.grid') !== null)
       expect(inFold).toBe(false)
     }

@@ -57,8 +57,6 @@ func TestWorkersDoNotShareAStep(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	// Each job moved once. A double claim would fail the effect primary key
-	// or leave a job in planning.
 	for _, id := range ids {
 		got, err := st.GetResearchJob(context.Background(), id)
 		if err != nil {
@@ -133,13 +131,6 @@ func TestResumeAfterCancel(t *testing.T) {
 }
 
 // TestReviewLoopCanRevisitWriting is the wedge that stopped a real job dead.
-//
-// The effect table was keyed on (job_id, state), assuming a job visits each
-// state once. The review loop visits `writing` twice — reviewing -> harvesting
-// -> writing — so the second commit failed the primary key, rolled the
-// transition back, and the worker retried writing forever. The job sat in
-// `writing` with no error on the job row and only a duplicate-key line in the
-// log, so from the UI it looked like a job that would never finish.
 func TestReviewLoopCanRevisitWriting(t *testing.T) {
 	st := openResearchDB(t)
 	widenLimits(t, st)
@@ -159,8 +150,6 @@ func TestReviewLoopCanRevisitWriting(t *testing.T) {
 		return StepResult{Next: Reviewing}, nil
 	}
 	eng.Steps[Reviewing] = func(context.Context, store.ResearchJob) (StepResult, error) {
-		// The first review asks for a second pass; the second finishes. This is
-		// what makes the job visit `writing` twice.
 		if writes == 1 {
 			return StepResult{Next: Harvesting, Reason: "review_gaps"}, nil
 		}
@@ -172,9 +161,6 @@ func TestReviewLoopCanRevisitWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Drive this job explicitly. RunOnce claims whichever job is free, and the
-	// shared test database holds other rows, so its order is not this test's to
-	// rely on.
 	run := func(step State) {
 		t.Helper()
 		got, err := st.GetResearchJob(context.Background(), job.ID)
@@ -197,13 +183,9 @@ func TestReviewLoopCanRevisitWriting(t *testing.T) {
 	if err := eng.Approve(context.Background(), job.ID, "tester"); err != nil {
 		t.Fatal(err)
 	}
-	// First pass: harvesting -> writing -> reviewing, which returns Reviewing's
-	// gaps and sends the job back to harvesting.
 	run(Harvesting)
 	run(Writing)
 	run(Reviewing)
-	// Second pass: the same states again. The second writing commit is the one
-	// that used to collide on the effect key.
 	run(Harvesting)
 	run(Writing)
 	run(Reviewing)
@@ -221,7 +203,6 @@ func TestReviewLoopCanRevisitWriting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// One effect per committed transition, so the revisits each count.
 	if effects < 6 {
 		t.Fatalf("effects = %d, want one per transition", effects)
 	}
@@ -244,19 +225,6 @@ func openResearchDB(t *testing.T) *store.Store {
 	return st
 }
 
-// widenLimits raises the daily and monthly limits so a test can create the jobs
-// it needs, and restores them when the test ends.
-//
-// The values are deliberately bounded rather than absurd. A restore only runs if
-// the process survives to the end of the test; a killed run (a timeout, a panic,
-// Ctrl-C) leaves whatever was written behind. An earlier version widened the cap
-// to $1,000,000 so nothing could ever trip it, and a killed integration run left
-// the operator's database with a million-dollar cap until someone noticed. A
-// bounded value means the worst case of a leak is a slightly generous local
-// limit, not an off switch for the spend guard.
-//
-// t.Cleanup rather than a returned function: it also runs when a test fails or
-// panics, which is when the limits most need putting back.
 func widenLimits(t *testing.T, st *store.Store) {
 	t.Helper()
 	prev, err := st.Settings(t.Context())

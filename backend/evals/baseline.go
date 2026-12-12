@@ -1,14 +1,4 @@
 // Baselines: the alternatives a report compares Tributary against.
-//
-// Every baseline here is a way of answering the same question over **this instance's
-// own corpus**. There is deliberately no adapter for an outside search service: the
-// evaluation must be agnostic to whatever data is loaded, so a corpus-specific
-// service cannot appear in it. A user who imports nothing but books about frogs gets
-// the same four measurements as one who imports anything else.
-//
-// The set is closed on purpose. A comparison is a claim, and a name that silently
-// resolved to nothing would let a report say "compared against three systems" while
-// running one.
 package evals
 
 import (
@@ -40,11 +30,6 @@ var validBaselines = map[Baseline]bool{
 }
 
 // ParseBaselines reads a comma-separated list of baseline names.
-//
-// The result is sorted and deduplicated so two runs of the same command describe
-// themselves identically. An unknown name is an error carrying the name, because a
-// silently dropped baseline would turn a comparison into a single-system report
-// that still claims to be a comparison.
 func ParseBaselines(list string) ([]Baseline, error) {
 	out := make([]Baseline, 0, len(validBaselines))
 	seen := make(map[Baseline]bool, len(validBaselines))

@@ -48,8 +48,6 @@ func TestFollowUpSkipsTheCheckpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Harvest and writer are unconfigured, so the step chain stops at writing. The
-	// point is that it never passed through awaiting_review.
 	if view.State == string(AwaitingReview) {
 		t.Fatalf("a follow-up stopped at the checkpoint: %s", view.State)
 	}
@@ -58,7 +56,6 @@ func TestFollowUpSkipsTheCheckpoint(t *testing.T) {
 			t.Fatal("a follow-up wrote a plan turn nobody can act on")
 		}
 	}
-	// A plain question still stops at the checkpoint.
 	plain, err := svc.Start(context.Background(), "owner", nil, false, "A first question", "literature-review")
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +88,6 @@ func TestFollowUpInheritsTheParentsMethod(t *testing.T) {
 	if view.Method != "compare-sources" {
 		t.Fatalf("method = %q, want the parent's", view.Method)
 	}
-	// An explicit choice wins over the inherited one.
 	chosen := samplePlan()
 	raw, err = json.Marshal(chosen)
 	if err != nil {
@@ -144,11 +140,9 @@ func TestFollowUpMergesTheFocusWorksTheModelDropped(t *testing.T) {
 	if !found.AddedByReader || found.Kind != "work" {
 		t.Fatalf("the merged work = %+v, want a reader-added work", *found)
 	}
-	// The merged plan is still a plan the checkpoint validator would accept.
 	if err := Validate(plan, svc.MethodNames); err != nil {
 		t.Fatalf("merged plan is invalid: %v", err)
 	}
-	// A title the model already named is not duplicated.
 	view, err = svc.StartFollowUp(context.Background(), "owner", FollowUp{
 		Parent: parent.ID, Question: "Widen this", FocusWorks: []string{plan.Concepts[0].Term},
 	})
@@ -167,11 +161,6 @@ func TestFollowUpMergesTheFocusWorksTheModelDropped(t *testing.T) {
 	}
 }
 
-// TestFollowUpRecordsTheWorksItCompares is the chips' other half: the works the reader
-// picked for a comparison reach the stored question turn, not only its prose.
-//
-// A reload replaces the optimistic bubble with the server's turn, so a work named only
-// inside the sentence made the comparison invisible after one refresh.
 func TestFollowUpRecordsTheWorksItCompares(t *testing.T) {
 	mem := newMem()
 	parent := finishedParent(t, mem, "owner", "literature-review")
@@ -251,11 +240,6 @@ func TestStartStoresAFocusWorklessFirstQuestion(t *testing.T) {
 }
 
 // TestFollowUpCreatesExactlyOneJob is the regression for an orphan planning row.
-//
-// Start used to create a first question and then replace it with a follow-up, leaving
-// the first row in planning. Nothing cancelled it, and a worker's RunOnce claims the
-// oldest runnable job, so it went on to plan a question nobody asked: the follow-up
-// appeared to run twice, and an unrelated job was answered under the wrong thread.
 func TestFollowUpCreatesExactlyOneJob(t *testing.T) {
 	mem := newMem()
 	parent := finishedParent(t, mem, "owner", "literature-review")
@@ -282,7 +266,6 @@ func TestFollowUpCreatesExactlyOneJob(t *testing.T) {
 	if planning != 0 {
 		t.Fatalf("%d job(s) left in planning; a follow-up must leave none behind", planning)
 	}
-	// One parent plus one continuation.
 	if len(mem.jobs) != 2 {
 		t.Fatalf("jobs = %d, want the parent and one follow-up", len(mem.jobs))
 	}

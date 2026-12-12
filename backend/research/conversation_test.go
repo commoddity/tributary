@@ -90,8 +90,6 @@ func TestStartWritesTheQuestionAsAUserTurn(t *testing.T) {
 	if writer.userText != question {
 		t.Fatalf("user turn = %q, want the question", writer.userText)
 	}
-	// A research thread has no streaming answer, so reserving an assistant row
-	// leaves a blank bubble between the question and the plan.
 	if writer.beginCalled {
 		t.Fatal("a research thread reserved a streaming assistant row")
 	}
@@ -152,7 +150,6 @@ func TestPlanTurnHidesTheQueries(t *testing.T) {
 	if payload.SubQuestions[0].Rationale == "" {
 		t.Fatal("the rationale did not reach the reader")
 	}
-	// The query strings exist in the plan; they must not be in the payload.
 	var fields map[string]any
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		t.Fatal(err)
@@ -171,11 +168,6 @@ func TestPlanTurnHidesTheQueries(t *testing.T) {
 }
 
 // TestPlanTurnCarriesTheQuestion pins the question in the payload.
-//
-// The card no longer repeats it — the plan sits directly under the reader's own
-// message, so restating it made the plan look like a second question. The payload
-// still carries it because a consumer that renders the turn without the thread
-// (an export, a CLI) has nothing else to name what the plan is for.
 func TestPlanTurnCarriesTheQuestion(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
@@ -199,13 +191,6 @@ func (f *failingCreate) Create(context.Context, string, string, string, uuid.UUI
 	return store.ResearchJob{}, f.err
 }
 
-// TestARefusedStartCreatesNoThread is the bug a reader hit as "my question
-// vanished and nothing happened".
-//
-// Start created the conversation and wrote the question before the job, so a
-// daily-limit refusal left a thread holding the question with no job behind it.
-// A refresh then showed the question and no answer, forever, with no error
-// anywhere. A refusal must write nothing at all.
 func TestARefusedStartCreatesNoThread(t *testing.T) {
 	mem := newMem()
 	writer := &fakeTurns{}
@@ -241,13 +226,6 @@ func (w *worksStore) ResolveDocumentTitles(_ context.Context, titles []string) (
 	return out, nil
 }
 
-// TestPlanWorksComeFromTheCorpusNotTheModel is the difference between a citation
-// and a guess: the plan names a work, and the year and author are read from the
-// document row. A year the model invented is not evidence of anything.
-//
-// An `actor` is not a work and must not appear as one. Listing the author beside
-// the book put the author under "not in this library", which read as though
-// the author of the book were incidental to a question about that book.
 func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{
@@ -268,7 +246,6 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload := writer.turns[0].Payload.(planPayload)
-	// Two works, not three: the actor is a person, not a text the corpus holds.
 	if len(payload.Works) != 2 {
 		t.Fatalf("works = %+v", payload.Works)
 	}
@@ -281,7 +258,6 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 	if first.Title != "A Study of Uneven Growth" || !first.InCorpus {
 		t.Fatalf("first work = %+v", first)
 	}
-	// The year and author are the corpus record.
 	if first.Year != 1972 || first.Author != "A. Writer" {
 		t.Fatalf("first work metadata = %+v", first)
 	}
@@ -289,7 +265,6 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 	if last.Title != "A Book We Do Not Hold" || last.InCorpus {
 		t.Fatalf("unresolved work = %+v", last)
 	}
-	// An idea is never a work.
 	for _, work := range payload.Works {
 		if work.Title == "underdevelopment" {
 			t.Fatal("a concept was listed as a source")
@@ -297,13 +272,6 @@ func TestPlanWorksComeFromTheCorpusNotTheModel(t *testing.T) {
 	}
 }
 
-// TestShiftReportFootnotesRenumbersTheProse is the bug that would have shipped
-// the moment markers moved into the text.
-//
-// shiftReportFootnotes claimed in a comment that it shifted the prose and only
-// shifted the manifest arrays. That was invisible while the renderers appended
-// the numbers at render time; once the report carries its markers inline, a
-// shifted list with unshifted prose points every chip at the wrong passage.
 func TestShiftReportFootnotesRenumbersTheProse(t *testing.T) {
 	payload := reportPayload{
 		Summary: "It narrowed [1].",
@@ -333,8 +301,6 @@ func TestShiftReportFootnotesRenumbersTheProse(t *testing.T) {
 	if shifted.Contradictions[0].EvidenceA != 6 || shifted.Contradictions[0].EvidenceB != 7 {
 		t.Fatalf("contradictions = %+v", shifted.Contradictions[0])
 	}
-	// The stored report must not be renumbered as a side effect, or the export
-	// would inherit the thread's offsets.
 	if payload.Sections[0].Blocks[0].Text != "The first claim [1]. The second claim [2]." {
 		t.Fatalf("the stored payload was mutated: %q", payload.Sections[0].Blocks[0].Text)
 	}
@@ -359,20 +325,11 @@ func TestReportContentKeepsMarkersWhereTheyWere(t *testing.T) {
 	if strings.Contains(body, "claim [2]. [1]") {
 		t.Fatalf("a cluster was appended after the paragraph:\n%s", body)
 	}
-	// The synthesis was dropped from the body entirely, so the visible answer
-	// ended at the last section.
 	if !strings.Contains(body, "## Synthesis") || !strings.Contains(body, "Both hold [1] [2].") {
 		t.Fatalf("the synthesis is missing from the body:\n%s", body)
 	}
 }
 
-// TestReportCitationCarriesTheDocumentID is why "Show in context" did nothing on
-// a report citation.
-//
-// The reader panel is opened from `/read/<document_id>`, and a citation without
-// one resolves to no href at all, so the button emitted an event and the click
-// was swallowed. Chat citations carried the id; report citations never did,
-// because report.Source had no field for it.
 func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
@@ -393,14 +350,6 @@ func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 	}
 }
 
-// TestPlanWorksCarryTheirOrigin pins the field the checkpoint needs to know which
-// works a reader may take back.
-//
-// Whether a work is removable is a property of the plan, not of the page. Holding
-// it in component state meant it survived until the next reload and then vanished,
-// so every work looked planner-chosen and a reader who had added one saw it
-// described as "from the plan" — accurate about the stored plan and wrong about
-// how it got there.
 func TestPlanWorksCarryTheirOrigin(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{
@@ -430,10 +379,6 @@ func TestPlanWorksCarryTheirOrigin(t *testing.T) {
 	}
 }
 
-// TestAFailedJobRecordsThatItStoppedAndWhy is the fix for the reported bug: the
-// newest job showed only its plan, and Start said "the job is not in a state that
-// allows this". The job had failed after approval and the thread carried no record
-// of it, so a reload could not tell a dead job from a running one.
 func TestAFailedJobRecordsThatItStoppedAndWhy(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Engine: &Engine{}, Conversations: writer}
@@ -449,7 +394,6 @@ func TestAFailedJobRecordsThatItStoppedAndWhy(t *testing.T) {
 	if turn.Kind != store.MessageKindResearchProgress {
 		t.Fatalf("kind = %q, want a progress turn", turn.Kind)
 	}
-	// The sentence is prose, not the engine's text.
 	if strings.Contains(turn.Content, "research:") {
 		t.Fatalf("the engine's wording reached the thread: %q", turn.Content)
 	}
@@ -457,8 +401,6 @@ func TestAFailedJobRecordsThatItStoppedAndWhy(t *testing.T) {
 		t.Fatalf("not a sentence: %q", turn.Content)
 	}
 
-	// The payload is what lets a reloaded page tell this job is over; without the
-	// flag the plan card offers Start and the click is refused.
 	raw, err := json.Marshal(turn.Payload)
 	if err != nil {
 		t.Fatal(err)

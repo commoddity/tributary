@@ -34,9 +34,6 @@ func (c *Chain) Generate(ctx context.Context, req GenerateRequest) (GenerateResp
 	if len(hops) == 0 {
 		return GenerateResponse{}, ErrNotConfigured
 	}
-	// Timed before the call, because a provider bills the rate in force when the
-	// request arrives rather than when it finishes. A call that starts at 03:59 UTC
-	// and runs for two minutes is a peak call for its whole length.
 	started := time.Now().UTC()
 	var lastErr error
 	for i, hop := range hops {
@@ -75,8 +72,6 @@ func (c *Chain) Stream(ctx context.Context, req GenerateRequest) (Stream, error)
 	if len(hops) == 0 {
 		return nil, ErrNotConfigured
 	}
-	// Timed before the call, for the same reason as Generate: the rate in force when
-	// the request arrives is the one billed.
 	started := time.Now().UTC()
 	var lastErr error
 	for i, hop := range hops {
@@ -148,9 +143,6 @@ func (c *Chain) shouldFailover(ctx context.Context, req GenerateRequest, resp Ge
 	if len(resp.ToolCalls) > 0 {
 		return false, nil
 	}
-	// A structured caller may legitimately answer with a few characters, so the
-	// length floor is only a chat-answer guard. Its own parser decides whether
-	// the shape is usable.
 	if !req.AllowShort && len([]rune(strings.TrimSpace(resp.Text))) < c.minLen() {
 		return true, fmt.Errorf("near-empty answer")
 	}

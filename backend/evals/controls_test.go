@@ -190,12 +190,6 @@ func TestDecideContradiction_replacesTheOpenDisagreementWithAVerdict(t *testing.
 }
 
 // TestStripCausal_keepsOneClaimPerBlock and removes the support for it.
-//
-// The connective-based version this replaces removed 4-17% of sentences across the 14
-// stored reports, because the reasoning is carried by sequence rather than by "because".
-// A control that leaves most of the reasoning in place is not one the judge can fairly be
-// blamed for passing. The rule is now structural: each block keeps its opening claim and
-// loses the sentences that supported it.
 func TestStripCausal_keepsOneClaimPerBlock(t *testing.T) {
 	c := controlFor(t, evals.BuildDeterministicControls(neutralQuestion(), neutralAnswer(), "r.json"),
 		evals.TransformStripCausal)
@@ -211,8 +205,6 @@ func TestStripCausal_keepsOneClaimPerBlock(t *testing.T) {
 	if strings.Contains(c.Answer.Text, "therefore reads as a break") {
 		t.Fatal("the explanatory sentence survived")
 	}
-	// The opening claim of each block, and its citation, must both stay: a control that
-	// also lost its claims would be a different defect.
 	if !strings.Contains(c.Answer.Text, "Work A describes the reform as a slow accumulation") {
 		t.Fatal("a conclusion was removed with the explanations")
 	}
@@ -236,8 +228,6 @@ func TestMisattributeCitation_pointsAtAnotherWork(t *testing.T) {
 	if c.Answer.Text == original.Text {
 		t.Fatal("no marker was moved")
 	}
-	// Every block's manifest must follow its text, and at least one marker must now
-	// name a different document than the sentence it replaced.
 	marker := regexp.MustCompile(`\[(\d{1,9})\]`)
 	moved := false
 	for i, section := range c.Answer.Report.Sections {
@@ -264,7 +254,6 @@ func TestMisattributeCitation_pointsAtAnotherWork(t *testing.T) {
 				continue
 			}
 			moved = true
-			// The changed sentence must cite a different work than it did.
 			oldDocs := make(map[int64]bool, len(before.Footnotes))
 			for _, n := range before.Footnotes {
 				if src, ok := original.Report.FootnoteOf(n); ok {
@@ -339,13 +328,6 @@ func TestControls_areDeterministic(t *testing.T) {
 	}
 }
 
-// TestLeadWithMarker_makesTheJudgeCountAFault is the regression for a dimension with
-// no controls.
-//
-// Citation mechanics is scored by counting, not by the judge, and nothing used to build
-// a report that broke the count: the dimension passed 14 of 14 on every stored run
-// because the count never found anything. A control is only evidence if the count
-// actually moves, so this asserts the movement rather than the transform's notes.
 func TestLeadWithMarker_makesTheJudgeCountAFault(t *testing.T) {
 	a := neutralAnswer()
 	c := controlFor(t, evals.BuildDeterministicControls(neutralQuestion(), a, "r.json"),
@@ -364,7 +346,6 @@ func TestLeadWithMarker_makesTheJudgeCountAFault(t *testing.T) {
 	if after <= before {
 		t.Fatalf("issues %d -> %d: the control did not make the count fail", before, after)
 	}
-	// One defect per control, so the report is not a different document.
 	const most = 4
 	if after > before+most {
 		t.Fatalf("issues %d -> %d: the control carries more than one defect", before, after)

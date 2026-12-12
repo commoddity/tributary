@@ -85,8 +85,6 @@ func TestRetrieveOnly_makesNoModelCall(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	// No model fields exist on this report; the assertion is that it completed
-	// with no chain wired at all.
 	if report == nil {
 		t.Fatal("no report")
 	}
@@ -148,8 +146,6 @@ func TestRetrieveOnly_mapsGoldToRankedItems(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
-	// The gold document is at rank 2, and its gold chunk ordinal 4 is the chunk
-	// the retriever reports for it.
 	closeTo(t, "recall@5", report.Scores.Recall[5], 1)
 	if report.Scores.MRR != 0.5 {
 		t.Fatalf("mrr = %v, want 0.5", report.Scores.MRR)

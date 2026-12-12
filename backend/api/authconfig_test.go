@@ -11,10 +11,6 @@ import (
 )
 
 // The web app is a confidential client, so WebAuthConfig now carries a secret.
-// This route is public and unauthenticated, so the secret must never appear in
-// the response: the client id and endpoints are public by design, the secret is
-// not. The handler names its fields explicitly for this reason; the test is here
-// so a later "just encode the struct" change is refused rather than shipped.
 func TestAuthConfigNeverServesTheClientSecret(t *testing.T) {
 	t.Parallel()
 	cfg := config.WebAuthConfig{
@@ -39,7 +35,6 @@ func TestAuthConfigNeverServesTheClientSecret(t *testing.T) {
 	if strings.Contains(strings.ToLower(body), "secret") {
 		t.Fatalf("the public config carries a secret field: %s", body)
 	}
-	// It still has to do its job.
 	for _, want := range []string{"tributary-web", "https://app.example.test/v1/auth/callback"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("config is missing %q: %s", want, body)

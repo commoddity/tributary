@@ -182,7 +182,6 @@ describe('SearchView', () => {
     const book = wrapper.findAll('button').find((button) => button.text().startsWith('Book'))
     await book?.trigger('click')
     await wrapper.get('[aria-label="Choose sources"]').trigger('click')
-    // The picker is portalled into the document body.
     await flushPromises()
     const source = Array.from(document.querySelectorAll('button')).find((button) =>
       button.textContent?.includes('Public Domain Shelf'),

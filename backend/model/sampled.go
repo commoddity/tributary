@@ -3,13 +3,6 @@ package model
 import "context"
 
 // sampled wraps a model and sets sampling controls on every request it forwards.
-//
-// This exists because one chain serves several callers. Setting a temperature on the chain
-// itself would change the chat path too, and a research setting must not reach a caller it was
-// not configured for. Wrapping gives the research service its own view of the same chain.
-//
-// A request that already carries a value keeps it: the wrapper fills a gap, it does not
-// override a deliberate choice made by the caller or by a replay.
 type sampled struct {
 	inner       Model
 	temperature *float64

@@ -24,12 +24,9 @@ func TestLabelSkeleton(t *testing.T) {
 	if len(sk.Answers) != 3 {
 		t.Fatalf("answers = %d, want 3", len(sk.Answers))
 	}
-	// Sorted by id, so two generations of the same set are identical.
 	if sk.Answers[0].QuestionID != "a" || sk.Answers[2].QuestionID != "c" {
 		t.Fatalf("answers are not sorted: %v", sk.Answers)
 	}
-	// Every listed dimension must be one the runner will require, or a person fills
-	// in a verdict the loader then rejects.
 	for _, a := range sk.Answers {
 		var q evals.Question
 		for _, candidate := range set.Questions {

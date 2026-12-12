@@ -72,10 +72,6 @@ func TestRequirePrices(t *testing.T) {
 	}
 }
 
-// TestRequireReasoningPrices is the guard on a cap that looked healthy: a judge
-// emits thousands of reasoning tokens per call, and a price row without a
-// reasoning rate prices all of them at zero. Measured on stored research judge
-// calls, about 70% of each call's billable tokens were reasoning.
 func TestRequireReasoningPrices(t *testing.T) {
 	priced := func(reasoning float64) model.PriceTable {
 		return model.NewPriceTable([]config.PriceRow{{

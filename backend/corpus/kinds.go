@@ -6,11 +6,6 @@ import (
 	"github.com/commoddity/tributary/backend/contract"
 )
 
-// An ingest run is one kind at a time. The importer validates the whole input
-// against the requested kind before it extracts or sends anything, and rejects
-// the batch on the first mismatch. A partial import of a mixed input would
-// leave the operator unable to tell which items landed, so it never starts.
-
 // SupportedKinds are the kinds the importer can turn into text today.
 //
 // These four all resolve to a written body: an article is a page, a book is an
@@ -22,12 +17,6 @@ var SupportedKinds = []contract.Kind{
 	contract.KindOther,
 }
 
-// TranscriptionKinds are recognised kinds whose body is spoken rather than
-// written. Importing them needs an audio or video transcript first, and audio
-// transcription is NOT IMPLEMENTED. See FUTURE.md, "Transcribe audio and video".
-//
-// They are rejected up front with a message that says so, rather than failing
-// later as a generic extraction error.
 var TranscriptionKinds = []contract.Kind{
 	contract.KindPodcastEpisode,
 	contract.KindVideo,
@@ -68,9 +57,6 @@ func SupportedKindList() string {
 	return out
 }
 
-// UnsupportedKindError explains why a kind cannot be imported, in terms an
-// operator can act on. It distinguishes "needs a transcript we cannot make yet"
-// from "not a kind", because those need different fixes.
 func UnsupportedKindError(k contract.Kind) error {
 	if KindNeedsTranscription(k) {
 		return fmt.Errorf(
@@ -82,11 +68,6 @@ func UnsupportedKindError(k contract.Kind) error {
 }
 
 // ValidateKind rejects an input whose kinds are not exactly want.
-//
-// It is called before any extraction, caching or sending, so a mixed input
-// costs nothing. The error names the first offending item by its position and
-// its external id: enough to find the row, without putting a title or a URL
-// into a log line.
 func ValidateKind(items []Item, want contract.Kind) error {
 	if want == "" {
 		return fmt.Errorf("a kind is required: an ingest run imports one kind at a time")
@@ -95,10 +76,6 @@ func ValidateKind(items []Item, want contract.Kind) error {
 		return UnsupportedKindError(want)
 	}
 	for _, item := range items {
-		// A tombstone has no kind and no body: it deletes a document that was
-		// imported by an earlier, kind-scoped run. Refusing it here would make
-		// a deletion impossible, so it passes validation and is applied by the
-		// run loop.
 		if item.Deleted {
 			continue
 		}

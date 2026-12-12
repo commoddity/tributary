@@ -1,5 +1,3 @@
-# https://golangci-lint.run/docs/configuration/file/
-# Bootstrap adapts this to the project root as .golangci.yml
 version: "2"
 
 run:
@@ -17,6 +15,30 @@ linters:
     - unconvert
     - revive
     - depguard
+    # Zero findings on the tree that adopted them, so they cost nothing and
+    # catch the class the moment it reappears.
+    - asciicheck
+    - bidichk
+    - copyloopvar
+    - durationcheck
+    - fatcontext
+    - gocheckcompilerdirectives
+    - godox
+    - inamedparam
+    - loggercheck
+    - mirror
+    - nolintlint
+    - reassign
+    - rowserrcheck
+    - sqlclosecheck
+    - testifylint
+    - usestdlibvars
+    - wastedassign
+    - whitespace
+    # Ceilings set at today's largest function: they refuse a new one, and
+    # come down as the existing ones are split.
+    - funlen
+    - gocyclo
 
   settings:
     depguard:
@@ -26,6 +48,18 @@ linters:
           deny:
             - pkg: github.com/commoddity/tributary/backend/auth/authtest
               desc: fixed-token authentication is for tests only
+        generated-queries:
+          files: ["!$test", "!**/database/store/**"]
+          deny:
+            - pkg: github.com/commoddity/tributary/backend/database/sqlc
+              desc: only backend/database/store imports the generated querier; call a store method, or add the read to backend/database/queries and regenerate
+    funlen:
+      lines: 220
+      statements: 200
+    gocyclo:
+      min-complexity: 55
+    loggercheck:
+      slog: true
     revive:
       rules:
         - name: blank-imports
@@ -36,6 +70,7 @@ linters:
         - name: error-naming
         - name: exported
         - name: var-naming
+        - name: use-any
         - name: package-comments
           disabled: true
 
@@ -48,6 +83,8 @@ linters:
         text: "stutters"
       - path: (.+)\.go$
         text: "should have comment"
+      - path: _test\.go
+        linters: [funlen, gocyclo]
     paths:
       - third_party$
       - builtin$

@@ -12,11 +12,8 @@ describe('SessionMenu', () => {
     const wrapper = mount(SessionMenu, { props: { subject, onSignOut: vi.fn() } })
     const button = wrapper.find('button')
     const cls = button.classes()
-    // A button that may shrink wraps "Sign out" onto two lines and overflows
-    // the popover's bottom edge.
     expect(cls).toContain('whitespace-nowrap')
     expect(cls).toContain('shrink-0')
-    // No fixed height: that is what clipped it against the row's padding.
     expect(cls.some((c) => /^h-\d/.test(c))).toBe(false)
   })
 

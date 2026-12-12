@@ -24,12 +24,6 @@ func sampleReport() Report {
 	}
 }
 
-// TestLabelSheet_cannotLeakTheJudgement is the anchoring guarantee, and it is the reason
-// this is two files rather than one.
-//
-// A person can ignore an instruction not to peek. They cannot read a verdict that is not
-// in the file they have open. So the sheet must contain the question, the standard, the
-// answer and the passages, and no verdict, no reason and no pass rate.
 func TestLabelSheet_cannotLeakTheJudgement(t *testing.T) {
 	sheet := LabelSheet(sampleReport(), DefaultLabelDimensions(), 30)
 
@@ -43,7 +37,6 @@ func TestLabelSheet_cannotLeakTheJudgement(t *testing.T) {
 			t.Errorf("the sheet contains a judge verdict marker: %q", word)
 		}
 	}
-	// It must contain what a person needs.
 	for _, want := range []string{"What happened?", "It must name the year", "The agency acted", "Your verdict"} {
 		if !strings.Contains(sheet, want) {
 			t.Errorf("the sheet is missing %q", want)
@@ -90,10 +83,6 @@ func TestLabelSheet_limitIsHonoured(t *testing.T) {
 }
 
 // TestLabelSheet_readsAComparisonRun is the defect that produced an empty sheet.
-//
-// A comparison run stores its answers under the baseline that produced them, so a sheet
-// reading only the top-level list came out with zero answers — which looks like a task with
-// nothing to do rather than a bug.
 func TestLabelSheet_readsAComparisonRun(t *testing.T) {
 	r := Report{
 		Set:         "s",

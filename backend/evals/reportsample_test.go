@@ -43,10 +43,6 @@ func answerWithScore(id string, passed, total int) Answer {
 }
 
 // TestSamplesFromAnswer_keepsTheReport is the whole point: a score is not a document.
-//
-// An evaluation can say a report satisfied a rubric and still tell nobody whether a reader would
-// use it. Without the report itself the run cannot produce anything a person can read, and the
-// only evidence about usefulness stays a number produced by a model.
 func TestSamplesFromAnswer_keepsTheReport(t *testing.T) {
 	samples := SamplesFromAnswer([]Answer{answerWithScore("q1", 3, 4)})
 	if len(samples) != 1 {
@@ -78,10 +74,6 @@ func TestSamplesFromAnswer_skipsAnAnswerWithNoReport(t *testing.T) {
 }
 
 // TestPickSpread_coversTheRangeNotTheBest is the reason to read three reports at all.
-//
-// Three reports that all scored 15/15 tell a reader less than one strong, one middling and one
-// weak: the point of reading them is to see where the system is good and where it is not, and a
-// sample of the best cases cannot show that.
 func TestPickSpread_coversTheRangeNotTheBest(t *testing.T) {
 	answers := []Answer{
 		answerWithScore("a", 5, 5),
@@ -94,7 +86,6 @@ func TestPickSpread_coversTheRangeNotTheBest(t *testing.T) {
 	if len(picked) != 3 {
 		t.Fatalf("got %d reports, want 3", len(picked))
 	}
-	// One from each end and one from the middle, in ascending score order.
 	if picked[0].Score != 0.2 {
 		t.Fatalf("weakest is %v, want 0.2", picked[0].Score)
 	}
@@ -115,9 +106,6 @@ func TestPickSpread_returnsEverythingWhenThereIsLittle(t *testing.T) {
 	}
 }
 
-// TestRenderSamples_saysTheScoreIsNotAVerdict keeps a reader from treating the rubric number as
-// the answer to "is this any use". The number is included because it helps a reader choose what
-// to read, and it is labelled because otherwise it reads as a verdict.
 func TestRenderSamples_saysTheScoreIsNotAVerdict(t *testing.T) {
 	doc := RenderSamples(SamplesFromAnswer([]Answer{answerWithScore("q1", 3, 4)}))
 	for _, want := range []string{

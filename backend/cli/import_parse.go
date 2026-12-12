@@ -74,8 +74,6 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		return ImportOptions{}, 2, false
 	}
 
-	// Exactly one source. A manifest and an export are different inputs to the
-	// same loader, so accepting both would make precedence unclear.
 	switch {
 	case *manifestFlag == "" && *exportFlag == "":
 		_, _ = fmt.Fprintln(stderr, "tributary: one of --manifest or --export is required")
@@ -85,9 +83,6 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		return ImportOptions{}, 2, false
 	}
 
-	// Sync mode: a scheduled walk of an export. A manifest has no `since`
-	// semantics, so it cannot be synced, and a schedule without an export is a
-	// usage error rather than a silent single run.
 	schedule := corpus.Schedule{Cron: *cronFlag, Every: *everyFlag}
 	sync := *cronFlag != "" || *everyFlag != 0
 	if sync {
@@ -111,9 +106,6 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		location = loc
 	}
 
-	// The window and single-item flags are read-only views of the export, so
-	// they only make sense against an export. A manifest is a fixed file, and
-	// silently ignoring these flags would look like they had worked.
 	windowed := *sinceFlag != "" || *untilFlag != "" || *externalIDFlag != "" || *fullFlag || *fullEveryFlag != 0
 	if windowed && *exportFlag == "" {
 		_, _ = fmt.Fprintln(stderr, "tributary: --since, --until, --external-id, --full and --full-every require --export")
@@ -133,7 +125,6 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		_, _ = fmt.Fprintln(stderr, "tributary: --until must be after --since")
 		return ImportOptions{}, 2, false
 	}
-	// A single item cannot be paginated, scheduled, or windowed.
 	if *externalIDFlag != "" {
 		switch {
 		case sync:
@@ -158,9 +149,6 @@ func parseFlags(args []string, stdout, stderr io.Writer) (ImportOptions, int, bo
 		}
 	}
 
-	// An ingest run is one kind. A missing --kind is a usage error rather than
-	// a guess, because inferring the kind from a URL is how an .mp3 becomes an
-	// article and a citation points at a page that has no text.
 	kind := contract.Kind(strings.TrimSpace(*kindFlag))
 	if kind == "" {
 		_, _ = fmt.Fprintf(stderr,

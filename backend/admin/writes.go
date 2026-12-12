@@ -16,9 +16,9 @@ import (
 // Bounds for the values an admin may set. They exist so a typo cannot turn into
 // an instance that refuses every request, or one that never limits at all.
 const (
-	maxDailyQuick    = 10000
+	maxDailyQuick    = 10_000
 	maxDailyResearch = 1000
-	maxMonthlyCapUSD = 100000
+	maxMonthlyCapUSD = 100_000
 	maxEmailBytes    = 320
 )
 
@@ -258,7 +258,6 @@ func (h *writeHandler) roleID(name string) (string, bool) {
 }
 
 func (h *writeHandler) writeError(w http.ResponseWriter, r *http.Request, op, action string, err error) {
-	// A provider failure is not the caller's fault, and a duplicate email is.
 	switch {
 	case errors.Is(err, identity.ErrManagementConflict):
 		h.audit(r, action, "", "conflict")
@@ -286,7 +285,7 @@ func (h *writeHandler) audit(r *http.Request, action, target, outcome string) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, v any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384))
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16_384))
 	dec.DisallowUnknownFields()
 	return dec.Decode(v)
 }

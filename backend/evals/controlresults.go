@@ -1,8 +1,4 @@
 // Judged control results on disk.
-//
-// A label is one measurement: the same controls, the same judge, judged the same
-// number of times. Keeping each label in its own directory is what makes a
-// before-and-after comparison a file operation rather than a recollection.
 package evals
 
 import (
@@ -42,41 +38,17 @@ func labelDir(dir, label string) (string, error) {
 
 // ControlJudgeRequest describes one judged controls run.
 type ControlJudgeRequest struct {
-	Set    ControlSet
-	Label  string
-	Reps   int
-	Prices model.PriceTable
-	// Dimensions restricts the reading calls to these dimensions. Empty means every
-	// reading dimension the question is scored on.
-	//
-	// It exists because a reading call is now one call per dimension: judging all three
-	// costs four calls per item, and a run that only needs to know whether analytic
-	// depth can fail should pay for one. The main call is unavoidable — it answers the
-	// other dimensions at once — so this halves the bill at best.
-	Dimensions []Dimension
-	// SamplePerDimension keeps at most this many usable controls for each dimension a
-	// control targets, in id order, so a run can measure a dimension without judging
-	// every control built for it.
-	//
-	// The validation threshold is five controls, and a corpus can produce dozens: the
-	// stored set has 28 for analytic depth alone. Seven is enough for a stable figure
-	// and a quarter of the bill. Zero keeps every control.
+	Set                ControlSet
+	Label              string
+	Reps               int
+	Prices             model.PriceTable
+	Dimensions         []Dimension
 	SamplePerDimension int
 	// MaxCost stops the run once spend reaches it. Zero means no cap, which the CLI
 	// refuses; the library allows it so a test can run without one.
 	MaxCost float64
 	// Concurrency is how many items are judged at once. One means sequential.
-	//
-	// The provider limit already permits several in flight, and a measured run took
-	// 69s per call with everything serialised: 312 calls spent six hours fifty
-	// minutes waiting. Judging is I/O-bound, so a handful of calls at once is nearly
-	// free in tokens and cuts the wall clock nearly proportionally.
-	Concurrency int
-	// PerCallEstimate is what one call is expected to cost, used only to hold the cap
-	// while calls are in flight. Without it a cap of $2 with four slots launches all
-	// four before any settles and spends $5: the check can only see work that has
-	// already finished. Zero falls back to checking settled spend alone, which is
-	// correct for a serial run.
+	Concurrency     int
 	PerCallEstimate float64
 	// OnItem is called after each item is judged, for progress.
 	OnItem func(done, total int, itemID string, cost float64)
@@ -85,23 +57,11 @@ type ControlJudgeRequest struct {
 }
 
 // JudgeControlRun judges every original and control, repeating each `Reps` times.
-//
-// Repeats run in the outer loop, as `eval judge-agreement` does, so a run the cap
-// stops still covers every item at least once. That matters because a partial run's
-// sensitivity is still readable, while a run that stopped halfway through the item
-// list would silently cover one dimension and not another.
-//
-// Items within one repeat are judged concurrently, and the results are sorted by
-// (rep, item id) before returning. Two runs of the same controls therefore produce
-// byte-identical files whatever order the calls complete in, which is what makes a
-// stored label a measurement rather than a transcript.
 func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (ControlResults, error) {
 	reps := req.Reps
 	if reps < 1 {
 		reps = 1
 	}
-	// Timed from a monotonic instant, because RFC3339 timestamps are second-precision
-	// and a fast run would then measure zero seconds per call.
 	began := Now()
 	out := ControlResults{
 		Label:      req.Label,
@@ -123,12 +83,9 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 	}
 
 	var (
-		mu      sync.Mutex
-		results []ControlResult
-		spent   float64
-		// inFlight is how many calls have been launched and not yet settled. The cap
-		// counts them at the per-call estimate, because a check that could only see
-		// finished work would admit a whole slate of concurrent calls past the cap.
+		mu       sync.Mutex
+		results  []ControlResult
+		spent    float64
 		inFlight int
 		done     int
 		skipped  int
@@ -139,8 +96,6 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 	}
 	for rep := 1; rep <= reps; rep++ {
 		g, gctx := errgroup.WithContext(ctx)
-		// One repeat at a time, so the partial-run property holds: a cap that stops
-		// the run still leaves every item covered in the repeats that ran.
 		g.SetLimit(concurrency)
 		for _, item := range items {
 			if ctx.Err() != nil {
@@ -152,7 +107,6 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 			if !overCap {
 				inFlight++
 			} else {
-				// Partial means an item was not judged at all.
 				skipped++
 			}
 			mu.Unlock()
@@ -215,8 +169,6 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 		}
 	}
 	out.Results = results
-	// Sorted so two runs of the same controls marshal identically, whatever order the
-	// concurrent calls finished in.
 	sort.SliceStable(out.Results, func(i, j int) bool {
 		if out.Results[i].Rep != out.Results[j].Rep {
 			return out.Results[i].Rep < out.Results[j].Rep
@@ -224,13 +176,9 @@ func JudgeControlRun(ctx context.Context, r *Runner, req ControlJudgeRequest) (C
 		return out.Results[i].ItemID < out.Results[j].ItemID
 	})
 	out.CostUSD = spent
-	// Partial means an item was not judged at all, so a reader knows the file covers
-	// less than the set did.
 	out.Partial = skipped > 0
 	out.Validation = SummariseControls(req.Set, out.Results, nil)
 	out.EndedAt = Now().UTC().Format(time.RFC3339)
-	// The measured per-call time, so the next run is priced in hours as well as
-	// dollars. A cost estimate is not a time estimate.
 	if n := len(out.Results); n > 0 {
 		out.SecondsPerCall = Now().Sub(began).Seconds() / float64(n)
 	}
@@ -281,10 +229,6 @@ func SampledItemCount(set ControlSet, samplePerDimension int, only []Dimension) 
 }
 
 // filterToDimensions drops controls aimed at dimensions this run is not measuring.
-//
-// Judging a sense-accuracy control while measuring only analytic depth does produce an
-// analytic-depth verdict on it, but that is off-target evidence for a dimension already
-// covered by its own controls: it triples the item count to learn nothing new.
 func filterToDimensions(set ControlSet, items []judgedItem, only []Dimension) []judgedItem {
 	if len(only) == 0 {
 		return items
@@ -301,8 +245,6 @@ func filterToDimensions(set ControlSet, items []judgedItem, only []Dimension) []
 	for _, item := range items {
 		c, isControl := byID[item.ID]
 		if !isControl {
-			// An original is always judged: it is the baseline the controls are read
-			// against.
 			out = append(out, item)
 			continue
 		}
@@ -317,11 +259,6 @@ func filterToDimensions(set ControlSet, items []judgedItem, only []Dimension) []
 }
 
 // sampleItems keeps the originals and at most n controls per dimension, in id order.
-//
-// The validation threshold is five controls and a corpus can produce dozens: the stored
-// set has 28 for analytic depth alone. Seven is enough for a stable figure and a quarter
-// of the bill. Id order rather than a random sample, so two runs of the same controls
-// judge the same items and the label stays reproducible.
 func sampleItems(set ControlSet, items []judgedItem, n int) []judgedItem {
 	byID := make(map[string]Control, len(set.Items))
 	for _, c := range set.Items {
@@ -332,8 +269,6 @@ func sampleItems(set ControlSet, items []judgedItem, n int) []judgedItem {
 	for _, item := range items {
 		c, isControl := byID[item.ID]
 		if !isControl {
-			// An original is always judged: it is the baseline the controls are read
-			// against, and dropping one would make an item's verdict uninterpretable.
 			out = append(out, item)
 			continue
 		}
@@ -341,8 +276,6 @@ func sampleItems(set ControlSet, items []judgedItem, n int) []judgedItem {
 			out = append(out, item)
 			continue
 		}
-		// A control counts against every dimension it targets, so the cap is per
-		// dimension rather than per control.
 		over := false
 		for _, d := range c.Targets {
 			if kept[d] >= n {
@@ -417,12 +350,6 @@ func ReadControlResults(dir, label string) (ControlResults, error) {
 }
 
 // ApplySetOverride replaces question metadata from the named set files.
-//
-// Targets and notes are the standard a judge reads, and they change between phases
-// while the control files stay put. Overriding at judge time is what lets a later
-// phase measure the new standard against the same stored controls. An id the set
-// files do not mention keeps what the control set recorded, and a warning names it
-// so an operator can see the override was partial.
 func ApplySetOverride(set ControlSet, sets []Set) (ControlSet, []string) {
 	if len(sets) == 0 {
 		return set, nil
@@ -447,15 +374,6 @@ func ApplySetOverride(set ControlSet, sets []Set) (ControlSet, []string) {
 	return out, missing
 }
 
-// UntargetedReadingDimensions lists the reading dimensions this run would measure
-// with no question-specific target behind them.
-//
-// It exists because a control set built from a stored report carries the questions
-// that report recorded, and a report written before targets existed records none. The
-// run then measures the untargeted half of each dimension — the faults, not the
-// requirements — and reports it as a figure. That is the same class of error as a
-// stale prompt version: the measurement looks valid and answers a smaller question
-// than the operator asked.
 func (c ControlSet) UntargetedReadingDimensions(dims []Dimension) []Dimension {
 	if len(dims) == 0 {
 		dims = readingDimensions

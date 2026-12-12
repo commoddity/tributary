@@ -6,44 +6,13 @@ import PlanEdge from '@/components/PlanEdge.vue'
 
 import { buildGraph, hasResolvableEdges, type PlanConcept, type PlanRelation, type PlanNode as PlanNodeShape, type PlanEdge as PlanEdgeShape } from '@/lib/plan-graph'
 
-/**
- * The plan's ideas and their relations, drawn with Vue Flow.
- *
- * A plan is a graph whether or not anyone draws it. A real one from this corpus
- * was a chain — colonial extraction → colonial economy → post-independence
- * dependence → independence — and as four sentences that shape was invisible; as
- * a diagram it reads in one look.
- *
- * The figure is top-down: the things a claim starts from sit above what they
- * produce, which is how the relations read as sentences. The layout is computed
- * rather than left to fitView — Vue Flow sizes its canvas to its content, so
- * fitView would zoom however large the graph happened to be; buildGraph puts
- * every node in a bounded grid and the container is given those bounds, which is
- * what makes "no scrolling, ever" true rather than likely.
- *
- * Panning and zooming are disabled. In a chat thread the diagram is a figure,
- * not a canvas: a reader who can drag it will drag it behind the reply and lose
- * the edge of the argument they were following.
- */
 const props = defineProps<{
   concepts: PlanConcept[]
   relations: PlanRelation[]
 }>()
 
-/**
- * A concept box.
- *
- * The term is the thing; the gloss is what the plan meant by it, short enough to
- * sit in a box. A term with no relations is not drawn at all — it is named and
- * then never used, which is worth fixing in the plan rather than drawing.
- *
- * A render function rather than a template or JSX: Vue Flow calls this with the
- * node's props, and an SFC template for a node has to be registered by name.
- */
 const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
   const data = props.data as unknown as { term: string; gloss: string; isolated: boolean }
-  // No line clamp and no fixed height: the node is sized by nodeHeightFor to fit
-  // this text, and clamping it here was what cut every definition off mid-word.
   const children = [
     h('span', { class: 'text-[11px] leading-[14px] font-medium' }, data.term),
   ]
@@ -62,10 +31,6 @@ const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
       title: data.gloss ? `${data.term} — ${data.gloss}` : data.term,
     },
     [
-      // An edge attaches to a handle. Without these the nodes render and every
-      // edge silently resolves to nothing, which looks exactly like a broken
-      // graph rather than a missing part. Top and bottom, because the figure
-      // reads downwards.
       h(Handle, {
         id: 'in',
         type: 'target',
@@ -83,38 +48,12 @@ const PlanNode: FunctionalComponent<NodeProps<PlanNodeShape>> = (props) => {
   )
 }
 
-/**
- * nodeTypes maps the 'plan' node type to its component.
- *
- * Vue Flow resolves a node's renderer through this map, not through a template
- * slot: a `#node-plan` slot is ignored, which is why the boxes rendered empty and
- * every edge resolved to nothing.
- *
- * markRaw on the component because Vue Flow's store is reactive, so it proxies
- * whatever is put in the map. An SFC object read back out of a proxy warned on
- * every edge mount that a Component was made reactive.
- */
 const nodeTypes = { plan: markRaw(PlanNode) }
 
-/**
- * edgeTypes maps the 'labelled' edge to the component that draws its word.
- *
- * The default edge ignored the label coordinates the layout computed, so an
- * overlapping label could not be fixed from the layout side — see PlanEdge.
- *
- * The cast is for Vue Flow's generic edge-prop constraint: its `EdgeComponent`
- * requires a `type` narrowed to the registered names, which an SFC cannot declare,
- * while the component receives the same props either way.
- */
 const edgeTypes = { labelled: markRaw(PlanEdge) } as unknown as EdgeTypesObject<PlanEdgeShape>
 
 const graph = computed(() => buildGraph(props.concepts, props.relations))
 
-/**
- * drawable is whether the data supports a drawing at all. A plan stored before
- * the payload carried concept ids has relations naming ids and concepts with
- * none, so every edge would resolve to nothing.
- */
 const drawable = computed(
   () => hasResolvableEdges(props.concepts, props.relations) && graph.value.edges.length > 0,
 )

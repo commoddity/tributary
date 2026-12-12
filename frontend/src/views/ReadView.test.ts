@@ -89,10 +89,6 @@ describe('ReadView', () => {
     wrapper.unmount()
   })
 
-  // A real document's section almost never starts at character 0, so the reader
-  // sends a document-absolute char_start against a section-scoped fetch. This is
-  // the case that left the panel blank: the server treated the offset as
-  // section-relative and returned no text.
   it('shows the cited span when the section does not start at the document start', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -105,9 +101,6 @@ describe('ReadView', () => {
         return jsonResponse(documentJson)
       }
       if (path.endsWith('/content')) {
-        const offset = Number(parsed.searchParams.get('offset') ?? '0')
-        // The section is fetched from just before the cited span. The server
-        // reports the absolute offset it actually started at.
         const start = 2000
         const body = 'lorem ipsum alpha beta gamma dolor sit amet'
         return jsonResponse({
@@ -127,8 +120,6 @@ describe('ReadView', () => {
       disconnect() { }
     }
     vi.stubGlobal('ResizeObserver', ResizeObserverStub)
-    // char_start is 2018 in document coordinates: "lorem ipsum " is 12 characters,
-    // so 2000 + 12 = 2012 is "alpha" and 2018 is "beta".
     await router.push('/read/42?chunk_id=9&section=Part+I&char_start=2018&char_end=2022')
     await router.isReady()
     const wrapper = mount(App, { global: { plugins: [router] } })
@@ -213,8 +204,6 @@ describe('the app gate', () => {
   })
 
   it('never renders the app without a configured sign-in', async () => {
-    // No signIn and no /v1/auth/config: the app must not render the
-    // transcript, because there is no way to get a session.
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not found', { status: 404 })))
     await router.push('/')
     await router.isReady()

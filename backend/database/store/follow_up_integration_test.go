@@ -10,10 +10,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// TestFollowUpOfRoundTrips is the schema claim: a job created as a follow-up reads
-// back with its parent, and a first question reads back with none. The column is what
-// lets the state machine let a follow-up skip the checkpoint, so a silent NULL would
-// send it back through review.
 func TestFollowUpOfRoundTrips(t *testing.T) {
 	st := testStore
 	ctx := context.Background()
@@ -46,7 +42,6 @@ func TestFollowUpOfRoundTrips(t *testing.T) {
 		t.Fatalf("focus works = %v", child.FocusWorks)
 	}
 
-	// The same values through a fresh read, which is the path a reloaded job takes.
 	got, err := st.GetResearchJob(ctx, child.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +53,6 @@ func TestFollowUpOfRoundTrips(t *testing.T) {
 		t.Fatalf("reload focus works = %v", got.FocusWorks)
 	}
 
-	// And through a claim, which is the path the planner sees.
 	if _, ok, err := st.ClaimResearchJobByID(ctx, child.ID, "seed", 30*time.Second); err != nil || !ok {
 		t.Fatalf("claim ok=%v err=%v", ok, err)
 	}

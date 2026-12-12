@@ -1,7 +1,3 @@
-// Retrieval scoring: run every question's query through the search pipeline and
-// score the ranked documents against gold. No answer is generated and no judgment
-// is asked for, so the only cost is the retriever's own (query embedding, and a
-// rerank if one is configured).
 package evals
 
 import (
@@ -23,19 +19,11 @@ type DocumentRef struct {
 	DocumentID int64
 	Provider   string
 	ExternalID string
-	// Title and Kind name the document, so a report can say which document a
-	// ranking picked. A bare id leaves a failing run undiagnosable: "recall 0.33"
-	// cannot be acted on, while "the top five were three chunks of one work and two
-	// of an adjacent one" can.
-	Title string
-	Kind  string
+	Title      string
+	Kind       string
 }
 
 // Resolver maps the gold keys a set names to the database's document ids.
-//
-// It is an interface rather than a store call so the retrieval loop stays pure
-// and testable without a database, and so a later baseline adapter can resolve
-// against a different corpus.
 type Resolver func(ctx context.Context, keys []string) (map[string]DocumentRef, error)
 
 // RetrievalOptions describes one retrieval-only run.
@@ -129,8 +117,6 @@ func (r *RetrievalRunner) Run(ctx context.Context) (*RetrievalReport, error) {
 		report.Questions = append(report.Questions, rec)
 	}
 	report.Scores = ScoreQuestions(r.opts.Set.Questions, ranked)
-	// The score already knew which questions it excluded; reuse its count rather
-	// than maintaining two tallies that can disagree.
 	sort.Strings(report.NotScoredIDs)
 	return report, nil
 }
@@ -152,10 +138,6 @@ func (r *RetrievalRunner) resolve(ctx context.Context, q Question) (map[string]D
 }
 
 // retrieve runs one query and maps the hits to the metric view.
-//
-// ProseOnly is set because an index or contents section names every term a
-// question could contain and answers none of them, which flatters recall for
-// exactly the term-heavy questions a reader asks.
 func (r *RetrievalRunner) retrieve(ctx context.Context, question string, refs map[string]DocumentRef) ([]Retrieved, error) {
 	req := r.opts.Filters
 	req.Query = question
@@ -171,9 +153,6 @@ func (r *RetrievalRunner) retrieve(ctx context.Context, question string, refs ma
 		byID[ref.DocumentID] = ref
 	}
 	for _, h := range resp.Hits {
-		// DocumentID is the only field that identifies a hit. Hit.Provider echoes
-		// the request's provider filter and Hit.Source is a source slug, so
-		// neither names the gold item this hit belongs to.
 		item := Retrieved{DocumentID: h.DocumentID, Title: h.Title, Kind: string(h.Kind)}
 		if r.opts.Name != nil {
 			if named, ok := r.opts.Name(ctx, h.DocumentID); ok {

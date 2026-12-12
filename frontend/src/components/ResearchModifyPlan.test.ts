@@ -61,9 +61,7 @@ describe('ResearchModifyPlan', () => {
     const wrapper = mount(ResearchModifyPlan, { props: { ...plan, methods } })
     const select = wrapper.get('[data-testid="research-plan-method"] select')
     expect(select.element.value).toBe('literature-review')
-    // The method used to be a bare word with no way to change it.
     await select.setValue('compare-sources')
-    // Changing the select stages it; it is not written until a button is pressed.
     expect(wrapper.emitted('modify')).toBeUndefined()
     expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
   })
@@ -79,13 +77,10 @@ describe('ResearchModifyPlan', () => {
       },
     })
     const options = wrapper.findAll('[data-testid="research-plan-method"] option').map((o) => o.text())
-    // The description sits in the option itself, so choosing needs no second
-    // line of text to explain the choice.
     expect(options).toEqual([
       'Literature Review — Survey the corpus.',
       'Compare Sources — Set two sources beside each other.',
     ])
-    // The value stays the slug, because that is what the API accepts.
     expect(wrapper.get('[data-testid="research-plan-method"] option').element.value).toBe(
       'literature-review',
     )
@@ -101,8 +96,6 @@ describe('ResearchModifyPlan', () => {
         ],
       },
     })
-    // A separate "(current)" option duplicated the method already in the list and
-    // could be selected as a second spelling of the same value.
     const options = wrapper.findAll('[data-testid="research-plan-method"] option')
     expect(options).toHaveLength(2)
     expect(options.map((o) => o.element.value)).toEqual(['literature-review', 'compare-sources'])
@@ -111,7 +104,6 @@ describe('ResearchModifyPlan', () => {
 
   it('does not explain method switching in a paragraph', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
-    // The consequence of switching belongs in the choice, not in prose beside it.
     expect(wrapper.text()).not.toContain('reworks the plan')
     expect(wrapper.find('[data-testid="research-plan-method-rework"]').exists()).toBe(false)
   })
@@ -158,8 +150,6 @@ describe('ResearchModifyPlan', () => {
   it('confirms before starting when changes are staged', async () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    // "Start research" normally means go, so a staged change must be announced
-    // rather than silently written on the way through.
     await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
     expect(wrapper.emitted('start')).toBeUndefined()
     const dialog = document.querySelector('[role="dialog"]')
@@ -169,15 +159,12 @@ describe('ResearchModifyPlan', () => {
   it('starts directly when nothing is staged', async () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
-    // Nothing to confirm, so no dialog and no write.
     expect(wrapper.emitted('start')).toEqual([[]])
     expect(wrapper.emitted('modify')).toBeUndefined()
   })
 
   it('marks the panel as an input surface', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
-    // A tint and a border, so the one editable area is visibly different from the
-    // read-only plan above it.
     const classes = wrapper.get('[data-testid="research-plan-modify"]').classes()
     expect(classes.some((c) => c.startsWith('bg-muted'))).toBe(true)
     expect(classes).toContain('border')
@@ -187,8 +174,6 @@ describe('ResearchModifyPlan', () => {
   it('marks the instruction as optional and says what it does', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     const text = wrapper.text()
-    // Optional, and the hint must say it rewrites the questions — the earlier
-    // wording left a reader unsure whether it changed the method too.
     expect(text).toContain('(optional)')
     expect(text).toContain('rewrites the sub-questions')
     expect(text).toContain('kept')
@@ -198,8 +183,6 @@ describe('ResearchModifyPlan', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     expect(wrapper.get('[data-testid="research-plan-method"] select').classes()).toContain('w-full')
   })
-
-
 
   it('stages nothing until a button is pressed', async () => {
     const wrapper = mount(ResearchModifyPlan, {
@@ -216,31 +199,23 @@ describe('ResearchModifyPlan', () => {
     expect(wrapper.get('[data-testid="research-plan-dirty"]').text()).toContain('Unsaved changes')
   })
 
-
   it('will not apply when nothing has changed', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
-    // A no-op write would bump the revision for no reason and make a concurrent
-    // editor's copy stale.
     expect(wrapper.get('[data-testid="research-plan-modify-apply"]').attributes('disabled')).toBeDefined()
   })
 
-
   it('searches only when the reader asks to', async () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
-    // Typing must not issue a request: it moved the page under the cursor on
-    // every keystroke and asked a question nobody had finished.
     await wrapper.get('[data-testid="research-plan-source-search"]').setValue('growth')
     expect(wrapper.emitted('searchSources')).toBeUndefined()
     await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
     expect(wrapper.emitted('searchSources')).toEqual([['growth']])
   })
 
-
   it('will not search an empty query', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     expect(wrapper.get('[data-testid="research-plan-source-search-button"]').attributes('disabled')).toBeDefined()
   })
-
 
   it('adds a picked work from the results dialog', async () => {
     const wrapper = mount(ResearchModifyPlan, {
@@ -252,13 +227,10 @@ describe('ResearchModifyPlan', () => {
     })
     await wrapper.get('[data-testid="research-plan-source-search"]').setValue('development')
     await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
-    // The results live in a dialog, which portals to the body outside the
-    // wrapper's tree, so it is queried from the document.
     const result = document.querySelector('[data-testid="research-plan-source-result"]')
     expect(result).not.toBeNull()
       ; (result as HTMLElement).click()
     await wrapper.vm.$nextTick()
-    // Staged, and visible as an addition before anything is written.
     expect(wrapper.text()).toContain('Economic Development')
     expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
     await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
@@ -275,8 +247,6 @@ describe('ResearchModifyPlan', () => {
       },
     })
     const toggle = wrapper.get('[data-testid="research-plan-modify-toggle"]')
-    // Collapsed by default, and it still says what the plan is, so a reader who
-    // has not opened it is not looking at a bare chevron.
     expect(toggle.attributes('aria-expanded')).toBe('false')
     expect(toggle.text()).toContain('Modify Research Plan')
     expect(toggle.text()).toContain('1 source')
@@ -287,8 +257,6 @@ describe('ResearchModifyPlan', () => {
     const wrapper = mount(ResearchModifyPlan, {
       props: { method: 'literature-review', concepts: [], subQuestions: [] },
     })
-    // Start is the decision the checkpoint exists for, so it lives outside the
-    // collapsible content and takes the composer's submit position.
     expect(wrapper.get('[data-testid="research-plan-modify-toggle"]').attributes('aria-expanded')).toBe('false')
     expect(wrapper.get('[data-testid="research-plan-start"]').isVisible()).toBe(true)
   })
@@ -325,8 +293,6 @@ describe('ResearchModifyPlan', () => {
         works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       },
     })
-    // One work under compare-sources is the one rule the server enforces, so the
-    // panel says it before the reader presses a button rather than after.
     expect(wrapper.find('[data-testid="research-plan-compare-warning"]').exists()).toBe(false)
     await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
     expect(wrapper.get('[data-testid="research-plan-compare-warning"]').text()).toContain('at least two works')
@@ -361,8 +327,6 @@ describe('ResearchModifyPlan', () => {
         ],
       },
     })
-    // The hint belongs beside the control that can act on it, not in the
-    // read-only plan above where there is nothing to press.
     expect(wrapper.get('[data-testid="research-plan-missing-hint"]').text()).toContain('A Book We Do Not Hold')
   })
 
@@ -396,8 +360,6 @@ it('keeps each search result on one line', async () => {
   await wrapper.get('[data-testid="research-plan-source-search-button"]').trigger('click')
   await wrapper.vm.$nextTick()
   const row = document.querySelector('[data-testid="research-plan-source-result"]')
-  // The author must never wrap mid-surname while the middle of the row is empty:
-  // the title truncates and the byline stays whole.
   const byline = Array.from(row?.querySelectorAll('span') ?? []).find((el) =>
     (el.textContent ?? '').includes('A. Writer'),
   )
@@ -412,9 +374,6 @@ it('refuses to start while something else is running', async () => {
     props: { method: 'literature-review', concepts: [], subQuestions: [], busy: true },
   })
   const start = wrapper.get('[data-testid="research-plan-start"]')
-  // Disabled in the DOM so a click cannot fire, and refused in the handler as
-  // well: a control that only *looks* disabled started a research job when the
-  // reader pressed it by accident.
   expect(start.attributes('disabled')).toBeDefined()
   await start.trigger('click')
   expect(wrapper.emitted('start')).toBeUndefined()
@@ -430,9 +389,6 @@ it('never offers to remove a work the plan came with', () => {
       works: [{ title: 'A Study of Uneven Growth', author: 'A. Writer', year: 1972, in_corpus: true }],
     },
   })
-  // The plan is a proposal about what to read, made from the question. Letting a
-  // reader delete the book the question names would let them ask a different
-  // question while appearing to edit this one.
   expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
   expect(wrapper.get('[data-testid="research-plan-fixed-source"]').text()).toBe('from the plan')
 })
@@ -454,10 +410,7 @@ it('still refuses to remove the plan work after a second is added', async () => 
   const result = document.querySelector('[data-testid="research-plan-source-result"]') as HTMLElement
   result.click()
   await wrapper.vm.$nextTick()
-  // The regression: adding a second source used to unlock a remove button on the
-  // first, which read as "the plan's own book is now optional".
   expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
-  // Only the addition can be undone.
   expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(true)
   wrapper.unmount()
 })
@@ -481,7 +434,6 @@ it('takes back an added work without touching the plan', async () => {
   await wrapper.get('[data-testid="research-plan-undo-add"]').trigger('click')
   await wrapper.vm.$nextTick()
   expect(wrapper.find('[data-testid="research-plan-undo-add"]').exists()).toBe(false)
-  // With the addition gone and the plan work untouched, nothing is staged.
   expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
   wrapper.unmount()
 })
@@ -498,9 +450,6 @@ it('marks a planner-chosen work as from the plan and offers no removal', () => {
       ],
     },
   })
-  // Two works, different origins. The bug a reader reported: both showed "from
-  // the plan", because the distinction lived in page state that a reload
-  // cleared. It now comes from the plan itself.
   const fixed = wrapper.findAll('[data-testid="research-plan-fixed-source"]')
   const removable = wrapper.findAll('[data-testid="research-plan-remove-source"]')
   expect(fixed).toHaveLength(1)
@@ -537,12 +486,9 @@ it('will not stage a removal for a planner-chosen work', async () => {
       works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
     },
   })
-  // No control exists, and the handler refuses too: the flag is on the plan, so
-  // a stale view cannot talk the panel into deleting the plan's own book.
   expect(wrapper.find('[data-testid="research-plan-remove-source"]').exists()).toBe(false)
   expect(wrapper.find('[data-testid="research-plan-dirty"]').exists()).toBe(false)
 })
-
 
 // The reader's two questions on one card: why only one source, and why the
 // preview never reached the panel. The preview is the corpus's own answer, and
@@ -550,7 +496,6 @@ it('will not stage a removal for a planner-chosen work', async () => {
 describe('ResearchModifyPlan suggestions', () => {
   const works = [{ title: 'The Wretched of the Earth', author: 'Frantz Fanon', year: 1961, in_corpus: true }]
   const suggestions = [
-    // Already read: offering it again would be a no-op the reader cannot see.
     { title: 'The Wretched of the Earth', in_corpus: true },
     { title: 'The Darker Nations', author: 'Vijay Prashad', year: 2007, in_corpus: true },
     { title: 'A Work We Lack', in_corpus: false },
@@ -561,7 +506,6 @@ describe('ResearchModifyPlan suggestions', () => {
     const list = wrapper.get('[data-testid="research-plan-suggestions"]')
     const text = list.text()
     expect(text).toContain('The Darker Nations')
-    // Not the one already in the plan, and not one the library lacks.
     expect(text).not.toContain('The Wretched of the Earth')
     expect(text).not.toContain('A Work We Lack')
   })
@@ -573,7 +517,6 @@ describe('ResearchModifyPlan suggestions', () => {
       .findAll('button')
       .find((b) => b.text().includes('The Darker Nations'))
     await button!.trigger('click')
-    // Added the same way a search hit is, so Start applies it through the one path.
     expect(wrapper.text()).toContain('will be added')
   })
 
@@ -585,8 +528,6 @@ describe('ResearchModifyPlan suggestions', () => {
   })
 })
 
-// Starting is the end of the decision this panel exists for. Leaving it open over a
-// running job invited edits that could no longer be applied.
 describe('ResearchModifyPlan collapses when research starts', () => {
   const works = [{ title: 'A Held Work', in_corpus: true }]
 

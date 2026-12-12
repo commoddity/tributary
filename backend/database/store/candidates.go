@@ -24,16 +24,7 @@ type Filter struct {
 	Language        string
 	Provider        string
 	DocumentIDs     []int64
-	// ProseOnly excludes chunks belonging to navigational apparatus: an index, a
-	// table of contents, a bibliography.
-	//
-	// The exclusion is applied here rather than only at ingest so a corpus that
-	// was imported before the rule existed still benefits. A book's index names
-	// every term a question could contain and can never answer one, and it
-	// outranked the argument for exactly the term-heavy questions a reader asks.
-	// Set by the research harvest and by anything else that wants passages a
-	// person could cite.
-	ProseOnly bool
+	ProseOnly       bool
 }
 
 // CandidateRow is one BM25 or vector hit in scan order, with its locator.
@@ -66,9 +57,6 @@ WHERE search_text ||| $1`)
 func vectorSQL(v pgvector.HalfVector, setID int64, f Filter, limit int) (string, []any) {
 	args := []any{v, setID}
 	var b strings.Builder
-	// The join exists for the prose filter, which reads section_path: that column
-	// is on chunks, not on chunk_embeddings. It is only added when needed, so the
-	// common path stays one table.
 	source := "chunk_embeddings"
 	if f.ProseOnly {
 		source = "chunk_embeddings e JOIN chunks c ON c.id = e.chunk_id"
@@ -102,15 +90,7 @@ func writeFilters(b *strings.Builder, args *[]any, n int, f Filter) int {
 }
 
 // writeFiltersFor writes the filter predicates for one query shape.
-//
-// joined says the FROM clause has a chunks table aliased `c`, which only the
-// vector query needs and only for prose filtering. The denormalised filter_*
-// columns exist on both tables; section_path exists only on chunks.
 func writeFiltersFor(b *strings.Builder, args *[]any, n int, f Filter, joined bool) int {
-	// The joined form has a chunks alias `c` for prose filtering, which makes the
-	// denormalised filter_* columns (present on both tables) ambiguous. One
-	// prefix, applied to every predicate, is safer than remembering which
-	// columns collide.
 	col := ""
 	if joined {
 		col = "e."
@@ -156,25 +136,10 @@ func writeFiltersFor(b *strings.Builder, args *[]any, n int, f Filter, joined bo
 		n++
 	}
 	if f.ProseOnly {
-		// Exclude navigational apparatus and label-sized chunks.
-		//
-		// Two rules, both mirroring chunk.IsProseChunk:
-		//  - the last section-path element names apparatus (Index, Contents,
-		//    Bibliography), or is an unread placeholder heading ("section 5");
-		//  - the chunk is shorter than MinProseChars, which is how a title page
-		//    and a dedication are caught. Short text also has a structural
-		//    advantage in BM25, because the score is normalised by length, which
-		//    is how a 46-character title page outranked a 2,000-character
-		//    argument.
-		//
-		// Applied at query time as well as at ingest so a corpus imported before
-		// the rule existed still benefits. The title list is imported from
-		// internal/chunk so the halves cannot drift apart.
 		sectionPrefix, textCol := "", "text"
 		if joined {
 			sectionPrefix, textCol = "c.", "c.text"
 		}
-		// Build the leaf expression once and reuse it, so the parens cannot drift.
 		leaf := fmt.Sprintf(
 			"lower(btrim(coalesce(%[1]ssection_path[array_length(%[1]ssection_path, 1)], ''), ' .:;,-'))",
 			sectionPrefix,

@@ -15,14 +15,6 @@ import (
 )
 
 // KeyDimensions are the four the product's argument rests on.
-//
-// They are named in code rather than in a config file so a later feature cannot
-// quietly drop one: a dimension missing from the floor record would read as "no
-// regression" rather than "no longer watched".
-//
-// Citation mechanics is here although a count produces it rather than a judge. It is
-// the one dimension that needs no model to be trusted, so it should be the easiest to
-// hold at a floor.
 var KeyDimensions = []Dimension{
 	DimDialecticalStructure,
 	DimSenseAccuracy,
@@ -89,11 +81,7 @@ type FloorInstrumentRecord struct {
 	JudgeProvider  string            `yaml:"judge_provider"`
 	JudgeModel     string            `yaml:"judge_model"`
 	PromptVersions map[string]string `yaml:"prompt_versions,omitempty"`
-	// ControlsDigest fingerprints the control text the figures were measured on. Without
-	// it a change to a transform is invisible: every prompt version still matches while
-	// the controls underneath have been rewritten, and the comparison then measures the
-	// control as well as the judge.
-	ControlsDigest string `yaml:"controls_digest,omitempty"`
+	ControlsDigest string            `yaml:"controls_digest,omitempty"`
 }
 
 // Floor is the tracked record of the four key dimensions.
@@ -126,17 +114,6 @@ func LoadFloor(path string) (Floor, error) {
 }
 
 // Validate refuses a floor that would make a false promise.
-//
-// Every rule here exists because the file is a claim about what has been measured,
-// and each mistake below would turn it into a claim about what someone wished:
-//
-//   - A floor on an unvalidated dimension implies the instrument can be trusted when
-//     the status says it cannot. Analytic depth scored 0.00 and has no floor.
-//   - A floor above the figure it was derived from would fail on the run that recorded
-//     it, which makes the file self-contradictory.
-//   - A missing key dimension reads as "no regression" when it means "no longer
-//     watched".
-//   - A target below its floor is a goal already met.
 func (f Floor) Validate() error {
 	if f.Version != 1 {
 		return fmt.Errorf("evals: floor version %d is not supported", f.Version)
@@ -282,11 +259,6 @@ type FloorCheckRequest struct {
 }
 
 // Check compares a label's measurement against the floor.
-//
-// The instrument comparison happens before any figure: if the label was judged by a
-// different model, a different prompt version, or against rewritten controls, its
-// sensitivity is not the same quantity and comparing the two would be a fabricated
-// regression or a fabricated pass. That failure is named rather than scored.
 func (f Floor) Check(req FloorCheckRequest) FloorReport {
 	report := FloorReport{Label: req.Label}
 	if drift := instrumentDrift(f.Instrument, req.Judge); drift != "" {
@@ -339,9 +311,6 @@ func (f Floor) verdict(d Dimension, measured map[Dimension]DimensionValidation, 
 	}
 	value := bestSensitivity(got)
 	out.Measured = &value
-	// Compared at the precision the file records, not on the raw float: a figure of
-	// 20/23 is 0.8695, and a floor typed as 0.87 would otherwise report the run that
-	// recorded it as a regression.
 	if round2(value) < round2(*record.Instrument.MinSensitivity) {
 		out.State = FloorRegressed
 		out.Detail = fmt.Sprintf("%.2f is below the floor of %.2f", value, *record.Instrument.MinSensitivity)
@@ -353,19 +322,10 @@ func (f Floor) verdict(d Dimension, measured map[Dimension]DimensionValidation, 
 }
 
 // round2 rounds to the precision a floor file records.
-//
-// Two decimal places is the unit the file speaks in, and a comparison that used more
-// precision than the file could express would call a run a regression against the
-// figure it produced.
 func round2(v float64) float64 {
 	return math.Round(v*100) / 100
 }
 
-// instrumentDrift names the first difference between the floor's recorded instrument
-// and the label's, or empty when they match.
-//
-// Only the judge model and the prompt versions matter. The provider is recorded for a
-// reader, but two providers serving the same model id are not a different instrument.
 func instrumentDrift(record FloorInstrumentRecord, judge JudgeRecord) string {
 	if record.JudgeModel != "" && judge.Model != "" && record.JudgeModel != judge.Model {
 		return fmt.Sprintf("the label was judged by %q and the floor records %q", judge.Model, record.JudgeModel)
@@ -419,9 +379,6 @@ func RenderFloor(f Floor) string {
 		}
 		product := "not measured"
 		if d.Product != nil {
-			// The record stores a rate, not a count, so the count is recovered for the
-			// table. Printing the rate as "0.79 of 14" reads as a fraction of fourteen
-			// rather than eleven of them.
 			passed := int(math.Round(d.Product.PassRate * float64(d.Product.Answers)))
 			product = fmt.Sprintf("%d of %d", passed, d.Product.Answers)
 		}

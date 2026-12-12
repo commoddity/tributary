@@ -38,26 +38,12 @@ jobs:
           working-directory: backend
           args: ./...
 
-  # Go only: `make test` is `go test ./...`, so this job installs no Node chain.
-  test:
+  # Exactly what a developer runs before committing. A check that lives only in the
+  # local hook can be skipped, and was: sqlc drift, fixture terms and the comment
+  # policy had no CI gate. The lint job above stays for its PR annotations.
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-      - name: Test
-        run: make test
-
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,16 +60,15 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - name: Build web
-        run: make web-build
-      # The browser unit suite had no CI gate, so a TypeScript bump could break
-      # `@vue/compiler-sfc` and surface on a developer's machine only. It reuses
-      # the install the step above just made. No Yarn cache: a cold fetch is 6s
-      # and the zip cache is 400 MB, which is not a worthwhile trade.
-      - name: Test web
-        run: make web-test
-      - name: Build packages
-        run: make build
+      # The lint job installs this through its action. `make verify` calls the binary
+      # directly, so this job needs it on PATH or lint fails 127.
+      - name: Install golangci-lint
+        run: |
+          GOBIN="$HOME/go/bin" GOTOOLCHAIN=local go install \
+            github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+          echo "$HOME/go/bin" >> "$GITHUB_PATH"
+      - name: Verify
+        run: make verify
       - name: Build static binary
         run: make build-binary
 
@@ -147,10 +132,7 @@ jobs:
           node-version: "24"
       - name: Enable Corepack
         run: corepack enable
-      # Browsers are ~130 MB per run and are the one artifact worth caching. The
-      # key follows the lockfile, so a Playwright bump misses it; the restore-key
-      # still lands the old folder, which is harmless because builds sit side by
-      # side and `playwright install` fetches only the one it is missing.
+      # ~130 MB per run, keyed by the lockfile so a Playwright bump misses it.
       - name: Cache the Playwright browsers
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

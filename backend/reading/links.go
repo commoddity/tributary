@@ -20,7 +20,6 @@ type Locator struct {
 	EndChar     *int     `json:"char_end,omitempty"`
 }
 
-// LinkInput is the document metadata and passage used to build a deep link.
 type LinkInput struct {
 	Kind           contract.Kind
 	Title          string
@@ -38,12 +37,6 @@ type LinkInput struct {
 	OmitReaderLink bool
 }
 
-// Links is what one citation resolves to: a link into the app, the human
-// citation string, and a link to the original source.
-//
-// SourceLink is separate from DeepLink because they differ for a book: the
-// deep link opens the in-app reader, while the source link downloads the EPUB
-// or PDF the book came from. For every other kind they coincide.
 type Links struct {
 	DeepLink   string
 	Citation   string
@@ -73,8 +66,6 @@ func Link(in LinkInput) Links {
 		return Links{DeepLink: deep, Citation: cite, SourceLink: u.String()}
 	}
 	deep := withTextFragment(u, in.Passage)
-	// The source link is the page itself. The text fragment is a reading aid
-	// for the in-app deep link, not part of the canonical address.
 	return Links{DeepLink: deep, Citation: cite, SourceLink: u.String()}
 }
 

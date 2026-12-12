@@ -10,18 +10,6 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 )
 
-// TestEstimateControlsJudge_handComputed pins the estimator against arithmetic done
-// by hand, because a dry-run whose number is wrong is a cap the operator approved on
-// false information.
-//
-// With $1 per million input tokens, $2 per million output and $2 per million
-// reasoning, one call at 3,600 input characters is:
-//
-//	1,000 input  × $1/1e6 = $0.001
-//	  800 output × $2/1e6 = $0.0016
-//	17,500 reason × $2/1e6 = $0.035
-//
-// so $0.0376 a call, and two items over three repeats is $0.2256.
 func TestEstimateControlsJudge_handComputed(t *testing.T) {
 	prices := model.NewPriceTable([]config.PriceRow{{
 		Provider: "fake", Model: "m",
@@ -66,9 +54,6 @@ func TestEstimateControlsJudge_chargesEachReadingCall(t *testing.T) {
 		{readingDims: 3, wantCalls: 4},
 	} {
 		got := evals.EstimateControlsJudge(prices, "fake", "m", 1, 1, 3_600, tt.readingDims)
-		// One main call plus one per reading dimension. Measured against the real set,
-		// a run of 104 items is 416 calls, not 104: an estimate that counted only the
-		// main call understated the bill by about two thirds.
 		if got.Calls != tt.wantCalls {
 			t.Fatalf("%d reading dimension(s): calls = %d, want %d",
 				tt.readingDims, got.Calls, tt.wantCalls)
@@ -113,7 +98,6 @@ func TestEstimate_projectsWallClockFromAMeasuredLabel(t *testing.T) {
 	}})
 	est := evals.EstimateControlsJudge(prices, "fake", "m", 104, 3, 3_600, 0)
 
-	// Nothing measured yet: the estimate must say so rather than invent hours.
 	if got := est.Hours(); got != 0 {
 		t.Fatalf("hours = %v before any label measured a call, want 0", got)
 	}
@@ -121,7 +105,6 @@ func TestEstimate_projectsWallClockFromAMeasuredLabel(t *testing.T) {
 		t.Fatalf("the estimate does not admit it has no time basis:\n%s", evals.DescribeCost(est))
 	}
 
-	// Measured at the baseline's real rate: 312 calls in 6h50m is 78.8s each.
 	previous := evals.ControlResults{Label: "baseline", SecondsPerCall: 78.85}
 	projected := est.ProjectTime(previous)
 	wantHours := 312 * 78.85 / 3600
@@ -137,10 +120,6 @@ func TestEstimate_projectsWallClockFromAMeasuredLabel(t *testing.T) {
 	}
 }
 
-// TestEstimate_growsWithCallsNotWithTheTotalPrompt pins the defect a set total
-// caused: the figure is computed per call and multiplied by the call count, so a
-// total passed through it was multiplied by the item count twice. Measured on the
-// real set, that turned about $0.07 into $1.02.
 func TestEstimate_growsWithCallsNotWithTheTotalPrompt(t *testing.T) {
 	prices := model.NewPriceTable([]config.PriceRow{{
 		Provider: "fake", Model: "m",
@@ -153,8 +132,6 @@ func TestEstimate_growsWithCallsNotWithTheTotalPrompt(t *testing.T) {
 		t.Fatalf("fourteen originals cost %v, want fourteen times one (%v)", many.TotalUSD, 14*one.TotalUSD)
 	}
 
-	// Passing the whole set's characters as one item's is the mistake to avoid: the
-	// helper divides by the item count first.
 	total := 14 * perItem
 	if got := evals.PerItemChars(total, 14); got != perItem {
 		t.Fatalf("PerItemChars = %d, want %d", got, perItem)

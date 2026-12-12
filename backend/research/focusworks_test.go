@@ -5,16 +5,11 @@ import (
 	"testing"
 )
 
-// TestMergeFocusWorksStopsAtTheSourceCap is the claim that the merge cannot produce a
-// plan the validator would refuse. Without the cap, pinning twelve works on a plan that
-// already names one would draft a valid plan and then store thirteen sources, which
-// every later read would reject.
 func TestMergeFocusWorksStopsAtTheSourceCap(t *testing.T) {
 	plan := samplePlan()
 	plan.Concepts = []Concept{
 		{ID: "c1", Term: "a first idea", Kind: "concept", Gloss: "the idea", Sense: "what it argues"},
 	}
-	// One more than the cap, all distinct.
 	works := make([]string, 0, maxSources+2)
 	for i := 0; i < maxSources+2; i++ {
 		works = append(works, fmt.Sprintf("Work %d", i))
@@ -33,7 +28,6 @@ func TestMergeFocusWorksStopsAtTheSourceCap(t *testing.T) {
 	if err := Validate(got, []string{"literature-review"}); err != nil {
 		t.Fatalf("the capped plan is invalid: %v", err)
 	}
-	// The ones that survived are the earliest, so the reader's first choices win.
 	if got.Concepts[len(got.Concepts)-1].Term != fmt.Sprintf("Work %d", maxSources-1) {
 		t.Fatalf("kept %q, want the first %d works", got.Concepts[len(got.Concepts)-1].Term, maxSources)
 	}

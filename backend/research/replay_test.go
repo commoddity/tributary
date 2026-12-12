@@ -14,10 +14,6 @@ import (
 )
 
 // discardStore serves stored evidence and drops what the writer saves.
-//
-// A replay must not overwrite the report it is reproducing: the original is the baseline the
-// replay is compared against, and a run that quietly replaced it would destroy the comparison
-// it exists to make.
 type discardStore struct {
 	rows  []store.EvidenceRow
 	saved int
@@ -36,12 +32,6 @@ func (d *discardStore) LatestReport(context.Context, uuid.UUID) (report.Report, 
 	return report.Report{}, errors.New("discardStore keeps no reports")
 }
 
-// TestReplay_writesFromStoredEvidence checks a replay reproduces the write step from the plan
-// and evidence a finished job already holds, with no search and no harvest.
-//
-// This is the only way to separate the two sources of drift. A normal run re-derives the plan
-// and re-retrieves, so a changed score cannot say which stage moved. Freezing both leaves one
-// variable: the writer.
 func TestReplay_writesFromStoredEvidence(t *testing.T) {
 	rows := []store.EvidenceRow{{
 		ChunkID: 11, Title: "A Work", SourceName: "A Source", Kind: "book",
@@ -82,9 +72,6 @@ func TestReplay_refusesAJobWithNoEvidence(t *testing.T) {
 	}
 }
 
-// TestReplay_isDeterministicGivenTheSameModel is the property the harness exists to establish:
-// with plan, evidence and sampling frozen, two replays are identical. If this cannot hold with a
-// scripted model, a difference between real replays cannot be attributed to the writer.
 func TestReplay_isDeterministicGivenTheSameModel(t *testing.T) {
 	draft := `{"summary":"It narrowed [11].","sections":[{"sub_question_id":"q1","title":"Early",` +
 		`"paragraphs":["A relation [11]."],"evidence":[[11]]}],"synthesis":null,` +

@@ -71,11 +71,10 @@ func TestEngineReviewCap(t *testing.T) {
 	if err := eng.Approve(context.Background(), job.ID, "person"); err != nil {
 		t.Fatal(err)
 	}
-	// Two review loops, then the third is refused and the job stays in reviewing.
 	for range 2 {
-		mustRun(t, eng, "w") // harvesting -> writing
-		mustRun(t, eng, "w") // writing -> reviewing
-		mustRun(t, eng, "w") // reviewing -> harvesting
+		mustRun(t, eng, "w")
+		mustRun(t, eng, "w")
+		mustRun(t, eng, "w")
 	}
 	mustRun(t, eng, "w")
 	mustRun(t, eng, "w")
@@ -348,8 +347,6 @@ func (m *memStore) FailStep(_ context.Context, worker string, id uuid.UUID, stat
 		m.attempts[id] = 0
 	}
 	m.attempts[id]++
-	// The SQL clears the lease on every recorded failure, not only when the job
-	// gives up: the job has to be claimable again for the retry to happen.
 	delete(m.leased, id)
 	if m.attempts[id] >= maxAttempts {
 		job.State = string(Failed)
@@ -447,9 +444,6 @@ func (m *memStore) Get(_ context.Context, id uuid.UUID) (store.ResearchJob, erro
 	defer m.mu.Unlock()
 	job, ok := m.jobs[id]
 	if !ok {
-		// The real store returns ErrResearchJobNotFound, and a fake that panics
-		// instead hides every caller's not-found path: the export handler's 404 was
-		// untested until a lookup on a missing id took the whole test binary down.
 		return store.ResearchJob{}, store.ErrResearchJobNotFound
 	}
 	return *job, nil
@@ -468,12 +462,6 @@ func (m *memStore) Events(_ context.Context, id uuid.UUID) (int, error) {
 }
 
 // TestAFailingStepStopsAfterItsBudget is the bug that made a job look hung.
-//
-// A step error released the lease and committed nothing, so the worker claimed
-// the same job again on its next tick and ran the same deterministic failure.
-// Nothing counted the attempts, so a writer whose output budget was too small
-// for a reasoning model retried in `writing` for minutes with no visible sign
-// that anything was wrong.
 func TestAFailingStepStopsAfterItsBudget(t *testing.T) {
 	mem := newMem()
 	var runs int
@@ -489,9 +477,6 @@ func TestAFailingStepStopsAfterItsBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Drive the worker the way the loop does: claim, run, repeat. A failed step
-	// reports ok=false, so the loop must not treat that as "nothing to do" — it
-	// has to look at the job's state. Without the budget this never ends.
 	for range 10 {
 		_, err := eng.RunJob(context.Background(), "w", job.ID)
 		if err != nil && !strings.Contains(err.Error(), "near-empty answer") {
@@ -584,11 +569,6 @@ func TestAShutdownIsNotAFailure(t *testing.T) {
 	}
 }
 
-// TestEveryWayAJobGivesUpIsRecorded keeps the two give-up paths in step. A step
-// that keeps failing goes through recordFailure, and a step that decides to stop —
-// budget exhaustion is the common one — commits through Finish instead. Only the
-// first called OnFailed, so a job that ran out of budget left its thread on the
-// last progress line and the plan card offered Start on a job that was already over.
 func TestEveryWayAJobGivesUpIsRecorded(t *testing.T) {
 	mem := newMem()
 	eng := engine(mem, nil)
@@ -601,7 +581,6 @@ func TestEveryWayAJobGivesUpIsRecorded(t *testing.T) {
 		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
 			return StepResult{Next: AwaitingReview}, nil
 		},
-		// Spends past the budget, so the engine routes to failed rather than writing.
 		Harvesting: func(context.Context, store.ResearchJob) (StepResult, error) {
 			return StepResult{Next: Writing, SpendDelta: 0.20}, nil
 		},

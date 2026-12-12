@@ -19,8 +19,6 @@ func TestNewRetriever_nilStore(t *testing.T) {
 
 func TestNewRetrieverWithKeep_override(t *testing.T) {
 	cfg := config.Config{SearchKeep: 10}
-	// Without a real store this only checks the constructor tolerates keep override;
-	// nil store still returns nil retriever.
 	ret, err := NewRetrieverWithKeep(cfg, nil, nil, slog.DiscardHandler, 20)
 	if err != nil {
 		t.Fatal(err)

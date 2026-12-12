@@ -32,8 +32,8 @@ import (
 
 const (
 	scaleDBName       = "tributary_t18scale"
-	scaleChunkDefault = 50_000  // ~20 minutes local proof at ~2.2k chunks/min
-	scaleChunkFull    = 400_000 // optional full bar; set TRIBUTARY_SCALE_CHUNKS=400000
+	scaleChunkDefault = 50_000
+	scaleChunkFull    = 400_000
 	scaleSentence     = "Triburcio, on the terrace, leaning against his spade, was watching the pigeon-house closely. "
 )
 

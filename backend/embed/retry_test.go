@@ -14,7 +14,6 @@ import (
 	"time"
 )
 
-// statusServer answers attempt i with statuses[i] (and retryAfter[i] when set), then 200.
 func statusServer(t *testing.T, statuses []int, retryAfter []string) (*httptest.Server, func() int) {
 	t.Helper()
 	var mu sync.Mutex

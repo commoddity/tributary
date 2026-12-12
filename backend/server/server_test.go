@@ -63,7 +63,6 @@ func TestRouteTable(t *testing.T) {
 		}
 	}
 
-	// Routes returns a copy: mutating it must not change the server.
 	routes[0].Pattern = "GET /tampered"
 	if s.Routes()[0].Pattern == "GET /tampered" {
 		t.Fatal("Routes returned the server's own slice")
@@ -97,8 +96,6 @@ func TestHandleInvalidPermission(t *testing.T) {
 }
 
 func TestMountShellWithoutAuthenticator(t *testing.T) {
-	// Whoami is protected, so mounting the shell with no authenticator panics
-	// rather than serving that route openly.
 	defer func() {
 		if recover() == nil {
 			t.Fatal("MountShell accepted a nil authenticator")
@@ -199,9 +196,6 @@ func TestRoutes(t *testing.T) {
 				t.Fatalf("log leaks the token: %q", logs.String())
 			}
 			lines := strings.Split(strings.TrimSpace(logs.String()), "\n")
-			// A protected route logs one auth line and one access line. A
-			// public route, or a request the mux rejects with 405 before the
-			// handler runs, logs the access line only.
 			var authLines, accessLines int
 			var access map[string]any
 			for _, raw := range lines {

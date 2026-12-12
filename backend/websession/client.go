@@ -32,11 +32,6 @@ type ClientConfig struct {
 }
 
 // Client talks to the authorization server as a confidential client.
-//
-// The web app no longer holds a secret and no longer sees a token. This client
-// performs the code exchange and the refresh instead, which is what makes the
-// browser-only client unnecessary. The authorization server may live anywhere:
-// every call here is server-to-server.
 type Client struct {
 	cfg    ClientConfig
 	http   *http.Client
@@ -184,7 +179,6 @@ func (c *Client) LogoutURL(ctx context.Context, postLogout string) string {
 }
 
 func (c *Client) token(ctx context.Context, endpoint string, form url.Values) (Tokens, error) {
-	// client_secret_post: a confidential client authenticates its own exchange.
 	form.Set("client_id", c.cfg.ClientID)
 	form.Set("client_secret", c.cfg.ClientSecret)
 
@@ -205,8 +199,6 @@ func (c *Client) token(ctx context.Context, endpoint string, form url.Values) (T
 		return Tokens{}, fmt.Errorf("websession: read token response: %w", err)
 	}
 	if res.StatusCode != http.StatusOK {
-		// The body names the OAuth error (invalid_grant and so on), which is what an
-		// operator needs; the secret is never in it.
 		return Tokens{}, fmt.Errorf("websession: token endpoint answered %d: %s", res.StatusCode, truncate(body, 300))
 	}
 	var payload struct {
@@ -251,15 +243,12 @@ func (c *Client) discover(ctx context.Context) (Endpoints, error) {
 	if ep.Token == "" || ep.Authorize == "" {
 		return Endpoints{}, errors.New("websession: discovery is missing an endpoint")
 	}
-	// Some servers report the issuer with and some without the trailing slash;
-	// comparing trimmed keeps that one character from failing startup.
 	if strings.TrimSuffix(ep.Issuer, "/") != strings.TrimSuffix(c.cfg.Issuer, "/") {
 		return Endpoints{}, fmt.Errorf("websession: discovery issuer %q does not match %q", ep.Issuer, c.cfg.Issuer)
 	}
 	return ep, nil
 }
 
-// challengeFor returns the S256 PKCE challenge for verifier.
 func challengeFor(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])

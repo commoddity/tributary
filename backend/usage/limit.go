@@ -36,7 +36,6 @@ func Decide(in DecisionInput) Decision {
 		return Decision{Limit: LimitDaily, ResetAt: NextUTCMidnight(in.Now)}
 	}
 	committed := in.SpendUSD + in.OutstandingUSD
-	// A zero cap refuses everything: no model call can be free.
 	if in.MonthlyCapUSD <= 0 || committed+in.EstimateUSD > in.MonthlyCapUSD {
 		return Decision{Limit: LimitCap, ResetAt: FirstOfNextMonth(in.Now)}
 	}

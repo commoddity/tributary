@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// TestFilterSQLIsBalanced guards a class of bug that reached a real job: a
-// mismatched parenthesis in the generated predicate failed every search with
-// "syntax error at or near )" and the harvest gave up after three attempts.
-// Building SQL by string concatenation makes this easy to do and impossible to
-// see, so every filter combination is checked for balance.
 func TestFilterSQLIsBalanced(t *testing.T) {
 	filters := []Filter{
 		{},
@@ -28,10 +23,6 @@ func TestFilterSQLIsBalanced(t *testing.T) {
 	}
 }
 
-// TestProseFilterExcludesApparatusAndStubs pins both halves of the prose rule:
-// a named apparatus section, and a label-sized chunk. The title page of a book is
-// 46 characters and scored higher than any real passage, because BM25 normalises
-// by length.
 func TestProseFilterExcludesApparatusAndStubs(t *testing.T) {
 	statement, args := bm25SQL("query", Filter{ProseOnly: true}, 10)
 	if !strings.Contains(statement, "section_path[array_length(section_path, 1)]") {
@@ -43,7 +34,6 @@ func TestProseFilterExcludesApparatusAndStubs(t *testing.T) {
 	if !strings.Contains(statement, "length(text) >= $") {
 		t.Fatalf("the prose filter does not exclude label-sized chunks:\n%s", statement)
 	}
-	// The title list and the length floor are both bound as arguments.
 	if len(args) < 3 {
 		t.Fatalf("args = %v, want the title list and the length floor", args)
 	}

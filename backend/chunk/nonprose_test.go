@@ -2,14 +2,6 @@ package chunk
 
 import "testing"
 
-// TestIsNonProse covers the section titles that made a book's index outrank its
-// argument, and the real chapter titles that must survive.
-//
-// The failure: a question about How Europe Underdeveloped Africa returned "the
-// corpus did not yield a usable passage" because the alphabetical index names
-// every term a query could contain and can never answer one. These cases are the
-// book's actual section titles, so the list is checked against the data that
-// exposed it rather than invented strings.
 func TestIsNonProse(t *testing.T) {
 	apparatus := [][]string{
 		{"Index"},
@@ -30,8 +22,6 @@ func TestIsNonProse(t *testing.T) {
 		}
 	}
 
-	// The book's real chapters, and headings that merely contain an apparatus
-	// word. Excluding a chapter is the failure mode this must not have.
 	prose := [][]string{
 		{"5"},
 		{"6"},

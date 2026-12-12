@@ -78,7 +78,6 @@ import {
   type SourceOption,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
-import { methodLabel } from '@/lib/method-label'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -105,14 +104,8 @@ const {
   rightWidth,
   rightCollapsed,
   setWidth,
-  toggle,
 } = usePanelLayout()
 
-/**
- * The source panel's open state has two sources: the shared reader location and
- * the panel's own collapse flag. Collapsing hides the pane without discarding
- * the passage, so reopening returns the reader to what they were reading.
- */
 const sourceOpen = computed(() => location.value !== null && !rightCollapsed.value)
 
 function toggleSourcePanel() {
@@ -129,36 +122,13 @@ function sideWidth(side: PanelSide) {
   return side === 'left' ? leftWidth.value : rightWidth.value
 }
 
-/**
- * Research is the only path. The Chat/Research toggle is gone: quick chat was a
- * second, uncited way to answer a question, and the product's value is answers
- * grounded in the corpus with a citation on every claim. Keeping the toggle
- * invited the wrong one.
- *
- * A follow-up after a report goes to one of two actions: a clarification, which
- * answers from the report's own evidence, or research further, which plans and
- * harvests a new turn. The action is chosen before typing because the costs differ
- * by orders of magnitude.
- */
 const followUpAction = ref<'clarify' | 'further'>('clarify')
 /** True while a clarification streams; the panel disables itself meanwhile. */
 const clarifying = ref(false)
-/**
- * clarifyAbort cancels the clarification in flight.
- *
- * The submit button reads "Stop" while one runs, so it has to be able to stop it: a
- * clarification is a model call that can take a while, and before this the only way
- * out was leaving the page.
- */
 let clarifyAbort: AbortController | null = null
 const researchJobId = ref('')
 /** A transient line for work that has no job state to report: an edit in flight. */
 const researchStatus = ref('')
-/**
- * The live state of the job this thread is following. `ResearchStatus` renders
- * it, so a running job is visibly running rather than looking stuck behind a
- * static plan card.
- */
 const researchState = ref('')
 const researchTotal = ref(0)
 const researchFinished = ref(0)
@@ -169,67 +139,21 @@ const researchCurrent = ref('')
 const researchQuestion = ref('')
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
-/**
- * suggestions are the example questions a new chat offers.
- *
- * A random pick from the corpus's pool, so each new chat shows different ways in.
- */
 const suggestions = ref<string[]>([])
 
-/**
- * startReady is false until the empty state has everything it displays.
- *
- * The empty state renders once, with its real content, or not at all. Rendering it
- * first with the fallback pair and then replacing them moved everything below: the
- * example row grew from 80px to 103px on a wide window and to 218px on a narrow one,
- * and the counter added a line above the heading. Measured by sampling every child's
- * position while the page was visible, that was the shift the reader reported — no
- * font was involved.
- *
- * It never blocks a first paint: `loadSuggestions` and `loadCorpusCounts` run on
- * mount, and the screen appears as soon as they settle. A failure leaves the fallback
- * pair in place, which is a complete screen.
- */
 const startReady = ref(false)
 
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
 const sourceSearching = ref(false)
 
-/**
- * stagedAdded and stagedRemoved mirror the change currently being written, so the
- * plan card can show it in the section it affects while the request is in flight.
- *
- * They are set when the write starts and cleared when it lands. They are
- * deliberately not a copy of the panel's staging: the panel owns that, and a
- * second source of truth is how the same work came to be listed twice — once from
- * the plan the server held and once as a pending addition that had already been
- * applied.
- */
 const { show: showToast } = useToast()
 
-/**
- * jobFacts is what the server says about a plan's job, keyed by job id.
- *
- * Needed because a thread written before the failure record existed carries no
- * progress turn to say the job is over: the plan turn says `awaiting_review`
- * forever and a stored payload is never rewritten. Without asking the server, a
- * reloaded page offered Start on a job that had failed days earlier.
- */
 const jobFacts = ref<Record<string, { state: string; error: string }>>({})
 
 const stagedAdded = ref<string[]>([])
 const stagedRemoved = ref<string[]>([])
 
-/**
- * activePlan is the plan turn the dock should render, when there is one.
- *
- * The checkpoint is a decision the reader is being asked to make, so it takes the
- * composer's place: at that moment the composer is disabled, and a control that
- * accepts text and does nothing is worse than no control. A thread can hold more
- * than one plan — research further will add them — so this is the newest one that
- * is still awaiting review.
- */
 const activePlan = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const message = messages.value[i]
@@ -240,56 +164,21 @@ const activePlan = computed(() => {
   return null
 })
 
-/**
- * questionCollapsed folds the question header down to its title.
- *
- * Open by default: the question is what the report answers, and a reader arriving in a
- * thread needs to see it. Collapsed, the header still identifies the thread in one line,
- * which is what a reader re-reading a long report wants.
- */
 const questionCollapsed = ref(false)
 
-/**
- * pinnedQuestionIndex is the user turn the header shows, or -1.
- *
- * The **original** question, always: the first user turn in the thread. It used to follow
- * the newest research turn, so a follow-up replaced the question the whole thread exists to
- * answer — reading a continuation report, the header named the continuation's prompt and not
- * the investigation it belongs to. A thread is one question with follow-ups under it, so the
- * header names that question for the thread's whole life.
- *
- * The turn is not rendered in the transcript: the header above the scroll box already shows
- * it, and leaving both would print the same question twice. Later questions stay where they
- * were asked, because they are continuations rather than the thread's subject.
- */
 const pinnedQuestionIndex = computed(() => {
   for (let i = 0; i < messages.value.length; i++) {
     if (messages.value[i]?.role === 'user') return i
   }
-  // A thread with no question yet has nothing to pin; the composer is the only thing on
-  // screen and the header would be empty.
   return -1
 })
 
-/**
- * pinnedQuestion is the question the thread exists to answer.
- *
- * Read from the turn rather than from the newest job's payload: a follow-up's question is a
- * different thing, and the header must not swap to it.
- */
 const pinnedQuestion = computed(() => {
   const index = pinnedQuestionIndex.value
   if (index < 0) return ''
   return messages.value[index]?.content.trim() ?? ''
 })
 
-/**
- * transcriptAtTop and transcriptAtBottom are whether the transcript has more text above
- * or below the visible box.
- *
- * A fade is only a cue that text continues in that direction. At the edge itself the cue
- * would dim the very lines the reader just scrolled to, so each fade hides at its own end.
- */
 const transcriptAtTop = ref(true)
 const transcriptAtBottom = ref(true)
 
@@ -303,17 +192,9 @@ function isActivePlan(payload: ResearchTurnPayload): boolean {
   return activePlan.value?.payload?.job_id === payload.job_id
 }
 
-/**
- * PlanModificationEvent is what ResearchPlanCard emits.
- *
- * `thenApprove` is set by the card's Start button when something is staged: the
- * reader meant both, so the change is written and then approved. It is a
- * separate flag rather than a second event so the two exits cannot diverge.
- */
 type PlanModificationEvent = {
   method: string
   addedSources: string[]
-  /** Removals a surface may stage. The docked panel no longer produces one. */
   removedSources?: string[]
   instruction: string
   thenApprove?: boolean
@@ -325,19 +206,6 @@ onMounted(() => {
   void startScreenSettled()
 })
 
-/**
- * startScreenSettled loads the empty state's own data — the example questions and the
- * corpus counts — and records that it finished.
- *
- * The empty state renders only once this has run (see `startReady`). Both values change
- * the height of what they sit in: the counter adds a line, and the pool replaces a
- * two-question fallback with three longer ones that wrap. Rendering the screen and then
- * filling it in moves everything below by tens of pixels, which is what the reader saw;
- * rendering it empty and then complete moves nothing.
- *
- * Failure counts as finished. A corpus that cannot be counted, or a request that fails,
- * leaves the fallback pair on screen — a complete screen, not a broken one.
- */
 async function startScreenSettled() {
   try {
     await Promise.all([loadSuggestions(), loadCorpusCounts()])
@@ -346,11 +214,6 @@ async function startScreenSettled() {
   }
 }
 
-/**
- * loadMethods fills the plan card's picker. A failure is silent: the card falls
- * back to showing the plan's own method, which is worse than a menu but not a
- * reason to break the page.
- */
 async function loadMethods() {
   try {
     researchMethods.value = await listMethods()
@@ -359,20 +222,6 @@ async function loadMethods() {
   }
 }
 
-/**
- * loadSuggestions fetches a fresh pick for the empty state.
- *
- * Called on mount and whenever a new chat starts, so the three bubbles differ between
- * sessions rather than being decided once per page load. A failure is silent by design —
- * `listSuggestions` returns an empty list and the view keeps its fixed copy.
- */
-/**
- * corpusCounts is how much the library holds, for the new-session banner.
- *
- * Read from the facets endpoint the search page already uses, and narrowed to the two kinds
- * a reader asks about. Undefined until it loads and on failure: the banner is context, so a
- * missing count must not hold up the empty state.
- */
 const corpusCounts = ref<{ documents: number; books: number; articles: number } | undefined>(undefined)
 
 async function loadCorpusCounts() {
@@ -406,23 +255,10 @@ function openSource(citation: CitationPayload) {
   }
 }
 
-/**
- * sourcesOpen is the thread's one source list, as a modal.
- *
- * One state for two triggers — the dock above the composer and the count under the
- * pinned question — because they show the same list. Two panels meant the same works
- * appeared in two different shapes depending on which control the reader found.
- */
 const sourcesOpen = ref(false)
 
 const exporting = ref(false)
 
-/**
- * runExport fetches the report in one format and hands the bytes to the browser.
- *
- * The href in the payload cannot be used directly: see `lib/export.ts` for why
- * an anchor cannot send the bearer token the API requires.
- */
 async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
   const key = kind === 'markdown' ? 'markdown' : kind
   const url = payload.exports?.[key] ?? exportURL(payload.job_id, kind)
@@ -439,13 +275,6 @@ async function runExport(payload: ResearchTurnPayload, kind: ExportKind) {
 /** compiling is true while the thread's reports are being merged into one. */
 const compiling = ref(false)
 
-/**
- * compileThread merges every report in this thread into one, in place.
- *
- * The server composes what is already written, so this is one request and no model
- * call. The result arrives as a report turn like any other, which means it can be read
- * and exported like one rather than living only in a download.
- */
 async function compileThread() {
   const job = latestReportJobId.value
   if (job === '' || compiling.value || streaming.value) {
@@ -464,13 +293,6 @@ async function compileThread() {
   }
 }
 
-/**
- * askClarification answers one question from the report's evidence.
- *
- * The server writes both turns, so this streams and then reloads rather than
- * trusting the events. Both get a local placeholder first: the request is a model
- * call, and a composer that cleared with nothing moving read as a dead button.
- */
 async function askClarification(reportJobId: string, text: string) {
   const question = text.trim()
   if (question === '' || clarifying.value) {
@@ -497,8 +319,6 @@ async function askClarification(reportJobId: string, text: string) {
       (ev) => {
         const answer = messages.value.find((message) => message.id === answerId)
         switch (ev.event) {
-          // The route opens the stream before it reads the report, so its refusals
-          // arrive as events on a 200 rather than as a rejected request.
           case 'error':
             refusal = new APIError(502, ev.data.code ?? 'answer_failed', ev.data.message ?? 'answer failed')
             break
@@ -547,16 +367,6 @@ async function askClarification(reportJobId: string, text: string) {
   }
 }
 
-/**
- * Ask a research question from the same composer.
- *
- * The server writes the question as the user's turn, so the optimistic bubble is
- * not added on the happy path: a second copy would appear beside it on the first
- * reload, and the reload happens immediately. But a request that fails produces
- * no turn at all, so on failure the question is put back in the composer rather
- * than silently lost — a refused request used to leave the page exactly as it
- * was before the reader typed, which reads as "nothing happened".
- */
 async function askResearch(text: string, followUpOf = '', method = '', works: string[] = [], focusOnly = false) {
   const question = text.trim()
   if (question === '' || streaming.value) {
@@ -570,10 +380,6 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
   researchState.value = 'planning'
   researchFinished.value = 0
   researchTotal.value = 0
-  // Shown at once, because drafting the plan is a synchronous call that can
-  // take half a minute. A blank page for that long is indistinguishable from a
-  // click that did nothing. The reload that follows replaces this bubble with
-  // the server's own copy of the question.
   messages.value.push({
     id: `pending-${Date.now()}`,
     role: 'user',
@@ -586,15 +392,6 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     pending: true,
   })
   try {
-    // A reply while a plan is waiting to be read is an instruction to change it,
-    // not a second question: the thread never grows two plans for one decision.
-    //
-    // `activePlan` is the authority here, not the stored payload. A plan turn's
-    // payload says `awaiting_review` forever — nothing rewrites it after approval —
-    // so matching on it treated a FINISHED plan as pending and sent the reply to the
-    // edit endpoint, which answered "only a plan awaiting review can be changed".
-    // That is the error a reader got for asking a follow-up question on a
-    // completed report.
     const pending = activePlan.value
     if (pending?.payload) {
       // The refreshed plan turn is the record of the change, so the summary the
@@ -625,10 +422,6 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     await followResearch(job.id)
   } catch (err) {
     raise(err, 'The research job could not be started.')
-    // The optimistic bubble goes with the failure. The server stored no turn, so leaving it
-    // would show a question in the thread that has no plan behind it — and, because a thread
-    // with any message is no longer a new session, it also swapped the start screen for the
-    // composer dock and put the reader's words in a different box from the one they typed in.
     messages.value = messages.value.filter((message) => !message.pending)
     // The composer cleared itself on submit and the server never stored the
     // question, so without this the reader's words are gone and the page looks
@@ -644,11 +437,6 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
   }
 }
 
-/**
- * startResearch approves the plan the reader just read. Approval is the only
- * way a job begins reading the corpus, so this button is the decision the
- * checkpoint exists for.
- */
 async function startResearch(jobId: string, total = 0) {
   if (!jobId || streaming.value) {
     return
@@ -675,18 +463,6 @@ async function startResearch(jobId: string, total = 0) {
   }
 }
 
-/**
- * applyPlanChange writes what the reader staged in the Modify plan section.
- *
- * The card sends a diff, not a plan, because the turn payload omits each
- * sub-question's `queries` and the server's validator requires them. So the diff
- * is applied to the stored plan — fetched from `GET /v1/research/{id}`, which
- * has the queries — and the result is written with the revision that read it.
- *
- * `thenApprove` is the "Start research with unsaved changes" path: apply, then
- * approve, so a reader who added a source and pressed Start is neither refused
- * nor silently stripped of the change.
- */
 async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   if (!jobId || streaming.value) {
     return
@@ -742,18 +518,6 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
   }
 }
 
-/**
- * applyDiff applies the card's staged source and method changes to a stored plan.
- *
- * Sources are concepts with `kind: "work"`, which is the shape the server
- * already uses to scope a harvest to a work. Adding one appends a concept with
- * the corpus title; removing one drops its concept and every relation naming it,
- * because a relation to a missing endpoint is discarded by the validator anyway
- * and dropping it here keeps the result predictable.
- *
- * A change that names no source returns null: there is nothing to write, and
- * writing an identical plan would bump the revision for no reason.
- */
 function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPlan | null {
   const plan: ResearchPlan = {
     version: job.plan.version,
@@ -787,10 +551,6 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
       kind: 'work',
       // A work needs no gloss: the diagram draws ideas, and a source is not drawn.
       sense: 'A work the reader added to this plan.',
-      // Recorded on the plan, not in the page. Whether a work may be removed has
-      // to survive a reload, and local state does not: after a refresh every work
-      // looked planner-chosen, so a reader who had added one saw it described as
-      // "from the plan".
       added_by_reader: true,
     } as ResearchPlan['concepts'][number])
   }
@@ -826,37 +586,18 @@ async function searchPlanSources(query: string) {
   }
 }
 
-/**
- * composerDraft is the text to put back in the composer after a failed request,
- * with a counter so the same text restores twice.
- *
- * The composer clears itself on submit, and a refused research request stores no
- * turn, so without this the reader's words were simply gone: the page looked
- * exactly as it did before they typed, which reads as a broken button rather
- * than a refusal.
- */
 const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
 
 // The resting height, and it is a view ref rather than CSS so a drag survives the start
 // screen re-rendering around the composer.
 const startPromptHeight = ref(131)
 
-// The dock composer's own height. Separate from the start screen's: they are different
-// screens, and a reader who grew one should not find the other changed. 64 is the grip's
-// own floor, so the resting size and the smallest a drag can make it agree.
 const dockPromptHeight = ref(64)
 
 function restoreComposer(text: string) {
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
 }
 
-/**
- * reportCount is how many reports this thread holds.
- *
- * A thread can carry several once research further exists, so the hint says "a
- * follow-up" rather than "the follow-up". A compiled report is not a turn of its own:
- * it is made of the other reports, so counting it would offer to compile a compile.
- */
 const reportCount = computed(
   () =>
     messages.value.filter(
@@ -864,13 +605,6 @@ const reportCount = computed(
     ).length,
 )
 
-/**
- * compileState is how many reports a compile would merge here, or zero.
- *
- * Zero when the newest report turn is already a compile of every other turn: pressing
- * the action again would append a copy of a document that says the same thing. This is
- * the same rule the server applies, so the button and the endpoint agree.
- */
 const compileState = computed(() => {
   const reports = messages.value.filter((message) => message.kind === 'research_report')
   const newest = reports[reports.length - 1]
@@ -887,15 +621,6 @@ const hasStoppedPlan = computed(() =>
   ),
 )
 
-/**
- * openJobState is the live state of the thread's newest plan job, or empty.
- *
- * `researchState` only knows a job this page started following. A reloaded thread
- * has an empty one, so a job that is actually still reading looked like nothing at
- * all: the composer was enabled and the hint offered a blank page while the engine
- * was working. The server's answer for the plan's job fills that gap, which is the
- * same lookup that stops a stopped job offering Start.
- */
 const openJobState = computed(() => {
   if (researchState.value !== '') {
     return researchState.value
@@ -908,21 +633,6 @@ const openJobState = computed(() => {
   return ''
 })
 
-/**
- * composerHint is what an empty composer says about where the thread stands.
- *
- * "What would you like to know?" was the only hint, including after a full report
- * had been written, so a finished investigation and a blank page looked identical
- * at the point where the reader acts. The hint now names the state: still working,
- * a report to follow up on, a job that stopped, or nothing yet.
- *
- * The wording stays honest about what a follow-up is. There is no Clarification
- * action yet (F10), so a question after a report starts another research turn in
- * this thread; the hint says "ask a follow-up" without implying a cheap answer.
- *
- * The awaiting-review case is absent on purpose: the plan panel replaces the
- * composer then, so this hint is never rendered for it.
- */
 const composerHint = computed(() => {
   switch (openJobState.value) {
     case 'planning':
@@ -946,12 +656,6 @@ const composerHint = computed(() => {
   return 'What would you like to know?'
 })
 
-/**
- * latestReportJobId is the job whose report the follow-up panel continues.
- *
- * The newest report turn wins. A failed follow-up writes its failure above the
- * report, so the panel still points at the last report a reader actually has.
- */
 const latestReportJobId = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const message = messages.value[i]
@@ -976,23 +680,11 @@ const followUpReport = computed(() => {
 /** stillOpen are the gaps the report itself named, offered as one-tap aims. */
 const stillOpen = computed(() => followUpReport.value?.open_questions ?? [])
 
-/**
- * tickCapClarify is how many gaps a clarification may take.
- *
- * A clarification answers one gap in one model call. Four gaps is a research
- * question wearing a follow-up's clothes, so the cap is the honest boundary.
- */
 const tickCapClarify = 3
 
 /** aims are the still-open questions the reader added, which travel in the question. */
 const aims = ref<string[]>([])
 
-/**
- * questionText appends the aims to what the reader typed.
- *
- * The request still carries one question string: the server has no field for a list
- * of gaps, and a reader who added two has asked one question that names both.
- */
 function questionText(typed: string): string {
   const base = typed.trim()
   if (aims.value.length === 0) {
@@ -1014,23 +706,11 @@ const focusWorks = ref<string[]>([])
  */
 const focusOnly = ref(false)
 
-/**
- * comparePair is the two cited works the next research turn will set beside each other,
- * by document id.
- *
- * A parameter of the turn, not an action: the reader picks from two dropdowns, types
- * what they want asked, and sends it with the composer like any other question. The old
- * Compare button started a job of its own from a pair the reader had not yet asked
- * anything about.
- */
 const comparePair = ref<{ leftId: string; rightId: string }>({ leftId: '', rightId: '' })
 
 watch(
   followUpReport,
   (report) => {
-    // A new report resets what the panel aims at: the previous turn's choices do not
-    // describe this one. The method is inherited from the report, which is what makes
-    // the inheritance visible rather than assumed.
     inheritedMethod.value = report?.method ?? ''
     aims.value = []
     focusWorks.value = []
@@ -1040,13 +720,6 @@ watch(
   { immediate: true },
 )
 
-/**
- * addFocusWork pins a work to the follow-up.
- *
- * Adding one switches the action to Research further: a clarification reads only the
- * report's own works, and a control that is silently ignored is worse than one that
- * changes the action.
- */
 function addFocusWork(title: string) {
   const trimmed = title.trim()
   if (trimmed === '' || focusWorks.value.includes(trimmed)) {
@@ -1067,49 +740,19 @@ async function searchFollowUpSources(query: string) {
   followUpSources.value = await searchSources(query).catch(() => [])
 }
 
-/**
- * actionPill is the shape every action in the composer row shares.
- *
- * Height is not in here: the segmented control's halves fill their 28px container
- * (`h-full`), while the standalone compile button sets `h-7` itself. Putting one of those
- * in the shared constant would make the other wrong.
- */
 const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
 
-/**
- * actionClass is the fill of the two follow-up actions.
- *
- * These are a SELECT, not two actions: clicking one chooses what the next submit does.
- * So the pair reads as one control with a filled side, not two white buttons that both
- * look pressable-and-done.
- */
 function actionClass(selected: boolean): string {
   return selected
     ? 'bg-primary text-primary-foreground hover:bg-primary/90'
     : 'text-muted-foreground hover:bg-muted hover:text-foreground'
 }
 
-/**
- * raise shows a failure as a toast rather than a paragraph.
- *
- * Every research failure used to land in an inline paragraph, which scrolled away
- * with the thread and was easy to miss after a long report. The sentence comes from
- * noticeFor, so it is always prose with a full stop, and the raw cause is behind the
- * toast's disclosure.
- */
 function raise(err: unknown, fallback: string) {
   const notice = noticeFor(err, fallback)
   showToast({ message: notice.message, detail: notice.detail })
 }
 
-/**
- * planSpent reports whether a plan's checkpoint has already been passed.
- *
- * A report in the same thread for the same job is proof: the plan was approved
- * and the job ran. This survives a reload without a new endpoint, and it is the
- * only client-side signal that does — the stored turn's payload says
- * "awaiting_review" forever, because nothing rewrites a message payload.
- */
 function planSpent(payload: ResearchTurnPayload): boolean {
   const jobId = payload.job_id
   if (!jobId) {
@@ -1120,15 +763,6 @@ function planSpent(payload: ResearchTurnPayload): boolean {
   )
 }
 
-/**
- * planEditable is whether the checkpoint's controls still act.
- *
- * The stored payload always says awaiting_review, so binding to it left Start
- * and Change live after approval — clicking them returned a 409 that surfaced as
- * an error banner, which reads as a broken button. The live job state is
- * authoritative while this page is open; the report-in-thread check above
- * covers a reload.
- */
 function planEditable(payload: ResearchTurnPayload): boolean {
   if (planSpent(payload) || planStopped(payload)) {
     return false
@@ -1145,15 +779,6 @@ function planEditable(payload: ResearchTurnPayload): boolean {
   return researchState.value === 'awaiting_review' || researchState.value === 'planning'
 }
 
-/**
- * planStopped reports whether this plan's job gave up before producing a report.
- *
- * The engine writes a progress turn carrying the reason when it gives up, and that
- * turn is the only durable record: a job row is not re-fetched for old threads, so
- * without this a reloaded thread offered Start on a job that had already died and
- * the click came back as "the job is not in a state that allows this". That read as
- * a broken button, because the page had no way to know the job was over.
- */
 function planStopped(payload: ResearchTurnPayload): boolean {
   const jobId = payload.job_id
   if (!jobId) {
@@ -1171,24 +796,10 @@ function planStopped(payload: ResearchTurnPayload): boolean {
   )
 }
 
-/**
- * planKnown reports the server's view of a plan's job, when the page has asked.
- *
- * Empty string means "not asked yet", which is different from "not stopped": the
- * card stays optimistic only until the answer arrives.
- */
 function planKnown(jobId: string): string {
   return jobFacts.value[jobId]?.state ?? ''
 }
 
-/**
- * settlePlans asks the server about every plan whose outcome the thread does not
- * already record.
- *
- * One request per unrecorded job, and only for the newest plan: older plans in a
- * long thread are settled by the report or failure turn that followed them. The
- * call is fire-and-forget so a slow lookup never holds up the transcript.
- */
 async function settlePlans() {
   for (let i = messages.value.length - 1; i >= 0; i--) {
     const message = messages.value[i]
@@ -1205,11 +816,6 @@ async function settlePlans() {
         [jobId]: { state: job.state, error: job.error_message ?? '' },
       }
       // A job that is still running has to be followed, not just recorded.
-      //
-      // followResearch was only ever started by the page that approved the job. A
-      // reload therefore dropped the connection for good: the plan card showed the
-      // live state, and the report the engine later wrote never appeared, because
-      // nothing was waiting for it. This is the reattach.
       if (runningResearchState(job.state) && !streaming.value) {
         researchJobId.value = jobId
         streaming.value = true
@@ -1225,12 +831,6 @@ async function settlePlans() {
   }
 }
 
-/**
- * runningResearchState is a state where the engine still owns the job.
- *
- * Separate from terminalResearchState, which also counts `awaiting_review`: that is
- * a pause for the reader, not work in progress, so it must not start a follower.
- */
 function runningResearchState(state: string): boolean {
   return (
     state === 'planning' ||
@@ -1245,16 +845,7 @@ function terminalResearchState(state: string): boolean {
   return state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled'
 }
 
-/**
- * showResearchStatus is whether the thread has a job worth narrating.
- *
- * A failed or cancelled job keeps its line, because the reason it stopped is
- * the most useful thing on the page. A job that is done does not: its report is
- * in the thread, and "Done." under it is noise.
- */
 const showResearchStatus = computed(() => {
-  // A transient edit line wins: it is the work happening right now, and the job
-  // state behind it is stale until the edit returns.
   if (researchStatus.value !== '') {
     return true
   }
@@ -1264,20 +855,6 @@ const showResearchStatus = computed(() => {
   return researchState.value !== 'done'
 })
 
-/**
- * followResearch keeps the thread current until the job needs a decision or
- * finishes.
- *
- * It reads the job's event stream, which is what makes progress visible: the
- * stream reports each state change and each sub-question that finishes. The
- * thread is reloaded only when a turn is actually written — on a state change,
- * and on the last one — because reloading on a timer replaced the whole
- * transcript every two seconds and made the page flicker.
- *
- * The stream can drop without the job ending, so a slow poll runs alongside it
- * as the backstop. It is deliberately the slower of the two: the stream is the
- * signal, the poll only proves the job is still moving.
- */
 async function followResearch(jobId: string) {
   const controller = new AbortController()
   const deadline = Date.now() + 15 * 60 * 1000
@@ -1300,15 +877,8 @@ async function followResearch(jobId: string) {
     }
     settled = true
     controller.abort()
-    // The step line describes work in progress. Leaving it set made the last
-    // thing the researcher said look like a permanent line in the thread —
-    // "Finished reading the corpus." sitting there under the report, reading as a
-    // status that never resolves. The status component itself disappears once the
-    // job is done; this clears the text too, so a later job cannot inherit it.
     researchCurrent.value = ''
     await reload()
-    // Nothing to switch back to: research is the only path, and the composer
-    // re-enables on its own once the job is no longer running.
   }
 
   const stream = followResearchEvents(
@@ -1319,8 +889,6 @@ async function followResearch(jobId: string) {
           researchState.value = ev.data.state
           void reload()
         }
-        // `error_message` is the sentence; `error` is the redacted detail. The
-        // status line is read, so it takes the sentence and never the engine text.
         const sentence =
           typeof ev.data.error_message === 'string' ? ev.data.error_message : ev.data.error
         if (typeof sentence === 'string' && sentence !== '') {
@@ -1330,10 +898,6 @@ async function followResearch(jobId: string) {
       }
       if (ev.event === 'progress') {
         researchState.value = 'harvesting'
-        // Only a finished sub-question advances the counter. A step event — a
-        // search starting, a shortlist being chosen — also carries `text`, but it
-        // is work in progress, and counting it made "2 of 5 questions" reach 5
-        // before a single question had finished.
         if (typeof ev.data.phase === 'string') {
           if (typeof ev.data.text === 'string') {
             researchCurrent.value = ev.data.text
@@ -1518,26 +1082,10 @@ async function removeChat(id: string) {
   }
 }
 
-/**
- * composerLocked is whether the composer should refuse input.
- *
- * A research question cannot be typed while one is already running: there is
- * nowhere for it to go. A composer that accepts text and then does nothing is
- * the confusing part, so it is disabled outright between `planning` and `done`,
- * including while a plan waits for review — the plan is the decision at that
- * point, and the Modify plan section is how to change it.
- *
- * It re-enables when the report lands, which is when a follow-up becomes
- * meaningful. F10 adds the two follow-up actions; until then a new question
- * simply starts a new research turn in the thread.
- */
 const composerLocked = computed(() => {
   if (streaming.value) {
     return true
   }
-  // openJobState rather than researchState: after a reload the live state is empty,
-  // and a job that is still reading left the composer enabled for a question that
-  // would be refused.
   switch (openJobState.value) {
     case 'planning':
     case 'awaiting_review':
@@ -1569,10 +1117,6 @@ function onSubmit(payload: { text: string }) {
     })
     return
   }
-  // After a report the panel decides what the question is: a clarification answers
-  // from the report's evidence, research further plans a new turn with no checkpoint.
-  // Before a report there is only one question to ask. Ticked gaps are appended to the
-  // one question string, so the server's contract is unchanged.
   const report = latestReportJobId.value
   const question = questionText(payload.text)
   if (report === '') {
@@ -1583,9 +1127,6 @@ function onSubmit(payload: { text: string }) {
     void askClarification(report, question)
     return
   }
-  // A comparison is a parameter of this turn: the pair scopes the search to those two
-  // works and the compare-sources method tells the writer to set them beside each other.
-  // It is never mixed with the added works, because the two describe different scopes.
   if (compareTitles.value.length === 2) {
     void askResearch(
       comparisonQuestion(question, compareTitles.value),
@@ -1605,33 +1146,6 @@ function copyAnswer(content: string, citations: CitationPayload[]) {
   void navigator.clipboard.writeText(text)
 }
 
-/**
- * Every source cited anywhere in this conversation, one row per document.
- *
- * The dock grows as the reader asks more questions, but a book cited by three
- * answers must not appear three times: the key is the document, and the first
- * citation of it is kept so its number stays stable while the reader scans.
- */
-/**
- * The conversation's cited works, deduplicated by document.
- *
- * Citation numbers are per answer: `n` is the passage number within one answer's
- * context, so the same work can be `[3]` in one answer and `[7]` in the next.
- * They are therefore never renumbered to a conversation-wide sequence — a list
- * numbered 1..n invites the reader to match marker `[4]` in the prose to entry 4,
- * and that entry is a different work whenever the answer cited fewer passages or
- * the conversation holds more than one answer. The dock is a list of works, not
- * an index of markers, so it shows no numbers at all.
- */
-/**
- * conversationSources is every citation the thread has made, for the dock.
- *
- * It used to keep only the first citation per document, which undid the dock's
- * whole purpose: `citedWorks` groups by work and lists each passage's number, but
- * it was handed one citation per work, so a book cited from nine passages showed
- * a single [n]. Grouping belongs in `citedWorks`; this only flattens the
- * messages.
- */
 const conversationSources = computed(() => {
   const out: CitationPayload[] = []
   for (const message of messages.value) {
@@ -1640,56 +1154,22 @@ const conversationSources = computed(() => {
   return out
 })
 
-/**
- * compareTitles are the chosen works, in order, and empty when no pair is set.
- *
- * By title rather than id because that is what the request carries: the server scopes a
- * turn to focus works by title, and a work with no title is not one a comparison can
- * name. Resolved from the thread's own citations, so the title is the one the reader saw.
- */
 const compareTitles = computed(() =>
   [comparePair.value.leftId, comparePair.value.rightId]
     .map((id) => conversationSources.value.find((source) => String(source.document_id) === id)?.title?.trim() ?? '')
     .filter((title) => title !== ''),
 )
 
-/**
- * compareIncomplete is one side chosen and not the other.
- *
- * A turn with one work chosen is not a comparison, and sending it would ask research
- * further to compare a work with nothing. The composer refuses to send while this is
- * true rather than silently dropping the pick.
- */
 const compareIncomplete = computed(() => compareTitles.value.length === 1)
 
-/**
- * A complete pair is a research turn, never a clarification.
- *
- * A clarification reads only the report's own works; a comparison is a new search of the
- * two works the reader chose. Choosing the pair therefore switches the action, the same
- * way adding an aim work does, rather than leaving a setting that the selected action
- * would silently ignore.
- */
 watch(compareTitles, (titles) => {
   if (titles.length === 2) {
     followUpAction.value = 'further'
   }
 })
 
-/**
- * comparing is whether a pair is set, which makes the turn a comparison.
- *
- * The clarification is disabled while it is true: a clarification answers from the
- * report and never searches the pair, so allowing it would silently discard the two works
- * the reader had just chosen.
- */
 const comparing = computed(() => compareTitles.value.length === 2)
 
-/**
- * submitLabel names what the submit will do, because the segmented control beside it
- * chooses the action. It names the armed action rather than both, and the button has a
- * fixed width, so switching changes the word without changing the layout.
- */
 const submitLabel = computed(() => {
   if (streaming.value || clarifying.value) {
     return 'Stop'
@@ -1707,13 +1187,6 @@ const clarifyTooltip = computed(() =>
     : 'Answers from the report and its cited works, in one model call. Creates no new research.',
 )
 
-/**
- * answerError turns a stream's error field into a sentence.
- *
- * The stream sends a code, not prose, so the common case has a sentence of its
- * own rather than the word "failed". Anything else is passed through, because it
- * came from `noticeFor` on the way in.
- */
 function answerError(message: string): string {
   if (message === 'answer failed' || message === 'answer_failed') {
     return 'The answer failed before it finished. Trying again is the first thing to do.'

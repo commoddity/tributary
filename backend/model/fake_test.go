@@ -84,7 +84,6 @@ func TestDevFakeCallerRepeats(t *testing.T) {
 			t.Fatalf("call %d returned no text", i)
 		}
 	}
-	// The utility caller must repeat too: every answer makes one understand call.
 	u := DevFakeCaller("dev", "fake-utility")
 	for i := range 3 {
 		if _, err := u.Generate(t.Context(), "fake-utility", GenerateRequest{Role: RoleUtility}); err != nil {

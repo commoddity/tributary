@@ -1,13 +1,4 @@
 // Code-scored control results.
-//
-// Citation mechanics is not a judgement: it counts two mechanical faults in the prose.
-// Spending a judge call to produce a number the same code computes from the text is
-// paying for a second opinion nobody needs, and it was the reason the dimension had no
-// measurement at all — it could only be scored as a side effect of a paid run.
-//
-// A deterministic scorer is also perfectly stable, so its kappa is 1 by construction
-// rather than by luck. That is worth stating plainly in the summary rather than
-// treating it as a strength of the instrument.
 package evals
 
 import (
@@ -18,26 +9,14 @@ import (
 )
 
 // CodeScoredReps is how many repeats a code-scored label records.
-//
-// Three, matching the judged default, so its summary columns line up with a judged
-// label's. The repeats are identical by construction: the count reads the text, and
-// the text does not change between them.
 const CodeScoredReps = 3
 
-// ScoreCodeDimensions builds a label from the control set's text, scoring every
-// dimension that is counted rather than judged.
-//
-// Only citation mechanics qualifies today. The function returns an error naming an
-// unsupported dimension rather than silently omitting it, so a caller that asks for a
-// judged dimension learns it must pay for one.
 func ScoreCodeDimensions(set ControlSet, label string) (ControlResults, error) {
 	out := ControlResults{
 		Label:      label,
 		Reps:       CodeScoredReps,
 		Thresholds: validationThresholds(),
 		Judge: JudgeRecord{
-			// No model ran, and saying so is the point: a reader must not mistake this
-			// for a judged label and compare its kappa against one.
 			Provider:       "none",
 			Model:          "code",
 			PromptVersions: map[string]string{"scoring": "citation-mechanics v1"},

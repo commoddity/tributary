@@ -31,12 +31,6 @@ func TestNewChainFromConfig_fakesOnly(t *testing.T) {
 	}
 }
 
-// TestNewChainFromConfig_refusesAnUnreachableKind is where the provider list is
-// enforced now.
-//
-// Config validates the shape of a declaration and accepts any kind, because it cannot
-// know which vendors this binary reaches. This package can, so the refusal lives here
-// and names the kinds it has.
 func TestNewChainFromConfig_refusesAnUnreachableKind(t *testing.T) {
 	keys := map[string]string{"mystery": "a-key"}
 	cfg := config.ModelsConfig{
@@ -47,12 +41,9 @@ func TestNewChainFromConfig_refusesAnUnreachableKind(t *testing.T) {
 	if err == nil {
 		t.Fatal("an unreachable provider kind was accepted")
 	}
-	// One of the declared kinds must be named, so the message says what would work.
 	if !containsAny(err.Error(), ProviderKinds()) {
 		t.Fatalf("error %q names none of the declared kinds", err)
 	}
-	// And it must name the escape hatch, because endpoint plus implementation is how a
-	// provider without a declaration is used.
 	if !strings.Contains(err.Error(), "base_url") || !strings.Contains(err.Error(), "implementation") {
 		t.Fatalf("error %q does not say how to wire an undeclared provider", err)
 	}

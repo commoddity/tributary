@@ -32,7 +32,6 @@ func (m *memPool) CorpusFingerprint(context.Context) (string, error) {
 
 func (m *memPool) ReplaceSuggestions(_ context.Context, fingerprint string, questions []string) error {
 	m.writes++
-	// One pool at a time, like the table: an older fingerprint is dropped.
 	m.byFingerprint = map[string][]string{fingerprint: questions}
 	return m.err
 }
@@ -97,7 +96,6 @@ func TestGenerateSuggestionsDeduplicatesAndCaps(t *testing.T) {
 }
 
 func TestGenerateSuggestionsCapsAtThePoolSize(t *testing.T) {
-	// More than the pool size, so the cap is what is being measured.
 	asks := SuggestionPoolSize + 20
 	questions := make([]string, 0, asks)
 	for i := 0; i < asks; i++ {
@@ -153,7 +151,6 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 	store := newMemPool("f1")
 	const answer = `{"questions":["Did enclosure change tenure?"]}`
 	deps := suggestionDeps(store, "")
-	// The model is asked twice — once per corpus state — so the script needs two answers.
 	deps.Model = &scriptModel{repeat: answer}
 
 	generated, err := EnsurePool(context.Background(), deps)
@@ -167,7 +164,6 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 		t.Fatalf("writes = %d, want 1", store.writes)
 	}
 
-	// The same corpus: nothing to do, and no second model call.
 	generated, err = EnsurePool(context.Background(), deps)
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +175,6 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 		t.Fatalf("writes = %d after a second pass, want 1", store.writes)
 	}
 
-	// The corpus changed: the stored pool no longer matches, so it is replaced.
 	store.fingerprint = "f2"
 	generated, err = EnsurePool(context.Background(), deps)
 	if err != nil {
@@ -196,8 +191,6 @@ func TestEnsurePoolGeneratesOnlyWhenTheCorpusChanged(t *testing.T) {
 // A failed generation leaves the previous pool in place: a model outage must not empty the
 // empty state.
 func TestEnsurePoolKeepsTheOldPoolWhenGenerationFails(t *testing.T) {
-	// The store holds a pool for an older corpus and nothing for the current one, so a
-	// generation is attempted and fails.
 	store := newMemPool("f2")
 	store.byFingerprint["f1"] = []string{"An older question?"}
 	failing := suggestionDeps(store, "")
@@ -224,11 +217,6 @@ func TestEnsurePoolNeedsAStoreAndAFacetSource(t *testing.T) {
 	}
 }
 
-/**
- * Picking is a uniform sample: every question is equally likely, none repeats within one
- * pick, and a pool smaller than the pick returns all of it. The determinism matters — a
- * global random source would make this test flaky rather than wrong.
- */
 func TestPickSuggestionsSamplesWithoutRepeating(t *testing.T) {
 	pool := poolOf(50)
 	seen := map[string]int{}
@@ -247,9 +235,6 @@ func TestPickSuggestionsSamplesWithoutRepeating(t *testing.T) {
 			seen[question]++
 		}
 	}
-	// Every question should appear sometimes over 400 picks of 3 from 50. With a uniform
-	// sampler the expected count is 24 and the chance of a zero is astronomically small, so
-	// a missing one means the order slice is biased rather than unlucky.
 	for _, question := range pool {
 		if seen[question] == 0 {
 			t.Fatalf("%q was never picked in 400 draws; the sampler is biased", question)
@@ -285,7 +270,6 @@ func TestSuggesterReadsTheCurrentPoolOnly(t *testing.T) {
 		t.Fatalf("got %d questions, want %d", len(got), SuggestionPick)
 	}
 
-	// A corpus whose pool has not been written yet answers empty rather than erroring.
 	store.fingerprint = "f2"
 	got, err = s.Suggestions(context.Background())
 	if err != nil {
@@ -312,10 +296,6 @@ func TestSuggesterReportsAStoreFailure(t *testing.T) {
 }
 
 // The request must dial reasoning down.
-//
-// Measured on deepseek-flash: at the default effort a fifty-question request spent its whole
-// budget thinking and the JSON never opened, so the pool was never written. This pins the
-// setting, because the failure is silent — the call succeeds and returns prose.
 func TestGenerateSuggestionsDialsReasoningDown(t *testing.T) {
 	fake := &scriptModel{texts: []string{`{"questions":["Did enclosure change tenure?"]}`}}
 	deps := suggestionDeps(newMemPool("f1"), "")

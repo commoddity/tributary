@@ -13,24 +13,12 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// Context is what one clarification may read: the report's cited passages first, then
-// passages a search finds in the same documents.
-//
-// The cited passages lead because the question is about the report, and the reader is
-// most likely asking about something the report already quoted. The search extends it
-// inside the same works, which is what makes a clarification able to read further
-// without becoming a research turn.
 type Context struct {
 	Passages []Passage
 	Warnings []string
 }
 
 // InitialRetrieve searches the question, expands, and assembles passages.
-//
-// Expansion is budgeted. Hits are handled in rank order and each one's whole
-// parent section is taken when it fits the remaining allowance, so the number of
-// passages follows from their length rather than from a fixed count. The
-// per-passage cap applies only to a section too large for the entire budget.
 func InitialRetrieve(ctx context.Context, r search.Retriever, question string, filters search.SearchRequest, keep int, budget reading.Budget, log *slog.Logger) ([]Passage, error) {
 	var order []search.Hit
 	if q := strings.TrimSpace(question); q != "" {
@@ -45,8 +33,6 @@ func InitialRetrieve(ctx context.Context, r search.Retriever, question string, f
 		}
 		order = resp.Hits
 	}
-	// One hit per primary chunk, best score first, so a fused list that named the same
-	// passage twice is read once.
 	best := map[int64]search.Hit{}
 	for _, h := range order {
 		id := primaryChunk(h)
@@ -74,14 +60,6 @@ func InitialRetrieve(ctx context.Context, r search.Retriever, question string, f
 }
 
 // Gather builds the reading set for one clarification.
-//
-// documents must be the report's cited document ids, and nothing else: searching the
-// wider corpus is research further's job. The confinement is applied even when there is
-// exactly one document, which is the opposite of the harvest's scope rule and is the
-// point of a clarification: a report about one book may be clarified against that book.
-//
-// cited are the report's own sources. They carry the provenance a citation needs, which a
-// search hit for the same chunk would otherwise be the only source of.
 func Gather(ctx context.Context, r search.Retriever, question string, cited []report.Source, documents []int64, keep int, budget reading.Budget, log *slog.Logger) (Context, error) {
 	var out Context
 	if r == nil {
@@ -94,9 +72,6 @@ func Gather(ctx context.Context, r search.Retriever, question string, cited []re
 	if q := strings.TrimSpace(question); q != "" {
 		req := search.SearchRequest{
 			Query: q, Limit: keep, ProseOnly: true, DocumentIDs: documents,
-			// The report's works are the reader's chosen set, so the per-document cap
-			// that protects a broad query from one article's near-duplicates does not
-			// apply here.
 			MaxPerDocument: search.MaxPerDocumentUnlimited,
 		}
 		resp, err := r.Search(ctx, req)
@@ -106,8 +81,6 @@ func Gather(ctx context.Context, r search.Retriever, question string, cited []re
 		hits = resp.Hits
 		out.Warnings = append(out.Warnings, resp.Warnings...)
 	}
-	// Cited passages lead, in the report's own order, so a search result never
-	// displaces the evidence the reader asked about.
 	order := make([]search.Hit, 0, len(cited)+len(hits))
 	for _, src := range cited {
 		if src.ChunkID == 0 {
@@ -133,15 +106,7 @@ func hitOf(src report.Source) search.Hit {
 	return h
 }
 
-// AssembleBudgeted expands hits in order, keeps one passage per section, and honours a
-// reading budget.
-//
-// Duplicates are dropped first, so a section supplied once is paid for once: two hits
-// inside one section would otherwise expand to identical text, be cited as two sources,
-// and be read twice.
 func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hit, budget reading.Budget, log *slog.Logger) []Passage {
-	// Without a budget every hit is expanded through the capped path, which is the old
-	// behaviour and what a test without a budget expects.
 	var used reading.Used
 	used.Budget = budget
 	seenSection := make(map[string]struct{}, len(order))
@@ -168,9 +133,6 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 		if err != nil {
 			continue
 		}
-		// A section larger than the entire allowance can never be included whole,
-		// whatever else is dropped. Only then is a window used, and it is marked
-		// truncated so the reader knows the section was clipped.
 		windowed := false
 		if allowance := budget.Allowance(); allowance > 0 && tokens > allowance {
 			capped, cerr := r.Expand(ctx, id)
@@ -184,8 +146,6 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 			u = capped
 			windowed = true
 		}
-		// A window is specific to its chunk, so only a whole section is deduplicated:
-		// two windows of one section show different text.
 		if !windowed {
 			if key, ok := sectionKey(u); ok {
 				if _, dup := seenSection[key]; dup {
@@ -210,10 +170,6 @@ func AssembleBudgeted(ctx context.Context, r search.Retriever, order []search.Hi
 	return Assemble(expanded)
 }
 
-// sectionKey identifies the section a unit covers, so two hits in one section
-// become one passage. Ok is false when the unit carries no section path, because
-// then there is no way to tell whether two hits belong to one section and
-// collapsing them would drop a distinct source.
 func sectionKey(u reading.Unit) (string, bool) {
 	if len(u.Locator.SectionPath) == 0 {
 		return "", false

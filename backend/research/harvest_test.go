@@ -21,8 +21,6 @@ func TestHarvestKeepsOnlyQuotedEvidence(t *testing.T) {
 		{ChunkIDs: []int64{7}, DocumentID: 1, Title: "River Notes", Kind: "article", SourceName: "Example Gazette", PublishedAt: time.Date(2020, 1, 2, 0, 0, 0, 0, time.UTC), Passage: "The river rises in spring and falls in autumn."},
 		{ChunkIDs: []int64{8}, DocumentID: 2, Title: "Other", Kind: "article", SourceName: "Example Gazette", Passage: "Unrelated."},
 	}}
-	// Stage one picks the two ids; stage two answers with a valid quote, an id
-	// the search did not return, and a paraphrase that is not in the text.
 	fake := &scriptModel{texts: []string{
 		`[7, 8]`,
 		`[{"chunk_id":7,"quote":"rises in spring","note":"the seasonal claim"},{"chunk_id":999,"quote":"not real"},{"chunk_id":7,"quote":"a paraphrase that is not there"}]`,
@@ -33,7 +31,6 @@ func TestHarvestKeepsOnlyQuotedEvidence(t *testing.T) {
 		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
 	}
 	plan := samplePlan()
-	// One sub-question keeps evidence; the rest answer [] and record it.
 	job := store.ResearchJob{ID: uuidMust(t), Question: "q"}
 	result, err := Harvest(context.Background(), job, plan, deps)
 	if err != nil {
@@ -87,7 +84,6 @@ func TestHarvestStopsAtTheToolCallCap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Three sub-questions, each cut at two searches.
 	if retriever.calls != 6 {
 		t.Fatalf("searches %d, want 6", retriever.calls)
 	}
@@ -184,8 +180,6 @@ func TestQueryForTurnVariesASingleQueryPlan(t *testing.T) {
 		}
 		seen[q] = true
 	}
-	// The planner's own query is searched first: it is the one the model wrote
-	// deliberately.
 	if got := queryForTurn(sub, 0); got != "Rodney underdevelopment definition" {
 		t.Fatalf("first turn = %q, want the planner's query", got)
 	}
@@ -215,7 +209,6 @@ func TestKeywordsDropsQuestionScaffolding(t *testing.T) {
 	if !strings.Contains(got, "underdevelopment") || !strings.Contains(got, "rodney") {
 		t.Fatalf("keywords dropped a content word: %q", got)
 	}
-	// Never empty, even for a question made only of stop words.
 	if strings.TrimSpace(keywords("what is it")) == "" {
 		t.Fatal("keywords returned empty")
 	}

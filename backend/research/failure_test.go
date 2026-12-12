@@ -5,12 +5,6 @@ import (
 	"testing"
 )
 
-// TestFailureSentenceIsASentenceNotAnEngineError is the difference between a
-// notification a reader can act on and the engine's own wording.
-//
-// "research: report json: unexpected end of JSON input" is precise and it is not
-// something to put in front of a reader. The mapping is by cause so the sentence
-// does not change with the provider's part of the message.
 func TestFailureSentenceIsASentenceNotAnEngineError(t *testing.T) {
 	cases := []struct {
 		reason string
@@ -29,8 +23,6 @@ func TestFailureSentenceIsASentenceNotAnEngineError(t *testing.T) {
 		if !strings.Contains(got, c.want) {
 			t.Errorf("FailureSentence(%q) = %q, want it to mention %q", c.reason, got, c.want)
 		}
-		// A sentence: capitalised, ends with a full stop, and carries no package
-		// prefix from the error it came from.
 		if got[0] < 'A' || got[0] > 'Z' {
 			t.Errorf("not capitalised: %q", got)
 		}
@@ -74,23 +66,14 @@ func TestFailureCodesAreStable(t *testing.T) {
 // stripped to nothing; what must never survive is a credential.
 func TestRedactionRemovesCredentialsAndKeepsTheCause(t *testing.T) {
 	cases := map[string]string{
-		// The common header shape. A bare `Bearer` word is not the credential, so
-		// keeping it and dropping the token is both truthful and safe.
 		"Authorization: Bearer sk-secret-123": "sk-secret-123",
-		// A scheme other than Bearer, which the first version left intact.
-		"Authorization: Basic dXNlcjpwYXNz": "dXNlcjpwYXNz",
-		// Lowercase, because a struct dump does not promise capitalisation.
-		"authorization: bearer sk-lower-456": "sk-lower-456",
-		// A query-string or config key, with and without the separator.
-		"GET /v1?api_key=sk-query-789":       "sk-query-789",
-		"upstream rejected token=sk-cli-012": "sk-cli-012",
-		// Repeated, which the naive rescan looped on forever.
-		"token=a token=b token=c": "token=c",
+		"Authorization: Basic dXNlcjpwYXNz":   "dXNlcjpwYXNz",
+		"authorization: bearer sk-lower-456":  "sk-lower-456",
+		"GET /v1?api_key=sk-query-789":        "sk-query-789",
+		"upstream rejected token=sk-cli-012":  "sk-cli-012",
+		"token=a token=b token=c":             "token=c",
 	}
 	for reason, secret := range cases {
-		// The cause leads, so losing it cannot be hidden by the prefix. The first
-		// version of this test appended the cause and then asserted it was present,
-		// which passed even when redaction had eaten the whole message.
 		got := RedactTechnical(reason + " cause=timeout")
 		if strings.Contains(got, secret) {
 			t.Errorf("a credential survived %q: %q", reason, got)
@@ -104,10 +87,6 @@ func TestRedactionRemovesCredentialsAndKeepsTheCause(t *testing.T) {
 	}
 }
 
-// TestRedactionKeepsTheTextBeforeAMarker is the regression guard for a builder that
-// dropped everything it had not yet copied. With `model: failed` ahead of the
-// marker, a redaction that only wrote from the marker onward returned a bare
-// `Bearer [redacted]` and threw the cause away — the detail became decorative.
 func TestRedactionKeepsTheTextBeforeAMarker(t *testing.T) {
 	got := RedactTechnical("research: provider failed: Bearer sk-live-9 then gave up")
 	if !strings.HasPrefix(got, "research: provider failed:") {

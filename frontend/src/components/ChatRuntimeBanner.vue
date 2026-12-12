@@ -43,8 +43,6 @@ const detail = computed(() => {
   if (chat === null) {
     return ''
   }
-  // State the fact and point at the page that explains the operator's options,
-  // rather than hardcoding one config file, one provider, or one command.
   if (chat.mode === 'fake') {
     return `This deployment runs a scripted model (${providerLabel.value}). Retrieval and citations are real; only generation is simulated. See the local auth and configuration pages for wiring a live provider.`
   }

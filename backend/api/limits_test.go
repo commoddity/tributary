@@ -144,7 +144,6 @@ func TestPostClarify_releasesOnAnswerFailure(t *testing.T) {
 }
 
 func TestPostClarify_searchUnaffectedByLimit(t *testing.T) {
-	// A refusing limiter must not touch the retrieval routes at all.
 	limiter := &fakeLimiter{reserveErr: &usage.LimitReachedError{Limit: usage.LimitCap, ResetAt: time.Now()}}
 	st := newClarifyStore()
 	c := testClarifier(t, `Answer [1] "Alpha bravo delta."`, hit())

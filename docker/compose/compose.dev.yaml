@@ -11,10 +11,6 @@ services:
       TRIBUTARY_CONFIG: /config/tributary.active.yaml
       TRIBUTARY_MODELS__DEEPSEEK_API_KEY: ${TRIBUTARY_MODELS__DEEPSEEK_API_KEY:-}
       TRIBUTARY_EMBED__API_KEY: ${TRIBUTARY_EMBED__API_KEY:-}
-      # The local config reranks with a hosted model, so its key must reach the
-      # container too. Without this passthrough the API refuses to start with
-      # "missing rerank.api_key" and the stack silently falls back to a scripted
-      # model when a stale container is recreated.
       TRIBUTARY_RERANK__API_KEY: ${TRIBUTARY_RERANK__API_KEY:-}
       TRIBUTARY_IDENTITY__ISSUER: ${TRIBUTARY_IDENTITY__ISSUER:-}
       TRIBUTARY_IDENTITY__AUDIENCE: ${TRIBUTARY_IDENTITY__AUDIENCE:-}

@@ -21,8 +21,6 @@ func (r Report) PrintHTML() string {
 	b.WriteString(html.EscapeString(r.Heading()))
 	b.WriteString("</h1>\n")
 	if preamble := r.Preamble(); preamble != "" {
-		// Before the summary: a reader opening a continuation needs to know what it
-		// extends before reading what it argues.
 		fmt.Fprintf(&b, "<p class=\"continues\">%s</p>\n", html.EscapeString(preamble))
 	}
 	if r.Partial {
@@ -48,8 +46,6 @@ func (r Report) PrintHTML() string {
 	if len(r.Contradictions) > 0 {
 		b.WriteString("<section>\n<h2>Contradictions</h2>\n<ul>\n")
 		for _, c := range r.Contradictions {
-			// The marker goes inside the sentence, before the full stop: the same shape
-			// the prose uses, and unambiguous about which claim it supports.
 			fmt.Fprintf(&b, "<li>%s Against: %s", citedHTMLClaim(c.ClaimA, c.EvidenceA), citedHTMLClaim(c.ClaimB, c.EvidenceB))
 			if c.Note != "" {
 				fmt.Fprintf(&b, " — %s", html.EscapeString(c.Note))
@@ -66,8 +62,6 @@ func (r Report) PrintHTML() string {
 		b.WriteString("</ul>\n</section>\n")
 	}
 	if len(r.Sources) > 0 {
-		// Each number is written out when the numbering has gaps, which a compiled
-		// report's does: an <ol> counts from 1 and would disagree with the prose above it.
 		tag, attr := "ol", ""
 		gapped := r.gapped()
 		if gapped {
@@ -115,10 +109,6 @@ a { color: inherit; }
 `
 
 // writeHTMLBlocks renders paragraphs whose markers are already in the prose.
-//
-// The markers are [n] in the block text, so they are converted to the page's own
-// endnote anchors in place. Nothing is appended: the citations sit after the
-// claim they support, which is where the writer put them.
 func writeHTMLBlocks(b *strings.Builder, blocks []Block) {
 	for _, block := range blocks {
 		b.WriteString("<p>")
@@ -130,13 +120,6 @@ func writeHTMLBlocks(b *strings.Builder, blocks []Block) {
 // inlineMarker matches a rendered citation marker in prose.
 var inlineMarker = regexp.MustCompile(`\[(\d{1,9})\]`)
 
-// markersToAnchors turns each [n] in already-escaped prose into its endnote
-// anchor. It runs on escaped text, so the only brackets it can see are the
-// citation markers the writer produced.
-//
-// The space before the marker is part of the replacement, not of `marker`, so a
-// marker written flush against a word ("relation[1]") does not gain a stray gap
-// and an anchor inside a list item does not double it.
 func markersToAnchors(text string) string {
 	return inlineMarker.ReplaceAllStringFunc(text, func(match string) string {
 		n, err := strconv.Atoi(match[1 : len(match)-1])
@@ -159,8 +142,6 @@ func citedHTMLClaim(claim string, n int) string {
 	claim = strings.TrimSpace(claim)
 	trimmed := strings.TrimRight(claim, ".!?")
 	if trimmed == "" {
-		// Punctuation only, or empty: keeping the marker is still better than dropping
-		// the citation, so it goes after whatever text there is.
 		trimmed = claim
 	}
 	return fmt.Sprintf("%s %s.", html.EscapeString(trimmed), marker(n))

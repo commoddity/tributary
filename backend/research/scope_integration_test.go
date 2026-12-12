@@ -14,15 +14,6 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 )
 
-// TestResolvingAPlanScopesEveryNamedWork covers the bug this file exists for: a
-// plan naming two works was scoped to one, so the report cited a single source
-// while the card had promised two.
-//
-// It creates its own documents. The earlier version asserted against titles in the
-// ingested corpus and skipped when they were absent, which is a real problem twice
-// over: the test passed silently on a machine without that dataset, and the repo
-// depended on what happened to be in a database. Code here must be agnostic to
-// ingested content; a test is code.
 func TestResolvingAPlanScopesEveryNamedWork(t *testing.T) {
 	ctx := context.Background()
 	st := openResearchDB(t)
@@ -52,7 +43,6 @@ func TestResolvingAPlanScopesEveryNamedWork(t *testing.T) {
 			t.Fatalf("scope titles = %v, missing %q", scope.Titles, title)
 		}
 	}
-	// The ids must be the stored documents, not zeroes: the search filters on them.
 	for _, id := range scope.DocumentIDs {
 		if id <= 0 {
 			t.Fatalf("scope ids = %v, want real document ids", scope.DocumentIDs)
@@ -79,11 +69,6 @@ func TestOneHeldWorkIsNotScoped(t *testing.T) {
 	}
 }
 
-// seedTestDocument creates one article whose title is the given work title, with a
-// unique external id so repeated runs cannot collide.
-//
-// It goes through CreateDocument, the same path ingest uses, so the row it makes
-// is the row the resolver will find.
 func seedTestDocument(t *testing.T, st *store.Store, title string) {
 	t.Helper()
 	ctx := context.Background()
@@ -103,9 +88,6 @@ func seedTestDocument(t *testing.T, st *store.Store, title string) {
 			Path: []string{"Intro"}, Title: "Intro", Text: body, StartChar: 0, EndChar: len([]rune(body)),
 		}},
 	}
-	// A section chunk carries its own offsets and a real sha256: the schema
-	// constrains both, and a bare hash string fails the check rather than the
-	// assertion under test.
 	sum := sha256.Sum256([]byte(body))
 	zero, end := 0, len([]rune(body))
 	if _, err := st.CreateDocument(ctx, store.NewDocument{
@@ -125,8 +107,6 @@ func seedTestDocument(t *testing.T, st *store.Store, title string) {
 		t.Fatalf("seed %q: %v", title, err)
 	}
 	t.Cleanup(func() {
-		// Children first: documents and sources reference the provider row, and a
-		// bare provider delete fails the foreign key rather than cleaning up.
 		ctx := context.Background()
 		for _, stmt := range []string{
 			"DELETE FROM documents WHERE provider_id = (SELECT id FROM providers WHERE slug = $1)",

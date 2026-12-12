@@ -23,14 +23,6 @@ var ErrDocumentNotFound = errors.New("search: document not found")
 var ErrSectionNotFound = errors.New("search: section not found")
 
 // FetchRequest asks for one page of a document.
-//
-// Offset is always a document-absolute character position, never a position
-// within Section. Callers get it from a locator, which carries document
-// coordinates, and they pass both fields together whenever they are narrowing to
-// a section around a known point. Treating it as section-relative made the two
-// incompatible: a caller sending section + offset was indexing a 97,000-character
-// section with a 139,000-character document offset, so the page came back empty
-// and the reader showed no passage at all.
 type FetchRequest struct {
 	DocumentID int64
 	Section    []string
@@ -39,10 +31,6 @@ type FetchRequest struct {
 }
 
 // FetchResult is one untrimmed page. Text is empty when MaxChars is 0.
-//
-// Offset echoes the document-absolute position the page actually started at,
-// so a caller paging with NextOffset never has to know whether the server had to
-// rebase it.
 type FetchResult struct {
 	Document   DocumentInfo
 	Section    []string
@@ -84,10 +72,6 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 	if err != nil {
 		return FetchResult{}, err
 	}
-	// A section page starts at the section's own first character, but Offset is
-	// document-absolute. Rebasing here is what keeps the two coordinates
-	// compatible; without it a locator offset lands past the end of a section
-	// that begins part-way through the document.
 	offset := req.Offset - base
 	if offset < 0 {
 		offset = 0
@@ -108,12 +92,6 @@ func (s *Service) Fetch(ctx context.Context, req FetchRequest) (FetchResult, err
 	}, nil
 }
 
-// pageSource returns the text to page over, the section path it belongs to, and
-// the document-absolute character position that text starts at.
-//
-// Only a single-section page has a non-zero base. A whole-document read starts at
-// zero by definition, and a transcript's segments are paged by their joined text
-// rather than by document offsets.
 func (s *Service) pageSource(ctx context.Context, req FetchRequest, contentKind string) (string, []string, int, error) {
 	if contentKind == "segments" {
 		if req.Section != nil {

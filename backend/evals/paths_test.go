@@ -9,10 +9,6 @@ import (
 )
 
 // TestOutputDir is the guard that keeps a private report out of tracked files.
-//
-// The dangerous default is the point: the old `--out` value was `evals/out`,
-// which is untracked but NOT gitignored, so a private run with no explicit
-// directory wrote into the working tree where a `git add` could pick it up.
 func TestOutputDir(t *testing.T) {
 	const (
 		publicSet  = "backend/evals/sample/questions.yaml"

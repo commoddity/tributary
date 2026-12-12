@@ -1,7 +1,3 @@
-// Package embed turns document and query text into L2-normalized
-// Qwen3-Embedding-0.6B vectors over an OpenAI-compatible /embeddings
-// endpoint, and checks that two endpoints agree before they share an
-// embedding set.
 package embed
 
 import (

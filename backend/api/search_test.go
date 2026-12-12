@@ -72,8 +72,6 @@ func TestSearch(t *testing.T) {
 		}, wantCode: http.StatusOK, wantSnip: passage},
 		{name: "nil retriever", method: http.MethodGet, target: "/v1/search?q=hello", auth: true, nilRet: true, wantCode: http.StatusServiceUnavailable, wantErr: "not_configured"},
 		{
-			// The rerank probe runs one query twice, once on fused order, so the
-			// flag has to survive the body decoder that rejects unknown fields.
 			name: "skip rerank reaches the retriever", method: http.MethodPost, target: "/v1/search",
 			body: `{"q":"hello","skip_rerank":true}`, auth: true, wantCode: http.StatusOK,
 			search: func(req search.SearchRequest) (search.SearchResponse, error) {

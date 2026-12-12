@@ -89,11 +89,6 @@ func TestPublishGate(t *testing.T) {
 }
 
 // TestPublishGate_researchArmMustCarryJudgedAnswers is the honesty rule for the research arm.
-//
-// The arm used to count completion and never call a judge, so a dimension on it could only
-// have come from a change that added the claim without measuring it. It now loads each
-// finished job's report and judges it, so the rule is narrower: a dimension must have a
-// judged answer under it, or it is a score nothing produced.
 func TestPublishGate_researchArmMustCarryJudgedAnswers(t *testing.T) {
 	r := evals.Report{
 		Set: "public-sample", StartedAt: "2026-12-07T00:00:00Z",
@@ -104,7 +99,6 @@ func TestPublishGate_researchArmMustCarryJudgedAnswers(t *testing.T) {
 		Comparison: &evals.Comparison{Baselines: []evals.BaselineResult{
 			{
 				Baseline: evals.BaselineResearch,
-				// Dimensions with no judged answer behind them: the score has no evidence.
 				Dimensions: map[evals.Dimension]*evals.DimensionAgreement{
 					evals.DimComprehensiveness: {Compared: 3, Agreed: 2},
 				},
@@ -116,9 +110,6 @@ func TestPublishGate_researchArmMustCarryJudgedAnswers(t *testing.T) {
 	}
 }
 
-// TestPublishGate_researchArmMayPublishAJudgedScore is the other half: the arm can now publish
-// rubric scores, because it computes them from the report the job wrote. A gate that refused
-// every research score would make the one path the product ships unpublishable.
 func TestPublishGate_researchArmMayPublishAJudgedScore(t *testing.T) {
 	r := evals.Report{
 		Set: "public-sample", StartedAt: "2026-12-07T00:00:00Z",

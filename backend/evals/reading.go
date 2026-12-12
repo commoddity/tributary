@@ -1,10 +1,4 @@
 // Reading checks: the fault-finding half of the rubric.
-//
-// Three dimensions — dialectical structure, analytic depth and sense accuracy —
-// passed on every stored report, which is what a metric that cannot fail looks like.
-// A positive quality ("does it explain?") invites confirmation; a named defect with a
-// quote that code can find does not. The judge reports evidence here and code decides
-// the level, so a fluent report cannot talk its way past a fault it wrote.
 package evals
 
 import (
@@ -54,10 +48,6 @@ type CheckResult struct {
 }
 
 // readingCatalogue is every check the three dimensions can ask, in catalogue order.
-//
-// The wording is the failure mode, not the virtue: "the body is a sequence of
-// summaries and no sentence relates one claim to another" is something a reader can
-// look for, while "builds relations" is something a fluent report can always claim.
 var readingCatalogue = []ReadingCheck{
 	{
 		ID: "DS-F1", Dimension: DimDialecticalStructure, Kind: CheckHardFault,
@@ -105,12 +95,6 @@ var readingCatalogue = []ReadingCheck{
 		Text: "Silent merge: one term carries two senses from different works within one argument, " +
 			"and the report does not say so.",
 	},
-	// SA-F3 was "displaced formulation: a formulation from one work or period is credited to
-	// another". Deleted, because attribution_correctness scores exactly that, and the
-	// duplicate made sense accuracy fail on controls aimed elsewhere: measured on label
-	// `split`, its off-target rate was 0.25 against a 0.20 ceiling, and 27 off-target
-	// controls failed it — most of them `misattribute_citation`, which is a citation fault
-	// and not a term used in the wrong sense. This is the same call made for `AD-F3`.
 }
 
 // readingDimensions are the dimensions scored from checks rather than as one
@@ -129,11 +113,6 @@ func IsReadingDimension(d Dimension) bool {
 	return false
 }
 
-// ReadingChecksFor returns the checks one dimension asks of one question, in
-// catalogue order with the targeted requirements numbered.
-//
-// Applicability depends only on the question, never on the answer or the passages,
-// so ParseJudgementFor can validate a judge reply without having either.
 func ReadingChecksFor(q Question, d Dimension) []ReadingCheck {
 	out := make([]ReadingCheck, 0, 8)
 	for _, c := range readingCatalogue {
@@ -177,10 +156,6 @@ func ReadingChecksFor(q Question, d Dimension) []ReadingCheck {
 }
 
 // TargetsBlock renders the question's targets for the judge prompt.
-//
-// With no targets it says so plainly rather than leaving a blank: a judge given an
-// empty section would infer targets from the question, which is the anchoring the
-// per-question target exists to prevent.
 func TargetsBlock(q Question) string {
 	if q.Targets == nil {
 		return "This question names no sense, tension or mechanism; score the faults and the " +
@@ -216,12 +191,6 @@ func TargetsBlock(q Question) string {
 }
 
 // ScoreReading applies the level rule to one dimension's checks.
-//
-// The verification step is what makes the verdict checkable: a quote that is not in
-// the answer is not evidence, so a present fault with an invented quote counts as
-// absent and a present requirement with one counts as unmet. Both are counted in
-// unverified, so a judge that keeps fabricating quotes is visible rather than
-// silently scored as lenient.
 func ScoreReading(checks []ReadingCheck, results []CheckResult, answerText string) (level int, verified []CheckResult, unverified int, untargeted bool) {
 	byID := make(map[string]CheckResult, len(results))
 	for _, r := range results {
@@ -234,24 +203,18 @@ func ScoreReading(checks []ReadingCheck, results []CheckResult, answerText strin
 	for _, check := range checks {
 		result, ok := byID[check.ID]
 		if !ok {
-			// A missing check is a parse error, not a silent pass; this is reached only
-			// for a caller that skipped parsing.
 			continue
 		}
 		if check.Targeted {
 			hasTargeted = true
 		}
 		quote := strings.TrimSpace(result.Quote)
-		// A check the judge said is not there needs no evidence; only a present check
-		// does. Counting absence as an unverified quote tripled the figure on a clean
-		// answer and made a judge's fabrication rate unreadable.
 		if result.Present {
 			result.Verified = quote != "" && reading.QuoteAppears(quote, answerText)
 			if !result.Verified {
 				unverified++
 			}
 		}
-		// The verdict is what code decided, not what the judge claimed it verified.
 		switch check.Kind {
 		case CheckHardFault:
 			if result.Present && result.Verified {

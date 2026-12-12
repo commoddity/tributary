@@ -39,14 +39,12 @@ func gapResults() evals.ControlResults {
 		},
 		Reps: 3,
 		Results: []evals.ControlResult{
-			// Caught on every repeat.
 			{ItemID: "a/stack_by_source", Rep: 1, Judgement: evals.Judgement{Verdicts: []evals.Verdict{
 				dialectical(false, check("DS-F1", true), check("DS-F2", false))}}},
 			{ItemID: "a/stack_by_source", Rep: 2, Judgement: evals.Judgement{Verdicts: []evals.Verdict{
 				dialectical(false, check("DS-F1", true), check("DS-F2", false))}}},
 			{ItemID: "a/stack_by_source", Rep: 3, Judgement: evals.Judgement{Verdicts: []evals.Verdict{
 				dialectical(false, check("DS-F1", true), check("DS-F2", false))}}},
-			// Missed on every repeat, and DS-F2 recorded absent each time.
 			{ItemID: "b/decide_contradiction", Rep: 1, Judgement: evals.Judgement{Verdicts: []evals.Verdict{
 				dialectical(true, check("DS-F1", false), check("DS-F2", false))}}},
 			{ItemID: "b/decide_contradiction", Rep: 2, Judgement: evals.Judgement{Verdicts: []evals.Verdict{
@@ -88,8 +86,6 @@ func TestGap_listsOnlyTheControlsThatSlipped(t *testing.T) {
 	if item.ExpectedCheck != "DS-F2" {
 		t.Fatalf("expected check = %q, want DS-F2", item.ExpectedCheck)
 	}
-	// DS-F1 was also recorded absent, because this report is honestly not stacked.
-	// Both are kept, so a reader can see the judge was right about the other check.
 	if len(item.MissedChecks) != 2 {
 		t.Fatalf("missed checks = %v, want DS-F1 and DS-F2 recorded", item.MissedChecks)
 	}
@@ -136,14 +132,12 @@ func TestGap_excludesUnreviewedRewrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseFloor: %v", err)
 	}
-	// No confirmations: the rewrite is unreviewed, so it is not evidence.
 	got := f.Gap(set, results, nil, evals.DimDialecticalStructure)
 	for _, item := range got.Items {
 		if item.Transform == evals.TransformLabelOnly {
 			t.Fatal("an unreviewed rewrite was listed as a miss")
 		}
 	}
-	// Confirmed, it becomes evidence and is listed.
 	confirmed := f.Gap(set, results, map[string]string{"d/label_only": "yes"}, evals.DimDialecticalStructure)
 	var found bool
 	for _, item := range confirmed.Items {
@@ -242,7 +236,6 @@ func TestRenderGap_saysWhenNoLabelCarriesCheckEvidence(t *testing.T) {
 		Results: []evals.ControlResult{{
 			ItemID: "a/stack_by_source", Rep: 1,
 			Judgement: evals.Judgement{Verdicts: []evals.Verdict{
-				// A v7 verdict: pass/fail with no checks.
 				{Dimension: evals.DimDialecticalStructure, Pass: true, Note: "n"},
 			}},
 		}},

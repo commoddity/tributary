@@ -64,9 +64,7 @@ func TestAgreement(t *testing.T) {
 				"q1": verdicts(map[evals.Dimension]bool{evals.DimFaithfulness: true}),
 			},
 			wantDim: evals.DimSectionFidelity,
-			// No entry at all is the right answer: an entry reading 0% would say the
-			// judge disagreed, when it never gave a verdict on that dimension.
-			want: 0,
+			want:    0,
 		},
 	}
 	for _, tt := range tests {
@@ -74,7 +72,6 @@ func TestAgreement(t *testing.T) {
 			got := evals.Agreement(tt.human, tt.judge)
 			dim := got.Dimensions[tt.wantDim]
 			if dim == nil {
-				// Only acceptable when the case expects nothing to be compared.
 				if tt.want == 0 && !comparedByJudge(tt.judge, tt.wantDim) {
 					return
 				}
@@ -109,7 +106,6 @@ func TestAgreement_overall(t *testing.T) {
 	}
 	judge := map[string]evals.Judgement{
 		"q1": verdicts(map[evals.Dimension]bool{evals.DimFaithfulness: true, evals.DimCompleteness: true}),
-		// q2 has no judgement at all.
 	}
 	got := evals.Agreement(human, judge)
 	if got.AnswersCompared != 1 {
@@ -118,8 +114,6 @@ func TestAgreement_overall(t *testing.T) {
 	if got.LabelledAnswers != 2 {
 		t.Fatalf("labelled answers = %d, want 2", got.LabelledAnswers)
 	}
-	// One of three dimension comparisons agree (faithfulness on q1), completeness
-	// disagrees, completeness on q2 has no judgement.
 	if got.Overall != 0.5 {
 		t.Fatalf("overall = %v, want 0.5", got.Overall)
 	}

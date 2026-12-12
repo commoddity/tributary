@@ -1,16 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-/**
- * Multi-source synthesis, run for real.
- *
- * These questions name no single work: the point is that the flow finds its own
- * sources across the corpus, books and articles together, and argues across them.
- *
- * Costs real model calls and several minutes each. Never in the default suite:
- *
- *   TRIBUTARY_E2E_LIVE=1 TRIBUTARY_E2E_RESEARCH=1 \
- *     yarn playwright test e2e/synthesis-runs.spec.ts
- */
 test.use({ baseURL: 'http://127.0.0.1:5173' })
 test.setTimeout(25 * 60 * 1000)
 
@@ -44,13 +33,6 @@ for (const [index, question] of QUESTIONS.entries()) {
     await area.fill(question)
     await area.press('Enter')
 
-    // The plan arrives. Record which works it named and how many are held: a plan
-    // whose named works are mostly absent is the case the scope fix had to stop
-    // from narrowing the whole run to one book.
-    // A survey question legitimately produces a plan naming NO works — the whole
-    // corpus is the subject. Waiting on the sources section timed out on exactly
-    // that, which is a fault in this check, not in the app. Wait for the plan
-    // itself, and note what it named when there is anything to note.
     const card = page.getByTestId('research-plan')
     await expect(card).toBeVisible({ timeout: 180_000 })
     const works = page.getByTestId('research-plan-works')
@@ -62,8 +44,6 @@ for (const [index, question] of QUESTIONS.entries()) {
     const report = page.getByTestId('research-report')
     await expect(report).toBeVisible({ timeout: 20 * 60 * 1000 })
 
-    // How many distinct works the report actually cites. One is the failure the
-    // reader reported; many is the property these questions exist to test.
     const sourcesButton = page.getByRole('button', { name: /View all Sources/i })
     if (await sourcesButton.isVisible().catch(() => false)) {
       await sourcesButton.click()

@@ -460,12 +460,12 @@ func TestSplitDropsArtifactChunks(t *testing.T) {
 	cases := []struct {
 		name string
 		text string
-		want int // chunk count
+		want int
 	}{
 		{"page number", "143", 0},
 		{"page number with space", "  140  ", 0},
 		{"footnote marker only", "14", 0},
-		{"roman numeral", "xiv", 1}, // letters: a real heading
+		{"roman numeral", "xiv", 1},
 		{"ibid", "14 Ibid .", 1},
 		{"short greeting", "Hi.", 1},
 		{"prose", "A real sentence with words in it.", 1},

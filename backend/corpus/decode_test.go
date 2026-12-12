@@ -32,8 +32,6 @@ func TestDecodeBodyHandlesGzipWithoutHeader(t *testing.T) {
 		{name: "gzip with header", body: buf.Bytes(), enc: "gzip", want: page},
 		{name: "plain HTML untouched", body: []byte(page), enc: "", want: page},
 		{
-			// A header that claims gzip over plain bytes is a broken header; the
-			// bytes are the truth, so they are passed through.
 			name: "mislabeled plain body", body: []byte(page), enc: "gzip", want: page,
 		},
 		{name: "corrupt gzip fails", body: []byte{0x1f, 0x8b, 0x08, 0x00, 0xde, 0xad}, enc: "", fails: true},
@@ -60,13 +58,11 @@ func TestDecodeBodyHandlesGzipWithoutHeader(t *testing.T) {
 // A compressed body that reached extraction was accepted as prose, because line
 // shape cannot tell random bytes from a paragraph. The gate must refuse it.
 func TestGateRefusesBinaryBody(t *testing.T) {
-	// Random-ish bytes with a realistic share of letters and spaces, which is
-	// what defeated the shape checks.
 	var b strings.Builder
 	for i := 0; i < 400; i++ {
 		b.WriteByte(byte(0x20 + (i*37)%0x5f))
 		if i%7 == 0 {
-			b.WriteByte(0x01) // a control character, which prose never carries
+			b.WriteByte(0x01)
 		}
 	}
 	verdict := DefaultValidator.Check(b.String(), &HTMLPage{})

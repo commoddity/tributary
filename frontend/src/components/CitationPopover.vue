@@ -1,12 +1,4 @@
 <script setup lang="ts">
-/**
- * Clicking a citation opens this panel rather than the reading sidebar.
- *
- * The reader gets enough to judge the source — publication, title, date, and its
- * own summary — and only the explicit "Show in context" button opens the sidebar.
- * Opening the sidebar on click made every citation a navigation, which is the
- * wrong default when you are deciding whether to follow one.
- */
 import { computed, ref, watch } from 'vue'
 import { ExternalLinkIcon, BookOpenIcon, DownloadIcon, XIcon } from '@lucide/vue'
 
@@ -24,11 +16,6 @@ import { excerptAround } from '@/lib/excerpt'
 const props = defineProps<{
   citation: CitationPayload
   label: string
-  /**
-   * portalTo is where the popover's DOM goes. Defaults to `<body>`; a popover opened
-   * from inside the sources modal passes the modal's own element so it stays in that
-   * dialog's subtree.
-   */
   portalTo?: string | HTMLElement
 }>()
 
@@ -37,15 +24,6 @@ const emit = defineEmits<{ open: [] }>()
 const details = computed(() => citationDetails(props.citation))
 const actions = computed(() => citationActions(details.value))
 
-/**
- * The quoted fragment alone can be a single clause, which tells the reader what
- * was said but not what it answered. The paragraph around it is fetched lazily
- * on first open — never on render — so a page of citations costs one request
- * per popover the reader actually opens.
- *
- * The request is silent: when it fails the popover keeps the quote it already
- * has, because a failed decoration must not look like a failed citation.
- */
 const contextText = ref('')
 const contextLoaded = ref(false)
 
@@ -80,9 +58,6 @@ async function loadContext() {
 const excerpt = computed(() => {
   if (contextText.value === '') return null
   const parts = excerptAround(contextText.value, details.value.quote)
-  // A quote the model paraphrased is not found verbatim; the surrounding text is
-  // still the context the reader came for, so show it unmarked rather than
-  // dropping back to the bare fragment.
   return parts
 })
 

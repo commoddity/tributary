@@ -168,7 +168,6 @@ func TestCheck(t *testing.T) {
 	docs := []string{"d1", "d2"}
 	queries := []string{"q1"}
 	same := func(string) []float32 { return []float32{1, 0} }
-	// cos(theta) = 0.98 against {1, 0}.
 	tilted := func(text string) []float32 {
 		if text == "d2" {
 			return []float32{0.98, float32(math.Sqrt(1 - 0.98*0.98))}

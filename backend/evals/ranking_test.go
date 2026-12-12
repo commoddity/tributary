@@ -41,8 +41,6 @@ func TestRankVariants(t *testing.T) {
 			want: []string{"costly-and-right", "free-and-wrong"},
 		},
 		{
-			// Zero cost with real quality is an unmeasured cost, not a free variant.
-			// See TestRankVariants_zeroCostIsNotAPriceWinner for why.
 			name: "an unpriced variant sorts after a priced one",
 			in: []evals.VariantScore{
 				{Name: "priced", Quality: 0.9, CostUSD: 0.30},
@@ -66,10 +64,6 @@ func TestRankVariants(t *testing.T) {
 	}
 }
 
-// TestRankVariants_zeroCostIsNotAPriceWinner records a deliberate choice: a variant
-// with no recorded cost is not treated as free. An unpriced run has unknown cost, and
-// ranking it first would recommend exactly the configuration whose spend nobody
-// measured.
 func TestRankVariants_zeroCostIsNotAPriceWinner(t *testing.T) {
 	ranked := evals.RankVariants([]evals.VariantScore{
 		{Name: "unpriced", Quality: 0.5, CostUSD: 0},
@@ -92,7 +86,6 @@ func TestRankVariants_qualityPerDollar(t *testing.T) {
 	if ranked[0].Name != "a" {
 		t.Fatalf("order = %v, want a first", namesOf(ranked))
 	}
-	// 0.8 / 0.2 = 4.0 quality per dollar.
 	if got := ranked[0].QualityPerDollar; got != 4.0 {
 		t.Fatalf("quality per dollar = %v, want 4", got)
 	}

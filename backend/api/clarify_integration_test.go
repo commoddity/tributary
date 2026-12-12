@@ -40,9 +40,6 @@ func TestClarificationPersistence(t *testing.T) {
 
 	ctx := t.Context()
 	widenUsage(t, st)
-	// The dev token's subject is "dev", and a clarification writes into the report's
-	// thread, so the thread must belong to that subject. Cleanup names the two rows it
-	// created rather than the subject, since other tests use it too.
 	owner := "dev"
 
 	job, err := st.CreateResearchJob(ctx, owner, "what does alpha mean", "literature-review", uuid.Nil, nil, 0.1, time.Now())
@@ -149,10 +146,6 @@ func TestClarificationPersistence(t *testing.T) {
 }
 
 // firstChunk returns the chunk and document ids of one ingested chunk for a provider.
-//
-// It asks the real retriever rather than the database: a test that reaches into the
-// schema has to change whenever the schema does, and the chunk a clarification cites is
-// a chunk search can return.
 func firstChunk(t *testing.T, st *store.Store, provider string) (int64, int64) {
 	t.Helper()
 	r := search.New(st, embed.NewFake(queryInstruction), nil, search.Settings{
@@ -181,7 +174,6 @@ func widenUsage(t *testing.T, st *store.Store) {
 	if err := st.SaveSettings(t.Context(), prev); err != nil {
 		t.Fatalf("widen usage: %v", err)
 	}
-	// One narrows back only if nothing else widened it in between.
 	restore, err := st.Settings(t.Context())
 	if err != nil {
 		t.Fatal(err)

@@ -46,9 +46,6 @@ func sampleResearchReport() report.Report {
 	}
 }
 
-// TestRenderReportForJudge_keepsEveryPart is the reason a report needs its own adapter: a
-// judge shown only concatenated prose could not tell whether a contradiction was reported or
-// quietly resolved, which is the dimension most specific to this product.
 func TestRenderReportForJudge_keepsEveryPart(t *testing.T) {
 	got := RenderReportForJudge(sampleResearchReport())
 
@@ -71,9 +68,6 @@ func TestRenderReportForJudge_keepsEveryPart(t *testing.T) {
 	}
 }
 
-// TestReportSourcesToPassages_numberMatchesTheMarkers is the correspondence the judge depends
-// on. A marker [2] in the prose must be checked against source 2, or every claim is checked
-// against the wrong evidence and the faithfulness score is noise.
 func TestReportSourcesToPassages_numberMatchesTheMarkers(t *testing.T) {
 	ps := reportSourcesToPassages(sampleResearchReport())
 	if len(ps) != 2 {
@@ -104,9 +98,6 @@ func TestReportSourcesToPassages_saysWhenThereIsNoQuote(t *testing.T) {
 	}
 }
 
-// TestReportToAnswer_carriesTheLinkAndSection checks that a report source's locator survives
-// the conversion. Without it the citation-resolvability count reads zero for a run whose
-// stored sources all have a deep link, which is what happened when the field was added.
 func TestReportToAnswer_carriesTheLinkAndSection(t *testing.T) {
 	rep := report.Report{Sources: []report.Source{{
 		ChunkID: 11, DocumentID: 7, Title: "A Work",

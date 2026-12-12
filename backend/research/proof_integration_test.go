@@ -56,8 +56,6 @@ func TestResearchPath(t *testing.T) {
 	svc.Steps()
 
 	owner := fmt.Sprintf("research-proof-%d", time.Now().UnixNano())
-	// The run belongs to a conversation, so the plan and report are turns the
-	// thread can replay.
 	conv, err := st.BeginChatTurn(ctx, owner, nil, "What does the sample book say about its subject?")
 	if err != nil {
 		t.Fatalf("conversation: %v", err)
@@ -71,8 +69,6 @@ func TestResearchPath(t *testing.T) {
 		t.Fatalf("state %s error %q", view.State, got.Error)
 	}
 
-	// The plan is editable and the edit persists. The caller sends the version
-	// the planner stored, which is the prompt version, not the model's "v1".
 	plan := sampleProofPlan()
 	plan.Version = view.Method
 	current, err := st.GetResearchJob(ctx, view.ID)
@@ -99,7 +95,6 @@ func TestResearchPath(t *testing.T) {
 		t.Fatalf("after approve: %s", approved.State)
 	}
 
-	// Drive the worker until the job finishes.
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
 		ran, err := svc.Engine.RunOnce(ctx, "proof")
@@ -140,7 +135,6 @@ func TestResearchPath(t *testing.T) {
 	if len(rep.Sections) == 0 || len(rep.Sources) == 0 {
 		t.Fatalf("report sections %d sources %d", len(rep.Sections), len(rep.Sources))
 	}
-	// Every footnote's quote is in the passage the evidence row records.
 	for _, src := range rep.Sources {
 		var quote string
 		for _, row := range evidence {
@@ -156,8 +150,6 @@ func TestResearchPath(t *testing.T) {
 		}
 	}
 
-	// The report arrived as a turn in the thread, with the same citations a
-	// chat answer stores, so reopening the conversation replays it.
 	detail, err := st.GetConversation(ctx, owner, conv.ConversationID)
 	if err != nil {
 		t.Fatalf("conversation: %v", err)
@@ -184,16 +176,12 @@ func TestResearchPath(t *testing.T) {
 	}
 
 	markdown := rep.Markdown()
-	// The marker is in the prose, after its claim, and the sources list is
-	// numbered to match.
 	if !strings.Contains(markdown, "[1]") {
 		t.Fatalf("markdown has no citation marker:\n%s", markdown)
 	}
 	if !strings.Contains(markdown, "\n1. ") {
 		t.Fatalf("markdown has no numbered source:\n%s", markdown)
 	}
-	// Every source in the report is one the prose actually cites: no gaps, and
-	// nothing read-but-unused holding a number.
 	if reportCitations != len(rep.Sources) {
 		t.Fatalf("report turn has %d citations, report has %d sources", reportCitations, len(rep.Sources))
 	}
@@ -206,7 +194,6 @@ func TestResearchPath(t *testing.T) {
 		t.Fatalf("epub: %d bytes, %v", len(epub), err)
 	}
 
-	// One transition per state, and no state visited twice.
 	if events, err := st.ResearchEvents(ctx, view.ID); err != nil || events == 0 {
 		t.Fatalf("events %d err %v", events, err)
 	}
@@ -254,7 +241,6 @@ func TestResearchRestart(t *testing.T) {
 	if _, err := first.Approve(ctx, owner, view.ID); err != nil {
 		t.Fatal(err)
 	}
-	// Stop the first worker while a harvest turn is in flight.
 	runCtx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -315,15 +301,6 @@ func TestResearchDailyLimit(t *testing.T) {
 	if _, err := st.CreateResearchJob(ctx, owner, "first", "literature-review", uuid.Nil, nil, 0.1, time.Now()); err != nil {
 		t.Fatalf("first job: %v", err)
 	}
-	// Narrow the limit *after* the first job, and confirm it took.
-	//
-	// The settings row is global, and other integration tests widen it so they
-	// can create the jobs they need. Narrowing before the first job raced them:
-	// the first job failed the widened check, or the second passed because the
-	// limit had been raised again in between. Doing it here means the window is
-	// as small as it can be, and the precondition is checked rather than
-	// assumed, so a race fails as "the limit is not what this test set" instead
-	// of as a confusing "the second job was allowed".
 	narrowDailyLimit(t, st)
 	settings, err := st.Settings(ctx)
 	if err != nil {
@@ -368,11 +345,9 @@ func (s *scriptedResearchModel) Generate(ctx context.Context, req model.Generate
 		raw, _ := json.Marshal(proofPlan())
 		return model.GenerateResponse{Text: string(raw), Provider: "fake", Model: "fake"}, nil
 	case strings.Contains(prompt, "Stage 1 of 2"):
-		// Shortlist: name the chunk ids worth reading in full.
 		return model.GenerateResponse{Text: shortlistAnswer(prompt), Provider: "fake", Model: "fake"}, nil
 	case strings.Contains(prompt, "Stage 2 of 2"):
 		s.harvestSeen++
-		// Quote a real substring of the first full passage supplied.
 		if answer := harvestAnswer(prompt); answer != "" {
 			return model.GenerateResponse{Text: answer, Provider: "fake", Model: "fake"}, nil
 		}
@@ -383,7 +358,6 @@ func (s *scriptedResearchModel) Generate(ctx context.Context, req model.Generate
 		raw, _ := json.Marshal(proofPlan())
 		return model.GenerateResponse{Text: string(raw), Provider: "fake", Model: "fake"}, nil
 	case strings.Contains(prompt, "You write a research report"):
-		// Cite the evidence ids the prompt lists, so the draft can resolve.
 		return model.GenerateResponse{Text: writeAnswer(prompt), Provider: "fake", Model: "fake"}, nil
 	default:
 		raw, _ := json.Marshal(proofDraft())
@@ -476,7 +450,6 @@ func harvestAnswer(prompt string) string {
 		if _, err := fmt.Sscanf(strings.TrimSpace(idText), "%d", &id); err != nil {
 			continue
 		}
-		// The passage follows the header line.
 		if i+1 >= len(lines) {
 			continue
 		}
@@ -512,9 +485,6 @@ func sampleProofPlan() Plan {
 
 func proofDraft() map[string]any {
 	return map[string]any{
-		// The markers sit after the claim: the report renders them where the
-		// writer put them, so a draft without them would fall back and be
-		// rejected for guessing its own attribution.
 		"summary": "The sample text describes a river [1].",
 		"sections": []map[string]any{{
 			"sub_question_id": "q1", "title": "What it says",
@@ -602,15 +572,6 @@ func asLimitErr(err error, dst **store.ErrLimitReached) bool {
 	return ok
 }
 
-// narrowDailyLimit sets the daily research limit to one so a test can prove the
-// second job of the day is refused, and raises the monthly cap so the *daily*
-// check is the one that fires.
-//
-// The cap matters: this test creates two jobs, and a cap left low by another
-// test — or consumed by real jobs against the same database — made the first
-// job fail with "limit reached: cap". The test then failed for a reason that had
-// nothing to do with what it asserts. It restores both with t.Cleanup, so a
-// failed or panicking test puts them back too.
 func narrowDailyLimit(t *testing.T, st *store.Store) {
 	t.Helper()
 	prev, err := st.Settings(t.Context())
@@ -620,7 +581,6 @@ func narrowDailyLimit(t *testing.T, st *store.Store) {
 	if err := st.SaveSettings(t.Context(), store.UsageSettings{
 		DailyQuick:    prev.DailyQuick,
 		DailyResearch: 1,
-		// Headroom, not the previous value: this test is about the daily count.
 		MonthlyCapUSD: capHeadroomUSD,
 	}); err != nil {
 		t.Fatal(err)

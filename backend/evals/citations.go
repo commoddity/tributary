@@ -1,12 +1,4 @@
 // Whether a report's citations resolve to a place a reader can open.
-//
-// This is the check a benchmark can report without a rubric: a count of references
-// resolving to a named chapter or section. It is a property of the citation payload, not
-// of the prose, so code counts it and no model can argue with it.
-//
-// A citation naming a work and a page-range is checkable; one naming only a title sends a
-// reader to a whole book. A suite reporting high faithfulness while half its citations
-// resolve to nothing is reporting the wrong thing.
 package evals
 
 import "strings"
@@ -45,10 +37,6 @@ func (c *CitationResolvability) Add(o CitationResolvability) {
 }
 
 // CitationResolvabilityOf counts one answer's citations.
-//
-// A citation with no section path is the finding, not an error: a work with no internal structure
-// recorded — a short article stored as one section — legitimately has none, and the count says so
-// rather than refusing to run.
 func CitationResolvabilityOf(a Answer) CitationResolvability {
 	out := CitationResolvability{Total: len(a.Passages)}
 	for _, p := range a.Passages {

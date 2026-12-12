@@ -13,15 +13,6 @@ import (
 )
 
 // The state directory is where the importer's whole idempotency story lives.
-// Three files, each with one job:
-//
-//	state.json      provider\x00external_id -> extraction fingerprint
-//	state.lock      an OS lock held for the whole run
-//	watermark.json  when the last clean run started
-//
-// Every file here is derived from the corpus, so the directory lives outside the
-// repository by construction: the default is the user cache directory, and a
-// path inside the module root is refused.
 const (
 	stateFileName     = "state.json"
 	lockFileName      = "state.lock"
@@ -49,11 +40,6 @@ func (l *StateLock) Release() {
 }
 
 // acquireLock takes an exclusive OS lock on <dir>/state.lock.
-//
-// The lock is an flock on an open descriptor rather than a marker file: a marker
-// left behind by a killed process would block every later run forever, and that
-// is the classic bug this avoids. The descriptor is kept open for the life of
-// the run.
 func acquireLock(dir string) (*StateLock, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, fmt.Errorf("create state directory: %w", err)
@@ -71,7 +57,6 @@ func acquireLock(dir string) (*StateLock, error) {
 		}
 		return nil, fmt.Errorf("%w: %s", ErrStateLocked, path)
 	}
-	// Record who holds it, for an operator reading the error.
 	if err := f.Truncate(0); err == nil {
 		if _, err := f.WriteAt([]byte(fmt.Sprintf("%d\n", os.Getpid())), 0); err == nil {
 			_ = f.Sync()

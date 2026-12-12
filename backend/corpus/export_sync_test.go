@@ -16,12 +16,6 @@ import (
 	"github.com/commoddity/tributary/backend/contract"
 )
 
-// exportItemsServer serves /export/items with a fixed corpus, so a run can be
-// driven from the endpoint the contract describes rather than a manifest file.
-//
-// `since` filters by `updated_at`, exactly as the contract promises, which is
-// what lets a test prove that a sync run touches only what the export reported
-// as changed.
 func exportItemsServer(t *testing.T, items []map[string]any) *httptest.Server {
 	t.Helper()
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -186,8 +180,6 @@ func TestExportSyncFromWatermarkTouchesOnlyChanges(t *testing.T) {
 	srv := httptest.NewServer(server.handler(t))
 	defer srv.Close()
 
-	// The watermark sits between the two items' updated_at values, so exactly
-	// one is in scope.
 	if _, err := Run(context.Background(), RunOptions{
 		ExportURL:  export.URL + "/export/items",
 		ServerURL:  srv.URL,
@@ -247,10 +239,6 @@ func TestExportTombstoneDeletesWhileFailedFetchDoesNot(t *testing.T) {
 	}
 }
 
-// One synthetic manifest item walks the path the importer owns: load, extract,
-// resume state, a contract-valid document, and chunks of that document. The
-// live corpus stays out of the repo. The server that receives the document is
-// a fake, so the test also chunks the payload the importer would have sent.
 func TestASyntheticItemWalksTheImporterPath(t *testing.T) {
 	fake := &fakeServer{}
 	srv := httptest.NewServer(fake.handler(t))

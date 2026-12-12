@@ -200,12 +200,6 @@ func (m *Management) RoleMembers(ctx context.Context, roleIDs []string) (map[str
 }
 
 // CreateUser creates a user on connection and returns its id.
-//
-// A database connection requires a password on create, so one is generated and
-// immediately superseded: the caller follows up with a password-change ticket,
-// and the generated value is never shown or stored. That keeps the invite flow
-// passwordless from the operator's side without leaving an account with no
-// credential.
 func (m *Management) CreateUser(ctx context.Context, email, connection string, limits Limits) (string, error) {
 	password, err := generatedPassword()
 	if err != nil {
@@ -245,7 +239,6 @@ func generatedPassword() (string, error) {
 // SetRoles replaces a user's roles with roleIDs.
 func (m *Management) SetRoles(ctx context.Context, userID string, roleIDs []string) error {
 	path := "/api/v2/users/" + url.PathEscape(userID) + "/roles"
-	// Clear first: the endpoint only adds, so a change is remove-then-add.
 	if err := m.do(ctx, http.MethodDelete, path, map[string]any{"roles": roleIDs}, nil); err != nil &&
 		!errors.Is(err, errNotFound) {
 		return err
@@ -297,7 +290,6 @@ func (m *Management) do(ctx context.Context, method, path string, body, out any)
 		}
 		switch {
 		case status == http.StatusUnauthorized && attempt == 0:
-			// The cached token may have been revoked: refresh once and retry.
 			continue
 		case status == http.StatusUnauthorized:
 			return ErrManagementUnauthorized

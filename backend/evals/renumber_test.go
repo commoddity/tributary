@@ -8,12 +8,6 @@ import (
 )
 
 // TestRenumberedPassages_matchTheAnswer is the defect this file exists for.
-//
-// An answer's markers are renumbered to 1..N in reading order, while the passages
-// were supplied under the model's own slot numbers. A judge reading the answer's "[1]"
-// beside slot-numbered passages attributes every claim to the wrong source, and
-// reports a faithfulness failure that is really a numbering mismatch. Measured on a
-// 40-question run: 22 of 27 faithfulness failures were potentially this artefact.
 func TestRenumberedPassages_matchTheAnswer(t *testing.T) {
 	passages := []evals.Passage{
 		{Number: 1, Title: "Unused", Text: "a"},

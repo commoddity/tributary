@@ -16,20 +16,11 @@ import (
 )
 
 // reservationMaxAgeSeconds is how long a usage reservation is believed.
-//
-// A reservation holds cap headroom while a request is in flight and is deleted
-// when the request settles. One that outlives the longest possible request is a
-// leak: nothing will ever delete it, and counting it against the monthly cap
-// makes later requests fail for spending that never happened. Thirty minutes is
-// twice the research job's fifteen-minute wall-time ceiling, so a live request is
-// never discounted.
 const reservationMaxAgeSeconds = 30 * 60
 
 // ErrResearchJobNotFound is a missing research job.
 var ErrResearchJobNotFound = errors.New("store: research job not found")
 
-// ErrResearchLeaseLost reports that a worker tried to record a step failure for
-// a job it no longer holds, or one that has already moved on.
 var ErrResearchLeaseLost = errors.New("store: research lease lost")
 
 // ErrStalePlan means the plan changed since the caller read it.
@@ -90,12 +81,6 @@ type ResearchFinish struct {
 	Plan         []byte
 }
 
-// CreateResearchJob inserts a planning job and reserves its budget against
-// the monthly cap. The daily research count is jobs this subject already
-// created today. The count is not refunded if the job is later cancelled.
-//
-// followUpOf names the finished job this question continues, or uuid.Nil for a first
-// question. A follow-up skips the checkpoint.
 func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method string, followUpOf uuid.UUID, focusWorks []string, budget float64, now time.Time) (ResearchJob, error) {
 	if budget <= 0 {
 		return ResearchJob{}, fmt.Errorf("store: research budget must be positive")
@@ -123,10 +108,6 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 		if err != nil {
 			return err
 		}
-		// Only reservations young enough to belong to a request still running.
-		// A reservation outlives its job when nothing settles it — a crash, or a
-		// job row deleted by hand — and counting those forever is how a $20 cap
-		// came to be exhausted by $41.75 of reservations nobody had spent.
 		outstanding, err := q.SumOutstandingReservations(ctx, db.SumOutstandingReservationsParams{
 			Since:         timestamptz(month),
 			MaxAgeSeconds: reservationMaxAgeSeconds,
@@ -175,12 +156,6 @@ func (s *Store) CreateResearchJob(ctx context.Context, owner, question, method s
 	return out, nil
 }
 
-// SetResearchFocusOnly records the reader's choice to confine a job's search to the
-// works it names.
-//
-// A separate statement rather than a parameter on CreateResearchJob: the column defaults
-// to false, which is every existing job's behaviour, and only the request that carries
-// the switch needs to set it.
 func (s *Store) SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnly bool) error {
 	_, err := s.pool.Exec(ctx,
 		"UPDATE research_jobs SET focus_only = $2, updated_at = now() WHERE id = $1",
@@ -237,9 +212,6 @@ func (s *Store) ReleaseResearchLease(ctx context.Context, worker string, id uuid
 	return db.New(s.pool).ReleaseResearchLease(ctx, db.ReleaseResearchLeaseParams{ID: pgUUID(id), LeasedBy: worker})
 }
 
-// RenewResearchLease extends a lease the worker still holds. It reports false
-// when the lease was lost (the job was cancelled, or another worker took it),
-// so the caller can stop working on a job it no longer owns.
 func (s *Store) RenewResearchLease(ctx context.Context, worker string, id uuid.UUID, state string, lease time.Duration) (bool, error) {
 	secs := int32(lease / time.Second)
 	n, err := db.New(s.pool).RenewResearchLease(ctx, db.RenewResearchLeaseParams{
@@ -273,9 +245,6 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 		if err != nil {
 			return err
 		}
-		// Keyed on the transition, not the state: the review loop re-enters
-		// writing, and keying on the state made that second commit fail, which
-		// wedged the job in writing and retried it forever.
 		if err := q.InsertResearchEffect(ctx, db.InsertResearchEffectParams{
 			JobID: pgUUID(id), State: from, Sequence: seq,
 		}); err != nil {
@@ -286,8 +255,6 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 			return err
 		}
 		if fin.SpendDelta <= 0 {
-			// Nothing was spent, so the reservation is the only thing holding
-			// headroom. Release it even though there is no cost to record.
 			return q.DeleteResearchReservation(ctx, job.RequestID)
 		}
 		if err := q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
@@ -297,14 +264,6 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 		}); err != nil {
 			return err
 		}
-		// Release the reservation once the real cost is recorded.
-		//
-		// A reservation holds headroom while a request runs; once the spend is in
-		// usage_events the reservation is a double count. It was only ever deleted
-		// on cancel, so every finished job kept holding its own budget forever:
-		// twenty-five awaiting-review jobs and eleven done ones held $23 against a
-		// $20 cap, and no later request could be created. A reservation that
-		// outlives its job protects nothing and blocks everything.
 		return q.DeleteResearchReservation(ctx, job.RequestID)
 	})
 }
@@ -355,13 +314,6 @@ func (s *Store) ListResearchJobs(ctx context.Context, owner string, limit int) (
 	return out, nil
 }
 
-// UpdateResearchPlan replaces a plan awaiting review, guarded by the revision the
-// caller read. A different stored revision is ErrStalePlan.
-//
-// method is passed explicitly rather than parsed out of the JSON: the column and the JSON are
-// separate truths to the API, and a revised plan used to leave the column on the old method.
-// expectedRevision is the integer the reader was given, not the plan prompt's metadata string,
-// which is constant for a job's life and so could never catch a concurrent edit.
 func (s *Store) UpdateResearchPlan(
 	ctx context.Context, id uuid.UUID, expectedRevision int, plan []byte, method string,
 ) (ResearchJob, error) {
@@ -412,14 +364,6 @@ func (s *Store) ExecForTest(ctx context.Context, sql string, args ...any) (int64
 	return tag.RowsAffected(), nil
 }
 
-// FailResearchStep records one failed step in a state and fails the job when the
-// budget for that state is spent.
-//
-// The returned state says what happened: still runnable, or failed. A
-// deterministic failure used to retry forever because a step error released the
-// lease and committed nothing, so nothing ever counted the attempts. The count
-// is per state because the review loop re-enters writing, and is reset by the
-// next successful step.
 func (s *Store) FailResearchStep(ctx context.Context, worker string, id uuid.UUID, state string, maxAttempts int, reason string) (string, int, error) {
 	if maxAttempts < 1 {
 		maxAttempts = 1
@@ -430,8 +374,6 @@ func (s *Store) FailResearchStep(ctx context.Context, worker string, id uuid.UUI
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			// The lease was lost or the state moved. Nothing to count, and the
-			// caller must not treat this as a job failure.
 			return "", 0, ErrResearchLeaseLost
 		}
 		return "", 0, fmt.Errorf("store: record step failure: %w", err)
@@ -440,11 +382,6 @@ func (s *Store) FailResearchStep(ctx context.Context, worker string, id uuid.UUI
 }
 
 // NoteResearchFailure appends a failed transition to the event log.
-//
-// FailStep has already moved the row to failed; this records why, so the history
-// can distinguish a job that gave up from one that was never claimed. It is
-// deliberately separate from the state change: if the log write fails, the job
-// stays failed rather than reverting.
 func (s *Store) NoteResearchFailure(ctx context.Context, id uuid.UUID, from, reason string, attempts int) error {
 	details, err := json.Marshal(map[string]any{"reason": reason, "attempts": attempts})
 	if err != nil {
@@ -517,9 +454,6 @@ func moveResearch(ctx context.Context, s *Store, id uuid.UUID, move researchMove
 }
 
 // writeResearchEvent appends one transition and returns the sequence it used.
-// The sequence is the idempotency key for the step's effect, so it is returned
-// rather than recomputed: two reads of max+1 inside one transaction would agree,
-// but a second transaction would not.
 func writeResearchEvent(ctx context.Context, q *db.Queries, id uuid.UUID, from, to, actor, reason string) (int32, error) {
 	seq, err := q.NextResearchEventSequence(ctx, pgUUID(id))
 	if err != nil {
@@ -567,13 +501,6 @@ func pgUUIDOrNull(id uuid.UUID) pgtype.UUID {
 	return pgUUID(id)
 }
 
-// SearchDocuments finds works whose title contains q, for the plan
-// checkpoint's Sources control.
-//
-// It is a substring match, unlike ResolveDocumentTitles: that one scopes a
-// sub-question to a work the question named, where a fuzzy hit would silently
-// scope to the wrong book. Here the reader picks from a list and a wrong hit is
-// visible.
 func (s *Store) SearchDocuments(ctx context.Context, query string, limit int) ([]DocumentTitle, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -616,17 +543,6 @@ type DocumentTitle struct {
 }
 
 // ResolveDocumentTitles maps each title the plan named to the document that is that work.
-//
-// A question naming a book should be answered from the book, not from the articles about
-// it. An exact case-insensitive match is tried first, then a substring match accepted only
-// when exactly one document matches: a model that has never seen the corpus shortens a
-// title to the part a person says aloud, and an exact-only rule dropped that work entirely
-// — never scoped, never read, cited once while the card promised two.
-//
-// Uniqueness is what keeps this safe. A substring matching two works is not a resolution,
-// and the search scope is the one place a wrong pick is invisible. Author and year come
-// from the document row, not the plan: the model names the work, the corpus knows when it
-// was published.
 func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]DocumentTitle, error) {
 	out := make(map[string]DocumentTitle, len(titles))
 	q := db.New(s.pool)
@@ -645,7 +561,6 @@ func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map
 		case !errors.Is(err, pgx.ErrNoRows):
 			return nil, fmt.Errorf("store: resolve title %q: %w", title, err)
 		}
-		// No exact match. Try the shortened form the plan used.
 		candidates, err := q.MatchDocumentByTitleSubstring(ctx, db.MatchDocumentByTitleSubstringParams{
 			Title: title, RowLimit: 2,
 		})
@@ -653,9 +568,6 @@ func (s *Store) ResolveDocumentTitles(ctx context.Context, titles []string) (map
 			return nil, fmt.Errorf("store: match title %q: %w", title, err)
 		}
 		if len(candidates) != 1 {
-			// None means the corpus does not hold it; more than one means the
-			// short title is ambiguous. Both leave it unresolved, which keeps the
-			// search corpus-wide rather than pointed at a guess.
 			continue
 		}
 		out[title] = DocumentTitle{

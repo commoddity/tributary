@@ -132,8 +132,6 @@ func (r Result) Summary() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "created %d\nupdated %d\nunchanged %d\nrejected %d\nfailed %d\ndeleted %d\n",
 		r.Created, r.Updated, r.Unchanged, r.Rejected, r.Failed, r.Deleted)
-	// Timing is part of the summary because batch sizing is a measurement, not
-	// a guess: an operator needs seconds per article to choose the next size.
 	if r.Attempted > 0 {
 		per := r.Elapsed / time.Duration(r.Attempted)
 		fmt.Fprintf(&b, "attempted %d\ntotal %s\nper_item %s\n",
@@ -183,15 +181,10 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		opts.Now = time.Now
 	}
 	if opts.HTTPClient == nil {
-		// PUT waits for the server to chunk and embed the whole batch. Fake
-		// embeddings finish in seconds; a real local model on a long article
-		// or a short book can take several minutes, so the bound is generous.
 		opts.HTTPClient = &http.Client{Timeout: 15 * time.Minute}
 	}
 	res := Result{CacheDir: opts.CacheDir, StatePath: opts.StatePath}
 
-	// The lock is taken before the state is read, so two processes cannot both
-	// load a stale state and both decide to redo the corpus.
 	stateDir := filepath.Dir(opts.StatePath)
 	lock, err := acquireLock(stateDir)
 	if err != nil {
@@ -233,30 +226,18 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		})
 	}
 
-	// Validate the whole input against the requested kind before extracting,
-	// caching or sending anything. A mismatch rejects the batch; a partial
-	// import of a mixed input would leave the operator unable to tell which
-	// items landed.
 	if err := ValidateKind(items, opts.Kind); err != nil {
 		return res, err
 	}
 
 	state := loadState(opts.StatePath)
 
-	// The watermark moves only after a clean run, so a failed run retries the
-	// same window rather than skipping it.
 	runStart := opts.Now().UTC()
 	startedAt := opts.Now()
 	res.Attempted = len(items)
-	// Elapsed is set on every return path. A defer would run after the caller
-	// has already read the summary, which is how the first batch reported 0s.
 	finish := func() { res.Elapsed = opts.Now().Sub(startedAt) }
 
 	var batch []json.RawMessage
-	// pending holds the (state key, fingerprint) for each queued document, so a
-	// fingerprint is recorded only after the server acknowledges that document.
-	// Recording it at queue time marked an item done even when the server
-	// rejected it, and the next run then skipped it forever.
 	type pendingEntry struct{ key, fp string }
 	var pending []pendingEntry
 
@@ -282,8 +263,6 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		res.Updated += counts.Updated
 		res.Unchanged += counts.Unchanged
 		res.Rejected += counts.Rejected
-		// Record only what the server took. A rejected document must not be
-		// recorded, or the next run treats it as unchanged and never retries it.
 		for i, p := range pending {
 			if i < len(counts.AcceptedAt) && counts.AcceptedAt[i] {
 				state[p.key] = p.fp
@@ -293,10 +272,6 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		}
 		batch = batch[:0]
 		pending = pending[:0]
-		// Checkpoint after every acknowledged batch. A crash then loses at most
-		// the batch in flight, instead of re-extracting everything from an
-		// unchanged prefix. The watermark still moves only at the end, so a
-		// partial run never narrows the next window.
 		return saveState(opts.StatePath, state)
 	}
 
@@ -335,9 +310,6 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			continue
 		}
 
-		// A book's locator must serve the file, not a catalogue page. Checked
-		// before extraction so the failure is about the URL, not a parse error
-		// much later. Skipped when there is no fetcher, which is a file-only run.
 		if item.Kind == contract.KindBook && item.Locator == LocatorURL && opts.Fetch != nil {
 			ref := item.Canonical
 			if ref == "" {
@@ -354,9 +326,6 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 			res.noteFailure(opts.Log, item, "extract", exErr)
 			continue
 		}
-		// The corpus is English-only, and an export's own language claim can be
-		// wrong. The check reads the extracted body, so it is the one place a
-		// non-English item can be stopped before it is chunked and embedded.
 		if langErr := checkEnglish(body.Text()); langErr != nil {
 			res.noteFailure(opts.Log, item, "language", langErr)
 			continue
@@ -384,15 +353,10 @@ func Run(ctx context.Context, opts RunOptions) (Result, error) {
 		return res, err
 	}
 
-	// Persist again after the last batch, so a run whose final batch was the
-	// only one still leaves state behind.
 	if err := saveState(opts.StatePath, state); err != nil {
 		finish()
 		return res, err
 	}
-	// Persist the resume position so the next batch continues where this one
-	// stopped. It is saved even when items failed: the cursor describes what was
-	// read, not what succeeded, and re-reading a page would not fix a failure.
 	if opts.ExportURL != "" {
 		if err := saveCursor(filepath.Dir(opts.StatePath), res.NextCursor); err != nil {
 			finish()
@@ -484,8 +448,6 @@ func sendBatch(ctx context.Context, opts RunOptions, batch []json.RawMessage) (b
 		}
 		counts.AcceptedAt = append(counts.AcceptedAt, d.Status != "rejected")
 	}
-	// A document the server did not mention is a failure to account for, not a
-	// success by default.
 	if missing := len(batch) - len(body.Documents); missing > 0 {
 		counts.Failed += missing
 	}
@@ -518,7 +480,6 @@ func deleteDocument(ctx context.Context, opts RunOptions, item Item) error {
 		return req, nil
 	}
 
-	// A 404 is the outcome a tombstone wanted, so it is accepted, not retried.
 	resp, err := retryingDo(ctx, opts.HTTPClient, opts.Retry, build, func(status int) bool {
 		return status == http.StatusOK || status == http.StatusNotFound
 	})
@@ -532,7 +493,6 @@ func deleteDocument(ctx context.Context, opts RunOptions, item Item) error {
 	case resp.StatusCode == http.StatusUnauthorized, resp.StatusCode == http.StatusForbidden:
 		return fmt.Errorf("delete document: server refused the token (status %d)", resp.StatusCode)
 	case resp.StatusCode == http.StatusNotFound:
-		// Already gone is the outcome a tombstone wanted.
 		return nil
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("delete document: status %d", resp.StatusCode)

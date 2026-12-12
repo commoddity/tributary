@@ -25,7 +25,6 @@ func TestComparisonReport_sideBySide(t *testing.T) {
 				},
 				{
 					Baseline: evals.BaselinePlainLLM,
-					// No retrieval figures at all: an ungrounded baseline has no ranking.
 					Dimensions: map[evals.Dimension]*evals.DimensionAgreement{
 						evals.DimCompleteness: {Compared: 5, Agreed: 3, Agreement: 0.6},
 					},
@@ -58,8 +57,6 @@ func TestComparisonReport_ungroundedHasNoRecallColumn(t *testing.T) {
 		}},
 	}
 	md := r.Markdown()
-	// The plain baseline's retrieval cells must be dashes, not zeroes: a 0.000 there
-	// would read as measured failure when it was never asked to retrieve.
 	for _, line := range strings.Split(md, "\n") {
 		if strings.Contains(line, "| plain_llm |") {
 			if !strings.HasPrefix(strings.TrimSpace(strings.Split(line, "|")[2]), " —") &&

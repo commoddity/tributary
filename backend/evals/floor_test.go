@@ -103,7 +103,6 @@ func TestParseFloor_acceptsAWellFormedRecord(t *testing.T) {
 	if d.Target == nil || d.Target.Sensitivity != 0.95 {
 		t.Fatalf("target = %v, want 0.95", d.Target)
 	}
-	// Analytic depth states "no floor" rather than a floor of zero.
 	depth, _ := f.Dimension(evals.DimAnalyticDepth)
 	if depth.Instrument.MinSensitivity != nil {
 		t.Fatalf("analytic depth has a floor of %v, want none", *depth.Instrument.MinSensitivity)
@@ -207,7 +206,6 @@ func TestFloorCheck_states(t *testing.T) {
 		Model:          "deepseek-flash",
 		PromptVersions: map[string]string{"eval_judge.prompt": "v10"},
 	}
-	// validation builds one dimension's measured figures.
 	validation := func(d evals.Dimension, byConstruction, detected float64) evals.DimensionValidation {
 		v := evals.DimensionValidation{
 			Dimension: d, Status: "validated",
@@ -349,10 +347,6 @@ func TestFloorCheck_onlyRegressionAndDriftFail(t *testing.T) {
 }
 
 // TestRenderFloor_productColumnShowsACount pins the unit in the product column.
-//
-// The record stores a rate, so printing it beside a denominator produced "0.79 of 14",
-// which reads as a fraction of fourteen rather than eleven of them. Measured on the
-// recorded floor, where every row showed a decimal where a count belongs.
 func TestRenderFloor_productColumnShowsACount(t *testing.T) {
 	f, err := evals.ParseFloor([]byte(validFloorYAML()))
 	if err != nil {

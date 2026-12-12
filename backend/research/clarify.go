@@ -87,8 +87,6 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 	if err != nil {
 		return err
 	}
-	// The client learns where the answer is being stored before the first token, which
-	// is also how it puts the thread id into the URL on a first turn.
 	if err := sink(clarify.Event{
 		Type:           clarify.EventMeta,
 		ConversationID: conv.String(), MessageID: turn.AssistantMessageID.String(),
@@ -118,8 +116,6 @@ func (c CorpusClarifier) Clarify(ctx context.Context, owner string, id uuid.UUID
 		return sink(ev)
 	}
 	runErr := c.Engine.AnswerFrom(ctx, question, passages.Passages, start, forward)
-	// The answer is written even when the client went away mid-stream: what streamed is
-	// a real turn, and losing it on a navigation is the defect this save order avoids.
 	save.Content = content.String()
 	save.Citations = cites
 	_ = c.Store.SaveAssistantMessage(context.WithoutCancel(ctx), save)

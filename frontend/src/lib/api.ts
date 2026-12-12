@@ -1,5 +1,3 @@
-import { feedSSE, type SSEMessage } from './sse';
-
 export const AUTH_TOKEN_KEY = 'tributary.auth_token';
 
 export type CitationLocator = {
@@ -30,11 +28,6 @@ export type CitationPayload = {
   document_id?: number;
   locator?: CitationLocator;
   deep_link?: string;
-  /**
-   * Server-resolved outbound link. It is the page for an article and the EPUB or
-   * PDF for a book, which is why the download affordance keys on it rather than
-   * sniffing an extension.
-   */
   source_link?: string;
 };
 
@@ -90,48 +83,17 @@ export type ResearchTurnPayload = {
   }[];
   open_questions?: string[];
   exports?: Record<string, string>;
-  /**
-   * True on the progress turn that records a job giving up.
-   *
-   * A progress turn used to be prose with no payload, so a reloaded thread could
-   * not tell a job still reading from one that had died — and the plan card kept
-   * offering Start on a job that was already over.
-   */
   failed?: boolean;
-  /**
-   * True when the harvest is confined to the plan's named works.
-   *
-   * False means the search stays corpus-wide and the report may cite works the
-   * plan card never listed, so the card must not promise a closed set.
-   */
   scoped?: boolean;
-  /**
-   * Works the corpus offers for this plan, found by searching its own ideas.
-   *
-   * The plan can only name works the model thought of; this is what the retrieval
-   * layer will actually reach.
-   */
   expect?: {
     title: string;
     author?: string;
     year?: number;
     in_corpus: boolean;
   }[];
-  /**
-   * The sentence linking a continued report to the one it extends.
-   *
-   * Absent on a first report. The server composes it from the parent's own row and
-   * report, so the thread and the export cannot describe the link differently.
-   */
   continues?: string;
   /** True on a report that merges every earlier report in the thread. */
   compiled?: boolean;
-  /**
-   * Works a follow-up question was scoped to, on the user turn that asked it.
-   *
-   * The server records them on the turn, so the thread is a record of what a comparison
-   * was scoped to rather than relying on the question's prose alone.
-   */
   focus_works?: string[];
 };
 
@@ -165,10 +127,6 @@ export class APIError extends Error {
   }
 }
 
-// The browser app no longer holds a token: the API keeps the OAuth tokens and the
-// browser sends one HttpOnly cookie, which fetch attaches on its own for a
-// same-origin /v1 call. These accessors remain because the HTTP helpers below and
-// the tests are written against a bearer header; nothing sets a token at runtime.
 let memoryToken = '';
 
 export function getToken(): string {
@@ -218,7 +176,7 @@ async function readAPIError(res: Response): Promise<APIError> {
   }
   const error = new APIError(res.status, code, message);
   if (authStatusHandler && (res.status === 401 || res.status === 403 || res.status === 429)) {
-    let raw: Record<string, unknown> = {};
+    let raw: Record<string, unknown>
     try {
       raw = JSON.parse(error.message) as Record<string, unknown>;
     } catch {

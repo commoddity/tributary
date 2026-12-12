@@ -117,10 +117,6 @@ func WhoamiHandler() http.Handler {
 func (s *Server) Handler() http.Handler { return s }
 
 // Root is the handler a listener serves: the session bridge, then the shell.
-//
-// The bridge runs outside the shell so a request carrying only a cookie is
-// indistinguishable from one carrying a bearer token by the time any route sees
-// it, and so the access log still records one request.
 func (s *Server) Root() http.Handler {
 	if s.opts.SessionBearer == nil {
 		return s

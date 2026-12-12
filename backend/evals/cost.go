@@ -37,14 +37,6 @@ func UnpricedModels(prices model.PriceTable, refs []ModelRef) []string {
 	return out
 }
 
-// RequireReasoningPrices refuses a run whose models bill reasoning tokens at
-// zero.
-//
-// A judge emits thousands of reasoning tokens per call — measured at about 17,400
-// against 760 output tokens on stored research judgements — so a price row with
-// only input and output rates leaves roughly 70% of each call's billable tokens
-// unpriced. The cap then reads a fraction of the bill and never fires. A model
-// with no row at all is RequirePrices' to refuse, so it is skipped here.
 func RequireReasoningPrices(prices model.PriceTable, refs []ModelRef) error {
 	seen := make(map[string]struct{}, len(refs))
 	var unpriced []string
@@ -54,8 +46,6 @@ func RequireReasoningPrices(prices model.PriceTable, refs []ModelRef) error {
 		if !ok {
 			continue
 		}
-		// Both sheets must price reasoning: a run that starts in one window and ends in
-		// the other would otherwise have half its bill invisible to the cap.
 		if row.ReasoningPerMtok <= 0 || (row.OffPeak != nil && row.OffPeak.ReasoningPerMtok <= 0) {
 			if _, dup := seen[key]; dup {
 				continue
@@ -69,19 +59,12 @@ func RequireReasoningPrices(prices model.PriceTable, refs []ModelRef) error {
 	}
 	sort.Strings(unpriced)
 	return fmt.Errorf(
-		// The provider is not named because the same advice holds for every vendor:
-		// thinking-mode providers bill reasoning as output, so a row without a
-		// reasoning rate hides most of a judge call from the cap.
 		"evals: %s price reasoning at zero, but the judge bills thousands of reasoning tokens per call; "+
 			"add reasoning_per_mtok to each models.prices row (thinking-mode models bill reasoning as output)",
 		strings.Join(unpriced, ", "))
 }
 
 // RequirePrices refuses a run whose models cannot be priced.
-//
-// The cap is only meaningful if spend is measured, and spend is only measured if
-// every call has a rate. Naming each unpriced model turns one fix into one edit
-// to the config rather than a hunt through the code.
 func RequirePrices(prices model.PriceTable, refs []ModelRef) error {
 	missing := UnpricedModels(prices, refs)
 	if len(missing) == 0 {

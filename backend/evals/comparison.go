@@ -1,9 +1,4 @@
 // Comparison reporting: one report holding several baselines and several variants.
-//
-// The layout is chosen so that a baseline which retrieves well and answers badly is
-// visible as a row rather than hidden inside an average. Retrieval and judged scores
-// are separate columns for that reason, and a baseline that does not retrieve shows
-// no retrieval figures at all rather than a zero.
 package evals
 
 import (
@@ -25,11 +20,7 @@ type BaselineResult struct {
 	Dimensions map[Dimension]*DimensionAgreement `json:"dimensions,omitempty"`
 	CostUSD    float64                           `json:"cost_usd"`
 	Questions  int                               `json:"questions"`
-	// Answers holds each question's answer and verdicts. A comparison that kept only
-	// per-dimension totals could not answer the question a low score raises: was the
-	// gold retrieved, or did the model misuse what it got? Those are different fixes,
-	// and telling them apart needs the answer beside its passages.
-	Answers []Answer `json:"answers,omitempty"`
+	Answers    []Answer                          `json:"answers,omitempty"`
 	// Notes carries anything the arm had to say about itself: that the web leg was
 	// unreachable, that a question was skipped, and so on.
 	Notes []string `json:"notes,omitempty"`
@@ -39,17 +30,6 @@ type BaselineResult struct {
 func (b BaselineResult) Retrieves() bool { return len(b.Recall) > 0 }
 
 // comparableDimensions returns the dimensions every baseline was scored on, in report order.
-//
-// A comparison may only compare what both arms measured. A grounded arm is scored on the
-// citation dimensions and an ungrounded one is not, so pooling every verdict into one
-// percentage compares two rubrics and produces a number that looks like a verdict on the
-// system. With no shared dimension the result is empty: a table of one arm's own rubric
-// would read as a comparison.
-//
-// A leveled dimension is skipped even when both arms scored it. The research arm scores
-// analytic depth from quoted checks and the plain-model arm scores it as one verdict with
-// no sources, so the two are different constructs behind one name; pooling them would
-// compare the rubrics rather than the systems.
 func (c *Comparison) comparableDimensions() []Dimension {
 	if len(c.Baselines) < 2 {
 		return nil
@@ -122,11 +102,6 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 				"zero there would read as a failure rather than as the design.\n\n")
 		}
 
-		// The judged column above pools every verdict, and the arms are not scored on the
-		// same rubric: an ungrounded answer cannot fail a citation dimension it was never
-		// given. So the pooled percentages are not comparable, and this table is the only
-		// honest cross-arm figure. Without it a reader sees "79% of 140 vs 78% of 40" and
-		// concludes the corpus adds nothing.
 		if shared := c.comparableDimensions(); len(shared) > 0 {
 			b.WriteString("#### Comparable on every baseline\n\n")
 			header := make([]string, 0, len(c.Baselines)+1)
@@ -157,8 +132,6 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 				"answer cannot fail to cite what it was never given. Totalling them compares two " +
 				"different questionnaires, so the pooled figure is not a verdict on the system.\n\n")
 
-			// Name what was excluded, so a reader can see the rubric difference rather than
-			// wonder why the pooled percentages moved.
 			excluded := make([]string, 0, len(AllDimensions))
 			for _, d := range AllDimensions {
 				if containsDimension(shared, d) {
@@ -208,10 +181,6 @@ func (c *Comparison) writeMarkdown(b *strings.Builder) {
 			"than treated as free.\n\n")
 	}
 
-	// Per-question detail, which is what makes a low score diagnosable: an answer
-	// judged against passages that do not contain the gold is a retrieval failure,
-	// while one that had the gold and misused it is a generation failure. The two
-	// need different fixes, and the score alone cannot tell them apart.
 	for _, r := range sortedBaselines(c.Baselines) {
 		if len(r.Answers) == 0 {
 			continue

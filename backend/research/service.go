@@ -27,21 +27,10 @@ type titleResolver interface {
 }
 
 // expectedSources previews the works a plan will draw on.
-//
-// A survey plan names no works, so the card showed one book (or nothing) beside a
-// note saying the search was not limited to it, while the report went on to cite
-// thirty-eight. So this runs the plan's own ideas through the index: same retrieval
-// the harvest will do, one query, no rerank — a remote ranking call per concept
-// would put a second of model latency in front of a checkpoint meant to appear at
-// once.
 func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
 		return nil
 	}
-	// The concepts carry the plan's own vocabulary, so they are the honest query.
-	// Named works and actors are skipped: a title in the query is what scoped
-	// search exists to avoid, because it makes the book's title page the best
-	// match.
 	terms := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {
 		if isWorkKind(c.Kind) || strings.EqualFold(strings.TrimSpace(c.Kind), "actor") {
@@ -54,8 +43,6 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	if len(terms) == 0 {
 		return nil
 	}
-	// Bounded, so a plan with eight ideas does not become eight searches: the
-	// reader is waiting on this.
 	if len(terms) > maxPreviewTerms {
 		terms = terms[:maxPreviewTerms]
 	}
@@ -66,8 +53,6 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 		ProseOnly:  true,
 	})
 	if err != nil || len(resp.Hits) == 0 {
-		// A preview that cannot be computed is not an error: the card falls back to
-		// the named works and its existing note.
 		return nil
 	}
 	seen := make(map[int64]bool, len(resp.Hits))
@@ -89,12 +74,6 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	return out
 }
 
-// minScopedWorks is how many of a plan's named works the corpus must hold before
-// the search is confined to them.
-//
-// One is a monograph, not a comparison, and confining to it is the bug that made a
-// six-source question return one source. Two is the smallest set where confining
-// still answers the question asked.
 const minScopedWorks = 2
 
 // maxPreviewTerms bounds how many of a plan's ideas go into the preview query.
@@ -104,12 +83,6 @@ const maxPreviewTerms = 6
 // of what will be read, few enough to stay a summary.
 const previewCandidates = 8
 
-// planIsScoped reports whether the harvest will be confined to the plan's named
-// works.
-//
-// One predicate, used twice: the harvest calls it through resolveScope to decide what
-// to search, and the plan card to decide what to promise. Separate checks would drift
-// into the card promising a closed set while the search ranged over the whole corpus.
 func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
 	resolver, ok := s.Harvest.Store.(titleResolver)
 	if !ok {
@@ -118,15 +91,6 @@ func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
 	return s.resolveScope(ctx, resolver, plan) != nil
 }
 
-// resolveScope decides whether a sub-question's searches are confined to the works the
-// plan named.
-//
-// Only a work the planner named confines, because the question turns on that text; two held
-// works is the floor, since one is a monograph rather than a comparison. A work the reader
-// added means "read this as well", and confining there deleted the corpus from a survey.
-//
-// Plan.FocusOnly is the reader asking for the narrower question: then every named work
-// confines, down to one.
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
 	named := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {
@@ -146,17 +110,9 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	if err != nil || len(found) == 0 {
 		return nil
 	}
-	// Two held works is the floor for a plan that is not explicitly focus-only.
-	//
-	// Scoping to a single document is what produced a report citing one book for a
-	// question about six. But abandoning the scope whenever one name is absent threw away
-	// the depth it exists for: a held book gets 24 passages instead of 6. Two is the
-	// smallest number that is a comparison rather than a monograph.
 	if !plan.FocusOnly && len(found) < minScopedWorks {
 		return nil
 	}
-	// Deterministic when a question names several works: the planner's order, so
-	// a re-run scopes the same way.
 	scope := &SubQuestionScope{}
 	for _, title := range named {
 		doc, ok := found[title]
@@ -172,11 +128,6 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	return scope
 }
 
-// extraWorks resolves the works the reader added, which are searched in addition to
-// the corpus rather than instead of it.
-//
-// Nil when the plan is focus-only, because then resolveScope already confines the search
-// to every named work including these, and a second pass would be the same query twice.
 func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
 	if plan.FocusOnly {
 		return nil
@@ -201,7 +152,6 @@ func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
 	if err != nil {
 		return nil
 	}
-	// One id per document, so a title the corpus holds once is not searched twice.
 	seen := make(map[int64]bool, len(found))
 	out := make([]int64, 0, len(found))
 	for _, title := range named {
@@ -216,11 +166,6 @@ func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
 }
 
 // isWorkKind reports whether a concept kind names a work rather than an idea.
-//
-// It deliberately excludes `actor`. A person is the author of a work, not a text
-// the corpus can hold: resolving an author's name by title found no document and
-// printed them under "not in this library", which read as though the author of a
-// book were incidental to a question about that book.
 func isWorkKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case "work", "book", "text", "title", "source":
@@ -346,24 +291,13 @@ func (s *Service) methodLookup() func(string) (string, map[string]string) {
 	}
 }
 
-// Start creates a job and drafts a plan. An empty method uses literature-review
-// when that method is loaded. When attach is set, the job is attached to the
-// caller's thread, or to a new one, so the plan arrives as a turn in the chat
-// that asked for it.
 func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
 	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false)
 }
 
-// ErrNotFollowable means the job named as a follow-up's parent cannot be continued:
-// it is not the caller's, or it has not finished. A parent that is someone else's
-// reports ErrNotFound instead, so a probe cannot tell "not yours" from "missing".
 var ErrNotFollowable = errors.New("research: this job cannot be continued")
 
 // FollowUp is one request to continue a finished report.
-//
-// A struct rather than a parameter list: the inputs already outnumber what a caller can
-// read at the call site, and two adjacent booleans in a signature is how arguments get
-// swapped. A later field costs one line here and nothing at any caller.
 type FollowUp struct {
 	// Parent is the finished job being continued.
 	Parent uuid.UUID
@@ -378,10 +312,6 @@ type FollowUp struct {
 }
 
 // StartFollowUp creates a job that continues a finished one.
-//
-// The parent supplies the method when the caller does not, and the new job skips the
-// checkpoint: its plan is drafted and harvested in one request. The caller's thread is
-// the parent's thread, because a continuation writes its report into the same place.
 func (s *Service) StartFollowUp(ctx context.Context, owner string, req FollowUp) (View, error) {
 	parentID := req.Parent
 	question, method, focusWorks, focusOnly := req.Question, req.Method, req.FocusWorks, req.FocusOnly
@@ -394,9 +324,6 @@ func (s *Service) StartFollowUp(ctx context.Context, owner string, req FollowUp)
 	}
 	conversation, hasConv := s.jobConversation(ctx, parentID)
 	if method == "" {
-		// The previous turn's method is the continuation's method unless the reader
-		// chose another one. Reading it from the row rather than the plan keeps the two
-		// from disagreeing, which they already have once.
 		method = parent.Method
 	}
 	var convPtr *uuid.UUID
@@ -422,16 +349,6 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 		return View{}, err
 	}
 	s.ensureStep()
-	// The job is created first, because that is where the limits are enforced.
-	// Creating the thread before it left a stranded conversation holding the
-	// question with no job behind it: a refused request looked like a question
-	// the system had accepted and then ignored, and a refresh showed the question
-	// and no answer. A refusal must write nothing at all.
-	//
-	// Exactly one job is created. Creating a first question and then replacing it with
-	// a follow-up left the first row in planning, where a worker's RunOnce claims it and
-	// plans a question nobody asked: the follow-up appeared to run twice, and an
-	// unrelated job was answered under the wrong thread.
 	create := func() (store.ResearchJob, error) {
 		if followUpOf != uuid.Nil {
 			return s.Engine.CreateFollowUp(ctx, owner, question, method, followUpOf, focusWorks)
@@ -442,8 +359,6 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 	if err != nil {
 		return View{}, err
 	}
-	// Recorded on the row before the planner runs, because the planner reads the job and
-	// a follow-up has no checkpoint where the flag could otherwise be set.
 	if focusOnly {
 		if err := s.setFocusOnly(ctx, job.ID); err != nil {
 			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
@@ -455,8 +370,6 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 	if attach {
 		conv, err = s.ensureConversation(ctx, owner, conversationID, question, focusWorks)
 		if err != nil {
-			// The job exists now but has nowhere to report. Cancel it rather than
-			// leave a job that runs with no reader and no thread to appear in.
 			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
 			return View{}, err
 		}
@@ -466,12 +379,6 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 		}
 	}
 	if _, err := s.Engine.RunJob(ctx, "planner", job.ID); err != nil {
-		// Re-read the job before deciding the plan failed. The step may have
-		// committed a good plan and then had the request context cancelled
-		// underneath it — the client navigated, or its fetch timed out — in
-		// which case RunJob reports an error for a job that is in fact ready.
-		// Reporting that as a 500 told the reader "internal error" about a plan
-		// sitting in their thread.
 		got, gerr := s.Engine.Backend.Get(context.WithoutCancel(ctx), job.ID)
 		if gerr != nil {
 			return View{}, err
@@ -507,10 +414,6 @@ type ResearchThreadStarter interface {
 	StartResearchThread(ctx context.Context, owner, question string) (uuid.UUID, error)
 }
 
-// UserTurnWriter records the question as the user's turn in a thread that
-// already exists. It also proves the thread is the caller's: the writer loads
-// the conversation under the owner's subject, so a job can never attach to
-// someone else's thread.
 type UserTurnWriter interface {
 	AppendUserTurn(ctx context.Context, owner string, conversationID uuid.UUID, text string) error
 }
@@ -521,22 +424,12 @@ type ScopedUserTurnWriter interface {
 	AppendUserTurnWithWorks(ctx context.Context, owner string, conversationID uuid.UUID, text string, works []string) error
 }
 
-// ensureConversation returns the thread a job writes into, creating one when the caller
-// asked from chat with no conversation yet; otherwise the plan and report had nowhere to
-// appear.
-//
-// The question is written as the user's turn here, not left to the client. The chat view
-// reloads the thread to pick up the plan and a reload replaces the optimistic bubble with
-// whatever the server stored, so an empty user turn made the question vanish.
 func (s *Service) ensureConversation(ctx context.Context, owner string, conversationID *uuid.UUID, question string, works []string) (uuid.UUID, error) {
 	if s.Conversations == nil {
 		return uuid.Nil, nil
 	}
 	if conversationID != nil {
 		if len(works) > 0 {
-			// The turn the reader will see again after a reload must say what it was
-			// scoped to: a comparison whose works are only in the prose cannot be read
-			// back as a comparison.
 			if writer, ok := s.Conversations.(ScopedUserTurnWriter); ok {
 				return *conversationID, writer.AppendUserTurnWithWorks(ctx, owner, *conversationID, question, works)
 			}
@@ -548,8 +441,6 @@ func (s *Service) ensureConversation(ctx context.Context, owner string, conversa
 		}
 		return *conversationID, nil
 	}
-	// Prefer the research-specific opener: it records the question without
-	// reserving a placeholder that nothing will ever stream into.
 	if starter, ok := s.Conversations.(ResearchThreadStarter); ok {
 		return starter.StartResearchThread(ctx, owner, question)
 	}
@@ -616,9 +507,6 @@ func (s *Service) ensureStep() {
 		s.Engine.Steps[Harvesting] = s.harvestStep
 		s.Engine.Steps[Writing] = s.writeStep
 		s.Engine.Steps[Reviewing] = s.reviewStep
-		// A job that gives up records it in its thread, so a reload does not show a
-		// plan whose Start button returns 409. The service owns the thread; the
-		// engine does not, which is why this is wired here rather than inside it.
 		if s.Conversations != nil {
 			s.Engine.OnFailed = func(ctx context.Context, job store.ResearchJob, reason string) {
 				s.noteFailure(ctx, job, reason)
@@ -653,9 +541,6 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 	if err := s.reportTurn(ctx, job, rep); err != nil && s.Log != nil {
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "report_turn", "job_id", job.ID.String())
 	}
-	// No progress turn here. The report itself follows in the next turn, so a line
-	// saying so added nothing and stayed on the page permanently; the status line
-	// covers the moment while it happens.
 	if s.Hub != nil {
 		s.Hub.Publish(job.ID.String(), Event{Name: "progress", Detail: map[string]any{
 			"job_id": job.ID.String(), "state": string(Reviewing), "sections": len(rep.Sections),
@@ -665,10 +550,6 @@ func (s *Service) writeStep(ctx context.Context, job store.ResearchJob) (StepRes
 }
 
 // continuationOf describes the report a follow-up extends, or nil for a first report.
-//
-// Read from the parent's own row and its stored report, so the link says what that turn
-// actually asked and concluded. A parent whose report cannot be read is reported without
-// its conclusion rather than failing this write: the new report is valid on its own.
 func (s *Service) continuationOf(ctx context.Context, job store.ResearchJob) *report.Continuation {
 	if job.FollowUpOf == uuid.Nil {
 		return nil
@@ -683,20 +564,11 @@ func (s *Service) continuationOf(ctx context.Context, job store.ResearchJob) *re
 		}
 	}
 	if out.Question == "" && out.Summary == "" {
-		// Nothing to link to: a preamble naming neither the question nor its answer
-		// would be a heading with no content.
 		return nil
 	}
 	return out
 }
 
-// reviewStep asks for gaps. With gaps, rounds left and budget, the job goes
-// back to harvesting with that list. Otherwise it is done.
-//
-// Unsupported claims are folded into the same list. The reviewer names both what is missing
-// and what the evidence does not back, and only the first was acted on: a report could ship a
-// claim already flagged unsupported. Sending both back to the harvest repairs either — an
-// unsupported claim needs evidence it does not have, and with none the writer drops it.
 func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 	if s.Writer.Model == nil || s.Writer.Store == nil {
 		return StepResult{Next: Done}, nil
@@ -751,32 +623,19 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		s.nextGaps = nil
 	}
 	deps.Method = s.methodLookup()
-	// Resolve any work the plan names, so its sub-questions read that work rather
-	// than the commentary about it.
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
 		if scope := s.resolveScope(ctx, resolver, plan); scope != nil {
 			deps.Scope = scope
 		}
 	}
-	// A work the reader added is read as well as the corpus, not instead of it.
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
 	result, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err
 	}
-	// No progress turn for finishing the harvest either. It described work that was
-	// already over by the time anyone read it, and it sat in the thread above the
-	// report as though it were part of the result. The status line is where work in
-	// progress belongs; the thread holds the question, the plan and the report.
-	//
-	// The failure path keeps its turn, because that one is a fact the thread has to
-	// remember: it is how a reloaded page knows the job is over rather than still
-	// running. It is written by noteFailure, not here.
 	if result.Empty() {
 		return StepResult{Next: Failed, Reason: "no_evidence"}, nil
 	}
-	// A sub-question that found nothing is recorded on the job, so the report
-	// can say which part of the question the corpus did not answer.
 	s.lastUnanswered = result.Unanswered
 	s.lastUnansweredJob = job.ID
 	return StepResult{Next: Writing, EvidenceDelta: result.Evidence}, nil
@@ -818,21 +677,14 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 		return StepResult{}, err
 	}
 	plan = mergeFocusWorks(plan, job.FocusWorks)
-	// The reader's scope switch travels on the job, because the plan is drafted here in
-	// a worker and a follow-up has no checkpoint where it could otherwise be set.
 	plan.FocusOnly = job.FocusOnly
 	raw, err := json.Marshal(plan)
 	if err != nil {
 		return StepResult{}, err
 	}
 	if job.FollowUpOf != uuid.Nil {
-		// A follow-up is a continuation: its plan was drafted and approved in the same
-		// request, so there is no checkpoint for the reader to pass and no plan turn to
-		// render. Writing one would put a plan card in the thread that nobody can act on.
 		return StepResult{Next: Harvesting, Plan: raw}, nil
 	}
-	// The plan reaches the thread now that it is stored on the job, so the
-	// turn the writer shows is the plan the person approved.
 	if err := s.planTurn(ctx, job, plan); err != nil && s.Log != nil {
 		s.Log.Warn("research_conversation", "outcome", "failed", "operation", "plan_turn", "job_id", job.ID.String())
 	}
@@ -840,11 +692,6 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 }
 
 // mergeFocusWorks adds the works the reader pinned to a plan the model drafted.
-//
-// A follow-up's reader has already named what they want read, and a planner that
-// dropped it would answer a different question with no checkpoint to catch it. A work
-// the model already named is left alone, so the merge never duplicates a title. It stops
-// at the source cap rather than producing a plan the validator would refuse.
 func mergeFocusWorks(plan Plan, works []string) Plan {
 	seen := make(map[string]bool, len(plan.Concepts))
 	sources := 0
@@ -902,10 +749,6 @@ func (s *Service) List(ctx context.Context, owner string, limit int) ([]Summary,
 	return out, nil
 }
 
-// MethodSummaries is the method menu the picker shows. The description and the
-// `when_to_use` line travel with the name because neither is guessable: a reader
-// choosing between literature-review and compare-sources is choosing what the
-// research will do, and the name alone does not say.
 func (s *Service) MethodSummaries() []map[string]string {
 	out := make([]map[string]string, 0, len(s.MethodNames))
 	for _, name := range s.MethodNames {
@@ -925,11 +768,6 @@ func (s *Service) MethodSummaries() []map[string]string {
 	return out
 }
 
-// UpdatePlan replaces a plan that is awaiting review. The caller sends the
-// revision it read, and the same validator the planner uses checks the edit.
-//
-// The plan turn is refreshed afterwards, or the card keeps rendering the plan
-// from before the edit.
 func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan Plan) (View, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
@@ -952,21 +790,10 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, err
 	}
-	// The card renders the stored turn, not the job's plan column. Refreshing it
-	// here is what makes a staged edit visible; without it the write succeeds and
-	// the page looks untouched.
 	s.refreshPlanTurn(ctx, updated, plan)
 	return s.Get(ctx, owner, id)
 }
 
-// EditPlan applies a change a person described in words to a plan awaiting
-// review, and reports what changed. The model rewrites the plan and the planner's own
-// validator checks the result, so a reply cannot smuggle in an invalid plan; the diff
-// is shown rather than the plan silently mutating.
-//
-// method, when non-empty, sets the plan's method before the rewrite. A separate
-// parameter rather than an instruction, because "use the compare-sources method"
-// routed through the model looked successful and came back unchanged.
 func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (View, string, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
@@ -995,8 +822,6 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err := json.Unmarshal(job.Plan, &current); err != nil {
 		return View{}, "", err
 	}
-	// The method is applied to the plan the model reads, so a re-draft happens
-	// under the method the reader picked rather than the old one.
 	switched := method != "" && method != current.Method
 	if switched {
 		current.Method = method
@@ -1009,23 +834,14 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 			return View{}, "", fmt.Errorf("research: revise plan: %w", err)
 		}
 	default:
-		// A method change on its own rewrites the questions under the new method.
-		//
-		// Through RevisePlan rather than a fresh DraftPlan: the plan already holds the
-		// concepts and relations and only the questions depend on the method. A
-		// re-draft is a second full planning call — measured at 45 seconds — and one
-		// failed with a plan that did not validate, surfacing as a 500 with no reason.
 		revised, err = RevisePlan(ctx, s.Model, s.Loader, current, methodSwitchInstruction(method), s.MethodNames)
 		if err != nil {
 			return View{}, "", fmt.Errorf("research: switch method: %w", err)
 		}
 	}
-	// The rewrite must not quietly revert the method the reader chose.
 	if switched {
 		revised.Method = method
 	}
-	// A model that ignored the instruction would otherwise store a plan labelled
-	// with a method it does not follow.
 	if !contains(s.MethodNames, revised.Method) {
 		return View{}, "", fmt.Errorf("research: unknown method %q", revised.Method)
 	}
@@ -1037,9 +853,6 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err != nil {
 		return View{}, "", err
 	}
-	// The card renders the stored turn, not the job. Refreshing it here is what
-	// makes an edit visible: without it the reader is told what changed while
-	// looking at a card that did not.
 	s.refreshPlanTurn(ctx, updated, revised)
 	view, err := s.Get(ctx, owner, id)
 	if err != nil {
@@ -1048,13 +861,6 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	return view, describePlanChange(current, revised, instruction, switched), nil
 }
 
-// methodSwitchInstruction is the change typed into RevisePlan when the reader
-// picks a different method from the picker.
-//
-// It is phrased as a question rewrite rather than a re-draft: the concepts and
-// relations were written for the question, not for the method, so throwing them
-// away would discard work the reader already approved. What changes is which
-// passages the questions go after.
 func methodSwitchInstruction(method string) string {
 	return fmt.Sprintf(
 		"Use the %s method. Rewrite the sub-questions so they ask what that method asks. "+
@@ -1064,11 +870,6 @@ func methodSwitchInstruction(method string) string {
 }
 
 // describePlanChange says what the revision did, in the terms a reader used.
-//
-// It reports works and concepts as well as sub-questions. A request to add a
-// source moved no question, so the note said "I did not change the questions" —
-// which was true of the questions and false of the plan, and read as a refusal
-// of a change that had in fact been made.
 func describePlanChange(before, after Plan, instruction string, switched bool) string {
 	var parts []string
 	beforeText := make(map[string]bool, len(before.SubQuestions))
@@ -1096,8 +897,6 @@ func describePlanChange(before, after Plan, instruction string, switched bool) s
 
 	switch {
 	case dropped == 0 && added == 0:
-		// Only say the questions did not move when nothing else did either: on
-		// its own the sentence reads as "nothing happened".
 		if addedWorks == 0 && removedWorks == 0 && addedIdeas == 0 && removedIdeas == 0 {
 			parts = append(parts, "I did not change the plan")
 		}
@@ -1133,11 +932,6 @@ func describePlanChange(before, after Plan, instruction string, switched bool) s
 }
 
 // diffWorks counts the sources a revision added and removed, by title.
-//
-// A source is a `work` or `actor` concept: the thing the research reads, as
-// opposed to an idea it reasons with. Case is folded because a model re-emitting
-// "collected essays" for "Collected Essays: A Selection" is the same source renamed, not
-// two sources.
 func diffWorks(before, after Plan) (added, removed int) {
 	return diffTerms(before, after, isSourceKind)
 }
@@ -1260,9 +1054,6 @@ func (s *Service) Export(ctx context.Context, owner string, id uuid.UUID) (repor
 	if err != nil {
 		return report.Report{}, err
 	}
-	// The stored revision carries the argument, not the question it answers. Without
-	// this every export opened with an empty "# " heading and an empty <title>, so a
-	// reader of a downloaded report could not tell what it was a report about.
 	rep.Question = job.Question
 	return rep, nil
 }
@@ -1314,11 +1105,6 @@ func (s *Service) Report(ctx context.Context, owner string, id uuid.UUID) (Repor
 }
 
 // SourceOption is one corpus work the checkpoint can add to a plan.
-//
-// The id is used at pick time to confirm the reader chose a work the corpus
-// holds; the plan itself carries only the title, because that is the shape
-// resolveScope and planWorks already understand. Kind and SourceName are here so
-// two works sharing a title can be told apart in the list.
 type SourceOption struct {
 	ID         int64    `json:"id"`
 	Title      string   `json:"title"`
@@ -1329,18 +1115,11 @@ type SourceOption struct {
 }
 
 // SearchSources finds corpus works by title for the Modify plan section.
-//
-// A title search cannot be satisfied from the plan's own payload: the payload
-// carries titles, not the corpus, and the reader is choosing something the plan
-// does not yet name. This is the only endpoint that reads `documents` by text.
 func (s *Service) SearchSources(ctx context.Context, query string) ([]SourceOption, error) {
 	searcher, ok := s.Harvest.Store.(interface {
 		SearchDocuments(ctx context.Context, query string, limit int) ([]store.DocumentTitle, error)
 	})
 	if !ok {
-		// A service without a corpus-backed store cannot offer sources. An empty
-		// list is honest here: the control renders "no matches" rather than
-		// failing a checkpoint the reader can otherwise use.
 		return nil, nil
 	}
 	found, err := searcher.SearchDocuments(ctx, query, 0)

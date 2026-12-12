@@ -61,7 +61,6 @@ describe('AdminView', () => {
   it('marks a per-user override so it is distinguishable from the default', async () => {
     const wrapper = mountAdmin()
     await flushPromises()
-    // b has an override; the row must say so rather than looking like a default.
     expect(wrapper.text().toLowerCase()).toMatch(/custom|override/)
   })
 

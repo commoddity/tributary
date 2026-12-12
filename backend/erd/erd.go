@@ -1,15 +1,4 @@
 // Package erd builds an entity-relationship model from the SQL migrations.
-//
-// It exists so the schema diagram cannot drift: the migrations are the source of
-// truth, and `make erd` regenerates the diagram from them exactly as `make sqlc`
-// regenerates the query bindings. Nothing here reads a database.
-//
-// The parser is deliberately narrow. It understands the SQL this repo's migrations
-// are written in — `CREATE TABLE` with column definitions, inline and table-level
-// `REFERENCES`/`FOREIGN KEY`, composite primary keys, `ALTER TABLE … ADD COLUMN`,
-// and goose's `-- +goose Up`/`Down` markers. It is not a general SQL parser, and it
-// does not try to be: a migration it cannot read should be a visible failure, not a
-// silently incomplete diagram.
 package erd
 
 import (
@@ -76,12 +65,6 @@ var (
 	reGooseDown  = regexp.MustCompile(`(?m)^--\s*\+goose\s+Down`)
 )
 
-// ParseDir reads every .sql file in dir, in filename order, and returns the schema
-// after applying them in sequence.
-//
-// Only the `Up` half of each migration is read. A `Down` block drops the tables a
-// migration created, so applying it would leave the model describing a schema that
-// never ran.
 func ParseDir(dir string) (Model, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -125,11 +108,6 @@ func (m *Model) apply(src string) error {
 		table, relations := parseCreateTable(name, body)
 		m.upsert(table, relations)
 	}
-	// One ALTER TABLE can carry several clauses separated by commas, and each may add
-	// or drop a column. Reading only the first match per statement silently dropped the
-	// rest: a migration with thirteen ADD COLUMN clauses produced two columns in the
-	// diagram, and `erd --check` still passed because the host document matched the same
-	// wrong output. Splitting the statement into top-level commas fixes both.
 	for _, match := range reAlterTable.FindAllStringSubmatch(src, -1) {
 		for _, clause := range splitTopLevel(match[2]) {
 			if add := reAddColumn.FindStringSubmatch(clause); add != nil {
@@ -141,9 +119,6 @@ func (m *Model) apply(src string) error {
 				m.dropColumn(match[1], drop[1])
 				continue
 			}
-			// A constraint added after the column names its foreign key in a clause of
-			// its own. The diagram lost that relation entirely: `chunk_embeddings` had a
-			// `document_id` foreign key that no line showed.
 			if fk := reTableFK.FindStringSubmatch(clause); fk != nil {
 				m.addForeignKey(match[1], fk[1], fk[2])
 			}
@@ -181,14 +156,12 @@ func parseCreateTable(name, body string) (Table, []Relation) {
 	table := Table{Name: name}
 	var relations []Relation
 
-	// Composite primary key, declared once for the whole table.
 	pk := map[string]bool{}
 	if match := reTablePK.FindStringSubmatch(body); match != nil {
 		for _, col := range strings.Split(match[1], ",") {
 			pk[strings.TrimSpace(col)] = true
 		}
 	}
-	// Table-level foreign keys name a column in a list.
 	tableFKs := map[string]string{}
 	for _, match := range reTableFK.FindAllStringSubmatch(body, -1) {
 		tableFKs[match[1]] = match[2]
@@ -196,7 +169,6 @@ func parseCreateTable(name, body string) (Table, []Relation) {
 
 	for _, line := range splitColumns(body) {
 		upper := strings.ToUpper(strings.TrimSpace(line))
-		// Constraint lines are not columns: they are already handled above.
 		if strings.HasPrefix(upper, "PRIMARY KEY") ||
 			strings.HasPrefix(upper, "CONSTRAINT") ||
 			strings.HasPrefix(upper, "UNIQUE") ||
@@ -218,7 +190,6 @@ func parseCreateTable(name, body string) (Table, []Relation) {
 		}
 		if ref != "" {
 			column.References = ref
-			// From is the table that holds the foreign key, not the column.
 			relations = append(relations, Relation{From: table.Name, To: ref})
 		}
 		table.Columns = append(table.Columns, column)
@@ -229,7 +200,6 @@ func parseCreateTable(name, body string) (Table, []Relation) {
 // parseColumn reads a column's type and nullability from the text after its name.
 func parseColumn(name, rest string) (Column, string) {
 	upper := strings.ToUpper(rest)
-	// The type is the first token, plus any parenthesised size such as numeric(12,6).
 	colType := firstType(rest)
 	column := Column{
 		Name:     name,
@@ -250,7 +220,6 @@ func firstType(rest string) string {
 		return ""
 	}
 	base := strings.ToLower(fields[0])
-	// numeric(12,6) arrives split by nothing, but a space before `(` is legal SQL.
 	if len(fields) > 1 && strings.HasPrefix(fields[1], "(") {
 		base += fields[1][:strings.Index(fields[1], ")")+1]
 	}
@@ -258,11 +227,6 @@ func firstType(rest string) string {
 }
 
 // splitColumns splits a CREATE TABLE body on top-level commas.
-//
-// A naive split on "," breaks `numeric(12,6)` and `PRIMARY KEY (a, b)`, so depth is
-// tracked. This is the one place a hand-rolled parser earns its keep: the schema
-// uses both, and a mis-split column list is the failure that produces a wrong
-// diagram rather than an error.
 func splitColumns(body string) []string {
 	var out []string
 	depth, start := 0, 0
@@ -410,11 +374,6 @@ func (m *Model) addRelations(relations []Relation) {
 	}
 }
 
-// sortForReading orders tables alphabetically and drops relations pointing outside
-// the model, which would reference a table the diagram cannot draw.
-//
-// Alphabetical rather than dependency order: Mermaid lays the diagram out itself, so
-// a stable order readers can scan is worth more than one that mirrors creation order.
 func (m *Model) sortForReading() {
 	present := make(map[string]bool, len(m.Tables))
 	for _, table := range m.Tables {

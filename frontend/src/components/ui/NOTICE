@@ -1,0 +1,11 @@
+Vendored from the shadcn-vue registry. Not this repository's code.
+
+Copied with shadcn-vue@2.9.0 (MIT, https://github.com/unovue/shadcn-vue), which has no
+version field in its registry. Re-copy a component with:
+
+  yarn dlx shadcn-vue@2.9.0 add <component>
+
+A file here may carry a local edit, and the next copy overwrites it. Put product
+behavior in the component that uses it, never in this tree, so a re-copy cannot
+lose it. The comment policy and ESLint do not read this directory: it is the
+registry's style, and a diff here is the registry's, not ours.

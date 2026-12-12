@@ -5,35 +5,7 @@ import ResearchPlanGraph from '@/components/ResearchPlanGraph.vue'
 import SectionHeading from '@/components/SectionHeading.vue'
 import { relationWords } from '@/lib/plan-graph'
 
-/**
- * A research plan, rendered as something a person reads rather than a database
- * form.
- *
- * **This component is a document.** Everything here displays; nothing here is a
- * control. The rule for the whole checkpoint: the plan doc shows text, and
- * `ResearchModifyPlan.vue` is the config panel. A work listed here is prose — an
- * italic title with its author and year — not a bordered row, because a border
- * reads as "you can click this", and the place to click is the panel docked above
- * the composer.
- *
- * That split exists for two reasons. The card scrolls away with the transcript, so
- * a reader deciding what to ask next would lose the controls; and mixing prose with
- * inputs made it impossible to tell what the plan *is* from what could be changed
- * about it.
- *
- * The question is not repeated. The plan arrives directly under the reader's own
- * message, so restating it made the card look like a new question rather than an
- * answer to the one on screen.
- *
- * The search queries are not on the page. They are instructions to the retrieval
- * layer, and showing them made the checkpoint look like a technical dump. Each
- * sub-question carries a rationale instead, which is the part a person can judge.
- */
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
-// The kind is still part of the payload, because the server uses it to decide
-// whether a concept is a named work worth scoping to. The card uses it to keep
-// works and authors out of the ideas list: an author is not an idea to
-// investigate, it is the source the ideas are read in.
 type PlanConcept = {
   id?: string
   term: string
@@ -65,41 +37,11 @@ const props = defineProps<{
   relations: PlanRelation[]
   /** The works and authors the plan is grounded in, resolved by the server. */
   works?: PlanWork[]
-  /**
-   * True when the harvest will read only these works.
-   *
-   * False means the search stays corpus-wide and will cite sources this card never
-   * named. The section's note used to promise that every claim cites one of the
-   * works listed, which was true for a scoped plan and false for a survey: a reader
-   * asked a synthesis question, saw one book listed, and got a report citing
-   * seventeen works. The list was never wrong, the promise was.
-   */
   scoped?: boolean
-  /**
-   * Works the corpus actually offers for this plan, found by searching its ideas.
-   *
-   * The list above only holds the works the PLAN named, which for a survey
-   * question is one book or none — while the report cited thirty-eight. This is
-   * what the reader was really asking for: the shape of what will be read.
-   */
   expected?: PlanWork[]
   /** True once the plan has been approved, so the card says so. */
   spent?: boolean
-  /**
-   * True when the job this plan belongs to stopped before writing a report.
-   *
-   * The plan itself is still worth reading — it is what the reader approved — but
-   * the checkpoint is over, so the card says so rather than leaving the dock to
-   * offer a Start that the server will refuse.
-   */
   failed?: boolean
-  /**
-   * Works the reader has staged for addition, and titles staged for removal.
-   *
-   * The panel owns the staging; the card shows it, so a reader who has scrolled
-   * back to the plan sees the pending change in the section it affects rather
-   * than only in the dock.
-   */
   pendingAdded?: string[]
   pendingRemoved?: string[]
 }>()
@@ -108,12 +50,6 @@ const concepts = computed(() => props.concepts ?? [])
 /** ideas are what the research is about; sources are what it reads. */
 const ideas = computed(() => concepts.value.filter((concept) => !isSource(concept)))
 const works = computed(() => props.works ?? [])
-/**
- * Two lists, because they are two different promises. A work the corpus holds
- * will be read; a work it does not hold is named because the question turns on
- * it, and saying so plainly is the only honest way to list it. The old
- * "(not in the corpus)" read as a broken source.
- */
 const pendingAdded = computed(() => props.pendingAdded ?? [])
 const pendingRemoved = computed(() => props.pendingRemoved ?? [])
 const heldWorks = computed(() =>
@@ -122,15 +58,6 @@ const heldWorks = computed(() =>
 const removedWorks = computed(() =>
   works.value.filter((work) => work.in_corpus && pendingRemoved.value.includes(work.title)),
 )
-/**
- * addedWorks excludes anything the plan already reads.
- *
- * A pending addition and a held work are the same thing once the write lands, so
- * the two lists briefly overlapped and the same book appeared twice — once with
- * its metadata and once as "(will be added)". The card is downstream of the
- * panel's staging and cannot know when that staging is stale, so it refuses to
- * print a duplicate rather than trusting its input.
- */
 const addedWorks = computed(() => {
   const held = new Set(works.value.map((work) => work.title.toLowerCase()))
   const seen = new Set<string>()
@@ -149,22 +76,6 @@ const expectedWorks = computed(() => {
   return (props.expected ?? []).filter((work) => !named.has(work.title.toLowerCase()))
 })
 
-/**
- * hasSourcesSection is whether the plan's sources block holds anything useful.
- *
- * It includes works the library lacks, so a plan naming only a missing work still
- * shows the note explaining why nothing can be read. A multi-line `v-if` here was
- * silently false for that case and the whole section vanished, which is the worst
- * outcome: the reader saw neither the sources nor the reason there were none.
- */
-/**
- * hasNamedWorks is whether the plan named any work at all.
- *
- * A survey question legitimately produces a plan with none: the corpus is the
- * subject, and the search finds its own sources. Without this the card printed a
- * "Sources it will read" heading over an empty list, which reads as a plan with no
- * sources rather than one aimed at everything.
- */
 const hasNamedWorks = computed(
   () =>
     heldWorks.value.length > 0 ||
@@ -173,13 +84,6 @@ const hasNamedWorks = computed(
     backgroundWorks.value.length > 0,
 )
 
-/**
- * namedWorksNote explains what the named works mean for the search.
- *
- * The distinction is real and invisible unless said: with focus-only on, the harvest
- * reads only the named works; otherwise they are read *as well as* the corpus. A reader
- * deciding whether to approve needs to know which of those they are getting.
- */
 const namedWorksNote = computed(() =>
   props.scoped
     ? 'The research reads only these works, and every claim cites one of them.'
@@ -202,14 +106,6 @@ const hasSourcesSection = computed(
     expectedWorks.value.length > 0,
 )
 
-/**
- * graphConcepts is what the diagram draws: the ideas a relation touches.
- *
- * A work, an author, and a concept the plan named but never used are not part of
- * the argument the diagram exists to show. They have their own sections, and
- * drawing them as dashed orphans made the picture mostly empty space with two
- * boxes cut off at the bottom.
- */
 const graphConcepts = computed(() => {
   const related = new Set<string>()
   for (const relation of props.relations ?? []) {
@@ -221,14 +117,6 @@ const graphConcepts = computed(() => {
 const relations = computed(() => props.relations ?? [])
 const subQuestions = computed(() => props.subQuestions ?? [])
 
-/**
- * terms resolves a relation's concept ids to the words the reader saw.
- *
- * A relation arrives as `{from: "c3", to: "c5"}`. Showing either id would be the
- * old failure — `c_two_mechanisms` on the page — so the sentence is built from
- * the concepts, and a relation whose endpoints are missing falls back to the
- * server's own sentence rather than printing an id.
- */
 const terms = computed(() => {
   const byID = new Map<string, string>()
   for (const concept of concepts.value) {
@@ -244,8 +132,6 @@ const readableRelations = computed(() =>
     termTo: terms.value.get(relation.to) ?? '',
     relation: relation.relation,
     why: (relation.why ?? '').trim(),
-    // A relation whose ends did not resolve keeps the server's sentence, which
-    // was written from the stored plan and therefore has the words.
     fallback: relation.sentence,
   })),
 )

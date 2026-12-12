@@ -1,8 +1,4 @@
 // The eval floor commands.
-//
-// A floor is a recorded measurement, so nothing here calls a model. Every command is
-// a file comparison, which is what makes it cheap enough to run on every local change
-// and honest enough to run in a review.
 package cli
 
 import (
@@ -59,9 +55,6 @@ func floorPath(flagValue string) string {
 	return evals.FloorFile
 }
 
-// currentDigest fingerprints the control set on disk, or returns empty when it cannot be
-// read. An unreadable set is not drift: the label's own figures are still checkable, and
-// inventing a mismatch would refuse a comparison for a reason the operator cannot see.
 func currentDigest(controlsDir string) string {
 	set, err := evals.ReadControlSet(controlsDir)
 	if err != nil {
@@ -138,8 +131,6 @@ func evalFloorCheck(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// Confirmations are applied before the comparison: a person saying "no" removes a
-	// control from the evidence, which changes the figure the floor is checked against.
 	confirmations, cerr := readConfirmations(*controlsDir, "")
 	if cerr != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", cerr)
@@ -151,12 +142,9 @@ func evalFloorCheck(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	report := floor.Check(evals.FloorCheckRequest{
-		Label:      *label,
-		Judge:      results.Judge,
-		Validation: results.Validation,
-		// The control text as it stands now. A label judged before a transform changed
-		// carries no digest of its own, so the current set is what "these figures were
-		// measured on" means for this comparison.
+		Label:          *label,
+		Judge:          results.Judge,
+		Validation:     results.Validation,
 		ControlsDigest: currentDigest(*controlsDir),
 	})
 	_, _ = fmt.Fprint(stdout, evals.RenderFloorReport(report))
@@ -306,14 +294,10 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// Targets and product notes are a person's judgement and cannot be derived from a
-	// label, so a re-record keeps them rather than deleting the goals it tracks.
 	previous, perr := evals.LoadFloor(floorPath(*floorFlag))
 	if perr == nil {
 		floor = evals.CarryForward(previous, floor)
 	}
-	// Targets are the one part a person chooses, so they are reapplied rather than
-	// derived: the stored validation has no opinion about where the work should go.
 	for _, spec := range targetFlags {
 		name, value, ok := strings.Cut(spec, "=")
 		if !ok {
@@ -332,8 +316,6 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 		}
 		floor = evals.WithTarget(floor, d, parsed)
 	}
-	// One load serves both the target check and the lower-floor guard, so a record
-	// cannot be compared against two different versions of itself.
 	if perr == nil && !*allowLower {
 		if err := evals.RefuseLoweredFloors(previous, floor); err != nil {
 			_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
@@ -350,8 +332,6 @@ func evalFloorSet(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: encode floor: %v\n", err)
 		return 1
 	}
-	// The header is written from the constant, not kept in the file: this path rebuilds
-	// the file from the record, so a comment stored in it would be lost on every write.
 	raw = append([]byte(evals.FloorHeader), raw...)
 	path := floorPath(*floorFlag)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

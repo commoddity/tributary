@@ -1,15 +1,4 @@
 <script setup lang="ts">
-/**
- * The research question the thread is answering, as a bar above the transcript.
- *
- * It used to be a `sticky` turn inside the transcript, which meant it only appeared once
- * the reader had scrolled down to that message: partway through a report there was no
- * reminder of what the report was answering. A header outside the scroll box is always
- * there, so the transcript itself is free to be only the conversation.
- *
- * Collapsible and open by default: pinned is exactly where four lines of the reader's own
- * question used to sit permanently in front of the report.
- */
 import { computed } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 

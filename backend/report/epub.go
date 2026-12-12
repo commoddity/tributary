@@ -18,7 +18,6 @@ import (
 func (r Report) EPUB() ([]byte, error) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	// mimetype must be the first entry and uncompressed.
 	mt, err := zw.CreateHeader(&zip.FileHeader{Name: "mimetype", Method: zip.Store})
 	if err != nil {
 		return nil, err
@@ -146,8 +145,6 @@ func (r Report) reportXHTML() string {
 		b.WriteString("</ul>\n")
 	}
 	if len(r.Sources) > 0 {
-		// A compiled report's numbering has gaps, so those numbers are written out: an
-		// ordered list counts from 1 and would contradict the prose above it.
 		tag := "ol"
 		if r.gapped() {
 			tag = "ul"

@@ -1,20 +1,9 @@
 // Agreement statistics for the judge.
-//
-// Raw percent agreement cannot tell a measuring instrument from a lenient one: a
-// judge that passes everything agrees with a person who passes everything, and it
-// agrees with itself on every re-run. Kappa subtracts the agreement that a constant
-// verdict would earn anyway, so a saturated dimension reports that it never varies
-// rather than a reassuring 100%.
 package evals
 
 import "math"
 
 // Kappa is a chance-corrected agreement figure.
-//
-// Defined is false when the expected agreement is 1: with every rating the same,
-// kappa's denominator is zero and the number is undefined rather than perfect. A
-// caller must print that case as "no variation: cannot assess", because a dimension
-// on which nothing ever fails is not a dimension.
 type Kappa struct {
 	Value     float64   `json:"value"`
 	Defined   bool      `json:"defined"`
@@ -23,10 +12,6 @@ type Kappa struct {
 }
 
 // CohenKappa compares two raters over paired verdicts.
-//
-// The inputs are two sequences of the same item, so a[i] and b[i] are the same
-// answer. Unequal lengths are a caller bug and report undefined rather than a
-// figure computed from a misaligned pair.
 func CohenKappa(a, b []bool) Kappa {
 	if len(a) == 0 || len(a) != len(b) {
 		return Kappa{}
@@ -58,13 +43,6 @@ func CohenKappa(a, b []bool) Kappa {
 }
 
 // FleissKappa measures agreement across raters on a fixed set of items.
-//
-// Fleiss's formula needs every item rated the same number of times, because the
-// chance agreement one item contributes depends on that count. Rather than refusing
-// the whole pool when a few items lost a repeat, the items rated the modal number of
-// times are pooled and the rest are dropped: measured on the baseline controls, five
-// judge errors out of 104 items otherwise left every dimension's stability undefined.
-// N reports how many items were used, so a reader can see what was dropped.
 func FleissKappa(items [][]bool) Kappa {
 	if len(items) < 1 || len(items[0]) < 2 {
 		return Kappa{}
@@ -73,8 +51,6 @@ func FleissKappa(items [][]bool) Kappa {
 	for _, item := range items {
 		counts[len(item)]++
 	}
-	// The modal rating count that is at least two; ties break towards the larger, so
-	// a complete run is never mistaken for a partial one.
 	best, bestN := 0, 0
 	for k, v := range counts {
 		if k < 2 {
@@ -98,8 +74,6 @@ func FleissKappa(items [][]bool) Kappa {
 	total := 0
 	trueTotal := 0
 	sumP := 0.0
-	// Counts must be keyed deterministically, so a two-category problem uses its
-	// own slots instead of a map.
 	for _, item := range items {
 		t := 0
 		for _, v := range item {

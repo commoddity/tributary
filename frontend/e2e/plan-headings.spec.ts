@@ -33,7 +33,6 @@ test('the search results block has an Aboreto heading', async ({ page }) => {
   const headings = await card.locator('h3').allTextContents()
   console.log(`HEADINGS: ${headings.join(' | ')}`)
 
-  // Same font family as the other section headings, not body text.
   const families = await card.locator('h3').evaluateAll((els) =>
     els.map((el) => getComputedStyle(el).fontFamily),
   )

@@ -36,7 +36,6 @@ func TestCheckReading_rejectsComplementaryChecksBothPresent(t *testing.T) {
 			checks := evals.ReadingChecksFor(q, tc.dim)
 			parts := make([]string, 0, len(checks))
 			for _, c := range checks {
-				// Both halves of the pair present, every other check absent.
 				present := c.ID == tc.both[0] || c.ID == tc.both[1]
 				quote := ""
 				if present {
@@ -54,8 +53,6 @@ func TestCheckReading_rejectsComplementaryChecksBothPresent(t *testing.T) {
 			if !strings.Contains(perr.Error(), "cannot both be true") {
 				t.Fatalf("error = %v, want it to name the contradiction", perr)
 			}
-			// A contradiction is a broken judgement, so it is retried rather than
-			// failing the answer outright.
 			if !evals.ShouldRetryJudgement(model.GenerateRequest{}, perr) {
 				t.Fatalf("error %q is not retried", perr)
 			}
@@ -77,8 +74,6 @@ func TestCheckReading_acceptsOneHalfOfEachPair(t *testing.T) {
 		{evals.DimDialecticalStructure, "DS-R2"},
 	} {
 		t.Run(string(tt.dim)+"/"+tt.present, func(t *testing.T) {
-			// A complete judgement needs every judged dimension, so the reply is built
-			// from the fixture and then this dimension's checks are replaced.
 			raw := judgeJSONFor(q)
 			checks := evals.ReadingChecksFor(q, tt.dim)
 			parts := make([]string, 0, len(checks))
@@ -128,7 +123,6 @@ func TestJudgeReading_retriesAMissingCheck(t *testing.T) {
 	q := readingQuestion()
 	complete := readingVerdictForTest(q, evals.DimDialecticalStructure)
 
-	// Drop the first check id out of the dialectical verdict.
 	broken := strings.Replace(complete, `{"id":"DS-F1",`, `{"id":"DS-F2",`, 1)
 	if broken == complete {
 		t.Fatal("the fixture did not contain DS-F1")
@@ -136,8 +130,6 @@ func TestJudgeReading_retriesAMissingCheck(t *testing.T) {
 
 	h := newHarness(t, harnessOpts{
 		questions: []evals.Question{q},
-		// The main call succeeds, then sense accuracy, then dialectical structure is
-		// malformed and retried, then analytic depth.
 		readingReplies: []string{
 			readingVerdictForTest(q, evals.DimSenseAccuracy),
 			broken,
@@ -153,8 +145,6 @@ func TestJudgeReading_retriesAMissingCheck(t *testing.T) {
 	if ans.Err != "" {
 		t.Fatalf("answer error: %s", ans.Err)
 	}
-	// One retry is recorded against the answer, which is how a run of malformed
-	// reading replies stays visible.
 	if ans.JudgementAttempts != 1 {
 		t.Fatalf("main attempts = %d, want 1: the reading retry is the reading call's",
 			ans.JudgementAttempts)
@@ -214,9 +204,6 @@ func TestParseJudgementFor_aPresentCheckNeedsAQuote(t *testing.T) {
 // cannot lift a report that stacked its points.
 func TestScoreJudgement_ignoresTheJudgesPass(t *testing.T) {
 	q := readingQuestion()
-	// A reply that claims a pass on every dimension while showing the stacking fault.
-	// DS-R2 must go absent too: "no sentence relates a claim" and "at least one does"
-	// cannot both be true, and the parser now rejects that pair.
 	raw := strings.Replace(judgeJSONFor(q),
 		`{"id":"DS-F1","present":false,"quote":"","note":"ok"}`,
 		`{"id":"DS-F1","present":true,"quote":"`+harnessAnswerQuote+`","note":"stacks"}`, 1)
@@ -301,7 +288,6 @@ func TestPlainLLM_keepsAPassFailAnalyticDepth(t *testing.T) {
 			t.Fatalf("%s should not be judged on the plain-model arm", d)
 		}
 	}
-	// One plain verdict per dimension is a complete reply for this arm.
 	raw := `{"verdicts":[`
 	parts := make([]string, 0, 5)
 	for _, d := range evals.UngroundedJudgeDimensions(q) {

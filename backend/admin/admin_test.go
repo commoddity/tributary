@@ -118,7 +118,6 @@ func TestAdminUsersList(t *testing.T) {
 	if body.Users[0].DailyUsed != 2 {
 		t.Fatalf("used = %d, want 2", body.Users[0].DailyUsed)
 	}
-	// The per-user override wins over the instance default.
 	if body.Users[0].DailyLimit != 3 {
 		t.Fatalf("limit = %d, want the override 3", body.Users[0].DailyLimit)
 	}

@@ -61,9 +61,6 @@ func TestParseFilledSheet(t *testing.T) {
 	}
 }
 
-// TestParseFilledSheet_reportsAnUnfinishedSheet is the rule that stops a half-done sheet
-// from becoming calibration. A blank verdict is not a pass and not a fail; it is a task
-// still to do, and the caller must be told rather than given a file that silently drops it.
 func TestParseFilledSheet_reportsAnUnfinishedSheet(t *testing.T) {
 	sheet := strings.Replace(filledSheet(),
 		"- Citation precision: FAIL — the marker points at a passage about something else.",
@@ -81,15 +78,11 @@ func TestParseFilledSheet_reportsAnUnfinishedSheet(t *testing.T) {
 	if !strings.Contains(problems[0], "q1") {
 		t.Errorf("the problem does not name the question: %q", problems[0])
 	}
-	// One verdict on that answer, not two: the unfinished one is absent, not defaulted.
 	if got := len(labels.Answers[0].Verdicts); got != 1 {
 		t.Errorf("verdicts on q1 = %d, want 1", got)
 	}
 }
 
-// TestParseFilledSheet_requiresAReason records that a bare PASS is not a label. The reason
-// is what makes agreement comparable: a verdict without one cannot be checked against the
-// judge's reasoning to see whether the two are measuring the same thing.
 func TestParseFilledSheet_requiresAReason(t *testing.T) {
 	sheet := strings.Replace(filledSheet(),
 		"- Faithfulness: PASS — the passage states the year and the actor.",

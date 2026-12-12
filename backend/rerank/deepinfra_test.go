@@ -66,8 +66,6 @@ func TestDeepInfra(t *testing.T) {
 		}
 	})
 
-	// The native route puts the model in the path and takes one query broadcast
-	// across documents, so both the URL and the body differ from Voyage's.
 	t.Run("posts native shape to the model path", func(t *testing.T) {
 		var method, path, auth string
 		var body map[string]any
@@ -104,7 +102,6 @@ func TestDeepInfra(t *testing.T) {
 		if body["instruction"] != "Given a research question, retrieve passages that answer it" {
 			t.Fatalf("instruction = %v", body["instruction"])
 		}
-		// Positional scores map onto candidates in order.
 		if len(got) != 2 || got[0].ChunkID != 7 || got[1].ChunkID != 9 {
 			t.Fatalf("scored = %+v", got)
 		}
@@ -113,8 +110,6 @@ func TestDeepInfra(t *testing.T) {
 		}
 	})
 
-	// A short score list would silently drop a candidate, and a long one would
-	// attach a score to a document that was never sent.
 	t.Run("rejects a score count mismatch", func(t *testing.T) {
 		for _, payload := range []string{`{"scores":[0.9]}`, `{"scores":[0.9,0.1,0.2]}`} {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

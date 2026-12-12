@@ -1,16 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-/**
- * The toast, seen in a real browser.
- *
- * The unit tests cover the mapping; this covers the thing the reader complained
- * about — a failure has to appear as a sentence with the cause behind a
- * disclosure, not as a paragraph of engine text.
- *
- * Against the Compose stack, not the isolated test origin:
- *
- *   TRIBUTARY_E2E_LIVE=1 yarn playwright test e2e/error-toast.spec.ts
- */
 test.use({ baseURL: 'http://127.0.0.1:5173' })
 
 async function signIn(page: import('@playwright/test').Page) {
@@ -32,8 +21,6 @@ async function signIn(page: import('@playwright/test').Page) {
 test('a failure arrives as a sentence with the cause behind a disclosure', async ({ page }) => {
   await signIn(page)
 
-  // Refuse the next research request, with the engine-style text a real failure
-  // carries, so the toast is fed exactly what the server would send.
   await page.route('**/v1/research', async (route) => {
     if (route.request().method() !== 'POST') {
       await route.continue()
@@ -56,14 +43,12 @@ test('a failure arrives as a sentence with the cause behind a disclosure', async
   const toast = page.getByTestId('toast')
   await expect(toast).toBeVisible({ timeout: 15_000 })
 
-  // A sentence, capitalised, ending in a full stop, and not the engine's wording.
   const message = page.getByTestId('toast-message')
   await expect(message).toContainText('already moved on')
   await expect(message).not.toContainText('not in a state that allows this')
   const text = (await message.textContent()) ?? ''
   expect(text.trim()).toMatch(/^[A-Z].*\.$/)
 
-  // The cause is available, but only after asking for it.
   await expect(page.getByTestId('toast-detail')).toHaveCount(0)
   await page.getByTestId('toast-detail-toggle').click()
   await expect(page.getByTestId('toast-detail')).toContainText('not in a state that allows this')

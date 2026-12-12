@@ -67,8 +67,6 @@ func TestSelect(t *testing.T) {
 		if !samePath(span.SectionPath, []string{"Body", "Part"}) {
 			t.Fatalf("path = %#v", span.SectionPath)
 		}
-		// The locator names the hit section, and that section came back whole,
-		// so the citation is not a window even though the article was longer.
 		if truncated {
 			t.Fatal("a section returned whole is not truncated")
 		}

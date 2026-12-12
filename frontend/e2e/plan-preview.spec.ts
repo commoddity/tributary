@@ -1,15 +1,5 @@
 import { expect, test } from '@playwright/test'
 
-/**
- * The plan checkpoint for a survey question, photographed.
- *
- * The complaint: the card listed one book, then the report cited thirty-eight
- * works. The preview now searches the plan's own ideas, so the card shows the
- * shape of what will be read.
- *
- *   TRIBUTARY_E2E_LIVE=1 TRIBUTARY_E2E_RESEARCH=1 \
- *     yarn playwright test e2e/plan-preview.spec.ts
- */
 test.use({ baseURL: 'http://127.0.0.1:5173' })
 test.setTimeout(10 * 60 * 1000)
 
@@ -40,7 +30,6 @@ test('a survey plan previews the works the corpus offers', async ({ page }) => {
   const preview = page.getByTestId('research-plan-expected')
   await expect(preview).toBeVisible({ timeout: 30_000 })
   const rows = preview.locator('li')
-  // More than a token gesture: the point is that the reader sees a range.
   await expect(rows.first()).toBeVisible()
   expect(await rows.count()).toBeGreaterThan(1)
   console.log(`PREVIEW ROWS: ${await rows.allTextContents()}`)

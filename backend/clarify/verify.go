@@ -11,12 +11,6 @@ import (
 )
 
 // CitationRef is one citation parsed from an answer.
-//
-// An empty Quote is a bare pointer: the model asserted a claim in its own
-// words and named the passage that supports it. That is the normal citation
-// form for synthesis, and treating it as unsupported forced every sentence to
-// carry a verbatim span — which is what made answers read as a list of quotes
-// joined by nothing.
 type CitationRef struct {
 	N     int
 	Quote string
@@ -37,16 +31,6 @@ type DroppedCitation struct {
 	Reason string
 }
 
-// An answer cites a passage in any of three forms, and a real answer mixes them:
-//
-//	[1] "quoted span"     marker, then the evidence
-//	"quoted span" [1]     evidence, then the marker
-//	[1]                   a bare pointer
-//
-// All three name the same passage. Recognising only the first order silently dropped
-// every citation in an answer written the second way — a measured synthesis had 57
-// markers and verified zero. The bare form is what synthesis needs: a claim in the
-// model's own words, checked against a passage, without reprinting it.
 var (
 	citeMarkerFirst = regexp.MustCompile(`\[(\d+)\]\s+(?:"|“)(.*?)(?:"|”)`)
 	citeQuoteFirst  = regexp.MustCompile(`(?:"|“)(.*?)(?:"|”)\s*\[(\d+)\]`)
@@ -61,11 +45,6 @@ type positioned struct {
 }
 
 // citationRefs returns the citations on one line in the order they appear.
-//
-// The quoted forms run first so their spans are known: a bare marker inside a
-// quoted span is part of the quotation, not a second citation. Results are
-// sorted by position, so a line mixing the forms yields its citations left to
-// right.
 func citationRefs(line string) []CitationRef {
 	var found []positioned
 	for _, m := range citeMarkerFirst.FindAllStringSubmatchIndex(line, -1) {
@@ -86,7 +65,6 @@ func citationRefs(line string) []CitationRef {
 		if overlaps(found, m[0], m[1]) {
 			continue
 		}
-		// `[1](https://…)` is a markdown link, not a citation.
 		if strings.HasPrefix(line[m[1]:], "(") {
 			continue
 		}
@@ -134,13 +112,6 @@ func ParseCitations(answer string) []CitationRef {
 }
 
 // Verify returns surviving citations and drops invalid ones.
-//
-// A bare marker survives on its passage number alone: the model named a
-// passage it was given, and reprinting that passage to prove it is the
-// behaviour this check used to force. A quoted span is still held to the
-// strict test — it must appear in the cited passage character for character —
-// because a wrong quotation is a fabricated fact, whereas a bare marker is an
-// attributive claim the reader can check in one click.
 func Verify(answer string, passages []Passage) (ok []VerifiedCitation, bad []DroppedCitation) {
 	byN := map[int]Passage{}
 	for _, p := range passages {
@@ -152,10 +123,6 @@ func Verify(answer string, passages []Passage) (ok []VerifiedCitation, bad []Dro
 			bad = append(bad, DroppedCitation{Ref: ref, Reason: "unknown_passage"})
 			continue
 		}
-		// The comparison lives in backend/reading/quote.go, because a research job and an
-		// evaluation check the same thing and were disagreeing about punctuation: a
-		// quotation ending "…unity," against a source reading "…unity." was accepted by one
-		// and rejected here.
 		if ref.Quoted() && !reading.QuoteAppears(ref.Quote, p.Text) {
 			bad = append(bad, DroppedCitation{Ref: ref, Reason: "quote_not_found"})
 			continue
@@ -165,17 +132,9 @@ func Verify(answer string, passages []Passage) (ok []VerifiedCitation, bad []Dro
 	return ok, bad
 }
 
-// closesQuote reports whether a marker closes a quotation rather than following a
-// sentence of the answer's own prose.
-//
-// The punctuation that ends a quotation sits inside the closing quote
-// (`… point!" [10]`), so the closing mark comes *after* the sentence terminator.
-// A marker that follows it is the quote-then-marker citation form, which is
-// correct; one that follows prose punctuation is a marker opening a sentence.
 func closesQuote(line string, start, _ int) bool {
 	runes := []rune(line)
 	at := len([]rune(line[:start]))
-	// The terminator itself. Look immediately after it for a closing quote.
 	for at < len(runes) {
 		switch runes[at] {
 		case '!', '?', '.', ')', ' ':
@@ -201,17 +160,6 @@ func atoi(s string) int {
 	return n
 }
 
-// denseCitations renumbers an answer's markers in reading order, returning the
-// rewritten answer and the passage-slot to answer-number map.
-//
-// The model is given passages 1..n and cites whichever it needs, so an answer reads
-// "[1] [3] [4] [6]" and a reader cannot follow the gaps. Here the first passage the
-// answer actually cites becomes [1].
-//
-// Only verified references are renumbered, and an unverified marker is removed: a
-// reader seeing "[9]" beside a list ending at [7] reads it as citing a passage that does
-// not support the claim. An uncited claim is honest and visible; a phantom number is
-// neither.
 func denseCitations(draft string, passages []Passage, ok []VerifiedCitation) (string, map[int]int) {
 	if len(ok) == 0 {
 		return draft, map[int]int{}
@@ -224,7 +172,6 @@ func denseCitations(draft string, passages []Passage, ok []VerifiedCitation) (st
 	out := bareMarkerPattern.ReplaceAllStringFunc(draft, func(match string) string {
 		slot := atoi(match[1 : len(match)-1])
 		if !verified[slot] {
-			// Drop the marker, and any space that would be left doubled.
 			return ""
 		}
 		n, seen := dense[slot]

@@ -7,11 +7,24 @@ A research job is a row in Postgres. It outlives the process that started it. Th
 
 ## States
 
-```text
-planning → awaiting_review → harvesting → writing → reviewing → done
+```mermaid
+stateDiagram-v2
+    [*] --> planning
+    planning --> awaiting_review
+    planning --> harvesting: follow-up only
+    awaiting_review --> harvesting
+    harvesting --> writing
+    writing --> reviewing
+    reviewing --> harvesting: at most twice
+    reviewing --> done
+    done --> [*]
+    failed --> [*]
+    cancelled --> [*]
 ```
 
 `failed` and `cancelled` can be reached from any state that is not already finished. `done`, `failed`, and `cancelled` do not move again.
+
+The edges live in one table, `research.Transitions`, and `Allowed` refuses anything absent from it. A test walks the table and proves every state is reachable from `planning` and every terminal state has no exit, so a state cannot appear in the UI or a log without the machine being able to enter it.
 
 A worker claims `planning`, `harvesting`, `writing`, and `reviewing`. It does not claim `awaiting_review`. That state waits for a person to approve the plan or cancel the job. Approving moves the job to `harvesting`.
 

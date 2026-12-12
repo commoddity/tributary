@@ -6,14 +6,6 @@ import (
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// TestFloorCheck_callsRewrittenControlsDrift is the regression for a floor that could not
-// see its own controls change.
-//
-// The floor records the judge model and every prompt version. None of those move when a
-// transform is rewritten in Go: `strip_causal` moved from a connective rule to a
-// structural one and every version still matched, so `floor check` reported the figures
-// as met while the defects they measured had been replaced. A comparison across that
-// change measures the control as well as the judge.
 func TestFloorCheck_callsRewrittenControlsDrift(t *testing.T) {
 	a := neutralAnswer()
 	broken, err := evals.CloneAnswer(a)
@@ -54,10 +46,9 @@ func TestFloorCheck_callsRewrittenControlsDrift(t *testing.T) {
 		},
 	}
 	report := floor.Check(evals.FloorCheckRequest{
-		Label:      "after",
-		Judge:      evals.JudgeRecord{Provider: "fake", Model: "m", PromptVersions: map[string]string{"eval_judge.prompt": "v10"}},
-		Validation: nil,
-		// The same prompts, different control text.
+		Label:          "after",
+		Judge:          evals.JudgeRecord{Provider: "fake", Model: "m", PromptVersions: map[string]string{"eval_judge.prompt": "v10"}},
+		Validation:     nil,
 		ControlsDigest: evals.ControlSetDigest(rebuilt),
 	})
 	if report.Drift == "" {

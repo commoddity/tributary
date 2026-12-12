@@ -1,15 +1,4 @@
 <script setup lang="ts">
-/**
- * The one control that opens the thread's source list.
- *
- * One component for both places it appears — the composer card and the pinned research
- * question — because they do the same thing and were drifting apart: the dock said "View
- * all Sources (25)" and the question said "25 works cited", with different shapes.
- *
- * The expand icon is the affordance: a chevron said "this opens a list below it", which
- * was true of the old anchored panel and is wrong now that the list is a modal. A
- * maximise mark says "this opens something over what you are reading".
- */
 import { computed } from 'vue'
 import { Maximize2Icon } from '@lucide/vue'
 

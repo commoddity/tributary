@@ -1,31 +1,11 @@
-/**
- * Turns a citation into the details a reader needs before deciding whether to
- * open the source.
- *
- * The server sends the pieces separately and some are optional, so the order and
- * the omissions live here rather than in a template: a field that is missing must
- * disappear cleanly, not render as "undefined" or an empty row.
- */
 import type { CitationPayload } from './api'
 
 /** A downloadable file, as opposed to a page. */
 const FILE_PATTERN = /\.(epub|pdf|mobi|azw3?)$/i
 
-/**
- * isFileLink reports whether a server-resolved link points at a file.
- *
- * The query string and fragment are dropped before testing, because a page's
- * address can legitimately contain ".pdf" in its parameters while still being an
- * HTML page. Only the path decides.
- *
- * This is only ever a hint for which affordance to offer, never a permission
- * check: the server decides whether a link exists at all, and the extension is
- * the one part of that decision the client can see. A book's `source_link` is the
- * EPUB or PDF, while an article's is the page itself.
- */
 export function isFileLink(url: string | undefined): boolean {
   if (!url) return false
-  let path = url
+  let path: string
   try {
     const parsed = new URL(url, 'https://placeholder.invalid')
     path = parsed.pathname
@@ -51,31 +31,17 @@ export type CitationDetails = {
   /** Publication date, already formatted for display. */
   date: string
   summary: string
-  /**
-   * Page URL for the external-link action. Prefer the document's own page
-   * (`source_link` when it is not a file); otherwise the publication site
-   * (`source_url`) when that is a page. Empty when neither qualifies.
-   */
   externalUrl: string
   /** File URL for the download action, when `source_link` is a book/report file. */
   downloadUrl: string
   quote: string
 }
 
-/**
- * citationChipLabel is the text of the marker in the sentence.
- *
- * The model emits a passage number. This renders who wrote the passage and
- * which work it is, from the record, so the prose does not have to. A kind
- * other than book is included because a commentary and a primary text must
- * not look the same in the sentence. A passage with neither author nor title
- * falls back to the number.
- */
 export function citationChipLabel(citation: CitationPayload): string {
   const who = shortAuthors(citation.authors)
   const title = (citation.title ?? '').trim()
   const kind = (citation.kind ?? '').trim()
-  let label = ''
+  let label: string
   if (who !== '' && title !== '') label = `${who}, ${title}`
   else label = title || who
   if (label !== '' && kind !== '' && kind !== 'book') label = `${label} · ${kind}`
@@ -83,13 +49,6 @@ export function citationChipLabel(citation: CitationPayload): string {
   return label
 }
 
-/**
- * worksRead lists each cited work once, in the order the citations arrive.
- *
- * Two passages of one document are one work. A document id is the identity
- * when the server sent one; otherwise the chip label is, which is all a
- * citation without a document id can be distinguished by.
- */
 export function worksRead(citations: CitationPayload[]): string[] {
   const seen = new Set<string>()
   const out: string[] = []
@@ -104,18 +63,6 @@ export function worksRead(citations: CitationPayload[]): string[] {
   return out
 }
 
-/**
- * citedWorks groups citations by the work they come from.
- *
- * The dock is a list of works, not of passes: a book cited from five passages is
- * one entry with five numbers, because a reader looking for "where does this
- * book say that" wants the book once and the places in it. Each number stays its
- * own control, since the passages are what the reader actually opens.
- *
- * Duplicate numbers cannot occur within one work — the server assigns one number
- * per passage, and a passage belongs to exactly one work — but they are
- * deduplicated anyway so a replayed conversation cannot grow a repeated marker.
- */
 export type CitedWork = {
   /** The work's display name, without the byline. */
   title: string
@@ -149,13 +96,6 @@ export function citedWorks(citations: CitationPayload[]): CitedWork[] {
   return order.map((key) => byKey.get(key)).filter((work): work is CitedWork => work !== undefined)
 }
 
-/**
- * workKey identifies the work a citation belongs to.
- *
- * A document id is the real identity. Without one, the title is the best
- * available answer; two different works sharing a title is a rarer problem than
- * showing the same book twice, which is the one a reader notices.
- */
 function workKey(citation: CitationPayload): string {
   const id = citation.document_id
   if (id !== undefined && id > 0) return `d:${id}`
@@ -170,7 +110,8 @@ function workTitle(citation: CitationPayload): string {
   return who !== '' ? who : `Passage ${citation.n}`
 }
 
-/** shortAuthors reduces a byline to surnames, which is what a chip can hold. */function shortAuthors(authors: string[] | undefined): string {
+/** shortAuthors reduces a byline to surnames, which is what a chip can hold. */
+function shortAuthors(authors: string[] | undefined): string {
   const names = (authors ?? []).map((name) => name.trim()).filter((name) => name !== '')
   const surnames = names.map(surname)
   if (surnames.length === 0) return ''
@@ -217,14 +158,6 @@ function webURL(value: string): boolean {
   }
 }
 
-/**
- * pageURL picks a non-file http(s) address suitable for "open in a new tab".
- *
- * A book's `source_link` is the EPUB or PDF, so the publication site is the
- * fallback. An article's `source_link` is the page itself and wins. Only
- * absolute http(s) addresses qualify: a `javascript:` or `data:` value in a
- * citation field must never become an anchor, however it got there.
- */
 function pageURL(citation: CitationPayload): string {
   const link = (citation.source_link ?? '').trim()
   if (webURL(link) && !isFileLink(link)) return link
@@ -233,12 +166,6 @@ function pageURL(citation: CitationPayload): string {
   return ''
 }
 
-/**
- * citationDetails assembles the popover model from one citation.
- *
- * `source` falls back to the payload's `source_name` only. The older `source`
- * field is the provider slug and is deliberately never used as a label.
- */
 export function citationDetails(citation: CitationPayload): CitationDetails {
   const link = (citation.source_link ?? '').trim()
   return {
@@ -255,13 +182,6 @@ export function citationDetails(citation: CitationPayload): CitationDetails {
   }
 }
 
-/**
- * citationActions decides which buttons a popover offers.
- *
- * Expand is always available: the reader can show the passage in context even
- * when there is no outbound link. External and download are independent: a book
- * can offer both a publisher page and an EPUB download when each URL is present.
- */
 export function citationActions(details: CitationDetails): CitationAction[] {
   const actions: CitationAction[] = []
   if (details.externalUrl) actions.push('external')
@@ -277,15 +197,6 @@ export const ACTION_LABELS: Record<CitationAction, { label: string; hint: string
   expand: { label: 'Show in context', hint: 'Opens the passage in the reading panel' },
 }
 
-/**
- * citationReference is the one-line entry for the reference list, in the order a
- * reader expects: who wrote it, what it is called, where it was published, when,
- * and at what address.
- *
- * Every part is optional and an absent one is simply skipped, so a document with
- * only a title still produces a usable line. `citation.source` is never used:
- * that field is the provider slug.
- */
 export function citationReference(citation: CitationPayload): {
   byline: string
   title: string

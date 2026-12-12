@@ -24,8 +24,6 @@ func TestAttributionIssues(t *testing.T) {
 			want: nil,
 		},
 		{
-			// A marker after a closing quote cites the quotation; that is the
-			// quote-then-marker form, not a sentence opening with a number.
 			name: "a marker after a closing quote is a citation, not a leader",
 			in:   `He calls it a "free gift." [3] The next point follows.`,
 			want: nil,
@@ -82,16 +80,6 @@ func TestAttributionIssues(t *testing.T) {
 }
 
 // TestAttributionIssues_vagueSubject covers the other half of the naming rule.
-//
-// The prompt forbids "the passages" and "the corpus" wherever a name belongs, and
-// the model kept writing them, so the count is mechanical. Three exemptions keep it
-// from flagging ordinary prose:
-//
-//   - a closing limitation, where the corpus as a whole is what is being described;
-//   - a line that carries a citation marker, because the reader has a link to follow
-//     and the sentence is synthesis rather than an unsupported claim. Measured on the
-//     stored reports, 32 of 50 flagged lines cited a marker.
-//   - a heading, which is a label for what follows rather than a claim.
 func TestAttributionIssues_vagueSubject(t *testing.T) {
 	tests := []struct {
 		name string

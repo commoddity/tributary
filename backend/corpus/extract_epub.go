@@ -13,18 +13,11 @@ import (
 	"golang.org/x/net/html"
 )
 
-// extractEPUB reads an EPUB as ordered sections. EPUB reading is not what
-// epub.mdc covers (that spoke is about writing EPUB for report export), so the
-// OPF is parsed directly here: the spine, not the filename order, is the
-// reading order.
 func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body, error) {
 	if err := ctx.Err(); err != nil {
 		return Body{}, err
 	}
 
-	// An EPUB is a zip, so a remote one is read from memory through the same
-	// reader as a local file. Reading only from disk would make every
-	// URL-located book unimportable, which is most of them.
 	zr, closeFn, err := openEPUB(ctx, item, ref, opts)
 	if err != nil {
 		return Body{}, err
@@ -72,7 +65,7 @@ func extractEPUB(ctx context.Context, item Item, ref string, opts Options) (Body
 		entry := path.Join(base, href)
 		raw, err := readZipFile(zr, entry)
 		if err != nil {
-			continue // a missing spine entry is skipped, not fatal
+			continue
 		}
 		text, title := xhtmlText(raw)
 		if strings.TrimSpace(text) == "" {
@@ -102,8 +95,6 @@ func openEPUB(ctx context.Context, item Item, ref string, opts Options) (*zip.Re
 	if opts.Fetch == nil {
 		return nil, nil, fmt.Errorf("fetch a remote epub (%s) without a fetcher", display(ref))
 	}
-	// The book download follows a redirect to object storage, where the file
-	// usually lives. The type was already verified by BookDownloadURL.
 	raw, err := opts.Fetch.GetBookFile(ctx, ref, opts.maxBytes())
 	if err != nil {
 		return nil, nil, fmt.Errorf("fetch epub: %w", err)

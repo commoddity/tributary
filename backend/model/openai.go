@@ -42,10 +42,6 @@ func (b *RawBackend) Generate(ctx context.Context, modelID string, req GenerateR
 }
 
 // applySampling copies the optional sampling controls onto a request.
-//
-// One function for both call paths so Generate and Stream cannot diverge: a temperature
-// applied to the blocking call and forgotten on the streaming one would make the same job
-// behave differently depending on which path ran.
 func applySampling(params *openai.ChatCompletionNewParams, req GenerateRequest) {
 	if req.Temperature != nil {
 		params.Temperature = openai.Float(*req.Temperature)

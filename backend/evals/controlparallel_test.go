@@ -13,13 +13,6 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 )
 
-// promptCaller answers each call from its prompt, so a reply does not depend on the
-// order concurrent calls happen to run in.
-//
-// A strictly ordered fake queue cannot do this: with four calls in flight, whichever
-// one reaches the queue first takes the next reply, so a serial and a concurrent run
-// would assign different replies to the same item and the comparison would be noise
-// rather than a test of concurrency.
 type promptCaller struct {
 	delay time.Duration
 	// reply is built from the prompt, so the caller can tell a main judge call from a
@@ -144,20 +137,12 @@ func TestJudgeControlRun_concurrentIsFaster(t *testing.T) {
 	if parallelTook >= serialTook {
 		t.Fatalf("parallel took %v and serial took %v; nothing was overlapped", parallelTook, serialTook)
 	}
-	// A generous bound: exact speed-up depends on scheduling, so this asserts the
-	// property rather than a ratio that would flake on a loaded machine.
 	if parallelTook > serialTook/2 {
 		t.Fatalf("parallel took %v against serial %v: less than a 2x overlap for four items",
 			parallelTook, serialTook)
 	}
 }
 
-// TestJudgeControlRun_concurrentOutputMatchesSerial is the property that makes a
-// stored label a measurement: concurrency must not change what is written.
-//
-// The replies are chosen from the prompt rather than from a queue, so an overlapping
-// call receives the reply for its own dimension and the comparison isolates
-// concurrency as the only difference.
 func TestJudgeControlRun_concurrentOutputMatchesSerial(t *testing.T) {
 	set := parallelSet()
 	q := neutralQuestion()
@@ -206,14 +191,12 @@ func TestJudgeControlRun_concurrentOutputMatchesSerial(t *testing.T) {
 func TestJudgeControlRun_concurrentCapStillStops(t *testing.T) {
 	set := parallelSet()
 	q := neutralQuestion()
-	// Each call bills a whole dollar of input, so a two-dollar cap admits two of them.
 	rec := &model.MemRecorder{}
 	chain := &model.Chain{
 		Chat: []model.Hop{{Provider: "fake", Caller: promptCaller{
 			reply: dispatcher(q), rec: rec,
 		}}},
 	}
-	// Override the usage so every call is a whole dollar.
 	chain.Chat[0].Caller = expensiveCaller{inner: promptCaller{reply: dispatcher(q), rec: rec}}
 	prices := model.NewPriceTable([]config.PriceRow{{Provider: "fake", Model: "m", InputPerMtok: 1}})
 	runner := evals.NewRunner(evals.Options{
@@ -221,8 +204,6 @@ func TestJudgeControlRun_concurrentCapStillStops(t *testing.T) {
 	})
 	got, err := evals.JudgeControlRun(t.Context(), runner, evals.ControlJudgeRequest{
 		Set: set, Label: "capped", Reps: 1, Concurrency: 4, MaxCost: 2, Prices: prices,
-		// Each call bills a dollar, so the cap must count work in flight rather than
-		// only work that has settled.
 		PerCallEstimate: 1.0,
 	})
 	if err != nil {
@@ -234,8 +215,6 @@ func TestJudgeControlRun_concurrentCapStillStops(t *testing.T) {
 	if len(got.Results) >= 1+len(set.Items) {
 		t.Fatalf("results = %d, want fewer than the whole set under a $2 cap", len(got.Results))
 	}
-	// Two dollars admits two calls at a dollar each, and the estimate reserves the
-	// slot before the call settles, so the run stops near two rather than near six.
 	if len(got.Results) > 3 {
 		t.Fatalf("results = %d, want at most 3 with a $2 cap and $1 calls", len(got.Results))
 	}
@@ -264,14 +243,6 @@ func (c expensiveCaller) Stream(ctx context.Context, modelID string, req model.G
 // Assert expensiveCaller implements the chain's caller contract.
 var _ model.Caller = expensiveCaller{}
 
-// TestJudgeControlRun_recordsItsOwnDuration is what makes the next estimate able to
-// report hours instead of leaving the operator to guess.
-// TestJudgeControlRun_recordsEveryPromptItReads is the drift guard's input.
-//
-// eval_reading.prompt is where the depth verdict now comes from, but it is not read by
-// the main judge call, so it was easy to leave out of the recorded set. A comparison
-// that could not see it would call a v1-reading label and a v2-reading label the same
-// instrument.
 func TestJudgeControlRun_recordsEveryPromptItReads(t *testing.T) {
 	set := parallelSet()
 	runner := dispatchRunner(t, 0, neutralQuestion())
@@ -282,7 +253,6 @@ func TestJudgeControlRun_recordsEveryPromptItReads(t *testing.T) {
 	if err != nil {
 		t.Fatalf("JudgeControlRun: %v", err)
 	}
-	// One of these is what each kind of call reads, including the reading call.
 	for _, name := range []string{"eval_judge.prompt", "eval_reading.prompt", "eval_claim.prompt"} {
 		if _, ok := got.Judge.PromptVersions[name]; !ok {
 			t.Fatalf("%s is not recorded; recorded: %v", name, got.Judge.PromptVersions)

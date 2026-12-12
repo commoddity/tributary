@@ -26,22 +26,9 @@ export type ChatMessage = {
    */
   kind?: string
   payload?: ResearchTurnPayload
-  /**
-   * pending marks a local message the server has not confirmed yet. A research
-   * request drafts its plan synchronously and can take half a minute, so the
-   * question is shown immediately; the first thread reload replaces the whole
-   * array, which is what removes it.
-   */
   pending?: boolean
 }
 
-/**
- * useConversation owns the conversation list and the transcript.
- *
- * It no longer sends anything. Every answer on this page is either a research job
- * the server narrates into the thread, or a clarification the server writes into
- * it, so the view sends and this composable reads.
- */
 export function useConversation() {
   const messages = ref<ChatMessage[]>([])
   const conversationId = ref('')
@@ -85,15 +72,6 @@ export function useConversation() {
     }
   }
 
-  /**
-   * loadConversation replaces the thread from the server.
-   *
-   * A running clarification streams tokens into the transcript, so a reload while
-   * it streams would drop what is on screen. A research run is the opposite —
-   * nothing streams, the server writes turns, and the thread must be reloaded to
-   * see them. `force` is that distinction, and it is set by the research follower
-   * and by the clarification's reload after the stream ends.
-   */
   async function loadConversation(id: string, options: { force?: boolean } = {}) {
     const gen = generation
     try {

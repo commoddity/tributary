@@ -8,11 +8,6 @@ import (
 )
 
 // The fixtures below deliberately use invented vocabulary.
-//
-// A test fixture that names real authors, works or topics is a defect whether or not the
-// fixture-term scan happens to know the words: the repo's tests must not depend on what any
-// particular corpus contains, or the tests start testing the corpus rather than the parser. See
-// `.cursor/rules/private-material.mdc` and scripts/check-fixture-terms.sh.
 const (
 	subjectA  = "Why does the northern province still lag behind the south?"
 	subjectB  = "Is there a real disagreement about which farmers the reform was for?"
@@ -25,11 +20,6 @@ const (
 	asideNote = "I held back a question about something I assumed you would not have."
 )
 
-// formsCSV is a form export in the shape a hand-built form actually produces: a timestamp, an
-// email, then several questions each with a standard and an optional location.
-//
-// The multi-line answers matter. A paragraph answer contains commas and newlines, which a naive
-// line split would destroy, and the quotes around a field containing a quote are doubled.
 var formsCSV = `Timestamp,Email Address,Your question 1,What a good answer 1 would have to contain,Where you would look 1,Your question 2,What a good answer 2 would have to contain,Where you would look 2
 2026/12/08 9:14:22,a@example.org,"` + subjectA + `","` + standardA + `","` + locationA + `",,
 2026/12/08 9:31:05,b@example.org,"` + subjectB + `","` + standardB + `",,"What does ""the reform"" let you see that ""the policy"" does not?","It should give the analytic content, not just the phrase, and name the cases it applies to.",Two more names
@@ -42,7 +32,6 @@ func TestParseFormsCSV_readsOneRowPerRespondent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	// One question from row 1, two from row 2.
 	if len(got) != 3 {
 		t.Fatalf("got %d questions, want 3: %+v", len(got), got)
 	}
@@ -105,8 +94,6 @@ func TestParseFormsCSV_reportsAQuestionWithoutAStandard(t *testing.T) {
 	if len(problems) != 1 || !strings.Contains(problems[0], "no standard") {
 		t.Fatalf("problems = %v, want one about a missing standard", problems)
 	}
-	// The problem must name the spreadsheet row a person can find, counting the header, and
-	// say who submitted it so the omission can be chased up rather than guessed at.
 	if !strings.Contains(problems[0], "row 2") {
 		t.Fatalf("the problem does not name the row: %v", problems[0])
 	}
@@ -115,9 +102,6 @@ func TestParseFormsCSV_reportsAQuestionWithoutAStandard(t *testing.T) {
 	}
 }
 
-// TestParseFormsCSV_survivesARaggedRow stops one respondent who skipped everything from
-// failing the import for everybody else. A form CSV has short rows whenever somebody skips a
-// question, and a short row is blank answers rather than an error.
 func TestParseFormsCSV_survivesARaggedRow(t *testing.T) {
 	sheet := strings.Join([]string{
 		`Email Address,Your question 1,What a good answer 1 would have to contain`,
@@ -199,7 +183,6 @@ func TestParseFormsCSV_keepsTheAnythingElseColumn(t *testing.T) {
 	if !strings.Contains(got[0].Else, "held back") {
 		t.Fatalf("the Anything else column was dropped: %+v", got[0])
 	}
-	// And it must reach the set, where IntakeToSet lifts it into the description.
 	set := IntakeToSet("imported", got)
 	if !strings.Contains(set.Description, "held back") {
 		t.Fatalf("the note did not reach the set description: %q", set.Description)
@@ -235,7 +218,6 @@ func TestIntakeToSet_keepsEveryAuthor(t *testing.T) {
 	if !strings.Contains(set.Description, "b@example.org") {
 		t.Fatalf("the second author was dropped: %q", set.Description)
 	}
-	// And the set must load, which is the point of building a Set rather than a list.
 	raw, merr := yaml.Marshal(set)
 	if merr != nil {
 		t.Fatalf("marshal: %v", merr)

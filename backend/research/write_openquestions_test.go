@@ -10,14 +10,6 @@ import (
 	"github.com/commoddity/tributary/backend/report"
 )
 
-// TestAssemble_rewritesIdsInOpenQuestions is a regression for reports shipping raw evidence ids
-// to readers.
-//
-// The prose was renumbered to footnote numbers and the open questions were copied verbatim, so a
-// reader was shown "which chapter contains the passage in [3944]" — a chunk id that resolves to
-// nothing they can see. A measurement caught it because the judge read those ids as citations
-// pointing at no supplied passage and failed citation precision on every report with an open
-// question.
 func TestAssemble_rewritesIdsInOpenQuestions(t *testing.T) {
 	draft := writeDraft{
 		Summary: "A claim [500].",
@@ -49,11 +41,9 @@ func TestAssemble_rewritesIdsInOpenQuestions(t *testing.T) {
 			t.Fatalf("a raw chunk id survived into an open question: %q", q)
 		}
 	}
-	// The first question's markers must become the same dense numbers the prose uses.
 	if !strings.Contains(rep.OpenQuestions[0], "[1]") {
 		t.Fatalf("the marker was not rewritten to a footnote number: %q", rep.OpenQuestions[0])
 	}
-	// A question with no marker is kept as written.
 	if !strings.Contains(rep.OpenQuestions[1], "no marker at all") {
 		t.Fatalf("an unmarked question was dropped: %q", rep.OpenQuestions[1])
 	}

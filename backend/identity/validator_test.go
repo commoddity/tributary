@@ -96,8 +96,7 @@ func TestValidator(t *testing.T) {
 	key := rsaOnce()
 
 	tests := []struct {
-		name string
-		// token builds a token from the fixture, or returns a literal one.
+		name            string
 		token           func(t *testing.T, f *validatorFixture) string
 		wantSub         string
 		wantPerms       []auth.Permission
@@ -348,7 +347,6 @@ func TestValidatorRotation(t *testing.T) {
 	t.Run("rotated set drops the old kid", func(t *testing.T) {
 		f := newValidatorFixture(t)
 		f.issuer.set(jwk(t, "new", &other.PublicKey))
-		// Past the cache TTL, so the known kid is refetched and then gone.
 		f.now = f.now.Add(11 * time.Minute)
 		f.v.keys.limiter = rate.NewLimiter(rate.Inf, 1)
 		old := f.sign(t, jwt.MapClaims{

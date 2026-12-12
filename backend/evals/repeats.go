@@ -1,13 +1,4 @@
 // Comparing several runs of the same configuration.
-//
-// A single run is a sample, not a value. Measured on this project: the same retrieval
-// configuration run four times returned recall@5 in a range of 0.017, because the remote
-// cross-encoder reranker orders the same passages slightly differently on each call. And a
-// judged run varies further still, because generation is sampled.
-//
-// So a comparison is only honest when it reports two ranges and says whether they overlap.
-// This file turns a set of saved reports into that statement, because doing it by hand is
-// how a 0.017 difference gets reported as a finding.
 package evals
 
 import (
@@ -97,8 +88,6 @@ func SampleOf(name string, r Report) RunSample {
 				out.PerQuestion = per
 			}
 			out.CostUSD += b.CostUSD
-			// A baseline that also retrieved carries the retrieval figures, so a
-			// judged run can report both.
 			if out.Recall == 0 && b.Retrieves() {
 				out.Recall = b.Recall[5]
 				out.NDCG = b.NDCG
@@ -175,15 +164,6 @@ func rangeOf(samples []RunSample, pick func(RunSample) float64) Range {
 }
 
 // Distinguishable reports whether two groups differ by more than their own spread.
-//
-// The test is crude and conservative on purpose: the gap between the group means must
-// exceed the larger spread. A real significance test needs more samples than a handful of
-// eval runs can afford, and this still catches the failure it guards against — a difference
-// the size of the noise reported as a finding.
-//
-// **A group of one run has no measured spread**, so its spread is zero and any difference
-// would look distinguishable. That is the exact error this file exists to prevent, so fewer
-// than two runs means "not enough runs", not "different".
 func Distinguishable(a, b Summary, metric func(Summary) Range) bool {
 	return distinguishableRanges(metric(a), metric(b))
 }
@@ -215,11 +195,6 @@ type groupView struct {
 }
 
 // viewGroups reads every group's metric a single time.
-//
-// The pairwise report below asks the same questions about the same group n-1 times, and
-// metric() walks every sample on each call. Reading once keeps that work linear instead of
-// quadratic; the pair loop itself stays quadratic because it emits one line per pair, and a
-// map cannot change that — there are n(n-1)/2 findings to write.
 func viewGroups(groups []Summary, metric func(Summary) Range) []groupView {
 	views := make([]groupView, len(groups))
 	for i, g := range groups {
@@ -250,10 +225,6 @@ func CompareMarkdown(groups []Summary, metricName string, metric func(Summary) R
 				"so no difference involving it can be called an effect. Run it at least twice more.\n", v.label)
 		}
 	}
-	// One line per pair, and a pair is a finding: three configurations make three comparisons,
-	// not a summary of them. So this stays pairwise — n(n-1)/2 is the table's contract, and a
-	// map on pairs would only trade an ordered read for an unordered one. The figures are
-	// already computed by viewGroups, so each comparison is a few float operations.
 	for i, a := range views {
 		for _, other := range views[i+1:] {
 			if a.needsRepeat || other.needsRepeat {
@@ -293,10 +264,6 @@ func questionNames(groups []Summary) []string {
 }
 
 // writePerQuestion prints each question's spread across the repeats.
-//
-// A pooled rate answers "is the system stable", which is the wrong question: measured
-// overnight, four questions held within one verdict and one moved seven, and the pooled
-// number reported only that something was unstable. This table says which.
 func writePerQuestion(b *strings.Builder, groups []Summary) {
 	if len(groups) == 0 {
 		return
@@ -320,8 +287,6 @@ func writePerQuestion(b *strings.Builder, groups []Summary) {
 	for _, q := range names {
 		fmt.Fprintf(b, "| %s |", q)
 		worst := 0.0
-		// One cell per group is the table's contract, so this walk is output-bound; the
-		// per-group lookup is a map read and cannot be made cheaper.
 		for _, g := range groups {
 			r, ok := g.PerQuestion[q]
 			if !ok {

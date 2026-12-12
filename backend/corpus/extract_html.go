@@ -32,20 +32,12 @@ func extractHTML(ctx context.Context, item Item, ref string, opts Options) (Body
 	if err != nil {
 		return Body{}, err
 	}
-	_ = attempts // kept on the page for a caller that wants the audit
+	_ = attempts
 
 	title := titleFor(page, "")
 	return Body{Sections: []Section{{Path: []string{title}, Title: title, Text: text}}}, nil
 }
 
-// removeElements deletes elements that are boilerplate by definition: semantic
-// tags, and any element whose class or id marks it as layout. Stripping the
-// class-marked ones matters because a CMS can put its sidebar inside a plain
-// <div>, which no semantic rule would catch.
-//
-// A node holding substantial prose is never removed, whatever its class says. A
-// generic name like `.widget` is layout on one theme and the article container on
-// another, and deleting the article is a far worse error than keeping a sidebar.
 func removeElements(n *html.Node) {
 	for c := n.FirstChild; c != nil; {
 		next := c.NextSibling

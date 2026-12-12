@@ -74,8 +74,6 @@ func TestLoad(t *testing.T) {
 						CachedInputPerMtok: 0.003,
 					},
 				}},
-				// The provider's peak hours, so a run prices each call at the sheet in
-				// force when it arrived.
 				PriceWindows: []PriceWindow{
 					{Name: "peak", StartHour: 1, EndHour: 4, Weekdays: []int{1, 2, 3, 4, 5}},
 					{Name: "peak", StartHour: 6, EndHour: 10, Weekdays: []int{1, 2, 3, 4, 5}},
@@ -354,8 +352,6 @@ func TestLoad(t *testing.T) {
 			}),
 		},
 		{
-			// The client is confidential, so the secret exists — but web_auth is
-			// served to the browser, so it must never be written in the file.
 			name:    "web_auth client secret from env",
 			environ: []string{"TRIBUTARY_WEB_AUTH__CLIENT_SECRET=s3cret"},
 			want:    with(func(c *Config) { c.WebAuth.ClientSecret = "s3cret" }),

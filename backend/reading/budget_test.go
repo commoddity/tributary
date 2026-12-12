@@ -72,7 +72,7 @@ func TestBudget_Take(t *testing.T) {
 // the remaining allowance comes back whole and untruncated; only a section too
 // large for the entire budget falls back to a window, and it says so.
 func TestSelectWhole(t *testing.T) {
-	long := strings.Repeat("word ", 4000) // well over the 4000-token cap
+	long := strings.Repeat("word ", 4000)
 	short := "A short section."
 
 	t.Run("a section that fits is returned whole", func(t *testing.T) {

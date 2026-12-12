@@ -1,9 +1,4 @@
 // Scoring the control suite.
-//
-// A dimension's number is only printed once this says it can fail. That means three
-// separate figures, because they fail in different ways: sensitivity (a broken copy
-// is caught), stability (a re-run returns the same verdict) and the off-target rate
-// (a defect aimed at one dimension does not set off the others).
 package evals
 
 import (
@@ -16,11 +11,6 @@ import (
 )
 
 // Validation thresholds. Every report prints them beside the figures they judge.
-//
-// Provisional until the operator confirms them against the measured spread: a
-// threshold chosen before any measurement is a wish, and one chosen after seeing the
-// result is a rationalisation. They are constants rather than config because a
-// threshold that drifts per run makes two runs incomparable.
 const (
 	// ValidationMinControls is how many usable controls a dimension needs before its
 	// sensitivity means anything. Five is the smallest number that can distinguish
@@ -58,14 +48,10 @@ type ControlResult struct {
 
 // ControlResults is the judged file for one label.
 type ControlResults struct {
-	Label string      `json:"label"`
-	Judge JudgeRecord `json:"judge"`
-	Reps  int         `json:"reps"`
-	// ControlsDigest fingerprints the control text this label judged. A floor records it
-	// so a later change to a transform is visible as drift: the prompt versions can all
-	// match while a control's own text has been rewritten underneath, and a comparison
-	// across that change measures the control as well as the judge.
-	ControlsDigest string `json:"controls_digest,omitempty"`
+	Label          string      `json:"label"`
+	Judge          JudgeRecord `json:"judge"`
+	Reps           int         `json:"reps"`
+	ControlsDigest string      `json:"controls_digest,omitempty"`
 	// StartedAt and EndedAt are what the run actually took. They exist because a cost
 	// estimate was once read as a time estimate: 312 judge calls were approved on a
 	// 43s/call figure taken from generation calls, and took 69s each.
@@ -73,15 +59,13 @@ type ControlResults struct {
 	EndedAt   string `json:"ended_at,omitempty"`
 	// SecondsPerCall is the measured cost of one judged item, so the next run can be
 	// priced in hours rather than guessed at.
-	SecondsPerCall float64 `json:"seconds_per_call,omitempty"`
-	// SetOverride names the set files used to refresh question metadata at judge
-	// time, so a target edited after the control set was built is visible.
-	SetOverride []string              `json:"set_override,omitempty"`
-	Results     []ControlResult       `json:"results"`
-	Validation  []DimensionValidation `json:"validation,omitempty"`
-	Thresholds  map[string]float64    `json:"thresholds,omitempty"`
-	CostUSD     float64               `json:"cost_usd"`
-	Partial     bool                  `json:"partial,omitempty"`
+	SecondsPerCall float64               `json:"seconds_per_call,omitempty"`
+	SetOverride    []string              `json:"set_override,omitempty"`
+	Results        []ControlResult       `json:"results"`
+	Validation     []DimensionValidation `json:"validation,omitempty"`
+	Thresholds     map[string]float64    `json:"thresholds,omitempty"`
+	CostUSD        float64               `json:"cost_usd"`
+	Partial        bool                  `json:"partial,omitempty"`
 }
 
 // JudgeRecord names what produced the judgements.
@@ -92,13 +76,6 @@ type JudgeRecord struct {
 	PromptVersions map[string]string `json:"prompt_versions,omitempty"`
 }
 
-// Incomparable reports the first difference that makes two labels not a
-// before-and-after, or empty when they may be compared.
-//
-// This is the guard on the mistake that cost a whole baseline: a rubric change landed
-// after the run started, so the label measured a prompt two commits behind the code
-// reasoning about it. A comparison across two instruments is not a small error — it
-// invents a regression or hides one — so it is named rather than scored.
 func (a JudgeRecord) Incomparable(b JudgeRecord) string {
 	if a.Model != "" && b.Model != "" && a.Model != b.Model {
 		return fmt.Sprintf("the labels were judged by different models (%q and %q)", a.Model, b.Model)
@@ -177,12 +154,6 @@ type DimensionValidation struct {
 // Validated reports whether the dimension earned a printed number.
 func (v DimensionValidation) Validated() bool { return v.Status == "validated" }
 
-// SummariseControls scores a control set and its judgements into one validation per
-// dimension.
-//
-// The modal verdict over repeats is the item's verdict; a tie counts as a failure,
-// because a dimension that cannot decide twice has not detected the defect. Ties are
-// only possible with an even rep count, which is why the CLI defaults to three.
 func SummariseControls(set ControlSet, results []ControlResult, confirmations map[string]string) []DimensionValidation {
 	verdicts := modalVerdicts(results)
 	byID := make(map[string]Control, len(set.Items))
@@ -194,9 +165,6 @@ func SummariseControls(set ControlSet, results []ControlResult, confirmations ma
 	for _, d := range AllDimensions {
 		v := DimensionValidation{Dimension: d}
 		var stability [][]bool
-		// Per control, whether this dimension failed. Used for sensitivity and for
-		// the off-target rate, which is the same question asked of the other
-		// controls.
 		failed := make(map[string]bool, len(set.Items))
 
 		for _, original := range set.Originals {
@@ -211,10 +179,6 @@ func SummariseControls(set ControlSet, results []ControlResult, confirmations ma
 			if fv.pass {
 				v.Passed++
 			}
-			// Originals belong in the stability pool. A dimension whose controls all
-			// fail and whose originals all pass is the shape a working instrument
-			// has, and excluding the originals leaves only one verdict value in the
-			// pool, where kappa is undefined or negative.
 			if len(fv.sequence) > 1 {
 				stability = append(stability, fv.sequence)
 			}
@@ -231,8 +195,6 @@ func SummariseControls(set ControlSet, results []ControlResult, confirmations ma
 		}
 		offTargetTotal, offTargetFailed := 0, 0
 
-		// Items are walked in id order so the arithmetic cannot depend on map
-		// iteration.
 		ids := make([]string, 0, len(set.Items))
 		for id := range byID {
 			ids = append(ids, id)
@@ -249,8 +211,6 @@ func SummariseControls(set ControlSet, results []ControlResult, confirmations ma
 				continue
 			}
 			if confirmedNo(c, confirmations) {
-				// A person read the rewrite and said it does not introduce the defect.
-				// Counting it would measure the person's judgement, not the judge's.
 				continue
 			}
 			failed[id] = !fv.pass
@@ -258,9 +218,6 @@ func SummariseControls(set ControlSet, results []ControlResult, confirmations ma
 				stability = append(stability, fv.sequence)
 			}
 			if !targetsDimension(c, d) {
-				// Off target: this control was aimed elsewhere. It counts only against
-				// the dimension if its own original passed, so a report that already
-				// failed for an unrelated reason is not blamed on the defect.
 				if !expectsCoFail(c, d) {
 					if failed[id] && originalPassed(verdicts, c, d) {
 						offTargetFailed++
@@ -327,8 +284,6 @@ func modalVerdicts(results []ControlResult) map[string]map[Dimension]modalVerdic
 					passes++
 				}
 			}
-			// A tie counts as a failure: an instrument that splits evenly has not
-			// detected the defect.
 			out[id][d] = modalVerdict{pass: passes*2 > len(seq), sequence: seq}
 		}
 	}
@@ -420,11 +375,6 @@ func validationStatus(v DimensionValidation) string {
 	return "validated"
 }
 
-// BestSensitivity returns the figure a dimension's validation reports: by-construction
-// evidence where it exists, confirmed evidence otherwise.
-//
-// Exported so a check outside the package can compare a stored label against a floor
-// record without re-implementing the precedence rule.
 func BestSensitivity(v DimensionValidation) float64 { return bestSensitivity(v) }
 
 func sensitivityOf(v DimensionValidation, kind ValidationKind) Sensitivity {
@@ -521,12 +471,6 @@ func writeControlOriginals(set ControlSet, results ControlResults) string {
 	return b.String()
 }
 
-// RenderControlComparison writes two labels side by side, so a rubric change is read
-// as a difference rather than as a fresh number.
-//
-// It compares the two judges first. Two labels measured with different prompt versions
-// or judge models are not a before-and-after, and presenting their rows side by side
-// without saying so would let a reader draw a conclusion the data cannot carry.
 func RenderControlComparison(aLabel string, a ControlResults, bLabel string, b ControlResults) string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "# Controls comparison: `%s` → `%s`\n\n", aLabel, bLabel)

@@ -52,7 +52,6 @@ func TestSweepEstimate_pricesTheWholeMatrix(t *testing.T) {
 		CostEach:  0.05,
 		Basis:     "measured: one grounded answer on this set averaged $0.05",
 	})
-	// 4 variants × 1 baseline × 10 questions × $0.05 = $2.00.
 	if got := est.TotalUSD; got != 2.0 {
 		t.Fatalf("total = %v, want 2", got)
 	}
@@ -106,7 +105,6 @@ func TestSweepPlan_namesSkippedCells(t *testing.T) {
 		nil,
 	)
 	plan := evals.NewSweepPlan(matrix, []evals.Baseline{evals.BaselineGrounded}, 10)
-	// Run the first cell only.
 	plan.MarkRun(matrix[0], evals.BaselineGrounded, 10)
 	plan.MarkSkipped(matrix[1], evals.BaselineGrounded, "cost cap reached")
 

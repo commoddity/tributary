@@ -88,7 +88,6 @@ func TestReport_markdownSortsBreakdowns(t *testing.T) {
 		},
 	}
 	md := r.Markdown()
-	// The order is the declared class order, so a run cannot scramble the table.
 	want := []string{"work_in_corpus", "work_absent", "general"}
 	last := -1
 	for _, token := range want {

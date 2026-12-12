@@ -14,12 +14,6 @@ import (
 )
 
 // TestWrite_givesTheWriterThePassageNotJustTheQuote is the regression for a measured defect.
-//
-// A harvest stores the sentence a sub-question relied on: 174 characters on average. The chunk
-// it came from averaged 1,896. The writer was given only the stored quote, so it wrote claims
-// about a wider argument it had never seen, and in a judged run of eight reports faithfulness,
-// citation precision and section fidelity failed on all eight because the cited sentence did
-// not contain the claim it was attached to.
 func TestWrite_givesTheWriterThePassageNotJustTheQuote(t *testing.T) {
 	const quote = "the narrow sentence the harvest kept"
 	const passage = "the narrow sentence the harvest kept, and the rest of the argument around it"

@@ -87,12 +87,6 @@ func TestReplaceBlockRoundTrip(t *testing.T) {
 }
 
 // TestApplyReadsEveryAlterClause is the regression for a silent schema gap.
-//
-// The parser used to read only the first `ADD COLUMN` of an `ALTER TABLE`, and
-// `erd --check` could not catch it: the host document was regenerated from the same wrong
-// model, so the two always agreed. Measured on migration `00003`, thirteen clauses in two
-// statements produced two columns, and eighteen columns were missing from the published
-// diagram.
 func TestApplyReadsEveryAlterClause(t *testing.T) {
 	var m Model
 	src := `
@@ -114,7 +108,6 @@ ALTER TABLE t
 			t.Fatalf("column %q was dropped; got %v", want, names)
 		}
 	}
-	// A clause with parentheses in it must not be split on its inner comma.
 	var m2 Model
 	if err := m2.apply(`
 CREATE TABLE t (id bigint PRIMARY KEY);

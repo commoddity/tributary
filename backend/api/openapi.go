@@ -8,10 +8,6 @@ import (
 	"go.yaml.in/yaml/v4"
 )
 
-// OpenAPIExcludedRoutes are registered in production but intentionally absent
-// from openapi.yaml. The auth family is the browser's sign-in: it is public by
-// necessity, it speaks redirects rather than JSON, and it is not part of the
-// authenticated product API contract.
 var OpenAPIExcludedRoutes = []string{
 	"GET /v1/auth/config",
 	"GET /v1/auth/login",

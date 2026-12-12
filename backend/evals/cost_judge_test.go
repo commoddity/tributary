@@ -27,8 +27,6 @@ func TestCost_coversAFailedJudgeCall(t *testing.T) {
 	if ans.Err == "" {
 		t.Fatal("expected a judge error")
 	}
-	// Both judge attempts billed tokens; the report must price both, or the cap
-	// never sees the money.
 	if ans.JudgeCost.InputTokens == 0 && ans.JudgeCost.OutputTokens == 0 {
 		t.Fatal("a failed judge call recorded no usage, so the cap cannot see its cost")
 	}
@@ -60,8 +58,6 @@ func TestCost_coversARetriedJudgeCall(t *testing.T) {
 	if ans.JudgementAttempts != 2 {
 		t.Fatalf("attempts = %d, want 2", ans.JudgementAttempts)
 	}
-	// Each judge reply in the harness bills 500 input and 200 output tokens, so a
-	// retried judgement bills twice that. Billing once would undercount the cap.
 	if ans.JudgeCost.InputTokens != 1000 {
 		t.Fatalf("judge input tokens = %d, want 1000 (both attempts priced)", ans.JudgeCost.InputTokens)
 	}

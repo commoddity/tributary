@@ -1,10 +1,4 @@
 // The dedicated reading call.
-//
-// One dimension per call, in a fixed order. The reason is measurable: asking a model
-// for one overall verdict on a long report correlates poorly with what a person says,
-// while asking a sequence of finer, independent questions does not. The cost is three
-// calls where there was one, which is why this step is measured against the baseline
-// rather than assumed to help.
 package evals
 
 import (
@@ -29,11 +23,6 @@ var readingDimensionDescription = map[Dimension]string{
 }
 
 // JudgeReading scores one reading dimension in its own call.
-//
-// The reply is validated exactly as the combined call validated it: every check the
-// catalogue asks must appear once, a present check must quote the answer, and the
-// level is then computed in code. A malformed reply is retried once, and a failure
-// after the retry is returned as an error rather than scored as a pass.
 func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimension) (Verdict, model.Usage, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_reading.prompt")
 	if err != nil {
@@ -87,15 +76,6 @@ func (r *Runner) JudgeReading(ctx context.Context, q Question, a Answer, d Dimen
 	return Verdict{}, usage, lastErr
 }
 
-// judgeReadingDimensions runs one call per reading dimension, in AllDimensions order,
-// and returns their verdicts for appending after the main call's.
-//
-// only restricts which dimensions are called, so a run that measures one dimension
-// pays for one call rather than three.
-//
-// A call that fails after its retry returns the error: an answer whose reading
-// dimension could not be scored is recorded as a judge error, never silently scored,
-// because a missing verdict would read as "no finding" rather than "no measurement".
 func (r *Runner) judgeReadingDimensions(
 	ctx context.Context, q Question, a Answer, only []Dimension,
 ) ([]Verdict, model.Usage, error) {
@@ -123,8 +103,6 @@ func parseReadingVerdict(raw string, d Dimension, checks []ReadingCheck) (Verdic
 	if err := json.Unmarshal([]byte(trimmed), &reply); err != nil {
 		return Verdict{}, fmt.Errorf("evals: reading judge returned invalid json: %w", err)
 	}
-	// A reply naming another dimension is a broken call, not a verdict to attribute to
-	// this one: attributing it would score the wrong construct.
 	if strings.TrimSpace(reply.Dimension) != "" && reply.Dimension != string(d) {
 		return Verdict{}, fmt.Errorf("evals: judge scored %q when asked for %q", reply.Dimension, d)
 	}

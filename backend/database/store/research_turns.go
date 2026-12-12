@@ -31,14 +31,6 @@ type ResearchTurn struct {
 	Citations      []StoredCitation
 }
 
-// ReplaceResearchPlanTurn rewrites the plan turn a job already wrote, so an edit
-// is visible in the chat card and survives a reload.
-//
-// The card renders the stored payload, which is written once when the plan is
-// drafted. An edit changed the job's plan and left the turn alone, so a reader
-// who asked for a change saw a "nothing changed" note over a card that also had
-// not changed. Returns false when there is no plan turn to rewrite (an API-only
-// job), which is not an error.
 func (s *Store) ReplaceResearchPlanTurn(ctx context.Context, conversationID, jobID uuid.UUID, content string, payload any) (bool, error) {
 	if payload == nil {
 		return false, nil

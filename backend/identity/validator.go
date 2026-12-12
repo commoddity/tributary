@@ -104,7 +104,6 @@ func (v *Validator) Authenticate(ctx context.Context, token string) (auth.Identi
 		}
 		return key, nil
 	})
-	// A key error arrives wrapped in ErrTokenUnverifiable, so check it directly.
 	if keyErr != nil {
 		return auth.Identity{}, keyErr
 	}
@@ -135,10 +134,6 @@ func (c tokenClaims) permissions() []auth.Permission {
 	return auth.PermissionsFrom(c.Permissions, c.Scope, c.GrantType)
 }
 
-// reasonFor maps a jwt error to a fixed, loggable reason. Algorithm failures
-// arrive as ErrTokenSignatureInvalid (an invalid alg at parser.go:76) or
-// ErrTokenUnverifiable ('none' at none.go:16), so the message decides when the
-// sentinel alone is ambiguous.
 func reasonFor(err error) string {
 	msg := err.Error()
 	switch {
@@ -155,7 +150,6 @@ func reasonFor(err error) string {
 	case errors.Is(err, jwt.ErrTokenExpired):
 		return "expired"
 	case strings.Contains(msg, "exp"):
-		// WithExpirationRequired reports a missing exp here.
 		return "expired"
 	case errors.Is(err, jwt.ErrTokenNotValidYet):
 		return "not_yet_valid"

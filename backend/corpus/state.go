@@ -11,16 +11,6 @@ import (
 	"strings"
 )
 
-// fingerprintOf hashes what decides whether an item must be re-extracted: the locator, the
-// extractor identity and version, the kind, the version the source reported, and the source
-// name.
-//
-// Every field is in the hash for a measured reason. An extractor version, so a parser
-// upgrade counts as changed rather than keeping the old extraction. The item's own version,
-// or an export saying "this changed" would be skipped because the locator did not move. The
-// source name, because exports send one provider-wide id and put the publication in the
-// name: leaving it out meant a corrected re-import skipped every stored document as
-// unchanged and the wrong publication stayed in every citation.
 func fingerprintOf(item Item) string {
 	h := sha256.New()
 	locator := item.URL
@@ -43,13 +33,6 @@ func writePart(h hash.Hash, s string) {
 	_, _ = h.Write([]byte{0})
 }
 
-// extractorVersion changes whenever an adapter's output changes shape. Bump it
-// in the same commit as the adapter change so re-runs pick the new output up.
-//
-// t40-v2: the fetcher decodes a compressed body that arrived without a
-// Content-Encoding header, and the gate refuses a binary body. Both change what
-// an extraction produces for a page already in the state file, so a re-run must
-// re-extract rather than trust the stored fingerprint.
 const extractorVersion = "t40-v2"
 
 // loadState reads the resume state. A missing or unreadable file is an empty

@@ -6,15 +6,6 @@ import (
 )
 
 // TestUngroundedSpecifics_catchesTheMeasuredFailure is built from a real answer.
-//
-// A 40-question eval over a real corpus produced an answer that introduced a headline
-// and a named journalist that no supplied passage contained. In one run the document was
-// supplied and the answer was faithful; in another it was not supplied and the answer
-// produced the same text from the model's memory of the published corpus. Both read
-// identically to a reader. The fixture below uses invented words for the same shape.
-//
-// The check must catch the second case: a specific the supplied passages do not
-// contain cannot be sourced, whatever its truth.
 func TestUngroundedSpecifics_catchesTheMeasuredFailure(t *testing.T) {
 	passages := []Passage{
 		{Number: 1, Text: "The agency recommends reforms that raise prices for households."},
@@ -32,9 +23,6 @@ func TestUngroundedSpecifics_catchesTheMeasuredFailure(t *testing.T) {
 	}
 
 	joined := strings.Join(got, "\n")
-	// The headline is the finding. A proper-noun check was removed because an excerpt
-	// legitimately omits the title of the work it quotes, which made it fire on almost
-	// every answer.
 	if !strings.Contains(joined, "Raised Grain") {
 		t.Errorf("did not flag the unsourced headline; flagged: %v", got)
 	}
@@ -63,10 +51,6 @@ func TestUngroundedSpecifics_ignoresProseAndMarkers(t *testing.T) {
 	}
 }
 
-// TestUngroundedSpecifics_wrappedPassageStillCounts is the false positive that made the
-// check unusable in its first form: a passage wraps across lines and the quotation does
-// not, so a phrase present in the passage was reported as absent 39 times out of 40
-// answers. Whitespace must be collapsed on both sides.
 func TestUngroundedSpecifics_wrappedPassageStillCounts(t *testing.T) {
 	passages := []Passage{{
 		Number: 1,

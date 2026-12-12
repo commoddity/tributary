@@ -4,13 +4,6 @@ import (
 	"testing"
 )
 
-// TestParseDraft_acceptsAQuotedEvidenceID is the regression for a question lost in a measured
-// run.
-//
-// The schema says integers. A reasoning model sometimes emits "3887" quoted, and one question in
-// a twelve-question run failed outright because a single evidence id arrived as a string: the
-// whole report was lost to a JSON error rather than a usable draft. A quoted number is not a
-// different claim, so it is accepted.
 func TestParseDraft_acceptsAQuotedEvidenceID(t *testing.T) {
 	raw := `{"summary":"A claim [3887].","sections":[{"sub_question_id":"sq1","title":"T",
 		"paragraphs":["It follows [3887]."],"evidence":[["3887"]]}],"synthesis":{"paragraphs":[],"evidence":[]},

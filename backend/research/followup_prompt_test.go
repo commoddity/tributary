@@ -6,12 +6,6 @@ import (
 	"testing"
 )
 
-// The helpers in this file scrape a clarification prompt for the passage a scripted
-// model should quote. They are untagged because a mistake in them produced a test that
-// passed locally and failed on CI, which is exactly the class `make verify` should
-// refuse rather than the integration suite discovering it.
-//
-// questionOf reads the question a clarification prompt ends with.
 func questionOf(prompt string) string {
 	if i := strings.Index(prompt, "## Question"); i >= 0 {
 		return strings.TrimSpace(prompt[i+len("## Question"):])
@@ -19,13 +13,6 @@ func questionOf(prompt string) string {
 	return ""
 }
 
-// firstPassage returns the id and text of the first "[n] title" block under the
-// prompt's "## Passages" heading.
-//
-// The scan starts at that heading on purpose. The prompt body itself contains bracketed
-// numbers as examples ("[4]". The same sentence…"), and a scan of the whole prompt took
-// one for a passage heading, quoted the prose around it, and produced an abstention on
-// CI where the local corpus happened to make the quote normalise to nothing.
 func firstPassage(prompt string) (int, string) {
 	lines := strings.Split(prompt, "\n")
 	start := 0
@@ -50,14 +37,9 @@ func firstPassage(prompt string) (int, string) {
 		if _, err := fmt.Sscanf(idText, "%d", &id); err != nil || id <= 0 {
 			continue
 		}
-		// A heading is "[n] title": the bracket is followed by a space or the line ends.
 		if after != "" && !strings.HasPrefix(after, " ") {
 			continue
 		}
-		// The passage text follows the heading and, when the passage has provenance, one
-		// label line joined with " · ". The label is not part of the passage text, so a
-		// quote taken from it never verifies: on CI the first "sentence" of
-		// "A. Writer · book · …" was "A.", and every citation was correctly dropped.
 		var body []string
 		for _, next := range lines[i+1:] {
 			if strings.TrimSpace(next) == "" && len(body) > 0 {
@@ -88,15 +70,6 @@ func firstSentence(text string) string {
 	return text
 }
 
-// TestFirstPassageSkipsThePromptProseAndTheProvenanceLabel is the regression for a
-// proof test that passed locally and failed on CI.
-//
-// Two prompt features made the scrape pick the wrong text. The body contains bracketed
-// numbers as examples ("[4]". The same sentence…"), and a scan of the whole prompt took
-// one for a passage heading. A passage's first line under its heading is its provenance
-// label, joined with " · ", which is not part of the passage text; the first "sentence"
-// of "A. Writer · book · …" is "A.", so every citation was correctly dropped and the
-// test reported an abstention it had caused itself.
 func TestFirstPassageSkipsThePromptProseAndTheProvenanceLabel(t *testing.T) {
 	prompt := `You answer a question about the numbered passages below.
 A sentence that draws a conclusion carries its own marker: "x
@@ -124,7 +97,6 @@ What does it say?`
 	if !strings.Contains(text, "The river rose") {
 		t.Fatalf("passage text = %q, want the body", text)
 	}
-	// The quote the model would copy is the opening sentence, and it must be in the text.
 	quote := firstSentence(text)
 	if !strings.Contains(text, quote) {
 		t.Fatalf("quote %q is not in the passage it came from", quote)

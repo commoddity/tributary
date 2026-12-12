@@ -23,8 +23,6 @@ func TestDraftPlanRetriesOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The version comes from the prompt's metadata, so assert that relationship
-	// rather than a literal that has to be edited on every prompt revision.
 	wantVersion, err := prompts.Loader{}.Version(planPromptFile)
 	if err != nil {
 		t.Fatal(err)
@@ -41,9 +39,6 @@ func TestDraftPlanRetriesOnce(t *testing.T) {
 }
 
 func TestDraftPlanDoesNotSearch(t *testing.T) {
-	// DraftPlan's signature takes facets, not a retriever. A search would
-	// have to be added as a parameter. This test locks the call count of the
-	// model and that an unknown method never reaches it.
 	fake := &scriptModel{}
 	_, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q", "nope", []string{"literature-review"}, nil)
 	if err == nil || fake.calls != 0 {
@@ -52,10 +47,6 @@ func TestDraftPlanDoesNotSearch(t *testing.T) {
 }
 
 // TestDraftPlanNamesTheReadersPinnedWorks proves the pinned works reach the prompt.
-//
-// The merge in planStep guarantees the stored plan names them, but a planner that was
-// never told would draft sub-questions about a different set of works, and the merge
-// would only bolt the titles on to an argument that does not use them.
 func TestDraftPlanNamesTheReadersPinnedWorks(t *testing.T) {
 	good, err := json.Marshal(samplePlan())
 	if err != nil {

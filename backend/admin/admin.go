@@ -139,8 +139,6 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		h.providerError(w, r, "role_members", err)
 		return
 	}
-	// subject -> role name. A user in two roles shows the first by role name
-	// order; the closed role set makes that deterministic.
 	subjectRole := map[string]string{}
 	for _, id := range roleIDs {
 		for _, subject := range members[id] {
@@ -154,7 +152,6 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, "settings", err)
 		return
 	}
-	// One grouped query for every subject: the list must never become N+1.
 	counts, err := h.deps.Usage.DailyCountsBySubject(r.Context(), startOfUTCDay(time.Now()))
 	if err != nil {
 		h.internalError(w, r, "daily_counts", err)
@@ -176,7 +173,6 @@ func (h *handler) listUsers(w http.ResponseWriter, r *http.Request) {
 			Override:        override,
 		})
 	}
-	// Stable order: by email, so the table does not reshuffle between loads.
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].Email < rows[j].Email })
 
 	writeJSON(w, http.StatusOK, map[string]any{"users": rows})

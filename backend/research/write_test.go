@@ -28,7 +28,6 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 		Paragraphs    []string  `json:"paragraphs"`
 		Evidence      [][]int64 `json:"evidence"`
 	}{SubQuestionID: "q1", Title: "Early use", Paragraphs: []string{
-		// The id sits after the claim it supports.
 		"Supported claim [11].", "Uncited claim.", "Claim citing a stranger [999].", "Second supported claim [12].",
 	}, Evidence: [][]int64{{11}, {}, {999}, {12}}})
 	draft.Contradictions = append(draft.Contradictions, struct {
@@ -50,9 +49,6 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a draft whose paragraphs carry markers was rejected: %v", err)
 	}
-	// The summary cites 11 first, so it holds number 1; the paragraph citing 12
-	// takes 2, and the paragraph citing a stranger is dropped rather than
-	// presented as sourced.
 	if len(rep.Sections) != 1 || len(rep.Sections[0].Blocks) != 2 {
 		t.Fatalf("blocks %+v", rep.Sections)
 	}
@@ -68,19 +64,11 @@ func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
 	if rep.Contradictions[0].EvidenceA != 1 || rep.Contradictions[0].EvidenceB != 2 {
 		t.Fatalf("contradiction refs %+v", rep.Contradictions[0])
 	}
-	// Two sources, numbered from the summary onward, with no gaps and nothing
-	// read-but-unused.
 	if len(rep.Sources) != 2 || rep.Sources[0].ChunkID != 11 || rep.Sources[1].ChunkID != 12 {
 		t.Fatalf("sources %+v", rep.Sources)
 	}
 }
 
-// TestNumberingFollowsTheReaderNotTheEvidenceTable is the reported bug: a
-// paragraph rendered "…in the contemporary sense. [1] [3] [4] [6]", so numbers
-// 2 and 5 were missing and could not be followed.
-//
-// Numbers are assigned in the order the report cites them, so the sequence is
-// dense and ordered even when the evidence rows arrive in a different order.
 func TestNumberingFollowsTheReaderNotTheEvidenceTable(t *testing.T) {
 	rows := []store.EvidenceRow{
 		{ChunkID: 400, Title: "Front matter"},
@@ -95,7 +83,6 @@ func TestNumberingFollowsTheReaderNotTheEvidenceTable(t *testing.T) {
 		Paragraphs    []string  `json:"paragraphs"`
 		Evidence      [][]int64 `json:"evidence"`
 	}{SubQuestionID: "q1", Title: "Argument", Paragraphs: []string{
-		// Deliberately not chunk order, and deliberately not starting at 400.
 		"One claim [402]. Another [400]. A third [401].",
 	}})
 
@@ -148,10 +135,6 @@ func TestAReportMostlyWithoutMarkersIsRejected(t *testing.T) {
 	}
 }
 
-// TestPlaceMarkersPutsTheFallbackInsideTheQuotation covers the shape a real
-// paragraph takes: the claim ends inside a closing quote, and a marker outside it
-// reads as the quotation being the source rather than the sentence. The fallback
-// is used here because the paragraph carried no id of its own.
 func TestPlaceMarkersPutsTheFallbackInsideTheQuotation(t *testing.T) {
 	c := newCiter(sourcesOf([]store.EvidenceRow{{ChunkID: 11}}))
 	got, fellBack, ok := placeMarkers(`He calls it "a structural condition."`, []int64{11}, c)
@@ -239,11 +222,6 @@ func (m *requestModel) Stream(context.Context, model.GenerateRequest) (model.Str
 	return nil, model.ErrNotConfigured
 }
 
-// TestWriterIsAStructuredCaller pins the two properties that made a real job
-// retry writing forever: the budget has to leave room for reasoning, and the
-// answer must not be held to the chat length floor. A model that reasons before
-// writing spent the whole 3000-token budget on reasoning, returned no text, and
-// the chain reported "near-empty answer" on every attempt.
 func TestWriterIsAStructuredCaller(t *testing.T) {
 	m := &requestModel{text: `{"summary":"s","sections":[],"synthesis":null,"contradictions":[],"open_questions":[]}`}
 	mem := &reportMem{rows: []store.EvidenceRow{{
@@ -283,12 +261,10 @@ func TestParagraphMarkersBecomeFootnoteNumbers(t *testing.T) {
 	cases := []struct{ in, want string }{
 		{"The surplus leaves Africa [3887].", "The surplus leaves Africa [1]."},
 		{"Two passages agree [3887] and [4094].", "Two passages agree [1] and [2]."},
-		// A number that resolves to nothing is removed, not left as a dead link.
 		{"A stray marker [9999] here.", "A stray marker  here."},
 		{"No markers at all.", "No markers at all."},
 	}
 	for _, c := range cases {
-		// A fresh citer per case, because numbering is per report and dense.
 		c2 := newCiter(sourcesOf([]store.EvidenceRow{{ChunkID: 3887}, {ChunkID: 3942}, {ChunkID: 4094}}))
 		if got := rewriteIDs(c.in, c2); got != c.want {
 			t.Errorf("rewriteIDs(%q) = %q, want %q", c.in, got, c.want)
@@ -296,10 +272,6 @@ func TestParagraphMarkersBecomeFootnoteNumbers(t *testing.T) {
 	}
 }
 
-// TestWriteKeepsTheMarkerAfterItsClaim proves the rewrite reaches the stored
-// report: a model that writes an evidence id in the middle of a sentence must
-// produce prose whose marker sits exactly there, with the sources numbered in
-// reading order rather than evidence-row order.
 func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	rows := []store.EvidenceRow{
 		{ChunkID: 9001, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."},
@@ -319,7 +291,6 @@ func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	if strings.Contains(got, "9001") || strings.Contains(got, "9002") {
 		t.Fatalf("a chunk id survived into the prose: %q", got)
 	}
-	// 9002 is cited first, so it is [1], and the marker stays after "rose".
 	if got != "The river rose [1] and fell [2]." {
 		t.Fatalf("the markers are not in claim order: %q", got)
 	}
@@ -329,12 +300,6 @@ func TestWriteKeepsTheMarkerAfterItsClaim(t *testing.T) {
 }
 
 // TestTheWriterBudgetGrowsWithItsPrompt is the third fault in one path.
-//
-// A flat 8,000 output budget was enough for a single-work harvest. When a job
-// read from two works the prompt grew to 63 evidence rows, the model's reasoning
-// grew with it, the JSON was cut off at the same ceiling, and all three attempts
-// failed with a truncated report — which the parser reports as "unexpected end of
-// JSON input" and the UI shows as "the model's reply was cut short".
 func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
 	small := writeTokens(2_000)
 	large := writeTokens(40_000)
@@ -342,12 +307,9 @@ func TestTheWriterBudgetGrowsWithItsPrompt(t *testing.T) {
 	if large <= small {
 		t.Fatalf("a longer prompt got no more room: %d then %d", small, large)
 	}
-	// Still bounded: a pathological prompt must not ask for an unbounded
-	// completion, which is the whole reason the cap exists.
 	if got := writeTokens(10_000_000); got != 16_000 {
 		t.Fatalf("uncapped: %d", got)
 	}
-	// The floor is what a small report needs, so a short prompt is not starved.
 	if small < 8_000 {
 		t.Fatalf("a short prompt was starved: %d", small)
 	}

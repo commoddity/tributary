@@ -9,13 +9,6 @@ import (
 )
 
 // Budget is one answer's total reading allowance in tokens.
-//
-// A per-passage cap makes spend grow with the number of passages: twelve
-// passages at a 4,000-token cap can cost 48,000 tokens of prompt, and raising
-// the cap to stop clipping a chapter multiplies that by the same factor. A budget
-// inverts the relation. Spend is bounded by construction, and the number of
-// passages falls out of how much each one costs, so a corpus of short sections
-// costs less than one of long ones instead of more.
 type Budget struct {
 	// Tokens is the total allowance for all passages in one answer. Zero means
 	// unlimited, which only tests want.
@@ -27,10 +20,6 @@ type Budget struct {
 }
 
 // DefaultMinPassages is the floor when a Budget states none.
-//
-// Three is the smallest number that lets an answer show a relation rather than
-// restate one passage: a claim, its qualification, and a second text that
-// disagrees or extends it.
 const DefaultMinPassages = 3
 
 // Allowance is what one caller may spend.
@@ -58,13 +47,6 @@ type Used struct {
 }
 
 // Take reports whether a passage of n tokens fits, and records it if so.
-//
-// The first Floor() passages are always taken. After that a passage is taken
-// only when it fits the remaining allowance, so the order callers pass passages
-// in is the order that decides what a reader sees: rank order, not length order.
-// A passage that does not fit is counted as omitted rather than ending the loop,
-// because a shorter passage further down the ranking may still fit and is worth
-// more than nothing.
 func (u *Used) Take(n int) bool {
 	if u.Count < u.Budget.Floor() {
 		u.Tokens += n
@@ -89,13 +71,6 @@ func (u *Used) Full() bool {
 	return allowance > 0 && u.Tokens >= allowance
 }
 
-// SelectWhole returns a unit's text as a single passage when it fits the
-// remaining budget, and a paragraph window when the section alone exceeds the
-// whole allowance.
-//
-// This is the "whole sections in rank order" rule. Truncation survives only for
-// a section that cannot fit any budget at all — the corpus holds book sections of
-// 200,000 tokens — and only then is a window returned, marked truncated.
 func SelectWhole(doc contract.Document, ch chunk.Chunk, pad time.Duration, chapter *Chapter, remaining int) (string, Span, bool, error) {
 	if remaining > 0 {
 		whole, span, err := selectComplete(doc, ch, pad, chapter)
@@ -157,10 +132,6 @@ func selectComplete(doc contract.Document, ch chunk.Chunk, pad time.Duration, ch
 }
 
 // SectionTokens reports the size of the section holding a chunk.
-//
-// Callers use it to decide whether a passage can be afforded before paying to
-// load it, which is why it reads the stored token counts rather than re-counting
-// the text.
 func SectionTokens(total int) int {
 	if total < 0 {
 		return 0

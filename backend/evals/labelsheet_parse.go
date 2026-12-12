@@ -1,12 +1,4 @@
 // Reading a filled-in labelling sheet back into labels.
-//
-// Without it a person fills in a Markdown sheet and then hand-writes YAML, which
-// reintroduces the friction the sheet exists to remove and is where a question id gets
-// mistyped and a verdict compared against the wrong answer.
-//
-// Strict in one direction: an unfinished verdict is reported as a problem and dropped,
-// never defaulted. A blank line is a task still to do, and treating it as a pass would
-// manufacture agreement nobody expressed.
 package evals
 
 import (
@@ -17,24 +9,12 @@ import (
 )
 
 // labelLinePattern matches one verdict line in a filled sheet.
-//
-// The shape is written by LabelSheet and filled in by a person:
-//
-//   - Faithfulness: PASS — the reason
-//   - Citation precision: FAIL - the reason
-//
-// Either dash is accepted: a person typing on a laptop may use a hyphen, and rejecting the
-// sheet over a punctuation difference would be a worse failure than accepting it.
 var labelLinePattern = regexp.MustCompile(`^\s*-\s*(.+?):\s*(PASS|FAIL|pass|fail)\s*(?:[—–-]\s*(.*))?$`)
 
 // sheetHeadingPattern matches the answer heading LabelSheet writes: "## 3. some-id".
 var sheetHeadingPattern = regexp.MustCompile(`^##\s+(\d+)\.\s+(\S+)\s*$`)
 
 // ParseFilledSheet reads a completed sheet into labels.
-//
-// It returns the labels it could read, a list of problems for a caller to print, and an
-// error only for input it cannot read at all. A partially filled sheet is not an error: it is
-// a task in progress, and the problems say exactly which lines are still blank.
 func ParseFilledSheet(sheet string) (Labels, []string, error) {
 	labels := Labels{Source: SourceHuman}
 	var problems []string
@@ -66,7 +46,6 @@ func ParseFilledSheet(sheet string) (Labels, []string, error) {
 			continue
 		}
 		trimmed := strings.TrimSpace(line)
-		// A verdict line still holding the placeholder is unfinished, not a verdict.
 		if strings.Contains(trimmed, "PASS or FAIL") {
 			problems = append(problems, fmt.Sprintf("%s line %d: still blank", current.QuestionID, i+1))
 			continue
@@ -101,14 +80,8 @@ func ParseFilledSheet(sheet string) (Labels, []string, error) {
 }
 
 // dimensionByName resolves a label written in a sheet back to its dimension.
-//
-// Comparison is case-insensitive and ignores surrounding punctuation, because the sheet is
-// read by a person and "Faithfulness" and "faithfulness" are the same dimension.
 func dimensionByName(label string) Dimension {
 	want := strings.ToLower(strings.TrimSpace(strings.TrimRight(label, ": ")))
-	// The established name in the literature for what this codebase stores as
-	// sense_accuracy. A person told to score "terminological precision" must be able to
-	// type that and be understood, rather than corrected into our internal name.
 	if want == "terminological precision" {
 		return DimSenseAccuracy
 	}

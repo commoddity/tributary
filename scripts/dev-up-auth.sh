@@ -32,11 +32,6 @@ else
 	echo "→ config tributary.example.yaml"
 fi
 export TRIBUTARY_CONFIG="${TRIBUTARY_CONFIG:-$ROOT/$DEV_ACTIVE_CONFIG}"
-# This script does not run `migrate` and does not read TRIBUTARY_DB__URL: the API
-# container's database comes from compose, which interpolates TRIBUTARY_DB_NAME
-# (default `development`). Exporting a URL here only looked like it chose the
-# database. Apply migrations with scripts/dev-up.sh, or `make db-create DB=<name>`
-# for a fresh database (that target migrates the one it creates).
 COMPOSE_FILES=(
 	-f docker/compose/compose.yaml
 	-f docker/compose/compose.dev.yaml

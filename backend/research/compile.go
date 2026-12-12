@@ -31,12 +31,6 @@ type compiledThread struct {
 }
 
 // Compile builds one report out of every report in the job's thread.
-//
-// It composes the turns that were written rather than generating a summary, so the
-// combined document carries exactly the claims and citations the reader has already
-// seen, and costs no model call. The stored turn payloads are the source: their markers
-// and their citation rows share one conversation-wide numbering, which is what makes a
-// single source list possible across turns.
 func (s *Service) Compile(ctx context.Context, owner string, id uuid.UUID) (report.Report, error) {
 	job, err := s.ownJob(ctx, owner, id)
 	if err != nil {
@@ -55,11 +49,6 @@ func (s *Service) Compile(ctx context.Context, owner string, id uuid.UUID) (repo
 }
 
 // CompileIntoThread writes the combined report into the thread as a report turn.
-//
-// The reader asked for one document they can read and export, so the result belongs in
-// the thread beside the reports it merges rather than in a download only. Pressing the
-// action twice does not append a second copy: a compiled turn that no later report
-// followed already says everything the thread holds.
 func (s *Service) CompileIntoThread(ctx context.Context, owner string, id uuid.UUID) error {
 	job, err := s.ownJob(ctx, owner, id)
 	if err != nil {
@@ -84,8 +73,6 @@ func (s *Service) CompileIntoThread(ctx context.Context, owner string, id uuid.U
 	}
 	combined := report.Combine(thread.turns)
 	payload := s.compiledPayload(job, combined)
-	// The numbering is already the thread's: the turns were written into it, and
-	// Combine keeps their numbers, so nothing is shifted here.
 	citations := make([]store.StoredCitation, 0, len(combined.Sources))
 	for _, src := range combined.Sources {
 		citations = append(citations, store.StoredCitation{
@@ -151,9 +138,6 @@ func (s *Service) readThread(ctx context.Context, owner string, job store.Resear
 		return compiledThread{}, err
 	}
 	out := compiledThread{detail: detail}
-	// Each report answers the user turn before it, which is how a thread that holds
-	// several turns names them apart. A report with no user turn before it falls back
-	// to the job's own question.
 	question := job.Question
 	lastReportCompiled := false
 	for _, message := range detail.Messages {
@@ -168,8 +152,6 @@ func (s *Service) readThread(ctx context.Context, owner string, job store.Resear
 		}
 		var payload reportPayload
 		if err := json.Unmarshal(message.Payload, &payload); err != nil {
-			// A turn that will not decode is skipped rather than failing the compile:
-			// the rest of the thread is still a report a reader asked for.
 			continue
 		}
 		lastReportCompiled = payload.Compiled

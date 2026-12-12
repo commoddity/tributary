@@ -4,13 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setToken } from './api'
 import { downloadExport, exportURL, filenameFrom } from './export'
 
-/**
- * The bug these tests pin: the report's export links were plain anchors, and an
- * anchor cannot send the bearer token the API requires. The browser saved the
- * 401 JSON body as "export.json", and Print/PDF opened a tab reading
- * `{"error":"unauthorized"}`.
- */
-
 const realCreate = URL.createObjectURL
 const realRevoke = URL.revokeObjectURL
 
@@ -61,8 +54,6 @@ describe('downloadExport', () => {
     expect(fetchMock).toHaveBeenCalledOnce()
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/v1/research/job-1/export.md')
-    // An Authorization header is the whole point: without it the API answers 401
-    // and the browser saves the error body as a file.
     expect((init.headers as Record<string, string>).Authorization).toBeDefined()
   })
 
@@ -90,7 +81,6 @@ describe('downloadExport', () => {
     })
 
     await downloadExport('/v1/research/job-1/export.md', 'markdown')
-    // The server knows the job id; the client only knows the URL.
     expect(clicked).toEqual(['report-abc.md'])
   })
 
@@ -111,8 +101,6 @@ describe('downloadExport', () => {
   })
 
   it('refuses a 200 that is really an error body', async () => {
-    // A proxy can answer 200 with JSON; saving that as a report would be worse
-    // than an error, because the file looks valid until it is opened.
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ error: 'internal' }), {
@@ -125,8 +113,6 @@ describe('downloadExport', () => {
     )
   })
 
-  // A transport failure has no status and no body. It used to surface as
-  // "Failed to fetch", which tells the reader nothing they can act on.
   it('turns a dropped connection into a sentence the reader can act on', async () => {
     vi.stubGlobal(
       'fetch',
@@ -139,9 +125,6 @@ describe('downloadExport', () => {
     )
   })
 
-  // window.open with the `noopener` feature returns null even when the tab
-  // opened, so the null check reported "the browser blocked the print tab" for
-  // every successful click. The opener is dropped on the returned window instead.
   it('opens the print tab without treating a successful open as blocked', async () => {
     vi.stubGlobal(
       'fetch',
@@ -161,9 +144,7 @@ describe('downloadExport', () => {
     await downloadExport('/v1/research/job-1/export.html', 'html')
 
     expect(opened).toHaveLength(1)
-    // The feature that made the null check lie must not be requested.
     expect(opened[0]!.features ?? '').not.toContain('noopener')
-    // The guarantee is kept: the opened page cannot reach back through opener.
     expect(opened[0]!.opener).toBeNull()
   })
 })

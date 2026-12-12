@@ -8,15 +8,6 @@ import (
 	"github.com/commoddity/tributary/backend/reading"
 )
 
-// TestFormatPassages_keepsPrimaryAndCommentaryApart is the regression this
-// change exists for.
-//
-// A retrieved set can hold Marx's own chapter and an article summarising it.
-// Unlabelled, the two blocks are indistinguishable, and the model then reports
-// a secondary author's gloss as the primary text's teaching — the failure the
-// reference system names as "silently blending later commentary into the
-// primary voice". The label must make the difference readable from the block
-// alone, without the model needing either outside knowledge or a corpus lookup.
 func TestFormatPassages_keepsPrimaryAndCommentaryApart(t *testing.T) {
 	primary := Passage{
 		Number: 1, Title: "Capital - Volume III", Text: "The rate of profit does not fall because…",
@@ -41,7 +32,6 @@ func TestFormatPassages_keepsPrimaryAndCommentaryApart(t *testing.T) {
 			t.Fatalf("block lost %q, so the two voices are indistinguishable:\n%s", want, got)
 		}
 	}
-	// The primary work must not be reported as the commentary.
 	if contains(got, "A. Writer · article") {
 		t.Fatalf("labelled Marx as an article:\n%s", got)
 	}

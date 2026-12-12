@@ -6,17 +6,12 @@ import (
 )
 
 const (
-	ProviderNone      = "none"
-	ProviderVoyage    = "voyage"
-	ProviderDeepInfra = "deepinfra"
-	DefaultModel      = "rerank-3-lite"
-	DefaultBaseURL    = "https://api.voyageai.com/v1"
-	DefaultTimeout    = 3 * time.Second
-	// MaxTimeout bounds a configured rerank timeout. It was also 3s, which made
-	// the ceiling equal to the default and left no room: a provider that needs
-	// longer than three seconds to score a hundred passages timed out on every
-	// query and silently degraded to fused order, so reranking never ran while
-	// the pipeline reported itself healthy.
+	ProviderNone          = "none"
+	ProviderVoyage        = "voyage"
+	ProviderDeepInfra     = "deepinfra"
+	DefaultModel          = "rerank-3-lite"
+	DefaultBaseURL        = "https://api.voyageai.com/v1"
+	DefaultTimeout        = 3 * time.Second
 	MaxTimeout            = 30 * time.Second
 	DefaultMaxDocTokens   = 500
 	DefaultMaxQueryTokens = 1000

@@ -75,8 +75,6 @@ func TestResearchFollowUpUsesTheParent(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("follow-up %d %s", rec.Code, rec.Body.String())
 	}
-	// It must be the follow-up path with the named parent, not a first question:
-	// that is what makes the job skip the checkpoint.
 	if fake.followUp != parentID {
 		t.Fatalf("follow_up_of = %s, want %s", fake.followUp, parentID)
 	}
@@ -97,8 +95,6 @@ func TestResearchFollowUpRefusals(t *testing.T) {
 		t.Fatalf("unfinished parent %d %s", rec.Code, rec.Body.String())
 	}
 
-	// A parent that is someone else's is a 404, not a refusal, so a probe cannot tell
-	// the two apart.
 	fake.err = research.ErrNotFound
 	req = httptest.NewRequest(http.MethodPost, "/v1/research",
 		strings.NewReader(`{"question":"q","follow_up_of":"`+uuid.NewString()+`"}`))
@@ -109,7 +105,6 @@ func TestResearchFollowUpRefusals(t *testing.T) {
 		t.Fatalf("missing parent %d %s", rec.Code, rec.Body.String())
 	}
 
-	// A malformed id is refused before the service is called.
 	fake.err = nil
 	req = httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"q","follow_up_of":"nope"}`))
 	req.Header.Set("Authorization", "Bearer research")
@@ -387,12 +382,6 @@ func (f *researchFake) Get(_ context.Context, owner string, id uuid.UUID) (resea
 	return f.view, nil
 }
 
-// TestAStoppedJobGivesTheReaderASentenceAndTheOperatorRedactedDetail pins the
-// split the UI relies on. A job's failure used to reach the page as the engine's
-// own text — "research: report json: unexpected end of JSON input" — which is
-// lowercase, has no full stop, and is written for whoever is debugging. The
-// sentence is what a reader sees; the cause stays available, with credentials
-// removed, for the disclosure under it.
 func TestAStoppedJobGivesTheReaderASentenceAndTheOperatorRedactedDetail(t *testing.T) {
 	jobID := uuid.MustParse("11111111-1111-1111-1111-111111111111")
 	fake := &researchFake{view: research.View{

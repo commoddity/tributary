@@ -9,15 +9,6 @@ import (
 	"github.com/commoddity/tributary/backend/database/store"
 )
 
-// TestAReaderAddedWorkDoesNotNarrowTheCorpus is the regression for a report that
-// cited two works where the plan named four mechanisms.
-//
-// The reader added three focus works to a survey question. All three were in the
-// corpus, so the old rule — "two or more held named works confines the search" —
-// applied, and the harvest read only those three documents. One of them yielded
-// nothing, so the report could cite two works and said nothing about the mechanism no
-// added work covered. Adding a work means "read this as well", not "stop reading
-// everything else".
 func TestAReaderAddedWorkDoesNotNarrowTheCorpus(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
 		"A Held Book":      42,
@@ -91,10 +82,6 @@ func (titledStore) ListEvidence(context.Context, uuid.UUID) ([]store.EvidenceRow
 	return nil, nil
 }
 
-// TestAddedWorksAreSearchedInAdditionToTheCorpus is the other half of "read this as
-// well": naming a work in the plan is not enough to get it read, because the
-// sub-question's queries are about the plan's ideas. The harvest gets those document ids
-// as an extra pass.
 func TestAddedWorksAreSearchedInAdditionToTheCorpus(t *testing.T) {
 	resolver := titledStore{&fakeTitles{known: map[string]int64{
 		"A Work The Reader Added": 900,
@@ -109,7 +96,6 @@ func TestAddedWorksAreSearchedInAdditionToTheCorpus(t *testing.T) {
 	if len(got) != 1 || got[0] != 900 {
 		t.Fatalf("extra works = %v, want only the reader-added document", got)
 	}
-	// Focus-only already searches these, so a second pass would be the same query twice.
 	plan.FocusOnly = true
 	if got := svc.extraWorks(context.Background(), plan); got != nil {
 		t.Fatalf("extra works = %v under focus-only, want none", got)

@@ -62,7 +62,6 @@ func TestWordOverlap_ignoresFillerAndOrder(t *testing.T) {
 	if got := wordOverlap(a, b); got < 0.5 {
 		t.Fatalf("a reordered paraphrase scored %.2f, want most of its words shared", got)
 	}
-	// Two documents of entirely different content words must not overlap.
 	if got := wordOverlap("surplus extraction periphery", "legislation wages parliament"); got != 0 {
 		t.Fatalf("unrelated documents scored %.2f, want 0", got)
 	}

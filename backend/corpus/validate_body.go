@@ -6,15 +6,6 @@ import (
 	"strings"
 )
 
-// Validating extracted text is several checks, because "garbage" arrives in different
-// shapes and each has a different cause: a page that never had a body (too short), an
-// extraction that found the menu (overlaps the chrome), page furniture (link-dense,
-// list-like), a consent or paywall interstitial (boilerplate sentences), a redirect or
-// error page (wrong document).
-//
-// Each check reports its own reason. A combined score would hide which one happened, and
-// that distinction is what says which strategy or site to look at next.
-
 // Issue is one reason a candidate body was refused.
 type Issue struct {
 	// Check names the rule that failed, for grouping across a corpus.
@@ -106,11 +97,6 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 		})
 	}
 
-	// A high label ratio is not proof of a sidebar. A statement with a numbered
-	// list of demands, a poem, or any text whose lines do not end in full stops
-	// looks the same line by line. It is only a refusal when the text is also
-	// thin: a real document carries hundreds of words in normal-length lines,
-	// while a menu carries a few words per line and little else.
 	if ratio, ok := listRatio(text); ok && ratio > v.MaxListRatio {
 		if sratio, sok := sentenceRatio(text); sok && sratio < v.MinSentenceRatio {
 			if !isSubstantialProse(text) {
@@ -123,9 +109,6 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 		}
 	}
 
-	// A low sentence ratio alone does not prove the text is not prose: verse,
-	// lyrics and free-form poetry are real articles with no full stops at line
-	// ends. Only refuse when the text is also thin, which is what a menu is.
 	if ratio, ok := sentenceRatio(text); ok && ratio < v.MinSentenceRatio {
 		if !isSubstantialProse(text) {
 			issues = append(issues, Issue{
@@ -144,12 +127,6 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 		})
 	}
 
-	// A compressed or otherwise binary body is not text at all, but line shape
-	// cannot see that: random bytes contain letters and spaces in roughly the
-	// proportions prose does. What they also contain is control characters and
-	// decode failures, which real prose has none of. This check is last because
-	// it is the most specific: a body refused here needs no strategy tuning, only
-	// a fetch that decoded it properly.
 	if share, ok := binaryShare(text); ok && share > maxBinaryShare {
 		issues = append(issues, Issue{
 			Check: "binary-body",
@@ -162,12 +139,6 @@ func (v Validator) Validate(text string, page *HTMLPage) []Issue {
 	return issues
 }
 
-// maxBinaryShare is the highest share of undecodable or control characters a
-// page may carry and still be text.
-//
-// Measured over a real imported corpus: every genuine article scored 0.00% and
-// the one compressed body stored by mistake scored 12.37%, so the bound separates
-// them by two orders of magnitude.
 const maxBinaryShare = 0.01
 
 // binaryShare reports the share of runes that are replacement characters or C0
@@ -193,19 +164,11 @@ func binaryShare(text string) (float64, bool) {
 }
 
 // linkDensity estimates the share of words that come from anchors and bare URLs.
-//
-// An extracted article cites a few links. A navigation block, a "related posts"
-// list and a link farm are almost entirely links, so the ratio separates them
-// without knowing any site's markup.
 func linkDensity(text string) (float64, bool) {
 	totalWords := len(strings.Fields(text))
 	if totalWords < minWordsForChromeCheck {
 		return 0, false
 	}
-	// Count the URL's own words only. A paragraph that cites one source is
-	// prose with a link in it; charging the whole line would mark any article
-	// that links its sources as a link farm. A menu or a related-posts list is
-	// made of nothing but these, which is the distinction the ratio exists for.
 	linkWords := 0
 	for _, u := range bareURL.FindAllString(text, -1) {
 		linkWords += len(strings.Fields(u))
@@ -219,17 +182,6 @@ func linkDensity(text string) (float64, bool) {
 
 var bareURL = regexp.MustCompile(`https?://\S+`)
 
-// isSubstantialProse reports whether text is long enough to be a document,
-// whatever its line shape.
-//
-// Shape heuristics answer "does this look like a paragraph". They cannot answer
-// "is this the article": a numbered list of demands, a poem and a bibliography
-// are all real content with lines that do not end in full stops. What separates
-// them from a sidebar is that their lines carry a sentence's worth of words.
-//
-// Measured: a statement's list items average 9-50 words per line, a poem 12, and
-// a navigation block 2-4. The total floor stops a short menu that happens to have
-// long lines, and the per-line floor stops a long menu of short labels.
 func isSubstantialProse(text string) bool {
 	lines := nonEmptyLines(text)
 	if len(lines) == 0 {
@@ -246,9 +198,6 @@ func isSubstantialProse(text string) bool {
 	if words < minWordsForProse {
 		return false
 	}
-	// A document uses varied vocabulary. A tag cloud or a keyword dump repeats a
-	// handful of words on every line, so its distinct-word share stays tiny
-	// however long it is.
 	return distinctShare(text) >= minDistinctShare
 }
 
@@ -385,12 +334,6 @@ var boilerplatePhrases = []string{
 	"enable cookies to continue",
 }
 
-// boilerplatePhrase returns the first marker phrase that opens the text, or
-// empty.
-//
-// Presence alone is not enough to reject a page: a real article can discuss
-// cookies, JavaScript or a paywall. What separates an interstitial from an
-// article is position, so only a marker near the start counts.
 func boilerplatePhrase(text string) (string, float64) {
 	lower := strings.ToLower(text)
 	if len(lower) == 0 {
@@ -401,10 +344,6 @@ func boilerplatePhrase(text string) (string, float64) {
 		if idx < 0 {
 			continue
 		}
-		// A consent, error or paywall page leads with its marker. An article
-		// that mentions one does so in passing, further down. Position is the
-		// signal, not the share of the text: a marker sentence is a small
-		// fraction of any long page, so a share test cannot tell them apart.
 		if float64(idx)/float64(len(lower)) <= maxBoilerplateLeadShare {
 			return p, 0
 		}

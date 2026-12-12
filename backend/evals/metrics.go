@@ -1,7 +1,3 @@
-// Retrieval metrics. Everything in this file is pure: it takes ranked ids and
-// gold ids and returns numbers. That is deliberate, because a metric that reads
-// from a live system cannot be table-tested against a hand-computed value, and a
-// metric nobody can check by hand is a number with no authority.
 package evals
 
 import (
@@ -35,11 +31,6 @@ type Retrieved struct {
 }
 
 // RecallAt is the share of gold documents that appear in the first k results.
-//
-// Duplicate ids are counted once: a search that returns the same document twice
-// has found it once, and counting the repeat would inflate the score. A question
-// with no gold has nothing to recall, so it scores zero rather than dividing by
-// zero.
 func RecallAt(ranked, gold []int64, k int) float64 {
 	if len(gold) == 0 || k <= 0 {
 		return 0
@@ -81,10 +72,6 @@ func ReciprocalRank(ranked, gold []int64) float64 {
 }
 
 // NDCGAt10 is normalised discounted cumulative gain over the first ten results.
-//
-// Gain is binary (an item is gold or it is not) and the discount is 1/log2(rank+1),
-// the standard form. The ideal order puts every gold item first, so a run that
-// retrieves everything but ranks it badly scores below one.
 func NDCGAt10(ranked, gold []int64) float64 {
 	const k = 10
 	if len(gold) == 0 {
@@ -158,11 +145,6 @@ type acc struct {
 	n      int
 }
 
-// ScoreQuestions computes document-level metrics for every answerable question
-// and the breakdowns a change can be read against.
-//
-// ranked is keyed by question id. A question missing from it scored nothing,
-// which is how a run reports a question the cap prevented.
 func ScoreQuestions(questions []Question, ranked map[string][]Retrieved) *Scores {
 	out := &Scores{
 		Recall:        make(map[int]float64, len(Cutoffs)),
@@ -170,7 +152,6 @@ func ScoreQuestions(questions []Question, ranked map[string][]Retrieved) *Scores
 		ByKind:        make(map[Kind]*Scores),
 		ByContentType: make(map[string]*Scores),
 	}
-	// Accumulators, so each breakdown averages rather than replacing.
 	total := acc{recall: make(map[int]float64, len(Cutoffs))}
 	byClass := make(map[Class]*acc)
 	byKind := make(map[Kind]*acc)
@@ -291,9 +272,6 @@ func accumulate[T comparable](m map[T]*acc, key T, fn func(*acc)) {
 // stable across a database reset because it is built from the provider, the
 // external id and the chunk's ordinal inside the document, never a database id.
 func goldIDsOf(gold []GoldItem) (docs []int64, chunks []int64) {
-	// The pure metrics work in integers so they stay hashable; the caller maps
-	// (provider, external_id) and (provider, external_id, ordinal) into these
-	// keys before scoring. See KeyDocument and KeyChunk.
 	for _, g := range gold {
 		docs = append(docs, KeyDocument(g.Provider, g.ExternalID))
 		for _, ord := range g.ChunkOrdinals {
@@ -335,11 +313,6 @@ func chunkKeys(items []Retrieved) []int64 {
 }
 
 // documentKey is the comparable key for a retrieved item.
-//
-// Gold always names a provider and external id, so a named item is keyed that
-// way. A hit outside the gold set has no external id, and keying it by the empty
-// string would make every such hit the same item: the ranked list would collapse
-// and every relevant item would appear to rank higher than it did.
 func (it Retrieved) documentKey() int64 {
 	if strings.TrimSpace(it.ExternalID) != "" {
 		return KeyDocument(it.Provider, it.ExternalID)
@@ -348,10 +321,6 @@ func (it Retrieved) documentKey() int64 {
 }
 
 // KeyDocument is a stable integer for one document.
-//
-// Metrics need a hashable comparable key, and building it from the provider and
-// external id keeps a report reproducible after a database reset, which a
-// generated id would not.
 func KeyDocument(provider, externalID string) int64 {
 	return hash64(provider + "\x00" + externalID)
 }
@@ -363,11 +332,9 @@ func KeyChunk(provider, externalID string, ordinal int) int64 {
 }
 
 func hash64(s string) int64 {
-	// FNV-1a, 64 bit. Not cryptographic: this only has to be stable and spread
-	// across a few thousand ids.
 	const (
-		offset = 14695981039346656037
-		prime  = 1099511628211
+		offset = 14_695_981_039_346_656_037
+		prime  = 1_099_511_628_211
 	)
 	h := uint64(offset)
 	for i := 0; i < len(s); i++ {

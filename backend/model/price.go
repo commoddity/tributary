@@ -1,13 +1,4 @@
 // Prices and the window that applies to a call.
-//
-// A provider may charge one sheet at peak hours and a cheaper one outside them, and
-// which sheet applies is decided per call from the provider's published windows. A
-// rate resolved once at startup would price a run that straddles a boundary wrong, and
-// the boundary is the operator's busiest hour of the day.
-//
-// Nothing here names a provider. The windows arrive as config, because they are the
-// provider's terms rather than a property of this program: a provider may move its
-// boundaries, and a run must be priced by the terms in force when the call was made.
 package model
 
 import (
@@ -19,13 +10,6 @@ import (
 	"github.com/commoddity/tributary/backend/config"
 )
 
-// PriceTable maps provider/model ids to per-million token USD rates, and knows which
-// window's sheet applies at a given hour.
-//
-// It is a struct rather than a bare map because the windows are part of the pricing
-// terms, not a caller's concern: a cost function that took a map and a separate window
-// list would let a caller pass the wrong pair, and the mistake would show up as a bill
-// rather than an error.
 type PriceTable struct {
 	rates   map[string]config.PriceRow
 	windows []config.PriceWindow
@@ -48,10 +32,6 @@ func Key(provider, model string) string {
 }
 
 // SheetAt returns the rates in force at an instant for one model.
-//
-// The peak sheet is the row's own fields. A row with no OffPeak charges the same at
-// every hour, which is what most providers do, so the peak/off-peak distinction costs
-// nothing until a row asks for it.
 func (t PriceTable) SheetAt(provider, name string, at time.Time) (config.PriceRates, bool) {
 	row, ok := t.rates[Key(provider, name)]
 	if !ok {
@@ -98,12 +78,6 @@ func (t PriceTable) WithWindows(windows []config.PriceWindow) PriceTable {
 }
 
 // ResolvedAt returns a flat table priced for one instant.
-//
-// Each row's peak fields are replaced by the sheet in force at `at`, and the window
-// list is dropped, so a caller that prices with WithCost — which has no time of its
-// own — gets the right answer. That matters for estimates: the dry run prints which
-// window it is in, and an estimate priced at the other sheet would disagree with its
-// own banner by a factor of two.
 func (t PriceTable) ResolvedAt(at time.Time) PriceTable {
 	out := PriceTable{rates: make(map[string]config.PriceRow, len(t.rates))}
 	for key, row := range t.rates {
@@ -205,10 +179,6 @@ func NewPriceTableWithWindows(rows []config.PriceRow, windows []config.PriceWind
 }
 
 // NewPricesFromConfig builds the price table a run should use, windows included.
-//
-// Every caller that prices a model call goes through this, so a provider's peak and
-// off-peak sheets are applied without the caller knowing the provider has them. A
-// caller that used NewPriceTable directly would silently charge peak rates all day.
 func NewPricesFromConfig(models config.ModelsConfig) PriceTable {
 	return NewPriceTableWithWindows(models.Prices, models.PriceWindows)
 }

@@ -35,7 +35,6 @@ func dualSheet() config.PriceRow {
 // would get one of them wrong.
 func TestSheetAt_picksTheWindowByTheHourItIsBilled(t *testing.T) {
 	prices := model.NewPriceTableWithWindows([]config.PriceRow{dualSheet()}, peakWindows())
-	// 2026-12-10 is a Thursday, so all these hours are weekdays.
 	day := func(hour int) time.Time {
 		return time.Date(2026, 12, 10, hour, 30, 0, 0, time.UTC)
 	}
@@ -88,7 +87,6 @@ func TestSheetAt_aWeekendHasNoPeakWindow(t *testing.T) {
 func TestSheetAt_aRowWithNoOffPeakChargesOneRate(t *testing.T) {
 	flat := config.PriceRow{Provider: "p", Model: "flat", InputPerMtok: 0.30, OutputPerMtok: 1.20}
 	prices := model.NewPriceTableWithWindows([]config.PriceRow{flat}, peakWindows())
-	// An hour that would be off-peak for a dual-sheet row.
 	offPeakHour := time.Date(2026, 12, 10, 23, 0, 0, 0, time.UTC)
 	got, ok := prices.SheetAt("p", "flat", offPeakHour)
 	if !ok {
@@ -113,8 +111,6 @@ func TestWithCostAt_pricesEachSnapshotAtItsOwnHour(t *testing.T) {
 	if got := million.WithCostAt(prices, "p", "m", offPeak).USD; got != 0.15 {
 		t.Fatalf("off-peak cost = %v, want 0.15", got)
 	}
-	// A zero time means "unknown", which prices at peak: a cap that over-reports stops
-	// a run early rather than letting it overshoot.
 	if got := million.WithCost(prices, "p", "m").USD; got != 0.30 {
 		t.Fatalf("unknown-time cost = %v, want the peak 0.30", got)
 	}

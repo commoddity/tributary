@@ -41,7 +41,6 @@ func newClarifyStore() *memChatStore {
 		ConversationSummary: store.ConversationSummary{ID: cid},
 	}
 	st.report = report.Report{Sources: []report.Source{{DocumentID: 1, ChunkID: 10, Title: "Doc"}}}
-	// The dev token's subject, so the ownership check the route performs passes.
 	st.jobOwner = "dev"
 	return st
 }

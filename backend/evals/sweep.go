@@ -1,9 +1,4 @@
 // Sweeps: comparing several configurations in one report.
-//
-// A sweep multiplies spend by the number of variants and baselines, so the estimate
-// is computed for the whole matrix before the first call and the cap is checked
-// against that estimate. A cap that is only checked as the matrix runs would let an
-// operator approve a figure and receive a bill four times larger.
 package evals
 
 import (
@@ -29,10 +24,6 @@ type Variant struct {
 }
 
 // SweepMatrix builds one variant per model and reranker pair.
-//
-// An empty reranker list means "the configured reranker", which is one variant per
-// model rather than none. The order is the cross product in the order given, so a
-// report describes the matrix the operator asked for rather than an arbitrary one.
 func SweepMatrix(models []ComponentRef, rerankers []string) []Variant {
 	if len(rerankers) == 0 {
 		rerankers = []string{""}
@@ -83,11 +74,6 @@ type SweepEstimate struct {
 }
 
 // researchCostFactor prices a research question against a grounded one.
-//
-// A research question runs a plan, a harvest and a write, and reads many passages;
-// a grounded question is one retrieval and one generation. The factor is a named
-// constant rather than a guess buried in arithmetic so a measured number can replace
-// it.
 const researchCostFactor = 8.0
 
 // EstimateSweep prices a whole matrix.
@@ -101,7 +87,6 @@ func EstimateSweep(req SweepRequest) SweepEstimate {
 	}
 	variants := len(req.Matrix)
 	if variants == 0 {
-		// A run with no sweep still runs the configured model once.
 		variants = 1
 	}
 	for _, b := range req.Baselines {

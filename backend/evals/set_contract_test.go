@@ -7,10 +7,6 @@ import (
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// TestParse_classAndGoldSurvive is the contract this task exists to add: a set
-// that declares the class axis and its gold items must load with both, because a
-// silently dropped class makes every per-class breakdown in the report a lie and
-// a dropped gold turns retrieval scoring into a measurement of nothing.
 func TestParse_classAndGoldSurvive(t *testing.T) {
 	raw := []byte(`
 name: probe

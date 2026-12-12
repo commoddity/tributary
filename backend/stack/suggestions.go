@@ -19,9 +19,6 @@ import (
 const suggestionTemperature = 0.9
 
 // NewSuggestionPool wires the pool of example questions the empty state draws from.
-//
-// Nil when there is no model or no corpus description: an instance that cannot generate a
-// pool still opens a new chat, showing the view's fixed copy rather than an error.
 func NewSuggestionPool(st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) *research.SuggestionsDeps {
 	if st == nil || retriever == nil || chain == nil {
 		return nil
@@ -35,20 +32,12 @@ func NewSuggestionPool(st *store.Store, retriever search.Retriever, chain *model
 			return retriever.ListFacets(ctx)
 		},
 		Log: func(msg string, args ...any) {
-			// The component the rest of the research log uses, so a generation failure is
-			// found in the same place as a job failure.
 			logx.WithComponent(handler, "research").Info(msg, args...)
 		},
 	}
 }
 
 // SuggestionRefresher keeps the stored pool in step with the corpus.
-//
-// It runs in the background because a generation call takes seconds and the empty state
-// must paint immediately. Two triggers, one loop: at startup, and whenever the corpus
-// fingerprint changes. The poll interval is the cost knob — every tick is one cheap
-// count-and-max query on `documents`, and generation itself only happens when the value
-// differs from the stored pool's.
 type SuggestionRefresher struct {
 	Deps *research.SuggestionsDeps
 	Log  *slog.Logger
@@ -91,8 +80,6 @@ func (r SuggestionRefresher) Run(ctx context.Context) {
 		}
 	}
 
-	// The first pass is immediate: on a fresh database the pool does not exist yet, and a
-	// reader opening the app should not wait a full interval for examples.
 	for {
 		_, err := research.EnsurePool(ctx, *r.Deps)
 		next := every

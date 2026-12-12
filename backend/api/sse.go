@@ -26,11 +26,6 @@ func newSSEWriter(w http.ResponseWriter, interval time.Duration) (*sseWriter, er
 	if interval <= 0 {
 		interval = defaultHeartbeat
 	}
-	// A ResponseController, not a Flusher type assertion. The access-log
-	// middleware wraps the writer, and a wrapper that embeds ResponseWriter
-	// does not carry Flush, so the assertion failed and the stream silently
-	// buffered until the handler returned — which looked like a job with no
-	// progress at all. The controller unwraps to the real writer.
 	rc := http.NewResponseController(w)
 	sw := &sseWriter{w: w, rc: rc, interval: interval, stop: make(chan struct{}), heartbeat: make(chan struct{}, 1)}
 	go sw.runHeartbeat()
