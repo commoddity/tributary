@@ -39,6 +39,10 @@ A judgment call no command can settle: the Karpathy behaviors, the irreversible
 pause, rule hygiene, prose quality, test-behavior judgment. These stay prose and
 are the only bullets worth writing.
 
+A `<!-- verified -->` bullet with no row is a recognition class: a symptom,
+cause and fix no check can refuse. It stays in its spoke. A bullet that is
+neither a recognition class nor a judgment call is a rule with no owner and is
+deleted.
+
 When a check is added, its row is added here and the prose it replaced is
-deleted in the same slice. A bullet that is neither in this table nor a judgment
-call is a rule with no owner.
+deleted in the same slice.

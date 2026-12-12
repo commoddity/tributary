@@ -230,7 +230,7 @@ docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
 	  cd "$(DOCS_DIR)" && yarn install --immutable && yarn build; \
 	else \
-	  echo "docs: $(DOCS_DIR)/package.json not present yet (T04)"; \
+	  echo "docs: $(DOCS_DIR)/package.json not present, skipping"; \
 	fi
 
 stack-up:
