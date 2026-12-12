@@ -101,7 +101,7 @@ test('a research question keeps its question, hides its queries, and edits in pl
   // ends in a panel rather than a plain composer.
   await expect(page.getByTestId('research-report')).toBeVisible({ timeout: 600_000 })
   const clarify = page.getByRole('radio', { name: 'Answer from this report' })
-  const further = page.getByRole('radio', { name: 'Research further' })
+  const further = page.getByRole('radio', { name: 'Research more' })
   await expect(clarify).toBeVisible()
   await expect(further).toBeVisible()
   await expect(clarify).toHaveAttribute('aria-checked', 'true')

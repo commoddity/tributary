@@ -54,6 +54,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { noticeFor } from '@/lib/errors'
 
 import {
+  APIError,
   type CitationPayload,
   type ConversationSummary,
   type ResearchTurnPayload,
@@ -142,6 +143,14 @@ function sideWidth(side: PanelSide) {
 const followUpAction = ref<'clarify' | 'further'>('clarify')
 /** True while a clarification streams; the panel disables itself meanwhile. */
 const clarifying = ref(false)
+/**
+ * clarifyAbort cancels the clarification in flight.
+ *
+ * The submit button reads "Stop" while one runs, so it has to be able to stop it: a
+ * clarification is a model call that can take a while, and before this the only way
+ * out was leaving the page.
+ */
+let clarifyAbort: AbortController | null = null
 const researchJobId = ref('')
 /** A transient line for work that has no job state to report: an edit in flight. */
 const researchStatus = ref('')
@@ -458,9 +467,9 @@ async function compileThread() {
 /**
  * askClarification answers one question from the report's evidence.
  *
- * The server writes both turns, so this streams the answer and then reloads the
- * thread rather than assembling a message from the events. The optimistic bubble is
- * not added: the reload would replace it, and a failed request writes no turn.
+ * The server writes both turns, so this streams and then reloads rather than
+ * trusting the events. Both get a local placeholder first: the request is a model
+ * call, and a composer that cleared with nothing moving read as a dead button.
  */
 async function askClarification(reportJobId: string, text: string) {
   const question = text.trim()
@@ -470,34 +479,71 @@ async function askClarification(reportJobId: string, text: string) {
   clarifying.value = true
   researchStatusError.value = ''
   const controller = new AbortController()
-  let streamed = false
+  clarifyAbort = controller
+  const askedId = `pending-${Date.now()}`
+  const answerId = `${askedId}-answer`
+  messages.value.push(
+    { id: askedId, role: 'user', content: question, citations: [], warning: '', error: '', phase: '', streaming: false, pending: true },
+    { id: answerId, role: 'assistant', content: '', citations: [], warning: '', error: '', phase: '', streaming: true, pending: true },
+  )
+  let refusal: unknown = null
+  // meta is sent after BeginChatTurn has written the question, so its arrival is the
+  // one signal that the reader's words are stored and must not be re-sent.
+  let stored = false
   try {
     await clarifyResearch(
       reportJobId,
       question,
       (ev) => {
-        if (ev.event === 'error') {
-          researchStatusError.value = ev.data.message ?? 'The answer failed.'
-        }
-        if (ev.event === 'token') {
-          streamed = true
+        const answer = messages.value.find((message) => message.id === answerId)
+        switch (ev.event) {
+          // The route opens the stream before it reads the report, so its refusals
+          // arrive as events on a 200 rather than as a rejected request.
+          case 'error':
+            refusal = new APIError(502, ev.data.code ?? 'answer_failed', ev.data.message ?? 'answer failed')
+            break
+          case 'meta':
+            stored = true
+            break
+          case 'status':
+            if (answer && ev.data.phase) answer.phase = ev.data.phase
+            break
+          case 'token':
+            if (answer) answer.content += ev.data.text ?? ''
+            break
+          case 'done':
+            if (answer) answer.streaming = false
+            break
         }
       },
       controller.signal,
     )
   } catch (err) {
-    raise(err, 'The clarification could not be answered.')
-    // The question was never stored, so put it back rather than losing the words.
+    refusal = err
+  }
+  clarifying.value = false
+  clarifyAbort = null
+  if (conversationId.value) {
+    await loadConversation(conversationId.value, { force: true })
+  }
+  if (!stored) {
+    // The server wrote neither turn, so both placeholders go and the words return to
+    // the composer. They are the one thing a reader cannot recover, and a refusal that
+    // also ate the question is the bug this fixes.
+    messages.value = messages.value.filter((message) => message.id !== askedId && message.id !== answerId)
     restoreComposer(question)
-  } finally {
-    clarifying.value = false
-    if (conversationId.value) {
-      await loadConversation(conversationId.value, { force: true })
+  } else {
+    // The reload replaced the thread with the server's own turns. If it failed, the
+    // placeholders are still here; settle them so a spinner does not keep turning on
+    // an answer that has already ended.
+    for (const message of messages.value) {
+      if (message.id === askedId || message.id === answerId) {
+        message.streaming = false
+      }
     }
-    if (!streamed) {
-      // Nothing streamed and no turn was written: the error line above the panel is
-      // the whole recovery, and the composer keeps the question.
-    }
+  }
+  if (refusal !== null && !controller.signal.aborted) {
+    raise(refusal, 'The clarification could not be answered.')
   }
 }
 
@@ -795,6 +841,11 @@ const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
 // screen re-rendering around the composer.
 const startPromptHeight = ref(131)
 
+// The dock composer's own height. Separate from the start screen's: they are different
+// screens, and a reader who grew one should not find the other changed. 64 is the grip's
+// own floor, so the resting size and the smallest a drag can make it agree.
+const dockPromptHeight = ref(64)
+
 function restoreComposer(text: string) {
   composerDraft.value = { text, seq: composerDraft.value.seq + 1 }
 }
@@ -1019,27 +1070,23 @@ async function searchFollowUpSources(query: string) {
 /**
  * actionPill is the shape every action in the composer row shares.
  *
- * One constant rather than the same utilities written three times: the three buttons
- * drifted in height as soon as one gained a border or a ring, because padding plus a
- * different border width is a different box. A fixed height makes the row a row whatever
- * each button carries.
+ * Height is not in here: the segmented control's halves fill their 28px container
+ * (`h-full`), while the standalone compile button sets `h-7` itself. Putting one of those
+ * in the shared constant would make the other wrong.
  */
-const actionPill = 'inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-sm'
+const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
 
 /**
  * actionClass is the fill of the two follow-up actions.
  *
- * Both are filled white. They are peers chosen before typing, and the previous version
- * made the unselected one a grey outline that read as the unavailable choice. What tells
- * them apart is the ring on the selected one, not a dimmed fill.
- *
- * The hover darkens both: a filled pill that does not respond to the pointer reads as
- * static text, and the selected one is still a control.
+ * These are a SELECT, not two actions: clicking one chooses what the next submit does.
+ * So the pair reads as one control with a filled side, not two white buttons that both
+ * look pressable-and-done.
  */
 function actionClass(selected: boolean): string {
   return selected
-    ? 'bg-primary text-primary-foreground ring-ring border-transparent ring-2 hover:bg-primary/90'
-    : 'bg-primary text-primary-foreground border-transparent hover:bg-primary/90 hover:ring-1 hover:ring-ring'
+    ? 'bg-primary text-primary-foreground hover:bg-primary/90'
+    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
 }
 
 /**
@@ -1508,6 +1555,12 @@ function onSubmit(payload: { text: string }) {
     stop()
     return
   }
+  // A running clarification is a model call, and the submit button says "Stop" while
+  // it runs. Stopping it removes the placeholders it added and puts the words back.
+  if (clarifying.value) {
+    clarifyAbort?.abort()
+    return
+  }
   // A comparison needs two works. Sending one would ask research further to compare a
   // work with nothing, and dropping the pick silently would ignore what the reader chose.
   if (compareIncomplete.value) {
@@ -1631,6 +1684,21 @@ watch(compareTitles, (titles) => {
  * the reader had just chosen.
  */
 const comparing = computed(() => compareTitles.value.length === 2)
+
+/**
+ * submitLabel names what the submit will do, because the segmented control beside it
+ * chooses the action. It names the armed action rather than both, and the button has a
+ * fixed width, so switching changes the word without changing the layout.
+ */
+const submitLabel = computed(() => {
+  if (streaming.value || clarifying.value) {
+    return 'Stop'
+  }
+  if (latestReportJobId.value === '') {
+    return 'Ask'
+  }
+  return followUpAction.value === 'clarify' ? 'Clarify' : 'Research'
+})
 
 /** clarifyTooltip says what the action does, or why it is unavailable right now. */
 const clarifyTooltip = computed(() =>
@@ -1903,6 +1971,7 @@ function answerError(message: string): string {
                   <template v-else>
                     <AnswerWaiting
                       v-if="message.streaming && message.content === ''"
+                      data-testid="pending-answer"
                       :phase="message.phase"
                     />
                     <!-- Kept for screen readers and existing assertions: the phase
@@ -2012,15 +2081,24 @@ function answerError(message: string): string {
           >
             <!-- min-h-12 rather than the component's min-h-16: the action row no longer
                  carries a hint line under the buttons, so the panel is shorter overall
-                 instead of that space reappearing as an empty band in the prompt. -->
+                 instead of that space reappearing as an empty band in the prompt.
+                 The height is a ref so the grip can change it, and `flex-none` is what
+                 lets an explicit height win over the base `flex-1`. -->
             <PromptInputTextarea
               :disabled="composerLocked"
               :placeholder="composerHint"
-              class="min-h-12"
+              class="field-sizing-fixed max-h-none flex-none resize-none"
+              :style="{ height: `${dockPromptHeight}px` }"
             />
             <!-- justify-between until there is an action row to sit opposite the button; with
                  one child it would leave the submit at the composer's left edge. -->
-            <PromptInputFooter :class="latestReportJobId === '' ? 'justify-end' : ''">
+            <PromptInputFooter :class="['relative', latestReportJobId === '' ? 'justify-end' : '']">
+              <!-- The grip sits in the field's bottom-right corner, the same place it holds
+                   on the start screen: `bottom-full` pins its lower edge to this row's top,
+                   which is the field's bottom border. -->
+              <span class="absolute bottom-full -right-2 -mb-[5px]">
+                <ComposerGrip v-model:height="dockPromptHeight" />
+              </span>
               <!-- After a report, the action is chosen before typing: a clarification
                    is one model call, research further is a job with a budget. Showing
                    the choice here is what makes the cost difference visible at the
@@ -2030,29 +2108,34 @@ function answerError(message: string): string {
                 <!-- One provider for the row, so the three tooltips share a delay and
                      only one is ever open. -->
                 <TooltipProvider :ignore-non-keyboard-focus="true">
-                  <div class="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Follow-up action">
-                    <!-- The trigger is the wrapper, not the button: a disabled button
-                         swallows pointer events, so a tooltip explaining why the action is
-                         unavailable could never open exactly when it is needed. The button
-                         also lets them through with pointer-events-none so the wrapper
-                         still sees the pointer. -->
+                  <div class="divide-border border-border bg-background grid h-7 w-[25rem] shrink-0 grid-cols-2 divide-x overflow-hidden rounded-full border" role="radiogroup" aria-label="Follow-up action">
+                    <!-- One segmented control, not two buttons: the pair chooses what the
+                         next submit does, so the selected side is filled and the other is
+                         the field's own colour. Two white pills read as two actions that
+                         had already run, which is what made a click look like nothing
+                         happened. -->
                     <Tooltip>
                       <TooltipTrigger as-child>
-                        <span class="inline-flex" data-testid="follow-up-action-clarify-trigger">
+                        <span class="inline-flex h-full" data-testid="follow-up-action-clarify-trigger">
                           <button
                             type="button"
                             role="radio"
                             :aria-checked="followUpAction === 'clarify'"
                             :class="[
                               actionPill,
-                              'disabled:pointer-events-none disabled:opacity-50',
+                              'h-full w-full justify-center disabled:pointer-events-none disabled:opacity-50',
                               actionClass(followUpAction === 'clarify'),
                             ]"
                             :disabled="clarifying || streaming || comparing"
                             data-testid="follow-up-action-clarify"
                             @click="followUpAction = 'clarify'"
                           >
-                            Answer from this report
+                            <!-- Keyed on the selection so becoming the chosen half remounts
+                                 the label and replays the pop. On the button itself the
+                                 animation would run once at mount and never again. -->
+                            <span :key="followUpAction === 'clarify' ? 'on' : 'off'" :class="followUpAction === 'clarify' ? 'action-select-pop' : ''">
+                              Clarify report
+                            </span>
                           </button>
                         </span>
                       </TooltipTrigger>
@@ -2062,21 +2145,23 @@ function answerError(message: string): string {
                     </Tooltip>
                     <Tooltip>
                       <TooltipTrigger as-child>
-                        <span class="inline-flex" data-testid="follow-up-action-further-trigger">
+                        <span class="inline-flex h-full" data-testid="follow-up-action-further-trigger">
                           <button
                             type="button"
                             role="radio"
                             :aria-checked="followUpAction === 'further'"
                             :class="[
                               actionPill,
-                              'disabled:pointer-events-none disabled:opacity-50',
+                              'h-full w-full justify-center disabled:pointer-events-none disabled:opacity-50',
                               actionClass(followUpAction === 'further'),
                             ]"
                             :disabled="clarifying || streaming"
                             data-testid="follow-up-action-further"
                             @click="followUpAction = 'further'"
                           >
-                            Research further
+                            <span :key="followUpAction === 'further' ? 'on' : 'off'" :class="followUpAction === 'further' ? 'action-select-pop' : ''">
+                              Research more
+                            </span>
                           </button>
                         </span>
                       </TooltipTrigger>
@@ -2092,7 +2177,7 @@ function answerError(message: string): string {
                       <span class="inline-flex" data-testid="compile-thread-trigger">
                         <button
                           type="button"
-                          :class="[actionPill, 'border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
+                          :class="[actionPill, 'rounded-full border border-border hover:bg-muted disabled:pointer-events-none disabled:opacity-50']"
                           :disabled="compiling || streaming"
                           data-testid="compile-thread"
                           @click="compileThread"
@@ -2107,7 +2192,12 @@ function answerError(message: string): string {
                   </Tooltip>
                 </TooltipProvider>
               </div>
-              <PromptInputSubmit :status="streaming || clarifying ? 'streaming' : 'ready'" /></PromptInputFooter>
+              <PromptInputSubmit
+                :status="streaming || clarifying ? 'streaming' : 'ready'"
+                :label="submitLabel"
+                size="sm"
+                class="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50 font-display inline-flex h-7 w-[12.5rem] shrink-0 items-center justify-center gap-2 rounded-full pl-5 pr-4 text-sm"
+              /></PromptInputFooter>
           </PromptInput>
         </template>
       </div>

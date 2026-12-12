@@ -643,7 +643,7 @@ describe('ChatView', () => {
       })
 
       // Clarification is the default after a report, and the panel says so.
-      const clarifyAction = wrapper.findAll('button').find((b) => b.text() === 'Answer from this report')
+      const clarifyAction = wrapper.find('[data-testid="follow-up-action-clarify"]')
       expect(clarifyAction?.attributes('aria-checked')).toBe('true')
 
       const area = wrapper.get('textarea[placeholder*="follow-up"]')
@@ -705,7 +705,7 @@ describe('ChatView', () => {
         expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
       })
 
-      const further = wrapper.findAll('button').find((b) => b.text() === 'Research further')
+      const further = wrapper.find('[data-testid="follow-up-action-further"]')
       expect(further).toBeTruthy()
       await further?.trigger('click')
       expect(further?.attributes('aria-checked')).toBe('true')
@@ -930,7 +930,7 @@ describe('ChatView', () => {
       expect(wrapper.text()).toContain('up to 3 aims')
 
       // Selecting Research further lifts the cap, because the remaining aim is allowed.
-      const further = wrapper.findAll('button').find((b) => b.text() === 'Research further')
+      const further = wrapper.find('[data-testid="follow-up-action-further"]')
       await further?.trigger('click')
       await flushPromises()
       expect((adds()[0]!.element as HTMLButtonElement).disabled).toBe(false)
@@ -993,9 +993,9 @@ describe('ChatView', () => {
       expect(wrapper.get('[data-testid="follow-up-compare-hint"]').text()).toContain('A Cited Book with A Cited Article')
       // Choosing a pair is a research turn, never a clarification: the clarification
       // would answer from the report and discard the pair, so it is disabled.
-      expect(wrapper.findAll('button').find((b) => b.text() === 'Research further')?.attributes('aria-checked')).toBe('true')
+      expect(wrapper.find('[data-testid="follow-up-action-further"]')?.attributes('aria-checked')).toBe('true')
       expect(
-        (wrapper.findAll('button').find((b) => b.text() === 'Answer from this report')?.element as HTMLButtonElement).disabled,
+        (wrapper.find('[data-testid="follow-up-action-clarify"]')?.element as HTMLButtonElement).disabled,
       ).toBe(true)
 
       await wrapper.get('textarea[placeholder*="follow-up"]').setValue('Which one explains the collapse?')
@@ -1035,7 +1035,7 @@ describe('ChatView', () => {
       await left.trigger('change')
       await flushPromises()
 
-      await wrapper.findAll('button').find((b) => b.text() === 'Research further')?.trigger('click')
+      await wrapper.find('[data-testid="follow-up-action-further"]')?.trigger('click')
       await wrapper.get('textarea[placeholder*="follow-up"]').setValue('Compare these')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -1080,7 +1080,7 @@ describe('ChatView', () => {
       expect((right.element as HTMLSelectElement).value).toBe('')
       expect(wrapper.find('[data-testid="follow-up-compare-hint"]').exists()).toBe(false)
       // A cleared pair restores the inherited method rather than forcing a comparison.
-      expect(wrapper.findAll('button').find((b) => b.text() === 'Research further')?.attributes('aria-checked')).toBe('true')
+      expect(wrapper.find('[data-testid="follow-up-action-further"]')?.attributes('aria-checked')).toBe('true')
 
       await wrapper.get('textarea[placeholder*="follow-up"]').setValue('And then?')
       await wrapper.get('form').trigger('submit')
@@ -1252,64 +1252,49 @@ describe('ChatView', () => {
     })
 
     /**
-     * The three actions are one row, so they must be one height.
+     * The two halves are one control, so they must be one height.
      *
-     * They drifted as soon as one gained a border or a ring: the compile button was a
-     * different pill with its own padding, so it stood shorter than the two white ones.
-     * A shared height class is the mechanism; this asserts all three carry it and none
-     * carries padding that would override it.
+     * They are a segmented pair inside a fixed-height container: each half fills it, so
+     * neither can drift. The standalone compile button is a separate pill and sets its
+     * own `h-7`, which is why height is not in the shared constant.
      */
-    it('gives all three actions in the row the same height', async () => {
+    it('gives the segmented halves one height', async () => {
       const wrapper = await mountReportThread(async () => listResponse(), {}, 2)
-      const actions = [
-        wrapper.get('[data-testid="follow-up-action-clarify"]'),
-        wrapper.get('[data-testid="follow-up-action-further"]'),
-        wrapper.get('[data-testid="compile-thread"]'),
-      ]
-      for (const action of actions) {
-        expect(action.classes()).toContain('h-7')
-        // Padding that sets its own height would override the fixed one for that button
-        // only, which is exactly how the row drifted.
+      const clarify = wrapper.get('[data-testid="follow-up-action-clarify"]')
+      const further = wrapper.get('[data-testid="follow-up-action-further"]')
+      for (const action of [clarify, further]) {
+        // h-full inside the grid: the container owns the height, so the halves cannot
+        // disagree about it however their text changes.
+        expect(action.classes()).toContain('h-full')
+        expect(action.classes()).toContain('w-full')
         expect(action.classes()).not.toContain('py-1')
       }
-
-      /**
-       * The box is everything that decides size and shape, with the fill and the
-       * selected/unselected state removed. All three must agree on it: the white ones
-       * differ from the compile button in colour alone, not in how big they are.
-       */
-      const box = (c: string[]) =>
-        c
-          .filter(
-            (name) =>
-              ![
-                'bg-primary',
-                'bg-primary/90',
-                'text-primary-foreground',
-                'border-transparent',
-                'border-border',
-                'hover:bg-muted',
-                'hover:bg-primary/90',
-                'ring-2',
-                'ring-ring',
-                'hover:ring-1',
-                'hover:ring-ring',
-                'disabled:opacity-50',
-                'disabled:pointer-events-none',
-              ].includes(name),
-          )
-          .sort()
-      expect(box(actions[1]!.classes())).toEqual(box(actions[0]!.classes()))
-      expect(box(actions[2]!.classes())).toEqual(box(actions[0]!.classes()))
+      // The container is the thing with the height, and it is a 2-column grid so the
+      // halves are the same width as well as the same height.
+      const group = clarify.element.parentElement!.parentElement!
+      expect(group.className).toContain('grid-cols-2')
+      expect(group.className).toContain('h-7')
       wrapper.unmount()
     })
 
-    // A filled white pill that does not respond to the pointer reads as static text.
-    it('darkens both white actions on hover', async () => {
+    /**
+     * The selected half is filled and the other is not.
+     *
+     * Both were filled white once, and the only difference was a 2px ring: clicking one
+     * changed almost nothing on screen, which read as a dead control. A segmented switch
+     * needs an unselected side that looks unselected.
+     */
+    it('fills only the selected half', async () => {
       const wrapper = await mountReportThread(async () => listResponse())
-      for (const id of ['follow-up-action-clarify', 'follow-up-action-further']) {
-        expect(wrapper.get(`[data-testid="${id}"]`).classes()).toContain('hover:bg-primary/90')
-      }
+      const clarify = wrapper.get('[data-testid="follow-up-action-clarify"]')
+      const further = wrapper.get('[data-testid="follow-up-action-further"]')
+      expect(clarify.classes()).toContain('bg-primary')
+      expect(further.classes()).not.toContain('bg-primary')
+      expect(further.classes()).toContain('text-muted-foreground')
+
+      await further.trigger('click')
+      expect(further.classes()).toContain('bg-primary')
+      expect(clarify.classes()).not.toContain('bg-primary')
       wrapper.unmount()
     })
 
@@ -1595,7 +1580,7 @@ describe('ChatView', () => {
       await flushPromises()
       expect(toggle().attributes('aria-checked')).toBe('true')
 
-      await wrapper.findAll('button').find((b) => b.text() === 'Research further')?.trigger('click')
+      await wrapper.find('[data-testid="follow-up-action-further"]')?.trigger('click')
       await wrapper.get('textarea[placeholder*="follow-up"]').setValue('And then?')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -1617,7 +1602,7 @@ describe('ChatView', () => {
         return listResponse()
       })
 
-      const clarify = wrapper.findAll('button').find((b) => b.text() === 'Answer from this report')
+      const clarify = wrapper.find('[data-testid="follow-up-action-clarify"]')
       expect(clarify?.attributes('aria-checked')).toBe('true')
 
       const picker = wrapper.get('input[placeholder="Add a work to read"]')
@@ -1628,7 +1613,7 @@ describe('ChatView', () => {
       const add = wrapper.findAll('button').find((b) => b.text().includes('A Pinned Work'))
       await add?.trigger('click')
 
-      const further = wrapper.findAll('button').find((b) => b.text() === 'Research further')
+      const further = wrapper.find('[data-testid="follow-up-action-further"]')
       expect(further?.attributes('aria-checked')).toBe('true')
       wrapper.unmount()
     })
@@ -1652,10 +1637,78 @@ describe('ChatView', () => {
 
       // The panel is still there, still aimed at the same report, and the question is
       // back in the composer rather than lost.
-      expect(wrapper.findAll('button').some((b) => b.text() === 'Answer from this report')).toBe(true)
+      expect(wrapper.find('[data-testid="follow-up-action-clarify"]').exists()).toBe(true)
       expect((wrapper.get('textarea[placeholder*="follow-up"]').element as HTMLTextAreaElement).value).toContain(
         'rupture',
       )
+      wrapper.unmount()
+    })
+
+    // The route sends 200 and then reports the refusal as an event, so nothing throws.
+    // The reader got a cleared composer, no toast and no answer: the exact shape of
+    // "I pressed enter and nothing happened".
+    it('gives the question back when the clarification stream reports an error', async () => {
+      const wrapper = await mountReportThread(async (target) => {
+        if (target.includes('/clarify')) {
+          return sse([{ event: 'error', data: '{"code":"report_not_found","message":"this job has no report yet"}' }])
+        }
+        return listResponse()
+      })
+
+      const question = 'What does rupture mean here?'
+      await wrapper.get('textarea[placeholder*="follow-up"]').setValue(question)
+      await wrapper.get('form').trigger('submit')
+
+      // A sentence, in the toast, naming what went wrong rather than swallowing it.
+      await vi.waitFor(() => {
+        const toast = document.body.querySelector('[data-testid="toast-message"]')
+        expect(toast?.textContent ?? '').toContain('report is no longer in the thread')
+      })
+      // And the words are back, so retrying is one keypress.
+      await vi.waitFor(() => {
+        expect((wrapper.get('textarea[placeholder*="follow-up"]').element as HTMLTextAreaElement).value).toBe(question)
+      })
+      // No half-answer left behind: the server wrote neither turn.
+      expect(wrapper.find('[data-testid="research-report"]').exists()).toBe(true)
+      expect(wrapper.findAll('[data-testid="pending-answer"]')).toHaveLength(0)
+      wrapper.unmount()
+    })
+
+    // A clarification is a model call, so the question and a placeholder have to appear
+    // the moment it is sent. Without them the thread sat unchanged while the answer was
+    // drafted, which reads as a dead button.
+    it('shows the question and a waiting answer while the clarification streams', async () => {
+      let release: (() => void) | undefined
+      const held = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const wrapper = await mountReportThread(async (target) => {
+        if (target.includes('/clarify')) {
+          await held
+          return sse([
+            { event: 'meta', data: '{"conversation_id":"c1","message_id":"m9"}' },
+            { event: 'token', data: '{"text":"It means the break."}' },
+            { event: 'done', data: '{}' },
+          ])
+        }
+        return listResponse()
+      })
+
+      const question = 'What does rupture mean here?'
+      await wrapper.get('textarea[placeholder*="follow-up"]').setValue(question)
+      await wrapper.get('form').trigger('submit')
+      await flushPromises()
+
+      // Both turns are on screen before the first token arrives.
+      expect(wrapper.text()).toContain(question)
+      expect(wrapper.find('[data-testid="pending-answer"]').exists()).toBe(true)
+
+      // The reload after the stream replaces the placeholders with the server's own
+      // turns, so a leftover placeholder is the failure this checks for.
+      release?.()
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="pending-answer"]').exists()).toBe(false)
+      })
       wrapper.unmount()
     })
 
