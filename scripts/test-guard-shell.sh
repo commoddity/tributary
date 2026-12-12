@@ -1,0 +1,41 @@
+#!/bin/sh
+# Proves guard-shell.sh refuses the tree-wide staging and history commands the hub
+# forbids, and allows a named path. Run by `make lint-guard`.
+set -eu
+cd "$(dirname "$0")/.."
+
+probe() {
+	printf '{"command":%s}' "$(printf '%s' "$1" | jq -Rs .)" | .cursor/hooks/guard-shell.sh
+}
+
+failed=0
+check() {
+	label=$1
+	want=$2
+	shift 2
+	got=$(probe "$*")
+	case "$got" in
+	*'"deny"'*) got=deny ;;
+	*'"allow"'*) got=allow ;;
+	esac
+	if [ "$got" != "$want" ]; then
+		printf 'FAIL %-24s %s (want %s)\n' "$label" "$got" "$want" >&2
+		failed=1
+	fi
+}
+
+check "named cursor path" allow "git add .cursor/rules/x.mdc"
+check "named backend paths" allow "git add backend/x.go backend/y.go"
+check "short flag A" deny "git add -A"
+check "bare dot" deny "git add ."
+check "long all" deny "git add --all"
+check "dot then commit" deny "git add . && git commit"
+check "amend" deny "git commit --amend"
+check "no-verify" deny "git commit --no-verify"
+check "force push" deny "git push --force"
+
+if [ "$failed" -ne 0 ]; then
+	echo "lint-guard: guard-shell.sh does not refuse what it must" >&2
+	exit 1
+fi
+echo "lint-guard: clean"

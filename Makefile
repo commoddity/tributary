@@ -18,7 +18,7 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
@@ -81,6 +81,9 @@ lint-numerals:
 
 lint-subject:
 	@sh scripts/lint-commit-subject.sh --selftest
+
+lint-guard:
+	@sh scripts/test-guard-shell.sh
 
 lint-e2e-live:
 	@python3 scripts/lint-e2e-live.py
@@ -228,7 +231,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
+verify: lint lint-comments lint-boundaries lint-numerals lint-subject lint-guard lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
