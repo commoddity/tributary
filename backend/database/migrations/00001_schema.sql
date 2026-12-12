@@ -160,9 +160,13 @@ CREATE TABLE ingest_run_items (
   outcome text NOT NULL
 );
 
+-- BM25: id tiebreaker and search_text only. T12 replaces this index when it adds filters.
 CREATE INDEX chunks_search_idx ON chunks
   USING paradedb (id, (search_text::pdb.simple('stemmer=english')));
 
+-- HNSW m=16, ef_construction=64. After a bulk load, drop and rebuild with a raised
+-- maintenance_work_mem. Compose shm_size must be at least that setting.
+-- Filtered scans in F02 set hnsw.iterative_scan per query. This index does not.
 CREATE INDEX chunk_embeddings_embedding_idx ON chunk_embeddings
   USING hnsw (embedding halfvec_cosine_ops)
   WITH (m = 16, ef_construction = 64);

@@ -65,12 +65,14 @@ export function usePromptInputProvider(props: {
   const addFiles = (incoming: File[] | FileList) => {
     const fileList = Array.from(incoming)
 
+    // Validate Accept
     const accepted = fileList.filter(matchesAccept)
     if (fileList.length && accepted.length === 0) {
       props.onError?.({ code: 'accept', message: 'No files match the accepted types.' })
       return
     }
 
+    // Validate Size
     const withinSize = (f: File) => (props.maxFileSize ? f.size <= props.maxFileSize : true)
     const sized = accepted.filter(withinSize)
     if (accepted.length > 0 && sized.length === 0) {
@@ -78,6 +80,7 @@ export function usePromptInputProvider(props: {
       return
     }
 
+    // Validate Count
     const currentCount = files.value.length
     const capacity = props.maxFiles ? Math.max(0, props.maxFiles - currentCount) : undefined
     const capped = typeof capacity === 'number' ? sized.slice(0, capacity) : sized
@@ -163,6 +166,7 @@ export function usePromptInputProvider(props: {
 
     try {
       isLoading.value = true
+      // Process files (convert blobs to base64 if needed for AI SDK)
       const processedFiles = await Promise.all(
         submittedFiles.map(async (item) => {
           if (item.url && item.url.startsWith('blob:')) {

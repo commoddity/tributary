@@ -12,6 +12,7 @@ updates:
     directory: "/docs"
     schedule:
       interval: "weekly"
+  # Split so the pin applies to frontend only: docs builds with tsc, frontend needs ts.sys.
   - package-ecosystem: "npm"
     directory: "/frontend"
     schedule:

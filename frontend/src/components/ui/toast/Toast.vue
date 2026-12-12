@@ -3,6 +3,14 @@ import { AlertCircleIcon, ChevronDownIcon, XIcon } from '@lucide/vue'
 
 import { useToast } from '@/composables/useToast'
 
+/**
+ * A notification that says what happened, in a sentence, with the raw error behind
+ * a disclosure.
+ *
+ * The technical text is redacted before it arrives: see RedactTechnical in
+ * internal/research/failure.go and redact in lib/errors.ts. This component never
+ * sanitises, because a component cannot know which substring is a credential.
+ */
 const { notice, expanded, dismiss } = useToast()
 </script>
 

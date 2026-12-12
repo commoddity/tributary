@@ -16,6 +16,14 @@ defineOptions({
 const props = withDefaults(
   defineProps<PopoverContentProps & {
     class?: HTMLAttributes['class']
+    /**
+     * portalTo is where the popover's DOM goes, instead of `<body>`.
+     *
+     * A popover opened from inside a modal dialog has to live in the dialog's subtree:
+     * the dialog hides everything outside itself from assistive technology, so a
+     * body-level popover is invisible to a screen reader and outside the dialog's focus
+     * trap, which then pulls focus back to the dialog the moment the popover opens.
+     */
     portalTo?: string | HTMLElement
   }>(),
   {

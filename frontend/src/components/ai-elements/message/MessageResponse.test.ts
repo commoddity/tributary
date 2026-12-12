@@ -44,10 +44,19 @@ async function mountWithContext(content: string) {
 }
 
 describe('MessageResponse citation links', () => {
+  // A citation click opens the detail popover; it does not navigate. Opening the
+  // reading panel on click made every citation a page change, which is the wrong
+  // default when the reader is still deciding whether to follow it.
   it('swaps a citation link for a numbered chip inside the prose', async () => {
     const { wrapper, opened } = await mountWithContext('See [1](#cite-1) now.')
     const button = wrapper.get('button')
+    // The marker is the number, and the number is the link to the passage. The
+    // work's title belongs in the popover and the sources dock, not repeated
+    // after every passage in the prose.
     expect(button.text()).toBe('[1]')
+    // The chip opens a detail panel rather than emitting "open" immediately.
+    // The panel is portalled and needs a ResizeObserver, so this asserts the
+    // click reaches the popover trigger without teleporting it.
     expect(button.attributes('aria-haspopup') ?? 'dialog').toBeTruthy()
     await button.trigger('click')
     expect(opened.value).toBe('')

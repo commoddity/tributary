@@ -79,7 +79,9 @@ SUFFIX = {
 
 SKIP_PARTS = (
     "backend/database/sqlc/",
+    "backend/database/migrations/",
     "frontend/src/components/ui/",
+    "frontend/src/components/ai-elements/",
     "node_modules/",
     "/dist/",
     "samples/",

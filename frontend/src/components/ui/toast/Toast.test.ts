@@ -31,6 +31,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  // Teleported nodes outlive an unmounted wrapper; clearing keeps each case honest.
   document.body.innerHTML = ''
 })
 
