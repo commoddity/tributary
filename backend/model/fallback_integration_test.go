@@ -133,8 +133,11 @@ func TestTheFallbackIsSkippedWhenItsKeyIsAbsent(t *testing.T) {
 			{Provider: "deepinfra", Model: "meta-llama/Llama-3.3-70B-Instruct"},
 		},
 		Providers: map[string]config.ProviderConfig{
-			"deepseek":  {Kind: "deepseek", BaseURL: primary.URL},
-			"deepinfra": {Kind: "openai_compatible", BaseURL: "https://api.deepinfra.com/v1/openai"},
+			"deepseek": {Kind: "deepseek", BaseURL: primary.URL},
+			"deepinfra": {
+				Kind:    "openai_compatible",
+				BaseURL: "http://127.0.0.1:1/v1/openai",
+			},
 		},
 	}
 	chain, err := model.NewChainFromConfig(context.Background(), cfg,
