@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/buildinfo"
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
@@ -163,6 +164,7 @@ type BundlePrompt struct {
 
 var bundlePrompts = []string{
 	planPromptFile, harvestPromptFile, writePromptFile, reviewPromptFile, revisePlanPromptFile,
+	clarify.PromptFile,
 }
 
 // DebugBundle assembles the debug export for one conversation.

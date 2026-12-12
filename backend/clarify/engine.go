@@ -14,8 +14,9 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// promptFile is the system prompt for one clarification answer.
-const promptFile = "clarify_answer.prompt"
+// PromptFile is the clarification answer prompt. Exported so the debug bundle
+// lists the prompt a clarify turn ran, not just the research prompts.
+const PromptFile = "clarify_answer.prompt"
 
 // Engine answers one question from a supplied set of passages.
 type Engine struct {
@@ -54,11 +55,11 @@ func (e *Engine) Answer(ctx context.Context, question string, filters search.Sea
 }
 
 func (e *Engine) AnswerFrom(ctx context.Context, question string, passages []Passage, start int, sink Sink) error {
-	ansText, err := e.Prompts.Text(promptFile)
+	ansText, err := e.Prompts.Text(PromptFile)
 	if err != nil {
 		return err
 	}
-	ansVer, err := e.Prompts.Version(promptFile)
+	ansVer, err := e.Prompts.Version(PromptFile)
 	if err != nil {
 		return err
 	}
