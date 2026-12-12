@@ -12,6 +12,17 @@ const minSharedSubjectWords = 2
 // minSubjectWordRunes excludes "law" and "war", which are too common to place a question.
 const minSubjectWordRunes = 4
 
+var driftStop = map[string]bool{
+	"against": true, "across": true, "within": true, "without": true,
+	"towards": true, "toward": true, "between": true, "among": true,
+	"during": true, "including": true, "according": true, "based": true,
+	"whether": true, "while": true, "since": true, "after": true,
+	"before": true, "upon": true, "versus": true, "than": true,
+	"also": true, "only": true, "more": true, "most": true, "less": true,
+	"such": true, "both": true, "each": true, "every": true, "some": true,
+	"other": true, "others": true, "same": true, "into": true, "over": true,
+}
+
 func subjectWords(text string) []string {
 	out := make([]string, 0, 16)
 	for _, word := range strings.Fields(strings.ToLower(text)) {
@@ -19,10 +30,18 @@ func subjectWords(text string) []string {
 		if utf8.RuneCountInString(clean) < minSubjectWordRunes {
 			continue
 		}
-		if queryStop[clean] {
+		if queryStop[clean] || driftStop[clean] {
 			continue
 		}
 		out = append(out, clean)
+	}
+	return out
+}
+
+func questionSubject(parent *Continuation) map[string]bool {
+	out := make(map[string]bool, 16)
+	for _, word := range subjectWords(parent.Question) {
+		out[word] = true
 	}
 	return out
 }
@@ -70,6 +89,16 @@ func sharedSubjectWords(plan Plan, parent *Continuation) []string {
 	return out
 }
 
+func sharesQuestionSubject(plan Plan, parent *Continuation) bool {
+	question := questionSubject(parent)
+	for _, word := range planSubject(plan) {
+		if question[word] {
+			return true
+		}
+	}
+	return false
+}
+
 func keepsParentSubject(plan Plan, parent *Continuation) bool {
 	if parent == nil {
 		return true
@@ -77,7 +106,10 @@ func keepsParentSubject(plan Plan, parent *Continuation) bool {
 	if len(parentSubject(parent)) == 0 {
 		return true
 	}
-	return len(sharedSubjectWords(plan, parent)) >= minSharedSubjectWords
+	if len(sharedSubjectWords(plan, parent)) < minSharedSubjectWords {
+		return false
+	}
+	return sharesQuestionSubject(plan, parent)
 }
 
 func parentSubjectDrift(plan Plan, parent *Continuation) error {
