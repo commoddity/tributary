@@ -1,7 +1,7 @@
 # MVP Phase Index
 
 **Product**: Tributary
-**Feature**: F01 (initial product) · later features F02–F17 appended by `/setup-tasks`
+**Feature**: F01 (initial product) · later features F02–F18 appended by `/setup-tasks`
 **Slice shape**: horizontal layers (F01) — per-feature slice shapes in the Features table below
 **Method**: `/task-1-plan` → `/task-2-execute` → `/task-3-complete` per task, or `/build-entire-feature Fnn` for all of a feature's tasks
 **Rule**: Only one task `InProgress` unless the human approves more.
@@ -30,6 +30,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | F15 | The plan is the reader's | vertical user paths (reader rewrites a line → reader shapes the skeleton → report answers it) | [`planning/intents/F15.md`](../intents/F15.md) | T77–T81 |
 | F16 | Research can reach the web | vertical user paths (report with web sources) | [`planning/intents/F16.md`](../intents/F16.md) | T82–T84 |
 | F17 | Scope a question before it is asked | vertical user paths (reader scopes a question → report reads only that → report says so) | [`planning/intents/F17.md`](../intents/F17.md) | T85–T88 |
+| F18 | Diagrams of the running system | horizontal layers (pinned renderer → architecture picture → lifecycle picture → schema check → close-out hook) | [`planning/intents/F18.md`](../intents/F18.md) | T89–T94 |
 
 ## Tasks
 
@@ -123,13 +124,19 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T86 | F17 | [A scoped job applies its scope](./T86-question-scope.md) | Pending | T85 | T87 | L5 | Path: a scoped create changes the report. Job columns, create validation, harvest filters, web dates, scope line |
 | T87 | F17 | [The reader sets the scope before asking](./T87-scope-panel.md) | Pending | T86 | T88 | L7 | Path: the reader sets the scope before asking. Docked panel, copy, docs |
 | T88 | F17 | [F17 proof](./T88-f17-proof.md) | Pending | T87 | — | L8 | A scoped question cites only what it asked for, and the report says so |
+| T89 | F18 | [Pin the Archify renderer](./T89-pin-archify.md) | Pending | — | T90 | L6 | Pinned v3.3.5 in a gitignored cache. Verify does not fetch or render |
+| T90 | F18 | [Publish the runtime architecture diagram](./T90-architecture-diagram.md) | Pending | T89 | T91 | L7 | Running system on the Architecture page. README sketch stays |
+| T91 | F18 | [Publish the research lifecycle diagram](./T91-research-lifecycle-diagram.md) | Pending | T90 | T92 | L7 | Job machine on the research page, in place of the Mermaid state diagram |
+| T92 | F18 | [Check the schema diagram against the migrations](./T92-schema-erd-check.md) | Pending | T91 | T93 | L3 | Archify ERD replaces the Mermaid generator. `make erd-check` compares the JSON |
+| T93 | F18 | [Refresh diagrams at feature close-out](./T93-diagram-closeout.md) | Pending | T92 | T94 | L1 | Last task fixes a picture only when the feature made it false |
+| T94 | F18 | [F18 proof](./T94-f18-proof.md) | Pending | T93 | — | L8 | Three diagrams on the docs site, the schema check, the close-out rule |
 
 ## Slice shape
 
 - **Horizontal layers** — libraries, CLIs, and infrastructure. Each layer is true before the next exists.
 - **Vertical user paths** — products whose proof is a user action. One path through the stack, ordered by Depends-on, each path provable on its own. Name the path in Notes.
 
-`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56. On 2026-12-04 the import command line was appended as F09 (T57–T59). On 2026-12-10 F09 was revised in place, still T57–T59: `tributary` only serves, and `tributary-cli` is the one Cobra binary for every other command. On 2026-12-11 F10 was revised in place, still T60–T63: web search moved to F16 and plan modification to F15, so T60–T63 are the follow-up panel, clarification, research further and the proof, and the web tasks that were T60–T61 are now T82–T84 under F16. Later that day F17 was appended as T85–T88: a pre-question scope panel over a journalism flag, with the web-search enable settled on F16's job column and surfaced only in that panel. Existing rows were not renumbered.
+`T01` is always the skeleton. The last task of each feature is holistic proof of that feature. Later features append rows; they do not renumber `F01`. On 2026-12-02 the Vue web app was inserted as F04, and the former accounts, research and evaluation features (then F04–F06, T26–T42) moved to F05–F07 (T34–T50). On 2026-12-03 corpus import was inserted as F06, and the former research and evaluation features (then F06–F07, T39–T50) moved to F07–F08; it carries the required canonical URL and always-linkable citations from the start. Later that day a sync ingest task was inserted as T43 — bulk and periodic modes over the export endpoint — so the proof moved to T44 and research/evaluation moved again, to T45–T52 and T53–T56. On 2026-12-04 the import command line was appended as F09 (T57–T59). On 2026-12-10 F09 was revised in place, still T57–T59: `tributary` only serves, and `tributary-cli` is the one Cobra binary for every other command. On 2026-12-11 F10 was revised in place, still T60–T63: web search moved to F16 and plan modification to F15, so T60–T63 are the follow-up panel, clarification, research further and the proof, and the web tasks that were T60–T61 are now T82–T84 under F16. Later that day F17 was appended as T85–T88: a pre-question scope panel over a journalism flag, with the web-search enable settled on F16's job column and surfaced only in that panel. On 2026-12-12 F18 was appended as T89–T94: three Archify diagrams and the close-out hook that keeps them current. T89 depends on nothing, so F18 does not wait for F11–F17, and T88's Next stays empty. Existing rows were not renumbered.
 
 ## Layer legend
 
@@ -152,4 +159,4 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F17.md` (F11, F12, F13, F14, F15, F16 and F17 proposed).
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F18.md` (F11, F12, F13, F14, F15, F16 and F17 proposed; F18 confirmed).
