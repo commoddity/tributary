@@ -570,8 +570,9 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 }
 
 type finishedJob struct {
-	ID     uuid.UUID
-	Report report.Report
+	ID       uuid.UUID
+	Question string
+	Report   report.Report
 }
 
 func reportTitles(rep report.Report) []string {
@@ -678,7 +679,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
 		ans.Report = &rep
 		if parent, ok := finished[q.FollowUpOf]; ok && q.FollowUpOf != "" {
-			metric := evals.ContinuationOf(parent.Report.Question, reportTitles(parent.Report), reportTitles(rep))
+			metric := evals.ContinuationOf(parent.Question, reportTitles(parent.Report), reportTitles(rep))
 			ans.Continuation = &metric
 			if !metric.OnSubject {
 				out.Notes = append(out.Notes, fmt.Sprintf(
@@ -686,7 +687,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 					q.ID, metric.ParentWorks))
 			}
 		}
-		finished[q.ID] = finishedJob{ID: job.ID, Report: rep}
+		finished[q.ID] = finishedJob{ID: job.ID, Question: q.Question, Report: rep}
 		ans = judge.JudgeAnswer(ctx, q, ans, false)
 		if ans.Err != "" {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))

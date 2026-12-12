@@ -4,7 +4,7 @@ import "strings"
 
 // Continuation reports whether a follow-up stayed on the report it continues.
 type Continuation struct {
-	ParentQuestion string
+	ParentQuestion string   `json:"parent_question"`
 	SharedWorks    []string `json:"shared_works,omitempty"`
 	ParentWorks    int      `json:"parent_works"`
 	OnSubject      bool     `json:"on_subject"`

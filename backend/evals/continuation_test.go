@@ -61,3 +61,15 @@ func TestContinuationOf_namesTheParentItCompared(t *testing.T) {
 		t.Fatalf("parent works = %d, want 1", got.ParentWorks)
 	}
 }
+
+// TestContinuationOf_showsAMissingParentQuestion covers the defect a live run
+// found: the caller read the question off a stored report, which carries none.
+func TestContinuationOf_showsAMissingParentQuestion(t *testing.T) {
+	got := ContinuationOf("", []string{"A Work"}, []string{"A Work"})
+	if got.ParentQuestion != "" {
+		t.Fatalf("parent question = %q, want empty", got.ParentQuestion)
+	}
+	if !got.OnSubject || len(got.SharedWorks) != 1 {
+		t.Fatalf("the rest of the metric must still be computed: %+v", got)
+	}
+}
