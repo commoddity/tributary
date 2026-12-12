@@ -632,7 +632,7 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	reviewDeps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Reviewing), Kind: "review"}, s.Writer.Model)
 	draft, err := Review(ctx, job, rep, reviewDeps)
 	if err != nil {
-		return StepResult{Next: Done}, nil
+		return s.skipReview(ctx, job, err)
 	}
 	gaps := append([]string{}, draft.Gaps...)
 	for _, claim := range draft.Unsupported {
@@ -640,6 +640,14 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 			gaps = append(gaps, "The evidence does not support this claim; find support or drop it: "+trimmed)
 		}
 	}
+	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
+	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+		Stage: string(Reviewing), Kind: "review_verdict",
+		Payload: map[string]any{
+			"unsupported": draft.Unsupported, "gaps": draft.Gaps,
+			"rounds": job.ReviewRounds, "prompt_version": reviewVersion,
+		},
+	})
 	if len(gaps) == 0 {
 		return StepResult{Next: Done}, nil
 	}
@@ -648,6 +656,16 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	s.nextGaps = gaps
 	return StepResult{Next: Harvesting, Reason: "review_gaps"}, nil
+}
+
+func (s *Service) skipReview(ctx context.Context, job store.ResearchJob, err error) (StepResult, error) {
+	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
+		Stage: string(Reviewing), Kind: "review_skipped", Payload: map[string]any{"error": err.Error()},
+	})
+	if s.Log != nil {
+		s.Log.Warn("research_review", "outcome", "skipped", "job_id", job.ID.String(), "error", err.Error())
+	}
+	return StepResult{Next: Done}, nil
 }
 
 // harvestStep runs the plan's sub-questions and moves the job to writing with

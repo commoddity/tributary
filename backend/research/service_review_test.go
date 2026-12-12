@@ -126,3 +126,27 @@ func TestService_reviewStep_stillActsOnGaps(t *testing.T) {
 		t.Fatalf("a gap did not send the job back to harvest: next=%v", step.Next)
 	}
 }
+
+func TestService_reviewStep_finishesAndSaysWhyWhenTheReviewIsUnreadable(t *testing.T) {
+	m := &reviewModel{reply: "I would rather not review this."}
+	sink, trace := newTraceSink()
+	svc := &Service{
+		Writer: WriteDeps{
+			Model: m, Loader: prompts.Loader{},
+			Store: &reviewStore{rep: report.Report{Question: "Q"}},
+		},
+		Trace: trace,
+	}
+	job := store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0}
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("an unreadable review failed the step: %v", err)
+	}
+	if step.Next != Done {
+		t.Fatalf("next = %v, want done: the report is already written", step.Next)
+	}
+	if _, ok := sink.first("review_skipped"); !ok {
+		t.Fatalf("trace = %v, want a review_skipped row: the state alone cannot tell a skipped review from a clean one", sink.kinds())
+	}
+}

@@ -281,6 +281,9 @@ type ReviewerDraft struct {
 
 const reviewPromptFile = "research_review.prompt"
 
+// reviewTokens is the reviewer's output budget; measured, 2_500 returned no verdict.
+const reviewTokens = 16_000
+
 // Review asks the reviewer which claims the evidence does not support and
 // what is missing. A failed review call is not fatal: the report is done.
 func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d WriteDeps) (ReviewerDraft, error) {
@@ -299,7 +302,7 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	b.WriteString(rep.Markdown())
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:   []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens:  2_500,
+		MaxTokens:  reviewTokens,
 		Role:       model.RoleUtility,
 		AllowShort: true,
 	})
@@ -309,11 +312,11 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	start := strings.Index(resp.Text, "{")
 	end := strings.LastIndex(resp.Text, "}")
 	if start < 0 || end <= start {
-		return ReviewerDraft{}, nil
+		return ReviewerDraft{}, fmt.Errorf("research: the review returned no verdict (finish reason %q); raise the output budget", resp.FinishReason)
 	}
 	var draft ReviewerDraft
 	if err := json.Unmarshal([]byte(resp.Text[start:end+1]), &draft); err != nil {
-		return ReviewerDraft{}, nil
+		return ReviewerDraft{}, fmt.Errorf("research: the review verdict is not JSON: %w", err)
 	}
 	return draft, nil
 }
