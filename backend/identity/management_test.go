@@ -59,7 +59,6 @@ func newMgmtServer(t *testing.T) *mgmtServer {
 			w.WriteHeader(status)
 			return
 		}
-		// Honour offset paging when pageSize is set.
 		perPage := len(m.users)
 		start := 0
 		if pageSize > 0 {
@@ -155,14 +154,12 @@ func TestManagementTokenRefreshedNearExpiry(t *testing.T) {
 	if _, err := mg.ListRoles(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	// Still inside the margin: no refresh.
 	if _, err := mg.ListRoles(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if m.tokenCalls() != 1 {
 		t.Fatalf("token requests = %d, want 1", m.tokenCalls())
 	}
-	// Past expires_in-60s: one refresh.
 	mu.Lock()
 	now = now.Add(3600 * time.Second)
 	mu.Unlock()

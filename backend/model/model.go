@@ -34,33 +34,11 @@ type GenerateRequest struct {
 	StructuredSchema string
 	Tools            []string
 	Extra            map[string]any
-	// Temperature and Seed are pointers because unset and zero are different requests:
-	// nil sends neither parameter and leaves the provider's default in place, which is what
-	// every existing caller relies on. Zero is a deliberate choice to send temperature 0.
-	//
-	// Neither is a determinism switch. Measured elsewhere and worth expecting here: logit
-	// drift, batch and hardware variation persist at temperature 0, so a repeat still varies.
-	Temperature *float64
-	Seed        *int64
+	Temperature      *float64
+	Seed             *int64
 	// ReasoningEffort asks for more or less deliberation before the answer.
-	//
-	// Empty leaves the provider's default in place, which is what every caller that wants
-	// the model's judgement relies on. ReasoningEffortLow is for calls whose answer is a
-	// list of strings: measured on deepseek-flash, a fifty-question request at the default
-	// spent its whole 6,000-token budget thinking and the JSON never opened, while the same
-	// prompt at low spent a third of the reasoning tokens. Paying for deliberation on a
-	// brainstorming call buys nothing and costs the budget.
-	//
-	// It is an effort level rather than an on/off switch because that is what the wire
-	// takes: the OpenAI-compatible field is `reasoning_effort`, and DeepSeek keeps a floor
-	// even at its lowest setting.
 	ReasoningEffort ReasoningEffort
-	// AllowShort skips the near-empty check. It exists for a structured call
-	// whose whole valid answer may be a few characters — a shortlist of ids, or
-	// an empty JSON array meaning "nothing here". Without it the chain treats a
-	// correct `[]` as a failed provider and fails over, so a research harvest
-	// never got its answer.
-	AllowShort bool
+	AllowShort      bool
 }
 
 // ReasoningEffort is how hard a model is asked to think before answering.

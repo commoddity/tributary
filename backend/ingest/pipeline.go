@@ -223,7 +223,6 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 		if hashesMatch && metaMatch {
 			status = "updated"
 			embeddingState = meta.EmbeddingState
-			// Content unchanged; embed pass below fills missing vectors.
 			goto embedPass
 		}
 		if hashesMatch && !metaMatch {
@@ -233,11 +232,6 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 			}
 			embeddingState = meta.EmbeddingState
 			vectors, _ = p.Store.ListChunkVectors(ctx, id, setID)
-			// A metadata-only change still owes any missing vector, so this
-			// branch may not return early when the document is not fully
-			// embedded. Returning here stranded the document pending for ever:
-			// the next run saw the same unchanged fingerprint and took this
-			// same path, so nothing ever re-embedded it.
 			if allEmbedded {
 				counts, _ := p.Store.DocumentCounts(ctx, id)
 				res := DocumentResult{
@@ -275,7 +269,6 @@ func (p *Pipeline) upsertOne(ctx context.Context, setID, runID int64, raw json.R
 	}
 
 embedPass:
-	// After transaction: embed missing vectors.
 	storedChunks, err := p.Store.ListChunks(ctx, id)
 	if err != nil {
 		return oneResult{doc: DocumentResult{Provider: doc.Provider, ExternalID: doc.ExternalID, Status: "rejected"}, runError: true}
@@ -329,7 +322,6 @@ embedPass:
 			}
 		}
 	} else if embeddingState == "pending_embedding" && status != "unchanged" {
-		// all vectors copied
 		if embedded == len(storedChunks) && len(storedChunks) > 0 {
 			embeddingState = "embedded"
 			_ = p.Store.SetEmbeddingState(ctx, id, "embedded")

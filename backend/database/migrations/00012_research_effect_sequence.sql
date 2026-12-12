@@ -1,24 +1,9 @@
--- The effect table was keyed on (job_id, state), which assumed a job visits
--- each state once. The review loop breaks that: reviewing -> harvesting ->
--- writing visits `writing` a second time, so the second commit collided on the
--- primary key, rolled the transition back, and the worker retried the same step
--- forever. A job could be wedged in `writing` indefinitely with only
--- "duplicate key value violates unique constraint research_effects_pkey" in the
--- log and no way to see it from the UI.
---
--- The correct idempotency key is the event sequence, which the event log
--- already computes as max+1 per job. It is monotonic, unique per transition,
--- and repeats only for a genuine replay of the same step.
 
 -- +goose Up
 ALTER TABLE research_effects ADD COLUMN IF NOT EXISTS sequence int NOT NULL DEFAULT 0;
 
 ALTER TABLE research_effects DROP CONSTRAINT IF EXISTS research_effects_pkey;
 
--- Existing rows predate the column. Their true sequence is unknown, so the
--- backfill orders them by the state machine's own progression rather than
--- alphabetically: an alphabetical order put `harvesting` before `planning`,
--- which would collide with the next event a live job writes (max+1).
 UPDATE research_effects e
 SET sequence = b.ord
 FROM (

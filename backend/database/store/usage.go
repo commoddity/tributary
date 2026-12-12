@@ -246,13 +246,6 @@ func (s *Store) MonthlySpend(ctx context.Context, monthStart time.Time, subject 
 	return numericFloat(total)
 }
 
-// OutstandingReservations sums unsettled estimates that may still belong to a
-// request in flight.
-//
-// The age bound is what keeps a leak from becoming a permanent cap: a request
-// that dies without settling leaves its reservation, and summing those forever
-// made every later request fail against a cap nobody had spent. See
-// reservationMaxAgeSeconds.
 func (s *Store) OutstandingReservations(ctx context.Context, monthStart time.Time) (float64, error) {
 	v, err := db.New(s.pool).SumOutstandingReservations(ctx, db.SumOutstandingReservationsParams{
 		Since:         timestamptz(monthStart),

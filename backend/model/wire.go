@@ -56,9 +56,6 @@ func buildHops(ctx context.Context, cfg config.ModelsConfig, keys map[string]str
 func newCaller(ctx context.Context, name string, pc config.ProviderConfig, apiKey string) (Caller, error) {
 	wire := Wire(strings.ToLower(strings.TrimSpace(pc.Implementation)))
 	baseURL := strings.TrimSpace(pc.BaseURL)
-	// A provider's declared defaults fill whatever the config left out, so adding one
-	// is an entry in providers.go rather than a branch here. A config value always
-	// wins, which is what lets a proxy or regional endpoint work with no code change.
 	decl, known := providerFor(pc.Kind)
 	if known {
 		if wire == "" {
@@ -69,9 +66,6 @@ func newCaller(ctx context.Context, name string, pc config.ProviderConfig, apiKe
 		}
 	}
 	if !known && (wire == "" || baseURL == "") {
-		// Config cannot know which vendors this binary reaches, so the refusal lives
-		// here, where the knowledge is. Naming the kinds and the two fields that would
-		// have made it work turns a dead end into one edit.
 		return nil, fmt.Errorf(
 			"model: provider kind %q has no declaration; either use one of %s, or set both "+
 				"base_url and implementation on the provider",

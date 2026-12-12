@@ -52,4 +52,3 @@ SELECT title, authors, date_part('year', published_at)::int AS year
 FROM documents
 WHERE kind = 'book' AND title <> '' AND published_at IS NOT NULL
 ORDER BY published_at ASC;
-

@@ -8,10 +8,6 @@ import (
 )
 
 // CorpusFingerprint is a value that changes when the corpus does.
-//
-// The count and the newest update together, because either alone has a blind spot: a count
-// misses an edit in place, and the newest update misses a deletion. One text value, so a
-// caller can store and compare it without decoding a timestamp.
 func (s *Store) CorpusFingerprint(ctx context.Context) (string, error) {
 	fingerprint, err := db.New(s.pool).CorpusFingerprint(ctx)
 	if err != nil {
@@ -21,11 +17,6 @@ func (s *Store) CorpusFingerprint(ctx context.Context) (string, error) {
 }
 
 // ReplaceSuggestions writes a whole pool for one corpus fingerprint.
-//
-// It replaces rather than appends, and in one transaction: a pool is generated as a batch
-// and is meaningless half-written, and rows from an older fingerprint would otherwise
-// accumulate for ever. `DeleteResearchSuggestions` drops every other fingerprint, so the
-// table holds exactly one pool.
 func (s *Store) ReplaceSuggestions(ctx context.Context, fingerprint string, questions []string) error {
 	return s.WithinTx(ctx, func(q db.Querier) error {
 		if err := q.DeleteResearchSuggestions(ctx, fingerprint); err != nil {

@@ -1,17 +1,4 @@
 -- A step that fails for a deterministic reason was retried forever.
---
--- A step error releases the lease and commits nothing, which is correct: the
--- state machine must not advance on a failed step. But nothing counted the
--- attempts, so the worker re-claimed the same job on its next tick and ran the
--- same doomed step again. A writer whose output budget was too small for a
--- reasoning model did exactly this and the job sat in `writing` for minutes,
--- logging the same line, indistinguishable from one that was working.
---
--- The counter is per state, not per job, because the review loop legitimately
--- re-enters `writing`: a job-wide count would spend its budget on the first pass
--- and fail the second. `attempt_state` names which state the count belongs to,
--- and a successful step resets it, so the budget is "consecutive failures in
--- this state" rather than "failures ever".
 
 -- +goose Up
 ALTER TABLE research_jobs

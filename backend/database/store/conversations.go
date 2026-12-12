@@ -146,13 +146,6 @@ func (s *Store) BeginChatTurn(ctx context.Context, owner string, convID *uuid.UU
 	return turn, nil
 }
 
-// StartResearchThread opens a conversation for a research question and records
-// the question as its user turn.
-//
-// It does not reserve an empty assistant message. BeginChatTurn does, because a
-// chat answer streams into that row; a research turn is written by the step, so
-// the reserved row would stay empty and render as a blank bubble between the
-// question and the plan.
 func (s *Store) StartResearchThread(ctx context.Context, owner, question string) (uuid.UUID, error) {
 	id := uuid.New()
 	err := s.WithinTx(ctx, func(q db.Querier) error {
@@ -178,12 +171,6 @@ func (s *Store) StartResearchThread(ctx context.Context, owner, question string)
 	return id, nil
 }
 
-// HighestCitationNumber is the largest citation number already used in a
-// conversation, or zero.
-//
-// Numbers are per conversation: a reader following [4] expects it to mean one
-// passage for as long as the chat lasts, so a second answer continues from the
-// highest number already shown rather than restarting at 1.
 func (s *Store) HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error) {
 	n, err := db.New(s.pool).HighestCitationNumber(ctx, pgUUID(conversationID))
 	if err != nil {
@@ -199,12 +186,6 @@ func (s *Store) AppendUserTurn(ctx context.Context, owner string, conversationID
 	return s.appendUserTurn(ctx, owner, conversationID, text, nil)
 }
 
-// AppendUserTurnWithWorks records the question together with the works the reader
-// pinned to it.
-//
-// The prose already names them, but a name inside a sentence is not a control: the
-// thread could only show a paragraph the reader had to re-read to see what the turn
-// was scoped to. The payload is what the view turns into chips.
 func (s *Store) AppendUserTurnWithWorks(ctx context.Context, owner string, conversationID uuid.UUID, text string, works []string) error {
 	payload, err := json.Marshal(map[string]any{"focus_works": works})
 	if err != nil {
@@ -431,11 +412,6 @@ func pgUUID(id uuid.UUID) pgtype.UUID {
 }
 
 // nonNilStrings turns a nil slice into an empty one.
-//
-// A nil Go slice is sent as SQL NULL, not as an empty array, so a NOT NULL
-// `text[]` column rejects the whole row. pgx reports that as an error the
-// caller may only log — which is how a citation can vanish from a saved answer
-// with no visible failure.
 func nonNilStrings(v []string) []string {
 	if v == nil {
 		return []string{}

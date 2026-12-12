@@ -8,10 +8,6 @@ import (
 
 var errInvalidBaseURL = errors.New("embed: invalid base URL")
 
-// ParseBaseURL validates an embedding base URL that stops at the version
-// prefix (for example http://127.0.0.1:11434/v1). The client appends only
-// /embeddings. An empty string is unset and returns "". Errors never include
-// the URL.
 func ParseBaseURL(raw string) (string, error) {
 	if raw == "" {
 		return "", nil

@@ -218,8 +218,6 @@ func TestEmbeddingSetConstraints(t *testing.T) {
 
 func TestChunkEmbeddingKey(t *testing.T) {
 	ctx := t.Context()
-	// Sets are created first so their cleanup runs after the provider cascade
-	// removes chunk_embeddings.
 	setA := newEmbeddingSet(t, "vec-a")
 	setB := newEmbeddingSet(t, "vec-b")
 	p := newProvider(t)

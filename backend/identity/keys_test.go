@@ -136,7 +136,6 @@ func newKeySet(t *testing.T, f *fakeIssuer, mutate func(*keySettings)) *keySet {
 func TestKeySetDiscovery(t *testing.T) {
 	key := rsaOnce()
 	t.Run("issuer mismatch", func(t *testing.T) {
-		// Discovery reports the issuer without the trailing slash.
 		f := newFakeIssuer(t, jwk(t, "k1", &key.PublicKey))
 		f.discoverIssuer = strings.TrimSuffix(f.issuer(), "/")
 		ks := newKeySet(t, f, nil)
@@ -235,7 +234,6 @@ func TestKeySetParsing(t *testing.T) {
 	})
 
 	t.Run("oversized body", func(t *testing.T) {
-		// The body is valid JSON, so only the size limit can reject it.
 		f := newFakeIssuer(t)
 		f.ts.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"keys":[],"pad":"` + strings.Repeat("a", maxBodyBytes) + `"}`))

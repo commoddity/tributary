@@ -187,7 +187,6 @@ func newEmbeddingSet(t *testing.T, label string) int64 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Registered before newProvider so it runs after the documents are discarded.
 	t.Cleanup(func() { exec(t, "DELETE FROM embedding_sets WHERE id = $1", id) })
 	return id
 }
@@ -534,10 +533,6 @@ func TestSearchBM25(t *testing.T) {
 	}
 }
 
-// A chunk id that does not exist must fail, not write zero rows and report
-// success. The insert is an INSERT … SELECT, so PostgreSQL considers a
-// no-match write a success — which is how a missing vector can look like a
-// search that returned too few rows.
 func TestInsertChunkEmbeddingRejectsMissingChunk(t *testing.T) {
 	setID := newEmbeddingSet(t, "missing-chunk")
 	err := testStore.InsertChunkEmbedding(t.Context(), 9_000_000_000, setID, unitVector(0))
@@ -572,10 +567,6 @@ func TestSearchCosine(t *testing.T) {
 		t.Fatalf("insert embedding for chunk %d: %v", bc, err)
 	}
 
-	// Assert the rows actually landed. `InsertChunkEmbedding` is an
-	// INSERT … SELECT, so a chunk id that does not exist writes ZERO rows and
-	// returns no error. Without this check that failure surfaces much later as
-	// a confusing "want 2 rows" from the search.
 	if got := countEmbeddings(t, setID); got != 2 {
 		t.Fatalf("chunk_embeddings in set %d = %d, want 2 (chunks %d, %d)", setID, got, ac, bc)
 	}

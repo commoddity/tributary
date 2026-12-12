@@ -10,14 +10,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// TestReplacingAPlanTurnRewritesItInPlace is the fix for a reader adding a source
-// to a plan and seeing nothing change.
-//
-// The chat card renders the stored plan turn, not the job's plan column. An edit
-// updated the job and left the turn alone, so the reader was told what changed
-// while looking at a card that had not. Rewriting the turn is what makes an edit
-// visible, and it has to survive a reload — hence asserting through the same
-// read path the page uses.
 func TestReplacingAPlanTurnRewritesItInPlace(t *testing.T) {
 	ctx := context.Background()
 	st := testStore
@@ -42,9 +34,6 @@ func TestReplacingAPlanTurnRewritesItInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A second plan turn for a different job must not be touched: the update is
-	// scoped by job id, and a naive "latest plan turn" would rewrite the wrong
-	// one in a thread that holds two jobs.
 	otherJob := uuid.New()
 	if _, err := st.AppendResearchTurn(ctx, ResearchTurn{
 		ConversationID: conv, Kind: MessageKindResearchPlan,
@@ -102,8 +91,6 @@ func TestReplacingAPlanTurnRewritesItInPlace(t *testing.T) {
 		t.Fatalf("revised %d untouched %d, want 1 and 1", revised, untouched)
 	}
 
-	// A job with no plan turn is not an error: an API-only job has none, and the
-	// edit that produced it must not fail for that.
 	missing, err := st.ReplaceResearchPlanTurn(ctx, conv, uuid.New(), "x", map[string]any{"job_id": "none"})
 	if err != nil {
 		t.Fatalf("a missing plan turn failed the edit: %v", err)

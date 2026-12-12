@@ -9,9 +9,6 @@ import (
 )
 
 // NewHTTPClient returns the client the validator uses for discovery and JWKS.
-// A non-empty caFile is appended to the system pool, so a local issuer with its
-// own CA works without disabling verification. An empty caFile trusts the
-// system pool only. InsecureSkipVerify is never set.
 func NewHTTPClient(caFile string) (*http.Client, error) {
 	pool, err := x509.SystemCertPool()
 	if err != nil || pool == nil {

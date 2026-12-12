@@ -57,7 +57,6 @@ func TestUpsert(t *testing.T) {
 		t.Fatalf("unchanged status=%q calls=%d", res2.Documents[0].Status, len(fake.Calls))
 	}
 
-	// Summary-only change: zero embed calls (vectors still cover all chunks).
 	var doc map[string]any
 	if err := json.Unmarshal(book, &doc); err != nil {
 		t.Fatal(err)
@@ -73,7 +72,6 @@ func TestUpsert(t *testing.T) {
 		t.Fatalf("summary update status=%q calls=%d", res3.Documents[0].Status, len(fake.Calls))
 	}
 
-	// Batch with invalid sibling on a fresh store.
 	t.Run("batch reject", func(t *testing.T) {
 		stB := newMemStore()
 		fakeB := embed.NewFake("")
@@ -91,7 +89,6 @@ func TestUpsert(t *testing.T) {
 		}
 	})
 
-	// Chapter 2 text change embeds only that chunk.
 	doc["sections"] = []any{
 		map[string]any{"path": []string{"Part I", "Chapter 1"}, "title": "Departure", "text": "The ship left the harbor."},
 		map[string]any{"path": []string{"Part I", "Chapter 2"}, "title": "Open water", "text": "The sea was rough."},
@@ -196,11 +193,6 @@ func (g *commitGate) EmbedQuery(context.Context, string) ([]float32, error) {
 	return nil, errors.New("embed: unused")
 }
 
-// TestMetaChangeStillFillsMissingVectors covers a document whose content and
-// metadata hash match but whose vectors are incomplete. The metadata-only
-// branch used to return before the embed pass, so the document stayed pending
-// for ever: every later run recomputed the same fingerprint and took the same
-// early return.
 func TestMetaChangeStillFillsMissingVectors(t *testing.T) {
 	ctx := t.Context()
 	book := readBook(t)
@@ -217,13 +209,11 @@ func TestMetaChangeStillFillsMissingVectors(t *testing.T) {
 	}
 	callsAfterCreate := len(fake.Calls)
 
-	// Drop every vector, as a half-finished embed pass would leave it.
 	st.mu.Lock()
 	st.byID[id].vectors = map[int64]pgvector.HalfVector{}
 	st.byID[id].state = "pending_embedding"
 	st.mu.Unlock()
 
-	// Change only the summary, so hashes match and meta does not.
 	var doc map[string]any
 	if err := json.Unmarshal(book, &doc); err != nil {
 		t.Fatal(err)

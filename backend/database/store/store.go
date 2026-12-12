@@ -69,7 +69,6 @@ func (s *Store) Migrate(ctx context.Context) error {
 		return fmt.Errorf("store: migrate: %w", err)
 	}
 	if _, err := p.Up(ctx); err != nil {
-		// A connect error carries the host and port; report it without them.
 		if _, ok := errors.AsType[*pgconn.ConnectError](err); ok {
 			return fmt.Errorf("%w: connect", ErrUnavailable)
 		}
@@ -130,7 +129,7 @@ func (s *Store) WithinTx(ctx context.Context, fn func(q db.Querier) error) error
 type NewDocument struct {
 	Doc            contract.Document
 	Chunks         []chunk.Chunk
-	EmbeddingState string // empty stores pending_embedding
+	EmbeddingState string
 }
 
 type word struct {
@@ -370,7 +369,6 @@ func (s *Store) EnsureEmbeddingSet(ctx context.Context, modelID, endpointLabel s
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.Code != "23505" {
 		return 0, fmt.Errorf("store: ensure embedding set: %w", err)
 	}
-	// Another writer inserted the same set first.
 	row, err = q.GetEmbeddingSetByModelEndpoint(ctx, key)
 	if err != nil {
 		return 0, fmt.Errorf("store: ensure embedding set: %w", err)
@@ -405,11 +403,6 @@ func (s *Store) ActivateEmbeddingSet(ctx context.Context, id int64) error {
 }
 
 // InsertChunkEmbedding stores one chunk's vector in an embedding set.
-//
-// The insert is an INSERT … SELECT, so a chunk id that does not exist writes
-// zero rows and PostgreSQL still reports success. That is a real failure — the
-// caller believes a vector is stored and the search later returns fewer rows
-// than expected — so it is reported rather than ignored.
 func (s *Store) InsertChunkEmbedding(ctx context.Context, chunkID, embeddingSetID int64, v pgvector.HalfVector) error {
 	rows, err := db.New(s.pool).InsertChunkEmbedding(ctx, db.InsertChunkEmbeddingParams{
 		ChunkID: chunkID, EmbeddingSetID: embeddingSetID, Column3: v,
@@ -443,12 +436,6 @@ type vectorScanExec interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// applyVectorScanSettings configures pgvector for a nearest-neighbour scan of one
-// embedding set.
-//
-// All three are load-bearing. ef_search sizes the initial window; iterative_scan keeps the
-// scan walking past a rejected embedding_set_id (HNSW post-filters, so without it a scan
-// returns short or empty); max_scan_tuples bounds that walk.
 func applyVectorScanSettings(ctx context.Context, tx vectorScanExec, efSearch int) error {
 	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.ef_search', $1, true)", strconv.Itoa(efSearch)); err != nil {
 		return fmt.Errorf("store search: ef_search: %w", err)

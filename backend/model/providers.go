@@ -1,12 +1,4 @@
 // Provider capabilities, as data.
-//
-// A provider's wiring differences are which wire implementation serves it and where
-// its default endpoint is. Both are declarations rather than branches: adding a
-// provider is one entry in the table below, and no other file changes.
-//
-// This exists because the alternative had grown into a `case` per provider in the
-// chain builder, which meant every new provider touched the code that assembles every
-// chain. Nothing about a particular vendor belongs there.
 package model
 
 import "strings"
@@ -35,10 +27,6 @@ type Provider struct {
 }
 
 // providers is every provider family the binary knows how to reach.
-//
-// A provider does not need an entry to be used: set both base_url and implementation
-// in the config and it is wired from config alone. This table only supplies defaults
-// for the common cases.
 var providers = []Provider{
 	{Kind: "deepseek", Wire: WireGenkit, BaseURL: "https://api.deepseek.com"},
 	{Kind: "kimi", Wire: WireGenkit, BaseURL: "https://api.moonshot.cn"},

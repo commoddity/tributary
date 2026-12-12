@@ -62,19 +62,11 @@ func (b *GenkitBackend) opts(modelID string, req GenerateRequest) []ai.GenerateO
 		ai.WithModelName(b.provider + "/" + modelID),
 		ai.WithMessages(toAIMessages(req.Messages)...),
 	}
-	// One config map: the provider takes these as sibling fields of the completion body,
-	// and two WithConfig calls would leave whichever ran last.
 	config := map[string]any{}
 	if req.MaxTokens > 0 {
 		config["max_tokens"] = req.MaxTokens
 	}
 	if req.ReasoningEffort != "" {
-		// `reasoning_effort`, not DeepSeek's own `thinking: {type}`. Genkit validates the
-		// config against OpenAI's declared schema and rejects an unknown key outright
-		// ("Additional property thinking is not allowed"), and the pass-through
-		// `RequestConfig.Extra` is not in that schema either. `reasoning_effort` is
-		// declared, so it validates, and DeepSeek honours it: measured on deepseek-flash,
-		// the same prompt spent 171 reasoning tokens at `high` and 55 at `low`.
 		config["reasoning_effort"] = string(req.ReasoningEffort)
 	}
 	if len(config) > 0 {

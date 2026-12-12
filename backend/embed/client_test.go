@@ -139,9 +139,6 @@ func TestClientRequestBody(t *testing.T) {
 	if in, ok := body["input"].([]any); !ok || len(in) != 1 || in[0] != "only one" {
 		t.Fatalf("input = %#v, want a one-element array", body["input"])
 	}
-	// The width is sent explicitly so truncation is a stated choice rather than
-	// whatever the endpoint defaults to. A Matryoshka model truncates cleanly;
-	// a model that cannot produce this width fails here, not later.
 	if got, ok := body["dimensions"].(float64); !ok || int(got) != Dimensions {
 		t.Fatalf("dimensions = %#v, want %d", body["dimensions"], Dimensions)
 	}
