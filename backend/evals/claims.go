@@ -1,13 +1,4 @@
 // Per-claim judging.
-//
-// The rubric judge scores eight dimensions at once over a whole answer. That is cheap but
-// it cannot catch one failure: an answer reproducing a document from the model's memory
-// of published text. Such a claim cites nothing checkable and sounds exactly like a
-// sourced one, so a judge asked "is this faithful?" has nothing to test.
-//
-// Here the judge must name the passage and quote the supporting sentence, or say that
-// none does. **Code then checks the quote exists**, which makes the judgement falsifiable
-// instead of persuasive.
 package evals
 
 import (
@@ -30,19 +21,11 @@ const (
 	// ClaimSupported means the judge named a passage and quoted a sentence from it, and
 	// that sentence is present in the passage.
 	ClaimSupported ClaimVerdict = "supported"
-	// ClaimInference means the claim is the answer's own step — it reads passages
-	// together or concludes something they support without stating. That is permitted
-	// when the answer marks it as its own reasoning, so it is neither a pass nor a
-	// finding, and it is counted separately.
 	ClaimInference ClaimVerdict = "inference"
 	// ClaimUnsupported means the judge said no supplied passage states this claim and it
 	// is not presented as the answer's reasoning. This is the finding: the answer asserted
 	// something its evidence does not contain.
-	ClaimUnsupported ClaimVerdict = "unsupported"
-	// ClaimUnverifiable means the judge claimed support but its quote could not be found
-	// in the passage it named. The judgement is not trusted, and the claim is reported
-	// separately from an unsupported one because the cause is different: either the
-	// judge invented a quote or it paraphrased instead of quoting.
+	ClaimUnsupported  ClaimVerdict = "unsupported"
 	ClaimUnverifiable ClaimVerdict = "unverifiable"
 )
 
@@ -73,11 +56,6 @@ type ClaimReport struct {
 }
 
 // Clean reports whether the answer had no unsupported claim and no broken judgement.
-//
-// A labelled inference is allowed: drawing a conclusion from evidence and saying so is
-// the analysis the product is for. An unverifiable judgement is not allowed, because the
-// answer may or may not be supported and treating a broken judgement as a pass would hide
-// exactly the case this exists to find.
 func (c *ClaimReport) Clean() bool {
 	if c == nil || c.Judged == 0 {
 		return false
@@ -99,14 +77,6 @@ var abbreviations = map[string]bool{
 }
 
 // splitSentences cuts prose into sentences.
-//
-// A stop ends a sentence only when the next non-space character begins one, so three
-// cases stay whole because each produced a false finding in a measured run or would:
-// a digit before the stop ("99.1%", "1.5 million"), a known abbreviation ("e.g.",
-// "U.S."), and a single capital letter before it (an initial like "J. Smith").
-//
-// Text with no terminal punctuation is one sentence, not zero: an answer that ends
-// without a full stop still makes a claim.
 func splitSentences(text string) []string {
 	var out []string
 	runes := []rune(text)
@@ -115,19 +85,16 @@ func splitSentences(text string) []string {
 		if runes[i] != '.' && runes[i] != '!' && runes[i] != '?' {
 			continue
 		}
-		// Consume a run of terminal punctuation, so "?!" is one break.
 		end := i + 1
 		for end < len(runes) && (runes[end] == '.' || runes[end] == '!' || runes[end] == '?') {
 			end++
 		}
-		// Find the next non-space character.
 		next := end
 		for next < len(runes) && (runes[next] == ' ' || runes[next] == '\n' || runes[next] == '\t') {
 			next++
 		}
 		atEnd := next >= len(runes)
 		if !atEnd && !unicode.IsUpper(runes[next]) {
-			// Not a sentence boundary: keep scanning from just past the punctuation.
 			i = end - 1
 			continue
 		}
@@ -147,17 +114,14 @@ func splitSentences(text string) []string {
 	return out
 }
 
-// isSentenceBoundary reports whether the stop at index i really ends a sentence.
 func isSentenceBoundary(runes []rune, i int) bool {
 	if i == 0 {
 		return false
 	}
 	prev := runes[i-1]
 	if unicode.IsDigit(prev) {
-		// A decimal or a thousands separator: "99.1", "1.5".
 		return false
 	}
-	// Walk back over a word to test it against the abbreviation list.
 	j := i - 1
 	for j >= 0 && (unicode.IsLetter(runes[j]) || runes[j] == '.') {
 		j--
@@ -166,7 +130,6 @@ func isSentenceBoundary(runes []rune, i int) bool {
 	if abbreviations[word] {
 		return false
 	}
-	// A single capital letter is an initial: "J. Smith".
 	if len([]rune(word)) == 1 && unicode.IsUpper(runes[i-1]) {
 		return false
 	}
@@ -174,10 +137,6 @@ func isSentenceBoundary(runes []rune, i int) bool {
 }
 
 // ExtractClaims returns the sentences of an answer worth judging, most specific first.
-//
-// Headings, list markers and very short fragments are dropped: they assert nothing a
-// passage could support. The rest are ranked so that the cap keeps the claims most
-// likely to be a finding — those with a figure, a proper noun, or a citation marker.
 func ExtractClaims(answer string, limit int) []string {
 	if limit <= 0 {
 		limit = maxClaimsPerAnswer
@@ -185,7 +144,6 @@ func ExtractClaims(answer string, limit int) []string {
 	var claims []string
 	for _, raw := range splitSentences(answer) {
 		s := strings.TrimSpace(raw)
-		// A heading or a bullet is not a claim.
 		if strings.HasPrefix(s, "#") || strings.HasPrefix(s, "-") || strings.HasPrefix(s, "*") {
 			continue
 		}
@@ -228,13 +186,6 @@ func properNounPrefixes(s string) []string {
 }
 
 // judgeClaims puts each claim to the judge and verifies its evidence.
-//
-// claims is capped by the caller. The return is a report, never an error for a single
-// bad judgement: one unverifiable claim should not fail an otherwise measured answer.
-//
-// The usage is returned separately because every claim is a billed call, including a
-// retry after a provider error; dropping it left the judge bill undercounting the
-// per-claim pass entirely.
 func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, passages []Passage) (*ClaimReport, model.Usage, error) {
 	tmpl, err := r.opts.Prompts.Text("eval_claim.prompt")
 	if err != nil {
@@ -283,11 +234,6 @@ func (r *Runner) judgeClaims(ctx context.Context, q Question, claims []string, p
 }
 
 // parseClaimReply decodes one claim judgement and checks its evidence.
-//
-// The check is the point. A reply saying "supported" is only accepted when it names a
-// passage that was supplied and quotes a sentence that passage contains. Anything else
-// becomes unverifiable, which is a finding about the judge rather than about the answer,
-// and the two are reported separately.
 func parseClaimReply(claim, raw string, byN map[int]Passage) ClaimResult {
 	out := ClaimResult{Claim: claim}
 	var reply struct {
@@ -306,7 +252,6 @@ func parseClaimReply(claim, raw string, byN map[int]Passage) ClaimResult {
 	out.Quote = strings.TrimSpace(reply.Quote)
 	out.Note = strings.TrimSpace(reply.Note)
 
-	// An unrecognised verdict is a broken judgement, not a pass and not a finding.
 	switch ClaimVerdict(strings.TrimSpace(reply.Verdict)) {
 	case ClaimInference:
 		out.Verdict = ClaimInference
@@ -318,7 +263,6 @@ func parseClaimReply(claim, raw string, byN map[int]Passage) ClaimResult {
 		out.Verdict = ClaimUnsupported
 		return out
 	case ClaimSupported:
-		// verified below
 	default:
 		out.Verdict = ClaimUnverifiable
 		out.Note = fmt.Sprintf("judge returned unknown verdict %q", reply.Verdict)

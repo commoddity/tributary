@@ -1,10 +1,4 @@
 // A short review document that a reader fills in, for one answer batch.
-//
-// It asks for verdicts and for prose in one pass. Verdicts come first because a
-// reader who has just said "this was useful" judges the dimensions generously.
-// It shows no machine verdict, so the verdicts stay independent, and prints the
-// cited passage as fully as it fits: a truncated passage can hide a verbatim
-// quotation and produce a false faithfulness failure.
 package evals
 
 import (
@@ -29,26 +23,12 @@ type ReaderReviewSettings struct {
 }
 
 // DefaultReaderReviewLimit is how many answers one reader is asked to review.
-//
-// Three, not thirty. The value of this document is a careful reading of a few answers, and a
-// reader's attention does not survive a longer batch. A calibration bar of thirty answers is
-// therefore reached by several readers, not by one tired one.
 const DefaultReaderReviewLimit = 3
 
 // DefaultSpotCheckChars is how much of the cited passage to print.
-//
-// Larger than a glance and smaller than a chapter. The passage is printed complete whenever it
-// fits, because a truncated passage can hide a verbatim quotation and that would read as an
-// unsupported claim.
 const DefaultSpotCheckChars = 4000
 
 // DefaultReviewDimensions is the rubric a reader scores.
-//
-// Only dimensions a reader can judge from the answer and the standard are here.
-// Faithfulness, citation precision, attribution, provenance and section fidelity all
-// need every passage the answer was given, and a reader judging faithfulness from one
-// passage would be answering a different question from the judge — two different
-// questions do not produce agreement, only the appearance of it.
 func DefaultReviewDimensions() []Dimension {
 	return []Dimension{
 		DimComprehensiveness,
@@ -61,11 +41,6 @@ func DefaultReviewDimensions() []Dimension {
 }
 
 // ReaderReviewDoc renders the review document.
-//
-// One answer per section: the question, the standard, the answer, one cited passage, a verdict
-// line per dimension, and then the prose questions about usefulness. The heading carries the
-// question id in the shape the label importer reads, so a filled-in document becomes
-// calibration data without anyone retyping an id.
 func ReaderReviewDoc(s ReaderReviewSettings) string {
 	limit := s.Limit
 	if limit <= 0 {
@@ -114,19 +89,12 @@ func ReaderReviewDoc(s ReaderReviewSettings) string {
 }
 
 // writeReviewAnswer renders one answer's section.
-//
-// The verdict line is kept bare — "- Faithfulness: PASS or FAIL — " followed by a request for a
-// reason — because the importer reads everything after the dash as the reason. Putting the
-// dimension's own question after the dash would fill the reason field with our words instead of
-// the reader's, which is the one thing that makes a verdict incomparable.
 func writeReviewAnswer(b *strings.Builder, r Report, n int, a Answer, dims []Dimension, chars int) {
 	fmt.Fprintf(b, "## %d. %s\n\n", n, a.QuestionID)
 	fmt.Fprintf(b, "**Question.** %s\n\n", strings.TrimSpace(a.Question))
 
 	q, hasQuestion := findQuestion(r, a.QuestionID)
 	if hasQuestion && strings.TrimSpace(q.Notes) != "" {
-		// The whole standard, not a summary of it: this is what the reader is judging
-		// against, and it is the same text the judge is scored against.
 		fmt.Fprintf(b, "**What a good answer has to contain.**\n\n%s\n\n", strings.TrimSpace(q.Notes))
 	}
 
@@ -142,11 +110,6 @@ func writeReviewAnswer(b *strings.Builder, r Report, n int, a Answer, dims []Dim
 
 	p, hasPassage := spotCheckPassage(a, chars)
 	if hasPassage {
-		// One citation, checked by hand. This is deliberately not a dimension: judging it
-		// would need every passage the answer was given, and printing them all is the sheet
-		// nobody finishes. So it is a plain question about one citation, which a reader can
-		// answer in a minute and which tells us whether the citation apparatus is honest at
-		// all.
 		b.WriteString("**One citation, to check by hand.** ")
 		fmt.Fprintf(b, "The answer cites *%s* as **[%d]**. Here it is, from the start:\n\n", p.Title, p.Number)
 		b.WriteString(quote(truncateRunes(strings.TrimSpace(p.Text), chars)))
@@ -163,15 +126,6 @@ func writeReviewAnswer(b *strings.Builder, r Report, n int, a Answer, dims []Dim
 }
 
 // readerAnswers returns the answers to show, in a stable order.
-//
-// A comparison run keeps its answers under the baseline that produced them, so both shapes are
-// read. The arm a reader would actually receive is preferred over the plain one: research is
-// the product path and grounded is the chat path it replaced, so either is a real answer while
-// plain_llm exists only as a comparison.
-//
-// Restricting this to the grounded arm produced a document reading "Answers: 0" above a run
-// holding twelve, because the research arm writes under its own baseline. An empty review
-// document is worse than a low score: it says the run produced nothing.
 func readerAnswers(r Report, limit int) []Answer {
 	out := make([]Answer, 0, len(r.Questions))
 	for _, a := range r.Questions {
@@ -182,10 +136,6 @@ func readerAnswers(r Report, limit int) []Answer {
 	}
 	if len(out) == 0 && r.Comparison != nil {
 		for _, b := range r.Comparison.Baselines {
-			// A real answer a reader would receive: one that scores answers and did not
-			// answer without retrieval. Retrieves() is the wrong test here — it keys on
-			// recall, which the research arm has none of, so it skipped the product path
-			// and left the document empty.
 			if !b.Baseline.ScoresAnswers() || b.Baseline.Ungrounded() {
 				continue
 			}
@@ -205,10 +155,6 @@ func readerAnswers(r Report, limit int) []Answer {
 }
 
 // spotCheckPassage returns the passage cited first by the answer.
-//
-// The first citation is the one a reader would click, and checking it is the cheapest test of
-// whether the whole citation apparatus is honest. A passage with no text is skipped rather
-// than printed empty.
 func spotCheckPassage(a Answer, chars int) (Passage, bool) {
 	first := 0
 	for _, p := range a.Passages {

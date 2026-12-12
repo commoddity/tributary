@@ -19,16 +19,12 @@ import (
 // Answer is one question's result: what the system said, what it was given, and
 // what the judge made of it.
 type Answer struct {
-	QuestionID string    `json:"question_id"`
-	Kind       Kind      `json:"kind"`
-	Question   string    `json:"question"`
-	Text       string    `json:"text"`
-	Passages   []Passage `json:"passages"`
-	Judgement  Judgement `json:"judgement"`
-	// Attribution is the raw count behind the citation-mechanics verdict: markers
-	// that open a sentence, and vague subjects standing in for a named work.
-	// The verdict is what the report scores; the map is the count a later run
-	// can recompute without calling the judge again.
+	QuestionID  string         `json:"question_id"`
+	Kind        Kind           `json:"kind"`
+	Question    string         `json:"question"`
+	Text        string         `json:"text"`
+	Passages    []Passage      `json:"passages"`
+	Judgement   Judgement      `json:"judgement"`
 	Attribution map[string]int `json:"attribution_issues,omitempty"`
 	// Usage is what the answer cost, so a report can state its own price.
 	Usage     model.Usage `json:"usage"`
@@ -42,21 +38,11 @@ type Answer struct {
 	JudgeModel    string `json:"judge_model,omitempty"`
 	// JudgementAttempts is how many judge calls this answer took. A malformed
 	// reply is retried once, so two means the judge failed first time.
-	JudgementAttempts int `json:"judgement_attempts,omitempty"`
-	// Ungrounded lists specifics the answer asserted that none of its supplied passages
-	// contain: names, headlines and figures. The failure it catches is reproduction from
-	// the model's memory of published text, which is accurate and reads as sourced, so a
-	// quote check cannot see it — nothing is quoted.
-	Ungrounded []clarify.Ungrounded `json:"ungrounded,omitempty"`
+	JudgementAttempts int                  `json:"judgement_attempts,omitempty"`
+	Ungrounded        []clarify.Ungrounded `json:"ungrounded,omitempty"`
 	// Claims is the per-claim check: each claim either has a passage sentence quoted in
 	// its support — verified in code — or is reported as unsupported.
-	Claims *ClaimReport `json:"claims,omitempty"`
-	// Report is the finished research report this answer was judged from, when the answer came
-	// from a research job rather than an engine call.
-	//
-	// It is kept because a score says a report satisfied a rubric and does not say whether a
-	// reader would find it useful. Without the report itself the run cannot produce anything a
-	// person can read, and the only evidence about usefulness stays a number produced by a model.
+	Claims *ClaimReport   `json:"claims,omitempty"`
 	Report *report.Report `json:"report,omitempty"`
 	Err    string         `json:"error,omitempty"`
 }
@@ -65,11 +51,7 @@ type Answer struct {
 // the judge reads. Text is included in full: the judge is asked whether a claim
 // matches a passage's argument, which cannot be answered from a quote.
 type Passage struct {
-	Number int `json:"n"`
-	// DocumentID identifies which document this passage came from, so a judged run
-	// can also report whether the gold was retrieved. Without it a low judged score
-	// cannot be attributed to retrieval or to generation, and those need different
-	// fixes.
+	Number      int      `json:"n"`
 	DocumentID  int64    `json:"document_id,omitempty"`
 	Title       string   `json:"title"`
 	Authors     []string `json:"authors,omitempty"`
@@ -134,14 +116,6 @@ func NewRunner(opts Options) *Runner {
 }
 
 // Run answers and judges every question, stopping when the cost cap is reached.
-//
-// The cap is checked before each question, not only at the start: twenty questions at
-// eight cents each would overshoot a two-dollar cap by sixty cents, and the point of a
-// cap is a predictable bill.
-//
-// Progress is reported through OnQuestion as each question finishes. A run over
-// a real corpus takes minutes per question (retrieval, then a long generation,
-// then a judgement), so a command that prints nothing until the end looks hung.
 func (r *Runner) Run(ctx context.Context) (Report, error) {
 	report := Report{
 		Set:         r.opts.Set.Name,
@@ -178,14 +152,6 @@ func (r *Runner) Run(ctx context.Context) (Report, error) {
 	return report, nil
 }
 
-// addReadingVerdicts judges each reading dimension in its own call and appends the
-// verdicts after the main call's.
-//
-// The level is computed in code from the checks, so a fluent report cannot talk its
-// way past a fault it wrote. A call that fails after its retry returns the error: an
-// answer whose reading dimension could not be scored is recorded as a judge error,
-// never silently scored, because a missing verdict would read as "no finding" rather
-// than "no measurement".
 func (r *Runner) addReadingVerdicts(
 	ctx context.Context, q Question, a Answer, j *Judgement, only []Dimension,
 ) (model.Usage, error) {
@@ -200,13 +166,7 @@ func (r *Runner) addReadingVerdicts(
 // JudgeOptions controls optional passes over one answer.
 type JudgeOptions struct {
 	// Claims runs the per-claim quote check, which costs one call per claim.
-	Claims bool
-	// ReadingDimensions restricts the reading calls. Empty means every reading
-	// dimension the question is scored on, which is one call each.
-	//
-	// A caller that only needs one dimension pays for one: a reading call is now one
-	// call per dimension, so this is the difference between four calls per item and
-	// two.
+	Claims            bool
 	ReadingDimensions []Dimension
 }
 
@@ -231,14 +191,6 @@ func readingDimensionsToJudge(q Question, only []Dimension) []Dimension {
 }
 
 // JudgeAnswer scores an answer that was produced elsewhere.
-//
-// The research arm needs this: a report is written by a whole job inside the research
-// service, so the evaluation never generates it and cannot use Run.
-//
-// The per-claim pass is optional because it costs one model call per claim. A report has
-// far more claims than an answer, and its passages are the report's own sources, so a
-// claim check quoting a source the writer never cited would report a defect the evidence
-// cannot settle.
 func (r *Runner) JudgeAnswer(ctx context.Context, q Question, a Answer, withClaims bool) Answer {
 	return r.JudgeAnswerWith(ctx, q, a, JudgeOptions{Claims: withClaims})
 }
@@ -262,8 +214,6 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 	}
 	out.Judgement = res.judgement
 
-	// One call per reading dimension, after the main call. Its usage is billed to the
-	// judge like everything else the judge did.
 	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement, opts.ReadingDimensions)
 	out.JudgeCost = usageSum(out.JudgeCost, readingUsage)
 	if rerr != nil {
@@ -281,8 +231,6 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 		}
 	}
 
-	// Mechanics is counted from the prose rather than asked of the judge, so a report cannot
-	// score itself generously on the one dimension a count can settle.
 	countAttribution(&out)
 	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
 		out.Attribution[clarify.ReasonLeader],
@@ -292,13 +240,6 @@ func (r *Runner) JudgeAnswerWith(ctx context.Context, q Question, a Answer, opts
 }
 
 // countAttribution records the counts behind the citation-mechanics verdict.
-//
-// Run counted these and JudgeAnswerWith did not, so every answer that arrived already
-// written — every control, every research report, which is the primary arm — scored the
-// dimension with both counts at zero and passed it. Measured on label `baseline`: 307 of
-// 312 results passed and none failed, including the controls built to move a citation to
-// the wrong work. The count belongs beside the text it reads, not beside the code that
-// generated it.
 func countAttribution(a *Answer) {
 	a.Attribution = nil
 	issues := clarify.AttributionIssues(a.Text)
@@ -312,12 +253,6 @@ func countAttribution(a *Answer) {
 }
 
 // judgePricing names the model a judge bill belongs to.
-//
-// A research answer was written by a job, so its own Provider/Model are empty;
-// pricing its judge bill there produced $0 for every stored research run and kept
-// the judge spend invisible to the cap. The judge fields win when set, and the
-// answer's own model remains the fallback for a grounded answer judged by its
-// writer.
 func judgePricing(a Answer) (provider, modelName string) {
 	if a.JudgeProvider != "" || a.JudgeModel != "" {
 		return a.JudgeProvider, a.JudgeModel
@@ -344,23 +279,14 @@ func (r *Runner) cost(a Answer) float64 {
 func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	out := Answer{QuestionID: q.ID, Kind: q.Kind, Question: q.Question}
 
-	// The plain-model baseline answers from the model alone. It must not touch the
-	// retriever: consulting the corpus would make it a grounded answer with extra
-	// steps, and the comparison would measure nothing.
 	if r.opts.Baseline.Ungrounded() {
 		return r.runUngrounded(ctx, q, out)
 	}
 
-	// Capture the passages the engine supplies. It reports them before
-	// generation, so a model failure still leaves the retrieved context in the
-	// record and the judge can be told what the answer did not use.
 	var captured []clarify.Passage
 	r.opts.Engine.OnPassages = func(ps []clarify.Passage) {
 		captured = ps
 	}
-	// The answer's markers are renumbered after verification, so the judge must be
-	// shown the passages under the numbering the answer uses. Without this it reads
-	// "[1]" beside the model's slot 1 and attributes the claim to the wrong source.
 	var renumber map[int]int
 	r.opts.Engine.OnRenumber = func(m map[int]int) {
 		renumber = m
@@ -384,8 +310,6 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	}
 	out.Text = text.String()
 	out.Passages = RenumberPassages(ToPassages(captured), renumber)
-	// Run against the passages the answer was actually given, after renumbering, so
-	// the check and the judge see the same evidence.
 	if specs := clarify.UngroundedSpecifics(out.Text, captured); len(specs) > 0 {
 		out.Ungrounded = specs
 	}
@@ -397,9 +321,6 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	}
 	res, err := r.judge(ctx, q, out.Text, out.Passages)
 	out.JudgementAttempts = res.attempts
-	// A failed judge call still billed tokens, so its usage is recorded before the
-	// error is returned. Dropping it would hide the spend from the cap, and with a
-	// retry that is two unpriced calls per failure.
 	out.JudgeCost = res.usage
 	out.JudgeProvider, out.JudgeModel = res.provider, res.modelName
 	if err != nil {
@@ -408,8 +329,6 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 	}
 	out.Judgement = res.judgement
 
-	// One call per reading dimension, before the per-claim pass, so the call order
-	// matches the plan: main call, reading calls, then per-claim calls.
 	readingUsage, rerr := r.addReadingVerdicts(ctx, q, out, &out.Judgement, nil)
 	out.JudgeCost = usageSum(out.JudgeCost, readingUsage)
 	if rerr != nil {
@@ -417,8 +336,6 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 		return out
 	}
 
-	// The per-claim pass runs after the rubric judgement, on the same passages. It costs
-	// one model call per claim, so it is bounded by maxClaimsPerAnswer.
 	if claims := ExtractClaims(out.Text, maxClaimsPerAnswer); len(claims) > 0 {
 		rep, cu, cerr := r.judgeClaims(ctx, q, claims, out.Passages)
 		out.JudgeCost = usageSum(out.JudgeCost, cu)
@@ -426,9 +343,6 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 			out.Claims = rep
 		}
 	}
-	// Mechanics is attached after a valid judgement, never inside it. A judge
-	// that returned this dimension is rejected above, so the count cannot be
-	// overwritten by a model.
 	out.Judgement.Verdicts = append(out.Judgement.Verdicts, MechanicsVerdict(
 		out.Attribution[clarify.ReasonLeader],
 		out.Attribution[clarify.ReasonVagueSubject],
@@ -437,10 +351,6 @@ func (r *Runner) runOne(ctx context.Context, q Question) Answer {
 }
 
 // runUngrounded answers with no retrieval and judges against the ungrounded rubric.
-//
-// One model call for the answer and one for the judgement, and no passages: the
-// judge is told plainly that the answer had no sources, so it cannot reward one for
-// claiming them.
 func (r *Runner) runUngrounded(ctx context.Context, q Question, out Answer) Answer {
 	resp, err := r.opts.Chain.Generate(ctx, model.GenerateRequest{
 		Role:     model.RoleChat,
@@ -465,14 +375,6 @@ func (r *Runner) runUngrounded(ctx context.Context, q Question, out Answer) Answ
 	}
 	out.Judgement = res.judgement
 
-	// No per-claim pass. It verifies a quote against a supplied passage, and this arm
-	// has none by design, so running it here would mark every claim unsupported for a
-	// reason that has nothing to do with the answer. That is not a stricter score, it
-	// is a broken one: a measured run turned 209 of 209 claims into "unsupported" in
-	// the very arm that exists to be the honest comparison.
-	//
-	// The ungrounded rubric already covers what can be judged without sources, and
-	// abstention correctness is where a fabricated answer actually fails.
 	return out
 }
 
@@ -524,8 +426,6 @@ func (r *Runner) judgeUngrounded(ctx context.Context, q Question, answer string)
 	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
 		resp, gerr := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
-		// The model that answered is recorded even on failure: a failed call is
-		// billed too, and a research answer has no model of its own to bill it to.
 		provider, modelName = resp.Provider, resp.Model
 		if gerr != nil {
 			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName},
@@ -568,17 +468,11 @@ func usageSum(a, b model.Usage) model.Usage {
 }
 
 // ShouldRetryJudgement reports whether a judge failure is worth one more call.
-//
-// A malformed reply is: the model may simply have wrapped its JSON or skipped a
-// dimension, and a single retry recovers that without hiding a real problem. A
-// provider error is not.
 func ShouldRetryJudgement(_ model.GenerateRequest, err error) bool {
 	var pe judgeParseError
 	if errors.As(err, &pe) {
 		return true
 	}
-	// A raw parse error that never reached the chain is also retryable; it is the
-	// same class of fault.
 	return isJudgementParseError(err)
 }
 
@@ -622,16 +516,11 @@ func (r *Runner) judge(ctx context.Context, q Question, answer string, passages 
 		Extra:    map[string]any{"prompt_version": judgeVersion(r.opts.Prompts, "eval_judge.prompt")},
 	}
 
-	// A malformed judgement costs one retry. The attempt count is recorded either
-	// way, so a run where the judge keeps failing is visible rather than merely
-	// slow.
 	var usage model.Usage
 	provider, modelName := "", ""
 	for attempt := 1; attempt <= maxJudgeAttempts; attempt++ {
 		resp, err := r.opts.Chain.Generate(ctx, req)
 		usage = usageSum(usage, resp.Usage)
-		// A failed judge call is still billed, and a research answer has no model
-		// of its own, so the answering model is recorded here for pricing.
 		provider, modelName = resp.Provider, resp.Model
 		if err != nil {
 			return judgeResult{usage: usage, attempts: attempt, provider: provider, modelName: modelName},
@@ -694,10 +583,6 @@ func ToPassages(ps []clarify.Passage) []Passage {
 			Number: p.Number, DocumentID: p.DocumentID, Title: p.Title, Authors: p.Authors, Kind: string(p.Kind),
 			SourceName: p.SourceName, PublishedAt: pub, Section: p.Locator.SectionPath,
 			Truncated: p.Truncated, Text: p.Text,
-			// DeepLink was dropped here, so the citation-resolvability check reported
-			// "0/4 carried a link" on every run while the product had supplied one.
-			// A check that always reports zero is the same class of defect as a
-			// dimension that always passes.
 			DeepLink: p.DeepLink,
 		})
 	}
@@ -783,13 +668,6 @@ func (r *Runner) judgeRole() model.Role {
 	return r.opts.JudgeRole
 }
 
-// promptVersions records the version of every prompt a judged answer reads, so a
-// stored result can be told apart from one produced by another rubric.
-//
-// eval_reading.prompt belongs here even though the main call does not read it: since
-// the reading dimensions moved to their own calls, that prompt is where the depth
-// verdict comes from, and a comparison that ignored it would call two different
-// instruments comparable.
 func (r *Runner) promptVersions() map[string]string {
 	names := []string{"eval_judge.prompt", "eval_reading.prompt", "eval_claim.prompt"}
 	out := make(map[string]string, len(names))

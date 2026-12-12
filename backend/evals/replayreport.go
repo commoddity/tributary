@@ -19,11 +19,6 @@ type ReplayComparison struct {
 }
 
 // RenderReplayReport states how much a writer varies given identical material.
-//
-// The measurement is deliberately crude and needs no judge: two reports are compared by the
-// words they share and by how many citations they make. A judge would answer "which is better",
-// which is a different question — the question here is whether the same material produces the
-// same argument twice.
 func RenderReplayReport(c ReplayComparison) string {
 	var b strings.Builder
 	b.WriteString("# Replay: the same material, written again\n\n")
@@ -117,11 +112,6 @@ func overlapRange(original string, replays []string) string {
 }
 
 // wordOverlap is the share of distinct words two documents have in common, as a Jaccard index.
-//
-// Distinct words rather than a sequence comparison: a paraphrase reorders sentences without
-// changing what is being said, and a sequence match would score that as completely different.
-// The cost is that it cannot tell a paraphrase from a contradiction, which is why this is
-// reported beside the citation counts rather than as a score.
 func wordOverlap(a, b string) float64 {
 	wa, wb := wordSet(a), wordSet(b)
 	if len(wa) == 0 || len(wb) == 0 {
@@ -142,8 +132,6 @@ func wordSet(s string) map[string]bool {
 	for _, w := range strings.Fields(strings.ToLower(s)) {
 		w = strings.Trim(w, ".,;:!?()[]*#>\"'`—-")
 		if len(w) < 4 {
-			// Short words are mostly connectives, and counting them inflates overlap for
-			// any two English documents.
 			continue
 		}
 		out[w] = true

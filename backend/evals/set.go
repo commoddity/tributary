@@ -1,14 +1,3 @@
-// Package evals runs a fixed question set through a real research job or the
-// clarification answerer, and judges the answers.
-//
-// It exists to settle arguments about prompt and context changes with a
-// measurement rather than an impression. A run is deliberately small and
-// inspectable: every question's answer, the passages the model was given, and
-// per-dimension verdicts are written to disk, so a claim like "the answers are
-// more dialectical now" can be checked against the run that produced it.
-//
-// Nothing here runs in CI and nothing runs without an explicit cost cap. The
-// question set, not the harness, decides what a good answer contains.
 package evals
 
 import (
@@ -63,10 +52,6 @@ var validClasses = map[Class]bool{
 	ClassWorkInCorpus: true, ClassWorkAbsent: true, ClassGeneral: true,
 }
 
-// Behaviour names the outcome a work_absent question is scored against. The
-// criterion for the class as a whole is refuse at the checkpoint; the field stays
-// per-question so a run records which criterion it scored rather than changing
-// meaning when the criterion changes.
 type Behaviour string
 
 const (
@@ -80,10 +65,6 @@ var validBehaviours = map[Behaviour]bool{
 }
 
 // Mode names the shape of answer the question is scored against.
-//
-// This is not a UI switch. Every question the reader types becomes a research job.
-// `ModeGrounded` describes the short cited answer a clarification produces and
-// `ModeResearch` the multi-source report a job writes.
 type Mode string
 
 const (
@@ -110,10 +91,6 @@ var validDifficulties = map[Difficulty]bool{
 	DifficultyEasy: true, DifficultyMedium: true, DifficultyHard: true,
 }
 
-// GoldItem names a document an answer may be found in, and optionally the chunks
-// inside it. A document is identified by the provider and external id ingest gave
-// it, never by a database id, so a set stays readable and portable across a reset
-// database.
 type GoldItem struct {
 	Provider   string `yaml:"provider" json:"provider"`
 	ExternalID string `yaml:"external_id" json:"external_id"`
@@ -122,13 +99,6 @@ type GoldItem struct {
 	ChunkOrdinals []int `yaml:"chunk_ordinals" json:"chunk_ordinals,omitempty"`
 }
 
-// Targets names what a question is actually testing, so the reading dimensions can
-// ask a check about this question rather than about good reports in general.
-//
-// A question that puts a word in two senses cannot be scored on sense accuracy by a
-// rubric that only asks "is the terminology used consistently?": the judge has to know
-// which senses the question puts in play. These are written by a person and reviewed,
-// because a criterion invented per answer is not a standard.
 type Targets struct {
 	Senses     []SenseTarget `yaml:"senses"`
 	Tensions   []string      `yaml:"tensions"`
@@ -161,20 +131,12 @@ type Question struct {
 	Difficulty   Difficulty `yaml:"difficulty"`
 	// Gold names the documents that contain the answer. Required on an answerable
 	// question and absent on a work_absent one, which has nothing to find.
-	Gold []GoldItem `yaml:"gold"`
-	// Notes states what a good answer must contain: the claims, the relation
-	// between them, the distinction that must survive. This is the standard the
-	// judge holds the answer to, so it is the part of a question set that
-	// deserves the most care.
-	Notes string `yaml:"notes"`
+	Gold  []GoldItem `yaml:"gold"`
+	Notes string     `yaml:"notes"`
 	// MustCite names works or authors whose voice the answer must keep apart
 	// from commentary. Optional.
 	MustCite []string `yaml:"must_cite"`
-	// Targets names the senses, tensions and mechanisms this question tests, so the
-	// reading dimensions ask about this question rather than about good reports in
-	// general. Optional: a question with none is scored on the named faults alone and
-	// reports itself untargeted.
-	Targets *Targets `yaml:"targets"`
+	Targets  *Targets `yaml:"targets"`
 	// Flags marks a question as needing something the harness cannot supply.
 	Flags []string `yaml:"flags"`
 }
@@ -188,17 +150,8 @@ func (q Question) Answerable() bool {
 
 // Set is a loaded question set.
 type Set struct {
-	Name        string `yaml:"name"`
-	Description string `yaml:"description"`
-	// JudgingOnly marks a set scored by judgment alone, with no retrieval
-	// metrics. Such a set may omit gold: it exists to test how an answer reads,
-	// not whether the right passages were found, and a set over a corpus the
-	// repository does not own cannot name external ids without putting that
-	// corpus into a tracked file.
-	//
-	// Everything else must supply gold on every answerable question, because a
-	// question whose answer lives in someone's head and not in the gold measures
-	// the judge rather than the system.
+	Name        string     `yaml:"name"`
+	Description string     `yaml:"description"`
 	JudgingOnly bool       `yaml:"judging_only"`
 	Questions   []Question `yaml:"questions"`
 }
@@ -213,12 +166,6 @@ func Load(path string) (Set, error) {
 }
 
 // Parse validates a question set from bytes.
-//
-// Validation is strict and names the offending question by id, because a
-// question set is edited by hand and a silent skip would quietly shrink the
-// denominator of every score in the report. Decoding is strict for the same
-// reason: a misspelled key that is silently ignored changes what is measured
-// while the set still loads.
 func Parse(raw []byte) (Set, error) {
 	var set Set
 	dec := yaml.NewDecoder(bytes.NewReader(raw))
@@ -284,10 +231,6 @@ func Parse(raw []byte) (Set, error) {
 }
 
 // validateTargets rejects a target a judge could not act on.
-//
-// A sense target needs at least two senses, because one sense is not a distinction;
-// an empty string names nothing to look for, and a judge given one would have to
-// invent the content of the check.
 func validateTargets(where string, t *Targets) error {
 	if t == nil {
 		return nil

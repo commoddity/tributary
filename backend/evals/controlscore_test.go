@@ -6,26 +6,17 @@ import (
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// TestScoreCodeDimensions_costsNothingAndValidatesMechanics pins the property that
-// makes the fourth rubric affordable: citation mechanics is counted, not judged, so a
-// label for it needs no model call and no money.
-//
-// Before this, the dimension could only be scored as a side effect of a paid run, and
-// no control targeted it, so it read `14/14 pass, saturated` on every stored label.
 func TestScoreCodeDimensions_costsNothingAndValidatesMechanics(t *testing.T) {
 	a := neutralAnswer()
 	set := evals.ControlSet{
 		Questions: []evals.Question{neutralQuestion()},
 		Originals: []evals.Answer{a},
 	}
-	// Five controls, because ValidationMinControls refuses a smaller set: one caught
-	// control cannot tell "catches most" from "caught one by luck".
 	for i := 0; i < evals.ValidationMinControls; i++ {
 		broken, err := evals.CloneAnswer(a)
 		if err != nil {
 			t.Fatalf("clone: %v", err)
 		}
-		// One marker opening a sentence, which the count must catch.
 		broken.Text = "[1] shows the movement in the accounts here. " +
 			"A second sentence long enough to be prose [1]."
 		set.Items = append(set.Items, evals.Control{
@@ -57,8 +48,6 @@ func TestScoreCodeDimensions_costsNothingAndValidatesMechanics(t *testing.T) {
 	if !found.Validated() {
 		t.Fatalf("citation mechanics is %q, want validated", found.Status)
 	}
-	// The controls must be detected: a code-scored sensitivity that misses its own
-	// control would be the can't-fail defect again.
 	if s := found.Sensitivity[0]; s.Controls != evals.ValidationMinControls || s.Detected != s.Controls {
 		t.Fatalf("sensitivity = %+v, want every control detected", s)
 	}

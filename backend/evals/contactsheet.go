@@ -1,10 +1,4 @@
 // Building a contact sheet for human labelling.
-//
-// Calibration needs a person to judge independently of the machine, and the
-// failure mode is anchoring rather than dishonesty. So the sheet is two files:
-// one with the question, standard, answer and passages, and a separate one with
-// the judge's verdicts, written only after the first is complete. A person can
-// ignore an instruction not to peek; they cannot read a file they never opened.
 package evals
 
 import (
@@ -32,14 +26,6 @@ func DefaultLabelDimensions() []Dimension {
 	return append([]Dimension(nil), dimensionsForLabels...)
 }
 
-// ResearchLabelDimensions is the six-dimension rubric a research report is judged on
-// when a person scores its intellectual quality rather than its citations alone.
-//
-// The default pair measures what every system did well: a chat model with no retrieval
-// can be faithful to plausible invention and cite nothing. These six separate a research
-// instrument from a summariser — whether it holds a live contradiction open, uses a
-// contested term in one sense, explains rather than lists, and says what its evidence
-// does not establish.
 func ResearchLabelDimensions() []Dimension {
 	return []Dimension{
 		DimComprehensiveness,
@@ -52,12 +38,6 @@ func ResearchLabelDimensions() []Dimension {
 }
 
 // ParseLabelDimensions reads a comma-separated list of dimension names.
-//
-// It accepts either the label a sheet prints ("Terminological precision") or the
-// constant a report records ("sense_accuracy"), because a person reading a report and a
-// person reading the code will each have one of those in front of them. An unknown name is
-// an error carrying the name: silently dropping it would shorten the rubric and change
-// what the labels mean while the sheet still looked complete.
 func ParseLabelDimensions(list string) ([]Dimension, error) {
 	out := make([]Dimension, 0, len(AllDimensions))
 	seen := make(map[Dimension]bool, len(AllDimensions))
@@ -104,11 +84,6 @@ func knownDimensionNames() []string {
 }
 
 // labelItems is the answers a sheet covers, in report order.
-//
-// A comparison run keeps its answers under the baseline that produced them, not in the
-// top-level list, so both shapes are read. A sheet built from a comparison run used to come
-// out empty for that reason, which is worse than a wrong sheet: it looks like a task with
-// nothing to do.
 func labelItems(r Report, limit int) []Answer {
 	out := make([]Answer, 0, len(r.Questions))
 	for _, a := range r.Questions {

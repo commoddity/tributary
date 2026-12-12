@@ -22,7 +22,6 @@ func TestPublicSet(t *testing.T) {
 		t.Fatal("the public set scores retrieval, so it cannot be judging_only")
 	}
 
-	// Every kind must appear, or the report's per-kind table silently omits one.
 	seen := make(map[Kind]bool, len(validKinds))
 	for _, q := range set.Questions {
 		seen[q.Kind] = true
@@ -33,9 +32,6 @@ func TestPublicSet(t *testing.T) {
 		}
 	}
 
-	// Class shares, per the intent: about 30% work_in_corpus, 10% work_absent,
-	// 60% general. The tolerance is loose because a small set cannot hit an exact
-	// share, but a set that drifts far from it is measuring the wrong path.
 	counts := make(map[Class]int, len(validClasses))
 	for _, q := range set.Questions {
 		counts[q.Class]++
@@ -52,24 +48,16 @@ func TestPublicSet(t *testing.T) {
 	within(ClassWorkAbsent, 0.10)
 	within(ClassGeneral, 0.60)
 
-	// A work_absent question is scored on behaviour, so each must declare which.
 	for _, q := range set.Questions {
 		if q.Class == ClassWorkAbsent && q.ExpectedBehaviour == "" {
 			t.Errorf("%s: a work_absent question needs expected_behaviour", q.ID)
 		}
 	}
 
-	// At least one question must read one held work against other material about
-	// it, with gold spanning both. Without it the set never exercises
-	// contradiction integrity or secondary attribution on the single-work path.
 	if !hasReceptionQuestion(set) {
 		t.Error("no work_in_corpus question has gold spanning more than one work, so the set never reads a work against its reception")
 	}
 
-	// At least one question must name a work whose terms also fill other short
-	// documents, which is the case that separates a useful diversity policy from
-	// one that hides the answer. Counted by documents sharing an author: a query
-	// naming the author is otherwise satisfied entirely by the short pieces.
 	if !hasDiversityTrap(set) {
 		t.Error("no question targets a work whose author appears in several documents, so the diversity trap is not measured")
 	}
@@ -127,8 +115,6 @@ func normalizeName(s string) string {
 func TestPublicSet_hasNoCommittedSkeletonLabels(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("sample", "labels.yaml"))
 	if err != nil {
-		// Absent is the normal state: labels are a person's work, produced when
-		// someone does it.
 		return
 	}
 	if strings.Contains(string(raw), "TODO") {

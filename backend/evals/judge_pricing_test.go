@@ -17,10 +17,6 @@ func pricingTable() model.PriceTable {
 	}})
 }
 
-// TestCost_pricesJudgeUsageAtTheModelThatJudged is the cap leak this test exists
-// for: a research answer carries no provider or model of its own, because a job
-// wrote it, so pricing the judge bill at the answer's model silently priced it at
-// nothing.
 func TestCost_pricesJudgeUsageAtTheModelThatJudged(t *testing.T) {
 	prices := pricingTable()
 	million := model.Usage{InputTokens: 1_000_000}
@@ -64,8 +60,6 @@ func TestJudgeAnswer_recordsTheJudgeModel(t *testing.T) {
 		Text: judgeJSON(), Provider: "fake", Model: "m",
 		Usage: model.Usage{InputTokens: 500, OutputTokens: 200},
 	}}
-	// One reply per reading dimension follows the main call, with zero usage so the
-	// point of this test stays the judge's identity rather than the bill.
 	for _, d := range evals.ReadingDimensionsFor(q) {
 		steps = append(steps, model.FakeStep{
 			Text: readingVerdictForTest(q, d), Provider: "fake", Model: "m",
@@ -115,7 +109,6 @@ func TestPerClaimPass_isPriced(t *testing.T) {
 	if ans.Err != "" {
 		t.Fatalf("answer error: %s", ans.Err)
 	}
-	// One judge reply bills 500/200; one claim reply bills the same again.
 	if ans.JudgeCost.InputTokens != 1000 {
 		t.Fatalf("judge input tokens = %d, want 1000 (the claim call billed too)", ans.JudgeCost.InputTokens)
 	}

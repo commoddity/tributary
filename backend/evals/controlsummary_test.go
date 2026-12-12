@@ -46,10 +46,6 @@ func sensitivityOn(v evals.DimensionValidation, kind evals.ValidationKind) evals
 	return evals.Sensitivity{Kind: kind}
 }
 
-// TestModalVerdict_tieCountsAsFail pins the reduction on the side that matters: a
-// split original does not count as a pass. Reading a tie as a pass is the direction
-// that lets a flaky instrument validate itself, because a dimension only has to fail
-// controls, and an original scored either way would never stand in its way.
 func TestModalVerdict_tieCountsAsFail(t *testing.T) {
 	set := evals.ControlSet{
 		Originals: []evals.Answer{{QuestionID: "q1"}},
@@ -59,10 +55,8 @@ func TestModalVerdict_tieCountsAsFail(t *testing.T) {
 		}},
 	}
 	results := []evals.ControlResult{
-		// The original splits 1-1, so its modal verdict is fail.
 		verdict("q1", 1, passOn(evals.DimDialecticalStructure)),
 		verdict("q1", 2, failOn(evals.DimDialecticalStructure)),
-		// The control splits too, and a split control is a detection.
 		verdict("q1/stack_by_source", 1, failOn(evals.DimDialecticalStructure)),
 		verdict("q1/stack_by_source", 2, passOn(evals.DimDialecticalStructure)),
 	}
@@ -76,8 +70,6 @@ func TestModalVerdict_tieCountsAsFail(t *testing.T) {
 	if s := sensitivityOn(got, evals.ValidationByConstruction); s.Detected != 1 {
 		t.Fatalf("a split control counted as %d detection(s), want 1", s.Detected)
 	}
-	// One vote the other way is all it takes; a 1-1 split on both items gives a
-	// stability kappa of -1, which is below the floor and refuses the dimension.
 	if !got.Stability.Defined {
 		t.Fatal("two items with differing votes should give a defined kappa")
 	}
@@ -191,7 +183,6 @@ func TestOffTarget_countsOnlyControlsAimedElsewhere(t *testing.T) {
 		},
 	}
 	results := []evals.ControlResult{
-		// The stacking defect also breaks sense accuracy, which it should not.
 		verdict("stack", 1, failOn(evals.DimDialecticalStructure), failOn(evals.DimSenseAccuracy)),
 		verdict("label", 1, failOn(evals.DimAnalyticDepth), passOn(evals.DimSenseAccuracy)),
 		verdict("q1", 1, passOn(evals.DimDialecticalStructure), passOn(evals.DimSenseAccuracy),
@@ -268,8 +259,6 @@ func TestValidationStatus_validatesWhenTheEvidenceHolds(t *testing.T) {
 		for rep := 1; rep <= 3; rep++ {
 			v := failOn(evals.DimDialecticalStructure)
 			if i == 4 && rep == 3 {
-				// One split in fifteen: still detected by the modal verdict, and the
-				// kappa stays high enough.
 				v = passOn(evals.DimDialecticalStructure)
 			}
 			results = append(results, verdict(id, rep, v))

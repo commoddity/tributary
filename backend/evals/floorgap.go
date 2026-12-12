@@ -1,11 +1,4 @@
 // The gap between a dimension's number and its target.
-//
-// A floor says whether you slipped. It does not say what to do about it. This file
-// answers the second question from stored evidence: which controls the judge passed
-// that it should have failed, and which named check it answered "absent" on each.
-//
-// That is the difference between "improve dialectics" and "DS-F2 came back absent on
-// a report that settles a disagreement", and only the second is actionable.
 package evals
 
 import (
@@ -40,16 +33,10 @@ func (g GapItem) Caught() bool {
 			passes++
 		}
 	}
-	// A tie counts as missed, matching SummariseControls: an instrument that splits
-	// evenly has not detected the defect.
 	return passes*2 < len(g.Verdicts)
 }
 
 // expectedCheckFor names the check a transformation exists to trigger.
-//
-// This is the mapping that turns a miss into an instruction. Without it the gap lists
-// every check the judge answered absent, and a report that is honestly not stacked
-// contributes DS-F1 to the list even though nothing was missed there.
 func expectedCheckFor(transform string) string {
 	switch transform {
 	case TransformStackBySource:
@@ -63,8 +50,6 @@ func expectedCheckFor(transform string) string {
 	case TransformMergeSenses:
 		return "SA-F2"
 	default:
-		// misattribute_citation and the future citation controls target a dimension
-		// scored without checks, so there is no check id to name.
 		return ""
 	}
 }
@@ -90,12 +75,6 @@ type GapReport struct {
 }
 
 // Gap lists the controls one dimension passed that it should have failed.
-//
-// The controls are the ones aimed at the dimension, from the classes that carry
-// evidence: by-construction always, and person-confirmed rewrites. An unreviewed
-// rewrite is excluded because nobody has said it is worse, so counting it as a miss
-// would ask the judge to detect a defect that may not exist. confirmations is the
-// person's yes/no file, which is what makes a generated control evidence.
 func (f Floor) Gap(set ControlSet, results ControlResults, confirmations map[string]string, d Dimension) GapReport {
 	out := GapReport{Dimension: d}
 	record, ok := f.Dimension(d)
@@ -138,8 +117,6 @@ func (f Floor) Gap(set ControlSet, results ControlResults, confirmations map[str
 		if !targetsDimension(c, d) {
 			continue
 		}
-		// Only by-construction controls and confirmed rewrites count, matching what
-		// the validation figure was computed from.
 		kind := confirmKind(c, confirmations)
 		if kind == ValidationUnreviewed {
 			continue
@@ -169,13 +146,6 @@ func (f Floor) Gap(set ControlSet, results ControlResults, confirmations map[str
 	return out
 }
 
-// absentChecksByItem maps an item id to the check ids the judge answered "absent"
-// for one dimension, across its repeats.
-//
-// The checks live inside each verdict, so they are read from the raw results rather
-// than from the reduced pass/fail the modal verdict keeps. Scoped to one dimension:
-// a dialectical control says nothing about the sense-accuracy checks on the same
-// report, and reporting them together would point an editor at the wrong file.
 func absentChecksByItem(results []ControlResult, d Dimension) map[string][]string {
 	sets := make(map[string]map[string]bool)
 	for _, r := range results {
@@ -210,9 +180,6 @@ func absentChecksByItem(results []ControlResult, d Dimension) map[string][]strin
 }
 
 // hasCheckEvidence reports whether any verdict for a dimension carried checks.
-//
-// A v7 label answered a reading dimension with one pass and no checks, so a gap built
-// from it can name the transformation that slipped but not the check that missed it.
 func hasCheckEvidence(results []ControlResult, d Dimension) bool {
 	for _, r := range results {
 		if r.Err != "" {
@@ -267,8 +234,6 @@ func RenderGap(g GapReport) string {
 		fmt.Fprintf(&b, "  missed  %-22s %s  reps: %s", item.Transform, item.Kind, verdictsText(item.Verdicts))
 		switch {
 		case !g.HasCheckEvidence:
-			// The label predates the checks. Naming a check id here would claim the
-			// judge recorded something it never did.
 		case item.ExpectedCheck != "":
 			fmt.Fprintf(&b, "   %s was not triggered", item.ExpectedCheck)
 			if counts[item.ExpectedCheck] == 0 {

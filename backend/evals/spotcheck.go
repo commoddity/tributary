@@ -1,10 +1,4 @@
 // The spot-check sheet.
-//
-// A generated control is only evidence once somebody confirms the rewrite really
-// introduced the defect it was asked for. The sheet shows each change as before and
-// after, one control at a time, and asks a yes/no question. It never states a verdict
-// or a score: a person who has seen the rubric's answer would confirm the rubric
-// rather than read the text.
 package evals
 
 import (
@@ -14,11 +8,6 @@ import (
 )
 
 // RenderSpotCheck writes the review sheet for a control set.
-//
-// Grouped by the mechanism the rewrite uses, because that is what the person is
-// judging: fourteen entries that all ask "was the explanation removed?" are one
-// judgement practised fourteen times. Each section says what to look for and how many
-// answers that mechanism needs before its dimension can be measured.
 func RenderSpotCheck(set ControlSet) string {
 	var b strings.Builder
 	b.WriteString("# Spot check: do these rewrites introduce the defect they name?\n\n")
@@ -149,13 +138,6 @@ func mechanismBrief(c Control) string {
 }
 
 // reviewOrder is the order a person meets the generated controls in.
-//
-// Grouped by the mechanism the rewrite uses, because that is what the person is
-// judging: fourteen entries that all ask "was the explanation removed?" are one
-// judgement practised fourteen times, and interleaving them with a different question
-// makes every entry a context switch. Analytic depth comes first because it is the
-// dimension with no by-construction controls behind it, so it is the one that blocks a
-// measurement until it is reviewed.
 var reviewOrder = []string{
 	TransformLabelOnly,
 	TransformStripCausal,

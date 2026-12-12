@@ -34,13 +34,6 @@ func chatSteps(o harnessOpts) []model.FakeStep {
 	return appendClaimSteps(appendReadingSteps(steps, o), o)
 }
 
-// appendReadingSteps scripts one reply per reading dimension the harness question is
-// scored on.
-//
-// The defaults carry zero usage on purpose: an exact-token assertion in another test
-// must not move because a call was added to the path. A test that scripts
-// readingReplies itself gets usage on those steps, so a test about billing can see
-// the reading calls priced.
 func appendReadingSteps(steps []model.FakeStep, o harnessOpts) []model.FakeStep {
 	if o.readingReplies != nil {
 		for _, r := range o.readingReplies {
@@ -82,19 +75,11 @@ func q1() evals.Question {
 // judgeJSON is the main judge call's reply for the harness question: every dimension
 // except the reading ones, which are answered in their own calls.
 func judgeJSON() string {
-	// The harness answers in research mode by default, so the strictest rubric is
-	// the one these fixtures must satisfy.
 	return mainJudgeJSONFor(evals.Question{
 		Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch,
 	})
 }
 
-// mainJudgeJSONFor builds the main judge call's reply, which answers every dimension
-// except the reading ones.
-//
-// The reading dimensions are judged in their own calls, so emitting them here would
-// be rejected as scoring a dimension this question is not scored on — and it would
-// also put the same dimension in the judgement twice.
 func mainJudgeJSONFor(q evals.Question) string {
 	verdicts := make([]string, 0, 16)
 	for _, d := range evals.MainJudgeDimensionsFor(q) {
@@ -103,12 +88,6 @@ func mainJudgeJSONFor(q evals.Question) string {
 	return `{"verdicts":[` + strings.Join(verdicts, ",") + `],"summary":"s"}`
 }
 
-// judgeJSONForTest builds a complete judgement in the single-call shape: every judged
-// dimension, with the reading ones answered check by check.
-//
-// This is the contract ParseJudgementFor enforces, and the shape the label skeleton
-// and contact sheet describe. The runner uses mainJudgeJSONFor plus one reading reply
-// per dimension instead.
 func judgeJSONForTest(q evals.Question) string {
 	verdicts := make([]string, 0, 16)
 	for _, d := range evals.JudgeDimensionsFor(q) {
@@ -180,18 +159,10 @@ type harnessOpts struct {
 }
 
 // newHarness builds a runner whose answer and judge calls are both scripted.
-//
-// The engine and the judge deliberately share one chain: the engine needs the
-// understand call and the answer call, the judge needs its own call, and one
-// scripted queue keeps the order visible. Understand is skipped for short
-// questions, so the answer is the first call the engine makes here.
 func newHarness(t *testing.T, o harnessOpts) *harness {
 	t.Helper()
 	retriever := o.retriever
 	if retriever == nil {
-		// A default hit, because an empty result set short-circuits to the
-		// "not covered" path before any passage is supplied, and these tests are
-		// about what happens to supplied passages.
 		retriever = &search.FakeRetriever{
 			SearchFn: func(context.Context, search.SearchRequest) (search.SearchResponse, error) {
 				return search.SearchResponse{Hits: []search.Hit{{
@@ -214,9 +185,6 @@ func newHarness(t *testing.T, o harnessOpts) *harness {
 		o.maxCost = 1.00
 	}
 	rec := &model.MemRecorder{}
-	// One queue serves every RoleChat call in the order the pipeline makes them:
-	// the understand step (skipped only for very short questions), then the
-	// answer, then the judge.
 	chain := &model.Chain{
 		Utility: []model.Hop{{Caller: model.FakeCaller{Fake: model.NewFake([]model.FakeStep{
 			{Text: `{"rewrites":[]}`, Repeat: true, Provider: "fake", Model: "m"},
@@ -305,12 +273,6 @@ func TestRunner_preservesPassages(t *testing.T) {
 	}
 }
 
-// TestRunner_citationMechanicsFailsIndependently checks the split: a marker
-// that opens a sentence fails mechanics even when the judge passes scholarship.
-//
-// The fault is mid-line, after a sentence break. The repair pass only moves a
-// marker that starts a line, so this one survives into the text the runner
-// scores, which is the text a reader would see.
 func TestRunner_citationMechanicsFailsIndependently(t *testing.T) {
 	h := newHarness(t, harnessOpts{
 		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
@@ -353,8 +315,7 @@ func hasVerdict(j evals.Judgement, d evals.Dimension, pass bool) bool {
 func TestRunner_judgeErrorIsRecorded(t *testing.T) {
 	partial := `{"verdicts":[{"dimension":"faithfulness","pass":true,"note":"ok"}],"summary":"s"}`
 	h := newHarness(t, harnessOpts{
-		questions: []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
-		// A partial reply is retried once, so the script needs both attempts.
+		questions:     []evals.Question{{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "What is X?", Notes: "Y."}},
 		judgeSequence: []string{partial, partial},
 	})
 	report, err := h.runner.Run(t.Context())
@@ -383,8 +344,6 @@ func TestRunner_costCapStopsRun(t *testing.T) {
 			{ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "A?", Notes: "Y."},
 			{ID: "q2", Kind: evals.KindTheory, Class: evals.ClassGeneral, Mode: evals.ModeResearch, Question: "B?", Notes: "Y."},
 		},
-		// One answer costs 0.0012 and one judge call 0.0009, so a small cap is
-		// spent after the first question.
 		maxCost: 0.001,
 	})
 	report, err := h.runner.Run(t.Context())

@@ -25,8 +25,6 @@ func labeledResults() evals.ControlResults {
 				Dimension: evals.DimDialecticalStructure, Originals: 14, Passed: 14,
 				Status: "validated",
 				Sensitivity: []evals.Sensitivity{{
-					// The real figure: 20 of 23 controls. Stored unrounded so the
-					// rounding rule has something to do.
 					Kind: evals.ValidationByConstruction, Controls: 23, Detected: 20,
 					Rate: 0.8695652173913043,
 				}},
@@ -90,7 +88,6 @@ func TestFloorFromLabel_derivesTheRecordFromTheStoredValidation(t *testing.T) {
 	if dialectical.Label != "baseline" {
 		t.Fatalf("label = %q", dialectical.Label)
 	}
-	// The product figure is the share of originals that passed.
 	if dialectical.Product == nil || dialectical.Product.PassRate != 1.0 || dialectical.Product.Answers != 14 {
 		t.Fatalf("product = %+v, want 1.00 of 14", dialectical.Product)
 	}
@@ -139,13 +136,11 @@ func TestWithTarget_setsOneTargetAndReplacesAnExistingOne(t *testing.T) {
 	if d.Target == nil || d.Target.Sensitivity != 0.95 {
 		t.Fatalf("target = %+v, want 0.95", d.Target)
 	}
-	// A second call replaces rather than appends.
 	got = evals.WithTarget(got, evals.DimDialecticalStructure, 0.97)
 	d, _ = got.Dimension(evals.DimDialecticalStructure)
 	if d.Target.Sensitivity != 0.97 {
 		t.Fatalf("target = %v, want the replacement 0.97", d.Target.Sensitivity)
 	}
-	// Other dimensions are untouched.
 	other, _ := got.Dimension(evals.DimSenseAccuracy)
 	if other.Target != nil {
 		t.Fatalf("sense accuracy gained a target: %+v", other.Target)
@@ -171,7 +166,6 @@ func TestCarryForward_keepsTheGoalsARecordWouldOtherwiseDelete(t *testing.T) {
 		}
 	}
 
-	// A fresh label re-derives the figures and knows nothing about the goals.
 	fresh, err := evals.FloorFromLabel("split", labeledResults())
 	if err != nil {
 		t.Fatalf("FloorFromLabel: %v", err)
@@ -188,12 +182,9 @@ func TestCarryForward_keepsTheGoalsARecordWouldOtherwiseDelete(t *testing.T) {
 	if dialectical.Product == nil || dialectical.Product.Note != "saturated under v7" {
 		t.Fatalf("product note was lost: %+v", dialectical.Product)
 	}
-	// The figures themselves must come from the new label, not the old one.
 	if dialectical.Label != "split" {
 		t.Fatalf("label = %q, want the new one", dialectical.Label)
 	}
-	// An explicit target on the new record wins, so CarryForward cannot overwrite a
-	// deliberate change.
 	fresh = evals.WithTarget(fresh, evals.DimDialecticalStructure, 0.99)
 	merged = evals.CarryForward(previous, fresh)
 	dialectical, _ = merged.Dimension(evals.DimDialecticalStructure)
@@ -210,7 +201,6 @@ func TestFloorFromLabel_roundsToThePrecisionTheFileSpeaksIn(t *testing.T) {
 		t.Fatalf("FloorFromLabel: %v", err)
 	}
 	d, _ := f.Dimension(evals.DimDialecticalStructure)
-	// 20 of 23 controls is 0.8695652... and the file records 0.87.
 	if d.Instrument.Sensitivity != 0.87 {
 		t.Fatalf("sensitivity = %v, want 0.87", d.Instrument.Sensitivity)
 	}
@@ -244,7 +234,6 @@ func TestRefuseLoweredFloors_catchesASmallerClaim(t *testing.T) {
 		t.Fatalf("error does not name the dimension: %v", err)
 	}
 
-	// Removing the floor entirely is also a smaller claim.
 	removed := before
 	removed.Dimensions = append([]evals.FloorDimension(nil), before.Dimensions...)
 	for i := range removed.Dimensions {
@@ -256,7 +245,6 @@ func TestRefuseLoweredFloors_catchesASmallerClaim(t *testing.T) {
 		t.Fatal("removing a floor was accepted")
 	}
 
-	// Raising it is the point, and must pass.
 	raised := before
 	raised.Dimensions = append([]evals.FloorDimension(nil), before.Dimensions...)
 	higher := 0.95
@@ -285,7 +273,6 @@ func TestReadReportDimensionRates_readsTheProductTrack(t *testing.T) {
 				{Dimension: evals.DimDialecticalStructure, Pass: false, Note: "n"},
 				{Dimension: evals.DimAnalyticDepth, Pass: false, Note: "n"},
 			}}},
-			// A failed judge call contributes nothing, so it cannot inflate a rate.
 			{QuestionID: "q3", Err: "judge failed"},
 		},
 	}

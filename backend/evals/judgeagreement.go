@@ -7,10 +7,6 @@ import (
 )
 
 // JudgeAgreement is how often a judge returns the same verdict for the same answer.
-//
-// This is the instrument's own noise floor, and it bounds every claim made with the instrument.
-// A run whose scores differ by three points between configurations cannot be read as a finding
-// if the judge itself re-scores one answer differently on half its dimensions.
 type JudgeAgreement struct {
 	Label string
 	// Answers is how many distinct answers were re-scored.
@@ -26,11 +22,7 @@ type JudgeAgreement struct {
 	// PerDimension is the share of runs agreeing with that dimension's modal verdict.
 	PerDimension map[Dimension]float64
 	// Errors is judge calls that failed outright, which are neither stable nor unstable.
-	Errors int
-	// ratings keeps each item's pass/fail sequence per dimension, so stability can be
-	// stated as a chance-corrected Fleiss kappa rather than a raw share. A dimension
-	// that passes on every run has 100% agreement and no measurable stability, and the
-	// kappa is where that shows.
+	Errors  int
 	ratings map[Dimension][][]bool
 }
 
@@ -43,10 +35,6 @@ func (a JudgeAgreement) Agreement() float64 {
 }
 
 // AddVerdict records one dimension's outcomes across the runs of one answer.
-//
-// A dimension that failed on some runs and passed on others is the finding: it means the same
-// text and the same rubric produced a different judgement, so the judge is not a measuring
-// instrument at that granularity.
 func (a *JudgeAgreement) AddVerdict(d Dimension, passes []bool) {
 	if len(passes) < 2 {
 		return
@@ -58,8 +46,6 @@ func (a *JudgeAgreement) AddVerdict(d Dimension, passes []bool) {
 			passed++
 		}
 	}
-	// Unstable means not unanimous. A 2-1 split is as unstable as a 1-2 split for this purpose,
-	// because either way a re-run could change the score.
 	if passed != 0 && passed != len(passes) {
 		a.Unstable++
 	}
@@ -79,10 +65,6 @@ func (a *JudgeAgreement) AddVerdict(d Dimension, passes []bool) {
 }
 
 // Kappa returns the chance-corrected stability of one dimension across its items.
-//
-// Raw agreement cannot separate a steady instrument from one that passes
-// everything. A dimension whose every run passes reports 100% agreement and no
-// measurable stability, which Defined false states.
 func (a JudgeAgreement) Kappa(d Dimension) Kappa {
 	return FleissKappa(a.ratings[d])
 }

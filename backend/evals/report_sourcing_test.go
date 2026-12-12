@@ -18,13 +18,6 @@ func sourcingAnswer(id string, failing ...evals.Dimension) evals.Answer {
 	return evals.Answer{QuestionID: id, Judgement: evals.Judgement{Verdicts: verdicts}}
 }
 
-// TestReport_groupsCorrelatedSourcingFailures checks that one cause counted five times reads as
-// one cause.
-//
-// Measured on five overnight repeats: the failing runs all showed faithfulness,
-// citation_precision, attribution_correctness, provenance_completeness and section_fidelity
-// failing together, from one error — a passage from one work cited for a claim about another.
-// Reporting five rows implies five defects and sends a reader to five places.
 func TestReport_groupsCorrelatedSourcingFailures(t *testing.T) {
 	r := evals.Report{
 		Set: "research-rubric", StartedAt: "2026-12-09T00:00:00Z",
@@ -42,7 +35,6 @@ func TestReport_groupsCorrelatedSourcingFailures(t *testing.T) {
 	if !strings.Contains(md, "one sourcing failure") && !strings.Contains(md, "Sourcing") {
 		t.Fatalf("the report does not group the correlated failures:\n%s", md)
 	}
-	// The individual verdicts stay; only the summary groups them.
 	if !strings.Contains(md, "Faithfulness") {
 		t.Errorf("grouping dropped the per-dimension table:\n%s", md)
 	}

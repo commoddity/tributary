@@ -1,15 +1,4 @@
 # Theory questions for judging dialectical reading.
-#
-# Each `notes` field is the standard the judge scores against, so it should say
-# what a good answer must contain — the claims, the relation between them, and
-# the distinction that has to survive. Vague notes produce a vague rubric.
-#
-# `must_cite` names voices that must not be merged with commentary on them. It is
-# checked by the judge, not by string matching.
-#
-# This set is a first pass: it is meant to be edited by someone who knows the
-# corpus. Every note below is an argument about what counts as a good answer and
-# should be argued with.
 
 name: dialectical-reading
 judging_only: true

@@ -1,14 +1,4 @@
 // Judging a research report.
-//
-// A report is not an answer, so the adapter keeps three things a judge needs and
-// concatenated prose would lose:
-//
-//   - Structure: which section answers which sub-question, and whether a contradiction
-//     was reported or quietly resolved. That is the dimension most specific to this product.
-//   - Footnote numbering into the report's own Sources list, so a claim citing [3] is
-//     checked against source 3.
-//   - Honest gaps: unanswered sub-questions and the partial flag are rendered rather than
-//     hidden, so abstention is scored against them instead of reading as success.
 package evals
 
 import (
@@ -19,22 +9,11 @@ import (
 )
 
 // ReportToAnswer converts a finished report into the Answer shape the judge reads.
-//
-// The passages are the report's own sources, numbered to match the markers already in its
-// prose. Nothing is invented: a report that cited nothing produces an answer with no passages,
-// and the judge is then scoring an argument with no evidence behind it, which is the finding.
 func ReportToAnswer(q Question, rep report.Report) Answer {
 	return ReportToAnswerWithSources(q, rep, nil)
 }
 
 // SourceText resolves a cited chunk to the text the writer actually read.
-//
-// Without it the judge gets only the quotation the writer chose for each source — a
-// sentence or two — while the writer worked from a whole section, so a well-grounded
-// claim reads as unsupported: a measured run judged 99-character passages and failed
-// faithfulness on a report whose claims were in those sections.
-//
-// An empty string means the text is unavailable: the stored quotation is used.
 type SourceText func(documentID, chunkID int64) (string, bool)
 
 // ReportToAnswerWithSources converts a report, resolving each cited source to its full text.
@@ -49,11 +28,6 @@ func ReportToAnswerWithSources(q Question, rep report.Report, resolve SourceText
 }
 
 // RenderReportForJudge renders a report as the prose a judge should read.
-//
-// Each part is labelled, because the labels are what let a judge score report-specific
-// behaviour: "Contradictions" existing at all is the difference between reporting a live
-// disagreement and resolving it, and "The corpus did not answer" is the difference between
-// honest abstention and a thinner report passed off as complete.
 func RenderReportForJudge(rep report.Report) string {
 	var b strings.Builder
 
@@ -76,9 +50,6 @@ func RenderReportForJudge(rep report.Report) string {
 	if len(rep.Contradictions) > 0 {
 		b.WriteString("## Contradictions\n\n")
 		for _, c := range rep.Contradictions {
-			// Labeled explicitly rather than joined with "against", because a claim can start
-			// with a capital and joining mid-sentence produces "against The wage relation",
-			// which reads as a typo and invites a judge to skim the part that matters.
 			fmt.Fprintf(&b, "- Claim A [%d]: %s\n", c.EvidenceA, strings.TrimSpace(c.ClaimA))
 			fmt.Fprintf(&b, "- Claim B [%d]: %s\n", c.EvidenceB, strings.TrimSpace(c.ClaimB))
 			if strings.TrimSpace(c.Note) != "" {
@@ -96,9 +67,6 @@ func RenderReportForJudge(rep report.Report) string {
 		b.WriteString("\n")
 	}
 
-	// What the report could not do is stated, not omitted. A judge scoring completeness
-	// against a report that silently dropped a sub-question would see a shorter report and
-	// could not tell that from a thinner question.
 	if len(rep.Unanswered) > 0 {
 		b.WriteString("## What the corpus did not answer\n\n")
 		for _, u := range rep.Unanswered {
@@ -112,9 +80,6 @@ func RenderReportForJudge(rep report.Report) string {
 	}
 
 	if strings.TrimSpace(b.String()) == "" {
-		// An empty report is a real outcome and is rendered rather than returned blank, so
-		// the judge sees that the system produced nothing instead of reading an empty string
-		// as a missing answer.
 		return "(the report was empty: no summary, sections, synthesis or open questions)"
 	}
 	return b.String()
@@ -129,13 +94,6 @@ func writeReportBlocks(b *strings.Builder, blocks []report.Block) {
 }
 
 // reportSourcesToPassagesResolved turns a report's sources into judge-facing passages.
-//
-// The number is the footnote index, one-based, so a marker [3] in the prose is checked
-// against source 3. A renumbering would silently attach every claim to the wrong source.
-//
-// When resolve is given, each source is expanded to the passage the citation points at —
-// the text a reader sees when they click it — rather than the fragment the writer chose
-// to quote.
 func reportSourcesToPassagesResolved(rep report.Report, resolve SourceText) []Passage {
 	if len(rep.Sources) == 0 {
 		return nil
@@ -180,10 +138,6 @@ func reportSourcesToPassages(rep report.Report) []Passage {
 }
 
 // quotedOrTitle returns the evidence a claim rests on.
-//
-// A source with a stored quotation gives the judge the sentence the writer used. One without
-// gives the title and locator, which is weaker but honest: the judge is told what evidence
-// exists rather than being handed an empty passage that would look like a fabrication.
 func quotedOrTitle(src report.Source) string {
 	quote := strings.TrimSpace(src.Quote)
 	if quote != "" {

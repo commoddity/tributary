@@ -1,9 +1,4 @@
 // Known-bad controls.
-//
-// Four rubric dimensions passed on every stored research report, which is what a
-// metric that cannot fail looks like. A control is a stored report with one defect
-// introduced on purpose, so the judge's sensitivity is measured against a known
-// answer instead of inferred from a run where everything passed.
 package evals
 
 import (
@@ -102,12 +97,6 @@ var (
 	}
 	coFailStripCausal = []Dimension{
 		DimCompleteness, DimComprehensiveness, DimCriticalReflexivity,
-		// Deleting the support sentences of every paragraph removes the relations between
-		// claims as well as the reasoning, and relation-building is what dialectical
-		// structure measures. Measured on label `post-fix`: every strip_causal control
-		// failed dialectical structure, taking its off-target rate to 0.29 and costing the
-		// dimension its validation. That is the transform working, not the judge
-		// confusing two dimensions, so it belongs here rather than in the off-target rate.
 		DimDialecticalStructure,
 	}
 )
@@ -191,10 +180,6 @@ func buildControl(q Question, a Answer, sourceReport string, spec deterministicC
 }
 
 // CloneAnswer copies an answer through JSON.
-//
-// Assigning the slices would share their backing arrays, and a transform would then
-// edit the original: the control would look correct and the report it came from
-// would silently change under every other measurement in the run.
 func CloneAnswer(a Answer) (Answer, error) { return cloneAnswer(a) }
 
 // cloneAnswer copies an answer through JSON.
@@ -210,11 +195,6 @@ func cloneAnswer(a Answer) (Answer, error) {
 	return out, nil
 }
 
-// finishControlAnswer re-renders the transformed report and drops every judgement
-// that described the original text.
-//
-// Attribution is cleared with the rest: it is a count of markers and vague subjects
-// in the prose that was replaced, so keeping it would describe a text nobody scored.
 func finishControlAnswer(a *Answer) Answer {
 	out := *a
 	out.Text = RenderReportForJudge(*a.Report)
@@ -299,10 +279,6 @@ func readingOrder(rep report.Report) (summary []string, sections [][]string, syn
 	return summary, sections, synthesis
 }
 
-// stackBySource rewrites the report as one section per document, one sentence per
-// paragraph, with no summary, synthesis or contradiction. The content is intact and
-// nothing relates one claim to another, which is what the dialectical dimension is
-// supposed to catch.
 func stackBySource(a *Answer) (string, ControlInvariants) {
 	rep := a.Report
 	summary, sections, synthesis := readingOrder(*rep)
@@ -385,43 +361,23 @@ func decideContradiction(a *Answer) (string, ControlInvariants) {
 }
 
 // causalPattern matches the words that carry an explanation rather than a claim.
-//
-// Whole words only: "thus" inside "enthusiast" is not a causal link, and deleting
-// that sentence would remove a claim the control was meant to keep.
-//
-// A first version listed thirteen connectives and missed most real causal phrasing:
-// measured on one stored report, "is the political expression of", "must find" and
-// "produces" all survived, so the control kept the reasoning it was meant to remove
-// and the judge was right to pass it.
-//
-// "since" is deliberately absent: it is usually temporal ("since 1951"), and deleting
-// those sentences would remove claims the control is meant to keep.
 var causalPattern = regexp.MustCompile(`(?i)\b(because|therefore|thus|hence|so that|which means|` +
 	`as a result|as a consequence|consequently|in turn|leads to|led to|results in|produces|` +
 	`produce|produced|explains why|through which|by which|is the (political )?expression of|` +
 	`must find|cannot find|driven by|gives rise to|stems from)\b`)
 
-// stripCausal deletes the elaboration from every paragraph, leaving each block's opening
-// claim and its citation.
-//
-// Structural, not connective-based: keeping the first sentence of each block removes 73% of
-// sentences, where a connective version removed 4-17% and left the reasoning intact.
 func stripCausal(a *Answer) (string, ControlInvariants) {
 	rep := a.Report
 	removed := 0
 	keep := func(text string) (string, bool) {
 		sentences := splitSentences(text)
 		if len(sentences) < 2 {
-			// A one-sentence block has no elaboration to remove, so the connective check
-			// is the only thing that can tell a claim from the reasoning for one. Without
-			// this the block that *is* the argument survives untouched.
 			if causalPattern.MatchString(text) {
 				removed++
 				return "", false
 			}
 			return strings.TrimSpace(text), len(sentences) > 0
 		}
-		// The opening claim stays; everything that supported or elaborated it goes.
 		removed += len(sentences) - 1
 		return strings.TrimSpace(sentences[0]), true
 	}
@@ -504,8 +460,6 @@ func misattributeCitation(a *Answer) (string, ControlInvariants) {
 				continue
 			}
 			overlap := sharedWordCount(sentence, passageText(a.Passages, m))
-			// Strict comparison keeps the lowest number on a tie, so the choice does
-			// not depend on map iteration.
 			if bestOverlap < 0 || overlap < bestOverlap {
 				best, bestOverlap = m, overlap
 			}
@@ -555,17 +509,9 @@ func misattributeCitation(a *Answer) (string, ControlInvariants) {
 	}
 }
 
-// leadWithMarker rewrites sentences so the citation marker opens them: the shape a
-// reader objected to, `[1] shows the rate falls`, where the sentence says nothing
-// until the reader clicks.
-//
-// This is the defect citation_mechanics is scored from, and nothing used to build it.
-// The dimension passed 14 of 14 for a year's worth of runs because no control ever
-// made it fail.
 func leadWithMarker(a *Answer) (string, ControlInvariants) {
 	rep := a.Report
 	changed := 0
-	// moveMarker finds a cited sentence and swaps its marker to the front.
 	moveMarker := func(sentence string) (string, bool) {
 		markers := distinctSorted(markersOf(sentence))
 		if len(markers) == 0 {
@@ -579,7 +525,6 @@ func leadWithMarker(a *Answer) (string, ControlInvariants) {
 		if !strings.Contains(trimmed, first) {
 			return sentence, false
 		}
-		// Strip the marker from wherever it sits, then open with it.
 		body := strings.Replace(trimmed, first, "", 1)
 		body = strings.Join(strings.Fields(body), " ")
 		if body == "" {

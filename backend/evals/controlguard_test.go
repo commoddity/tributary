@@ -11,20 +11,13 @@ import (
 )
 
 // TestGenerateControls_rejectsAGloss is the regression for a control that could not fire.
-//
-// `colloquial_sense` asks the rewriter to make a technical term carry its everyday
-// meaning. A rewrite that instead defines the term beside itself — "an apparatus,
-// meaning a piece of equipment, of power" — keeps the specialised word, so SA-F1 ("a term
-// used in its everyday meaning where the cited work uses it in a specialised sense")
-// cannot fire. Measured on one generation: seven of fourteen such controls were glosses,
-// and the operator rejected four of five for exactly that reason.
 func TestGenerateControls_rejectsAGloss(t *testing.T) {
 	a := neutralAnswer()
 	gloss := rewriteReply(t, a, func(s string) string {
 		return strings.Replace(s, "reform", "reform, meaning a change", 1)
 	}, "reform")
 	var steps []model.FakeStep
-	for i := 0; i < 4; i++ { // every attempt glosses
+	for i := 0; i < 4; i++ {
 		steps = append(steps, model.FakeStep{Text: gloss, Provider: "fake", Model: "m"})
 	}
 	r := controlRunner(t, steps...)
@@ -41,12 +34,6 @@ func TestGenerateControls_rejectsAGloss(t *testing.T) {
 	}
 }
 
-// TestWriteControlSet_blanksAConfirmationForRegeneratedText is the other half of keeping a
-// review: carrying an answer forward is only right for text the person actually read.
-//
-// Regenerating one transform with a new brief replaces its controls. A "yes" written about
-// the old text describes prose that no longer exists, so it starts blank rather than
-// silently vouching for a rewrite nobody reviewed.
 func TestWriteControlSet_blanksAConfirmationForRegeneratedText(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "controls")
 	a := neutralAnswer()
@@ -72,7 +59,6 @@ func TestWriteControlSet_blanksAConfirmationForRegeneratedText(t *testing.T) {
 		t.Fatalf("write confirmations: %v", err)
 	}
 
-	// The same id, a different rewrite: this is what bumping the generator version does.
 	fresh, err := evals.CloneAnswer(a)
 	if err != nil {
 		t.Fatalf("clone: %v", err)

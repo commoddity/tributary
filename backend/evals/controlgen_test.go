@@ -114,16 +114,11 @@ func thesaurusPass(text string) string {
 }
 
 // TestGenerateControls_rejectsAThesaurusPass is the regression for the found defect.
-//
-// A rewrite that keeps every sentence and only swaps causal verbs for neutral ones has
-// not removed the reasoning, so it is not a control: judged as one, it would report the
-// judge as unable to see a defect that was never introduced. Measured on the v2
-// generation, ten of fourteen label_only controls were exactly this.
 func TestGenerateControls_rejectsAThesaurusPass(t *testing.T) {
 	a := neutralAnswer()
 	same := rewriteReply(t, a, thesaurusPass, "")
 	var steps []model.FakeStep
-	for i := 0; i < 4; i++ { // every attempt returns the same unchanged-length rewrite
+	for i := 0; i < 4; i++ {
 		steps = append(steps, model.FakeStep{Text: same, Provider: "fake", Model: "m"})
 	}
 	r := controlRunner(t, steps...)
@@ -188,8 +183,6 @@ func TestGenerateControls_retriesADroppedMarker(t *testing.T) {
 		model.FakeStep{Text: good, Provider: "fake", Model: "m",
 			Usage: model.Usage{InputTokens: 500, OutputTokens: 200}},
 	)
-	// Colloquial sense, because it is a transform that still requires every marker to
-	// stay: label_only may let them go with the sentences it deletes.
 	controls, usage, err := r.GenerateControls(t.Context(), neutralQuestion(), a, "r.json",
 		[]string{evals.TransformColloquialSense})
 	if err != nil {

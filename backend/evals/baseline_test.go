@@ -76,10 +76,6 @@ func TestParseBaselines(t *testing.T) {
 	}
 }
 
-// TestParseBaselines_rejectsTheRetiredNames records that `quick` named a UI path the
-// product removed, and `external_search` named an outside service the evaluation must
-// not depend on. Accepting either would make an old command line appear to compare
-// something it does not.
 func TestParseBaselines_rejectsTheRetiredNames(t *testing.T) {
 	for _, name := range []string{"quick", "external_search"} {
 		if _, err := evals.ParseBaselines(name); err == nil {
@@ -89,10 +85,6 @@ func TestParseBaselines_rejectsTheRetiredNames(t *testing.T) {
 }
 
 // TestBaselines_stayInsideThisInstance is the agnosticism rule, asserted.
-//
-// Nothing in the evaluation may reach an outside search service: a corpus-specific
-// system cannot appear here, because the repo must work the same for any corpus a
-// user imports. Every baseline is a way of answering over this instance's own data.
 func TestBaselines_stayInsideThisInstance(t *testing.T) {
 	known := evals.KnownBaselines()
 	want := []string{"grounded", "plain_llm", "research"}

@@ -8,14 +8,6 @@ import (
 	"github.com/commoddity/tributary/backend/reading"
 )
 
-// TestToPassages_keepsTheDeepLink is the regression for a check that always reported
-// zero.
-//
-// The citation-resolvability table counts how many citations carry "a link a reader can
-// follow". ToPassages rebuilt every passage field by field and omitted DeepLink, so the
-// count was 0 of 4 on a live run whose passages all had one. A check that cannot report
-// anything but zero is the same class of defect as a dimension that always passes: it
-// looks like a measurement and carries no information.
 func TestToPassages_keepsTheDeepLink(t *testing.T) {
 	in := []clarify.Passage{{
 		Number:     1,
@@ -36,7 +28,6 @@ func TestToPassages_keepsTheDeepLink(t *testing.T) {
 	if got[0].DeepLink != in[0].DeepLink {
 		t.Fatalf("deep link = %q, want %q", got[0].DeepLink, in[0].DeepLink)
 	}
-	// The count the report prints must see it too.
 	res := evals.CitationResolvabilityOf(evals.Answer{Passages: got})
 	if res.WithLink != 1 {
 		t.Fatalf("with_link = %d, want 1", res.WithLink)

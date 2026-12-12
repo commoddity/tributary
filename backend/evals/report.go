@@ -96,12 +96,6 @@ func (r Report) scoredQuestions() int {
 	return len(seen)
 }
 
-// allAnswers is every answer the report holds, including the ones a caller judged itself and
-// stored under a comparison baseline.
-//
-// The research arm writes its reports inside the research service, so its judgements live
-// under Comparison.Baselines[].Answers. A summary counting only r.Questions reported "0
-// scored, 0 failed" for a run whose comparison table listed a real judged score.
 func (r Report) allAnswers() []Answer {
 	if r.Comparison == nil {
 		return r.Questions
@@ -119,10 +113,6 @@ func (r Report) allAnswers() []Answer {
 func (r *Report) Finish() { r.finish() }
 
 // JudgeOf names the first judge that scored any answer in the report.
-//
-// A comparison run builds its answers per arm, so there is no single chain to ask
-// at the end; the answers carry their judge. The first non-empty pair is enough
-// because one run uses one judge role.
 func (r Report) JudgeOf() (provider, model string) {
 	for _, a := range r.allAnswers() {
 		if a.JudgeProvider != "" || a.JudgeModel != "" {
@@ -133,20 +123,11 @@ func (r Report) JudgeOf() (provider, model string) {
 }
 
 // sourcingCluster is the dimensions that move together when an answer cites the wrong work.
-//
-// Measured on five overnight repeats: every failing run of r04 showed faithfulness,
-// citation_precision, attribution_correctness, provenance_completeness, section_fidelity and
-// citation_scholarship failing at once, and the judge's own notes named one cause each time —
-// "cites [3] for a claim about Capital, but [3] is from Marx's Value, Price and Profit". Six
-// rows in a failure table implies six defects and sends a reader to six places.
 var sourcingCluster = []Dimension{
 	DimFaithfulness, DimCitationPrecision, DimAttributionCorrectness,
 	DimProvenanceCompleteness, DimSectionFidelity, DimCitationScholarship,
 }
 
-// sourcingThreshold is how many of the cluster must fail on one answer before it is read as
-// one error rather than several. Four of six is a majority: a single unlucky verdict on an
-// otherwise sound answer is not a collapse, and the measured failures hit all six.
 const sourcingThreshold = 4
 
 // SourcingCollapse counts answers whose failure pattern is one source-identity error.
@@ -173,10 +154,6 @@ func (r Report) SourcingCollapse() int {
 }
 
 // writeSourcingCollapse states the grouped reading above the per-dimension table.
-//
-// The individual verdicts stay below: this line does not replace the evidence, it says how to
-// read it. Nothing is hidden and nothing is recounted, because a reader checking the judge's
-// reasons still needs each one.
 func writeSourcingCollapse(b *strings.Builder, r Report) {
 	n := r.SourcingCollapse()
 	if n == 0 {
@@ -189,13 +166,6 @@ func writeSourcingCollapse(b *strings.Builder, r Report) {
 		"cluster as one error and fix where the writer learns what it is citing.\n\n")
 }
 
-// FailedDimensions aggregates failures by dimension, which is the number that
-// says what to fix next: a run where provenance fails on every theory question
-// points somewhere different from one where only analytic depth does.
-//
-// Comparison answers are included: a research run judges inside the comparison, so counting
-// only r.Questions reported every dimension as zero failures while the comparison table beside
-// it listed eleven.
 func (r Report) FailedDimensions() map[Dimension]int {
 	out := make(map[Dimension]int, len(AllDimensions))
 	for _, a := range r.allAnswers() {
@@ -225,10 +195,6 @@ func (r Report) Write(dir string) error {
 }
 
 // Markdown renders the report.
-//
-// Ordering is fixed and no timestamp beyond the run's own is printed, so two
-// runs over the same answers produce the same file and a diff between runs shows
-// only what changed.
 func (r Report) Markdown() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Evaluation: %s\n\n", r.Set)
@@ -298,9 +264,6 @@ func (r Report) Markdown() string {
 			fmt.Fprintf(&b, " — failed: %s", strings.Join(names, ", "))
 		}
 		fmt.Fprintf(&b, "\n\n")
-		// Report order, not the order the judge happened to emit. Mechanics is
-		// attached by the runner after the judged verdicts, and the table above
-		// already lists it before scholarship.
 		printed := map[Dimension]bool{}
 		for _, d := range AllDimensions {
 			for _, v := range a.Judgement.Verdicts {
@@ -391,10 +354,6 @@ func (c RunConfig) describe() string {
 }
 
 // writeMarkdown renders the calibration section.
-//
-// A report with no labels says so. Printing "0% agreement" would read as a judge
-// that disagrees with every human, which is a very different claim from "nobody
-// labelled any answers".
 func (a *AgreementReport) writeMarkdown(b *strings.Builder) {
 	b.WriteString("## Calibration\n\n")
 	if a == nil || a.LabelledAnswers == 0 {
@@ -442,15 +401,6 @@ func (a *AgreementReport) writeMarkdown(b *strings.Builder) {
 		"reflexivity ask the judge to judge an argument, so their agreement is a weaker warrant.\n\n")
 }
 
-// writeMarkdown renders the retrieval scores and, per question, what the ranking
-// actually picked.
-//
-// Breakdowns are maps, so each is sorted before printing: iterating one directly would
-// make two runs over identical results produce different files.
-//
-// The per-question ranking is the difference between a score and a diagnosis: a bare
-// recall figure says a run failed, while the ranking says which document displaced the
-// right one.
 func (s *Scores) writeMarkdown(b *strings.Builder) {
 	b.WriteString("## Retrieval\n\n")
 	fmt.Fprintf(b, "%d question(s) scored; %d excluded because they have nothing to find.\n\n",
@@ -473,11 +423,6 @@ func (s *Scores) writeMarkdown(b *strings.Builder) {
 }
 
 // writeRankings prints what each question's search actually returned.
-//
-// This is the section a reader needs when a score is low. A recall figure says a run
-// failed; the ranking says which documents displaced the right one, and that is what
-// points at the cause — a diversity cap, an apparatus chunk, or a topically-adjacent
-// work outranking the answer.
 func writeRankings(b *strings.Builder, questions []RetrievalQuestion) {
 	if len(questions) == 0 {
 		return
@@ -502,7 +447,6 @@ func writeRankings(b *strings.Builder, questions []RetrievalQuestion) {
 			name := r.Title
 			switch {
 			case name != "":
-				// named
 			case r.ExternalID != "":
 				name = r.ExternalID
 			default:
@@ -532,12 +476,6 @@ func writeBreakdown[C comparable](b *strings.Builder, title string, m map[C]*Sco
 	b.WriteString("\n")
 }
 
-// sortedKeys orders a breakdown by the declared order of its group where one
-// exists, then alphabetically for anything unknown.
-//
-// Alphabetical order is not good enough for classes: it puts `general` first and
-// buries the single-work path, which is the one the product actually broke. The
-// declared order reads the way the intent argues about the classes.
 func sortedKeys[C comparable](m map[C]*Scores) []C {
 	keys := make([]C, 0, len(m))
 	for k := range m {
@@ -554,11 +492,6 @@ func sortedKeys[C comparable](m map[C]*Scores) []C {
 }
 
 // classRow is one question class's judged result.
-//
-// Scored counts verdicts rather than answers, because the rubric differs by answer shape: a
-// class whose questions are all research-shaped carries more dimensions per answer than one
-// whose questions are lookup-shaped, and comparing answer counts would flatter the smaller
-// rubric.
 type classRow struct {
 	Class  Class
 	Scored int
@@ -574,14 +507,6 @@ func (r classRow) Rate() float64 {
 }
 
 // judgedByClass aggregates judged verdicts per question class.
-//
-// A pooled judged score hides a class-level failure behind a healthy average: the class
-// with the defect is averaged against classes that answer fine. The retrieval section
-// splits by class for this reason, so the judged section has to match.
-//
-// A class with no answers is omitted rather than shown as a zero, because a zero row
-// reads as total failure rather than as "not measured". An answer whose question is not
-// in QuestionSet is dropped rather than guessed into a class.
 func (r Report) judgedByClass() []classRow {
 	classOf := make(map[string]Class, len(r.QuestionSet))
 	for _, q := range r.QuestionSet {
@@ -589,8 +514,6 @@ func (r Report) judgedByClass() []classRow {
 	}
 	type acc struct{ scored, passed int }
 	byClass := make(map[Class]*acc, len(validClasses))
-	// allAnswers, not just r.Questions: the research arm judges inside the comparison, so
-	// counting only r.Questions printed no class rows at all for the only path that ships.
 	for _, a := range r.allAnswers() {
 		c, ok := classOf[a.QuestionID]
 		if !ok {
@@ -622,11 +545,6 @@ func (r Report) judgedByClass() []classRow {
 }
 
 // writeCitationResolvability renders the structural citation check.
-//
-// This is the check a benchmark can report without a rubric: whether a citation resolves to a
-// place a reader can open. It is counted in code from the citation payload, so unlike every
-// judged dimension it cannot be argued with by a model, and it distinguishes a suite whose
-// faithfulness score rests on checkable citations from one whose does not.
 func writeCitationResolvability(b *strings.Builder, c CitationResolvability) {
 	if c.Total == 0 {
 		return

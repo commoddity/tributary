@@ -7,15 +7,6 @@ import (
 	"github.com/commoddity/tributary/backend/evals"
 )
 
-// TestWriteControlSet_replacesCodeOutputOnRebuild is the regression for a rebuild that
-// silently discarded a transform change.
-//
-// `strip_causal` is a code transform, but it is `ControlNeedsConfirmation` because a
-// person has to agree the deletion really removes reasoning. It carries no generator
-// version, because no prompt wrote it. keepGenerated compared generator versions and two
-// empty strings matched, so the stored text was always kept: rewriting the transform from
-// a connective rule to a structural one changed nothing on disk, and its fourteen
-// confirmations went on describing prose the operator had never seen.
 func TestWriteControlSet_replacesCodeOutputOnRebuild(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "controls")
 	a := neutralAnswer()
@@ -29,8 +20,7 @@ func TestWriteControlSet_replacesCodeOutputOnRebuild(t *testing.T) {
 		Originals: []evals.Answer{a},
 		Items: []evals.Control{{
 			ID: "q-neutral/strip_causal", QuestionID: "q-neutral", Transform: evals.TransformStripCausal,
-			Kind: evals.ControlNeedsConfirmation,
-			// No GeneratorVersion: this is code output, not a prompt's reply.
+			Kind:    evals.ControlNeedsConfirmation,
 			Targets: []evals.Dimension{evals.DimAnalyticDepth}, Answer: &old,
 		}},
 	}

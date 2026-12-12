@@ -37,7 +37,6 @@ func TestReport_calibrationSection(t *testing.T) {
 				t.Errorf("report does not mention %q", want)
 			}
 		}
-		// Faithfulness is the dependable one and must not be flagged.
 		if strings.Contains(md, "Faithfulness** — lower confidence") {
 			t.Error("faithfulness must not be flagged as lower confidence")
 		}

@@ -33,7 +33,6 @@ func TestJudgeAgreement_splitIsUnstable(t *testing.T) {
 	if got := a.Agreement(); got != 0.5 {
 		t.Fatalf("Agreement = %.2f, want 0.5", got)
 	}
-	// One vote the other way is all it takes; a 2-1 split is as unstable as 1-2.
 	if a.PerDimension[DimFaithfulness] >= 1 {
 		t.Error("a split dimension reported as perfectly agreed")
 	}

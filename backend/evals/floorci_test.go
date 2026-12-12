@@ -10,10 +10,6 @@ import (
 )
 
 // trackedFloorPath returns the tracked floor file as a test can reach it.
-//
-// `go test` runs with the package directory as its working directory, so the
-// repo-relative FloorFile would resolve inside backend/evals/. The file sits beside
-// these tests, which is the one path that works from a test and from the CLI.
 func trackedFloorPath() string { return "floor.yaml" }
 
 // It asserts the tracked file is a record rather than a wish: it parses, every key
@@ -24,8 +20,6 @@ func TestFloor_consistent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the tracked floor does not parse: %v", err)
 	}
-	// Validate runs inside ParseFloor, so this is belt and braces: a future refactor
-	// that stopped calling it would still be caught here.
 	if err := floor.Validate(); err != nil {
 		t.Fatalf("the tracked floor does not validate: %v", err)
 	}
@@ -37,7 +31,6 @@ func TestFloor_consistent(t *testing.T) {
 		if record.Label == "" {
 			t.Fatalf("%q names no label, so its figures cannot be re-derived", d)
 		}
-		// The two figures must agree about whether this dimension is validated.
 		if record.Instrument.MinSensitivity != nil && !record.Instrument.Validated() {
 			t.Fatalf("%q has a floor but its status says it is unvalidated", d)
 		}
@@ -62,10 +55,6 @@ func TestFloor_matchesItsRecordedAt(t *testing.T) {
 	}
 }
 
-// TestFloor_matchesStoredResults checks the file against the label it names, when that
-// label is present. A fresh clone has no backend/evals/out, so the absence is a skip
-// rather than a failure: CI cannot re-run a paid judgement, and pretending to would be
-// the same mistake as a synthetic labels file.
 func TestFloor_matchesStoredResults(t *testing.T) {
 	floor, err := evals.LoadFloor(trackedFloorPath())
 	if err != nil {
@@ -116,8 +105,6 @@ func TestFloor_hasNoPrivateVocabulary(t *testing.T) {
 		t.Fatalf("read floor: %v", err)
 	}
 	body := string(raw)
-	// Every stored control id is "<question id>/<transform>". A question id in a
-	// tracked file would name the private corpus.
 	for _, transform := range evals.GeneratedTransforms() {
 		if strings.Contains(body, "/"+transform) {
 			t.Fatalf("the floor names a control id: it contains %q", "/"+transform)

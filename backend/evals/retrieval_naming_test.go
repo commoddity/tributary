@@ -9,13 +9,6 @@ import (
 	"github.com/commoddity/tributary/backend/search"
 )
 
-// TestRetrieval_namesEveryRankedDocument is the difference between a score and a
-// diagnosis.
-//
-// A run that reports "recall@5 = 0.33" leaves a reader unable to act. The same run
-// reporting that the top five were three chunks of one work and two chunks of an
-// adjacent one says exactly what went wrong. So every ranked item must carry the
-// document it actually is, not only the gold items.
 func TestRetrieval_namesEveryRankedDocument(t *testing.T) {
 	hits := []search.Hit{
 		{ChunkIDs: []int64{1}, DocumentID: 10, Score: 0.9, Ordinal: 0, Kind: contract.KindBook, Title: "A Book"},
@@ -27,8 +20,6 @@ func TestRetrieval_namesEveryRankedDocument(t *testing.T) {
 			return search.SearchResponse{Hits: hits}, nil
 		},
 	}
-	// The resolver names every document the retriever can return, which is what a
-	// real implementation does: it knows its own corpus.
 	names := map[int64]evals.DocumentRef{
 		10: {DocumentID: 10, Provider: "sample", ExternalID: "pg-1", Title: "A Book"},
 		11: {DocumentID: 11, Provider: "sample", ExternalID: "pg-2", Title: "An Article"},
@@ -62,8 +53,6 @@ func TestRetrieval_namesEveryRankedDocument(t *testing.T) {
 			t.Errorf("rank %d title = %q, want %q", i+1, ranked[i].Title, want)
 		}
 	}
-	// A hit outside gold is the most useful thing in a failing report, so it must be
-	// named too rather than left as a bare id.
 	if ranked[1].ExternalID != "pg-2" {
 		t.Errorf("non-gold hit external id = %q, want pg-2", ranked[1].ExternalID)
 	}

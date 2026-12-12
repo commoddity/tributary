@@ -8,12 +8,6 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 )
 
-// TestJudgementRetryOnce pins the retry rule: a malformed reply is retried once
-// and, if still malformed, recorded as an error naming the missing dimension.
-//
-// No provider error is retried here. A provider failure is already the chain's to
-// fall over, and retrying it in the runner would double a delay and hide which
-// layer failed.
 func TestJudgementRetryOnce(t *testing.T) {
 	q := evals.Question{
 		ID: "q1", Kind: evals.KindTheory, Class: evals.ClassGeneral,
@@ -34,8 +28,7 @@ func TestJudgementRetryOnce(t *testing.T) {
 
 	t.Run("a malformed answer is retried once then recorded as an error", func(t *testing.T) {
 		h := newHarness(t, harnessOpts{
-			questions: []evals.Question{q},
-			// Both judge replies are malformed.
+			questions:     []evals.Question{q},
 			judgeSequence: []string{partial, partial},
 		})
 		report, err := h.runner.Run(t.Context())
@@ -58,7 +51,6 @@ func TestJudgementRetryOnce(t *testing.T) {
 	})
 
 	t.Run("a malformed answer that is valid on the retry is accepted", func(t *testing.T) {
-		// First judge reply malformed, second complete.
 		h := newHarness(t, harnessOpts{
 			questions: []evals.Question{q},
 			judgeSequence: []string{

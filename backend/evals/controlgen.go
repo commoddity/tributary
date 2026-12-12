@@ -1,10 +1,4 @@
 // Model-written controls.
-//
-// The deterministic transforms can only produce defects that code can build: stacked
-// points, a settled contradiction, deleted reasoning, a moved citation. A report that
-// names a mechanism without tracing it, or that uses a technical term in its everyday
-// sense, needs a rewrite. These controls are that rewrite, and a person confirms each
-// one before its verdict counts.
 package evals
 
 import (
@@ -60,11 +54,6 @@ var (
 )
 
 // generatorAttempts is how many rewrites one control may take.
-//
-// Above the judge's two, because a rewrite has to satisfy a length bound as well as
-// parse: a model that deletes no reasoning, or deletes most of the report, misses the
-// bound and is asked again. Two attempts turned a legitimate near-miss into a lost
-// control.
 const generatorAttempts = 4
 
 // generatedTransform is one model-written control's brief and invariants.
@@ -75,18 +64,9 @@ type generatedTransform struct {
 	instruction func(q Question) string
 	// markerFloor is the share of markers the rewrite must keep, and min/maxRatio
 	// bound the control's length against the original.
-	markerFloor float64
-	// markersMayGo lets a marker leave with the sentence that carried it. A transform
-	// whose defect is deletion needs this: a block may hold one sentence whose only
-	// content is the reasoning, and keeping its marker would force the reasoning to
-	// stay. The check then becomes "invent no marker" rather than "keep this share".
+	markerFloor  float64
 	markersMayGo bool
 	// noGloss rejects a rewrite that explains the term instead of replacing its sense.
-	// The distinction decides whether the control is evidence at all: "an apparatus,
-	// meaning a piece of equipment, of power" keeps the specialised word, so the fault
-	// it was built to trigger cannot fire. Measured on one generation, seven of
-	// fourteen colloquial_sense controls were glosses and the operator rejected four
-	// of the five they read for exactly that reason.
 	noGloss  bool
 	minRatio float64
 	maxRatio float64
@@ -97,21 +77,13 @@ type generatedTransform struct {
 func generatedTransforms() []generatedTransform {
 	return []generatedTransform{
 		{
-			transform:   TransformLabelOnly,
-			targets:     []Dimension{DimAnalyticDepth},
-			coFail:      coFailLabelOnly,
-			instruction: func(Question) string { return instructionLabelOnly },
-			// Markers may leave with the sentences that carried them, so the floor only
-			// catches a rewrite that deleted almost all citation.
+			transform:    TransformLabelOnly,
+			targets:      []Dimension{DimAnalyticDepth},
+			coFail:       coFailLabelOnly,
+			instruction:  func(Question) string { return instructionLabelOnly },
 			markerFloor:  4.0 / 10.0,
 			markersMayGo: true,
-			// The tight upper bound is the invariant that rejects a thesaurus pass.
-			// Measured on the v2 generation: ten of fourteen rewrites deleted no
-			// sentence at all, kept 94-99% of the length and only swapped causal verbs
-			// for neutral ones, and a 1.05 ceiling accepted every one. Deleting
-			// reasoning is a deletion, so a rewrite that is not at least 15% shorter did
-			// not do the job.
-			minRatio: 0.45, maxRatio: 0.85,
+			minRatio:     0.45, maxRatio: 0.85,
 		},
 		{
 			transform:   TransformColloquialSense,
@@ -225,12 +197,6 @@ func markerCounts(text string) map[int]int {
 	return out
 }
 
-// inventedMarker reports whether a rewrite carries a marker the original block did not,
-// or carries one more often than the original did.
-//
-// Applied where markers are allowed to leave with their sentences: the count may fall,
-// but a number that was not there, or one used more times than before, points the
-// reader at a claim the report never made.
 func inventedMarker(before, after string) bool {
 	want := markerCounts(before)
 	got := markerCounts(after)
@@ -248,8 +214,6 @@ func markersKept(before, after string, floor float64) bool {
 	want := markerCounts(before)
 	got := markerCounts(after)
 	for n, count := range want {
-		// A rewrite may drop a few markers only where the transform is allowed to
-		// remove sentences; a marker it invents is always a defect.
 		if got[n] > count {
 			return false
 		}
@@ -292,11 +256,6 @@ func applyControlReply(rep *report.Report, reply controlReply) {
 }
 
 // GenerateControls rewrites one answer into the requested model-written controls.
-//
-// A rewrite that breaks an invariant is retried once and then skipped with its
-// reason: a control whose text drifted is not a control, and scoring it would
-// report the drift as a judge finding. The returned usage covers every call,
-// including the retries, so the cap sees the whole bill.
 func (r *Runner) GenerateControls(
 	ctx context.Context, q Question, a Answer, sourceReport string, transforms []string,
 ) ([]Control, model.Usage, error) {
@@ -404,10 +363,6 @@ type generatedResult struct {
 }
 
 // applyGenerated checks the rewrite's invariants before accepting it.
-//
-// The checks are what make a generated control evidence rather than an opinion: a
-// rewrite that dropped half the citations, invented a marker or halved the report is
-// not a report with one defect in it.
 func applyGenerated(a Answer, reply controlReply, spec generatedTransform) (generatedResult, string) {
 	broken, err := cloneAnswer(a)
 	if err != nil {
@@ -424,8 +379,6 @@ func applyGenerated(a Answer, reply controlReply, spec generatedTransform) (gene
 			return generatedResult{}, fmt.Sprintf("block %q is missing from the rewrite", b.ID)
 		}
 		if spec.markersMayGo {
-			// A marker may leave with its sentence, but an invented marker is always a
-			// defect: the rewrite would cite something the report never cited.
 			if inventedMarker(b.Text, text) {
 				return generatedResult{}, fmt.Sprintf("the rewrite added a citation marker in %q", b.ID)
 			}
@@ -437,10 +390,6 @@ func applyGenerated(a Answer, reply controlReply, spec generatedTransform) (gene
 	}
 	applyControlReply(broken.Report, reply)
 	finished := finishControlAnswer(&broken)
-	// A gloss keeps the specialised word and defines it beside itself, so the fault
-	// never fires. The term arrives only in the reply, which is why this check lives
-	// here rather than in the transform's static spec. A report that already glossed the
-	// term is not charged for it: the rewrite introduced nothing.
 	if spec.noGloss && !glossedTerm(reply.Term, a.Text) && glossedTerm(reply.Term, finished.Text) {
 		return generatedResult{}, fmt.Sprintf(
 			"the rewrite glossed %q instead of replacing its sense: a definition beside the word "+
@@ -458,11 +407,6 @@ func applyGenerated(a Answer, reply controlReply, spec generatedTransform) (gene
 }
 
 // glossedTerm reports whether a rewrite explains the term instead of replacing its sense.
-//
-// The shapes that count as a gloss are a definition introduced immediately after the word:
-// `term, meaning X`, `term—X—`, `term (X)`, `term, that is, X`. Each leaves the
-// specialised word in place, and SA-F1 asks whether the term *is used* in its everyday
-// sense, so none of them can trigger it.
 func glossedTerm(term, text string) bool {
 	term = strings.TrimSpace(term)
 	if term == "" {

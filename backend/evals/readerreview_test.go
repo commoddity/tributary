@@ -27,23 +27,15 @@ func readerReport() Report {
 	}
 }
 
-// TestReaderReviewDoc_asksForVerdictsAndForUsefulness is the merge: one document, one pass
-// through one answer, producing both the calibration and the specification.
-//
-// The prose-only version was the right question and fed nothing: the publishing gate still
-// requires labelled answers, so a document that produced only prose could never satisfy it. The
-// calibration sheet was the inverse, asking for verdicts in a volume nobody finishes.
 func TestReaderReviewDoc_asksForVerdictsAndForUsefulness(t *testing.T) {
 	doc := ReaderReviewDoc(ReaderReviewSettings{Report: readerReport()})
 
-	// Calibration half: a bare verdict line per dimension, in the shape the importer reads.
 	for _, d := range DefaultReviewDimensions() {
 		blank := "- " + DimensionLabel(d) + ": PASS or FAIL — "
 		if !strings.Contains(doc, blank) {
 			t.Fatalf("no verdict line for %q:\n%s", DimensionLabel(d), doc)
 		}
 	}
-	// Usefulness half: the questions that are a spec rather than a score.
 	for _, want := range []string{
 		"Would you use an answer like this?",
 		"Was any of it wrong",
@@ -66,10 +58,6 @@ func TestReaderReviewDoc_cannotLeakTheJudgement(t *testing.T) {
 	}
 }
 
-// TestReaderReviewDoc_verdictReasonIsNotPrefilled is the trap that would silently poison every
-// label: the importer reads everything after the dash as the reason, so putting the dimension's
-// own question there fills the reason field with our words. A verdict whose reason is our
-// sentence cannot be compared with the judge's reasoning, which is the whole point.
 func TestReaderReviewDoc_verdictReasonIsNotPrefilled(t *testing.T) {
 	doc := ReaderReviewDoc(ReaderReviewSettings{Report: readerReport()})
 	for _, d := range DefaultReviewDimensions() {
@@ -78,7 +66,6 @@ func TestReaderReviewDoc_verdictReasonIsNotPrefilled(t *testing.T) {
 			t.Fatalf("the verdict line for %q is not bare:\n%s", DimensionLabel(d), doc)
 		}
 	}
-	// And the dimension explanations must not sit on a verdict line.
 	for _, line := range strings.Split(doc, "\n") {
 		if !strings.HasPrefix(strings.TrimSpace(line), "- ") {
 			continue
@@ -93,7 +80,6 @@ func TestReaderReviewDoc_verdictReasonIsNotPrefilled(t *testing.T) {
 // document nobody can import is not calibration, whatever it asks.
 func TestReaderReviewDoc_roundTripsThroughTheImporter(t *testing.T) {
 	doc := ReaderReviewDoc(ReaderReviewSettings{Report: readerReport()})
-	// Fill in the verdicts as a person would.
 	filled := strings.ReplaceAll(doc, "PASS or FAIL — (your reason, in your own words)", "PASS — checked against the standard")
 	filled = strings.ReplaceAll(filled, "- Comprehensiveness: PASS — checked against the standard",
 		"- Comprehensiveness: FAIL — it answered only the easy part")
@@ -111,7 +97,6 @@ func TestReaderReviewDoc_roundTripsThroughTheImporter(t *testing.T) {
 	if labels.Source != SourceHuman {
 		t.Fatalf("imported source is %q, want human", labels.Source)
 	}
-	// The verdict must survive as a fail, not be lost or defaulted to a pass.
 	got := labels.Answers[0].Verdicts
 	if len(got) != len(DefaultReviewDimensions()) {
 		t.Fatalf("imported %d verdicts, want %d: %+v", len(got), len(DefaultReviewDimensions()), got)
@@ -122,13 +107,7 @@ func TestReaderReviewDoc_roundTripsThroughTheImporter(t *testing.T) {
 }
 
 // TestReaderReviewDoc_scoresWhatTheJudgeScores is the condition that makes the labels useful.
-//
-// Calibration compares a reader's verdict with the judge's on the same dimension. A dimension
-// the reader scores and the judge does not is a verdict with nothing to compare against, and it
-// would be silently dropped by the agreement report — so the sheet would look complete and
-// calibrate nothing.
 func TestReaderReviewDoc_scoresWhatTheJudgeScores(t *testing.T) {
-	// The research rubric is the widest one, and a reader's dimensions must be a subset.
 	q := Question{Kind: KindTheory, Class: ClassGeneral, Mode: ModeResearch}
 	judged := make(map[Dimension]bool, len(JudgeDimensionsFor(q)))
 	for _, d := range JudgeDimensionsFor(q) {
@@ -142,13 +121,6 @@ func TestReaderReviewDoc_scoresWhatTheJudgeScores(t *testing.T) {
 	}
 }
 
-// TestReaderReviewDoc_omitsDimensionsNeedingEveryPassage records the reason faithfulness is not
-// asked of a reader.
-//
-// Faithfulness needs every passage the answer was given. A review document prints one, because
-// printing them all is the 1.4 MB sheet nobody finishes. Asking a reader to judge faithfulness
-// from one passage makes their verdict a different question from the judge's, and comparing two
-// different questions produces a number that looks like agreement and is not.
 func TestReaderReviewDoc_omitsDimensionsNeedingEveryPassage(t *testing.T) {
 	for _, d := range DefaultReviewDimensions() {
 		switch d {

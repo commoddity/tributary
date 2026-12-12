@@ -1,9 +1,4 @@
 // Cost estimation for control commands.
-//
-// A dry-run that guesses a few cents and then spends a dollar is worse than no
-// dry-run: the operator approves the small number. These constants come from tokens
-// actually billed, divided by characters actually sent, so the estimate is a
-// measurement carried forward rather than a round figure.
 package evals
 
 import (
@@ -34,14 +29,10 @@ const (
 
 // CostBasis says what an estimate assumed, so the number is never read as measured.
 type CostBasis struct {
-	Calls      int     `json:"calls"`
-	Basis      string  `json:"basis"`
-	TotalUSD   float64 `json:"total_usd"`
-	InputChars int     `json:"input_chars"`
-	// SecondsPerItem and the projection below are set only when a previous label
-	// recorded how long one judged item took. A cost estimate is not a time estimate:
-	// 312 judge calls were once approved on a 43s/call figure taken from generation
-	// calls and took 69s each, which is the difference between one hour and seven.
+	Calls          int     `json:"calls"`
+	Basis          string  `json:"basis"`
+	TotalUSD       float64 `json:"total_usd"`
+	InputChars     int     `json:"input_chars"`
 	SecondsPerItem float64 `json:"seconds_per_item,omitempty"`
 	BasisSeconds   string  `json:"basis_seconds,omitempty"`
 	// Items is how many items the run will judge, which is what the measured duration
@@ -49,10 +40,6 @@ type CostBasis struct {
 	Items int `json:"items,omitempty"`
 }
 
-// ProjectTime fills the time basis from a previously measured label.
-//
-// It reports nothing when no label has recorded its duration, rather than guessing:
-// an invented hours figure would be exactly the mistake this field exists to prevent.
 func (c CostBasis) ProjectTime(from ControlResults) CostBasis {
 	if from.SecondsPerCall <= 0 || c.Items <= 0 {
 		return c
@@ -64,10 +51,6 @@ func (c CostBasis) ProjectTime(from ControlResults) CostBasis {
 }
 
 // Hours is the projected wall clock, or zero when nothing measured it.
-//
-// Priced per item rather than per call because the measurement is per item: a judged
-// item costs one main call plus one per reading dimension, and multiplying the item
-// duration by the call count would triple the projection.
 func (c CostBasis) Hours() float64 {
 	if c.SecondsPerItem <= 0 || c.Items <= 0 {
 		return 0
@@ -89,14 +72,6 @@ func EstimateJudgeOne(prices model.PriceTable, provider, name string, inputChars
 }
 
 // EstimateControlsJudge prices a judged controls run: every item, every repeat.
-//
-// inputCharsPerItem is one item's rendered prompt, not the whole set: the figure is
-// priced per call and then multiplied by the number of calls, so passing a set total
-// would multiply it by the item count again.
-//
-// readingDims is how many reading dimensions the average item is scored on. Since each
-// one is now its own call, this is what turns "one call per item" into four, and an
-// estimate that ignored it would understate the bill by about two thirds.
 func EstimateControlsJudge(prices model.PriceTable, provider, name string, items, reps, inputCharsPerItem, readingDims int) CostBasis {
 	callsPerItem := 1 + readingDims
 	calls := items * reps * callsPerItem
@@ -111,11 +86,6 @@ func EstimateControlsJudge(prices model.PriceTable, provider, name string, items
 	}
 }
 
-// EstimateGenerate prices the model-written controls: one call per original per
-// generated transform, with no retry allowance, so a broken rewrite shows as a skip
-// rather than an approved bill.
-//
-// inputCharsPerItem is one original's blocks, for the same reason as above.
 func EstimateGenerate(prices model.PriceTable, provider, name string, originals, transforms, inputCharsPerItem int) CostBasis {
 	calls := originals * transforms
 	in := float64(inputCharsPerItem) / charsPerToken
@@ -129,9 +99,6 @@ func EstimateGenerate(prices model.PriceTable, provider, name string, originals,
 }
 
 // PerItemChars converts a set's total prompt characters into one item's average.
-//
-// Every estimate is priced per call, so a total passed straight in is multiplied by
-// the item count a second time. Measured: that turned a $0.07 estimate into $1.02.
 func PerItemChars(total, items int) int {
 	if items <= 0 {
 		return 0

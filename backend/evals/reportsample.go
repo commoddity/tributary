@@ -1,11 +1,4 @@
 // Extracting finished reports for a person to read.
-//
-// An evaluation score says a report satisfied a rubric; it does not say whether a reader would
-// find it useful. The two are different questions, and only the second tells you whether to keep
-// building. So after a run, the reports themselves need to be readable, in one place, with the
-// question they answered and the evidence they cited.
-//
-// Nothing here scores anything. It selects and renders.
 package evals
 
 import (
@@ -18,11 +11,8 @@ import (
 
 // ReportSample is one finished report, ready to read.
 type ReportSample struct {
-	QuestionID string
-	Question   string
-	// Score is the fraction of judged dimensions that passed, or -1 when the answer was not
-	// judged. A reader deciding what to look at benefits from knowing which reports the machine
-	// thought were weakest, provided the score is never mistaken for a verdict on usefulness.
+	QuestionID  string
+	Question    string
 	Score       float64
 	Failed      []Dimension
 	Report      report.Report
@@ -30,10 +20,6 @@ type ReportSample struct {
 }
 
 // SamplesFromAnswer picks up the reports a run produced.
-//
-// The reports are carried on the answers: `Answer.Report` is set by the research arm, because a
-// reader who wants to check a claim needs the rendered report and not only the prose the judge
-// scored.
 func SamplesFromAnswer(answers []Answer) []ReportSample {
 	out := make([]ReportSample, 0, len(answers))
 	for _, a := range answers {
@@ -64,12 +50,6 @@ func SamplesFromAnswer(answers []Answer) []ReportSample {
 	return out
 }
 
-// PickSpread chooses reports to show a reader, spread across the score range rather than the
-// best or the worst.
-//
-// Three reports that all scored 15/15 tell a reader less than one strong, one middling and
-// one weak: the point of reading them is to see where the system is good and where it is
-// not. With fewer than three available it returns what there is.
 func PickSpread(samples []ReportSample, want int) []ReportSample {
 	if want <= 0 {
 		want = 3
@@ -89,8 +69,6 @@ func PickSpread(samples []ReportSample, want int) []ReportSample {
 		}
 		return scored[i].QuestionID < scored[j].QuestionID
 	})
-	// One weak, one middle, one strong: take the quartiles rather than the extremes, so a single
-	// outlier does not decide the sample.
 	picks := make([]ReportSample, 0, want)
 	for i := 0; i < want; i++ {
 		idx := i * (len(scored) - 1) / (want - 1)
@@ -99,7 +77,6 @@ func PickSpread(samples []ReportSample, want int) []ReportSample {
 		}
 		picks = append(picks, scored[idx])
 	}
-	// De-duplicate, because a small set rounds two quartiles to the same index.
 	seen := make(map[string]bool, len(picks))
 	out := make([]ReportSample, 0, len(picks))
 	for _, p := range picks {

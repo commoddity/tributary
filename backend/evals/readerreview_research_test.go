@@ -29,12 +29,6 @@ func researchReport(texts ...string) evals.Report {
 	}
 }
 
-// TestReaderReview_includesResearchAnswers is the regression for a document that said
-// "Answers: 0" above a run holding twelve.
-//
-// The research arm writes its answers under Comparison.Baselines[].Answers, and this document
-// read only r.Questions. A reviewer opening it would have found nothing to review, which is a
-// worse failure than a low score: it silently reports that the run produced no output.
 func TestReaderReview_includesResearchAnswers(t *testing.T) {
 	r := researchReport("The pattern persists because of the relation between the two.",
 		"A second answer, also long enough to be reviewed by a person reading this document.")

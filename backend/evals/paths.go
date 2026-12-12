@@ -1,7 +1,3 @@
-// Output-path policy. A question set outside the repository is private material:
-// its questions, and every answer and judgment derived from them, may identify a
-// corpus the repository does not own. This file is the enforcement, and the
-// private-term scan is only the backstop.
 package evals
 
 import (
@@ -19,10 +15,6 @@ const PublicSetDir = "backend/evals/sample"
 const PrivateOutDir = "backend/evals/out"
 
 // IsPublicSet reports whether a set path belongs to the committed public set.
-//
-// The comparison is per path element, not per prefix string: a sibling directory
-// named `sampleset` must not be read as `sample`, or a private set placed beside
-// the public one would be treated as public and its report written anywhere.
 func IsPublicSet(setPath string) bool {
 	if strings.TrimSpace(setPath) == "" {
 		return false
@@ -46,11 +38,6 @@ func IsPublicSet(setPath string) bool {
 }
 
 // OutputDir decides where a run may write, and refuses the rest.
-//
-// A public set may write anywhere the operator names, because publishing its
-// results is the point. A private set may write only under PrivateOutDir, and an
-// error is the right answer rather than a fallback: silently redirecting would
-// hide that the operator expected output in one place and it appeared in another.
 func OutputDir(setPath, out string) (string, error) {
 	if IsPublicSet(setPath) {
 		if strings.TrimSpace(out) == "" {

@@ -107,11 +107,6 @@ func TestReciprocalRank(t *testing.T) {
 }
 
 // TestNDCGAt10 checks graded gain with the standard log2 discount.
-//
-// Hand-computed case: gold {1,2}. Ranked {1,9,2}. DCG = 1/log2(2) + 1/log2(4)
-// = 1 + 0.5 = 1.5. Ideal order is {1,2}: IDCG = 1/log2(2) + 1/log2(3).
-// 1/log2(3) = 0.6309297535714574, so IDCG = 1.6309297535714574 and
-// nDCG = 1.5 / 1.6309297535714574 = 0.9197207891481876.
 func TestNDCGAt10(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -176,7 +171,6 @@ func TestScoreQuestions(t *testing.T) {
 			ContentTypes: []string{"article"}, Gold: []evals.GoldItem{{Provider: "p", ExternalID: "d2"}},
 		},
 		{
-			// Excluded from recall: absent work and unanswerable have no gold to find.
 			ID: "c", Kind: evals.KindLookup, Class: evals.ClassWorkAbsent,
 			ExpectedBehaviour: evals.BehaviourRefuse,
 		},
@@ -185,7 +179,6 @@ func TestScoreQuestions(t *testing.T) {
 			Gold: []evals.GoldItem{{Provider: "p", ExternalID: "d3"}},
 		},
 	}
-	// a is found at rank 1, b at rank 2, d is irrelevant because it is unanswerable.
 	ranked := map[string][]evals.Retrieved{
 		"a": {{Provider: "p", ExternalID: "d1"}},
 		"b": {{Provider: "p", ExternalID: "d9"}, {Provider: "p", ExternalID: "d2"}},
@@ -223,9 +216,6 @@ func TestScoreQuestions_documentAndChunkLevel(t *testing.T) {
 		ID: "a", Kind: evals.KindTheory, Class: evals.ClassWorkInCorpus,
 		Gold: []evals.GoldItem{{Provider: "p", ExternalID: "d1", ChunkOrdinals: []int{2}}},
 	}}
-	// The right document, the wrong chunk: document recall is perfect, chunk
-	// recall is not, which is the difference that makes a single long book fail
-	// while document metrics look healthy.
 	ranked := map[string][]evals.Retrieved{
 		"a": {{Provider: "p", ExternalID: "d1", ChunkOrdinal: ptr(7)}},
 	}

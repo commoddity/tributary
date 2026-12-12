@@ -5,9 +5,6 @@ import (
 	"testing"
 )
 
-// TestParseLabelDimensions_readsTheSixNames is the flag's contract: a person asking for the
-// research rubric by name gets exactly those six dimensions, in the order the argument gave
-// them, so two sheets built from the same request are identical.
 func TestParseLabelDimensions_readsTheSixNames(t *testing.T) {
 	dims, err := ParseLabelDimensions("comprehensiveness,contradiction_integrity,sense_accuracy,dialectical_structure,critical_reflexivity,analytic_depth")
 	if err != nil {
@@ -37,10 +34,6 @@ func TestParseLabelDimensions_acceptsTheGroupName(t *testing.T) {
 	}
 }
 
-// TestParseLabelDimensions_acceptsThePrintedLabel matters because the flag is typed by
-// someone reading a sheet, where a dimension appears as "Terminological precision" rather
-// than as "sense_accuracy". Rejecting the label they can see would be a worse failure than
-// accepting two spellings of one thing.
 func TestParseLabelDimensions_acceptsThePrintedLabel(t *testing.T) {
 	dims, err := ParseLabelDimensions("Terminological precision")
 	if err != nil {

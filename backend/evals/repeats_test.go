@@ -26,9 +26,6 @@ func TestSummarise_ranges(t *testing.T) {
 }
 
 // TestDistinguishable_rejectsAnEffectInsideTheNoise is the rule the whole file exists for.
-//
-// A 0.017 recall difference was reported as a finding before the run-to-run spread was
-// measured. With a spread of 0.017 in both groups, that difference is not a finding.
 func TestDistinguishable_rejectsAnEffectInsideTheNoise(t *testing.T) {
 	noisy := Summarise("cap 3", []RunSample{sample("a", 0.850), sample("b", 0.867)})
 	other := Summarise("cap 1", []RunSample{sample("c", 0.850), sample("d", 0.867)})
@@ -40,7 +37,6 @@ func TestDistinguishable_rejectsAnEffectInsideTheNoise(t *testing.T) {
 // TestDistinguishable_acceptsAnEffectOutsideTheNoise checks the other direction: a gap wider
 // than both spreads is reported as real.
 func TestDistinguishable_acceptsAnEffectOutsideTheNoise(t *testing.T) {
-	// Reranker off is perfectly stable here; reranker on varies by 0.017 and sits well above.
 	off := Summarise("rerank off", []RunSample{sample("a", 0.817), sample("b", 0.817), sample("c", 0.817)})
 	on := Summarise("rerank on", []RunSample{sample("d", 0.850), sample("e", 0.867)})
 	if !Distinguishable(off, on, func(s Summary) Range { return s.Recall }) {
@@ -75,11 +71,6 @@ func TestCompareMarkdown_saysWhenItCannotTell(t *testing.T) {
 }
 
 // TestDistinguishable_oneRunCanNeverConclude is a defect this file had in its first form.
-//
-// A group of one run has no measured spread, so its spread is zero and any difference looked
-// "distinguishable". That is the exact error the file exists to prevent, and it would have
-// reported a single-run comparison as a finding — the mistake that produced two wrong
-// conclusions earlier in this feature.
 func TestDistinguishable_oneRunCanNeverConclude(t *testing.T) {
 	one := Summarise("one run", []RunSample{sample("a", 0.817)})
 	two := Summarise("two runs", []RunSample{sample("b", 0.850), sample("c", 0.867)})

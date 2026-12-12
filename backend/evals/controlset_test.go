@@ -11,10 +11,6 @@ import (
 )
 
 // writeReport writes a stored run to dir and returns its path.
-//
-// The run is shaped like a research comparison, because that is where the research
-// arm stores its answers, and a loader that only read Report.Questions would find
-// nothing there.
 func writeReport(t *testing.T, dir string) string {
 	t.Helper()
 	a := neutralAnswer()
@@ -128,11 +124,9 @@ func TestWriteControlSet_keepsGeneratedControls(t *testing.T) {
 	}
 	kept := evals.Control{
 		ID: "q-neutral/label_only", QuestionID: "q-neutral", Transform: evals.TransformLabelOnly,
-		Kind:    evals.ControlNeedsConfirmation,
-		Targets: []evals.Dimension{evals.DimAnalyticDepth},
-		Term:    "kept-from-the-first-build",
-		// A model-written control carries the brief that wrote it. The empty version is
-		// reserved for code output, which a rebuild must always replace.
+		Kind:             evals.ControlNeedsConfirmation,
+		Targets:          []evals.Dimension{evals.DimAnalyticDepth},
+		Term:             "kept-from-the-first-build",
 		GeneratorVersion: "v4",
 		Answer:           &broken,
 	}
@@ -145,13 +139,11 @@ func TestWriteControlSet_keepsGeneratedControls(t *testing.T) {
 		t.Fatalf("first write: %v", err)
 	}
 
-	// A rebuild produces a deterministic control and a fresh, different generated one.
 	fresh := evals.Control{
 		ID: "q-neutral/label_only", QuestionID: "q-neutral", Transform: evals.TransformLabelOnly,
-		Kind:    evals.ControlNeedsConfirmation,
-		Targets: []evals.Dimension{evals.DimAnalyticDepth},
-		Term:    "second-build",
-		// Same brief, so the stored text is kept rather than replaced.
+		Kind:             evals.ControlNeedsConfirmation,
+		Targets:          []evals.Dimension{evals.DimAnalyticDepth},
+		Term:             "second-build",
 		GeneratorVersion: "v4",
 		Answer:           &broken,
 	}
@@ -182,13 +174,6 @@ func TestWriteControlSet_keepsGeneratedControls(t *testing.T) {
 	}
 }
 
-// TestWriteControlSet_keepsTransformsItDidNotRegenerate is the regression for a rebuild
-// that silently deleted the rest of the set.
-//
-// Changing one transform's brief regenerates that transform only. The old code kept a
-// previous control only when the fresh build contained one with the same id, so every
-// control of an unregenerated transform vanished — along with any measurement built on
-// it, and any confirmation a person had written.
 func TestWriteControlSet_keepsTransformsItDidNotRegenerate(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "controls")
 	a := neutralAnswer()
@@ -212,8 +197,6 @@ func TestWriteControlSet_keepsTransformsItDidNotRegenerate(t *testing.T) {
 		t.Fatalf("first write: %v", err)
 	}
 
-	// The rebuild regenerates label_only only, which is what a brief change to one
-	// transform requires.
 	fresh := evals.Control{
 		ID: "q-neutral/label_only", QuestionID: "q-neutral", Transform: evals.TransformLabelOnly,
 		Kind:    evals.ControlNeedsConfirmation,
@@ -253,13 +236,6 @@ func TestWriteControlSet_keepsTransformsItDidNotRegenerate(t *testing.T) {
 	}
 }
 
-// TestWriteControlSet_keepsAnswersAlreadyWritten is the regression for a rebuild that
-// blanked a person's review.
-//
-// `make` rewrites confirmations.yaml from the template on every run. It used to do so
-// unconditionally, so rebuilding the set — which a new transform requires — silently
-// discarded every yes and no. The confirmations are the only human judgement in the
-// measurement, and there is no way to recover them from the file once blanked.
 func TestWriteControlSet_keepsAnswersAlreadyWritten(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "controls")
 	a := neutralAnswer()
@@ -330,9 +306,6 @@ func TestRenderSpotCheck_statesNoVerdict(t *testing.T) {
 	}
 }
 
-// TestRenderSpotCheck_groupsByMechanism puts every control of one rewrite type
-// together, because a person decides what a fault means once and then applies that
-// decision to the whole group. Interleaving types made every entry a context switch.
 func TestRenderSpotCheck_groupsByMechanism(t *testing.T) {
 	a := neutralAnswer()
 	broken := a
@@ -349,8 +322,6 @@ func TestRenderSpotCheck_groupsByMechanism(t *testing.T) {
 		},
 	}
 	sheet := evals.RenderSpotCheck(set)
-	// Analytic depth comes first because it is the dimension with no by-construction
-	// controls behind it, so it is the one blocking a measurement.
 	firstDepth := strings.Index(sheet, "`label_only` on")
 	firstSense := strings.Index(sheet, "`merge_senses` on")
 	if firstDepth < 0 || firstSense < 0 {
@@ -359,7 +330,6 @@ func TestRenderSpotCheck_groupsByMechanism(t *testing.T) {
 	if firstDepth > firstSense {
 		t.Fatal("label_only should come before merge_senses")
 	}
-	// Both label_only entries precede the merge_senses entry.
 	lastDepth := strings.LastIndex(sheet, "`label_only` on")
 	if lastDepth > firstSense {
 		t.Fatalf("a label_only entry came after merge_senses:\n%s", sheet)

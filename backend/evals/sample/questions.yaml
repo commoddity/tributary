@@ -1,40 +1,4 @@
 # The committed public question set.
-#
-# Every question here is answerable from the public-domain sample corpus in
-# `samples/`, and every gold item names a document that corpus already holds.
-# Nothing in this file identifies a private corpus: see `private-material.mdc`.
-#
-# `gold` is a floor, not a ceiling. A search may return other documents that also
-# bear on the question; gold names the ones an answer must not miss, so a score
-# below one means the right passage was not retrieved rather than that the
-# question was too narrow.
-#
-# `mode` names the shape of answer the question is scored against, not a UI
-# switch: `grounded` is the short cited answer the chat engine produces (the
-# machinery a clarification reuses), `research` the multi-source report a job
-# writes. Chat is not a mode the product offers; every typed question becomes a
-# research job.
-#
-# `chunk_ordinals` are optional. Leaving them out scores the document only, which
-# is the right choice while a question's answer could sit in more than one section.
-#
-# `targets` is optional and names what a question specifically tests, so the
-# reading dimensions ask about this question rather than about good reports in
-# general. Three keys:
-#
-#   targets:
-#     senses:
-#       - term: nation            # a term the question keeps apart
-#         senses: ["...", "..."]  # at least two, each a distinct sense
-#     tensions: ["..."]           # disagreements the sources leave open
-#     mechanisms: ["..."]         # causal chains the sources give
-#
-# Each entry is one content-bearing claim, not a topic: "X because Y, in work W"
-# rather than "discusses X". A question with no targets is scored on the named
-# faults alone and reports itself untargeted, which is honest but weaker.
-#
-# Composition follows the intent's shares: roughly 30% work_in_corpus, 10%
-# work_absent, 60% general.
 
 name: public-sample
 description: >
@@ -94,12 +58,6 @@ questions:
       understand until later. An answer that only summarises the plot without
       naming the gap between intention and reception is incomplete.
 
-  # --- work_in_corpus: the work against its reception ----------------------
-  #
-  # Rizal's novel and Rizal's own essays are separate documents about one colonial
-  # condition, and the essay annotates Morga's chronicle with a prologue by
-  # Blumentritt. A good answer must read the novel against the essays rather than
-  # treating either as the whole of Rizal's argument.
     targets:
       tensions:
         - Ibarra's stated purpose, a school and a marriage, against the town's suspicion of him.

@@ -1,10 +1,3 @@
-// Judge calibration: how far a model's verdicts agree with a person's on a
-// labelled subset.
-//
-// The number exists to stop a single judge being read as authoritative. It is
-// deliberately per dimension, because a judge can be dependable on faithfulness
-// and unreliable on whether a claim matches a passage's argument, and one pooled
-// figure would hide exactly that.
 package evals
 
 import (
@@ -80,19 +73,12 @@ var lowerConfidenceDimensions = map[Dimension]bool{
 func IsLowerConfidence(d Dimension) bool { return lowerConfidenceDimensions[d] }
 
 // Agreement compares a person's labels to the judge's verdicts.
-//
-// Only pairs both sides judged are compared. A label with no judgement, or a
-// verdict with no label, contributes nothing rather than counting as disagreement:
-// counting it as a failure would punish the judge for a run that did not cover the
-// labelled question, which is a run problem, not an accuracy one.
 func Agreement(human, judge map[string]Judgement) *AgreementReport {
 	out := &AgreementReport{
 		LabelledAnswers: len(human),
 		Dimensions:      make(map[Dimension]*DimensionAgreement),
 	}
 	agreed, compared := 0, 0
-	// Pairs are collected per dimension in the sorted-id order the loop runs, so
-	// the kappa a dimension reports does not depend on map iteration.
 	pairs := make(map[Dimension]*dimensionPairs)
 	ids := make([]string, 0, len(human))
 	for id := range human {
@@ -213,11 +199,6 @@ type LabelledAnswer struct {
 }
 
 // ParseLabels reads a labels file and checks it against the set it calibrates.
-//
-// A label naming a question the set does not contain, or a dimension that question
-// is not scored on, is an error: calibration against a rubric nobody applied is not
-// a measurement. An unjudged dimension is dropped rather than defaulted, so a
-// half-filled file reports the comparisons it actually made.
 func ParseLabels(raw []byte, set Set) (Labels, error) {
 	var labels Labels
 	if err := yaml.Unmarshal(raw, &labels); err != nil {
@@ -249,8 +230,6 @@ func ParseLabels(raw []byte, set Set) (Labels, error) {
 					"evals: labels score %q on question %q, which that question is not scored on",
 					v.Dimension, a.QuestionID)
 			}
-			// A stub verdict is unjudged. Dropping it means a half-filled file
-			// compares only what a person actually judged.
 			if isStubNote(v.Note) {
 				continue
 			}
@@ -290,11 +269,6 @@ func HumanVerdicts(l Labels) map[string]Judgement {
 }
 
 // LabelsSource records who wrote a labels file.
-//
-// The distinction exists because a labels file produced by a model measures
-// whether two models agree, not whether the judge agrees with a person. A report
-// that presented the second as the first would be a reliability claim nobody
-// earned, which is the one failure a calibration number must never have.
 type LabelsSource string
 
 const (
@@ -325,10 +299,6 @@ type LabelSkeleton struct {
 }
 
 // NewLabelSkeleton builds the stub file for a set.
-//
-// Generating it rather than documenting it means the question ids and the scored
-// dimensions come from the code the loader validates against, so a person filling
-// it in cannot be defeated by a typo in either.
 func NewLabelSkeleton(set Set) LabelSkeleton {
 	out := LabelSkeleton{
 		Source: SourceSynthetic,

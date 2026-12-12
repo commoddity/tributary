@@ -5,13 +5,6 @@ import (
 	"testing"
 )
 
-// TestExtractClaims_doesNotSplitADecimal is a correctness bug in the instrument, not a
-// nicety.
-//
-// The extractor used to split on any full stop, so "settled 99.1% in roubles" became two
-// claims: "settled 99." and "1% in roubles". The judge then correctly reported that the
-// second one is wrong, and the answer was recorded as having asserted a figure it never
-// wrote. One measured run produced exactly that finding, and it was false.
 func TestExtractClaims_doesNotSplitADecimal(t *testing.T) {
 	answer := "Settled 99.1% in roubles and yuan according to a November report. " +
 		"Alternative infrastructure such as CIPS and SPFS is incipient but structural."
@@ -25,7 +18,6 @@ func TestExtractClaims_doesNotSplitADecimal(t *testing.T) {
 			t.Fatalf("the decimal was split into a false claim: %q", c)
 		}
 	}
-	// The full figure must survive intact in some claim.
 	var found bool
 	for _, c := range claims {
 		if strings.Contains(c, "99.1%") {
@@ -38,12 +30,6 @@ func TestExtractClaims_doesNotSplitADecimal(t *testing.T) {
 }
 
 // TestExtractClaims_doesNotEndAClaimAtABareInteger covers the same bug from the other side.
-//
-// In one measured run six of eight surviving "unsupported" verdicts were claims that had been
-// cut at the decimal and left ending in a bare integer: "must not exceed 1." where the answer
-// said 1.27 trillion, "rising from 0." where it said 0.04 percent, "roughly 4." where it said
-// 4.5. The judge compared the truncated number against the passage and was right to object;
-// the claim it objected to was one the extractor had invented.
 func TestExtractClaims_doesNotEndAClaimAtABareInteger(t *testing.T) {
 	for _, tc := range []struct {
 		answer string
@@ -93,11 +79,6 @@ func TestExtractClaims_doesNotSplitAnAbbreviation(t *testing.T) {
 	}
 }
 
-// TestExtractClaims_splitsRealSentences is the other half: the fix must not merge two
-// sentences into one claim, which would make a claim harder to verify than the answer.
-//
-// Each sentence is long enough to clear the fragment floor, so this tests the splitter
-// rather than the length filter.
 func TestExtractClaims_splitsRealSentences(t *testing.T) {
 	answer := "The first mechanism is dispossession of land from the peasantry. " +
 		"The second mechanism is the ongoing subordination of labour through the wage. " +

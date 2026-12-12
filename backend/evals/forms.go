@@ -1,12 +1,4 @@
 // Importing questions from a hosted form's CSV export.
-//
-// A CSV holds one row per respondent, unlike the markdown intake sheet in intake.go, so a
-// row becomes several questions and the author travels with each.
-//
-// Header matching is loose: hand-built forms produce "Question 1" and repeated titles, so
-// positional guessing beats exact matching. What it does insist on is grouping — a
-// question with no standard is reported as a problem rather than imported, because a
-// question scored against nothing passes by default.
 package evals
 
 import (
@@ -54,15 +46,8 @@ var (
 )
 
 // ParseFormsCSV reads a form service's CSV export into questions.
-//
-// Each row is one respondent and may carry several questions. The email column, when the form
-// collected one, becomes the author identity; a free-text name column is used instead when
-// there is no email.
 func ParseFormsCSV(r io.Reader) ([]IntakeQuestion, []string, error) {
 	cr := csv.NewReader(r)
-	// Forms exports quote anything containing a comma or newline, and a multi-line answer is
-	// a normal thing for a paragraph box. FieldsPerRecord is left at -1 so a malformed row
-	// does not abort the whole import.
 	cr.FieldsPerRecord = -1
 	cr.LazyQuotes = true
 
@@ -73,8 +58,6 @@ func ParseFormsCSV(r io.Reader) ([]IntakeQuestion, []string, error) {
 	if len(rows) == 0 {
 		return nil, nil, fmt.Errorf("evals: the CSV is empty")
 	}
-	// A Google Sheets export begins with a UTF-8 byte-order mark, which would otherwise make
-	// the first header "\ufeffTimestamp" and the first column unrecognisable.
 	if len(rows[0]) > 0 {
 		rows[0][0] = strings.TrimPrefix(rows[0][0], "\ufeff")
 	}
@@ -89,13 +72,8 @@ func ParseFormsCSV(r io.Reader) ([]IntakeQuestion, []string, error) {
 	var problems []string
 
 	for rowIndex, row := range rows[1:] {
-		// Forms numbers its data rows after the header; report the number a person would
-		// see in the spreadsheet, which includes the header as row 1.
 		spreadsheetRow := rowIndex + 2
 
-		// An email is the better identity when the form collected one, because it is
-		// unique and stable; a free-text name is the fallback. Collected rather than
-		// concatenated so a respondent who typed a name and an email is one author, not two.
 		email, name := "", ""
 		for _, h := range headers {
 			if h.class != colAuthor {
@@ -118,9 +96,6 @@ func ParseFormsCSV(r io.Reader) ([]IntakeQuestion, []string, error) {
 			author = name
 		}
 
-		// The closing free-text field belongs to the respondent, not to one question, so it
-		// rides on the last question that row contributed. IntakeToSet lifts every Else into
-		// the set's description, where a note about the whole submission belongs.
 		elseText := ""
 		for _, h := range headers {
 			if h.class != colElse {
@@ -159,9 +134,6 @@ func ParseFormsCSV(r io.Reader) ([]IntakeQuestion, []string, error) {
 			}
 		}
 
-		// A slot with no question but a standard is somebody's stray text, not a question.
-		// A slot with a question and no standard is reported: it is the one thing the
-		// importer will not silently accept.
 		slotNumbers := make([]int, 0, len(slots))
 		for n := range slots {
 			slotNumbers = append(slotNumbers, n)
@@ -190,9 +162,6 @@ func ParseFormsCSV(r io.Reader) ([]IntakeQuestion, []string, error) {
 			})
 		}
 		if elseText != "" && len(out) > 0 && out[len(out)-1].Author == author {
-			// Only when this row actually contributed a question: a note with no question is
-			// not a submission, and attaching it to the previous respondent's question would
-			// misattribute it.
 			out[len(out)-1].Else = elseText
 		}
 	}
@@ -205,10 +174,6 @@ func ParseFormsCSV(r io.Reader) ([]IntakeQuestion, []string, error) {
 }
 
 // classifyFormHeaders works out what each column holds.
-//
-// Slot numbering is positional where the title carries no number: the nth question column is
-// slot n, and the nth standard column is slot n. That is what a hand-built form actually
-// produces, and it survives a respondent adding a question the operator did not plan for.
 func classifyFormHeaders(header []string) []formHeader {
 	out := make([]formHeader, 0, len(header))
 	questionN, standardN, whereN := 0, 0, 0
@@ -226,14 +191,8 @@ func classifyFormHeaders(header []string) []formHeader {
 		}
 
 		switch {
-		// The closing free-text field is matched first: "Anything else" names no question and
-		// would otherwise fall through to ignored, dropping the note that is often the
-		// clearest statement of what the tool cannot do.
 		case formElsePattern.MatchString(title):
 			out = append(out, formHeader{index: i, class: colElse})
-		// The standard test runs before the question test because "What a good answer would
-		// have to contain" contains no "question" but a title like "Question 2 standard" does;
-		// ordering by specificity keeps the classification stable.
 		case formStandardPattern.MatchString(title):
 			standardN++
 			slot := explicit

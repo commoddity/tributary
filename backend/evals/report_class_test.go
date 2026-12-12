@@ -5,14 +5,6 @@ import (
 	"testing"
 )
 
-// TestReport_judgedScoresAreBrokenDownByClass is an explicit proof requirement, and a
-// corrective to a real failure.
-//
-// The product's worst defect was a fully ingested work reported as having no usable passage.
-// A pooled judged score hides that behind a healthy average: the class with the failure is
-// averaged against classes that answer fine. The retrieval section already splits by class
-// for this reason, and the judged section has to do the same or the requirement is met in
-// only half the report.
 func TestReport_judgedScoresAreBrokenDownByClass(t *testing.T) {
 	r := Report{
 		Set: "s",
@@ -22,7 +14,6 @@ func TestReport_judgedScoresAreBrokenDownByClass(t *testing.T) {
 			{ID: "c", Class: ClassGeneral, Kind: KindTheory},
 		},
 		Questions: []Answer{
-			// Both Class A answers fail outright.
 			{QuestionID: "a", Judgement: Judgement{Verdicts: []Verdict{
 				{Dimension: DimFaithfulness, Pass: false, Note: "no usable passage"},
 				{Dimension: DimCompleteness, Pass: false, Note: "nothing found"},
@@ -31,7 +22,6 @@ func TestReport_judgedScoresAreBrokenDownByClass(t *testing.T) {
 				{Dimension: DimFaithfulness, Pass: false, Note: "no usable passage"},
 				{Dimension: DimCompleteness, Pass: false, Note: "nothing found"},
 			}}},
-			// The Class C answer passes.
 			{QuestionID: "c", Judgement: Judgement{Verdicts: []Verdict{
 				{Dimension: DimFaithfulness, Pass: true, Note: "ok"},
 				{Dimension: DimCompleteness, Pass: true, Note: "ok"},
@@ -43,7 +33,6 @@ func TestReport_judgedScoresAreBrokenDownByClass(t *testing.T) {
 	if !strings.Contains(md, "Judged by class") {
 		t.Fatalf("the judged section has no class breakdown:\n%s", md[:600])
 	}
-	// The Class A row must show the failure rather than being absorbed into a pooled 33%.
 	if !strings.Contains(md, "0/4") {
 		t.Fatalf("the Class A row does not show the 0/4 failure:\n%s", md)
 	}
@@ -63,7 +52,6 @@ func TestReport_classBreakdownKeepsAClassesApartWithoutPooling(t *testing.T) {
 		},
 		Questions: []Answer{
 			{QuestionID: "a", Judgement: Judgement{Verdicts: []Verdict{{Dimension: DimFaithfulness}}}},
-			// An answer with no matching question cannot be attributed to a class.
 			{QuestionID: "ghost", Judgement: Judgement{Verdicts: []Verdict{
 				{Dimension: DimFaithfulness}, {Dimension: DimCompleteness},
 			}}},

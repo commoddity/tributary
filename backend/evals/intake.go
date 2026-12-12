@@ -1,12 +1,4 @@
 // Importing questions written by a person into a runnable set.
-//
-// What comes back from the brief is prose in a markdown file; without this step somebody
-// hand-writes YAML, which is where a question gets mistyped and a standard gets dropped.
-//
-// The set is judging-only: a person's "where I would look" is a guess made before seeing
-// the corpus, and turning a guess into gold decides in advance that the answer must be
-// found there. Their words are kept whole, because a paraphrase of somebody's standard is
-// no longer their standard.
 package evals
 
 import (
@@ -31,12 +23,6 @@ type IntakeQuestion struct {
 	Author string
 }
 
-// intakeHeadingPattern matches a field label in the intake sheet, with or without markdown
-// emphasis, and captures text after it on the same line.
-//
-// The trailing \b matters: without it the phrase "Your questions will be used only to
-// develop…" in the sheet's prose matches "your question" and the rest of the sentence is
-// imported as a question.
 var intakeHeadingPattern = regexp.MustCompile(`(?i)^[\s*_#]*(your question|what a good answer would have to contain|where you would look|anything else)\b[\s*_]*[:.]?[\s*_]*(.*)$`)
 
 // intakeFromPattern matches the attribution line the web form writes: "From: A Name".
@@ -46,12 +32,6 @@ var intakeFromPattern = regexp.MustCompile(`(?i)^[\s*_#]*from\s*[:]\s*(.+?)[\s*_
 var fencePattern = regexp.MustCompile("^\\s*(?:```|~~~)")
 
 // intakeField collects one field's content.
-//
-// Fenced text and unfenced prose are kept apart because the shipped template puts its
-// instructions in prose ("**What a good answer would have to contain** for you to come away
-// satisfied") while the answer belongs in the fence. Preferring the fence means the template's
-// own words never end up in a question or a standard, and falling back to prose keeps an
-// emailed reply usable, where there are no fences at all.
 type intakeField struct {
 	fenced []string
 	prose  []string
@@ -66,17 +46,11 @@ func (f intakeField) text() string {
 }
 
 // ParseQuestionIntake reads a filled-in intake sheet.
-//
-// It is deliberately forgiving about everything except two things: a numbered question with
-// no question text is reported, and a question with no standard is reported as a problem
-// rather than imported with empty notes. A standard is what the judge scores against, so a
-// question without one would be scored against nothing and pass by default.
 func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 	var out []IntakeQuestion
 	var problems []string
 
 	var current *IntakeQuestion
-	// author is the sheet's "From:" line, applied to every question it contains.
 	author := ""
 	fields := map[string]*intakeField{
 		"question": {}, "standard": {}, "where": {}, "else": {},
@@ -137,8 +111,6 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 			} else {
 				switch {
 				case strings.HasPrefix(label, "your question"):
-					// A second "your question" for the same slot starts a new question only
-					// if the previous one already has a question of its own.
 					if current != nil && fields["question"].text() != "" {
 						flushQuestion()
 					}
@@ -158,8 +130,6 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 					field = "where"
 				}
 			}
-			// Text after the label is instruction in the shipped template, so it goes to the
-			// prose slot, which a fence overrides.
 			if rest := strings.TrimSpace(m[2]); rest != "" {
 				if f := fields[field]; f != nil {
 					f.prose = append(f.prose, rest)
@@ -167,7 +137,6 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 			}
 			continue
 		}
-		// Prose between fenced blocks belongs to the current field in its weak slot.
 		if current != nil {
 			if f := fields[field]; f != nil {
 				f.prose = append(f.prose, line)
@@ -176,14 +145,9 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 	}
 	flushQuestion()
 
-	// Keep only entries that carry a question; an "anything else" block with no question is
-	// a note rather than a question.
 	kept := make([]IntakeQuestion, 0, len(out))
 	for _, q := range out {
 		if strings.TrimSpace(q.Question) == "" {
-			// An "anything else" block carries no question of its own. Attaching it to the
-			// last real question keeps the author's note instead of discarding it, since the
-			// note is often the clearest statement of what the tool cannot do.
 			if extra := strings.TrimSpace(q.Else); extra != "" && len(kept) > 0 {
 				last := &kept[len(kept)-1]
 				if last.Else != "" {
@@ -207,13 +171,6 @@ func ParseQuestionIntake(sheet string) ([]IntakeQuestion, []string, error) {
 }
 
 // IntakeToSet turns imported questions into a judging-only set.
-//
-// kind is assigned rather than inferred, because a person writing a question does not
-// think in this taxonomy and guessing puts a wrong label on the report. The rubric
-// depends on class and mode, not kind, so nothing is scored differently for it.
-//
-// An "anything else" note is carried into the description rather than dropped: it is
-// often the most direct statement of what a person wanted that the tool cannot do.
 func IntakeToSet(name string, questions []IntakeQuestion) Set {
 	description := "Questions written by a reader before seeing the corpus, with the standard " +
 		"a good answer would have to meet. Judging-only: no gold, because the point is how " +
@@ -231,9 +188,6 @@ func IntakeToSet(name string, questions []IntakeQuestion) Set {
 		}
 	}
 	if len(authors) > 0 {
-		// Provenance survives because a question written by a person is worth more than one
-		// written by whoever built the system, and a report that cannot say who wrote them
-		// cannot make that distinction later.
 		description += "\n\nWritten by: " + strings.Join(authors, ", ") + "."
 	}
 	if len(notes) > 0 {
@@ -248,11 +202,6 @@ func IntakeToSet(name string, questions []IntakeQuestion) Set {
 	}
 	used := make(map[string]bool, len(questions))
 	for i, in := range questions {
-		// A question with no standard is skipped rather than imported with empty notes. The
-		// set contract rejects empty notes for a good reason — the judge would score it
-		// against nothing and it would pass by default — and importing it anyway would fail
-		// the whole set because one respondent left one field blank. The parser has already
-		// reported it, so it is chased up rather than silently dropped.
 		if strings.TrimSpace(in.Standard) == "" {
 			continue
 		}
