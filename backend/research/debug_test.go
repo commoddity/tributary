@@ -1,0 +1,165 @@
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/report"
+)
+
+type bundleStore struct {
+	detail   store.ConversationDetail
+	jobs     []store.ResearchJob
+	evidence []store.EvidenceRow
+	reports  []store.ReportRevision
+	events   []store.EventRow
+	trace    []store.TraceEvent
+	texts    map[int64]string
+	err      error
+}
+
+func (b *bundleStore) GetConversation(_ context.Context, _ string, id uuid.UUID) (store.ConversationDetail, error) {
+	if b.err != nil {
+		return store.ConversationDetail{}, b.err
+	}
+	if id != b.detail.ID {
+		return store.ConversationDetail{}, store.ErrConversationNotFound
+	}
+	return b.detail, nil
+}
+
+func (b *bundleStore) ConversationResearchJobs(context.Context, uuid.UUID) ([]store.ResearchJob, error) {
+	return b.jobs, b.err
+}
+
+func (b *bundleStore) ListEvidence(context.Context, uuid.UUID) ([]store.EvidenceRow, error) {
+	return b.evidence, b.err
+}
+
+func (b *bundleStore) ChunkTextsByID(context.Context, []int64) (map[int64]string, error) {
+	return b.texts, b.err
+}
+
+func (b *bundleStore) ReportRevisions(context.Context, uuid.UUID) ([]store.ReportRevision, error) {
+	return b.reports, b.err
+}
+
+func (b *bundleStore) ResearchEventRows(context.Context, uuid.UUID) ([]store.EventRow, error) {
+	return b.events, b.err
+}
+
+func (b *bundleStore) ListTrace(context.Context, uuid.UUID) ([]store.TraceEvent, error) {
+	return b.trace, b.err
+}
+
+func newBundleService(st *checkpointStore) *Service {
+	return &Service{
+		Engine:      &Engine{BudgetUSD: 0.25, Lease: 30 * time.Second},
+		Store:       st,
+		Harvest:     HarvestDeps{SkipRerank: true},
+		MethodNames: []string{"literature-review"},
+	}
+}
+
+type checkpointStore struct{ bundleStore }
+
+func (c *checkpointStore) ListResearchJobs(context.Context, string, int) ([]store.ResearchSummary, error) {
+	return nil, nil
+}
+
+func (c *checkpointStore) UpdateResearchPlan(context.Context, uuid.UUID, int, []byte, string) (store.ResearchJob, error) {
+	return store.ResearchJob{}, nil
+}
+
+func TestDebugBundle_carriesEveryPartOfTheRun(t *testing.T) {
+	id := uuid.New()
+	job := store.ResearchJob{
+		ID: id, Question: "what happened", State: string(Done), Method: "literature-review",
+		Plan: []byte(`{"sub_questions":[]}`), PlanRevision: 3, BudgetUSD: 0.25, SpendUSD: 0.11,
+	}
+	st := &checkpointStore{bundleStore{
+		detail: store.ConversationDetail{
+			ConversationSummary: store.ConversationSummary{ID: id, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()},
+			Messages: []store.ConversationMessage{{
+				ID: uuid.New(), Role: "user", Kind: store.MessageKindChat, Content: "what happened",
+			}},
+		},
+		jobs:     []store.ResearchJob{job},
+		evidence: []store.EvidenceRow{{ChunkID: 7, SubQuestion: "sq1", Quote: "a span"}},
+		texts:    map[int64]string{7: "the whole passage"},
+		reports: []store.ReportRevision{{
+			Revision: 1, Markdown: "# a report", WriteVersion: "v8",
+			Report: report.Report{Summary: "a summary"},
+		}},
+		events: []store.EventRow{{Sequence: 1, FromState: "planning", ToState: "harvesting"}},
+		trace:  []store.TraceEvent{{ID: 1, Stage: "planning", Kind: "plan", Payload: json.RawMessage(`{"prompt":"p"}`)}},
+	}}
+	svc := newBundleService(st)
+
+	bundle, err := svc.DebugBundle(context.Background(), "dev", id)
+	if err != nil {
+		t.Fatalf("DebugBundle: %v", err)
+	}
+	if bundle.Meta.Conversation != id.String() || bundle.Meta.Knobs.JobBudgetUSD != 0.25 {
+		t.Fatalf("meta = %+v", bundle.Meta)
+	}
+	if len(bundle.Conversation.Messages) != 1 || bundle.Conversation.Messages[0].Content != "what happened" {
+		t.Fatalf("messages = %+v", bundle.Conversation.Messages)
+	}
+	if len(bundle.Jobs) != 1 {
+		t.Fatalf("jobs = %d", len(bundle.Jobs))
+	}
+	got := bundle.Jobs[0]
+	if len(got.Evidence) != 1 || got.Evidence[0].FullText != "the whole passage" {
+		t.Fatalf("evidence did not carry the chunk body: %+v", got.Evidence)
+	}
+	if len(got.Reports) != 1 || got.Reports[0].Markdown != "# a report" || got.Reports[0].Report.Question != job.Question {
+		t.Fatalf("reports = %+v", got.Reports)
+	}
+	if len(got.Events) != 1 || len(got.Trace) != 1 {
+		t.Fatalf("events = %d trace = %d", len(got.Events), len(got.Trace))
+	}
+	if len(bundle.Prompts) == 0 {
+		t.Fatal("prompts are missing, so the bundle cannot show what the model was told")
+	}
+	for _, p := range bundle.Prompts {
+		if p.Text == "" || p.Version == "" {
+			t.Fatalf("prompt %q is empty: %+v", p.File, p)
+		}
+	}
+}
+
+func TestDebugBundle_refusesAnotherOwnersConversation(t *testing.T) {
+	id := uuid.New()
+	st := &checkpointStore{bundleStore{
+		detail: store.ConversationDetail{ConversationSummary: store.ConversationSummary{ID: id}},
+	}}
+	svc := newBundleService(st)
+
+	if _, err := svc.DebugBundle(context.Background(), "dev", uuid.New()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestDebugBundle_requiresAStoreItCanReadEverythingFrom(t *testing.T) {
+	svc := &Service{Engine: &Engine{}, Store: &plainCheckpointStore{}}
+	if _, err := svc.DebugBundle(context.Background(), "dev", uuid.New()); !errors.Is(err, ErrDebugUnavailable) {
+		t.Fatalf("err = %v, want ErrDebugUnavailable", err)
+	}
+}
+
+type plainCheckpointStore struct{}
+
+func (plainCheckpointStore) ListResearchJobs(context.Context, string, int) ([]store.ResearchSummary, error) {
+	return nil, nil
+}
+
+func (plainCheckpointStore) UpdateResearchPlan(context.Context, uuid.UUID, int, []byte, string) (store.ResearchJob, error) {
+	return store.ResearchJob{}, nil
+}

@@ -306,9 +306,56 @@ components:
         ready: {type: boolean}
     RuntimeResponse:
       type: object
-      required: [chat]
+      required: [chat, debug]
       properties:
         chat: {$ref: "#/components/schemas/ChatRuntime"}
+        debug: {$ref: "#/components/schemas/DebugRuntime"}
+    DebugRuntime:
+      type: object
+      required: [research_export]
+      properties:
+        research_export:
+          type: boolean
+          description: >-
+            The trace table, the debug bundle route and the DEBUG button are on.
+            Off, the bundle route answers 404.
+    DebugBundle:
+      type: object
+      required: [meta, conversation, jobs, prompts]
+      properties:
+        meta:
+          type: object
+          required: [version, generated_at, conversation_id, owner_subject, knobs]
+          properties:
+            version: {type: string}
+            generated_at: {type: string, format: date-time}
+            conversation_id: {type: string, format: uuid}
+            owner_subject: {type: string}
+            knobs: {type: object}
+        conversation:
+          type: object
+          required: [id, messages]
+          properties:
+            id: {type: string, format: uuid}
+            created_at: {type: string, format: date-time}
+            updated_at: {type: string, format: date-time}
+            messages:
+              type: array
+              items: {type: object}
+        jobs:
+          type: array
+          description: Each research job in the thread, oldest first.
+          items: {type: object}
+        prompts:
+          type: array
+          description: The embedded prompt files the run read, verbatim.
+          items:
+            type: object
+            required: [file, version, text]
+            properties:
+              file: {type: string}
+              version: {type: string}
+              text: {type: string}
     Facets:
       type: object
       required: [topics, sources, kinds, dates, counts]
@@ -1858,6 +1905,43 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "404":
           description: The conversation does not exist.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/conversations/{id}/debug.json:
+    get:
+      summary: Export every input, prompt and output of a conversation as JSON.
+      description: >-
+        Served only when debug.research_export is on; the route answers 404 when
+        it is off. The document holds the conversation, each research job in it,
+        the evidence with the full chunk text, every report revision, the state
+        events, the recorded trace and the prompt files the run used. No
+        credentials are included.
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The debug bundle.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DebugBundle"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks the route's permission.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: The conversation does not exist, or debug export is off.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "503":
+          description: Research is not configured on this instance.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}

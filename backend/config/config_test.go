@@ -486,6 +486,22 @@ func TestLoad(t *testing.T) {
 			errNot: strings.Repeat("q", 2001),
 		},
 		{name: "unknown mcp key", yaml: "mcp:\n  other: 1\n", errHas: []string{"mcp.other"}},
+		{
+			name: "debug export off by default",
+			yaml: "debug:\n  research_export: false\n",
+			want: defaults,
+		},
+		{
+			name: "debug export from file",
+			yaml: "debug:\n  research_export: true\n",
+			want: with(func(c *Config) { c.DebugResearchExport = true }),
+		},
+		{
+			name:    "debug export from env",
+			environ: []string{"TRIBUTARY_DEBUG__RESEARCH_EXPORT=true"},
+			want:    with(func(c *Config) { c.DebugResearchExport = true }),
+		},
+		{name: "bad debug export", yaml: "debug:\n  research_export: canary\n", errHas: []string{"debug.research_export"}, errNot: "canary"},
 		{name: "missing file", path: "does-not-exist.yaml", errHas: []string{"config: open"}},
 		{name: "bad timeout", yaml: "http:\n  shutdown_timeout: no\n", errHas: []string{"http.shutdown_timeout"}},
 		{name: "bad level", yaml: "log:\n  level: loud\n", errHas: []string{"log.level"}},

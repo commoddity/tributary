@@ -36,6 +36,7 @@ var wantRoutes = map[string]string{
 	"POST /v1/research/{id}/clarify":          string(auth.ResearchRun),
 	"GET /v1/conversations":                   string(auth.ChatUse),
 	"GET /v1/conversations/{id}":              string(auth.ChatUse),
+	"GET /v1/conversations/{id}/debug.json":   string(auth.ChatUse),
 	"PATCH /v1/conversations/{id}":            string(auth.ChatUse),
 	"DELETE /v1/conversations/{id}":           string(auth.ChatUse),
 	"GET /v1/search":                          string(auth.ChatUse),

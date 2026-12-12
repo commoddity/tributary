@@ -245,6 +245,17 @@ type ResearchSuggestion struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type ResearchTrace struct {
+	ID            int64
+	JobID         pgtype.UUID
+	At            pgtype.Timestamptz
+	Stage         string
+	SubQuestionID string
+	Turn          int32
+	Kind          string
+	Payload       []byte
+}
+
 type Section struct {
 	ID         int64
 	DocumentID int64
