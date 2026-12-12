@@ -38,12 +38,6 @@ type walkExportResult struct {
 	Truncated bool
 }
 
-// walkExport follows next_cursor and feeds every item through the manifest
-// loader.
-//
-// A per-item rejection is collected, never fatal. A transport, auth or shape
-// failure is fatal: continuing a walk that cannot authenticate would mark every
-// remaining item as failed.
 func walkExport(ctx context.Context, opts RunOptions) (walkExportResult, error) {
 	var out walkExportResult
 	if opts.ExportURL == "" {
@@ -59,7 +53,6 @@ func walkExport(ctx context.Context, opts RunOptions) (walkExportResult, error) 
 		if err := ctx.Err(); err != nil {
 			return out, err
 		}
-		// Ask for only what the batch still needs.
 		size := exportPageSize
 		if opts.ExportPageSize > 0 {
 			size = opts.ExportPageSize
@@ -79,11 +72,6 @@ func walkExport(ctx context.Context, opts RunOptions) (walkExportResult, error) 
 		if err != nil {
 			return out, err
 		}
-		// The contract says a server may return fewer than `limit`; a server
-		// that returns more is out of contract. Taking the whole page rather
-		// than seeking a mid-page offset keeps the resume cursor exact, so the
-		// batch is at most one page larger than asked for and never loses or
-		// repeats an item.
 		for _, raw := range pageItems {
 			lineNum++
 			item, ierr := parseItem(lineNum, string(raw), "")
@@ -106,8 +94,6 @@ func walkExport(ctx context.Context, opts RunOptions) (walkExportResult, error) 
 			out.Truncated = true
 			return out, nil
 		}
-		// A single-item query is answered by one page; asking for more would
-		// mean the export ignored the filter, which is worth reporting.
 		if opts.ExternalID != "" {
 			return out, nil
 		}
@@ -136,10 +122,6 @@ func exportURLFor(opts RunOptions, cursor string, limit int) (string, error) {
 	if strings.TrimSpace(opts.ExternalID) != "" {
 		q.Set("external_id", strings.TrimSpace(opts.ExternalID))
 	}
-	// The run imports one kind, so ask the export for only that kind. The
-	// filter is a bandwidth optimisation, not the guard: ValidateKind checks
-	// every item is the requested kind, because an export that ignores the
-	// filter (or a hand-written manifest) must still be refused.
 	if opts.Kind != "" {
 		q.Set("kind", string(opts.Kind))
 	}

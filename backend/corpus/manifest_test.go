@@ -170,10 +170,6 @@ func TestLoadManifestSourcePartiallyOptional(t *testing.T) {
 	}
 }
 
-// An exported podcast episode carries media_url and duration_s. Importing one is
-// refused as a transcription task, but it must parse: an operator should never
-// see "unknown field" for a key the exporter legitimately sends.
-// Fixture is deliberately neutral: no real provider, show, or host.
 func TestLoadManifestPodcastCarriesMedia(t *testing.T) {
 	line := `{"external_id":"ep-1","provider":"example-provider","kind":"podcast_episode",` +
 		`"url":"https://media.example.org/episodes/ep-1","canonical_url":"https://media.example.org/episodes/ep-1",` +
@@ -192,7 +188,6 @@ func TestLoadManifestPodcastCarriesMedia(t *testing.T) {
 	if items[0].DurationS == nil || *items[0].DurationS != 4935 {
 		t.Fatalf("duration_s = %v", items[0].DurationS)
 	}
-	// And the run-level refusal is the transcription one, not a field error.
 	err := ValidateKind(items, contract.KindPodcastEpisode)
 	if err == nil || !strings.Contains(err.Error(), "transcription") {
 		t.Fatalf("want the transcription refusal, got %v", err)

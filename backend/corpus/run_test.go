@@ -27,7 +27,7 @@ import (
 type fakeServer struct {
 	mu       sync.Mutex
 	batches  [][]json.RawMessage
-	statuses map[string]string // external_id -> status to report
+	statuses map[string]string
 	failAuth bool
 }
 
@@ -341,7 +341,6 @@ func TestRunDeletesTombstoneAndTreatsGoneAsSuccess(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		// A second tombstone for a document already gone is success.
 		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer srv.Close()
@@ -384,8 +383,6 @@ func TestRunDoesNotDeleteOnFetch404(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// The guarded fetcher refuses loopback, so point its transport at the
-	// test server after the host check has accepted a public name.
 	target, err := url.Parse(srv.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -434,9 +431,6 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 func TestRunCheckpointsStatePerBatch(t *testing.T) {
-	// A first run that fails part-way must leave the batches it already landed
-	// recorded, so a restart does not re-extract them. The watermark must still
-	// be absent, because the run was not clean.
 	fake := &fakeServer{}
 	var puts int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

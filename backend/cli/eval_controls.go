@@ -1,8 +1,4 @@
 // The eval controls commands.
-//
-// A control is a stored report with one defect in it. Building them is free; judging
-// them costs money and is a separate command, so an operator can inspect what will be
-// judged before approving the bill.
 package cli
 
 import (
@@ -62,10 +58,6 @@ dimension can fail.
 `
 
 // roleRefs returns every model a role's chain can call.
-//
-// Fallback hops are included because any of them can answer, and the one that
-// answers is the one that bills. Reading the chain from the config rather than from
-// a built chain is what lets a dry-run need no provider key.
 func roleRefs(cfg config.Config, role model.Role) ([]evals.ModelRef, error) {
 	entries := cfg.Models.UtilityChain
 	if role == model.RoleChat {
@@ -135,11 +127,6 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// Targets and notes come from the current set files, not from the report a control
-	// was built out of. A stored report records the questions that run used, and a run
-	// from before targets existed records none, so the control set would otherwise bake
-	// in a stale standard and every later judgement would measure the untargeted half
-	// of each reading dimension.
 	if len(setFlags) > 0 {
 		sets := make([]evals.Set, 0, len(setFlags))
 		for _, path := range setFlags {
@@ -162,8 +149,6 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "originals: %d (%s)\ndeterministic controls: %d built, %d skipped\n",
 		counts.originals, strings.Join(counts.perReport, ", "), counts.built, counts.skipped)
 
-	// The deterministic build reads no model of any kind, so it must not need a
-	// config, a key or a database. Only --generate loads configuration.
 	if *generate {
 		cfg, cfgErr := config.Load(config.PathFromFlag(*configFlag))
 		if cfgErr != nil {
@@ -198,13 +183,8 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			transforms = append(transforms, name)
 		}
 		if len(transforms) > 0 {
-			// Only the requested transforms are billed, so the estimate and the cap
-			// must count those rather than the whole catalogue.
 			transformCount = len(transforms)
 		}
-		// Priced at the sheet in force now, so the estimate agrees with the window the
-		// dry run prints. Without this it quotes peak rates off-peak and overstates the
-		// bill by half.
 		est := evals.EstimateGenerate(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model,
 			counts.originals, transformCount, evals.PerItemChars(counts.promptChars, counts.originals))
 		_, _ = fmt.Fprintf(stdout, "generation: %s\n", evals.DescribeCost(est))
@@ -243,9 +223,7 @@ func evalControlsMake(args []string, stdout, stderr io.Writer) int {
 			Model:         refs[0].Model,
 			PromptVersion: version,
 			Usage:         usage,
-			// Priced at the sheet in force when the rewrites ran: the peak rate
-			// off-peak would report a bill twice the one the cap enforced.
-			CostUSD: usage.WithCost(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model).USD,
+			CostUSD:       usage.WithCost(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model).USD,
 		}
 		built, skipped := countControls(generated)
 		_, _ = fmt.Fprintf(stdout, "generated controls: %d built, %d skipped\n", built, skipped)
@@ -305,13 +283,6 @@ func buildControlSet(reports []string) (evals.ControlSet, controlCounts, error) 
 	return set, counts, nil
 }
 
-// generateAll rewrites every original into the model-written controls, stopping at
-// the cap rather than overshooting it.
-//
-// Rewrites run concurrently under a bound because each one re-sends a whole report:
-// measured at ~79s per call, 42 calls run sequentially for the better part of an
-// hour. The cap counts calls in flight, since a check that only saw settled work
-// would admit a whole slate first.
 func generateAll(
 	ctx context.Context, r *evals.Runner, set evals.ControlSet, prices model.PriceTable,
 	ref evals.ModelRef, concurrency int, maxCost float64, perCall float64, stderr io.Writer,
@@ -363,8 +334,6 @@ func generateAll(
 			mu.Unlock()
 			slots[i] = controls
 			usages[i] = u
-			// One report the rewriter could not touch must not abort the set: the
-			// deterministic controls are already built and still measurable.
 			return nil
 		})
 	}
@@ -436,12 +405,6 @@ func promptVersions(loader internprompts.Loader) map[string]string {
 	return out
 }
 
-// averageReadingDimensions is how many reading dimensions the set's questions are
-// scored on, averaged over the items a run will judge.
-//
-// The estimate needs it because each reading dimension is now its own call. A set of
-// research questions is scored on all three, so an estimate that assumed one call per
-// item would understate the bill by about two thirds.
 func averageReadingDimensions(set evals.ControlSet) int {
 	byID := make(map[string]evals.Question, len(set.Questions))
 	for _, q := range set.Questions {
@@ -466,15 +429,10 @@ func averageReadingDimensions(set evals.ControlSet) int {
 	if items == 0 {
 		return 0
 	}
-	// Rounded up, so an estimate errs towards refusing a run rather than overshooting.
 	return (total + items - 1) / items
 }
 
 // printInstrument names the judge and every prompt version it will use.
-//
-// It runs before the first call because the instrument that produces the numbers is
-// what a later reader needs, and it was once stale: a baseline measured a rubric two
-// commits behind the code that reasoned about it, and nothing on screen said so.
 func printInstrument(w io.Writer, loader internprompts.Loader, provider, name string) {
 	_, _ = fmt.Fprintf(w, "instrument: %s/%s", provider, name)
 	for _, prompt := range []string{"eval_judge.prompt", "eval_reading.prompt", "eval_claim.prompt"} {
@@ -537,8 +495,6 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintln(stderr, "tributary: --concurrency must be at least 1")
 		return 2
 	}
-	// One reading call per dimension, so restricting them is the main cost lever: a
-	// run that measures one dimension makes two calls per item instead of four.
 	var dimensions []evals.Dimension
 	for _, name := range dimensionFlags {
 		d := evals.Dimension(strings.TrimSpace(name))
@@ -588,13 +544,6 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
-	// Refuse to measure a reading dimension that no question targets.
-	//
-	// A control set built from a stored report carries the questions that report
-	// recorded, and a report written before targets existed records none. The run then
-	// scores the untargeted half of the dimension — the faults, not the requirements —
-	// and prints it as a figure. That is the same class of error as a stale prompt: the
-	// number looks valid and answers a smaller question than the operator asked.
 	measured := dimensions
 	if len(measured) == 0 && len(set.Questions) > 0 {
 		measured = evals.ReadingDimensionsFor(set.Questions[0])
@@ -633,23 +582,15 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	items := evals.SampledItemCount(set, *samplePer, dimensions)
-	// Each item now costs one main call plus one per reading dimension, so the estimate
-	// has to know how many reading dimensions this run will actually make.
 	readingDims := averageReadingDimensions(set)
 	if len(dimensions) > 0 {
 		readingDims = len(dimensions)
 	}
-	// Priced at the sheet in force now, so the estimate agrees with the window the dry
-	// run prints. Without this it quotes peak rates off-peak and overstates by half.
 	est := evals.EstimateControlsJudge(prices.ResolvedAt(time.Now().UTC()), refs[0].Provider, refs[0].Model,
 		items, *reps, evals.PerItemChars(setPromptChars(set), items), readingDims)
-	// The time projection comes from a previously measured label, when one exists. A
-	// cost estimate answers "how much"; this answers "how long", which is the question
-	// that was once answered with the wrong number.
 	if previous, perr := evals.ReadControlResults(*controlsDir, *label); perr == nil {
 		est = est.ProjectTime(previous)
 	}
-	// One call's estimated cost, so the cap can count work in flight.
 	perCall := 0.0
 	if est.Calls > 0 {
 		perCall = est.TotalUSD / float64(est.Calls)
@@ -658,17 +599,9 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		items, len(set.Originals), usableControls(set), *reps)
 	_, _ = fmt.Fprintf(stdout, "judge: %s/%s\nestimate: %s\n",
 		refs[0].Provider, refs[0].Model, evals.DescribeCost(est))
-	// Which sheet this run is billed at, and when that changes. Two runs of the same
-	// work can differ by a factor of two, so a figure without its window cannot be
-	// checked against the provider's bill.
 	_, _ = fmt.Fprintf(stdout, "price: %s\n",
 		prices.DescribePrices(refs[0].Provider, refs[0].Model, time.Now().UTC()))
-	// Printed before any spend, because the instrument that produces the numbers is
-	// the thing a later reader needs to know and the thing that was once stale.
 	printInstrument(stdout, internprompts.Loader{}, refs[0].Provider, refs[0].Model)
-	// Refuse to overwrite a label measured with a different instrument unless the
-	// operator says so: silently replacing it would delete the only record of what the
-	// earlier numbers meant.
 	if existing, eerr := evals.ReadControlResults(*controlsDir, *label); eerr == nil && !*replace {
 		incoming := evals.JudgeRecord{
 			Model:          refs[0].Model,
@@ -710,10 +643,7 @@ func evalControlsJudge(args []string, stdout, stderr io.Writer) int {
 		Concurrency:        *concurrency,
 		Dimensions:         dimensions,
 		SamplePerDimension: *samplePer,
-		// The cap must count calls in flight, not only calls that have settled: a
-		// concurrent run otherwise launches a whole slate past the limit before any
-		// of them reports its cost.
-		PerCallEstimate: perCall,
+		PerCallEstimate:    perCall,
 		OnItem: func(done, total int, itemID string, cost float64) {
 			_, _ = fmt.Fprintf(stdout, "[%d/%d] %-48s $%.4f\n", done, total, itemID, cost)
 		},
@@ -773,8 +703,6 @@ func evalControlsSummarise(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// No model call: the confirmations arrive after the paid run, and this is how a
-	// late yes changes a reported status without re-judging anything.
 	results.Validation = evals.SummariseControls(set, results.Results, confirmations)
 	if err := evals.WriteControlResults(*controlsDir, *label, set, results); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
@@ -804,8 +732,6 @@ func evalControlsSheet(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: eval controls sheet needs --controls\n\n%s", controlsUsage)
 		return 2
 	}
-	// No model call: the controls already exist, and only the order a person reads
-	// them in changed. Answers already written are carried across.
 	if err := evals.RenderControlSheet(*controlsDir); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
@@ -842,8 +768,6 @@ func evalControlsScore(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// No model call: the count reads the text, so the same label is free to produce and
-	// free to re-produce after a rule change.
 	results, err := evals.ScoreCodeDimensions(set, *label)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)

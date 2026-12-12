@@ -43,11 +43,6 @@ type LimitConfig struct {
 }
 
 // PriceRow is one row in the configurable price table.
-//
-// The four fields are the peak sheet. A provider that charges less outside peak hours
-// supplies OffPeak as well, and which sheet applies is decided per call from the
-// PriceWindow list rather than from a constant in code: the same run can straddle a
-// boundary, and a rate fixed at startup would price half of it wrong.
 type PriceRow struct {
 	Provider           string
 	Model              string
@@ -69,10 +64,6 @@ type PriceRates struct {
 }
 
 // PriceWindow is one interval in which the peak sheet applies.
-//
-// Weeks and hours are config because they are the provider's published terms, not a
-// property of this program: a provider may move its boundaries, and a run must be
-// priced by the terms in force when the call was made.
 type PriceWindow struct {
 	// Name is what a report prints, for example "peak".
 	Name string
@@ -83,10 +74,6 @@ type PriceWindow struct {
 	Weekdays []int
 }
 
-// Implementation names an adapter, not a vendor. Which vendors exist is model's
-// question, answered in backend/model/providers.go: config validates the shape of a
-// declaration, and the chain builder refuses a kind it cannot reach with a message
-// naming the ones it can.
 const (
 	implGenkit = "genkit"
 	implRaw    = "raw"
@@ -259,9 +246,6 @@ func parseProvider(n *yaml.Node, path string) (ProviderConfig, error) {
 	if impl != implGenkit && impl != implRaw {
 		return ProviderConfig{}, fmt.Errorf("config: invalid %s.implementation", path)
 	}
-	// Any provider may override its endpoint, and that is the point: a proxy, a
-	// regional host or a self-hosted gateway should need a config edit, not a code
-	// change. What is checked is that the value is a usable base URL.
 	if baseURL != "" {
 		parsed, err := embed.ParseBaseURL(baseURL)
 		if err != nil {
@@ -362,7 +346,6 @@ func parsePriceRow(n *yaml.Node) (PriceRow, error) {
 		if !contains(priceKeys, key) {
 			return PriceRow{}, fmt.Errorf("config: unknown key %q", "models.prices."+key)
 		}
-		// off_peak is a nested sheet, so the scalar guard below does not apply to it.
 		if key == "off_peak" {
 			r, err := parseRateSheet(val, "models.prices.off_peak")
 			if err != nil {

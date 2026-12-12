@@ -234,9 +234,6 @@ func TestRoutePermissions(t *testing.T) {
 		MaxDocuments:     1,
 		MaxRequestBytes:  1,
 		MaxDocumentBytes: 1,
-		// Set so the browser session routes are mounted and therefore checked;
-		// with these empty they would be skipped and the map below would only
-		// describe the bearer-only surface.
 		WebAuth: config.WebAuthConfig{
 			Issuer:       "https://auth.example.test/",
 			ClientID:     "tributary-web",
@@ -288,8 +285,6 @@ func TestRoutePermissions(t *testing.T) {
 		t.Fatalf("GET /healthz without a token = %d, want 200", rec.Code)
 	}
 
-	// The browser auth config is public because the app needs it before it has
-	// a token, and it carries no secret.
 	rec = httptest.NewRecorder()
 	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/config", nil))
 	if rec.Code != http.StatusOK {

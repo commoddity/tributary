@@ -75,7 +75,6 @@ func TestValidateKindRejectsFirstMismatch(t *testing.T) {
 		t.Fatal("want a rejection")
 	}
 	msg := err.Error()
-	// It must name which item, by position and id, without leaking a title.
 	for _, want := range []string{"position 2", "b", `"book"`, `"article"`, "--kind book"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("message %q does not mention %q", msg, want)
@@ -84,8 +83,6 @@ func TestValidateKindRejectsFirstMismatch(t *testing.T) {
 }
 
 func TestValidateKindAllowsTombstones(t *testing.T) {
-	// A tombstone carries no kind: it retires a document imported earlier. It
-	// must not be rejected by a kind-scoped run, or a deletion is impossible.
 	items := []Item{
 		{Line: 1, Kind: contract.KindArticle, ExternalID: "a"},
 		{Line: 2, Deleted: true, ExternalID: "gone"},
@@ -102,7 +99,6 @@ func TestValidateKindRejectsMissingKind(t *testing.T) {
 }
 
 func TestValidateKindRejectsTranscriptionKindBeforeWalking(t *testing.T) {
-	// Asking for a podcast run must fail immediately, not after fetching pages.
 	err := ValidateKind(nil, contract.KindPodcastEpisode)
 	if err == nil {
 		t.Fatal("want a rejection")

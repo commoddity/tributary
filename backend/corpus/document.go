@@ -47,9 +47,6 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 		doc.CanonicalURL = optional(item.Canonical)
 	}
 
-	// The contract requires a source and an updated_at on every document, but
-	// the manifest lets the operator omit both. Derive them from what the item
-	// does carry rather than making the operator repeat themselves.
 	doc.Source = sourceOf(item)
 	if doc.UpdatedAt.IsZero() {
 		doc.UpdatedAt = doc.PublishedAt
@@ -61,7 +58,6 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 		doc.PublishedAt = doc.UpdatedAt
 	}
 
-	// Provenance applies to books only and is never inferred.
 	if item.Kind == contract.KindBook {
 		doc.Translator = optional(item.Translator)
 		doc.Edition = optional(item.Edition)
@@ -77,15 +73,6 @@ var sourceIDPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 // maxSourceID is the contract's limit for a source id.
 const maxSourceID = 128
 
-// sourceOf resolves the document's source, defaulting to the item's own host or
-// file. A manifest source override wins field by field.
-//
-// The id is derived from the source's name, not taken from the export. An export
-// commonly sends one provider-wide id ("example-feed") on every item, and `sources` is
-// unique on `(provider_id, external_id)`: keying on that id collapsed every
-// publication into a single row, so its name and url became last-writer-wins and
-// a citation could show the wrong publication. The name is what actually
-// distinguishes one source from another.
 func sourceOf(item Item) contract.Source {
 	src := contract.Source{
 		ID:   strings.TrimSpace(item.Source.ID),
@@ -98,8 +85,6 @@ func sourceOf(item Item) contract.Source {
 	if src.URL == "" {
 		src.URL = originOf(item)
 	}
-	// A manifest that names a per-item id already says what it means, so it is
-	// kept when it is not the provider repeating itself.
 	if src.ID == "" || src.ID == item.Provider {
 		src.ID = sourceID(src.Name)
 	}
@@ -110,11 +95,6 @@ func sourceOf(item Item) contract.Source {
 }
 
 // sourceID derives a stable, URL-safe key from a source's name.
-//
-// The name is the only thing that reliably distinguishes publications, and a
-// slug keeps it readable in a filter chip and stable across runs. A name that
-// slugs to nothing (punctuation only) falls back to the empty string, which the
-// caller replaces with the provider.
 func sourceID(name string) string {
 	var b strings.Builder
 	lastHyphen := false

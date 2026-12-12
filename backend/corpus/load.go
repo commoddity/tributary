@@ -46,10 +46,6 @@ var allowedFields = map[string]bool{
 	"source": true, "revision": true, "published_at": true, "updated_at": true, "language": true,
 	"summary": true, "topics": true, "translator": true, "edition": true,
 	"canonical_url": true, "provider": true, "external_id": true, "deleted": true,
-	// media_url and duration_s appear on an exported podcast episode. Importing
-	// one is refused earlier as a transcription task, but the keys must still
-	// parse: the error an operator sees should be the transcription one, never
-	// "unknown field".
 	"media_url": true, "duration_s": true,
 }
 
@@ -64,11 +60,6 @@ func LoadManifestFile(path string) ([]Item, ItemErrors, error) {
 	return LoadManifest(f, filepath.Dir(path))
 }
 
-// LoadManifest reads JSONL from r and resolves every line. dir is the manifest's
-// directory; a file locator resolves against it and may not escape it.
-//
-// A rejected line becomes an ItemError and never stops the file. The returned
-// error is non-nil only when the file cannot be read at all.
 func LoadManifest(r io.Reader, dir string) ([]Item, ItemErrors, error) {
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
@@ -144,8 +135,6 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		return nil, fail("malformed JSON: %v", err)
 	}
 
-	// A tombstone names what to delete, not a document, so it is resolved
-	// before kind: a deletion has no kind.
 	if raw.Deleted {
 		return parseTombstone(line, raw, fail)
 	}
@@ -155,9 +144,6 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 		return nil, fail("%s", err)
 	}
 
-	// Title is required and is never derived. Falling back to an id or a URL
-	// would import a document whose only human-readable name is a slug, which
-	// reads as a bug long after the import.
 	hasURL, hasFile := raw.URL != "", raw.File != ""
 	if hasURL == hasFile {
 		return nil, fail("exactly one of url or file is required, got %d", boolCount(hasURL, hasFile))
@@ -226,9 +212,6 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 	}
 	item.Canonical = canonical
 
-	// media_url is where the audio or video file actually lives. Only a spoken
-	// kind has one, and a malformed value is rejected rather than carried into
-	// a contract document the server would refuse.
 	if item.MediaURL != "" {
 		if !KindNeedsTranscription(item.Kind) {
 			return nil, fail("media_url is only valid on a spoken kind, got %q", item.Kind)
@@ -244,12 +227,6 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 	}
 	item.Provider, item.ExternalID = provider, externalID
 
-	// source.name is the publisher: the site or institute for an article, the
-	// press for a book, the show for a podcast episode, the channel for a
-	// video. One field covers all four, and it is never invented, because a
-	// document whose publisher is its own hostname is worse than a rejection.
-	// Checked last so a more specific locator or identity error is reported
-	// first, rather than every line failing on the same generic rule.
 	if item.Source.Name == "" {
 		return nil, fail("source.name is required: name the publisher, show or channel")
 	}
@@ -307,7 +284,6 @@ func resolveKind(raw string) (contract.Kind, error) {
 func rejectUnknownFields(text string) error {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(text), &obj); err != nil {
-		// Shape errors are reported by the typed decode that follows.
 		return nil
 	}
 	var unknown []string

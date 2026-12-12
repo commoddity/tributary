@@ -10,11 +10,6 @@ import (
 )
 
 // Schedule is when a sync run happens. Exactly one of the two forms is set.
-//
-//	Cron   a crontab expression, five fields (minute hour dom month dow) or six
-//	       with a leading seconds field. Timezone may be embedded, for example
-//	       "CRON_TZ=Europe/London 0 3 * * *".
-//	Every  a plain interval, for an operator who does not think in cron.
 type Schedule struct {
 	Cron  string
 	Every time.Duration
@@ -53,7 +48,6 @@ func validateCrontab(expr string) error {
 // counting fields outside any TZ= prefix.
 func splitCrontab(expr string) (string, bool, error) {
 	fields := splitFields(expr)
-	// Drop a leading TZ=... token; it is not a schedule field.
 	if len(fields) > 0 && hasPrefixFold(fields[0], "TZ=") || len(fields) > 0 && hasPrefixFold(fields[0], "CRON_TZ=") {
 		fields = fields[1:]
 	}
@@ -106,11 +100,7 @@ type SyncOptions struct {
 	// schedule means "walk everything now, then stay incremental", which is
 	// the common way to bootstrap a sync without waiting for --full-every.
 	ImmediateFull bool
-	// FullEvery, when positive, runs one watermark-free full sweep on this
-	// interval alongside the incremental schedule. It is the safety net: an
-	// item whose updated_at is wrong, or one missed inside a window, is still
-	// picked up. Zero disables it.
-	FullEvery time.Duration
+	FullEvery     time.Duration
 	// OnStarted is called once the scheduler is live. Tests use it instead of
 	// sleeping to know when jobs can fire.
 	OnStarted func()
@@ -118,12 +108,6 @@ type SyncOptions struct {
 	Location *time.Location
 }
 
-// Sync runs on a cron schedule until the context is cancelled and returns the
-// last run's error, so a supervisor exits non-zero when the final run failed.
-//
-// A failed run never stops the schedule: a transient source outage must not end
-// a long-running job. The lock inside Run is what prevents two overlapping runs
-// from writing the same state.
 func Sync(ctx context.Context, opts SyncOptions) error {
 	if opts.RunOnce == nil {
 		return fmt.Errorf("sync: no run function")
@@ -178,7 +162,6 @@ func Sync(ctx context.Context, opts SyncOptions) error {
 	}
 
 	<-ctx.Done()
-	// A cancelled sync is a clean stop; report only a real run failure.
 	return lastErr
 }
 

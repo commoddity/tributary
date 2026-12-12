@@ -80,7 +80,6 @@ func TestWatermarkWriteIsAtomic(t *testing.T) {
 	if err := saveWatermark(dir, testTime()); err != nil {
 		t.Fatal(err)
 	}
-	// No temp files may survive a successful write.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)

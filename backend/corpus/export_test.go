@@ -122,7 +122,7 @@ func TestWalkExportResumesFromCursor(t *testing.T) {
 			seen[it.ExternalID] = true
 		}
 		if walked.NextCursor == "" {
-			return // reached the end
+			return
 		}
 		if walked.NextCursor == cursor {
 			t.Fatal("cursor did not advance between batches")
@@ -161,8 +161,6 @@ func TestCursorRoundTrip(t *testing.T) {
 	if got := LoadCursor(dir); got != "abc" {
 		t.Fatalf("cursor = %q, want abc", got)
 	}
-	// An empty cursor records "finished", which must be distinguishable from
-	// "never started" only by the file's presence, so it round-trips as empty.
 	if err := saveCursor(dir, ""); err != nil {
 		t.Fatalf("saveCursor: %v", err)
 	}

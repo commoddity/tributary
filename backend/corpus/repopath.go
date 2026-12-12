@@ -15,8 +15,6 @@ func resolveRepoRoot() string {
 	if !ok {
 		return ""
 	}
-	// backend/corpus/repopath.go -> repository root is three cuts up
-	// (this file, corpus, backend).
 	dir := thisFile
 	for i := 0; i < 3; i++ {
 		if idx := strings.LastIndexByte(dir, '/'); idx > 0 {

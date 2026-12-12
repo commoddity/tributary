@@ -48,12 +48,6 @@ func (f *Fetcher) skipped(host string) bool {
 	return f.failures[host] >= f.maxFails
 }
 
-// redirect may cross. Publishers routinely redirect between an apex domain and
-// its `www` host, and refusing that makes an ordinary site unfetchable.
-//
-// The rule is deliberately narrow: the names must be equal, or differ only by a
-// leading `www.`. Anything else is a different site and stays refused, because a
-// page must not be able to point the fetch at an arbitrary host.
 func sameSite(a, b string) bool {
 	a = strings.ToLower(strings.TrimSuffix(a, "."))
 	b = strings.ToLower(strings.TrimSuffix(b, "."))
@@ -89,16 +83,8 @@ type FetchOptions struct {
 	// Timeout bounds one request end to end.
 	Timeout time.Duration
 	// MaxBody bounds a response body.
-	MaxBody int64
-	// DialTimeout bounds the connection alone, separate from Timeout. A dead
-	// host never accepts a connection, so this is the number that decides how
-	// long a whole import waits on it: the request timeout applies to a live
-	// server that is slow to answer, not to one that never answers.
-	DialTimeout time.Duration
-	// MaxHostFailures is how many consecutive transport failures a host may
-	// produce before the rest of its items are skipped for this run. A dead
-	// domain would otherwise cost one full dial timeout per item, and a corpus
-	// can hold dozens from the same host.
+	MaxBody         int64
+	DialTimeout     time.Duration
 	MaxHostFailures int
 }
 
@@ -163,14 +149,6 @@ func (f *Fetcher) Get(ctx context.Context, ref string, limit int64) ([]byte, err
 	return f.get(ctx, ref, limit, f.client)
 }
 
-// GetBookFile downloads a book's EPUB or PDF, following redirects including
-// cross-host ones.
-//
-// A publisher commonly 302s a book URL to object storage, so refusing the hop
-// would make most books unimportable. It is safe here in a way a general page
-// fetch is not: the caller has already checked, with BookDownloadURL, that the
-// destination serves an EPUB or PDF, and the destination host still has to pass
-// the private-address guard.
 func (f *Fetcher) GetBookFile(ctx context.Context, ref string, limit int64) ([]byte, error) {
 	client := &http.Client{
 		Timeout: f.timeout,
@@ -210,8 +188,6 @@ func (f *Fetcher) get(ctx context.Context, ref string, limit int64, client *http
 
 	resp, err := client.Do(req)
 	if err != nil {
-		// A transport failure means the host never answered. Count it so a dead
-		// domain costs one dial timeout rather than one per item.
 		if f.noteFailure(host) {
 			return nil, fmt.Errorf("fetch %s: %w (host will be skipped for the rest of this run)", host, err)
 		}
@@ -230,9 +206,6 @@ func (f *Fetcher) get(ctx context.Context, ref string, limit int64, client *http
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", host, err)
 	}
-	// A caching layer can strip Content-Encoding while leaving the body
-	// compressed, in which case the transport has already declined to inflate
-	// it. Sniffing the container here keeps compressed bytes out of extraction.
 	decoded, err := decodeBody(buf, resp.Header.Get("Content-Encoding"))
 	if err != nil {
 		return nil, fmt.Errorf("fetch %s: %w", host, err)
@@ -314,7 +287,6 @@ func isPublicIP(ip net.IP) bool {
 		ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() {
 		return false
 	}
-	// 100.64.0.0/10 carrier-grade NAT, which IsPrivate does not cover.
 	if v4 := ip.To4(); v4 != nil && v4[0] == 100 && v4[1] >= 64 && v4[1] <= 127 {
 		return false
 	}
@@ -334,16 +306,6 @@ func readAllLimited(r io.Reader, limit int64) ([]byte, error) {
 	return buf, nil
 }
 
-// BookDownloadURL checks that a book's locator serves a downloadable EPUB or
-// PDF. The contract cannot prove this; only a fetch can.
-//
-// It follows redirects, including cross-host ones, because a book URL on a
-// publisher's site commonly 302s to object storage. That is safe in a way a
-// general page fetch is not: the response must be an EPUB or PDF before it is
-// accepted, so the redirect cannot smuggle an arbitrary page in.
-//
-// A CDN also commonly serves a file as application/octet-stream, or with no
-// type, so a generic type defers to the path's extension.
 func (f *Fetcher) BookDownloadURL(ctx context.Context, ref string) error {
 	u, err := url.Parse(ref)
 	if err != nil {
@@ -359,7 +321,6 @@ func (f *Fetcher) BookDownloadURL(ctx context.Context, ref string) error {
 			if len(via) >= 5 {
 				return fmt.Errorf("stopped after 5 redirects")
 			}
-			// The destination must still be http(s) and not a private address.
 			return f.checkHost(req.URL)
 		},
 		Transport: f.client.Transport,
@@ -378,7 +339,6 @@ func (f *Fetcher) BookDownloadURL(ctx context.Context, ref string) error {
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return &FetchError{Status: resp.StatusCode, Host: u.Hostname()}
 	}
-	// Judge the path actually served, not the one requested.
 	servedPath := u.Path
 	if resp.Request != nil && resp.Request.URL != nil {
 		servedPath = resp.Request.URL.Path
@@ -387,11 +347,6 @@ func (f *Fetcher) BookDownloadURL(ctx context.Context, ref string) error {
 }
 
 // bookURLServesAFile reports whether a response is an EPUB or PDF.
-//
-// A CDN commonly serves a file as application/octet-stream, or with no type at
-// all, so a generic type defers to the path's extension. A declared type that is
-// neither generic nor epub/pdf is a refusal: that is the server saying the URL is
-// a page, which is exactly what must not become a book's canonical URL.
 func bookURLServesAFile(path, contentType string) error {
 	ext := strings.ToLower(filepath.Ext(path))
 	isFileExt := ext == ".epub" || ext == ".pdf"

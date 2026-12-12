@@ -118,9 +118,6 @@ func Extract(ctx context.Context, item Item, opts Options) (Body, error) {
 	case adapterText:
 		return extractText(ctx, item, ref, opts)
 	default:
-		// ValidateKind rejects an unsupported kind before a run starts, so this
-		// is a second line of defence rather than the normal path. It still
-		// carries the actionable message rather than a generic one.
 		if !KindSupported(item.Kind) {
 			return Body{}, fmt.Errorf("%w (%s)", UnsupportedKindError(item.Kind), itemRef(item))
 		}

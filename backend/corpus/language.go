@@ -8,29 +8,11 @@ import (
 	"github.com/markusmobius/go-py3langid"
 )
 
-// The corpus is English-only. An export's own `language` field is a claim made by the
-// source, and a source can be wrong: one page declared `en` whose body was mostly Arabic.
-// A wrong tag is not cosmetic, because the BM25 index stems English and nothing else, so a
-// document filed under `en` with a foreign body is indexed badly and silently.
-//
-// Detection reads the extracted body rather than the declaration, and refuses only when it
-// is sure. A short page, a page of proper nouns, or a body the identifier cannot separate
-// from English is accepted, because refusing a real English article is the worse error and
-// the importer has no way to put it back.
-
 // minLanguageRunes is the body length below which a language verdict is noise.
 // A caption, a notice or a two-line stub says nothing dependable about its
 // language, so it is accepted rather than guessed at.
 const minLanguageRunes = 400
 
-// minLanguageConfidence is the calibrated probability a non-English verdict
-// needs before it refuses an item.
-//
-// Measured over a real imported corpus: every English document scored 0.9995 or
-// above, and every genuinely non-English one scored 0.8204 or above. This bound
-// sits inside that gap, with margin on both sides, so it refuses the clear cases
-// and abstains on the ambiguous ones. A pure-Arabic sample scored 0.8017, which is
-// why the bound is not set near the top of the gap.
 const minLanguageConfidence = 0.75
 
 // langIdentifier is built once. Loading the model per document would dominate
@@ -66,11 +48,6 @@ func (e *NonEnglishError) Error() string {
 		"this corpus stores English only", e.Language, e.Confidence, e.Runes)
 }
 
-// checkEnglish refuses a body that is confidently not English, and accepts
-// everything else.
-//
-// It returns nil for English, for a body too short to judge, and for a body the
-// identifier cannot place. Only a confident non-English verdict is an error.
 func checkEnglish(text string) error {
 	text = strings.TrimSpace(text)
 	runes := len([]rune(text))
@@ -79,8 +56,6 @@ func checkEnglish(text string) error {
 	}
 	id, err := languageIdentifier()
 	if err != nil {
-		// A detector that cannot load must not fail the import: the corpus
-		// would lose every item over a local model problem.
 		return nil
 	}
 	res, err := id.IdentifyString(text)
@@ -91,8 +66,5 @@ func checkEnglish(text string) error {
 	case "", "en", "und":
 		return nil
 	}
-	// Normalised probabilities make Score comparable to the threshold; the
-	// identifier already returns "und" below it, so reaching here means the
-	// verdict is confident enough to act on.
 	return &NonEnglishError{Language: res.Language, Confidence: res.Score, Runes: runes}
 }

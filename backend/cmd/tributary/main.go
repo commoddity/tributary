@@ -33,14 +33,12 @@ import (
 )
 
 func main() {
-	// config owns the YAML file and every environment override.
 	cfg, err := config.Open()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
 		os.Exit(1)
 	}
 
-	// Logs follow the level from that config. Methods must load before the database opens.
 	handler := logx.NewHandler(os.Stderr, cfg.LogLevel)
 	methods, err := skills.Load(cfg.ResearchMethodDirs)
 	if err != nil {
@@ -49,7 +47,6 @@ func main() {
 	}
 	skills.LogLoaded(logx.WithComponent(handler, "skills"), methods)
 
-	// An empty database URL stays unopened. Readiness reports that instead of failing startup.
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	var st *store.Store
@@ -66,7 +63,6 @@ func main() {
 	}
 	logx.WithComponent(handler, "server").Info("database_check", "outcome", "database_check", "status", checks[0].Status(ctx))
 
-	// Identity settings are required. A missing issuer or audience stops the process here.
 	authn, err := newAuthenticator(cfg, logx.WithComponent(handler, "identity"))
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tributary: %v\n", err)
@@ -74,14 +70,12 @@ func main() {
 	}
 	_ = authn.Refresh(ctx)
 
-	// buildServer wires ingest, search, and research onto one HTTP server.
 	srv, err := buildServer(cfg, handler, st, checks, authn)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "tributary: embed: invalid configuration")
 		os.Exit(1)
 	}
 
-	// Run listens until SIGINT or SIGTERM, then drains in-flight requests.
 	if err := srv.Run(ctx); err != nil {
 		os.Exit(1)
 	}
@@ -99,8 +93,6 @@ func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handler
 	if cfg.WebAuth.ClientSecret == "" {
 		return nil, errors.New("web_auth.client_secret is not configured; set TRIBUTARY_WEB_AUTH__CLIENT_SECRET")
 	}
-	// One client, shared: the token endpoint and discovery are behind the same CA
-	// as the JWKS the validator already trusts.
 	httpClient, err := identity.NewHTTPClient(cfg.IdentityCAFile)
 	if err != nil {
 		return nil, fmt.Errorf("identity.ca_file: %w", err)
@@ -118,10 +110,8 @@ func newWebSession(cfg config.Config, handler slog.Handler) (*websession.Handler
 	}
 	store := websession.New(websession.Settings{Refresher: client})
 	handlers, err := websession.NewHandlers(websession.HandlerConfig{
-		Client: client,
-		Store:  store,
-		// Secure follows the redirect URI: a loopback http origin cannot set a
-		// Secure cookie, and anything else must.
+		Client:     client,
+		Store:      store,
 		Secure:     !websession.IsLoopback(cfg.WebAuth.RedirectURI),
 		PostLogout: cfg.WebAuth.LogoutRedirectURI,
 		Log:        logx.WithComponent(handler, "websession"),
@@ -357,17 +347,12 @@ func buildServer(
 		routes.Chat = &clarifyDeps
 		srv.SetBackground(func(ctx context.Context) {
 			svc.Steps()
-			// The suggestion pool refreshes independently of the job worker: it needs a
-			// model but no retrieval loop, and a job pipeline that is unconfigured must not
-			// take the empty state's examples down with it.
 			if pool != nil {
 				go stack.SuggestionRefresher{
 					Deps: pool, Log: logx.WithComponent(handler, "research"),
 				}.Run(ctx)
 			}
 			if svc.Harvest.Retriever == nil || svc.Harvest.Model == nil {
-				// No retrieval or model configured: a job stays in harvesting
-				// rather than failing at the first tool call.
 				return
 			}
 			(&research.Worker{Engine: svc.Engine, Hub: svc.Hub, Log: logx.WithComponent(handler, "research")}).Run(ctx)

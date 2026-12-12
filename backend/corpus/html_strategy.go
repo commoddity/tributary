@@ -11,16 +11,6 @@ import (
 )
 
 // Extracting an HTML page is a ladder, not a single call.
-//
-// Every strategy is a different guess about where the article is. The cheapest
-// and most precise guess goes first; each later one is more permissive and
-// likelier to drag in chrome. A gate sits between the rungs and judges the
-// output rather than the input, because the input is what we do not understand:
-// a template that hides its body in a sidebar, loads it from an AJAX endpoint,
-// or renders it in the browser all look like ordinary HTML at this layer.
-//
-// Adding an approach means implementing HTMLStrategy and appending it to the
-// ladder. Nothing else changes.
 
 // HTMLStrategy is one attempt at turning a fetched page into article text.
 type HTMLStrategy interface {
@@ -33,13 +23,6 @@ type HTMLStrategy interface {
 	Extract(ctx context.Context, page *HTMLPage) (string, error)
 }
 
-// floorSetter is a strategy whose confidence in its own source justifies a
-// different length floor than the default.
-//
-// A heuristic rung guesses where the article is, so a short result from it is
-// usually chrome. A rung that followed the page's own declaration of its body is
-// not guessing, so a short result there is real content: a poem, a notice, a
-// single-paragraph statement. Only such a rung sets this.
 type floorSetter interface {
 	floor() int
 }
@@ -91,15 +74,6 @@ func analyseHTML(item Item, raw []byte, fetcher *Fetcher) *HTMLPage {
 	return page
 }
 
-// chromePatterns match class and id fragments that mark layout rather than
-// content. They cover the common CMS conventions so a page does not have to be
-// named for its chrome to be recognised.
-//
-// Each pattern must be specific enough not to match a content container. A bare
-// "main" would delete `<div id="main" class="entry-content main">`, which on many
-// themes is the article itself. The same applies to "header" and "footer": a
-// theme may name a content block that way, so the match is on the word as it is
-// normally written on chrome, not on any class containing the letters.
 var chromePatterns = []string{
 	"sidebar", "widget", "related-posts", "related-articles", "navigation",
 	"breadcrumb", "menu", "share-", "social", "comments-area", "comment-list",
@@ -107,13 +81,6 @@ var chromePatterns = []string{
 	"promo", "advert", "sponsor",
 }
 
-// collectChrome gathers the text of elements that are layout, for the gate to
-// compare an extraction against.
-//
-// A node holding prose is not chrome, even if its class says it is. Blogger's
-// post lives in a `.widget` container, so collecting that class made the article
-// part of the "chrome" it was then compared against: an extraction of real prose
-// scored 97% overlap with itself and was refused.
 func collectChrome(n *html.Node, sb *strings.Builder) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		if c.Type == html.ElementNode && (boilerplateTags[c.Data] || isChromeElement(c)) && !holdsProse(c) {
@@ -130,9 +97,6 @@ func isChromeElement(n *html.Node) bool {
 	if strings.TrimSpace(attr) == "" {
 		return false
 	}
-	// An element that contains the article is never chrome, whatever its class.
-	// A theme commonly wraps the whole page in `#main` or `.content`, and
-	// deleting that wrapper deletes the story.
 	if countTag(n, "p") > 0 && (countTag(n, "article") > 0 || n.Data == "article") {
 		return false
 	}
@@ -285,9 +249,6 @@ func (e *ExtractionFailure) Error() string {
 	return b.String()
 }
 
-// hint is the most likely cause, inferred from the page rather than guessed from
-// the URL. It is advice, never used to choose a strategy: a wrong hint is
-// harmless, a wrong automatic choice is not.
 func (p *HTMLPage) hint() string {
 	switch {
 	case p.ParagraphsInArticle == 0 && p.Bytes() > 0:
@@ -300,11 +261,6 @@ func (p *HTMLPage) hint() string {
 	}
 }
 
-// HTMLPipeline tries strategies in order and stops at the first body the gate
-// accepts.
-//
-// Every rung works from the same in-memory page, so escalation costs parses and
-// never another request. That is what makes an optimistic first rung affordable.
 type HTMLPipeline struct {
 	Strategies []HTMLStrategy
 	Gate       BodyGate

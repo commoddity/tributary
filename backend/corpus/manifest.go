@@ -1,9 +1,4 @@
 // Package corpus turns a corpus manifest into contract-shaped documents.
-//
-// It is the importer's core: this package does no fetching and no extraction
-// by itself. LoadManifest reads a hand-written JSONL manifest and resolves each
-// line into an Item with a locator and a canonical URL. Extraction adapters
-// consume those items later.
 package corpus
 
 import (
@@ -33,9 +28,9 @@ type Item struct {
 	Line int
 
 	Locator   LocatorKind
-	URL       string // absolute and validated when Locator is LocatorURL
-	File      string // absolute path inside the manifest directory when LocatorFile
-	Canonical string // resolved canonical URL; empty only for kind "other"
+	URL       string
+	File      string
+	Canonical string
 
 	// Deleted marks a tombstone from an export: the item existed and was
 	// removed upstream. A tombstone deletes the stored document and carries no
@@ -117,7 +112,7 @@ func canonicalFor(line int, kind contract.Kind, raw string, isFile bool) (string
 		if isFile {
 			return "", fmt.Errorf("missing canonical_url for a file item of kind %q", kind)
 		}
-		return "", nil // a URL locator defaults to itself; filled by the caller
+		return "", nil
 	}
 	if !contract.ValidURL(raw) {
 		return "", fmt.Errorf("invalid canonical_url %q", raw)
@@ -126,12 +121,6 @@ func canonicalFor(line int, kind contract.Kind, raw string, isFile bool) (string
 }
 
 // itemIdentity resolves the provider and external id for an item.
-//
-// external_id is the idempotency key: it identifies the document for an update,
-// a skip and a delete. Deriving it from the locator would mean a changed URL
-// creates a second document instead of updating the first, so it is required
-// and is never inferred. provider may be omitted only when it derives from the
-// locator's host, because the host is stable for one corpus.
 func itemIdentity(rawURL, rawFile, provider, externalID string) (string, string, error) {
 	e := strings.TrimSpace(externalID)
 	if e == "" {

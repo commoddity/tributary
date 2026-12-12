@@ -21,7 +21,7 @@ func TestFetchCheckHost(t *testing.T) {
 	tests := []struct {
 		name string
 		url  string
-		want string // substring of the expected refusal
+		want string
 	}{
 		{"ftp scheme", "ftp://example.net/x", "scheme"},
 		{"loopback", "http://127.0.0.1/x", "loopback"},
@@ -51,8 +51,6 @@ func TestFetchOversizeBody(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	// A test server is loopback, so bypass the dial guard and exercise the
-	// size bound directly through the reader.
 	_, err := readAllLimited(strings.NewReader(strings.Repeat("x", 5000)), 100)
 	if err == nil || !strings.Contains(err.Error(), "exceeds") {
 		t.Fatalf("readAllLimited err = %v, want an exceeds error", err)
@@ -65,9 +63,6 @@ func TestFetchCrossHostRedirect(t *testing.T) {
 	}))
 	defer target.Close()
 
-	// The redirect target's host differs from the original, which is what the
-	// CheckRedirect policy refuses. Construct the policy's inputs directly so
-	// the test does not need a public host.
 	f := localFetcher(t, nil)
 	via := []*http.Request{{URL: mustURL(t, "https://origin.example/a")}}
 	req := &http.Request{URL: mustURL(t, target.URL+"/b")}
@@ -84,9 +79,6 @@ func TestFetchErrorStatus(t *testing.T) {
 }
 
 func TestBookURLServesAFile(t *testing.T) {
-	// A library CDN commonly serves files as application/octet-stream, so a
-	// generic type must fall back to the extension. A declared HTML type is a
-	// page and must be refused: that is the mistake this guards.
 	tests := []struct {
 		name   string
 		path   string

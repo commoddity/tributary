@@ -8,13 +8,6 @@ import (
 	"github.com/commoddity/tributary/backend/contract"
 )
 
-// wireDocument is the JSON shape `PUT /v1/documents` accepts, matching
-// schemas/document.v1.json field for field.
-//
-// contract.Document deliberately carries no JSON tags: it is decoded from raw
-// JSON at the boundary, never serialised from it. So the importer states the
-// wire shape here, in one place, rather than marshalling the internal struct
-// and hoping the field names agree.
 type wireDocument struct {
 	Provider     string        `json:"provider"`
 	ExternalID   string        `json:"external_id"`
@@ -83,8 +76,6 @@ func EncodeDocument(doc contract.Document) (json.RawMessage, error) {
 		Translator:   doc.Translator,
 		Edition:      doc.Edition,
 	}
-	// Topics is required by the schema as an array; nil would marshal as null,
-	// which the contract rejects.
 	w.Topics = make([]wireTopic, 0, len(doc.Topics))
 	for _, t := range doc.Topics {
 		w.Topics = append(w.Topics, wireTopic{Slug: t.Slug, Name: t.Name, Category: t.Category})

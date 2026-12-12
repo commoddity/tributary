@@ -20,11 +20,6 @@ import (
 )
 
 // evalJudgeAgreement re-scores the same answers several times to measure the judge itself.
-//
-// Every judged number in the project depends on a judge nobody has checked against a person.
-// This is the cheapest check available and it needs no human: submit identical text to the same
-// judge and see whether it returns identical verdicts. The share that changes is the instrument's
-// noise floor, and no difference smaller than it can be called a finding.
 func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval judge-agreement", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -61,18 +56,12 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	// The answers live under a comparison baseline for the research arm, and directly in
-	// Questions for a single-arm run. Both are read, because this is about the judge and not
-	// about which arm produced the text.
 	answers := append([]evals.Answer(nil), rep.Questions...)
 	if rep.Comparison != nil {
 		for _, b := range rep.Comparison.Baselines {
 			answers = append(answers, b.Answers...)
 		}
 	}
-	// Only answers that were judged and carry passages can be re-scored: a plain-model answer
-	// has no passages, so the citation dimensions would fail for want of evidence rather than
-	// for anything the judge decided.
 	usable := make([]evals.Answer, 0, len(answers))
 	for _, a := range answers {
 		if a.Err == "" && strings.TrimSpace(a.Text) != "" && len(a.Passages) > 0 {
@@ -88,8 +77,6 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 		usable = usable[:*limit]
 	}
 
-	// The question is needed for the rubric, and the report carries its own set so the file
-	// stays usable after the set on disk has changed.
 	byID := make(map[string]evals.Question, len(rep.QuestionSet))
 	for _, q := range rep.QuestionSet {
 		byID[q.ID] = q
@@ -122,8 +109,6 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 		JudgeRole: model.RoleUtility,
 	})
 
-	// outcomes[d][answerIndex] is the sequence of pass/fail the judge returned for that
-	// dimension of that answer.
 	outcomes := make(map[evals.Dimension]map[int][]bool)
 	agreement := evals.JudgeAgreement{
 		Label: rep.Set, Answers: len(usable), Runs: *runs,
@@ -133,8 +118,6 @@ func evalJudgeAgreement(args []string, stdout, stderr io.Writer) int {
 		for i, a := range usable {
 			q, ok := byID[a.QuestionID]
 			if !ok {
-				// A report written before the set was recorded in it still has answers worth
-				// re-scoring, but without the question the rubric dimensions are a guess.
 				continue
 			}
 			scored := judge.JudgeAnswer(ctx, q, a, false)

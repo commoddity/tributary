@@ -11,11 +11,6 @@ import (
 )
 
 // extractPDF reads a PDF back as a document and maps its blocks to sections.
-//
-// The structure is an inference: the package decides a heading from text set
-// larger than the body size and a paragraph break from a vertical gap. Chapter
-// titles come out right; a heading level may be a step off, which is why
-// callers assert titles and order, never levels.
 func extractPDF(ctx context.Context, item Item, ref string, opts Options) (Body, error) {
 	raw, err := readRef(ctx, item, ref, opts)
 	if err != nil {
@@ -79,14 +74,6 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 			title = "Opening"
 			path = []string{title}
 		}
-		// The contract requires a non-empty title and a non-empty path element.
-		// A heading whose text collapses to nothing can still leave a path behind,
-		// and one such section rejects the whole document server-side, so the
-		// invariant is enforced here rather than trusted from the parse.
-		// The contract caps a title at 256 characters and requires it non-empty.
-		// A heading can arrive as a collapsed table of contents far longer than
-		// that, which is a parse artifact rather than a real heading: clamp it so
-		// the section still lands, and one bad section cannot reject the document.
 		if strings.TrimSpace(title) == "" {
 			title = "Untitled section"
 		}
@@ -98,8 +85,6 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 
 	blocks := doc.Blocks
 	for _, b := range blocks {
-		// Concrete block types are VALUES, not pointers; a pointer case here
-		// would silently match nothing.
 		switch v := b.(type) {
 		case richdoc.Heading:
 			flush()
@@ -122,8 +107,6 @@ func sectionsFromRichdoc(doc *richdoc.Document) []Section {
 	}
 	flush()
 
-	// Drop sections whose body is empty, but keep a titled chapter so its
-	// heading survives.
 	kept := out[:0]
 	for _, s := range out {
 		if s.Text != "" || s.Title != "Opening" {

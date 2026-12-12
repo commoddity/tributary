@@ -23,15 +23,6 @@ import (
 )
 
 // evalReplay re-writes a finished job's report from its own plan and evidence.
-//
-// This is the only measurement that separates the writer from everything before it. A normal
-// run re-derives the plan and re-retrieves, so two runs of the same question differ for three
-// reasons at once. Freezing the plan and the evidence leaves one: how much the writer varies
-// given identical material.
-//
-// It reports two numbers. Agreement with the stored report says whether this run was
-// reproducible at all; agreement between the replays says how much of the variation is
-// sampling rather than material.
 func evalReplay(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval replay", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -58,7 +49,6 @@ func evalReplay(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *reps < 2 {
-		// One replay cannot be compared with itself, and the whole point is the spread.
 		_, _ = fmt.Fprintf(stderr, "tributary: --reps must be at least 2\n")
 		return 2
 	}
@@ -100,8 +90,6 @@ func evalReplay(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	// Temperature is explicit because it is the variable being tested. -1 means "leave the
-	// provider's default", which is what the run being replayed used unless configured.
 	var temp *float64
 	if *temperature >= 0 {
 		temp = temperature

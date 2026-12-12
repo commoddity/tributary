@@ -9,24 +9,11 @@ import (
 )
 
 // A response body is not always the text the server meant to send.
-//
-// Go's transport decompresses gzip only when the response carries a Content-Encoding
-// header. A caching layer can serve gzip bytes with that header stripped, so extraction
-// sees bytes that are not HTML, the parser salvages what it can, and a gate that only
-// counts letters accepts the wreckage: a real run stored one page as 116 chunks of gzip.
-// Sniffing the container is the fix, not trusting the header — the magic bytes are
-// unambiguous and no HTML page starts with them.
 
 // maxDecodedBytes bounds what a compressed body may expand to, so a small
 // gzip bomb cannot turn a 64 MB limit into an unbounded allocation.
 const maxDecodedBytes = 256 << 20
 
-// decodeBody returns the decompressed form of body when it is a compressed
-// container, and body unchanged otherwise.
-//
-// contentEncoding is the response header. It is only a hint: the magic bytes
-// decide. A body whose header claims gzip but whose bytes are plain is returned
-// as it is, because the honest reading of a corrupt header is the bytes.
 func decodeBody(body []byte, contentEncoding string) ([]byte, error) {
 	switch {
 	case len(body) >= 2 && body[0] == 0x1f && body[1] == 0x8b:

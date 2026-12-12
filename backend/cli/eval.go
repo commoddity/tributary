@@ -101,14 +101,9 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if *maxCost <= 0 {
-		// A missing cap is the one thing this command must never allow: an
-		// unbounded run over a set of theory questions is a real bill.
 		_, _ = fmt.Fprintln(stderr, "tributary: eval run needs a positive --max-cost")
 		return 2
 	}
-	// Baselines and sweeps are real now. The names are validated here, before any
-	// database or provider work, so a typo fails immediately rather than after a
-	// model chain has been built.
 	baselineList, err := evals.ParseBaselines(*baselines)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
@@ -126,9 +121,6 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// Decide the output directory before any work: a private set writing into the
-	// tracked tree is the failure this check exists for, and discovering it after a
-	// paid run would mean the report already exists in the wrong place.
 	resolvedOut, err := evals.OutputDir(*setPath, *outDir)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
@@ -165,7 +157,6 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	}
 	st, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
-		// Name the host and database, never the URL: it carries the password.
 		_, _ = fmt.Fprintf(stderr, "tributary: database unavailable (%s)\n", databaseLabel(cfg.DatabaseURL))
 		return 1
 	}
@@ -176,25 +167,17 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// The eval retriever keeps at least the deepest reported cutoff, because the
-	// search service rejects a request whose limit exceeds the configured keep and
-	// recall@20 would otherwise be unmeasurable.
 	retriever, err := stack.NewRetrieverWithKeep(cfg, st, emb, handler, evals.DeepestCutoff())
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// Retrieval scoring branches here, before any model is built, so the free half
-	// of the evaluation never depends on a configured provider.
 	if *retrievalOnly {
 		return evalScoreRetrieval(ctx, evalRetrievalDeps{
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
 			retriever: retriever, log: log, stdout: stdout, stderr: stderr,
 		})
 	}
-	// A comparison run prices its matrix before any call, then runs the arms it was
-	// asked for. The estimate is refused against the cap rather than allowed to
-	// overshoot mid-matrix.
 	if len(baselineList) > 0 || len(modelSweep) > 0 {
 		return evalCompare(ctx, evalRetrievalDeps{
 			set: set, setPath: *setPath, outDir: *outDir, cfg: cfg, st: st,
@@ -212,18 +195,12 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	}
 
 	prices := model.NewPricesFromConfig(cfg.Models)
-	// Refuse to start when a model this run will call has no price row. A model
-	// with no rate costs zero, and a run whose spend never rises never reaches its
-	// cap, so the cap would be decorative and the bill real.
 	if err := evals.RequirePrices(prices, evalModelRefs(chain, model.Role(*judgeRole))); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
 
 	var prompts internprompts.Loader
-	// Refuse to start on a missing prompt rather than failing every question:
-	// the answer prompt is read per call, but a missing judge prompt would only
-	// surface after the first answer had already been paid for.
 	if _, err := prompts.Text("eval_judge.prompt"); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: eval judge prompt missing: %v\n", err)
 		return 1
@@ -263,9 +240,6 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	report.Config.JudgeRole = *judgeRole
 	report.Config.JudgePromptVersion = judgeVersion
 	report.Config.SetQuestions = len(set.Questions)
-	// What retrieved the passages. Without these the report prints "no reranker"
-	// beside a run the reranker served, so a reader cannot tell what produced the
-	// evidence a verdict is about.
 	report.Config.EmbeddingModel = cfg.EmbedModel
 	report.Config.Reranker = cfg.RerankModel
 	report.Config.RetrievalLimit = evals.DeepestCutoff()
@@ -273,9 +247,6 @@ func evalRun(args []string, stdout, stderr io.Writer) int {
 	report.Config.MaxPerDocument = cfg.SearchMaxPerDocument
 	report.Config.SetPathHash = evals.HashFilePath(*setPath)
 
-	// Calibration is optional: a set with no labels file is judged but not
-	// calibrated, and the report says so rather than implying reliability it never
-	// measured.
 	if cal := calibrate(set, *setPath, report, stderr); cal != nil {
 		report.Calibration = cal
 	}
@@ -340,11 +311,8 @@ func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 			RetrievalLimit: evals.DeepestCutoff(),
 			Keep:           d.cfg.SearchKeep,
 			MaxPerDocument: d.cfg.SearchMaxPerDocument,
-			// The set is identified by a hash, never by its path: a private set's
-			// path can name a corpus, and a report is the file most likely to be
-			// copied somewhere else.
-			SetPathHash:  evals.HashFilePath(d.setPath),
-			SetQuestions: len(d.set.Questions),
+			SetPathHash:    evals.HashFilePath(d.setPath),
+			SetQuestions:   len(d.set.Questions),
 		},
 		Retrieval: report,
 	}
@@ -398,11 +366,6 @@ func splitList(list string) []string {
 }
 
 // evalBaselines runs the comparison arms.
-//
-// It exists separate from the judged runner because the arms differ in shape: the
-// plain baseline answers with no retrieval at all, the grounded arm uses the chat
-// engine, and the research arm drives a whole job. What they share is a per-question
-// loop that respects one cap.
 func evalBaselines(ctx context.Context, d evalRetrievalDeps, baselines []evals.Baseline, maxCost float64) (*evals.Comparison, error) {
 	cmp := &evals.Comparison{}
 	for _, b := range baselines {
@@ -471,14 +434,6 @@ func evalAnswerBaseline(ctx context.Context, d evalRetrievalDeps, b evals.Baseli
 	out.Questions = len(report.Questions)
 	out.Dimensions = dimensionRates(report)
 	out.Answers = report.Questions
-	// The same answers that were judged were also retrieved, so the run can say
-	// whether the gold was supplied. A judged score without that comparison cannot
-	// distinguish bad retrieval from bad generation.
-	//
-	// Only for a baseline that retrieves. An ungrounded arm has no passages, so
-	// computing recall for it returns zero and the report printed "0.000" beside a note
-	// saying it was never asked to retrieve — a zero about nothing, in the one row that
-	// should show dashes.
 	if b.ScoresRetrieval() {
 		if recall, ok := retrievalOf(d.set, out.Answers, d.st); ok {
 			out.Recall = recall
@@ -511,12 +466,6 @@ func dimensionRates(r evals.Report) map[evals.Dimension]*evals.DimensionAgreemen
 	return out
 }
 
-// researchJobDriver is the part of the research service the eval needs: create a job,
-// waive its checkpoint, and advance it.
-//
-// It is an interface so the drive loop can be tested without a database or a scripted
-// model — the loop's job is to stop in the right place and report what happened, which
-// is exactly what a fake can prove and a real service cannot cheaply.
 type researchJobDriver interface {
 	Start(ctx context.Context, owner, question string) (researchJob, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) error
@@ -557,9 +506,6 @@ func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string,
 	return job.State, nil
 }
 
-// maxResearchSteps bounds how many times one job may be advanced, so a job stuck in a
-// non-terminal state cannot hang the matrix. A research job runs planning, harvesting,
-// writing and up to two review loops, so this is generous rather than tight.
 const maxResearchSteps = 40
 
 // terminalJobState reports whether a state will not advance on its own.
@@ -572,15 +518,6 @@ func terminalJobState(state string) bool {
 }
 
 // driveResearchJob advances one job to a terminal state and reports what stopped it.
-//
-// The three outcomes are distinct on purpose: completed, failed, and "still running
-// when the bound was hit". Collapsing the last into either of the others counts a
-// stuck job as a finished one.
-//
-// Approval happens inside the loop as well as before it, because a planner whose plan
-// was cut off at its output budget is retried and the retry lands back in
-// `awaiting_review` with no plan for the pre-loop approval to have covered. Without
-// the in-loop call a measured run recorded the question as skipped rather than failed.
 func driveResearchJob(ctx context.Context, driver researchJobDriver, owner string, job researchJob) (string, error) {
 	if err := driver.Approve(ctx, owner, job.ID); err != nil {
 		return "", fmt.Errorf("approve: %w", err)
@@ -613,20 +550,12 @@ func driveResearchJob(ctx context.Context, driver researchJobDriver, owner strin
 			if terminalJobState(state) {
 				return state, nil
 			}
-			// The worker ran nothing and the job is not terminal, so it is waiting on
-			// something this loop cannot supply.
 			return "", fmt.Errorf("stalled in %q after step %d", state, step+1)
 		}
 	}
 	return "", fmt.Errorf("did not finish within %d steps", maxResearchSteps)
 }
 
-// evalResearchBaseline drives one real research job per question and judges its report,
-// which is the product's primary arm.
-//
-// The plan checkpoint is waived by calling Approve in-process rather than through an HTTP
-// route: an auto-approve reachable from the product would let a reader skip the review the
-// checkpoint exists for.
 func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model.Chain, maxCost float64) (evals.BaselineResult, error) {
 	out := evals.BaselineResult{Baseline: evals.BaselineResearch}
 	driver := researchServiceDriver{svc: stack.NewResearchService(d.cfg, d.st, d.retriever, chain, d.log.Handler())}
@@ -640,14 +569,8 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 
 	owner := "eval-" + evals.HashFilePath(d.setPath)
 	spent := 0.0
-	// The cap is checked before each question against what has actually been spent,
-	// not against a notional budget per question.
 	for _, q := range d.set.Questions {
 		if !q.Answerable() || q.Mode != evals.ModeResearch {
-			// The research arm answers research-shaped questions, and an unanswerable one is
-			// not sent to any arm. The two reasons are reported separately: a single message
-			// saying "mode is research not research" told a reader nothing about why a
-			// question in the set had not run.
 			switch {
 			case !q.Answerable():
 				out.Notes = append(out.Notes, fmt.Sprintf("%s: skipped, class %q is not answerable", q.ID, q.Class))
@@ -676,21 +599,12 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		}
 		out.Questions++
 
-		// Load the report the job wrote. A job that reached "done" with no stored report is a
-		// defect in the job, not an evaluation failure, and is named rather than scored as a
-		// zero — a zero would look like a bad report instead of a missing one.
 		rep, rerr := d.st.LatestReport(ctx, job.ID)
 		if rerr != nil {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: done but its report could not be read: %v", q.ID, rerr))
 			continue
 		}
 
-		// Expand each cited source to the passage the citation points at, not the fragment
-		// the writer quoted. The writer reads clippings of roughly 600 characters and writes
-		// from those, but a reader who clicks a citation gets the whole passage, and the judge
-		// is checking what the citation can support. A measured run judged a report against
-		// 174-character fragments of 1,896-character passages and failed faithfulness on claims
-		// that were in the sections those fragments came from.
 		texts := map[int64]string{}
 		ids := make([]int64, 0, len(rep.Sources))
 		for _, src := range rep.Sources {
@@ -713,14 +627,7 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		}
 
 		ans := evals.ReportToAnswerWithSources(q, rep, resolve)
-		// Keep the report itself, so a person can read what the judge scored. A rubric
-		// percentage does not say whether a reader would use the answer, and without the
-		// document the run cannot produce anything a human can check that against.
 		ans.Report = &rep
-		// Claims are not judged per-report: a report has far more of them than an answer, and
-		// its passages are the sources it cited rather than everything the job read, so a
-		// claim resting on an uncited passage would be reported as unsupported when the
-		// evidence simply was not supplied to the judge.
 		ans = judge.JudgeAnswer(ctx, q, ans, false)
 		if ans.Err != "" {
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))
@@ -728,9 +635,6 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 		out.Answers = append(out.Answers, ans)
 
 		cost := evals.Cost(ans, model.NewPricesFromConfig(d.cfg.Models))
-		// The job itself spends against its own budget inside the research service, which the
-		// ledger records. The eval's own spend is the judging; the cap has to see both, so the
-		// job's reservation is counted as before until the ledger read replaces it.
 		jobCost := d.cfg.ResearchJobBudgetUSD
 		if jobCost <= 0 {
 			jobCost = 0.25
@@ -782,13 +686,9 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 		}
 		id, err := st.FindDocument(ctx, provider, externalID)
 		if err != nil {
-			// A gold item the corpus does not hold is a fault in the set, not a
-			// retrieval result, so it is reported rather than scored zero.
 			return nil, fmt.Errorf("gold %q is not in the corpus: %w", key, err)
 		}
 		ref := evals.DocumentRef{DocumentID: id, Provider: provider, ExternalID: externalID}
-		// The title is what makes a failing report readable, so it is worth a second
-		// lookup; a missing one is not fatal.
 		if meta, merr := st.GetDocumentMeta(ctx, id); merr == nil {
 			ref.Title = meta.Title
 			ref.Kind = string(meta.Kind)
@@ -798,11 +698,6 @@ func resolveGold(ctx context.Context, st *store.Store, keys []string) (map[strin
 	return out, nil
 }
 
-// nameDocument looks up one document's display fields, so a ranked hit outside the
-// gold set can still be named in the report.
-//
-// A ranking that says "(doc 7)" tells a reader nothing. The same ranking saying "The
-// Philippines a Century Hence" tells them why the question failed.
 func nameDocument(ctx context.Context, st *store.Store, id int64) (evals.DocumentRef, bool) {
 	meta, err := st.GetDocumentMeta(ctx, id)
 	if err != nil {
@@ -811,12 +706,6 @@ func nameDocument(ctx context.Context, st *store.Store, id int64) (evals.Documen
 	return evals.DocumentRef{DocumentID: id, Title: meta.Title, Kind: string(meta.Kind)}, true
 }
 
-// retrievalOf scores the documents a judged run actually supplied against the set's
-// gold.
-//
-// This is what turns "3/7 dimensions passed" into a diagnosis. If the gold document
-// was never among the passages, the answer could not have been right and the fault is
-// retrieval. If it was there and the answer still failed, the fault is generation.
 func retrievalOf(set evals.Set, answers []evals.Answer, st *store.Store) (map[int]float64, bool) {
 	ctx := context.Background()
 	byID := make(map[string]evals.Question, len(set.Questions))
@@ -839,7 +728,6 @@ func retrievalOf(set evals.Set, answers []evals.Answer, st *store.Store) (map[in
 		if len(want) == 0 {
 			continue
 		}
-		// Ranked order is the order the engine supplied passages in.
 		ranked := make([]int64, 0, len(a.Passages))
 		for _, p := range a.Passages {
 			ranked = append(ranked, p.DocumentID)
@@ -918,10 +806,6 @@ func evalPublishCheck(args []string, stdout, stderr io.Writer) int {
 }
 
 // evalLabels writes a calibration skeleton for a set.
-//
-// The command exists so a person's labelling is mechanical to start: the question
-// ids and the dimensions each question is scored on come from the loader, so a
-// hand-typed file cannot disagree with the rubric.
 func evalLabels(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval labels", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -948,9 +832,6 @@ func evalLabels(args []string, stdout, stderr io.Writer) int {
 	if target == "" {
 		target = filepath.Join(filepath.Dir(*setPath), "labels.yaml")
 	}
-	// Refuse to overwrite a file that already has verdicts in it: a skeleton
-	// written over real labels would silently destroy the only human judgement the
-	// project has.
 	if _, err := os.Stat(target); err == nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: %s already exists; refusing to overwrite labels\n", target)
 		return 1
@@ -970,10 +851,6 @@ func evalLabels(args []string, stdout, stderr io.Writer) int {
 }
 
 // calibrate loads the labels file beside the set and compares it to the run.
-//
-// A labels file is optional. When it is absent the report is uncalibrated, which
-// is a different statement from "the judge agrees with nobody", so this returns nil
-// rather than an empty report.
 func calibrate(set evals.Set, setPath string, report evals.Report, stderr io.Writer) *evals.AgreementReport {
 	dir := filepath.Dir(setPath)
 	path := filepath.Join(dir, "labels.yaml")
@@ -982,8 +859,6 @@ func calibrate(set evals.Set, setPath string, report evals.Report, stderr io.Wri
 	}
 	labels, err := evals.LoadLabels(path, set)
 	if err != nil {
-		// A labels file that does not match the set is a fault worth surfacing, but
-		// it must not discard a run that was already paid for.
 		_, _ = fmt.Fprintf(stderr, "tributary: calibration skipped: %v\n", err)
 		return nil
 	}
@@ -1021,10 +896,6 @@ func judgeProviderOf(chain *model.Chain, role model.Role) string {
 }
 
 // evalCompare runs a comparison or a sweep.
-//
-// The estimate is computed and refused against the cap before the first call: a
-// sweep multiplies spend by its matrix, and discovering the bill halfway through
-// leaves a partial report the operator did not ask for.
 func evalCompare(
 	ctx context.Context,
 	d evalRetrievalDeps,
@@ -1038,12 +909,8 @@ func evalCompare(
 		Matrix:    matrix,
 		Baselines: baselines,
 		Questions: comparableQuestions(d.set),
-		// The per-question cost is not knowable before retrieval, exactly as the
-		// single-run estimate cannot price prompt length. The estimate is therefore
-		// a count of the cells the matrix will run, and the cap is enforced per cell
-		// as the run proceeds.
-		CostEach: 0,
-		Basis:    "cell count only: per-question cost depends on retrieved length, which is unknown until retrieval runs",
+		CostEach:  0,
+		Basis:     "cell count only: per-question cost depends on retrieved length, which is unknown until retrieval runs",
 	})
 	if est.TotalUSD > 0 {
 		if err := est.WithinCap(maxCost); err != nil {
@@ -1092,9 +959,6 @@ func evalCompare(
 	doc.Config.JudgeRole = string(model.RoleUtility)
 	doc.Config.JudgePromptVersion, _ = internprompts.Loader{}.Version("eval_judge.prompt")
 	doc.JudgePrompt = doc.Config.JudgePromptVersion
-	// Compute the totals before writing. Without this the header printed
-	// "0 scored, 0 failed" and "Dimensions: 0/0 passed" for a comparison run whose baselines
-	// carried real judgements — the numbers were in the file but the summary contradicted them.
 	doc.Finish()
 	if err := doc.Write(d.outDir); err != nil {
 		_, _ = fmt.Fprintf(d.stderr, "tributary: %v\n", err)
@@ -1118,18 +982,13 @@ func comparableQuestions(set evals.Set) int {
 }
 
 // evalSweep runs each variant and ranks them by quality per cost.
-//
-// A variant changes the chat model the grounded arm uses. The override is applied to
-// the chain rather than to a global: a sweep that mutated configured state would make
-// the second variant's result depend on the first.
 func evalSweep(ctx context.Context, d evalRetrievalDeps, matrix []evals.Variant, maxCost float64) ([]evals.VariantScore, error) {
 	scores := make([]evals.VariantScore, 0, len(matrix))
 	spent := 0.0
 	for _, v := range matrix {
 		if spent >= maxCost {
 			scores = append(scores, evals.VariantScore{
-				Name: v.Name,
-				// No measurement happened, so quality and cost are both unknown.
+				Name:        v.Name,
 				CostUnknown: true,
 			})
 			continue
@@ -1190,11 +1049,6 @@ func evalModelRefs(chain *model.Chain, judgeRole model.Role) []evals.ModelRef {
 }
 
 // evalDryRun prints what a run would do without spending anything.
-//
-// The estimate is deliberately a range built from the configured budget rather
-// than a single figure: prompt cost is dominated by retrieved section length,
-// which is not known until retrieval runs, and a falsely precise number would be
-// worse than an honest bracket.
 func evalDryRun(set evals.Set, setPath, outDir string, maxCost float64, stdout io.Writer) int {
 	_, _ = fmt.Fprintf(stdout, "Set: %s (%d questions, kinds: %s)\n", set.Name, len(set.Questions), joinKinds(set.Kinds()))
 	_, _ = fmt.Fprintf(stdout, "File: %s\nOut: %s\n\n", setPath, outDir)
@@ -1207,19 +1061,9 @@ func evalDryRun(set evals.Set, setPath, outDir string, maxCost float64, stdout i
 		}
 		skipped++
 	}
-	// Retrieval-only scoring is the free half of a run: it costs one query
-	// embedding per question (and a rerank if one is configured) and no
-	// generation or judgment. Stating it separately is the difference between an
-	// estimate the operator can act on and a number that hides where the money
-	// goes.
 	_, _ = fmt.Fprintf(stdout, "Retrieval scoring: %d question(s) searched, %d with nothing to find.\n", answerable, skipped)
 	_, _ = fmt.Fprintf(stdout, "  %d query embedding call(s), plus one rerank per search when a reranker is configured.\n\n", answerable)
 
-	// A research question is not one model call. A job plans, harvests each sub-question with
-	// tool calls, writes and then reviews — hundreds of calls, bounded by the job budget rather
-	// than by a per-call estimate. Reporting "2 model calls per question" for a research set was
-	// wrong by two orders of magnitude, which is worse than no estimate: it invites an operator
-	// to start a run they would not have authorised.
 	research := 0
 	for _, q := range set.Questions {
 		if q.Mode == evals.ModeResearch {
@@ -1269,10 +1113,6 @@ func databaseLabel(raw string) string {
 }
 
 // evalLabelSheet writes the two files a person needs to label answers.
-//
-// The sheet is written first and the judge's verdicts second, deliberately. The guarantee
-// is structural: the working document holds no machine opinion, so a person cannot anchor
-// on it even if they wanted to. They would have to open a second file.
 func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval label-sheet", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -1303,9 +1143,6 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
 		return 1
 	}
-	// A report written before the set was recorded in it still has answers worth
-	// labelling. Reading the standards from the set file keeps an older run usable
-	// rather than forcing a paid re-run only to get the notes into the report.
 	if len(report.QuestionSet) == 0 && strings.TrimSpace(*setPath) != "" {
 		set, serr := evals.Load(*setPath)
 		if serr != nil {
@@ -1328,7 +1165,6 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 		dims = parsed
 	}
 
-	// The sheet first, and closed before the verdicts file is even opened.
 	sheetPath := filepath.Join(*outDir, "label-sheet.md")
 	if err := os.WriteFile(sheetPath, []byte(evals.LabelSheet(report, dims, *limit)), 0o644); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: write sheet: %v\n", err)
@@ -1345,13 +1181,6 @@ func evalLabelSheet(args []string, stdout, stderr io.Writer) int {
 }
 
 // evalQuestionImport turns a filled-in question intake into a runnable set.
-//
-// Two input shapes, one output. A markdown sheet holds one person's questions; a form CSV
-// holds every respondent's, one row each. Both end up as a judging-only set, because the
-// author's guessed location was written before seeing the corpus and is not an answer key.
-//
-// Without this the ask stops one step short: somebody has to hand-write YAML before a person's
-// questions can be run, which is where a question gets mistyped and a standard gets dropped.
 func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval question-import", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -1367,8 +1196,6 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: eval question-import flags: %v\n", err)
 		return 2
 	}
-	// One source at a time: two would raise a question about which wins, and a merge is a
-	// feature nobody asked for.
 	inSheet := strings.TrimSpace(*sheetPath)
 	inCSV := strings.TrimSpace(*csvPath)
 	if strings.TrimSpace(*outPath) == "" || (inSheet == "" && inCSV == "") {
@@ -1405,9 +1232,6 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// Problems print before anything is written, because a person needs to know which
-	// questions still lack a standard while the sheet or the spreadsheet is open in front of
-	// them.
 	if len(problems) > 0 {
 		_, _ = fmt.Fprintf(stderr, "%d question(s) need attention:\n", len(problems))
 		for _, p := range problems {
@@ -1423,7 +1247,6 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: marshal set: %v\n", err)
 		return 1
 	}
-	// Validate what we are about to write rather than trusting the builder.
 	if _, err := evals.Parse(body); err != nil {
 		_, _ = fmt.Fprintf(stderr, "tributary: the imported set is not valid: %v\n", err)
 		return 1
@@ -1442,10 +1265,6 @@ func evalQuestionImport(args []string, stdout, stderr io.Writer) int {
 }
 
 // evalReports writes the finished reports from a research run as one readable document.
-//
-// A score says a report satisfied a rubric and does not say whether a reader would use it. The
-// reports themselves are the only evidence for the second question, and without this command
-// they are buried in a JSON file.
 func evalReports(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval reports", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -1474,8 +1293,6 @@ func evalReports(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: parse report: %v\n", err)
 		return 1
 	}
-	// The reports live on the answers, which a research run stores under its comparison
-	// baseline. Both shapes are read so a grounded run's single answer list also works.
 	answers := rep.Questions
 	if rep.Comparison != nil {
 		for _, b := range rep.Comparison.Baselines {
@@ -1503,11 +1320,6 @@ func evalReports(args []string, stdout, stderr io.Writer) int {
 }
 
 // evalReaderReview writes the short review document a single reader fills in.
-//
-// It is deliberately not the labelling sheet. That document measures whether the
-// automatic judge agrees with a person, which needs several raters and a rubric held in
-// mind across many answers. The question one operator can actually answer is whether an
-// answer was any use, and the doc asks only that.
 func evalReaderReview(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval reader-review", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -1556,10 +1368,6 @@ func evalReaderReview(args []string, stdout, stderr io.Writer) int {
 }
 
 // evalLabelImport turns a filled-in sheet into the labels file calibration reads.
-//
-// This is the step that keeps a person in Markdown: without it the workflow ends by asking
-// them to hand-write YAML, which is where a question id gets mistyped and a verdict ends up
-// compared against the wrong answer.
 func evalLabelImport(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval label-import", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -1587,8 +1395,6 @@ func evalLabelImport(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "tributary: %v\n", err)
 		return 1
 	}
-	// Problems are printed before anything is written, because a person needs to know which
-	// lines are still blank while the sheet is still open in front of them.
 	if len(problems) > 0 {
 		_, _ = fmt.Fprintf(stderr, "%d line(s) still to do:\n", len(problems))
 		for _, p := range problems {
@@ -1630,12 +1436,6 @@ func (g *groupFlag) Set(v string) error {
 }
 
 // evalCompareRuns reports ranges across several runs and says whether two groups differ.
-//
-// A single run is a sample, not a value: the same retrieval configuration run four times
-// returned recall@5 in a range of 0.017, because the remote reranker orders the same passages
-// differently each call, and judged runs vary further still because generation is sampled.
-// Naming the noise is the point of this command — a difference smaller than the spread is not
-// a finding, and saying so is more useful than printing two numbers side by side.
 func evalCompareRuns(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("eval compare", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
@@ -1699,7 +1499,6 @@ func readReports(dir string) ([]evals.RunSample, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", dir, err)
 	}
-	// A directory that is itself a run has report.json in it.
 	if raw, err := os.ReadFile(filepath.Join(dir, "report.json")); err == nil {
 		var r evals.Report
 		if err := json.Unmarshal(raw, &r); err == nil {

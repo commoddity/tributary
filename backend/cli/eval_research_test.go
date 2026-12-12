@@ -122,14 +122,6 @@ func TestDriveResearchJob_propagatesAnApproveFailure(t *testing.T) {
 	}
 }
 
-// TestDriveResearchJob_approvesAgainAfterAPlanRetry is the regression for a question lost in a
-// measured run.
-//
-// A planner that returns a plan cut off at its output budget is retried, and the retry lands the
-// job back in `awaiting_review`. The loop approved once before it started, when there was no plan
-// to approve, so the retry sat unreviewed: the job had no evidence, the loop reported "stalled",
-// and the question was recorded as skipped rather than failed. One question in twelve disappeared
-// this way and nothing in the report said so.
 func TestDriveResearchJob_approvesAgainAfterAPlanRetry(t *testing.T) {
 	d := &fakeDriver{states: []string{"harvesting", "awaiting_review", "harvesting", "done"}}
 	state, err := driveResearchJob(t.Context(), d, "owner", researchJob{ID: uuid.New(), State: "planning"})
@@ -139,8 +131,6 @@ func TestDriveResearchJob_approvesAgainAfterAPlanRetry(t *testing.T) {
 	if state != "done" {
 		t.Fatalf("state = %q, want done", state)
 	}
-	// One approval for the first plan, one for the retry: anything less means the retry was
-	// never released.
 	if d.approvals < 2 {
 		t.Fatalf("approved %d time(s), want at least 2 (the second plan was never approved)", d.approvals)
 	}

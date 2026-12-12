@@ -154,8 +154,6 @@ func (v *validator) document(obj object) Document {
 		doc.Edition = &s
 	}
 	if doc.Kind != KindBook && doc.Kind != "" {
-		// Provenance is book-only. A translator on an article is meaningless,
-		// and accepting it would invite guesses elsewhere.
 		if doc.Translator != nil {
 			v.add(CodeInvalidValue, "/translator", "translator is only valid on kind book")
 		}
@@ -520,7 +518,6 @@ func (v *validator) integer(path string, raw json.RawMessage) (int64, bool) {
 		v.add(CodeInvalidType, path, "invalid type at "+path)
 		return 0, false
 	}
-	// Above 2^53 a float64 cannot tell 1.5 from 2, so the value is out of range.
 	if math.Abs(f) >= 1<<53 {
 		v.invalid(path)
 		return 0, false
