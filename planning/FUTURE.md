@@ -705,3 +705,9 @@ pre-question panel.
 - **How to start:** Record the genre on the item at import, compare it against the publication boolean
   on a labelled sample, and offer it as a second pill only once the two disagree often enough to
   matter.
+
+## F18 — Diagrams of the running system
+
+Confirmed as [`planning/intents/F18.md`](planning/intents/F18.md) with tasks T89–T94. It draws the
+runtime architecture, the research-job lifecycle, and the schema ERD with Archify, and refreshes
+the first two at feature close-out. Nothing here is deferred.
