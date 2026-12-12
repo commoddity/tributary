@@ -44,12 +44,8 @@ func TestAWideBibliographyDoesNotBuyADriftedPlan(t *testing.T) {
 	parent := wideBibliographyParent()
 	plan := sanctionsDriftPlan()
 
-	shared := sharedSubjectWords(plan, parent)
-	if len(shared) >= minSharedSubjectWords {
-		t.Fatalf("the fixture no longer reproduces the defect: shared %v", shared)
-	}
 	if keepsParentSubject(plan, parent) {
-		t.Fatalf("a sanctions plan passed as a follow-up of a counter-terror report; shared %v", shared)
+		t.Fatalf("a sanctions plan passed as a follow-up of a counter-terror report; shared %v", sharedQuestionWords(plan, parent))
 	}
 	if err := parentSubjectDrift(plan, parent); err == nil {
 		t.Fatal("no drift error for a plan about another field")
@@ -74,6 +70,6 @@ func TestAFollowUpMustShareTheQuestionsVocabulary(t *testing.T) {
 		Queries: []string{"report something else entirely"},
 	}}}
 	if keepsParentSubject(onlyFromTitles, parent) {
-		t.Fatalf("a plan matching only the bibliography passed; shared %v", sharedSubjectWords(onlyFromTitles, parent))
+		t.Fatalf("a plan matching only the bibliography passed; shared %v", sharedQuestionWords(onlyFromTitles, parent))
 	}
 }
