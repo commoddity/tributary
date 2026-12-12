@@ -114,6 +114,11 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
         message: 'That value is out of the range this instance accepts.',
         detail,
       }
+    case 'debug_export_disabled':
+      return {
+        message: 'Debug export is switched off on this instance. An administrator turns it on with debug.research_export.',
+        detail,
+      }
     case 'cancelled':
       return {
         message: 'That research was cancelled before it finished.',
