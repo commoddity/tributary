@@ -25,19 +25,20 @@ func DocumentFromItem(item Item, body Body) (contract.Document, error) {
 	}
 
 	doc := contract.Document{
-		Provider:   item.Provider,
-		ExternalID: item.ExternalID,
-		Kind:       item.Kind,
-		Title:      item.Title,
-		Authors:    append([]string(nil), item.Authors...),
-		Language:   optional(item.Language),
-		Summary:    optional(item.Summary),
-		MediaURL:   optional(item.MediaURL),
-		DurationS:  item.DurationS,
-		Sections:   body.Sections,
-		Segments:   body.Segments,
-		Topics:     topicsOf(item.Topics),
-		UpdatedAt:  parseTime(item.UpdatedAt),
+		Provider:     item.Provider,
+		ExternalID:   item.ExternalID,
+		Kind:         item.Kind,
+		Title:        item.Title,
+		Authors:      append([]string(nil), item.Authors...),
+		Language:     optional(item.Language),
+		Summary:      optional(item.Summary),
+		MediaURL:     optional(item.MediaURL),
+		DurationS:    item.DurationS,
+		Sections:     body.Sections,
+		Segments:     body.Segments,
+		Topics:       topicsOf(item.Topics),
+		UpdatedAt:    parseTime(item.UpdatedAt),
+		IsJournalism: item.IsJournalism,
 	}
 	if doc.Title == "" {
 		return contract.Document{}, fmt.Errorf("document from item: %s has no title", item.ExternalID)

@@ -117,4 +117,5 @@ type Document struct {
 	// Translator and Edition are book-only provenance. Absent is valid
 	// everywhere and nothing infers them.
 	Translator, Edition *string
+	IsJournalism        bool
 }
