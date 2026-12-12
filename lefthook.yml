@@ -12,6 +12,67 @@ pre-commit:
       run: scripts/check-private-terms.sh --staged
     fixture-terms:
       run: scripts/check-fixture-terms.sh --staged
+    # One line is the default and three is long; a block past ~300 characters means the
+    # code should be split. 300 is three full lines, so the cap encodes the rule rather than
+    # being stricter than it. Measures only the comment lines this commit ADDS, so editing a
+    # word in an older comment does not force a rewrite of it.
+    comment-length:
+      run: |
+        python3 - <<'PY'
+        import re, subprocess, sys
+
+        CAP = 300
+        files = subprocess.run(
+            ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACMR'],
+            capture_output=True, text=True).stdout.split()
+        IS_COMMENT = re.compile(r'^\s*(?:///|//|--|#|\*)')
+        BODY = re.compile(r'^\s*(?:///|//|--|#|\*)\s?(.*)$')
+        HUNK = re.compile(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@')
+
+        hits = []
+        for path in files:
+            if not path.endswith(('.go', '.ts', '.vue', '.mjs', '.js', '.css', '.sql',
+                                  '.prompt', '.sh')):
+                continue
+            if '/sqlc/' in path:      # generated: carries its source's comments
+                continue
+            diff = subprocess.run(['git', 'diff', '--cached', '-U0', '--', path],
+                                  capture_output=True, text=True).stdout
+            # Added comment text, grouped into the runs the hunk wrote.
+            run, run_start, first_line = [], None, None
+            for raw in diff.splitlines():
+                m = HUNK.match(raw)
+                if m:
+                    if run:
+                        hits.append((path, run_start, first_line, ' '.join(run)))
+                    run, run_start = [], None
+                    continue
+                if not raw.startswith('+') or raw.startswith('+++'):
+                    continue
+                text = raw[1:]
+                if not IS_COMMENT.match(text):
+                    if run:
+                        hits.append((path, run_start, first_line, ' '.join(run)))
+                    run, run_start = [], None
+                    continue
+                body = BODY.match(text)
+                if run_start is None:
+                    run_start = m.group(1) if m else '?'
+                run.append((body.group(1) if body else '').strip())
+            if run:
+                hits.append((path, run_start, first_line, ' '.join(run)))
+
+        over = [(p, s, t) for p, s, _, t in hits if len(t) > CAP]
+        if over:
+            print(f'comment length: {len(over)} added block(s) over {CAP} characters:')
+            for path, start, text in over:
+                print(f'  {path}:{start}  {len(text)} chars')
+                print(f'    {text[:90]}...')
+            print('One line is the default and three is long; if it needs more, split the code.')
+            print('  See the Comments section in .cursor/rules/general.mdc')
+            sys.exit(1)
+        print(f'comment length: clean (cap {CAP})')
+        PY
     verify:
       run: make verify
 

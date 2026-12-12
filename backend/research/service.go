@@ -118,22 +118,15 @@ func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
 	return s.resolveScope(ctx, resolver, plan) != nil
 }
 
-// resolveScope decides whether a sub-question's searches are confined to the
-// works the plan named.
+// resolveScope decides whether a sub-question's searches are confined to the works the
+// plan named.
 //
-// Two different intents produce a named work, and only one of them means "confine the
-// search":
+// Only a work the planner named confines, because the question turns on that text; two held
+// works is the floor, since one is a monograph rather than a comparison. A work the reader
+// added means "read this as well", and confining there deleted the corpus from a survey.
 //
-//   - The planner named it, because the question turns on that text. Confining is the
-//     point: a book gets depth instead of competing with every article about it. Two
-//     held works is the floor, because one is a monograph rather than a comparison.
-//   - The reader added it at the checkpoint, which means "read this as well". Confining
-//     there deleted the corpus from a survey: a reader added three works, all held, and
-//     the harvest read only those three, so a report on four mechanisms cited two works
-//     and one of the added works was a two-chunk article that yielded nothing.
-//
-// Plan.FocusOnly is the reader saying they do want the narrower question, and then every
-// named work confines the search however many there are, down to one.
+// Plan.FocusOnly is the reader asking for the narrower question: then every named work
+// confines, down to one.
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
 	named := make([]string, 0, len(plan.Concepts))
 	for _, c := range plan.Concepts {

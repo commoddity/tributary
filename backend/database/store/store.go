@@ -446,19 +446,9 @@ type vectorScanExec interface {
 // applyVectorScanSettings configures pgvector for a nearest-neighbour scan of one
 // embedding set.
 //
-// All three settings are needed together, and none is a tuning preference:
-//
-//   - ef_search sizes the initial candidate window.
-//   - iterative_scan makes the scan keep walking when the `embedding_set_id` filter
-//     rejects a candidate. HNSW post-filters, so without it the scan stops after
-//     ef_search rows taken from the whole table and the filter can discard all of them —
-//     a set holding hundreds of rows comes back short, or empty.
-//   - max_scan_tuples bounds that continued walk, so a filter that matches almost
-//     nothing cannot read the table to the end.
-//
-// One function for every call site because two implementations of this lookup had already
-// drifted: SearchCosineFiltered set iterative_scan and SearchCosine did not, and the
-// unguarded one is what returned fewer rows than its set held on a CI run.
+// All three are load-bearing. ef_search sizes the initial window; iterative_scan keeps the
+// scan walking past a rejected embedding_set_id (HNSW post-filters, so without it a scan
+// returns short or empty); max_scan_tuples bounds that walk.
 func applyVectorScanSettings(ctx context.Context, tx vectorScanExec, efSearch int) error {
 	if _, err := tx.Exec(ctx, "SELECT set_config('hnsw.ef_search', $1, true)", strconv.Itoa(efSearch)); err != nil {
 		return fmt.Errorf("store search: ef_search: %w", err)

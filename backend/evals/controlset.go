@@ -262,21 +262,9 @@ func ControlSetDigest(set ControlSet) string {
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
 
-// keepGenerated replaces a generated control's answer with the one already on disk,
-// so a rebuild reproduces the deterministic controls without changing what was
-// judged.
-//
-// Only a model-written control is kept, and only when the generator prompt version
-// matches. A deterministic control carries no generator version, so comparing two empty
-// versions kept the old text whenever the transform's code changed: a rewrite of
-// `strip_causal` was silently discarded and its fourteen confirmations survived against
-// prose the operator had never seen. A control with no version is code output, and a
-// rebuild is the only way it can change.
-//
-// A transform absent from the new build is carried forward untouched rather than
-// dropped. Regenerating one transform — which is what a brief change to one control
-// requires — would otherwise delete every other generated control in the set, and the
-// measurement built on them with it.
+// keepGenerated replaces a generated control's answer with the one already on disk, so a
+// rebuild reproduces the deterministic controls without changing what was judged. A control
+// absent from the new build is carried forward rather than dropped.
 func keepGenerated(fresh, previous []Control) []Control {
 	held := make(map[string]Control, len(previous))
 	regenerated := make(map[string]bool, len(fresh))
