@@ -28,7 +28,11 @@ below on the whole tree; the rest is the judgment `/sweep-comments` applies.
   suppression names what it stops and why. A blank import's justification counts.
 - One doc comment on an exported identifier, at most 3 lines and 240 characters,
   starting with the identifier and stating what a caller may rely on that the
-  signature does not say. Delete it when it restates the signature.
+  signature does not say. Delete it when it restates the signature. An **exported
+  function or method** may use 5 lines and 500 characters, because a caller
+  deciding whether to call it needs what it does, what it costs and what it
+  refuses. The bans below still apply in full: a comment that narrates history or
+  justifies a shortcut is refused however short it is.
 - One line above a constant or package-level var whose name cannot carry the
   meaning. One line strictly: a second sentence means the name is wrong.
 - A comment on a package-level table (a word list, a lookup map) that names

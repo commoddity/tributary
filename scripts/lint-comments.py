@@ -34,6 +34,15 @@ NARRATION = re.compile(
     re.IGNORECASE,
 )
 MARKER = re.compile(r"\b(TODO|FIXME|HACK|XXX)\b")
+# A comment that says the code deliberately does less than it should, and why, is
+# the justification of a shortcut the guard exists to refuse: the fix belongs in
+# the code, and the comment is where the omission was written down instead.
+LAZY = re.compile(
+    r"\b(for now|for the moment|temporarily|good enough|usually right|"
+    r"usually correct|was too slow|too slow to|was too expensive|could be better|"
+    r"not worth it|acceptable because)\b",
+    re.IGNORECASE,
+)
 TASK_ID = re.compile(r"\b([FT]\d{2,}|S[1-9]\d*)\b(?![a-z])")
 BANNER = re.compile(r"^[-=*_#~]{3,}$")
 DIRECTIVE = re.compile(
@@ -123,6 +132,13 @@ GO_DECL_NAME = re.compile(r"^(?:func|type|var|const)\s+(?:\([^)]*\)\s*)?([A-Za-z
 # place that can be said.
 FILE_PURPOSE_LINES = 3
 FILE_PURPOSE_CHARS = 300
+
+# An exported function's doc comment may explain its purpose across more lines
+# than the generic cap, because a caller deciding whether to use it needs to know
+# what it does, what it costs and what it refuses. It still faces every ban:
+# a comment that justifies a shortcut is narration and is refused.
+EXPORTED_FUNC_LINES = 5
+EXPORTED_FUNC_CHARS = 500
 
 DEBT_FILE = pathlib.Path(__file__).resolve().parent / "lint-comments-debt.txt"
 
@@ -348,6 +364,11 @@ def _generic(c: Comment, stripped: str, body: str) -> Finding | None:
                        "state the rule it enforces", body)
     if COMMENTED_CODE.match(stripped) or COMMENTED_CODE_END.search(stripped):
         return Finding(c.line, len(c.lines), c.column, "commented code", "delete it", body)
+    lazy = LAZY.search(stripped)
+    if lazy:
+        return Finding(c.line, len(c.lines), c.column, "shortcut justification",
+                       f"'{lazy.group(1).strip()}': the code should do the thing, not explain "
+                       "why it does not", body)
     return None
 
 
@@ -399,6 +420,14 @@ def judge(c: Comment, header_ok: bool, package_names: set[str] | None = None) ->
                            f"{len(parts)} lines, {len(stripped)} chars; a file-purpose comment "
                            f"caps at {FILE_PURPOSE_LINES} lines and {FILE_PURPOSE_CHARS} chars",
                            body)
+        return _generic(c, stripped, body)
+    if c.kind == "func" and c.symbol and c.symbol[0].isupper():
+        if len(parts) > EXPORTED_FUNC_LINES or len(stripped) > EXPORTED_FUNC_CHARS:
+            return Finding(c.line, len(c.lines), c.column, "exported func too long",
+                           f"{len(parts)} lines, {len(stripped)} chars; an exported function's "
+                           f"doc comment caps at {EXPORTED_FUNC_LINES} lines and "
+                           f"{EXPORTED_FUNC_CHARS} chars",
+                           body, c.symbol)
         return _generic(c, stripped, body)
     if header_ok and len(parts) <= HEADER_LINES and len(stripped) <= HEADER_CHARS:
         return None
@@ -605,6 +634,29 @@ def selftest() -> int:
          "package p\n", go),
         ("a file purpose comment of four lines", False,
          "// one\n// two\n// three\n// four\npackage p\n", go),
+        ("an exported func explaining its purpose in five lines", True,
+         "package p\n"
+         "// DraftPlan asks the model for a plan, validates it, and retries once\n"
+         "// when the first draft is invalid. It reads facet names so the skeleton\n"
+         "// can use the corpus vocabulary. It does not search, because retrieval\n"
+         "// waits for approval, and a plan that searched before approval would\n"
+         "// spend the job budget on a plan nobody has read yet.\n"
+         "func DraftPlan() {}\n", go),
+        ("an exported func narrating its history", False,
+         "package p\n"
+         "// DraftPlan asks the model for a plan. It used to retry three times.\n"
+         "func DraftPlan() {}\n", go),
+        ("an exported func justifying a shortcut", False,
+         "package p\n"
+         "// DraftPlan asks the model for a plan. It skips validation because the\n"
+         "// model is usually right.\n"
+         "func DraftPlan() {}\n", go),
+        ("an unexported func with the same comment", False,
+         "package p\n"
+         "// draftPlan asks the model for a plan and retries once when the first\n"
+         "// draft is invalid, reading facet names so the skeleton can use the\n"
+         "// corpus vocabulary rather than invented terms.\n"
+         "func draftPlan() {}\n", go),
     ]
     failed = 0
     for name, want_allowed, source, spec in cases:
