@@ -69,9 +69,6 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
 		Conversations: st, Log: log,
 	}
-	// A clarification cannot run without a chat model, so the zero Clarifier is left in
-	// place then: it reports "no report" rather than panicking on a nil chain. The case
-	// is also unreachable in practice, because writing a report needs that same model.
 	if chain != nil {
 		engine := clarify.NewEngine(retriever, chain, log, cfg.SearchKeep)
 		engine.Budget = reading.Budget{

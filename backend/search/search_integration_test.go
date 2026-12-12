@@ -268,8 +268,6 @@ func TestListFacetsSample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Facets count the whole shared test database, and every integration
-	// package seeds it concurrently, so only this provider's share is asserted.
 	mine, err := st.CountDocumentsByProvider(t.Context(), provider)
 	if err != nil {
 		t.Fatal(err)

@@ -42,11 +42,6 @@ type Hit struct {
 }
 
 // Diversify caps chunks per document and source, then merges adjacent ordinals.
-//
-// A maxPerDocument of zero or less means no per-document cap. That exists for a
-// question about one named work: the cap is what stops a broad query being
-// filled by one article's near-duplicates, and it is the wrong tool when the
-// reader asked about that article.
 func Diversify(fused []Fused, keep, maxPerDocument, maxPerSource int) []Hit {
 	kept := make([]Fused, 0, keep)
 	docs := make(map[int64]int, keep)

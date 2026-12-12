@@ -26,10 +26,6 @@ type Retriever interface {
 	Search(ctx context.Context, req SearchRequest) (SearchResponse, error)
 	Fetch(ctx context.Context, req FetchRequest) (FetchResult, error)
 	Expand(ctx context.Context, chunkID int64) (reading.Unit, error)
-	// ExpandWhole returns the chunk's parent text without clipping it to the
-	// reading cap, together with its token count, so a caller assembling a
-	// bounded prompt can decide whether to include it. Expand keeps its
-	// single-unit cap because it serves clients that display one passage.
 	ExpandWhole(ctx context.Context, chunkID int64) (reading.Unit, int, error)
 	ListFacets(ctx context.Context) (Facets, error)
 }
@@ -84,9 +80,6 @@ type searchStore interface {
 }
 
 // suggestionFacets is the optional half of the store that the suggestion writer uses.
-//
-// Separate from `searchStore` so every test fake in this package does not have to implement
-// it: a store without it simply reports no authors, and the prompt falls back to topics.
 type suggestionFacets interface {
 	FacetAuthors(ctx context.Context) ([]store.AuthorFacet, error)
 	FacetFoundational(ctx context.Context) ([]store.FoundationalFacet, error)
@@ -108,10 +101,6 @@ var _ Retriever = (*Service)(nil)
 
 const shortQueryAlnum = 3
 
-// rerankMinimumCandidates is the fused-list size below which the reranker is
-// skipped. A few dozen rows cost about two cents per thousand requests at the
-// default window, and reordering fewer than this buys nothing a reader notices
-// while still billing every passage twice.
 const rerankMinimumCandidates = 20
 
 // Search validates req, fuses BM25 with vectors, and diversifies the top hits.
@@ -121,10 +110,6 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		s.logFailure(err)
 		return SearchResponse{}, err
 	}
-	// A request that lifts the per-document cap also needs a wider keep, or the
-	// extra passages of one document are pruned before they reach the caller:
-	// keep is the size of the diversified list, and it defaults to 12 because a
-	// broad query wants a dozen documents, not sixty chunks of one.
 	keep := s.options.Keep
 	maxPerDocument := s.options.MaxPerDocument
 	maxPerSource := s.options.MaxPerSource
@@ -134,12 +119,6 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 			if req.Limit > keep {
 				keep = req.Limit
 			}
-			// A scoped request reads one work, and one work is by definition one
-			// source. Leaving the source cap in place limited a 410-chunk book to
-			// four passages *total*: 200 candidates went in and two results came
-			// out. The source cap exists to stop one publication filling a broad
-			// result set, which is the same goal as the document cap and wrong
-			// for the same reason when the reader named the work.
 			maxPerSource = MaxPerDocumentUnlimited
 		}
 	}
@@ -184,9 +163,6 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 	var window []Fused
 	var reranked, degraded bool
 	if req.SkipRerank {
-		// Caller asked for fused order. Do not call the reranker at all: a
-		// harvest search that spent ten seconds per query waiting for a remote
-		// reranker is what pushed the harvest past its lease.
 		window = fused
 	} else {
 		window, reranked, degraded, err = s.rerankFused(ctx, req.Query, fused)
@@ -220,9 +196,6 @@ func (s *Service) Search(ctx context.Context, req SearchRequest) (SearchResponse
 		"vector_candidates", len(vectorRows),
 		"reranked", reranked,
 		"degradation", degradation,
-		// Shape, never the text: an all-zero result is indistinguishable from an
-		// over-filtered or over-long query without these, and that ambiguity cost
-		// a debugging session.
 		"query_runes", utf8.RuneCountInString(req.Query),
 		"filters", filterCount(filter),
 	)
@@ -236,10 +209,6 @@ func (s *Service) rerankFused(ctx context.Context, query string, fused []Fused) 
 	if s.options.Reranker == nil || len(fused) == 0 {
 		return fused, false, false, nil
 	}
-	// A short fused list is already a precise answer: reranking it would bill
-	// every candidate twice (once in query x documents, once as document
-	// tokens) to reorder a handful of rows. The floor is deliberately below the
-	// configured window, so a narrow query costs nothing.
 	if len(fused) < rerankMinimumCandidates {
 		return fused, false, false, nil
 	}
@@ -363,14 +332,6 @@ func (s *Service) expand(ctx context.Context, chunkID int64) (reading.Unit, erro
 	return s.unit(row, chunkID, text, span, truncated), nil
 }
 
-// ExpandWhole returns the chunk's parent text without clipping it to
-// reading.MaxTokens.
-//
-// It exists for prompt assembly, which has its own total budget and must choose
-// between a whole section and nothing rather than accept a silently shortened
-// one. The second return is the text's token count, so a caller can budget
-// before spending. Expand stays the single-unit surface for the API and MCP,
-// where one passage is displayed and the cap is the right behaviour.
 func (s *Service) ExpandWhole(ctx context.Context, chunkID int64) (reading.Unit, int, error) {
 	start := time.Now()
 	unit, tokens, err := s.expandWhole(ctx, chunkID)

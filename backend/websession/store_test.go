@@ -37,7 +37,6 @@ func TestStoreRefreshesBeforeExpiryAndReusesTheNewToken(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 
-	// Well inside the lifetime: no refresh.
 	token, err := store.AccessToken(t.Context(), id)
 	if err != nil {
 		t.Fatalf("AccessToken: %v", err)
@@ -46,7 +45,6 @@ func TestStoreRefreshesBeforeExpiryAndReusesTheNewToken(t *testing.T) {
 		t.Fatalf("got %q after %d refreshes, want the original with none", token, ref.calls.Load())
 	}
 
-	// Inside the skew window: one refresh, and the new token is kept.
 	clock.at = now.Add(45 * time.Second)
 	token, err = store.AccessToken(t.Context(), id)
 	if err != nil {
@@ -60,8 +58,6 @@ func TestStoreRefreshesBeforeExpiryAndReusesTheNewToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AccessToken: %v", err)
 	}
-	// A second refresh here would be the rotation replay a real server reads as
-	// theft, so the stored token must be reused until it too is near expiry.
 	if token != "new-1" || ref.calls.Load() != 1 {
 		t.Fatalf("got %q after %d refreshes, want the cached new-1", token, ref.calls.Load())
 	}
@@ -85,8 +81,6 @@ func TestStoreDropsTheSessionWhenTheRefreshIsRefused(t *testing.T) {
 	if _, err := store.AccessToken(t.Context(), id); !errors.Is(err, websession.ErrNoSession) {
 		t.Fatalf("got %v, want ErrNoSession", err)
 	}
-	// One refused refresh must sign the reader out rather than fail every later
-	// request against a token that can never be renewed.
 	if _, err := store.Get(id); !errors.Is(err, websession.ErrNoSession) {
 		t.Fatalf("session survived a refused refresh: %v", err)
 	}
@@ -125,12 +119,10 @@ func TestLoginRedirectsWithPKCEAndRefusesAnOpenRedirect(t *testing.T) {
 			t.Fatalf("authorize URL is missing %s: %s", want, loc)
 		}
 	}
-	// The client secret never reaches the browser.
 	if strings.Contains(loc, "secret") {
 		t.Fatalf("authorize URL leaks the secret: %s", loc)
 	}
 
-	// An absolute URL in return_to would make this an open redirect.
 	rec = httptest.NewRecorder()
 	h.Login(rec, httptest.NewRequest(http.MethodGet, "/v1/auth/login?return_to=https%3A%2F%2Fevil.example%2Fsteal", nil))
 	for _, c := range rec.Result().Cookies() {
@@ -145,13 +137,10 @@ func TestCallbackSetsAnHttpOnlyLaxSessionAndLandsOnTheReturnPath(t *testing.T) {
 	srv := &fakeAuthServer{}
 	h := newHandlers(t, srv)
 
-	// Start a sign-in so the state cookie exists, as a browser would.
 	login := httptest.NewRecorder()
 	h.Login(login, httptest.NewRequest(http.MethodGet, "/v1/auth/login?return_to=%2Fresearch%2Fabc", nil))
 	loc := login.Header().Get("Location")
 	state := queryParam(t, loc, "state")
-	// The authorization server sees the nonce in the request and echoes it inside
-	// the id_token; the fake does the same.
 	srv.nonce.Store(queryParam(t, loc, "nonce"))
 
 	cb := httptest.NewRecorder()
@@ -180,7 +169,6 @@ func TestCallbackSetsAnHttpOnlyLaxSessionAndLandsOnTheReturnPath(t *testing.T) {
 	if !session.HttpOnly {
 		t.Error("the session cookie is readable by script; it must be HttpOnly")
 	}
-	// Strict would withhold the cookie on the auth server's redirect back.
 	if session.SameSite != http.SameSiteLaxMode {
 		t.Errorf("SameSite = %v, want Lax", session.SameSite)
 	}
@@ -188,7 +176,6 @@ func TestCallbackSetsAnHttpOnlyLaxSessionAndLandsOnTheReturnPath(t *testing.T) {
 	if _, err := h.Store.Get(session.Value); err != nil {
 		t.Fatalf("the cookie names no session: %v", err)
 	}
-	// The secret goes to the auth server's token endpoint, unauthenticated never.
 	if got := srv.secretSent.Load(); got == "" {
 		t.Fatal("the token request carried no client_secret")
 	}
@@ -265,7 +252,6 @@ func TestBearerBridgesTheCookieToAHeaderAndClearsADeadOne(t *testing.T) {
 		t.Fatalf("upstream saw %q", seen)
 	}
 
-	// A cookie naming no session must be cleared, not left to be retried forever.
 	rec := httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/v1/whoami", nil)
 	req.AddCookie(&http.Cookie{Name: websession.CookieName, Value: "stale"})

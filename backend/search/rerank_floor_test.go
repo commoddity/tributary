@@ -12,11 +12,6 @@ import (
 )
 
 // A fused list shorter than the floor is not sent to the reranker at all.
-//
-// Reranking is billed per passage twice (query x documents, then document
-// tokens), so reordering a handful of rows costs money and changes nothing a
-// reader notices. The skip must be a real skip: no request, no degradation
-// warning, and fused order kept.
 func TestRerankSkipsAShortFusedList(t *testing.T) {
 	fused := shortFused(rerankMinimumCandidates - 1)
 	fake := &rerank.Fake{}

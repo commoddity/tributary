@@ -31,7 +31,6 @@ func TestNextUTCMidnight(t *testing.T) {
 		{
 			name: "a non-UTC instant uses its UTC day",
 			now:  time.Date(2026, 12, 3, 23, 30, 0, 0, time.FixedZone("x", 3600)),
-			// 2026-12-03T22:30Z, so the next UTC midnight is 2026-12-04T00:00Z.
 			want: time.Date(2026, 12, 4, 0, 0, 0, 0, time.UTC),
 		},
 	}

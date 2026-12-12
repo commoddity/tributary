@@ -48,8 +48,7 @@ func TestEstimate(t *testing.T) {
 			prices:      priceTable(),
 			maxOutput:   1000,
 			promptBytes: 4000,
-			// 1000 input tokens * 0.14/Mtok + 1000 output * 0.28/Mtok
-			want: 1000*0.14/1e6 + 1000*0.28/1e6,
+			want:        1000*0.14/1e6 + 1000*0.28/1e6,
 		},
 		{
 			name:        "no prompt still reserves the output budget",
@@ -66,8 +65,6 @@ func TestEstimate(t *testing.T) {
 			want:        0,
 		},
 		{
-			// A zero table, which a caller gets by not configuring prices at all, must
-			// not panic or price anything.
 			name:        "a zero table estimates zero",
 			prices:      model.PriceTable{},
 			maxOutput:   1000,

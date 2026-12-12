@@ -60,9 +60,6 @@ type loaded struct {
 }
 
 // Load reads the embedded examples and then each operator directory.
-// A missing directory, an invalid file, or two operator files with the same
-// name fails the load. An operator file replaces a shipped example of the
-// same name.
 func Load(dirs []string) (Catalog, error) {
 	var items []loaded
 	byName := map[string]int{}

@@ -1,8 +1,4 @@
 // Package websession holds the browser's session on the server.
-//
-// The web app no longer receives OAuth tokens. It gets one opaque session cookie,
-// and the tokens behind it stay here, so a page refresh costs nothing and a script
-// running in the page has nothing to steal.
 package websession
 
 import (
@@ -38,11 +34,6 @@ type Refresher interface {
 }
 
 // Store keeps sessions in memory, keyed by an unguessable id.
-//
-// In memory on purpose: a session that outlives the process would have to be
-// written down, and the whole point of this package is that credentials are not.
-// The cost is that restarting the API signs everyone out, which is the same
-// position the browser-only client was in on every refresh.
 type Store struct {
 	mu       sync.Mutex
 	sessions map[string]*Session
@@ -119,10 +110,6 @@ func (s *Store) Delete(id string) {
 }
 
 // Sweep drops every session past its TTL and returns how many went.
-//
-// Without it a session that is never presented again keeps its refresh token in
-// memory for the life of the process: expiry is checked on access, so an
-// abandoned session is never reached to be cleaned up. Run it from a slow ticker.
 func (s *Store) Sweep() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -144,12 +131,6 @@ func (s *Store) Len() int {
 	return len(s.sessions)
 }
 
-// AccessToken returns a usable access token for id, refreshing when it is close
-// to expiry.
-//
-// The refresh happens under the lock so two concurrent requests cannot both
-// spend the same refresh token: with rotation on, the loser would be treated as
-// a replay and the whole family would be revoked.
 func (s *Store) AccessToken(ctx context.Context, id string) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -166,15 +147,12 @@ func (s *Store) AccessToken(ctx context.Context, id string) (string, error) {
 		return sess.Tokens.AccessToken, nil
 	}
 	if s.refresh == nil || sess.Tokens.RefreshToken == "" {
-		// No way back: the caller re-authenticates rather than using a dead token.
 		delete(s.sessions, id)
 		return "", ErrNoSession
 	}
 
 	fresh, err := s.refresh.Refresh(ctx, sess.Tokens.RefreshToken)
 	if err != nil {
-		// A refused refresh token is spent. Dropping the session sends the reader
-		// through sign-in once instead of failing every request afterwards.
 		delete(s.sessions, id)
 		return "", ErrNoSession
 	}

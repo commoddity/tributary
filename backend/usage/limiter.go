@@ -129,7 +129,6 @@ func (l *Limiter) Reserve(ctx context.Context, in ReserveInput) (*Handle, error)
 	}
 	limits, err := l.Overrides.For(ctx, in.Subject)
 	if err != nil {
-		// A management-API outage must not break chat: use the configured limits.
 		l.logger().WarnContext(ctx, "usage", "outcome", "fallback", "operation", "overrides", "error_class", "overrides")
 		limits = Limits{DailyQuick: l.Settings.DailyQuick, DailyResearch: l.Settings.DailyResearch}
 	}

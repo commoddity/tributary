@@ -14,7 +14,6 @@ import (
 // every request with "this job has no report" after the route has already sent 200.
 // That reached the reader as a question that vanished with no error at all.
 func TestNewResearchService_wiresTheClarifier(t *testing.T) {
-	// The pool is lazy, so this needs no database; the Service is only constructed.
 	st, err := store.Open(context.Background(), "postgres://u:p@127.0.0.1:1/none?sslmode=disable")
 	if err != nil {
 		t.Fatalf("open store: %v", err)

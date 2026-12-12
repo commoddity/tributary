@@ -9,9 +9,6 @@ import (
 	"github.com/commoddity/tributary/backend/websession"
 )
 
-// A cookie is attached by the browser automatically, so a state-changing request
-// must prove it came from this app. These cases pin both halves: a cross-site POST
-// with a valid cookie is refused, and the ordinary same-origin request still works.
 func TestBearerRefusesACrossOriginMutation(t *testing.T) {
 	t.Parallel()
 	now := time.Now()

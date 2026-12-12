@@ -145,8 +145,6 @@ func (h *Handlers) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// A new id on every sign-in, so a session fixed by an attacker is replaced
-	// rather than reused.
 	if old, err := r.Cookie(CookieName); err == nil {
 		h.cfg.Store.Delete(old.Value)
 	}
@@ -195,8 +193,6 @@ func (h *Handlers) Session(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	// Permissions are for rendering only: the API enforces them on every route,
-	// so a stale list here can hide a control but never grant one.
 	writeJSON(w, http.StatusOK, map[string]any{
 		"subject":     sess.Subject,
 		"permissions": PermissionsOf(sess.Tokens.AccessToken),
@@ -204,11 +200,6 @@ func (h *Handlers) Session(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Bearer converts the session cookie into the Authorization header the existing
-// route middleware already understands.
-//
-// This is the seam that keeps the change small: every protected route stays
-// registered against a bearer token, and the browser simply no longer holds one.
 func (h *Handlers) Bearer(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := r.Cookie(CookieName)
@@ -216,10 +207,6 @@ func (h *Handlers) Bearer(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		// The cookie is attached by the browser automatically, so a request that
-		// changes something must prove it came from this origin. SameSite=Lax
-		// already keeps the cookie off a cross-site POST; this is the second lock,
-		// and it also covers a browser that treats Lax as unspecified.
 		if !sameOrigin(r) {
 			h.log.WarnContext(r.Context(), "session", "outcome", "rejected", "operation", "origin", "error_class", "cross_origin")
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "cross_origin", "message": "cross-origin request refused"})
@@ -228,8 +215,6 @@ func (h *Handlers) Bearer(next http.Handler) http.Handler {
 		token, err := h.cfg.Store.AccessToken(r.Context(), c.Value)
 		if err != nil {
 			if errors.Is(err, ErrNoSession) {
-				// The session is gone, so the cookie is a lie. Clear it rather than
-				// letting the browser keep presenting it.
 				h.setSession(w, "")
 			}
 			next.ServeHTTP(w, r)
@@ -246,18 +231,11 @@ var safeMethods = map[string]bool{
 }
 
 // sameOrigin reports whether r came from this app.
-//
-// Sec-Fetch-Site is the direct answer where the browser sends it; otherwise the
-// Origin header is compared to Host. A missing Origin on a mutating request is
-// refused: some non-browser client could omit it, and such a client would have no
-// cookie to replay anyway.
 func sameOrigin(r *http.Request) bool {
 	if safeMethods[r.Method] {
 		return true
 	}
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
-		// same-origin is this app; none is a direct navigation or a non-browser
-		// client, which cannot have the cookie either.
 		return site == "same-origin" || site == "none"
 	}
 	origin := r.Header.Get("Origin")
@@ -291,8 +269,6 @@ func (h *Handlers) setState(w http.ResponseWriter, value string) {
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   h.cfg.Secure,
-		// Lax, not Strict: the authorization server redirects here from another
-		// origin, and Strict would withhold this cookie and fail every sign-in.
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(stateTTL.Seconds()),
 	})
@@ -336,8 +312,6 @@ func (h *Handlers) setSession(w http.ResponseWriter, id string) {
 		Path:     "/",
 		HttpOnly: true,
 		Secure:   h.cfg.Secure,
-		// Lax for the same reason as the state cookie: the callback arrives from
-		// the authorization server's origin.
 		SameSite: http.SameSiteLaxMode,
 	}
 	if id == "" {
@@ -346,12 +320,6 @@ func (h *Handlers) setSession(w http.ResponseWriter, id string) {
 	http.SetCookie(w, c)
 }
 
-// IsLoopback reports whether raw is a local development origin, where a Secure
-// cookie cannot be set and does not need to be.
-//
-// Parsed rather than prefix-matched: "http://127.0.0.1.evil.example" begins with
-// "http://127.0.0.1", so a prefix test would mark a real deployment's cookie
-// non-Secure on the strength of a hostname that only starts the same way.
 func IsLoopback(raw string) bool {
 	u, err := url.Parse(raw)
 	if err != nil {

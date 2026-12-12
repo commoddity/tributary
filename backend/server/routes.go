@@ -45,7 +45,6 @@ type AdminDeps struct {
 
 // Mount registers every endpoint this process should serve from d.
 func Mount(srv *Server, d Deps) {
-	// Health and readiness are public so probes work without a token.
 	srv.HandlePublic("GET /healthz", HealthHandler())
 	srv.HandlePublic("GET /readyz", srv.ReadyHandler())
 	srv.Handle("GET /v1/whoami", auth.ChatUse, WhoamiHandler())
@@ -53,9 +52,6 @@ func Mount(srv *Server, d Deps) {
 	if d.WebAuth != nil {
 		srv.HandlePublic("GET /v1/auth/config", api.AuthConfigHandler(*d.WebAuth))
 	}
-	// The browser's sign-in. Login and callback are public by necessity: the
-	// point of them is that no session exists yet. Logout and session are public
-	// for the same reason in reverse, and neither grants access to anything.
 	if d.WebSession != nil {
 		srv.HandlePublic("GET /v1/auth/login", http.HandlerFunc(d.WebSession.Login))
 		srv.HandlePublic("GET /v1/auth/callback", http.HandlerFunc(d.WebSession.Callback))
@@ -86,8 +82,6 @@ func Mount(srv *Server, d Deps) {
 		h := api.NewResearch(d.Research.Runner, d.Research.Log)
 		srv.Handle("POST /v1/research", auth.ResearchRun, h.Post)
 		srv.Handle("GET /v1/research", auth.ResearchRun, h.List)
-		// The empty state's examples. Registered under the research family but its own
-		// reader: it is a cheap read a first paint waits on, not a job lookup.
 		srv.Handle("GET /v1/research/suggestions", auth.ResearchRun,
 			http.HandlerFunc(api.NewSuggestions(d.Research.Suggestions).Get))
 		srv.Handle("GET /v1/research/methods", auth.ResearchRun, h.Methods)
@@ -102,8 +96,6 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("GET /v1/research/{id}/export.md", auth.ResearchRun, h.ExportMarkdown)
 		srv.Handle("GET /v1/research/{id}/export.html", auth.ResearchRun, h.ExportHTML)
 		srv.Handle("GET /v1/research/{id}/export.epub", auth.ResearchRun, h.ExportEPUB)
-		// A thread holds several reports once it is followed up. Compiling writes one
-		// combined report into the thread; the formats are the same renderer over it.
 		srv.Handle("POST /v1/research/{id}/compile", auth.ResearchRun, h.Compile)
 		srv.Handle("GET /v1/research/{id}/compile.md", auth.ResearchRun, h.CompileMarkdown)
 		srv.Handle("GET /v1/research/{id}/compile.html", auth.ResearchRun, h.CompileHTML)

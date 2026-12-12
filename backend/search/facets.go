@@ -84,9 +84,6 @@ func (s *Service) ListFacets(ctx context.Context) (Facets, error) {
 	if err != nil {
 		return Facets{}, err
 	}
-	// Authors and the oldest works are optional: they feed the suggestion writer, and an
-	// instance whose store predates those queries should still serve the facets the rest of
-	// the app reads. A failure leaves the list empty rather than failing the request.
 	var authors []store.AuthorFacet
 	var foundational []store.FoundationalFacet
 	if extra, ok := s.store.(suggestionFacets); ok {
