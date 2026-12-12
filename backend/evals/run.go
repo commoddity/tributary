@@ -42,9 +42,10 @@ type Answer struct {
 	Ungrounded        []clarify.Ungrounded `json:"ungrounded,omitempty"`
 	// Claims is the per-claim check: each claim either has a passage sentence quoted in
 	// its support — verified in code — or is reported as unsupported.
-	Claims *ClaimReport   `json:"claims,omitempty"`
-	Report *report.Report `json:"report,omitempty"`
-	Err    string         `json:"error,omitempty"`
+	Claims       *ClaimReport   `json:"claims,omitempty"`
+	Report       *report.Report `json:"report,omitempty"`
+	Continuation *Continuation  `json:"continuation,omitempty"`
+	Err          string         `json:"error,omitempty"`
 }
 
 // Passage is the evaluation-side view of one supplied passage, keeping only what
