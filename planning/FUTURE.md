@@ -721,3 +721,21 @@ The sweep that moved every sentinel error into its package's `errors.go` was don
 2026-12-12 and is complete. `scripts/lint-errors-debt.txt` stands empty, which is the state the
 check enforces: a new `var Err… = errors.New(…)` outside an `errors.go` is refused rather than
 counted.
+
+### Sweep the doc and field comments the newer rules refuse
+
+- **What:** Delete the doc comments on unexported identifiers, the multi-line comments on
+  unexported constants, and the struct-field comments that `.cursor/rules/comments.mdc` bans.
+- **Why deferred:** 251 files carry 1,187 of them, counted in `scripts/lint-comments-debt.txt`.
+  The rule and its check landed in the follow-up-drift work, ratcheted per file so the tree could
+  stay green; paying the debt in that change would have meant a diff of thousands of comment
+  deletions wrapped around the actual fix. Two classes were also invisible until then: the
+  scanner could not see a struct field's comment at all, and it treated a multi-line comment on a
+  constant as allowed.
+- **Depends on:** Nothing. `make lint-comments` runs in `make verify`.
+- **How to start:** One package per commit. Delete a comment rather than shortening it: the rule
+  keeps a doc comment only on an exported identifier, and one line above a constant whose name
+  cannot carry the measured limit. Where a comment carried a constraint rather than a restatement,
+  encode it first as a named constant or a test, then delete the prose. Lower that package's count
+  in `scripts/lint-comments-debt.txt` in the same commit; a file that reaches zero loses its line,
+  and the guard names whatever is left.
