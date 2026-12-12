@@ -264,7 +264,8 @@ report line states what was asked, never what was measured.
 | S1 | Record the question scope plan. | `867f823` |
 | S2 | Store a job's scope on its row. | `512eea9` |
 | S3 | Resolve and validate a create's scope. | `d897fbb` |
-| S4 | Accept a scope and the reader's works on a first question. | — |
+| S4 | Accept a scope and the reader's works on a first question. | `ec28eb8` |
+| S5 | Apply the stored scope to every harvest search. | — |
 
 S2 departs from the plan's original shape in one way worth recording: rather than threading a
 `JobScope` argument through `Backend.Create`, `Engine.Create`, `Service.start` and twenty test

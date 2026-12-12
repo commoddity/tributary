@@ -317,6 +317,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: scopeIDs,
 			ProseOnly:   true,
+			Kinds:       job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 		}
 		if len(scopeIDs) > 0 {
 			req.MaxPerDocument = search.MaxPerDocumentUnlimited
@@ -343,6 +345,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			extra, xerr := d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 				DocumentIDs: d.ExtraWorks, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
+				Kinds: job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
 			if xerr == nil {
 				seenHit := make(map[int64]bool, len(resp.Hits))
@@ -362,6 +366,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 				ProseOnly: true,
+				Kinds:     job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
 			if gerr != nil {
 				return kept, dropped, gerr
