@@ -298,7 +298,7 @@ function orderRanks(ranks: string[][], links: Link[]): string[][] {
     return index
   }
 
-  let ordered = ranks.map((rank) => rank.slice())
+  const ordered = ranks.map((rank) => rank.slice())
   for (let pass = 0; pass < 3; pass++) {
     // Down: each rank is placed relative to the one above it.
     for (let r = 1; r < ordered.length; r++) {
@@ -763,14 +763,6 @@ export function buildGraph(
   }
 }
 
-/**
- * GUTTER_LANE is the width of one reserved channel in the margin.
- *
- * A routed edge travels down a gutter, so two routed edges need two channels or
- * their verticals overlap and read as one line. The lanes stack inward from the
- * margin, and the figure's padding is what keeps them off the boxes.
- */
-const GUTTER_LANE = 6
 /** GUTTER_MIN_WIDTH is the narrowest strip a routed edge may travel down. */
 const GUTTER_MIN_WIDTH = 14
 

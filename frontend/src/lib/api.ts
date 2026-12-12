@@ -1,5 +1,3 @@
-import { feedSSE, type SSEMessage } from './sse';
-
 export const AUTH_TOKEN_KEY = 'tributary.auth_token';
 
 export type CitationLocator = {
@@ -218,7 +216,7 @@ async function readAPIError(res: Response): Promise<APIError> {
   }
   const error = new APIError(res.status, code, message);
   if (authStatusHandler && (res.status === 401 || res.status === 403 || res.status === 429)) {
-    let raw: Record<string, unknown> = {};
+    let raw: Record<string, unknown>
     try {
       raw = JSON.parse(error.message) as Record<string, unknown>;
     } catch {

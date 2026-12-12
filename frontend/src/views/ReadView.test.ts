@@ -105,9 +105,6 @@ describe('ReadView', () => {
         return jsonResponse(documentJson)
       }
       if (path.endsWith('/content')) {
-        const offset = Number(parsed.searchParams.get('offset') ?? '0')
-        // The section is fetched from just before the cited span. The server
-        // reports the absolute offset it actually started at.
         const start = 2000
         const body = 'lorem ipsum alpha beta gamma dolor sit amet'
         return jsonResponse({

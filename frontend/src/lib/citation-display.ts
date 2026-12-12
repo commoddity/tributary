@@ -25,7 +25,7 @@ const FILE_PATTERN = /\.(epub|pdf|mobi|azw3?)$/i
  */
 export function isFileLink(url: string | undefined): boolean {
   if (!url) return false
-  let path = url
+  let path: string
   try {
     const parsed = new URL(url, 'https://placeholder.invalid')
     path = parsed.pathname
@@ -75,7 +75,7 @@ export function citationChipLabel(citation: CitationPayload): string {
   const who = shortAuthors(citation.authors)
   const title = (citation.title ?? '').trim()
   const kind = (citation.kind ?? '').trim()
-  let label = ''
+  let label: string
   if (who !== '' && title !== '') label = `${who}, ${title}`
   else label = title || who
   if (label !== '' && kind !== '' && kind !== 'book') label = `${label} · ${kind}`
@@ -170,7 +170,8 @@ function workTitle(citation: CitationPayload): string {
   return who !== '' ? who : `Passage ${citation.n}`
 }
 
-/** shortAuthors reduces a byline to surnames, which is what a chip can hold. */function shortAuthors(authors: string[] | undefined): string {
+/** shortAuthors reduces a byline to surnames, which is what a chip can hold. */
+function shortAuthors(authors: string[] | undefined): string {
   const names = (authors ?? []).map((name) => name.trim()).filter((name) => name !== '')
   const surnames = names.map(surname)
   if (surnames.length === 0) return ''

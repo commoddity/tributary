@@ -97,11 +97,6 @@ type PlanModification = {
   thenApprove?: boolean
 }
 
-function isSource(concept: PlanConcept): boolean {
-  const kind = (concept.kind ?? '').toLowerCase().trim()
-  return kind === 'work' || kind === 'actor'
-}
-
 const heldWorks = computed(() => (props.works ?? []).filter((work) => work.in_corpus))
 /** planWorks are the works the plan reads, with their origin. */
 const planWorks = computed(() => heldWorks.value.filter((work) => !removedStaged.value.includes(work.title)))
@@ -192,21 +187,10 @@ const remainingSources = computed(
 )
 
 /**
- * canRemoveSources is false: a work the plan came with is fixed.
- *
- * The checkpoint is a proposal *about* what to read, made from the question. A
- * reader who could delete the book the question names would be turning the plan
- * into a way to ask a different question while looking like they were editing the
- * same one — and for a question about one book that book is the research.
- *
- * The earlier rule allowed removing anything as long as one work remained, which
- * meant adding a second source silently unlocked a remove button on the first.
- * That is the opposite of what the plan is for.
- *
- * Only works the reader added can be taken back, which is `removeSource`'s
- * first branch: undoing your own addition is not the same as deleting the plan's.
+ * WORKS_FIXED_HINT explains the fixed badge. Only a work the reader added can be
+ * removed, so the template binds remove to `work.added_by_reader`; the test pins
+ * the held-work badge.
  */
-const worksAreFixed = true
 const WORKS_FIXED_HINT =
   'This work came with the plan, because the question is about it. Add another to read alongside it.'
 

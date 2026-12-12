@@ -78,7 +78,6 @@ import {
   type SourceOption,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
-import { methodLabel } from '@/lib/method-label'
 import { sourceHref } from '@/lib/reader-url'
 
 const route = useRoute()
@@ -105,7 +104,6 @@ const {
   rightWidth,
   rightCollapsed,
   setWidth,
-  toggle,
 } = usePanelLayout()
 
 /**
