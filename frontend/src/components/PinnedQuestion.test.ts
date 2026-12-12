@@ -76,4 +76,22 @@ describe('PinnedQuestion', () => {
     const row = wrapper.get('[data-testid="view-sources-button"]').element.parentElement
     expect(row?.className ?? '').not.toContain('pb-')
   })
+
+  /**
+   * The rule stays when the question is collapsed.
+   *
+   * It lived inside the fold, so collapsing took it away and the header's text sat
+   * directly against the source button. The rule separates the header from what follows,
+   * which is a fact about the card rather than about the question's height.
+   */
+  it('keeps its rule when collapsed', () => {
+    for (const collapsed of [false, true]) {
+      const wrapper = mountQuestion({ collapsed })
+      const rules = wrapper.findAll('.border-t')
+      expect(rules.length).toBeGreaterThan(0)
+      // And outside the collapsing grid, so no fold can hide it.
+      const inFold = rules.some((rule) => rule.element.closest('.grid') !== null)
+      expect(inFold).toBe(false)
+    }
+  })
 })

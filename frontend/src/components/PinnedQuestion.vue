@@ -51,23 +51,26 @@ const expanded = computed(() => !props.collapsed)
           :class="collapsed ? '-rotate-90' : ''"
         />
       </button>
+      <!-- The rule is outside the fold, so the header keeps its bottom edge whether the
+           question is showing or not. Inside it, collapsing took the line away and left
+           the header's text sitting against the source button. -->
+      <div class="border-border mt-2 border-t" />
       <div
         class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
         :class="collapsed ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'"
       >
         <div class="overflow-hidden">
           <div id="pinned-question-body">
-            <div class="border-border my-2 border-t" />
-            <p class="pb-1 text-sm text-balance">{{ question }}</p>
-            <!-- pb-2 on the card is the gap below this row, and the paragraph's pb-1 is
-                 the gap above it. The button is a pill with a border, so an equal padding
-                 value read as tight underneath: a few px more below is what makes the two
-                 gaps look the same. -->
-            <div class="flex justify-center">
-              <SourcesButton :citations="citations" @show="emit('show-sources')" />
-            </div>
+            <p class="pt-2 pb-1 text-sm text-balance">{{ question }}</p>
           </div>
         </div>
+      </div>
+      <!-- Outside the collapsible body: the source list is a way into the evidence, not
+           part of the question, so collapsing the question must not take it away. It sat
+           inside the fold once, and collapsing the header hid the thread's only route to
+           its sources. -->
+      <div class="flex justify-center pt-2">
+        <SourcesButton :citations="citations" @show="emit('show-sources')" />
       </div>
     </div>
   </div>
