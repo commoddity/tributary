@@ -263,7 +263,7 @@ EVAL_DB ?= test_evals
 EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
 EVAL_SET ?= backend/evals/sample/questions.yaml
 EVAL_OUT ?= backend/evals/out
-EVAL_CONTROLS ?= backend/evals/out/controls/baseline-set
+EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
 BASELINES ?= grounded,plain_llm
 # Keys live in the gitignored .env.local, which `go run` does not read on its own.
@@ -381,11 +381,17 @@ eval-retrieval:
 		$(GO) run $(CLI_PKG) eval run \
 		--set $(EVAL_SET) --retrieval-only --out $(EVAL_OUT)
 
-# eval-floor compares a stored label against the floor record. Its paths are absolute
-# because GO runs with -C backend, where a relative one would miss the file.
+# eval-floor compares a stored label against the floor record. Paths are absolute
+# because GO runs with -C backend. The controls are operator material, so a fresh
+# clone has none until .private is restored.
 eval-floor:
 	@if [ -z '$(FLOOR_LABEL)' ]; then \
 		echo "eval-floor needs FLOOR_LABEL, for example: make eval-floor FLOOR_LABEL=split" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f '$(EVAL_CONTROLS)/controls.json' ]; then \
+		echo "eval-floor: no controls at $(EVAL_CONTROLS)" >&2; \
+		echo "they are operator material kept in .private/evals/controls; set EVAL_CONTROLS to another set" >&2; \
 		exit 1; \
 	fi
 	$(GO) run $(CLI_PKG) eval floor check \
@@ -395,6 +401,10 @@ eval-floor:
 eval-floor-gap:
 	@if [ -z '$(FLOOR_LABEL)' ] || [ -z '$(FLOOR_DIMENSION)' ]; then \
 		echo "eval-floor-gap needs FLOOR_LABEL and FLOOR_DIMENSION" >&2; \
+		exit 1; \
+	fi
+	@if [ ! -f '$(EVAL_CONTROLS)/controls.json' ]; then \
+		echo "eval-floor-gap: no controls at $(EVAL_CONTROLS); set EVAL_CONTROLS" >&2; \
 		exit 1; \
 	fi
 	$(GO) run $(CLI_PKG) eval floor gap \
