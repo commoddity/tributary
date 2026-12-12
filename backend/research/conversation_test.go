@@ -330,6 +330,20 @@ func TestReportContentKeepsMarkersWhereTheyWere(t *testing.T) {
 	}
 }
 
+func TestReportContentLeavesTheContinuationToTheCard(t *testing.T) {
+	payload := reportPayload{
+		Continues: "This report continues an earlier one on: What happened to civil liberties?",
+		Summary:   "It narrowed [1].",
+	}
+	body := reportContent(payload)
+	if strings.Contains(body, "continues an earlier one") {
+		t.Fatalf("the continuation sentence is in the body the card also draws:\n%s", body)
+	}
+	if !strings.Contains(body, "It narrowed [1].") {
+		t.Fatalf("the summary was dropped with it:\n%s", body)
+	}
+}
+
 func TestReportCitationCarriesTheDocumentID(t *testing.T) {
 	writer := &fakeTurns{conv: uuid.New(), attached: true}
 	svc := &Service{Conversations: writer}
