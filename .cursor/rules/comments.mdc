@@ -56,3 +56,11 @@ constraint it names becomes a named constant with a doc comment, an extracted
 function whose name states the rule, or a test that fails when the rule breaks.
 A constraint nothing can encode is a `<!-- verified -->` bullet in the spoke that
 owns the path, where `enforcement.mdc` tracks it.
+
+## Vendored trees
+
+`frontend/src/components/ui/` and `frontend/src/components/ai-elements/` are
+copied from registries, not written here. `make lint-comments` and ESLint skip
+both; each carries a `NOTICE` naming its version and the command that re-copies
+it. A product constraint added there is lost on the next copy, so it belongs in
+the component that uses the vendored one.

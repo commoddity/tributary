@@ -3,7 +3,8 @@ import tseslint from 'typescript-eslint'
 import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
 
-// Scope: the TypeScript and Vue this repo owns; vendored registries are excluded.
+// Scope: the TypeScript and Vue this repo owns. src/components/ui is vendored
+// (see its NOTICE), so it is excluded here and from the comment policy.
 export default tseslint.config(
   {
     ignores: [
