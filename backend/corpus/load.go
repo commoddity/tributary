@@ -39,6 +39,7 @@ type rawItem struct {
 	Provider     string   `json:"provider"`
 	ExternalID   string   `json:"external_id"`
 	Deleted      bool     `json:"deleted"`
+	IsJournalism bool     `json:"is_journalism"`
 }
 
 var allowedFields = map[string]bool{
@@ -46,7 +47,7 @@ var allowedFields = map[string]bool{
 	"source": true, "revision": true, "published_at": true, "updated_at": true, "language": true,
 	"summary": true, "topics": true, "translator": true, "edition": true,
 	"canonical_url": true, "provider": true, "external_id": true, "deleted": true,
-	"media_url": true, "duration_s": true,
+	"media_url": true, "duration_s": true, "is_journalism": true,
 }
 
 // LoadManifestFile loads a manifest from disk. Errors are reported against the
@@ -161,20 +162,21 @@ func parseItem(line int, text, absDir string) (*Item, *ItemError) {
 	}
 
 	item := &Item{
-		Line:        line,
-		Kind:        kind,
-		Title:       title,
-		Authors:     trimAll(raw.Authors),
-		Revision:    strings.TrimSpace(raw.Revision),
-		PublishedAt: strings.TrimSpace(raw.PublishedAt),
-		UpdatedAt:   strings.TrimSpace(raw.UpdatedAt),
-		Language:    strings.TrimSpace(raw.Language),
-		Summary:     strings.TrimSpace(raw.Summary),
-		Topics:      raw.Topics,
-		Translator:  strings.TrimSpace(raw.Translator),
-		Edition:     strings.TrimSpace(raw.Edition),
-		MediaURL:    strings.TrimSpace(raw.MediaURL),
-		DurationS:   raw.DurationS,
+		Line:         line,
+		Kind:         kind,
+		Title:        title,
+		Authors:      trimAll(raw.Authors),
+		Revision:     strings.TrimSpace(raw.Revision),
+		PublishedAt:  strings.TrimSpace(raw.PublishedAt),
+		UpdatedAt:    strings.TrimSpace(raw.UpdatedAt),
+		Language:     strings.TrimSpace(raw.Language),
+		Summary:      strings.TrimSpace(raw.Summary),
+		Topics:       raw.Topics,
+		Translator:   strings.TrimSpace(raw.Translator),
+		Edition:      strings.TrimSpace(raw.Edition),
+		MediaURL:     strings.TrimSpace(raw.MediaURL),
+		DurationS:    raw.DurationS,
+		IsJournalism: raw.IsJournalism,
 	}
 	if raw.Source != nil {
 		item.Source = *raw.Source

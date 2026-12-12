@@ -284,3 +284,55 @@ func TestLoadManifestExample(t *testing.T) {
 		t.Fatalf("items = %d, want 8", len(items))
 	}
 }
+
+func TestLoadManifestJournalismMark(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want bool
+		err  string
+	}{
+		{
+			name: "omitted is false",
+			line: `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"}}`,
+		},
+		{
+			name: "false is false",
+			line: `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"},"is_journalism":false}`,
+		},
+		{
+			name: "true is true",
+			line: `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"},"is_journalism":true}`,
+			want: true,
+		},
+		{
+			name: "a non-boolean names the field",
+			line: `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"},"is_journalism":"yes"}`,
+			err:  "is_journalism",
+		},
+		{
+			name: "null is the same as omitted",
+			line: `{"url":"https://example.org/a","kind":"article","title":"A","external_id":"a","source":{"name":"S"},"is_journalism":null}`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			items, errs := load(t, t.TempDir(), tt.line+"\n")
+			if tt.err != "" {
+				if len(errs) != 1 || !strings.Contains(errs[0].Message, tt.err) {
+					t.Fatalf("want one error naming %q, got %v", tt.err, errs)
+				}
+				return
+			}
+			if len(errs) != 0 {
+				t.Fatalf("unexpected errors: %v", errs)
+			}
+			if len(items) != 1 {
+				t.Fatalf("items = %d, want 1", len(items))
+			}
+			if items[0].IsJournalism != tt.want {
+				t.Fatalf("is_journalism = %v, want %v", items[0].IsJournalism, tt.want)
+			}
+		})
+	}
+}

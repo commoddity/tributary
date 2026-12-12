@@ -1,6 +1,6 @@
 # T64 — A marked item can be filtered
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T63
@@ -28,6 +28,7 @@ still import. Omitted and `false` are the same: not a news outlet.
 | 2026-12-11 | created | — | Pending | Optional field, stored column, search filter | |
 | 2026-12-12 | renumbered | Pending | Pending | Was T85 under F17; now T64, first task of the merged F11 | |
 | 2026-12-12 | planned | Pending | Planned | Eleven steps; the mark travels manifest → contract → stored column → denormalised filters → search predicate; `ExcludeNews` records the zero-value choice | |
+| 2026-12-12 | started | Planned | InProgress | The manifest accepts the mark; the contract, storage and filter slices follow | |
 
 ## Requirements
 
@@ -216,3 +217,23 @@ decides a stored value so it joins the extraction fingerprint (`corpus-import.md
 - The job column, the create request and the panel (T65 and T71).
 - Any web-search interaction (F14).
 - A publisher-level attribute or a genre taxonomy.
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the merged feature and its renumbered tasks. | `b884c39` |
+| S3 | Accept an optional journalism mark on an import item. | — |
+
+S2 was folded into S1: the plan landed in the same commit as the merged feature, because the
+first commit had to carry both the renumber and the first task's plan.
+
+Subject machine check:
+
+```
+^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+```
+
+## Files Modified
+
+- `backend/corpus/load.go`, `backend/corpus/manifest.go`, `backend/corpus/manifest_test.go`

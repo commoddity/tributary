@@ -98,7 +98,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T61 | F10 | [Research further](./T61-research-further.md) | ✅ | T60 | T62 | L5 | Path: report → research further → new report. follow_up_of, no checkpoint, inherited method |
 | T62 | F10 | [Follow-up aiming controls](./T62-followup-aiming-controls.md) | ✅ | T61 | T63 | L7 | Path: report → follow-up panel. Ticked open questions, focus-work picker, inherited method and works |
 | T63 | F10 | [F10 proof](./T63-f10-proof.md) | ✅ | T62 | T64 | L8 | Holistic proof of F10 and of the research product |
-| T64 | F11 | [A marked item can be filtered](./T64-journalism-filter.md) | Planned | T63 | T65 | L4 | Path: a marked item can be filtered. Optional `is_journalism` on import and schema, stored column, search filter |
+| T64 | F11 | [A marked item can be filtered](./T64-journalism-filter.md) | InProgress | T63 | T65 | L4 | Path: a marked item can be filtered. Optional `is_journalism` on import and schema, stored column, search filter |
 | T65 | F11 | [The job stores and applies its scope](./T65-question-scope.md) | Pending | T64 | T66 | L5 | Path: a scoped create changes the report. Job columns, create and plan validation, harvest filters, range_stated, provenance line |
 | T66 | F11 | [Method requirements in front matter](./T66-method-requirements.md) | Pending | T65 | T67 | L3 | Path: the method declares what it needs. Requirement kinds and the panel's shape in front matter; the methods endpoint carries them |
 | T67 | F11 | [Per-stage method instructions](./T67-per-stage-instructions.md) | Pending | T66 | T68 | L5 | Path: the method tells each stage its own job. plan/harvest/write sections; the planner reads a body for the first time |
