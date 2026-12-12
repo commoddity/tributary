@@ -36,7 +36,10 @@ dependency's spoke):
 a new fix conflicts with an old one, encode the boundary condition · a fix that
 rests on external docs names the spoke's `Docs:` URL, opened this session ·
 bullets older than 6 months are re-checked when working in that domain · a spoke
-past ~60 lines is compressed or a split is proposed (never split without a yes).
+past ~60 lines is compressed or a split is proposed (never split without a yes) ·
+every enforced bullet has a row in `enforcement.mdc`, and a bullet that only
+restates its row is deleted · a constraint a comment claims is encoded in the
+slice that deletes the comment, never left as prose.
 
 ---
 
@@ -51,12 +54,17 @@ Query tokens must already be labels in the graph. If none match, say so and do n
 
 | What the session showed | Destination |
 | --- | --- |
-| A mistake `make verify`, lefthook, or an existing test can refuse | The verify gate. Look there before proposing a new check. A new check's failure text names the remediation. |
+| A mistake a command can refuse | A check in `make verify`, written first: a lint, a script in `scripts/`, or a test. Add its row to `enforcement.mdc`, delete the prose it replaces, and prove it fails on the mistake before the fix. |
+| A mistake `make verify`, lefthook, or an existing test already refuses | Nothing new. If the capture left a bullet for it, delete the bullet and keep the row in `enforcement.mdc`. |
 | A judgment a diff reviewer can apply | A proposal for `review.mdc`, held for a yes. Leave that moment spoke closed during capture. |
 | The agent was slow to find a file | One pointer in the spoke whose globs already cover that path. |
-| A failure the next agent must recognize from symptoms | A symptom / cause / fix bullet in the entry format above. |
+| A failure the next agent must recognize from symptoms, that no check can refuse | A symptom / cause / fix bullet in the entry format above. |
 | A log or service the agent could not see | An access note in that spoke, held for a yes. |
 | A steering sentence that does not change behavior | A removal proposal, held for a yes. |
+
+The ladder, highest level first: a type that cannot express the bad state, then a
+check, then a test, then a symptom bullet, then prose. Take the highest rung that
+works and stop. Prose is for judgment a machine cannot settle.
 
 Graph evidence:
 

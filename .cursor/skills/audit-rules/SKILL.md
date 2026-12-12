@@ -48,6 +48,19 @@ Extract from every skill: frontmatter, path refs, tool allowances.
 - **Spoke routing:** `general.mdc` has a Spoke routing table. Every live spoke
   except `debug.mdc`, `review.mdc`, and `decisions.mdc` appears in it. A
   missing spoke is `GAP`. A moment spoke listed in the table is `GAP`.
+- **Enforcement table (`enforcement.mdc`):** each row names a command or test
+  that exists. A row whose command is absent from `make verify` or the file tree
+  is `BROKEN`. A spoke bullet marked `<!-- verified -->` with no row is `GAP`
+  when a check could refuse it. A row with no matching rule is `STALE`.
+- **Comment policy:** `comments.mdc` exists, the hub Comments section points at
+  it, and `make lint-comments` runs in `make verify`. A comment longer than the
+  policy's cap in a tracked source file is `STALE`; run
+  `python3 scripts/lint-comments.py --all` and report its count. Absence of
+  `comments.mdc` or of the check is `BROKEN`.
+- **Prose classification:** mark each spoke line `ENC` when a command already
+  refuses it, `JUDGE` when it is a judgment no command can settle, and `DEAD`
+  when it is neither. A `DEAD` line is `GAP`: delete it or write the check. Do
+  not delete it here.
 - **Feature ids:** an `Fnn` in rules for a feature whose INDEX rows are all ✅
   (other than commit-syntax examples) is `STALE` — the close-out sweep missed it.
 - Moment spokes `debug.mdc`, `review.mdc`, and `decisions.mdc` exist, have
