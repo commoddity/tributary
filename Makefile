@@ -6,6 +6,10 @@ GO ?= go -C backend
 GOLANGCI_LINT ?= golangci-lint
 BINARY ?= tributary
 DIST ?= dist
+# The version stamped into a release binary. A debug bundle records it so a run
+# can be traced back to a commit; an unstamped binary reports "dev" instead.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS ?= -s -w -X github.com/commoddity/tributary/backend/buildinfo.version=$(VERSION)
 MAIN_PKG ?= ./cmd/tributary
 CLI_PKG ?= ./cmd/tributary-cli
 GO_PKGS ?= ./...
@@ -221,7 +225,7 @@ build-binary:
 	@mkdir -p "$(DIST)"
 	# An absolute path: GO runs with -C backend, so a relative -o would land inside
 	# backend/ and leave the dist/tributary the CLI commands run stale.
-	CGO_ENABLED=0 $(GO) build -o "$(CURDIR)/$(DIST)/$(BINARY)" $(MAIN_PKG)
+	CGO_ENABLED=0 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o "$(CURDIR)/$(DIST)/$(BINARY)" $(MAIN_PKG)
 
 # Multi-platform binaries (not part of `verify` — run explicitly for releases).
 build-all:
@@ -232,7 +236,7 @@ build-all:
 	    out="$(CURDIR)/$(DIST)/$(BINARY)-$${goos}-$${goarch}"; \
 	    echo "→ $$out"; \
 	    GOOS=$${goos} GOARCH=$${goarch} CGO_ENABLED=0 \
-	      $(GO) build -trimpath -ldflags="-s -w" -o "$$out" $(MAIN_PKG); \
+	      $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o "$$out" $(MAIN_PKG); \
 	  done; \
 	done
 

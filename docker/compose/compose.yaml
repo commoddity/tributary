@@ -27,6 +27,9 @@ services:
     build:
       context: ../..
       dockerfile: docker/Dockerfile
+      args:
+        # Stamped into the binary so a debug bundle names the build it came from.
+        VERSION: ${BUILD_VERSION:-dev}
     depends_on:
       db:
         condition: service_healthy
