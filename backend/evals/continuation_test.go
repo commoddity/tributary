@@ -62,8 +62,6 @@ func TestContinuationOf_namesTheParentItCompared(t *testing.T) {
 	}
 }
 
-// TestContinuationOf_showsAMissingParentQuestion covers the defect a live run
-// found: the caller read the question off a stored report, which carries none.
 func TestContinuationOf_showsAMissingParentQuestion(t *testing.T) {
 	got := ContinuationOf("", []string{"A Work"}, []string{"A Work"})
 	if got.ParentQuestion != "" {

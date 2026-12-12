@@ -725,13 +725,15 @@ counted.
 ### Sweep the doc and field comments the newer rules refuse
 
 - **What:** Delete the doc comments on unexported identifiers, the multi-line comments on
-  unexported constants, and the struct-field comments that `.cursor/rules/comments.mdc` bans.
-- **Why deferred:** 251 files carry 1,187 of them, counted in `scripts/lint-comments-debt.txt`.
+  unexported constants, the struct-field comments, and the doc comments on test entry points that
+  `.cursor/rules/comments.mdc` bans.
+- **Why deferred:** 329 files carry 1,668 of them, counted in `scripts/lint-comments-debt.txt`.
   The rule and its check landed in the follow-up-drift work, ratcheted per file so the tree could
   stay green; paying the debt in that change would have meant a diff of thousands of comment
-  deletions wrapped around the actual fix. Two classes were also invisible until then: the
-  scanner could not see a struct field's comment at all, and it treated a multi-line comment on a
-  constant as allowed.
+  deletions wrapped around the actual fix. Three classes were invisible until then: the scanner
+  could not see a struct field's comment at all, it treated a multi-line comment on a constant as
+  allowed, and it read a `Test…` function as a public identifier, so the 483 doc comments on test
+  entry points were never checked.
 - **Depends on:** Nothing. `make lint-comments` runs in `make verify`.
 - **How to start:** One package per commit. Delete a comment rather than shortening it: the rule
   keeps a doc comment only on an exported identifier, and one line above a constant whose name

@@ -102,6 +102,10 @@ GO_DECL = re.compile(r"^(func|type|var|const)\b")
 GO_RECV = re.compile(r"^\([^)]*\)\s*")
 GO_NAME = re.compile(r"[A-Za-z_]\w*")
 GO_FIELD = re.compile(r"^[A-Za-z_]\w*(\s*,\s*[A-Za-z_]\w*)*\s+\S")
+# A test function is exported by Go's naming rule and has no caller outside this
+# package's own test binary, so it is not the "caller may rely on it" a doc
+# comment exists for. `Testify_*` and `Testifyx` are not test entry points.
+GO_TEST = re.compile(r"^(Test|Benchmark|Example|Fuzz)(?![a-z])")
 
 DEBT_FILE = pathlib.Path(__file__).resolve().parent / "lint-comments-debt.txt"
 
@@ -332,6 +336,11 @@ def judge(c: Comment, header_ok: bool) -> Finding | None:
                            "name the constant so the second sentence is unnecessary",
                            body, c.symbol)
         return None
+    if c.kind == "test":
+        return Finding(c.line, len(c.lines), c.column, "test doc comment",
+                       f"'{c.symbol}' is a test entry point: delete the comment and let the "
+                       "test's name say the behaviour, or one assertion inside state it",
+                       body, c.symbol)
     if c.kind == "field":
         return Finding(c.line, len(c.lines), c.column, "field comment",
                        f"'{c.symbol}' carries its meaning in its name and type: delete the "
@@ -387,7 +396,10 @@ def scan(text: str, spec: dict, go_mode: bool = False) -> list[Finding]:
         if GO_DECL.match(text):
             name = GO_RECV.sub("", GO_DECL.sub("", text).strip())
             match = GO_NAME.match(name.strip())
-            return text.split()[0], (match.group(0) if match else "")
+            symbol = match.group(0) if match else ""
+            if text.startswith("func") and GO_TEST.match(symbol):
+                return "test", symbol
+            return text.split()[0], symbol
         # A struct or interface field, told apart from a var/const block entry by the
         # indentation and by the absence of "=": a field declares a type, not a value.
         raw = lines[index]
@@ -428,7 +440,8 @@ def scan(text: str, spec: dict, go_mode: bool = False) -> list[Finding]:
     return findings
 
 
-NEW_CATEGORIES = ("unexported doc comment", "const block comment", "field comment")
+NEW_CATEGORIES = ("unexported doc comment", "const block comment", "field comment",
+                  "test doc comment")
 
 
 def tracked() -> list[str]:
@@ -506,7 +519,7 @@ def main(argv: list[str]) -> int:
         print(f"\nlint-comments: {total} comment(s) outside the policy in "
               ".cursor/rules/comments.mdc")
         if debt_hit:
-            print("An unexported doc comment is allowed only up to this file's count in "
+            print("That category is allowed only up to this file's count in "
                   f"{DEBT_FILE}; lower that number, never raise it.")
         return 1
     print("lint-comments: clean")
