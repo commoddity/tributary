@@ -70,6 +70,10 @@ docker/compose/data/
 /tributary.yaml
 /tributary.local.yaml
 
+# --- Python bytecode ---
+__pycache__/
+*.pyc
+
 # --- evaluation outputs (private sets write here) ---
 backend/evals/out/
 docker/auth/certs/
