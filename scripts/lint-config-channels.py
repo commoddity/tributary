@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Refuse an environment override for a setting that belongs in the config file.
+"""Refuse a non-secret setting that reaches the process through the environment.
 
-`backend/config` applies environment variables after the YAML, so an env var
-always wins. A setting with both channels therefore has a second, invisible
-source of truth: a compose `${VAR:-false}` shadows a file that says `true`.
+The config file is the only channel for a non-secret setting. The environment
+carries credentials and the config path, nothing else: a compose
+`${VAR:-default}` silently overrides a YAML file that says something different,
+and the value has two homes that can disagree.
 
-Sections in FILE_ONLY are fixed behaviour, not deployment wiring: a debug
-switch, a prompt, a retrieval default. Whether a section is deployment-variable
-is the judgment; this list is where it is made, once, in a diff a reviewer sees.
+SECRET is the allow-list, and each entry names why the value cannot be in the
+file. Anything else is refused, so a new setting is file-only by default.
 
 Usage: lint-config-channels.py [--all | --selftest]
-Exit 1 on any finding, naming the variable and the section that refuses it.
+Exit 1 on any finding, naming the variable and where its value belongs.
 """
 
 from __future__ import annotations
@@ -19,63 +19,89 @@ import pathlib
 import re
 import sys
 
-FILE_ONLY = {"debug"}
+SECRET = {
+    "TRIBUTARY_CONFIG": "the config path, which the process cannot read from a file it has not opened yet",
+    "TRIBUTARY_DB__URL": "a connection URL with a password",
+    "TRIBUTARY_AUTH__DEV_TOKEN": "a token",
+    "TRIBUTARY_AUTH__PUSH_TOKEN": "a token",
+    "TRIBUTARY_EMBED__API_KEY": "an API key",
+    "TRIBUTARY_EMBED__LOCAL_API_KEY": "an API key",
+    "TRIBUTARY_EMBED__BULK_API_KEY": "an API key",
+    "TRIBUTARY_RERANK__API_KEY": "an API key",
+    "TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET": "a client secret",
+    "TRIBUTARY_WEB_AUTH__CLIENT_SECRET": "a client secret",
+}
+
+MODEL_KEY = re.compile(r"^TRIBUTARY_MODELS__[A-Z0-9_]+_API_KEY$")
+ENV_ENTRY = re.compile(r'"(TRIBUTARY_[A-Z0-9_]+)"\s*:')
+COMPOSE_VAR = re.compile(r"^\s+(TRIBUTARY_[A-Z0-9_]+)\s*:", re.MULTILINE)
 
 CONFIG = pathlib.Path("backend/config/config.go")
 COMPOSE_DIR = pathlib.Path("docker/compose")
 
-ENV_ENTRY = re.compile(r'"(TRIBUTARY_[A-Z0-9_]+)"\s*:\s*"([a-z0-9_.]+)"')
-COMPOSE_VAR = re.compile(r"^\s+(TRIBUTARY_[A-Z0-9_]+)\s*:", re.MULTILINE)
+
+def secret(var: str) -> bool:
+    return var in SECRET or bool(MODEL_KEY.match(var))
 
 
-def section_of(var: str) -> str:
-    """section_of reads the section from SECTION__KEY, lowercased."""
-    rest = var.removeprefix("TRIBUTARY_")
-    return rest.split("__", 1)[0].lower()
-
-
-def find(env_keys: dict[str, str], compose: list[tuple[str, str]]) -> list[str]:
-    """find returns one line per variable that a file-only section refuses."""
+def find(env_keys: list[str], compose: list[tuple[str, str]]) -> list[str]:
     findings: list[str] = []
-    for var, key in sorted(env_keys.items()):
-        if key.split(".", 1)[0] in FILE_ONLY:
+    for var in sorted(set(env_keys)):
+        if not secret(var):
             findings.append(
-                f"{CONFIG}: {var} maps to {key}: {key.split('.', 1)[0]!r} is "
-                "fixed behaviour, so it is set in the config file only and "
-                f"removed from {CONFIG.name}'s envKeys"
+                f"{CONFIG}: {var} maps an environment variable to a config key: "
+                "a non-secret setting is set in the config file only, so delete "
+                "this entry and read the key from the file"
             )
     for where, var in sorted(compose):
-        if section_of(var) in FILE_ONLY:
+        if not secret(var):
             findings.append(
                 f"{where}: {var}: a compose default always overrides the YAML, "
-                f"so {section_of(var)!r} settings are never passed to the container"
+                "so a non-secret setting is never passed to the container; put it "
+                "in a mounted YAML overlay instead"
             )
     return findings
 
 
-def read_env_keys(text: str) -> dict[str, str]:
+def read_env_keys(text: str) -> list[str]:
     start = text.find("var envKeys = map[string]string{")
     if start < 0:
-        return {}
+        return []
     end = text.find("\n}", start)
-    return dict(ENV_ENTRY.findall(text[start:end]))
+    return ENV_ENTRY.findall(text[start:end])
 
 
 def read_compose(directory: pathlib.Path) -> list[tuple[str, str]]:
+    """read_compose returns the variables set on the `tributary` service only.
+
+    The rule is about the Go process, which reads exactly one config file. A
+    sibling service's variable (the Vite dev server's API origin) is not a
+    setting of that process and is out of scope.
+    """
     out: list[tuple[str, str]] = []
     for path in sorted(directory.glob("*.yaml")):
-        for var in COMPOSE_VAR.findall(path.read_text(encoding="utf-8")):
-            out.append((str(path), var))
+        service = ""
+        for line in path.read_text(encoding="utf-8").splitlines():
+            top = re.match(r"^  ([a-z][a-z0-9_-]*):\s*$", line)
+            if top:
+                service = top.group(1)
+                continue
+            if service != "tributary":
+                continue
+            for var in COMPOSE_VAR.findall(line):
+                out.append((str(path), var))
     return out
 
 
 def selftest() -> int:
     cases = [
-        ("an env key under a file-only section", {"TRIBUTARY_DEBUG__RESEARCH_EXPORT": "debug.research_export"}, [], 1),
-        ("an env key for deployment wiring", {"TRIBUTARY_HTTP__LISTEN": "http.listen"}, [], 0),
-        ("a compose default for a file-only section", {}, [("compose.yaml", "TRIBUTARY_DEBUG__RESEARCH_EXPORT")], 1),
-        ("a compose default for deployment wiring", {}, [("compose.yaml", "TRIBUTARY_HTTP__LISTEN")], 0),
-        ("a credential in a file-only section", {}, [("compose.yaml", "TRIBUTARY_DEBUG__API_KEY")], 1),
+        ("an env key for a non-secret setting", ["TRIBUTARY_DEBUG__RESEARCH_EXPORT"], [], 1),
+        ("an env key for a secret", ["TRIBUTARY_EMBED__API_KEY"], [], 0),
+        ("a compose default for a non-secret setting", [], [("c.yaml", "TRIBUTARY_HTTP__LISTEN")], 1),
+        ("a compose secret", [], [("c.yaml", "TRIBUTARY_EMBED__API_KEY")], 0),
+        ("a model API key", ["TRIBUTARY_MODELS__DEEPSEEK_API_KEY"], [], 0),
+        ("the config path", [], [("c.yaml", "TRIBUTARY_CONFIG")], 0),
+        ("a novel non-secret key", ["TRIBUTARY_WHATEVER__THING"], [], 1),
     ]
     failed = 0
     for name, env_keys, compose, want in cases:

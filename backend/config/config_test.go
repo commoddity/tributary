@@ -86,15 +86,15 @@ func TestLoad(t *testing.T) {
 			want: with(func(c *Config) { c.LogLevel = slog.LevelDebug }),
 		},
 		{
-			name:    "env overrides listen",
-			yaml:    "http:\n  listen: 127.0.0.1:8080\n",
-			environ: []string{"TRIBUTARY_HTTP__LISTEN=127.0.0.1:9090"},
-			want:    with(func(c *Config) { c.HTTPListen = "127.0.0.1:9090" }),
+			name: "shutdown timeout from file",
+			yaml: "http:\n  shutdown_timeout: 3s\n",
+			want: with(func(c *Config) { c.ShutdownTimeout = 3 * time.Second }),
 		},
 		{
-			name:    "env shutdown timeout",
-			environ: []string{"TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT=3s"},
-			want:    with(func(c *Config) { c.ShutdownTimeout = 3 * time.Second }),
+			name:    "a non-secret environment variable is refused",
+			yaml:    "http:\n  listen: 127.0.0.1:8080\n",
+			environ: []string{"TRIBUTARY_HTTP__LISTEN=127.0.0.1:9090"},
+			errHas:  []string{"config: TRIBUTARY_HTTP__LISTEN is not a secret", "set http.listen in the config file"},
 		},
 		{name: "unknown serve web ui", yaml: "http:\n  serve_web_ui: true\n", errHas: []string{`config: unknown key "http.serve_web_ui"`, "tributary.yaml)"}},
 		{
@@ -103,18 +103,18 @@ func TestLoad(t *testing.T) {
 			want: with(func(c *Config) { c.MaxDocumentBytes = 2000000 }),
 		},
 		{
-			name:    "env document byte limit",
-			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES=3000000"},
-			want:    with(func(c *Config) { c.MaxDocumentBytes = 3000000 }),
+			name: "document byte limit from a second file",
+			yaml: "ingest:\n  max_document_bytes: 3000000\n",
+			want: with(func(c *Config) { c.MaxDocumentBytes = 3000000 }),
 		},
 		{name: "zero document byte limit", yaml: "ingest:\n  max_document_bytes: 0\n", errHas: []string{"ingest.max_document_bytes"}},
 		{name: "negative document byte limit", yaml: "ingest:\n  max_document_bytes: -1\n", errHas: []string{"ingest.max_document_bytes"}},
 		{name: "document byte limit above ceiling", yaml: "ingest:\n  max_document_bytes: 50000001\n", errHas: []string{"ingest.max_document_bytes"}},
 		{
-			name:    "non-integer document byte limit",
-			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES=canary-bytes"},
-			errHas:  []string{"ingest.max_document_bytes"},
-			errNot:  "canary-bytes",
+			name:   "non-integer document byte limit",
+			yaml:   "ingest:\n  max_document_bytes: canary-bytes\n",
+			errHas: []string{"config: invalid ingest.max_document_bytes"},
+			errNot: "canary-bytes",
 		},
 		{
 			name: "batch document limit from file",
@@ -127,30 +127,30 @@ func TestLoad(t *testing.T) {
 			want: with(func(c *Config) { c.MaxRequestBytes = 5000000 }),
 		},
 		{
-			name:    "env max documents",
-			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENTS=200"},
-			want:    with(func(c *Config) { c.MaxDocuments = 200 }),
+			name: "max documents from file",
+			yaml: "ingest:\n  max_documents: 200\n",
+			want: with(func(c *Config) { c.MaxDocuments = 200 }),
 		},
 		{
-			name:    "env max request bytes",
-			environ: []string{"TRIBUTARY_INGEST__MAX_REQUEST_BYTES=30000000"},
-			want:    with(func(c *Config) { c.MaxRequestBytes = 30000000 }),
+			name: "max request bytes from file",
+			yaml: "ingest:\n  max_request_bytes: 30000000\n",
+			want: with(func(c *Config) { c.MaxRequestBytes = 30000000 }),
 		},
 		{name: "zero max documents", yaml: "ingest:\n  max_documents: 0\n", errHas: []string{"ingest.max_documents"}},
 		{name: "max documents above ceiling", yaml: "ingest:\n  max_documents: 1001\n", errHas: []string{"ingest.max_documents"}},
 		{name: "zero max request bytes", yaml: "ingest:\n  max_request_bytes: 0\n", errHas: []string{"ingest.max_request_bytes"}},
 		{name: "max request bytes above ceiling", yaml: "ingest:\n  max_request_bytes: 100000001\n", errHas: []string{"ingest.max_request_bytes"}},
 		{
-			name:    "non-integer max documents",
-			environ: []string{"TRIBUTARY_INGEST__MAX_DOCUMENTS=canary-docs"},
-			errHas:  []string{"ingest.max_documents"},
-			errNot:  "canary-docs",
+			name:   "non-integer max documents",
+			yaml:   "ingest:\n  max_documents: canary-docs\n",
+			errHas: []string{"config: invalid ingest.max_documents"},
+			errNot: "canary-docs",
 		},
 		{
-			name:    "non-integer max request bytes",
-			environ: []string{"TRIBUTARY_INGEST__MAX_REQUEST_BYTES=canary-req"},
-			errHas:  []string{"ingest.max_request_bytes"},
-			errNot:  "canary-req",
+			name:   "non-integer max request bytes",
+			yaml:   "ingest:\n  max_request_bytes: canary-req\n",
+			errHas: []string{"config: invalid ingest.max_request_bytes"},
+			errNot: "canary-req",
 		},
 		{name: "chunking from file", yaml: "chunk:\n  max_tokens: 350\n  transcript_window: 75s\n", want: chunking(350, 75*time.Second)},
 		{name: "chunk max tokens 300", yaml: "chunk:\n  max_tokens: 300\n", want: chunking(300, 90*time.Second)},
@@ -160,28 +160,28 @@ func TestLoad(t *testing.T) {
 		{name: "transcript window 1m30s", yaml: "chunk:\n  transcript_window: 1m30s\n", want: chunking(400, 90*time.Second)},
 		{name: "transcript window 2m", yaml: "chunk:\n  transcript_window: 2m\n", want: chunking(400, 120*time.Second)},
 		{
-			name:    "env chunking",
-			environ: []string{"TRIBUTARY_CHUNK__MAX_TOKENS=450", "TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW=100s"},
-			want:    chunking(450, 100*time.Second),
+			name: "chunking from file",
+			yaml: "chunk:\n  max_tokens: 450\n  transcript_window: 100s\n",
+			want: chunking(450, 100*time.Second),
 		},
 		{name: "chunk max tokens 299", yaml: "chunk:\n  max_tokens: 299\n", errHas: []string{"chunk.max_tokens"}},
 		{name: "chunk max tokens 501", yaml: "chunk:\n  max_tokens: 501\n", errHas: []string{"chunk.max_tokens"}},
 		{name: "chunk max tokens 0", yaml: "chunk:\n  max_tokens: 0\n", errHas: []string{"chunk.max_tokens"}},
 		{name: "chunk max tokens -1", yaml: "chunk:\n  max_tokens: -1\n", errHas: []string{"chunk.max_tokens"}},
 		{
-			name:    "non-integer chunk max tokens",
-			environ: []string{"TRIBUTARY_CHUNK__MAX_TOKENS=canary-tokens"},
-			errHas:  []string{"chunk.max_tokens"},
-			errNot:  "canary-tokens",
+			name:   "non-integer chunk max tokens",
+			yaml:   "chunk:\n  max_tokens: canary-tokens\n",
+			errHas: []string{"config: invalid chunk.max_tokens"},
+			errNot: "canary-tokens",
 		},
 		{name: "transcript window 59s", yaml: "chunk:\n  transcript_window: 59s\n", errHas: []string{"chunk.transcript_window"}},
 		{name: "transcript window 121s", yaml: "chunk:\n  transcript_window: 121s\n", errHas: []string{"chunk.transcript_window"}},
 		{name: "transcript window 0s", yaml: "chunk:\n  transcript_window: 0s\n", errHas: []string{"chunk.transcript_window"}},
 		{
-			name:    "unparsable transcript window",
-			environ: []string{"TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW=canary-window"},
-			errHas:  []string{"chunk.transcript_window"},
-			errNot:  "canary-window",
+			name:   "unparsable transcript window",
+			yaml:   "chunk:\n  transcript_window: canary-window\n",
+			errHas: []string{"config: invalid chunk.transcript_window"},
+			errNot: "canary-window",
 		},
 		{name: "reading pad 601s", yaml: "reading:\n  transcript_pad: 601s\n", errHas: []string{"config: invalid reading.transcript_pad"}, errNot: "601"},
 		{name: "reading pad 0s", yaml: "reading:\n  transcript_pad: 0s\n", want: with(func(c *Config) { c.ReadingTranscriptPad = 0 })},
@@ -206,9 +206,9 @@ func TestLoad(t *testing.T) {
 			want: with(func(c *Config) { c.ResearchMethodDirs = []string{"/tmp/methods-a", "/tmp/methods-b"} }),
 		},
 		{
-			name:    "method dirs from env",
-			environ: []string{"TRIBUTARY_RESEARCH__METHOD_DIRS=/tmp/methods-a,/tmp/methods-b"},
-			want:    with(func(c *Config) { c.ResearchMethodDirs = []string{"/tmp/methods-a", "/tmp/methods-b"} }),
+			name: "method dirs from file",
+			yaml: "research:\n  method_dirs: /tmp/methods-a,/tmp/methods-b\n",
+			want: with(func(c *Config) { c.ResearchMethodDirs = []string{"/tmp/methods-a", "/tmp/methods-b"} }),
 		},
 		{name: "method dirs sequence", yaml: "research:\n  method_dirs:\n    - /tmp/methods-a\n", errHas: []string{"config: invalid research.method_dirs"}},
 		{name: "unknown research key", yaml: "research:\n  nope: 1\n", errHas: []string{"config: unknown key \"research.nope\""}},
@@ -225,9 +225,9 @@ func TestLoad(t *testing.T) {
 			want: with(func(c *Config) { c.DisplayFullText = policy.All }),
 		},
 		{
-			name:    "display mode from env",
-			environ: []string{"TRIBUTARY_DISPLAY__FULL_TEXT=no_external_original"},
-			want:    with(func(c *Config) { c.DisplayFullText = policy.NoExternalOriginal }),
+			name: "display mode from file",
+			yaml: "display:\n  full_text: no_external_original\n",
+			want: with(func(c *Config) { c.DisplayFullText = policy.NoExternalOriginal }),
 		},
 		{
 			name: "quote words from file",
@@ -235,14 +235,14 @@ func TestLoad(t *testing.T) {
 			want: with(func(c *Config) { c.DisplayQuoteWords = 40 }),
 		},
 		{
-			name:    "quote words from env",
-			environ: []string{"TRIBUTARY_DISPLAY__QUOTE_WORDS=40"},
-			want:    with(func(c *Config) { c.DisplayQuoteWords = 40 }),
+			name: "quote words from file",
+			yaml: "display:\n  quote_words: 40\n",
+			want: with(func(c *Config) { c.DisplayQuoteWords = 40 }),
 		},
 		{name: "bad display mode", yaml: "display:\n  full_text: everything\n", errHas: []string{"display.full_text"}, errNot: "everything"},
 		{name: "quote words zero", yaml: "display:\n  quote_words: 0\n", errHas: []string{"display.quote_words"}},
 		{name: "quote words 201", yaml: "display:\n  quote_words: 201\n", errHas: []string{"display.quote_words"}},
-		{name: "quote words sixty", environ: []string{"TRIBUTARY_DISPLAY__QUOTE_WORDS=sixty"}, errHas: []string{"display.quote_words"}, errNot: "sixty"},
+		{name: "quote words sixty", yaml: "display:\n  quote_words: sixty\n", errHas: []string{"config: invalid display.quote_words"}, errNot: "sixty"},
 		{name: "unknown display key", yaml: "display:\n  other: 1\n", errHas: []string{"display.other"}},
 		{name: "quote words sequence", yaml: "display:\n  quote_words:\n    - 40\n", errHas: []string{"display.quote_words"}},
 		{name: "unknown search key", yaml: "search:\n  nope: 1\n", errHas: []string{"search.nope"}},
@@ -250,9 +250,9 @@ func TestLoad(t *testing.T) {
 		{name: "search rerank candidates 19", yaml: "search:\n  rerank_candidates: 19\n", errHas: []string{"config: invalid search.rerank_candidates"}},
 		{name: "search rerank candidates 20", yaml: "search:\n  rerank_candidates: 20\n", want: with(func(c *Config) { c.SearchRerankCandidates = 20 })},
 		{
-			name:    "search keep from env",
-			environ: []string{"TRIBUTARY_SEARCH__KEEP=15"},
-			want:    with(func(c *Config) { c.SearchKeep = 15 }),
+			name: "search keep from file",
+			yaml: "search:\n  keep: 15\n",
+			want: with(func(c *Config) { c.SearchKeep = 15 }),
 		},
 		{
 			name: "identity from file",
@@ -262,29 +262,26 @@ func TestLoad(t *testing.T) {
 			}),
 		},
 		{
-			name: "identity from env",
-			environ: []string{
-				"TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/",
-				"TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test",
-			},
+			name: "identity from file",
+			yaml: "identity:\n  issuer: https://auth.example.test/\n  audience: https://api.example.test\n",
 			want: with(func(c *Config) {
 				c.IdentityIssuer, c.IdentityAudience = "https://auth.example.test/", "https://api.example.test"
 			}),
 		},
 		{
-			name:    "identity cache ttl from env",
-			environ: []string{"TRIBUTARY_IDENTITY__JWKS_CACHE_TTL=2m"},
-			want:    with(func(c *Config) { c.IdentityJWKSCacheTTL = 2 * time.Minute }),
+			name: "identity cache ttl from file",
+			yaml: "identity:\n  jwks_cache_ttl: 2m\n",
+			want: with(func(c *Config) { c.IdentityJWKSCacheTTL = 2 * time.Minute }),
 		},
 		{
-			name:    "identity leeway from env",
-			environ: []string{"TRIBUTARY_IDENTITY__LEEWAY=45s"},
-			want:    with(func(c *Config) { c.IdentityLeeway = 45 * time.Second }),
+			name: "identity leeway from file",
+			yaml: "identity:\n  leeway: 45s\n",
+			want: with(func(c *Config) { c.IdentityLeeway = 45 * time.Second }),
 		},
 		{
-			name:    "identity ca file from env",
-			environ: []string{"TRIBUTARY_IDENTITY__CA_FILE=/etc/tributary/ca.pem"},
-			want:    with(func(c *Config) { c.IdentityCAFile = "/etc/tributary/ca.pem" }),
+			name: "identity ca file from file",
+			yaml: "identity:\n  ca_file: /etc/tributary/ca.pem\n",
+			want: with(func(c *Config) { c.IdentityCAFile = "/etc/tributary/ca.pem" }),
 		},
 		{name: "identity issuer must be https", yaml: "identity:\n  issuer: http://auth.example.test/\n", errHas: []string{"config: invalid identity.issuer"}},
 		{name: "identity issuer must have no userinfo", yaml: "identity:\n  issuer: https://user@auth.example.test/\n", errHas: []string{"config: invalid identity.issuer"}},
@@ -325,9 +322,9 @@ func TestLoad(t *testing.T) {
 			}),
 		},
 		{
-			name:    "usage daily quick from env",
-			environ: []string{"TRIBUTARY_USAGE__DAILY_QUICK=5"},
-			want:    with(func(c *Config) { c.UsageDailyQuick = 5 }),
+			name: "usage daily quick from file",
+			yaml: "usage:\n  daily_quick: 5\n",
+			want: with(func(c *Config) { c.UsageDailyQuick = 5 }),
 		},
 		{
 			name: "usage daily quick may be zero",
@@ -362,9 +359,9 @@ func TestLoad(t *testing.T) {
 			errHas: []string{`config: secret key "web_auth.client_secret" is not allowed in YAML`},
 		},
 		{
-			name:    "web_auth client id from env",
-			environ: []string{"TRIBUTARY_WEB_AUTH__CLIENT_ID=spa-env"},
-			want:    with(func(c *Config) { c.WebAuth.ClientID = "spa-env" }),
+			name: "web_auth client id from file",
+			yaml: "web_auth:\n  client_id: spa-file\n",
+			want: with(func(c *Config) { c.WebAuth.ClientID = "spa-file" }),
 		},
 		{name: "web_auth issuer must be https", yaml: "web_auth:\n  issuer: http://auth.example.test/\n", errHas: []string{"config: invalid web_auth.issuer"}},
 		{name: "web_auth client id is required", yaml: "web_auth:\n  issuer: https://auth.example.test/\n", errHas: []string{"config: invalid web_auth.client_id"}},
@@ -403,11 +400,8 @@ func TestLoad(t *testing.T) {
 		},
 		{name: "embed batch size 1", yaml: "embed:\n  batch_size: 1\n", want: with(func(c *Config) { c.EmbedBatchSize = 1 })},
 		{
-			name: "embed env",
-			environ: []string{
-				"TRIBUTARY_EMBED__BASE_URL=https://api.deepinfra.com/v1/openai", "TRIBUTARY_EMBED__MODEL=Qwen/Qwen3-Embedding-0.6B",
-				"TRIBUTARY_EMBED__CONCURRENCY=2",
-			},
+			name: "embed from file",
+			yaml: "embed:\n  base_url: https://api.deepinfra.com/v1/openai\n  model: Qwen/Qwen3-Embedding-0.6B\n  concurrency: 2\n",
 			want: with(func(c *Config) {
 				c.EmbedBaseURL, c.EmbedModel, c.EmbedConcurrency = "https://api.deepinfra.com/v1/openai", "Qwen/Qwen3-Embedding-0.6B", 2
 			}),
@@ -434,7 +428,7 @@ func TestLoad(t *testing.T) {
 		{name: "embed max tokens 255", yaml: "embed:\n  max_input_tokens: 255\n", errHas: []string{"embed.max_input_tokens"}},
 		{name: "embed max tokens 30001", yaml: "embed:\n  max_input_tokens: 30001\n", errHas: []string{"embed.max_input_tokens"}},
 		{name: "embed instruction with newline", yaml: "embed:\n  query_instruction: \"one\\ntwo\"\n", errHas: []string{"embed.query_instruction"}},
-		{name: "embed empty instruction", environ: []string{"TRIBUTARY_EMBED__QUERY_INSTRUCTION="}, errHas: []string{"embed.query_instruction"}},
+		{name: "embed empty instruction", yaml: "embed:\n  query_instruction: \"\"\n", errHas: []string{"embed.query_instruction"}},
 		{name: "embed label with space", yaml: "embed:\n  endpoint_label: canary label\n", errHas: []string{"embed.endpoint_label"}, errNot: "canary label"},
 		{
 			name:    "embed invalid key does not leak api key",
@@ -450,6 +444,7 @@ func TestLoad(t *testing.T) {
 			errNot: "canary-yaml-secret",
 		},
 		{name: "unknown embed env", environ: []string{"TRIBUTARY_EMBED__NOPE=canary-env"}, errHas: []string{"TRIBUTARY_EMBED__NOPE"}, errNot: "canary-env"},
+		{name: "embed model by env is refused", environ: []string{"TRIBUTARY_EMBED__MODEL=canary"}, errHas: []string{"is not a secret", "set embed.model"}},
 		{name: "db secret in yaml", yaml: "db:\n  url: canary-yaml-secret\n", errHas: []string{"secret key", "db"}, errNot: "canary-yaml-secret"},
 		{name: "auth secret in yaml", yaml: "auth:\n  dev_token: canary-yaml-secret\n", errHas: []string{"secret key", "auth"}, errNot: "canary-yaml-secret"},
 		{
@@ -459,9 +454,9 @@ func TestLoad(t *testing.T) {
 			want:    with(func(c *Config) { c.RerankProvider = rerank.ProviderVoyage; c.RerankAPIKey = "process-key" }),
 		},
 		{
-			name:    "rerank model from env",
-			environ: []string{"TRIBUTARY_RERANK__MODEL=rerank-3"},
-			want:    with(func(c *Config) { c.RerankModel = "rerank-3" }),
+			name: "rerank model from file",
+			yaml: "rerank:\n  model: rerank-3\n",
+			want: with(func(c *Config) { c.RerankModel = "rerank-3" }),
 		},
 		{name: "bad rerank provider", yaml: "rerank:\n  provider: cohere\n", errHas: []string{"rerank.provider"}, errNot: "cohere"},
 		{name: "voyage requires key", yaml: "rerank:\n  provider: voyage\n", errHas: []string{"missing rerank.api_key"}},
@@ -474,9 +469,9 @@ func TestLoad(t *testing.T) {
 		{name: "bad doc tokens", yaml: "rerank:\n  max_doc_tokens: 0\n", errHas: []string{"rerank.max_doc_tokens"}},
 		{name: "unknown rerank key", yaml: "rerank:\n  other: 1\n", errHas: []string{"rerank.other"}},
 		{
-			name:    "mcp name from env",
-			environ: []string{"TRIBUTARY_MCP__NAME=renamed"},
-			want:    with(func(c *Config) { c.MCPName = "renamed" }),
+			name: "mcp name from file",
+			yaml: "mcp:\n  name: renamed\n",
+			want: with(func(c *Config) { c.MCPName = "renamed" }),
 		},
 		{name: "bad mcp name", yaml: "mcp:\n  name: bad canary\n", errHas: []string{"mcp.name"}, errNot: "canary"},
 		{
@@ -499,14 +494,14 @@ func TestLoad(t *testing.T) {
 		{
 			name:    "debug export is YAML only",
 			environ: []string{"TRIBUTARY_DEBUG__RESEARCH_EXPORT=true"},
-			errHas:  []string{`unknown environment variable "TRIBUTARY_DEBUG__RESEARCH_EXPORT"`},
+			errHas:  []string{"TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret", "set debug.research_export"},
 		},
 		{name: "bad debug export", yaml: "debug:\n  research_export: canary\n", errHas: []string{"debug.research_export"}, errNot: "canary"},
 		{name: "missing file", path: "does-not-exist.yaml", errHas: []string{"config: open"}},
 		{name: "bad timeout", yaml: "http:\n  shutdown_timeout: no\n", errHas: []string{"http.shutdown_timeout"}},
 		{name: "bad level", yaml: "log:\n  level: loud\n", errHas: []string{"log.level"}},
 		{name: "bad listen", yaml: "http:\n  listen: not-a-port\n", errHas: []string{"http.listen"}},
-		{name: "empty env listen", environ: []string{"TRIBUTARY_HTTP__LISTEN="}, errHas: []string{"http.listen"}},
+		{name: "empty listen", yaml: "http:\n  listen: \"\"\n", errHas: []string{"http.listen"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -557,6 +552,40 @@ func TestLoadReadsProcessEnvironment(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() {
+		_ = os.Unsetenv("TRIBUTARY_EMBED__API_KEY")
+		_ = os.Unsetenv("TRIBUTARY_LOG__LEVEL")
+		for name, value := range saved {
+			_ = os.Setenv(name, value)
+		}
+	})
+	if err := os.Setenv("TRIBUTARY_EMBED__API_KEY", "process-key"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "tributary.yaml")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("err = %v", err)
+	}
+	if got.EmbedAPIKey != "process-key" {
+		t.Fatalf("EmbedAPIKey = %q: a secret must still be read from the environment", got.EmbedAPIKey)
+	}
+}
+
+func TestLoadRefusesANonSecretFromTheEnvironment(t *testing.T) {
+	saved := map[string]string{}
+	for _, kv := range os.Environ() {
+		name, value, _ := strings.Cut(kv, "=")
+		if strings.HasPrefix(name, "TRIBUTARY_") {
+			saved[name] = value
+			if err := os.Unsetenv(name); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Cleanup(func() {
 		_ = os.Unsetenv("TRIBUTARY_LOG__LEVEL")
 		for name, value := range saved {
 			_ = os.Setenv(name, value)
@@ -569,12 +598,85 @@ func TestLoadReadsProcessEnvironment(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Load(path)
-	if err != nil {
-		t.Fatalf("err = %v", err)
+	_, err := Load(path)
+	if err == nil {
+		t.Fatal("accepted a non-secret setting from the environment")
 	}
-	if got.LogLevel != slog.LevelWarn {
-		t.Fatalf("LogLevel = %v, want %v", got.LogLevel, slog.LevelWarn)
+	for _, want := range []string{"TRIBUTARY_LOG__LEVEL is not a secret", "set log.level in the config file"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %v, want it to name %q", err, want)
+		}
+	}
+}
+
+func TestLoadMergesConfigPaths(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.yaml")
+	overlay := filepath.Join(dir, "overlay.yaml")
+	if err := os.WriteFile(base, []byte("http:\n  listen: 127.0.0.1:8080\nlog:\n  level: info\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(overlay, []byte("http:\n  listen: 0.0.0.0:8080\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := load(base+","+overlay, nil)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if got.HTTPListen != "0.0.0.0:8080" {
+		t.Fatalf("HTTPListen = %q: the later file must win", got.HTTPListen)
+	}
+	if got.LogLevel != slog.LevelInfo {
+		t.Fatalf("LogLevel = %v: a key only the first file set was lost", got.LogLevel)
+	}
+}
+
+func TestLoadMergesModelsFromWhicheverFileHasThem(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.yaml")
+	overlay := filepath.Join(dir, "overlay.yaml")
+	if err := os.WriteFile(overlay, []byte("http:\n  listen: 0.0.0.0:8080\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	chain := "models:\n  chat_chain:\n    - provider: p\n      model: m\n  providers:\n    p:\n      kind: fake\n"
+	if err := os.WriteFile(base, []byte(chain), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := load(base+","+overlay, nil)
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(got.Models.ChatChain) != 1 || got.Models.ChatChain[0].Provider != "p" {
+		t.Fatalf("ChatChain = %+v: an overlay without a models section erased the base's", got.Models.ChatChain)
+	}
+}
+
+func TestLoadRejectsADuplicateKeyInsideOneFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "one.yaml")
+	body := "http:\n  listen: 127.0.0.1:8080\n  listen: 0.0.0.0:8080\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := load(path, nil)
+	if err == nil || !strings.Contains(err.Error(), "duplicate key") {
+		t.Fatalf("err = %v: a duplicate inside one file must still be refused", err)
+	}
+}
+
+func TestLoadRefusesAMissingFileInTheList(t *testing.T) {
+	dir := t.TempDir()
+	base := filepath.Join(dir, "base.yaml")
+	if err := os.WriteFile(base, []byte("log:\n  level: info\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := load(base+","+filepath.Join(dir, "absent.yaml"), nil)
+	if err == nil || !strings.Contains(err.Error(), "absent.yaml") {
+		t.Fatalf("err = %v, want it to name the missing file", err)
 	}
 }
 
