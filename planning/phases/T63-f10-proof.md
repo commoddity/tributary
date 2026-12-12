@@ -260,6 +260,13 @@ re-checks their quality-bar list rather than duplicating them.
   generation worked without reading the source.
 - Manual test: steps 11–14 of `planning/learnings/F10.md` (the surfaces this session added)
   checked in a real browser. Steps 1–10 belong to the earlier proof and were not re-run.
+- Security, per `planning/checklists/security.md`: no secret in the tree, logs or commit
+  subjects (the client secret is env-only and refused in YAML); the new session path validates
+  `state`, the nonce and `return_to` before use, and `return_to` accepts only a rooted path; the
+  auth routes are unauthenticated by necessity and say so at the call site; no user string
+  reaches a shell or a query — the session store is an in-memory map; no new dependency; the
+  auth change was put to the human and approved before it was built, and everything else is
+  revertable with one commit.
 
 ## Notes
 
