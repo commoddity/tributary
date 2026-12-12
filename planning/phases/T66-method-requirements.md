@@ -1,6 +1,6 @@
 # T66 — Method requirements in front matter
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T65
@@ -34,6 +34,7 @@ panel's is T70's, because it needs a field this task does not add.
 | 2026-12-12 | reality-checked | Pending | Pending | Signature impact, the three copies of the rule, and the missing test recorded | |
 | 2026-12-12 | scope widened | Pending | Pending | Also declares which controls a method requires and whether its works filter or add, so the panel reads one declaration | |
 | 2026-12-12 | renumbered | Pending | Pending | Was T64; now T66 under the merged F11 | |
+| 2026-12-12 | planned | Pending | Planned | Requirements in front matter as a closed set; `ValidateAgainst` keeps the existing signature stable |
 
 ## Requirements
 
@@ -121,6 +122,107 @@ panel's is T70's, because it needs a field this task does not add.
   field, including that an unknown key is an error. `requires` belongs there in the same commit
   (`docs.mdc`), and the shipped-methods list on that page needs the requirement each one
   declares.
-- `MethodSummaries` (`service.go:841`) already builds a `map[string]string` per method; the
+- `MethodSummaries` (`service.go:865`) already builds a `map[string]string` per method; the
   declaration has to be flattened into that shape or the map replaced, and either way
   `backend/api/research_test.go`'s fake needs the same field.
+- The shipped `compare-sources.md` currently has a plain one-paragraph body. The declared
+  requirement replaces `plan.go`'s `methodCompareSources` special case, so that constant and
+  its `if` go.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-12
+**Codebase snapshot:** `2243d53` on `T66-method-requirements`
+**Feature:** F11
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+A method declares what it requires, in front matter beside its prose, and that one
+declaration drives both the validator and the panel.
+
+**Binding choices, recorded here because later tasks read them:**
+
+1. **The declaration is a `requires:` mapping in front matter**, with two closed kinds:
+   `min_works` (an integer) and `stated_range` (a boolean). Each carries a `message`: the
+   sentence a reader sees when it is unmet. A method that omits `requires` requires nothing,
+   which is `literature-review`'s shape.
+2. **The same front matter declares the works semantics**, as `works: filter|add`. It is a
+   separate key from `requires` because it is not a refusal — it is how a surface uses a
+   control. `compare-sources` is `filter`; `literature-review` is `add`.
+3. **`Method` carries the parsed declaration** as `Method.Requires` and `Method.WorksModes`, so
+   the validator and `MethodSummaries` read one struct rather than re-parsing.
+4. **`Validate` keeps its signature.** It takes `(Plan, []string)` today. Instead of threading a
+   catalog through 25 test call sites, the requirements are resolved by a small
+   `Requirements` value the caller supplies; `Validate` gains a variadic
+   `ValidateAgainst(plan Plan, reqs map[string]Requirements)`. `ParsePlan` keeps its signature
+   and treats an absent entry as "no requirements", so a test that does not care is unchanged.
+
+Key files:
+- `backend/skills/load.go` (front matter), `backend/skills/examples/*.md` (the three methods)
+- `backend/research/plan.go` (the validator, and the rule to remove)
+- `backend/research/service.go` (`MethodSummaries`, and the catalog it already holds)
+- `backend/stack/research_service.go` (the discarded load error)
+- `backend/api/research.go`, `backend/openapi.yaml` (the methods response)
+- `docs/src/content/docs/reference/method-documents.md`
+
+### Steps
+
+1. **Failing loader tests.** In `backend/skills/load_test.go`: a method declaring
+   `min_works: 2` with a message parses; an unknown requirement kind is refused naming the
+   file; `works: filter` and `works: add` parse and an unknown mode is refused. → verify:
+   `go -C backend test ./skills/ -run 'Requirements|WorksMode'` fails.
+2. **Implement the front matter.** Add `Requires` and `Works` to `frontMatter` and `Method`,
+   extend the `allowed` key set in `decodeFront`, and validate the closed sets there. → verify:
+   step 1 passes.
+3. **Failing validator test.** In `backend/research/plan_test.go`: a plan with one work under a
+   method requiring two is refused with the declared message; two works are accepted; a method
+   requiring a stated range refuses a plan whose scope did not state one. → verify: fails.
+4. **Implement `ValidateAgainst`.** Delete the `methodCompareSources` special case from
+   `Validate` and express it as the shipped method's declaration instead. → verify: step 3
+   passes and `TestParsePlan*` is unchanged.
+5. **Wire the requirement into the create path** so a first question is refused before a job
+   exists, and into `UpdatePlan`. → verify: a handler test asserts 400 `invalid_scope` for one
+   work under `compare-sources`.
+6. **Carry the declaration on the methods endpoint** and in the OpenAPI schema. → verify:
+   `TestRoutesMatchSpec` and a handler test green.
+7. **Propagate a load error everywhere**, not only in `serve`. → verify: a stack test asserts a
+   bad directory is an error rather than the three built-in names.
+
+### Tests to add
+
+- `backend/skills/load_test.go`: the three loader cases above.
+- `backend/research/plan_test.go`: the requirement refusals and acceptances.
+- `backend/api/research_test.go`: the create refusal and the endpoint's payload.
+
+### Commit subjects
+
+1. `F11 T66 S1 Record the method requirement plan.`
+2. `F11 T66 S2 Declare what a method requires in its front matter.`
+3. `F11 T66 S3 Refuse a plan that misses its method's requirement.`
+4. `F11 T66 S4 Carry the declaration on the methods endpoint.`
+5. `F11 T66 S5 Refuse a bad method file in every binary.`
+
+### Verify commands
+
+- `go -C backend test ./skills/ ./research/ ./api/ -count=1`
+- `make verify`
+
+### Risks / pitfalls
+
+- The message reaches the reader through `planMessage`, which cuts at the first `": "`. Keep a
+  declared message free of a colon.
+- Removing `methodCompareSources` from `plan.go` must not remove the *rule*: the shipped
+  `compare-sources.md` has to declare it in the same slice, or the refusal disappears silently.
+- `decodeFront` rejects an unknown key, so a typo in the declaration fails at load — that is the
+  behaviour the intent asks for, and the test must assert it names the file.
+
+### Pause points
+
+- none. No auth, no destructive migration, no secrets.
+
+### Out of scope
+
+- Per-stage instructions (T67).
+- The panel rendering the requirement (T70).
