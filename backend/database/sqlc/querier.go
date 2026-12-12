@@ -191,6 +191,7 @@ type Querier interface {
 	SetConversationArchived(ctx context.Context, arg SetConversationArchivedParams) (SetConversationArchivedRow, error)
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
+	SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error
 	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
 	// Reservations that may still belong to a request in flight.
 	//

@@ -54,7 +54,8 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobParams struct {
@@ -63,25 +64,30 @@ type ClaimResearchJobParams struct {
 }
 
 type ClaimResearchJobRow struct {
-	ID            pgtype.UUID
-	OwnerSubject  string
-	Question      string
-	State         string
-	Method        string
-	BudgetUsd     pgtype.Numeric
-	SpendUsd      pgtype.Numeric
-	ReviewRounds  int32
-	EvidenceCount int32
-	Error         string
-	RequestID     pgtype.UUID
-	LeaseUntil    pgtype.Timestamptz
-	LeasedBy      string
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	Plan          []byte
-	FollowUpOf    pgtype.UUID
-	FocusWorks    []string
-	FocusOnly     bool
+	ID                pgtype.UUID
+	OwnerSubject      string
+	Question          string
+	State             string
+	Method            string
+	BudgetUsd         pgtype.Numeric
+	SpendUsd          pgtype.Numeric
+	ReviewRounds      int32
+	EvidenceCount     int32
+	Error             string
+	RequestID         pgtype.UUID
+	LeaseUntil        pgtype.Timestamptz
+	LeasedBy          string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	Plan              []byte
+	FollowUpOf        pgtype.UUID
+	FocusWorks        []string
+	FocusOnly         bool
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    pgtype.Timestamptz
+	PublishedBefore   pgtype.Timestamptz
+	RangeStated       bool
 }
 
 func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error) {
@@ -107,6 +113,11 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.FollowUpOf,
 		&i.FocusWorks,
 		&i.FocusOnly,
+		&i.IncludeJournalism,
+		&i.Kinds,
+		&i.PublishedAfter,
+		&i.PublishedBefore,
+		&i.RangeStated,
 	)
 	return i, err
 }
@@ -121,7 +132,8 @@ WHERE j.id = $3
   AND (j.lease_until IS NULL OR j.lease_until < now())
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobByIDParams struct {
@@ -131,25 +143,30 @@ type ClaimResearchJobByIDParams struct {
 }
 
 type ClaimResearchJobByIDRow struct {
-	ID            pgtype.UUID
-	OwnerSubject  string
-	Question      string
-	State         string
-	Method        string
-	BudgetUsd     pgtype.Numeric
-	SpendUsd      pgtype.Numeric
-	ReviewRounds  int32
-	EvidenceCount int32
-	Error         string
-	RequestID     pgtype.UUID
-	LeaseUntil    pgtype.Timestamptz
-	LeasedBy      string
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	Plan          []byte
-	FollowUpOf    pgtype.UUID
-	FocusWorks    []string
-	FocusOnly     bool
+	ID                pgtype.UUID
+	OwnerSubject      string
+	Question          string
+	State             string
+	Method            string
+	BudgetUsd         pgtype.Numeric
+	SpendUsd          pgtype.Numeric
+	ReviewRounds      int32
+	EvidenceCount     int32
+	Error             string
+	RequestID         pgtype.UUID
+	LeaseUntil        pgtype.Timestamptz
+	LeasedBy          string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	Plan              []byte
+	FollowUpOf        pgtype.UUID
+	FocusWorks        []string
+	FocusOnly         bool
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    pgtype.Timestamptz
+	PublishedBefore   pgtype.Timestamptz
+	RangeStated       bool
 }
 
 func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error) {
@@ -175,6 +192,11 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.FollowUpOf,
 		&i.FocusWorks,
 		&i.FocusOnly,
+		&i.IncludeJournalism,
+		&i.Kinds,
+		&i.PublishedAfter,
+		&i.PublishedBefore,
+		&i.RangeStated,
 	)
 	return i, err
 }
@@ -288,32 +310,38 @@ func (q *Queries) FinishResearchJob(ctx context.Context, arg FinishResearchJobPa
 const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only
+  created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1
 `
 
 type GetResearchJobRow struct {
-	ID            pgtype.UUID
-	OwnerSubject  string
-	Question      string
-	State         string
-	Method        string
-	BudgetUsd     pgtype.Numeric
-	SpendUsd      pgtype.Numeric
-	ReviewRounds  int32
-	EvidenceCount int32
-	Error         string
-	RequestID     pgtype.UUID
-	LeaseUntil    pgtype.Timestamptz
-	LeasedBy      string
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	Plan          []byte
-	PlanRevision  int32
-	FollowUpOf    pgtype.UUID
-	FocusWorks    []string
-	FocusOnly     bool
+	ID                pgtype.UUID
+	OwnerSubject      string
+	Question          string
+	State             string
+	Method            string
+	BudgetUsd         pgtype.Numeric
+	SpendUsd          pgtype.Numeric
+	ReviewRounds      int32
+	EvidenceCount     int32
+	Error             string
+	RequestID         pgtype.UUID
+	LeaseUntil        pgtype.Timestamptz
+	LeasedBy          string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	Plan              []byte
+	PlanRevision      int32
+	FollowUpOf        pgtype.UUID
+	FocusWorks        []string
+	FocusOnly         bool
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    pgtype.Timestamptz
+	PublishedBefore   pgtype.Timestamptz
+	RangeStated       bool
 }
 
 func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResearchJobRow, error) {
@@ -340,6 +368,11 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.FollowUpOf,
 		&i.FocusWorks,
 		&i.FocusOnly,
+		&i.IncludeJournalism,
+		&i.Kinds,
+		&i.PublishedAfter,
+		&i.PublishedBefore,
+		&i.RangeStated,
 	)
 	return i, err
 }
@@ -394,7 +427,8 @@ INSERT INTO research_jobs (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, follow_up_of, focus_works, focus_only
+  created_at, updated_at, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated
 `
 
 type InsertResearchJobParams struct {
@@ -410,24 +444,29 @@ type InsertResearchJobParams struct {
 }
 
 type InsertResearchJobRow struct {
-	ID            pgtype.UUID
-	OwnerSubject  string
-	Question      string
-	State         string
-	Method        string
-	BudgetUsd     pgtype.Numeric
-	SpendUsd      pgtype.Numeric
-	ReviewRounds  int32
-	EvidenceCount int32
-	Error         string
-	RequestID     pgtype.UUID
-	LeaseUntil    pgtype.Timestamptz
-	LeasedBy      string
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
-	FollowUpOf    pgtype.UUID
-	FocusWorks    []string
-	FocusOnly     bool
+	ID                pgtype.UUID
+	OwnerSubject      string
+	Question          string
+	State             string
+	Method            string
+	BudgetUsd         pgtype.Numeric
+	SpendUsd          pgtype.Numeric
+	ReviewRounds      int32
+	EvidenceCount     int32
+	Error             string
+	RequestID         pgtype.UUID
+	LeaseUntil        pgtype.Timestamptz
+	LeasedBy          string
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
+	FollowUpOf        pgtype.UUID
+	FocusWorks        []string
+	FocusOnly         bool
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    pgtype.Timestamptz
+	PublishedBefore   pgtype.Timestamptz
+	RangeStated       bool
 }
 
 func (q *Queries) InsertResearchJob(ctx context.Context, arg InsertResearchJobParams) (InsertResearchJobRow, error) {
@@ -462,6 +501,11 @@ func (q *Queries) InsertResearchJob(ctx context.Context, arg InsertResearchJobPa
 		&i.FollowUpOf,
 		&i.FocusWorks,
 		&i.FocusOnly,
+		&i.IncludeJournalism,
+		&i.Kinds,
+		&i.PublishedAfter,
+		&i.PublishedBefore,
+		&i.RangeStated,
 	)
 	return i, err
 }
@@ -832,6 +876,38 @@ type SetResearchPlanParams struct {
 
 func (q *Queries) SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error {
 	_, err := q.db.Exec(ctx, setResearchPlan, arg.Plan, arg.ID)
+	return err
+}
+
+const setResearchScope = `-- name: SetResearchScope :exec
+UPDATE research_jobs SET
+  include_journalism = $1::boolean,
+  kinds = $2::text[],
+  published_after = $3::timestamptz,
+  published_before = $4::timestamptz,
+  range_stated = $5::boolean,
+  updated_at = now()
+WHERE id = $6
+`
+
+type SetResearchScopeParams struct {
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    pgtype.Timestamptz
+	PublishedBefore   pgtype.Timestamptz
+	RangeStated       bool
+	ID                pgtype.UUID
+}
+
+func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error {
+	_, err := q.db.Exec(ctx, setResearchScope,
+		arg.IncludeJournalism,
+		arg.Kinds,
+		arg.PublishedAfter,
+		arg.PublishedBefore,
+		arg.RangeStated,
+		arg.ID,
+	)
 	return err
 }
 

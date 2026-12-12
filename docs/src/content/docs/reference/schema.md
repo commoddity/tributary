@@ -205,6 +205,11 @@ erDiagram
         string follow_up_of FK
         string focus_works
         boolean focus_only
+        boolean include_journalism
+        string kinds
+        string published_after
+        string published_before
+        boolean range_stated
     }
     research_reports {
         string job_id PK, FK

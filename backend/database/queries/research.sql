@@ -13,7 +13,8 @@ INSERT INTO research_jobs (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, follow_up_of, focus_works, focus_only;
+  created_at, updated_at, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated;
 
 -- name: InsertResearchReservation :exec
 INSERT INTO usage_reservations (subject, kind, request_id, estimate_usd)
@@ -25,9 +26,20 @@ DELETE FROM usage_reservations WHERE request_id = $1;
 -- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only
+  created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1;
+
+-- name: SetResearchScope :exec
+UPDATE research_jobs SET
+  include_journalism = sqlc.arg(include_journalism)::boolean,
+  kinds = sqlc.arg(kinds)::text[],
+  published_after = sqlc.narg(published_after)::timestamptz,
+  published_before = sqlc.narg(published_before)::timestamptz,
+  range_stated = sqlc.arg(range_stated)::boolean,
+  updated_at = now()
+WHERE id = sqlc.arg(id);
 
 -- name: SetResearchPlan :exec
 UPDATE research_jobs
@@ -83,7 +95,8 @@ WHERE j.id = (
 )
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only;
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated;
 
 -- name: ClaimResearchJobByID :one
 UPDATE research_jobs AS j
@@ -95,7 +108,8 @@ WHERE j.id = sqlc.arg(id)
   AND (j.lease_until IS NULL OR j.lease_until < now())
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
-  created_at, updated_at, plan, follow_up_of, focus_works, focus_only;
+  created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
+  include_journalism, kinds, published_after, published_before, range_stated;
 
 -- name: ReleaseResearchLease :exec
 UPDATE research_jobs

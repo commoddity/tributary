@@ -55,6 +55,25 @@ type ResearchJob struct {
 	// FocusOnly is the reader's choice to search only those works rather than those
 	// works as well as the corpus.
 	FocusOnly bool
+	Scope     JobScope
+}
+
+// JobScope is a job's stored search ceiling. A harvest may narrow inside it and
+// must never widen it, and RangeStated separates an explicit "all time" from a
+// range the reader never answered.
+type JobScope struct {
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    *time.Time
+	PublishedBefore   *time.Time
+	RangeStated       bool
+}
+
+// DefaultScope is what a caller that names no scope gets: every held kind, news
+// included, and a stated range. It is a function rather than a zero value
+// because this struct's zero value would exclude news outlets.
+func DefaultScope() JobScope {
+	return JobScope{IncludeJournalism: true, RangeStated: true}
 }
 
 // ResearchFinish is the transition a worker commits with its step output.
@@ -155,6 +174,44 @@ func (s *Store) SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnl
 	return nil
 }
 
+// SetResearchScope writes the resolved scope a job was created with.
+func (s *Store) SetResearchScope(ctx context.Context, id uuid.UUID, scope JobScope) error {
+	err := db.New(s.pool).SetResearchScope(ctx, db.SetResearchScopeParams{
+		ID: pgUUID(id), IncludeJournalism: scope.IncludeJournalism,
+		Kinds:           nonNilStrings(scope.Kinds),
+		PublishedAfter:  timestamptzOrNull(scope.PublishedAfter),
+		PublishedBefore: timestamptzOrNull(scope.PublishedBefore),
+		RangeStated:     scope.RangeStated,
+	})
+	if err != nil {
+		return fmt.Errorf("store: set research scope: %w", err)
+	}
+	return nil
+}
+
+func jobScopeOf(includeJournalism bool, kinds []string, after, before pgtype.Timestamptz, rangeStated bool) JobScope {
+	return JobScope{
+		IncludeJournalism: includeJournalism, Kinds: kinds,
+		PublishedAfter: timestamptzPtr(after), PublishedBefore: timestamptzPtr(before),
+		RangeStated: rangeStated,
+	}
+}
+
+func timestamptzPtr(t pgtype.Timestamptz) *time.Time {
+	if !t.Valid {
+		return nil
+	}
+	at := t.Time.UTC()
+	return &at
+}
+
+func timestamptzOrNull(t *time.Time) pgtype.Timestamptz {
+	if t == nil {
+		return pgtype.Timestamptz{}
+	}
+	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
+}
+
 // ClaimResearchJob leases one runnable job. ok is false when none is free.
 func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.Duration) (ResearchJob, bool, error) {
 	secs := int32(lease / time.Second)
@@ -172,6 +229,7 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
 
@@ -192,6 +250,7 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
 
@@ -425,6 +484,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, nil
 }
 

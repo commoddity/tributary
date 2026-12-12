@@ -218,11 +218,16 @@ type ResearchJob struct {
 	// Consecutive failures of the current step. Reset by a successful step.
 	Attempts int32
 	// The state `attempts` counts. Empty when the last step succeeded.
-	AttemptState string
-	PlanRevision int32
-	FollowUpOf   pgtype.UUID
-	FocusWorks   []string
-	FocusOnly    bool
+	AttemptState      string
+	PlanRevision      int32
+	FollowUpOf        pgtype.UUID
+	FocusWorks        []string
+	FocusOnly         bool
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    pgtype.Timestamptz
+	PublishedBefore   pgtype.Timestamptz
+	RangeStated       bool
 }
 
 type ResearchReport struct {

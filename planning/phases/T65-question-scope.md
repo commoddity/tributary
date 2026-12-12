@@ -1,6 +1,6 @@
 # T65 — The job stores and applies its scope
 
-**Status**: Planned
+**Status**: InProgress
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T64
@@ -256,3 +256,29 @@ report line states what was asked, never what was measured.
 - The panel and its controls (T70, T71).
 - The web leg and its column (F14).
 - Per-line pins and constraint chips (T69).
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the question scope plan. | `867f823` |
+| S2 | Store a job's scope on its row. | — |
+
+S2 departs from the plan's original shape in one way worth recording: rather than threading a
+`JobScope` argument through `Backend.Create`, `Engine.Create`, `Service.start` and twenty test
+call sites, the columns are written by a `SetResearchScope` setter after insert, the same way
+`SetResearchFocusOnly` already works. The scope is a fact about a job, not a parameter of
+creating one, and the setter keeps the create signature stable.
+
+Subject machine check:
+
+```
+^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$
+```
+
+## Files Modified
+
+- `backend/database/migrations/00020_scope.sql`
+- `backend/database/queries/research.sql`, `backend/database/sqlc/{models,querier,research.sql}.go`
+- `backend/database/store/research.go`, `backend/database/store/scope_integration_test.go`
+- `docs/src/content/docs/reference/schema.md`
