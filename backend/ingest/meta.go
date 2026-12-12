@@ -29,6 +29,9 @@ func metadataMatches(meta store.DocumentMeta, doc contract.Document) bool {
 		!optionalStringEq(meta.Summary, doc.Summary) {
 		return false
 	}
+	if meta.IsJournalism != doc.IsJournalism {
+		return false
+	}
 	return topicsMatch(meta.Topics, doc.Topics)
 }
 

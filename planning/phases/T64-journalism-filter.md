@@ -224,7 +224,8 @@ decides a stored value so it joins the extraction fingerprint (`corpus-import.md
 | --- | ------- | --- |
 | S1 | Record the merged feature and its renumbered tasks. | `b884c39` |
 | S3 | Accept an optional journalism mark on an import item. | `02046e0` |
-| S4 | Carry the journalism mark onto the document contract. | — |
+| S4 | Carry the journalism mark onto the document contract. | `9b2a201` |
+| S5 | Store and denormalise the mark on the search index. | — |
 
 S2 was folded into S1: the plan landed in the same commit as the merged feature, because the
 first commit had to carry both the renumber and the first task's plan.

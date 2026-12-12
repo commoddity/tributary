@@ -179,6 +179,7 @@ func (s *Store) CreateDocument(ctx context.Context, in NewDocument) (int64, erro
 			DurationS:      int4(d.DurationS),
 			Summary:        text(d.Summary),
 			EmbeddingState: state,
+			IsJournalism:   d.IsJournalism,
 		})
 		if err != nil {
 			return fmt.Errorf("store: document: %w", err)
@@ -261,6 +262,7 @@ func chunkParams(documentID int64, doc contract.Document, c chunk.Chunk) db.Inse
 		EndMs: bigint(c.EndMs), SegmentStart: int4(c.SegmentStart), SegmentEnd: int4(c.SegmentEnd),
 		FilterKind: string(doc.Kind), FilterPublishedAt: pgtype.Timestamptz{Time: doc.PublishedAt, Valid: true},
 		FilterLanguage: lang, FilterSource: doc.Source.ID, FilterProvider: doc.Provider, FilterTopics: topics,
+		FilterJournalism: doc.IsJournalism,
 	}
 }
 
@@ -524,6 +526,7 @@ type DocumentMeta struct {
 	Summary        *string
 	EmbeddingState string
 	Topics         []contract.Topic
+	IsJournalism   bool
 }
 
 // ExternalRef is a provider document's external id and row id.
@@ -612,6 +615,7 @@ func (s *Store) GetDocumentMeta(ctx context.Context, id int64) (DocumentMeta, er
 		Summary:        textPtr(row.Summary),
 		EmbeddingState: row.EmbeddingState,
 		Topics:         topics,
+		IsJournalism:   row.IsJournalism,
 	}, nil
 }
 
@@ -658,6 +662,7 @@ func (s *Store) UpdateDocumentMeta(ctx context.Context, id int64, doc contract.D
 			UpdatedAt: pgtype.Timestamptz{Time: doc.UpdatedAt, Valid: true}, Language: text(doc.Language),
 			CanonicalUrl: text(doc.CanonicalURL), MediaUrl: text(doc.MediaURL), DurationS: int4(doc.DurationS),
 			Summary: text(doc.Summary), EmbeddingState: embeddingState,
+			IsJournalism: doc.IsJournalism,
 		}); err != nil {
 			return fmt.Errorf("store: update document: %w", err)
 		}
@@ -715,6 +720,7 @@ func (s *Store) ReplaceDocumentContent(ctx context.Context, id int64, in NewDocu
 			UpdatedAt: pgtype.Timestamptz{Time: d.UpdatedAt, Valid: true}, Language: text(d.Language),
 			CanonicalUrl: text(d.CanonicalURL), MediaUrl: text(d.MediaURL), DurationS: int4(d.DurationS),
 			Summary: text(d.Summary), EmbeddingState: state,
+			IsJournalism: d.IsJournalism,
 		}); err != nil {
 			return fmt.Errorf("store: update document: %w", err)
 		}

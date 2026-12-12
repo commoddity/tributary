@@ -35,6 +35,7 @@ type Chunk struct {
 	FilterSource      string
 	FilterProvider    string
 	FilterTopics      []string
+	FilterJournalism  bool
 }
 
 type ChunkEmbedding struct {
@@ -48,6 +49,7 @@ type ChunkEmbedding struct {
 	FilterSource      string
 	FilterProvider    string
 	FilterTopics      []string
+	FilterJournalism  bool
 }
 
 type Conversation struct {
@@ -76,6 +78,7 @@ type Document struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	CreatedAt      pgtype.Timestamptz
+	IsJournalism   bool
 }
 
 type DocumentTopic struct {
