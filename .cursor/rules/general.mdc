@@ -33,7 +33,8 @@ the intent, follow the intent and fix the rule.
 
 ## Gate and tooling
 
-- `make verify` = golangci-lint (`.golangci.yml`) + `go test ./...` + build (web build once `frontend/` exists). Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit beside the private-term and fixture-term scans and the comment-length check.
+- `make verify` = golangci-lint (`.golangci.yml`) + the comment, boundary, commit-subject and e2e checks + `go test ./...` + web lint and build + build. Green on every commit; lefthook (`lefthook.yml`) runs it pre-commit beside the private-term and fixture-term scans. CI runs the same target.
+- `enforcement.mdc` pairs each rule a command can refuse with that command. A rule that only restates its check is deleted.
 - DB tests: `//go:build integration`, `make test-integration`, local Compose DB only.
 - Behavior change → write the test, see it fail for the right reason, then fix.
 - Yarn 4 via corepack only (never npm/npx/pnpm). Images pinned by digest.
@@ -48,7 +49,11 @@ commit both. The same applies to any file carrying a generator's header. See `da
 Subject = one line: `F01 T05 S1 Add the document contract types.`
 Must match `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`. One slice, one
 sentence; no body, trailer, prefix or emoji. Next `S` = highest used for that task
-+ 1. Stage named paths (never `git add -A`). `/task-1-plan` opens the task
++ 1. A maintenance branch outside the feature sequence (`cleanup/<topic>`) uses
+`cleanup: <sentence>.` instead, matching `^cleanup: [A-Z][^.!?]*\.$`; it carries no
+feature or task, and it never mixes product behavior with the sweep.
+`scripts/lint-commit-subject.sh` refuses anything else in the `commit-msg` hook.
+Stage named paths (never `git add -A`). `/task-1-plan` opens the task
 branch off the current branch. Commits only from `/task-2-execute` and
 `/task-3-complete`, on that branch, never `main`. `/task-3-complete` runs
 lint and tests, fixes failures, and commits; it pushes only the feature's
@@ -66,13 +71,10 @@ CI runs. `make verify` does not include them, and a pull request opened on
 
 ## Comments
 
-A comment states what the code cannot say: a measured limit, a failure mode that
-would come back, why the obvious shape is wrong. One line is the default; three
-is a long comment. If it needs more, the code should be split.
-
-Never a narrative of how the code got here, a restatement of the next line, or a
-justification for the change. Never a feature or task id, a person, an
-organisation, or a past session. Git holds history; a reader cannot open those.
+`comments.mdc` holds the whole policy: what is kept, what is banned, and what
+`make lint-comments` refuses. The one sentence worth repeating here is that a
+comment warning about a failure mode is the bug, so the constraint it names is
+encoded as a constant, a name or a test before the comment is deleted.
 
 ## Stop and ask (irreversible)
 
@@ -101,6 +103,8 @@ never waives this.
 - Rules hold only non-obvious, project-specific facts an agent would otherwise get
  wrong. Add a rule when an agent actually fails (via `/dialectic-of-cognition`),
  not in advance. Keep each spoke under ~50 lines; past ~60, compress or propose a split.
+- A rule a check can refuse is a check, not a rule: write the check, add its row to
+ `enforcement.mdc`, delete the prose.
 - `README.md` is a short on-ramp for non-technical humans (`docs.mdc`): quick start and links — not a dependency catalog. The docs site holds the technical depth.
 - Dependency claims cite the spoke's `Docs:` URL, opened in this session; else mark
   them unverified.
@@ -114,7 +118,8 @@ never waives this.
 `/build-entire-feature Fnn` (whole feature, autonomous) · `/task-1-plan` ·
 `/task-2-execute` · `/task-3-complete` · `/dialectic-of-cognition` ·
 `/audit-rules` · `/grill-me` · `/setup-tasks` · `/target-floor` (raise a
-measured eval floor). Done = acceptance criteria +
+measured eval floor) · `/sweep-comments` (bring a package to the comment
+policy). Done = acceptance criteria +
 `planning/checklists/definition-of-done.md`.
 
 ## Spoke routing
@@ -128,6 +133,7 @@ go in the task plan, not into that file. A new spoke is added here in the same e
 | Paths | Spoke |
 | --- | --- |
 | `**/*.go`, `backend/go.mod`, `backend/go.sum`, `.golangci.yml`, `Makefile` | `go.mdc` |
+| Any file a comment or a rule-to-check pairing is changed in | `comments.mdc`, `enforcement.mdc` |
 | `backend/config/**`, `tributary.example.yaml` | `yaml.mdc`, `go.mdc` |
 | `backend/database/migrations/**`, `backend/database/queries/**`, `backend/database/sqlc/sqlc.yaml`, `backend/database/store/**` | `database.mdc`, `paradedb.mdc`, `pgvector-go.mdc` |
 | `backend/contract/**` | `ingest.mdc`, `text.mdc`, `jsonschema.mdc` |

@@ -1,0 +1,44 @@
+---
+description: Which rule each check refuses, and the rules nothing refuses yet
+alwaysApply: false
+---
+
+# Enforcement
+
+A rule a check can refuse is a check, not a rule. This table pairs each
+enforced claim with the command that refuses it; a spoke bullet listed here
+needs no prose, and a bullet that only restates its check is deleted.
+
+| Rule | Refused by |
+| --- | --- |
+| Commit subject shape and `cleanup:` exception | `scripts/lint-commit-subject.sh` (commit-msg) |
+| Comment categories and length, `comments.mdc` | `make lint-comments` |
+| `os.Getenv` only in `backend/config` | `scripts/lint-boundaries.py` |
+| `database/sqlc` imported only by `database/store` | depguard, `scripts/lint-boundaries.py` |
+| Generated sqlc output matches its source | `make sqlc-check` |
+| ERD matches the migrations | `make erd-check` |
+| Every mounted route is in `openapi.yaml` | `TestRoutesMatchSpec` |
+| Every route bound to the intended permission | `backend/cmd/tributary/routes_test.go` |
+| One server notice sentence per error code | `notice-for.test.ts` |
+| No private term in tree, message or history | `make check-private-terms` |
+| No corpus vocabulary in code or fixtures | `make fixture-terms` |
+| Every face the first screen draws is preloaded | `frontend/src/fonts.test.ts` |
+| The critical CSS copy matches the token | `frontend/src/style.test.ts` |
+| A live-stack e2e spec is behind `TRIBUTARY_E2E_LIVE` | `scripts/lint-e2e-live.py` |
+| `playwright install --with-deps` follows `apt-get update` | `make test-e2e` |
+| A typecheck names its project | `make web-typecheck` |
+| Large numerics carry `_` separators | golangci `mnd` |
+| slog calls use key/value pairs | golangci `loggercheck` |
+| Every `//nolint` names a linter and a reason | golangci `nolintlint` |
+| No `interface{}` where `any` will do | golangci `revive/use-any` |
+| Function length and complexity | golangci `funlen`, `gocyclo` |
+
+## Not enforced
+
+A judgment call no command can settle: the Karpathy behaviors, the irreversible
+pause, rule hygiene, prose quality, test-behavior judgment. These stay prose and
+are the only bullets worth writing.
+
+When a check is added, its row is added here and the prose it replaced is
+deleted in the same slice. A bullet that is neither in this table nor a judgment
+call is a rule with no owner.

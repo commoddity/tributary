@@ -1,0 +1,57 @@
+---
+description: What a comment may say, and the check that refuses everything else
+globs:
+  - "**/*.go"
+  - "**/*.ts"
+  - "**/*.mjs"
+  - "**/*.vue"
+  - "**/*.sh"
+  - "**/*.sql"
+  - "**/*.prompt"
+  - "Makefile"
+  - "**/*.yml"
+  - "**/*.yaml"
+alwaysApply: false
+---
+
+# Comments
+
+A comment is a claim nothing checks. `make lint-comments` refuses the categories
+below on the whole tree; the rest is the judgment `/sweep-comments` applies.
+
+## Kept
+
+- A licence header.
+- One file header at the top of a script or a YAML file: what runs it and what
+  it refuses, at most 6 lines. A `.go`, `.ts` or `.vue` file states that in its
+  package clause or its first doc comment instead.
+- A directive the toolchain reads: `//go:build`, `//go:generate`, `//go:embed`,
+  `// +goose`, `//nolint:<linter> // <reason>`, `// prettier-ignore`,
+  `// eslint-disable-next-line`. A suppression names what it stops and why.
+- One doc comment on an exported identifier: at most 3 lines and 240 characters,
+  starting with the identifier, stating what a caller may rely on that the
+  signature does not say. Delete it when it restates the signature.
+- One line above a constant whose name cannot carry the measured limit.
+- A published URL or an RFC the code implements, with the section number.
+
+## Banned
+
+Everything else, and in particular:
+
+- Any comment inside a function or method body. If the body needs explaining,
+  extract a named function or introduce a constant.
+- A trailing comment on a statement.
+- Narration and justification: how the code got here, what it used to do, what
+  went wrong once, why a workaround was chosen. Git holds that; a reader cannot
+  open it.
+- Banners, dividers and section headers.
+- Commented-out code.
+- `TODO`, `FIXME`, `HACK`, and a feature, task or slice id.
+
+## Encoding a claim
+
+A comment that warns about something is the bug. Before the comment goes, the
+constraint it names becomes a named constant with a doc comment, an extracted
+function whose name states the rule, or a test that fails when the rule breaks.
+A constraint nothing can encode is a `<!-- verified -->` bullet in the spoke that
+owns the path, where `enforcement.mdc` tracks it.
