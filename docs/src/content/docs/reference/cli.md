@@ -9,10 +9,14 @@ Two binaries share one module. **`tributary`** starts the HTTP API (`serve` and 
 
 `tributary serve` starts the HTTP process. `--config` sets the YAML path, as on the [configuration](/tributary/reference/configuration/) page.
 
+```yaml
+identity:
+  issuer: https://auth.example.test/
+  audience: https://api.example.test
+```
+
 ```bash
-TRIBUTARY_IDENTITY__ISSUER=https://auth.example.test/ \
-TRIBUTARY_IDENTITY__AUDIENCE=https://api.example.test \
-  go -C backend run ./cmd/tributary serve --config tributary.yaml
+go -C backend run ./cmd/tributary serve --config tributary.yaml
 ```
 
 ## migrate

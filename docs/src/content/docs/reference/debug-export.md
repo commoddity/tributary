@@ -35,9 +35,10 @@ It is reported to the browser as `debug.research_export` on `GET /v1/runtime`, s
 the app shows the button only on an instance that also serves the route.
 
 There is no environment variable for it, and setting one fails startup rather than
-being ignored: `config: unknown environment variable "TRIBUTARY_DEBUG__RESEARCH_EXPORT"`.
-The flag is a development switch, so it belongs in the config file beside the
-corpus it describes, not in a deployment environment.
+being ignored: `config: TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret: set
+debug.research_export in the config file`. The flag is a development switch, so it
+belongs in the config file beside the corpus it describes, not in a deployment
+environment.
 
 Turn it off again when the diagnosis is done. The trace stores passages
 verbatim, which is the same corpus text a search API already returns, but it

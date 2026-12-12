@@ -3,17 +3,19 @@ title: Configuration
 description: The process configuration that exists today, and the sections later tasks will add.
 ---
 
-One YAML file, `tributary.yaml`, plus environment variables. The sample file is [`tributary.example.yaml`](https://github.com/commoddity/tributary/blob/main/tributary.example.yaml). `--config` sets the path. When the flag is absent, `TRIBUTARY_CONFIG` is the path. The default path is `tributary.yaml` in the working directory. A production deployment mounts its own file and points `--config` or `TRIBUTARY_CONFIG` at it. This repository does not ship a production config.
+One YAML file, `tributary.yaml`. The sample file is [`tributary.example.yaml`](https://github.com/commoddity/tributary/blob/main/tributary.example.yaml). `--config` sets the path. When the flag is absent, `TRIBUTARY_CONFIG` is the path, and it may name several files separated by commas: they are merged in order with the later one winning, which is how a container layers an overlay over the operator's file. The default path is `tributary.yaml` in the working directory. A production deployment mounts its own file and points `--config` or `TRIBUTARY_CONFIG` at it. This repository does not ship a production config.
 
-Unknown YAML keys fail startup. Unknown `TRIBUTARY_*` variables fail startup. The error names the key and does not include the value.
+The file is the only channel for a non-secret setting. The environment carries credentials (`TRIBUTARY_DB__URL`, the API keys and client secrets in [Secrets](#secrets)) and the config path, nothing else: a non-secret variable fails startup with `config: TRIBUTARY_<SECTION>__<KEY> is not a secret: set <section>.<key> in the config file`. A compose `${VAR:-default}` cannot shadow a file that says something different, because there is no such variable.
+
+Unknown YAML keys fail startup. The error names the key and does not include the value.
 
 ## HTTP and logging
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `http.listen` | `127.0.0.1:8080` | `TRIBUTARY_HTTP__LISTEN` |
-| `http.shutdown_timeout` | `10s` | `TRIBUTARY_HTTP__SHUTDOWN_TIMEOUT` |
-| `log.level` | `info` | `TRIBUTARY_LOG__LEVEL` |
+| Key | Default |
+| --- | --- |
+| `http.listen` | `127.0.0.1:8080` |
+| `http.shutdown_timeout` | `10s` |
+| `log.level` | `info` |
 
 `log.level` is one of `debug`, `info`, `warn`, `error`. `http.shutdown_timeout` is a Go duration and must be greater than zero. `http.listen` is `host:port`. The browser UI is the Compose `web` service, not a configuration key. The API listens on `http.listen` and does not serve the UI.
 
@@ -21,11 +23,11 @@ Logs are JSON. Each line has a component. Request logs carry a request id. Docum
 
 ## Ingest
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `ingest.max_document_bytes` | `10000000` | `TRIBUTARY_INGEST__MAX_DOCUMENT_BYTES` |
-| `ingest.max_documents` | `100` | `TRIBUTARY_INGEST__MAX_DOCUMENTS` |
-| `ingest.max_request_bytes` | `25000000` | `TRIBUTARY_INGEST__MAX_REQUEST_BYTES` |
+| Key | Default |
+| --- | --- |
+| `ingest.max_document_bytes` | `10000000` |
+| `ingest.max_documents` | `100` |
+| `ingest.max_request_bytes` | `25000000` |
 
 `ingest.max_document_bytes` is the largest raw JSON body of one document, in bytes. It is a positive integer of at most `50000000`. 10 MB is `10000000` bytes. Any other value fails startup. The [document contract](/tributary/reference/document-contract/) page describes what the limit applies to.
 
@@ -33,27 +35,27 @@ Logs are JSON. Each line has a component. Request logs carry a request id. Docum
 
 ## Chunking
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `chunk.max_tokens` | `400` | `TRIBUTARY_CHUNK__MAX_TOKENS` |
-| `chunk.transcript_window` | `90s` | `TRIBUTARY_CHUNK__TRANSCRIPT_WINDOW` |
+| Key | Default |
+| --- | --- |
+| `chunk.max_tokens` | `400` |
+| `chunk.transcript_window` | `90s` |
 
 `chunk.max_tokens` is an integer from 300 to 500. `chunk.transcript_window` is a Go duration from `60s` to `120s`. `1m30s` is the same window as `90s`. Any other value fails startup. The error names the key and does not include the value. The [chunking](/tributary/concepts/chunking/) page describes what these control. Token counts are approximate.
 
 ## Embeddings
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `embed.base_url` | empty | `TRIBUTARY_EMBED__BASE_URL` |
-| `embed.model` | empty | `TRIBUTARY_EMBED__MODEL` |
-| `embed.endpoint_label` | `local` | `TRIBUTARY_EMBED__ENDPOINT_LABEL` |
-| `embed.batch_size` | `32` | `TRIBUTARY_EMBED__BATCH_SIZE` |
-| `embed.concurrency` | `4` | `TRIBUTARY_EMBED__CONCURRENCY` |
-| `embed.request_timeout` | `30s` | `TRIBUTARY_EMBED__REQUEST_TIMEOUT` |
-| `embed.max_retries` | `3` | `TRIBUTARY_EMBED__MAX_RETRIES` |
-| `embed.max_input_tokens` | `3072` | `TRIBUTARY_EMBED__MAX_INPUT_TOKENS` |
-| `embed.dimensions` | `1024` | `TRIBUTARY_EMBED__DIMENSIONS` |
-| `embed.query_instruction` | `Given a research question, retrieve passages that answer it` | `TRIBUTARY_EMBED__QUERY_INSTRUCTION` |
+| Key | Default |
+| --- | --- |
+| `embed.base_url` | empty |
+| `embed.model` | empty |
+| `embed.endpoint_label` | `local` |
+| `embed.batch_size` | `32` |
+| `embed.concurrency` | `4` |
+| `embed.request_timeout` | `30s` |
+| `embed.max_retries` | `3` |
+| `embed.max_input_tokens` | `3072` |
+| `embed.dimensions` | `1024` |
+| `embed.query_instruction` | `Given a research question, retrieve passages that answer it` |
 
 Set `embed.base_url` and `embed.model` together or leave both empty. Empty embed settings leave PUT `/v1/documents` at 503 `not_configured`; delete, reconcile, and run reads still run. `embed.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, and must not end in `/embeddings`; the client appends `/embeddings`. Example prefixes: `http://127.0.0.1:11434/v1` with model `qwen3-embedding:0.6b-fp16` (local Ollama), and `https://api.deepinfra.com/v1/openai` with model `Qwen/Qwen3-Embedding-0.6B` (bulk host). The tag `qwen3-embedding:0.6b` without `-fp16` is a different quantisation and is not the right local model for the compatibility check.
 
@@ -76,72 +78,72 @@ Measured on a 16-core CPU with no GPU, ~150-token inputs, batch 32: `qwen3-embed
 
 ## Search
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `search.bm25_limit` | `100` | `TRIBUTARY_SEARCH__BM25_LIMIT` |
-| `search.vector_limit` | `100` | `TRIBUTARY_SEARCH__VECTOR_LIMIT` |
-| `search.rrf_k` | `60` | `TRIBUTARY_SEARCH__RRF_K` |
-| `search.rerank_candidates` | `40` | `TRIBUTARY_SEARCH__RERANK_CANDIDATES` |
-| `search.keep` | `12` | `TRIBUTARY_SEARCH__KEEP` |
-| `search.max_per_document` | `3` | `TRIBUTARY_SEARCH__MAX_PER_DOCUMENT` |
-| `search.max_per_source` | `4` | `TRIBUTARY_SEARCH__MAX_PER_SOURCE` |
-| `search.max_query_bytes` | `2000` | `TRIBUTARY_SEARCH__MAX_QUERY_BYTES` |
+| Key | Default |
+| --- | --- |
+| `search.bm25_limit` | `100` |
+| `search.vector_limit` | `100` |
+| `search.rrf_k` | `60` |
+| `search.rerank_candidates` | `40` |
+| `search.keep` | `12` |
+| `search.max_per_document` | `3` |
+| `search.max_per_source` | `4` |
+| `search.max_query_bytes` | `2000` |
 
 `search.bm25_limit` and `search.vector_limit` are from 1 to 500. `search.rrf_k` is from 1 to 1000. `search.rerank_candidates` is how many fused rows are sent when a reranker is configured (20–150, default 40). It is not a search-results limit: the reranker reorders that window and `search.keep` decides how many survive. A fused list shorter than 20 rows is not sent at all, because reranking a handful of rows costs the same per passage and changes nothing a reader notices. `search.keep` is from 10 to 20. `search.max_per_document` is from 1 to 20. `search.max_per_source` is from 1 to 50. `search.max_query_bytes` is from 1 to 8000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes how the pipeline uses these limits.
 
 ## Chat
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `chat.context_budget_tokens` | `64000` | `TRIBUTARY_CHAT__CONTEXT_BUDGET_TOKENS` |
-| `chat.min_passages` | `3` | `TRIBUTARY_CHAT__MIN_PASSAGES` |
+| Key | Default |
+| --- | --- |
+| `chat.context_budget_tokens` | `64000` |
+| `chat.min_passages` | `3` |
 
 `chat.context_budget_tokens` is from 16000 to 1000000 and `chat.min_passages` from 1 to 10. The budget is the total passage text supplied to one clarification answer, across every retrieved passage. Spend is bounded by this number whatever the length of the retrieved sections, and the number of passages follows from it: short sections fit more of them, and a single section larger than the whole allowance is supplied as a marked extract instead of inflating the prompt. `chat.min_passages` is included even when the budget is already spent, because an answer with no context is worse than an overspent one. The read is logged at info as `context_budget` with `budget_tokens`, `used_tokens`, `passages`, `omitted` and `candidates`.
 
 ## Reading
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `reading.transcript_pad` | `120s` | `TRIBUTARY_READING__TRANSCRIPT_PAD` |
+| Key | Default |
+| --- | --- |
+| `reading.transcript_pad` | `120s` |
 
 `reading.transcript_pad` is a Go duration from `0s` through `600s`. It is the time added before and after a transcript hit when building a [reading unit](/tributary/concepts/retrieval/). The 4000-token cap is fixed and is not a configuration key. Any other value fails startup with `config: invalid reading.transcript_pad` and the error does not include the value.
 
 ## Links
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `links.deny_hosts` | empty | `TRIBUTARY_LINKS__DENY_HOSTS` |
+| Key | Default |
+| --- | --- |
+| `links.deny_hosts` | empty |
 
 `links.deny_hosts` is one comma-separated string of hostnames. A YAML sequence is invalid. An empty string means no denied hosts. Names are trimmed, lowercased, and empty pieces are dropped. A name must be letters, digits, dots, and hyphens, must not start or end with a dot or hyphen, and must not contain `..`. A link is omitted when its host equals a listed name or is a subdomain of one. The [retrieval](/tributary/concepts/retrieval/) page describes the link each kind gets.
 
 ## Display
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `display.full_text` | `quotes_only` | `TRIBUTARY_DISPLAY__FULL_TEXT` |
-| `display.quote_words` | `60` | `TRIBUTARY_DISPLAY__QUOTE_WORDS` |
+| Key | Default |
+| --- | --- |
+| `display.full_text` | `quotes_only` |
+| `display.quote_words` | `60` |
 
 `display.full_text` is `quotes_only`, `no_external_original`, or `all`. `display.quote_words` is an integer from 1 through 200. Any other value fails startup with `config: invalid display.full_text` or `config: invalid display.quote_words`, and the error does not include the value. Search snippets, document content, expand, and MCP `search` snippets, `fetch`, and `expand` use `display.full_text`. The [display policy](/tributary/concepts/display-policy/) page describes how the quote is chosen.
 
 ## Reranking
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `rerank.provider` | `none` | `TRIBUTARY_RERANK__PROVIDER` |
-| `rerank.model` | `rerank-3-lite` | `TRIBUTARY_RERANK__MODEL` |
-| `rerank.base_url` | `https://api.voyageai.com/v1` | `TRIBUTARY_RERANK__BASE_URL` |
-| `rerank.timeout` | `3s` | `TRIBUTARY_RERANK__TIMEOUT` |
-| `rerank.max_doc_tokens` | `500` | `TRIBUTARY_RERANK__MAX_DOC_TOKENS` |
-| `rerank.max_query_tokens` | `1000` | `TRIBUTARY_RERANK__MAX_QUERY_TOKENS` |
+| Key | Default |
+| --- | --- |
+| `rerank.provider` | `none` |
+| `rerank.model` | `rerank-3-lite` |
+| `rerank.base_url` | `https://api.voyageai.com/v1` |
+| `rerank.timeout` | `3s` |
+| `rerank.max_doc_tokens` | `500` |
+| `rerank.max_query_tokens` | `1000` |
 
 `rerank.provider` is `none` or `voyage`. `none` does not call a reranker. `voyage` calls Voyage `rerank-3-lite` at `POST {rerank.base_url}/rerank`. `rerank.model` must be non-empty. `rerank.base_url` is an absolute `http` or `https` URL with a host, trimmed of one trailing slash, with no userinfo, query, or fragment, and the path must not end in `/rerank`. `rerank.timeout` is a positive Go duration up to `3s`. `rerank.max_doc_tokens` is from 1 to 2000. `rerank.max_query_tokens` is from 1 to 4000. Any other value fails startup with `config: invalid <key>` and the error does not include the value. The [retrieval](/tributary/concepts/retrieval/) page describes the window, the keep cut, and the fallback.
 
 ## MCP
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `mcp.name` | `tributary` | `TRIBUTARY_MCP__NAME` |
-| `mcp.instructions` | See below | `TRIBUTARY_MCP__INSTRUCTIONS` |
+| Key | Default |
+| --- | --- |
+| `mcp.name` | `tributary` |
+| `mcp.instructions` | See below |
 
 `mcp.name` is 1–64 bytes. Every byte must be a letter, digit, hyphen, underscore, or period. Any other value fails startup with `config: invalid mcp.name` and the error does not include the value.
 
@@ -177,15 +179,15 @@ Putting `embed.api_key` in the YAML file fails startup with `config: secret key 
 
 The `identity` section is non-secret. `issuer` and `audience` are set together or both left empty; `serve` refuses to start without them. See [local auth setup](/tributary/self-hosting/auth/).
 
-| Key | Default | Environment | Meaning |
-| --- | --- | --- | --- |
-| `issuer` | empty | `TRIBUTARY_IDENTITY__ISSUER` | The auth server issuer. Must be an absolute `https` URL with no userinfo, query or fragment, and must equal discovery's `issuer` byte for byte, trailing slash included. |
-| `audience` | empty | `TRIBUTARY_IDENTITY__AUDIENCE` | The API identifier the token's `aud` must contain. At most 2048 bytes. |
-| `jwks_cache_ttl` | `10m` | `TRIBUTARY_IDENTITY__JWKS_CACHE_TTL` | How long a key set is reused before a refetch. Between `1m` and `24h`. |
-| `leeway` | `30s` | `TRIBUTARY_IDENTITY__LEEWAY` | Clock skew allowed for `exp` and `nbf`. Between `0s` and `5m`. |
-| `ca_file` | empty | `TRIBUTARY_IDENTITY__CA_FILE` | Extra PEM certificate for the issuer's TLS. Empty trusts the system pool. |
-| `management_client_id` | empty | `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_ID` | The Management API client that mounts the admin routes. Non-secret. Empty leaves the admin screen off. Its secret is env-only: `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET`. |
-| `connection` | `Username-Password-Authentication` | `TRIBUTARY_IDENTITY__CONNECTION` | The auth-server connection a new invited user is created on. |
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `issuer` | empty | The auth server issuer. Must be an absolute `https` URL with no userinfo, query or fragment, and must equal discovery's `issuer` byte for byte, trailing slash included. |
+| `audience` | empty | The API identifier the token's `aud` must contain. At most 2048 bytes. |
+| `jwks_cache_ttl` | `10m` | How long a key set is reused before a refetch. Between `1m` and `24h`. |
+| `leeway` | `30s` | Clock skew allowed for `exp` and `nbf`. Between `0s` and `5m`. |
+| `ca_file` | empty | Extra PEM certificate for the issuer's TLS. Empty trusts the system pool. |
+| `management_client_id` | empty | The Management API client that mounts the admin routes. Non-secret. Empty leaves the admin screen off. Its secret is env-only: `TRIBUTARY_IDENTITY__MANAGEMENT_CLIENT_SECRET`. |
+| `connection` | `Username-Password-Authentication` | The auth-server connection a new invited user is created on. |
 
 Validation errors never echo the configured value. An invalid issuer reports `config: invalid identity.issuer`; a good issuer with no audience reports `config: invalid identity.audience`; a cache TTL or leeway outside its range reports `config: invalid identity.jwks_cache_ttl` or `config: invalid identity.leeway`.
 
@@ -193,12 +195,12 @@ Validation errors never echo the configured value. An invalid issuer reports `co
 
 Every answered question is metered. Before the model call, Tributary reserves a cost estimate against the subject's daily count and the instance's month-to-date spend; afterwards it records one row per model call with the actual tokens and cost.
 
-| Key | Default | Environment | Meaning |
-| --- | --- | --- | --- |
-| `daily_quick` | `20` | `TRIBUTARY_USAGE__DAILY_QUICK` | Answers per subject per UTC day. `0` refuses every answer. |
-| `daily_research` | `1` | `TRIBUTARY_USAGE__DAILY_RESEARCH` | Research jobs per subject per UTC day. A job counts when it is created. |
-| `monthly_cap_usd` | `20` | `TRIBUTARY_USAGE__MONTHLY_CAP_USD` | Instance spending cap per UTC month. `0` refuses every model call. |
-| `estimate_output_tokens` | `800` | `TRIBUTARY_USAGE__ESTIMATE_OUTPUT_TOKENS` | Output-token budget reserved before a call, between 1 and 8192. |
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `daily_quick` | `20` | Answers per subject per UTC day. `0` refuses every answer. |
+| `daily_research` | `1` | Research jobs per subject per UTC day. A job counts when it is created. |
+| `monthly_cap_usd` | `20` | Instance spending cap per UTC month. `0` refuses every model call. |
+| `estimate_output_tokens` | `800` | Output-token budget reserved before a call, between 1 and 8192. |
 
 These values seed the database on first migration; the admin API changes them at runtime without a restart. A negative value fails startup with `config: invalid usage.<key>`.
 
@@ -246,13 +248,13 @@ because the limiter falls back to the configured limits.
 
 Ordered provider chains drive chat and utility generation. Keys name provider rows under `models.providers`. Each chain entry is `{provider, model}` where `provider` matches a row key.
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `models.chat_chain` | empty | none |
-| `models.utility_chain` | empty | none |
-| `models.providers` | empty | none |
-| `models.limits` | empty | none |
-| `models.prices` | empty | none |
+| Key | Default |
+| --- | --- |
+| `models.chat_chain` | empty |
+| `models.utility_chain` | empty |
+| `models.providers` | empty |
+| `models.limits` | empty |
+| `models.prices` | empty |
 
 Provider `kind` is one of `deepseek`, `kimi`, `zai`, `openai_compatible`, `anthropic`, `googlegenai`, or `fake`. `fake` uses a built-in scripted model (no API key) for a local UI smoke test. The committed example uses DeepSeek and does not select that kind. `openai_compatible` requires `base_url` (HTTPS host, same rules as `embed.base_url`). Optional `implementation` is `genkit` (default) or `raw` (direct `openai-go` v3). Limits entries may set `concurrency` and `requests_per_minute` (non-negative integers). Prices rows list `provider`, `model`, `input_per_mtok`, `output_per_mtok`, and optional `reasoning_per_mtok` and `cached_input_per_mtok` (USD per million tokens).
 
@@ -262,12 +264,12 @@ Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is 
 
 ## Research
 
-| Key | Default | Environment override |
-| --- | --- | --- |
-| `research.method_dirs` | empty | `TRIBUTARY_RESEARCH__METHOD_DIRS` |
-| `research.job_budget_usd` | `0.25` | `TRIBUTARY_RESEARCH__JOB_BUDGET_USD` |
-| `research.lease_ttl` | `30s` | `TRIBUTARY_RESEARCH__LEASE_TTL` |
-| `research.rerank` | `false` | `TRIBUTARY_RESEARCH__RERANK` |
+| Key | Default |
+| --- | --- |
+| `research.method_dirs` | empty |
+| `research.job_budget_usd` | `0.25` |
+| `research.lease_ttl` | `30s` |
+| `research.rerank` | `false` |
 
 `research.method_dirs` is one comma-separated string of directories of extra [method documents](/tributary/reference/method-documents/). A YAML sequence is invalid. An empty string loads only the three methods shipped in the binary. Pieces are trimmed and empty pieces are dropped. A value that is only commas fails startup with `config: invalid research.method_dirs`, and the error does not include the value. A configured directory that does not exist fails `tributary serve` before it opens the database.
 
@@ -281,7 +283,7 @@ Model API keys use `TRIBUTARY_MODELS__<PROVIDER>_API_KEY` where `<PROVIDER>` is 
 
 `debug.research_export` is `true` or `false` and defaults to `false`. It turns on the [debug export](/tributary/reference/debug-export/): the research trace table, `GET /v1/conversations/{id}/debug.json` and the DEBUG button in the web header. Off, every trace call is a no-op and the route answers 404.
 
-This key has no environment override. It is a development switch rather than a deployment concern, so it is set in the config file and nowhere else: an environment variable for it is refused at startup with `config: unknown environment variable "TRIBUTARY_DEBUG__RESEARCH_EXPORT"`.
+This key has no environment override, like every other non-secret setting. Setting `TRIBUTARY_DEBUG__RESEARCH_EXPORT` fails startup with `config: TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret: set debug.research_export in the config file`.
 
 ## Later sections
 
