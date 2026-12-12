@@ -39,14 +39,6 @@ func (m *reviewModel) Stream(context.Context, model.GenerateRequest) (model.Stre
 	return nil, model.ErrNotConfigured
 }
 
-// TestService_reviewStep_actsOnAnUnsupportedClaim is the regression for a finding the reviewer
-// computed and the service threw away.
-//
-// `research_review.prompt` returns two lists: `gaps`, for what is missing, and `unsupported`,
-// for claims the evidence does not back. Only the first was read, so a report could ship a
-// claim its own reviewer had already flagged and the flag was discarded. Both now go back to the
-// harvest: an unsupported claim needs evidence it does not have, and if none is found the writer
-// drops it instead of asserting it again.
 func TestService_reviewStep_actsOnAnUnsupportedClaim(t *testing.T) {
 	m := &reviewModel{reply: `{"unsupported":["the report claims a 1975 coup that no passage states"],"gaps":[]}`}
 	svc := &Service{
@@ -62,7 +54,6 @@ func TestService_reviewStep_actsOnAnUnsupportedClaim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reviewStep: %v", err)
 	}
-	// One unsupported claim is a reason to go back to harvesting.
 	if step.Next != Harvesting {
 		t.Fatalf("an unsupported claim did not send the job back to harvest: next=%v reason=%q",
 			step.Next, step.Reason)
@@ -72,9 +63,6 @@ func TestService_reviewStep_actsOnAnUnsupportedClaim(t *testing.T) {
 	}
 }
 
-// TestService_reviewStep_stopsWhenTheBudgetIsSpent keeps a review from re-harvesting past the
-// job's budget. The check is `SpendUSD >= BudgetUSD`, which is also true when the budget is
-// zero, so a test that leaves the budget unset proves nothing.
 func TestService_reviewStep_stopsWhenTheBudgetIsSpent(t *testing.T) {
 	m := &reviewModel{reply: `{"unsupported":[],"gaps":["something missing"]}`}
 	svc := &Service{

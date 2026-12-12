@@ -14,7 +14,6 @@ func sample() Report {
 		Summary:  "The term narrowed.",
 		Sections: []Section{{
 			ID: "q1", Title: "Early use",
-			// The marker is inside the paragraph, after the claim it supports.
 			Blocks: []Block{{Text: "It named a relation [1].", Footnotes: []int{1}}},
 		}},
 		Synthesis:      []Block{{Text: "The later sense depends on the earlier one [1] [2].", Footnotes: []int{1, 2}}},
@@ -30,8 +29,6 @@ func sample() Report {
 
 func TestMarkdownSourcesAreNumberedInOrder(t *testing.T) {
 	md := sample().Markdown()
-	// Each marker has exactly one source line, and the lines are numbered from 1
-	// so a reader following [1] finds the first entry.
 	for _, n := range []string{"1", "2"} {
 		if c := strings.Count(md, "["+n+"]"); c < 1 {
 			t.Fatalf("footnote %s has no marker in the prose:\n%s", n, md)
@@ -51,10 +48,6 @@ func TestMarkdownSourcesAreNumberedInOrder(t *testing.T) {
 	}
 }
 
-// TestMarkdownKeepsTheMarkerAfterItsClaim is the report bug a reader reported:
-// every number in a paragraph was collected at the end of it, so "…in the
-// contemporary sense. [1] [3] [4] [6]" was the only citation shape the page had.
-// The prose now carries its own markers and nothing appends to it.
 func TestMarkdownKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	r := sample()
 	r.Sections[0].Blocks = []Block{
@@ -64,7 +57,6 @@ func TestMarkdownKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	if !strings.Contains(md, "The first claim [1]. The second claim [2].") {
 		t.Fatalf("the markers moved:\n%s", md)
 	}
-	// Nothing may be appended after the closing full stop.
 	if strings.Contains(md, "The second claim [2]. [") {
 		t.Fatalf("a cluster was appended after the paragraph:\n%s", md)
 	}
@@ -78,10 +70,6 @@ func TestMarkdownMarksAPartialReport(t *testing.T) {
 	}
 }
 
-// TestContradictionsCiteWithoutOpeningASentence pins the shape the citation check
-// requires: a marker closing a claim's full stop reads as a sentence that opens with a
-// number, and it also leaves ambiguous whether the citation supports the claim or the
-// "Against" clause. The marker belongs before the stop.
 func TestContradictionsCiteWithoutOpeningASentence(t *testing.T) {
 	md := sample().Markdown()
 	if strings.Contains(md, ". [1]") || strings.Contains(md, ". [2]") {

@@ -10,9 +10,6 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 )
 
-// TestWriterPrompt_evidenceBlockShape pins the exact shape of one evidence entry, so a change
-// to the layout is visible rather than inferred. It is also the check that the provenance line
-// lands above the text and the clip marker does not double the ellipsis.
 func TestWriterPrompt_evidenceBlockShape(t *testing.T) {
 	published := time.Date(1887, 1, 1, 0, 0, 0, 0, time.UTC)
 	short := "The passage's own argument, in full."
@@ -56,7 +53,6 @@ func TestWriterPrompt_evidenceBlockShape(t *testing.T) {
 		t.Error("the ellipsis is doubled: clip already appends one")
 	}
 
-	// The shape a person would read, for the record.
 	t.Logf("evidence block:\n%s", clip(evidenceSectionOf(prompt), 700))
 }
 

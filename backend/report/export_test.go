@@ -82,8 +82,6 @@ func TestEPUBStructure(t *testing.T) {
 	if !strings.Contains(page, `id="ref-1" href="#note-1"`) || !strings.Contains(page, `id="note-1"`) {
 		t.Fatal("endnote markers do not link")
 	}
-	// The marker sits inside the paragraph, after its claim, not in a run at the
-	// end. The escaped prose carries `[1]`, which becomes the noteref.
 	if strings.Contains(page, ".[1]") {
 		t.Fatalf("the marker was appended rather than placed:\n%s", page)
 	}
@@ -110,10 +108,6 @@ func TestPrintHTMLKeepsTheMarkerAfterItsClaim(t *testing.T) {
 	}
 }
 
-// TestPrintHTMLCitesAContradictionWithoutOpeningASentence is the print twin of the
-// Markdown guarantee: a marker after a claim's full stop reads as a sentence that opens
-// with a number, and leaves ambiguous whether it supports the claim or the "Against"
-// clause.
 func TestPrintHTMLCitesAContradictionWithoutOpeningASentence(t *testing.T) {
 	r := sample()
 	page := r.PrintHTML()

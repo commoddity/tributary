@@ -34,15 +34,9 @@ type Source struct {
 	// Locator is carried through so a report's source becomes the same
 	// citation payload a chat answer uses.
 	Locator reading.Locator
-	// N is the number the source is printed under. Zero means its position in the
-	// list, which is what a single report always uses.
-	//
-	// A compiled report carries a thread's conversation-wide numbers instead, and
-	// those have gaps: renumbering would move every marker in prose already written.
-	N int
+	N       int
 }
 
-// numberAt is the number the source at index i is printed under.
 func (r Report) numberAt(i int) int {
 	if src := r.Sources[i]; src.N > 0 {
 		return src.N
@@ -61,11 +55,6 @@ func (r Report) Numbers() []int {
 }
 
 // Block is one paragraph of prose plus the numbers it cites.
-//
-// The markers are already inside Text, placed after the claim they support.
-// Footnotes is the paragraph's manifest — the distinct numbers in order — and
-// exists so a renderer or an export can answer "which sources does this claim
-// rest on" without re-parsing the prose.
 type Block struct {
 	Text      string
 	Footnotes []int
@@ -89,11 +78,6 @@ type Contradiction struct {
 }
 
 // Continuation links a follow-up's report to the one it carries forward.
-//
-// A thread can hold several reports, and a reader who opens the second one has no way to
-// see that it answers a narrower or later question than the first. Naming the parent's
-// question and its conclusion is the link; it is composed from what the parent actually
-// reported, never written by the model, so the two cannot disagree.
 type Continuation struct {
 	Question string
 	// Summary is the parent's own summary, clipped: it is a signpost, not a repeat.
@@ -101,13 +85,6 @@ type Continuation struct {
 }
 
 // Preamble is the sentence that marks this report as a continuation, or empty.
-//
-// One function for every renderer, so the thread, the print page and the EPUB say the
-// same thing about what the report extends.
-//
-// The parent's markers are dropped: they were numbered in the parent's own report, and
-// this document's source list does not carry that numbering. A signpost citing a number
-// the page does not print is worse than a signpost with no marker at all.
 func (r Report) Preamble() string {
 	if r.Continues == nil || strings.TrimSpace(r.Continues.Question) == "" {
 		return ""
@@ -132,9 +109,6 @@ func stripMarkers(text string) string {
 }
 
 // Heading is what a report is called: a continuation says so in its own title.
-//
-// The prose preamble alone was not enough: scrolled to the top of a long thread, two
-// reports begin with a section heading and look like two answers to the same question.
 func (r Report) Heading() string {
 	if r.Continues == nil {
 		return r.Question
@@ -180,26 +154,16 @@ func (r Report) FootnoteOf(n int) (Source, bool) {
 }
 
 // citedClaim places a footnote marker before the claim's terminal punctuation.
-//
-// "- It rose. [1] Against: …" reads as a sentence that opens with a number, and it
-// leaves ambiguous whether the citation supports the claim or the clause after it.
-// The marker belongs inside the sentence it supports, the same shape the prose uses.
 func citedClaim(claim string, n int) string {
 	claim = strings.TrimSpace(claim)
 	trimmed := strings.TrimRight(claim, ".!?")
 	if trimmed == "" {
-		// Punctuation only, or empty: keeping the marker is still better than dropping
-		// the citation, so it goes after whatever text there is.
 		trimmed = claim
 	}
 	return fmt.Sprintf("%s [%d].", trimmed, n)
 }
 
 // gapped is true when the source numbers are not 1..N in list order.
-//
-// A compiled report carries the thread's numbering, which has gaps. A Markdown or HTML
-// ordered list renumbers itself from 1, so rendering a gapped list as one silently
-// renumbers every source while the markers in the prose keep their old numbers.
 func (r Report) gapped() bool {
 	for i := range r.Sources {
 		if r.numberAt(i) != i+1 {
@@ -216,8 +180,6 @@ func (r Report) Markdown() string {
 	b.WriteString(r.Heading())
 	b.WriteString("\n\n")
 	if preamble := r.Preamble(); preamble != "" {
-		// Before the summary, not after: a reader opening a continuation needs to know
-		// what it extends before they start reading what it argues.
 		b.WriteString("> ")
 		b.WriteString(preamble)
 		b.WriteString("\n\n")
@@ -265,13 +227,6 @@ func (r Report) Markdown() string {
 		b.WriteString("\n")
 	}
 	if len(r.Sources) > 0 {
-		// A numbered list, not footnote definitions: the markers in the prose are
-		// plain [n] after the claim, and a [^n] definition with no [^n] reference
-		// is a footnote a Markdown renderer silently drops.
-		//
-		// A compiled report's numbers are the thread's and have gaps, and a Markdown
-		// renderer renumbers an <ol> from 1 — so those are written out instead, which
-		// is the only way the list can agree with the markers above it.
 		b.WriteString("## Sources\n\n")
 		gapped := r.gapped()
 		for i, src := range r.Sources {
@@ -286,11 +241,6 @@ func (r Report) Markdown() string {
 }
 
 // writeBlocks renders paragraphs whose markers are already in the prose.
-//
-// It used to append every number in Block.Footnotes after the paragraph, which
-// is what put "…in the contemporary sense. [1] [3] [4] [6]" at the end of a
-// paragraph making three separate claims: the citations were a pile at the foot
-// of the paragraph rather than a pointer from the sentence they support.
 func writeBlocks(b *strings.Builder, blocks []Block) {
 	for _, block := range blocks {
 		b.WriteString(block.Text)

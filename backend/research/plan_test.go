@@ -38,8 +38,6 @@ func TestParsePlanAcceptsAFencedAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	methods := []string{"literature-review", "compare-sources", "build-a-timeline"}
-	// A real provider answers with a fence or a lead-in sentence; requiring a
-	// bare object rejected every plan while scripted tests passed.
 	for _, text := range []string{
 		"```json\n" + string(raw) + "\n```",
 		"Here is the plan:\n\n" + string(raw),
@@ -60,10 +58,6 @@ func TestValidatePlan(t *testing.T) {
 	if err := Validate(ok, methods); err != nil {
 		t.Fatal(err)
 	}
-	// The count follows the question's complexity: the planner is told to use as
-	// many sub-questions as the question needs, so two is valid and eight is
-	// valid. What must not pass is a plan with too few to be research, or a
-	// runaway one that would spend a job's budget before retrieving anything.
 	one := ok
 	one.SubQuestions = ok.SubQuestions[:1]
 	if err := Validate(one, methods); err == nil {
@@ -102,11 +96,6 @@ func TestValidatePlan(t *testing.T) {
 }
 
 // TestValidateRequiresAGloss guards the diagram's own text.
-//
-// The gloss exists so the drawing does not restate the bullet above it: the sense
-// is a full clause written for a reader deciding whether the plan is pointed
-// right, and at 150px that wrapped to five lines and was clipped. A plan without
-// one renders as a box showing only a term, which is the bullet again.
 func TestValidateRequiresAGloss(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
@@ -114,7 +103,6 @@ func TestValidateRequiresAGloss(t *testing.T) {
 	if err := Validate(plan, methods); err == nil {
 		t.Fatal("an idea with no gloss was accepted")
 	}
-	// A work or an actor is not drawn, so it needs no gloss.
 	sources := samplePlan()
 	sources.Concepts = []Concept{{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"}}
 	sources.Relations = nil
@@ -150,14 +138,6 @@ func TestAGlossIsClippedNotRejected(t *testing.T) {
 	}
 }
 
-// TestAddingASourceIsReportedAndAllowed is the bug a reader hit: they asked for
-// a work to be added to the sources, and the note said "I did not change the
-// questions" — true of the questions, false of the plan, and it read as a
-// refusal.
-//
-// Two things had to be wrong for that. The note only counted sub-questions, and
-// a plan already holding its full complement of concepts had no room for the
-// source, so the model made the smallest change it could: none.
 func TestAddingASourceIsReportedAndAllowed(t *testing.T) {
 	before := samplePlan()
 	after := samplePlan()
@@ -171,7 +151,6 @@ func TestAddingASourceIsReportedAndAllowed(t *testing.T) {
 	if !strings.Contains(note, "added 1 source") {
 		t.Fatalf("the note does not say what changed: %q", note)
 	}
-	// The reader's own words are still there, so they can see what was understood.
 	if !strings.Contains(note, "Collected Essays") {
 		t.Fatalf("the note dropped the request: %q", note)
 	}
@@ -187,11 +166,6 @@ func TestAnEditThatChangesNothingSaysSo(t *testing.T) {
 }
 
 // TestAFullIdeaListStillAcceptsASource is the second half of that bug.
-//
-// Ideas and sources shared one cap, so a plan with eight concepts had no room
-// for the work the reader asked to add. They are counted separately now, because
-// adding the book a question is about does not make the argument more
-// complicated.
 func TestAFullIdeaListStillAcceptsASource(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
@@ -208,7 +182,6 @@ func TestAFullIdeaListStillAcceptsASource(t *testing.T) {
 	if err := Validate(plan, methods); err != nil {
 		t.Fatalf("a full idea list refused a source: %v", err)
 	}
-	// The idea cap still holds on its own.
 	plan.Concepts = append(plan.Concepts,
 		Concept{ID: "i9", Term: "one too many", Kind: "concept", Sense: "s", Gloss: "g"})
 	if err := Validate(plan, methods); err == nil {
@@ -233,10 +206,6 @@ func samplePlan() Plan {
 	}
 }
 
-// TestValidateRequiresARationale guards the only part of a sub-question a
-// reader sees. The queries are model instructions and are not rendered, so a
-// plan without a rationale leaves the checkpoint as a bare question with no
-// reason to research it.
 func TestValidateRequiresARationale(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
@@ -263,10 +232,6 @@ func TestParsePlanAcceptsWhyAsARationale(t *testing.T) {
 	}
 }
 
-// TestAConceptWithNoTermIsDroppedNotFatal is the failure a real plan hit: the
-// model emitted an id with an empty term, and the whole plan was rejected —
-// costing a full retry to fix one broken entry. A nameless concept is not
-// something a reader could check, but it does not poison the rest.
 func TestAConceptWithNoTermIsDroppedNotFatal(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
@@ -276,19 +241,11 @@ func TestAConceptWithNoTermIsDroppedNotFatal(t *testing.T) {
 	}
 }
 
-// TestARelationToAMissingConceptIsDropped is the failure three real plans hit in
-// a row: the model invented endpoints (`c3`, `colonial_extraction`,
-// `c_colonial_extraction`) that matched no concept id, and the whole plan was
-// rejected — a full retry each time to fix one dangling edge.
-//
-// The relation is dropped because a claim between two things, one of which does
-// not exist, cannot be drawn or checked. The plan survives.
 func TestARelationToAMissingConceptIsDropped(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
 	plan.Concepts = append(plan.Concepts, Concept{ID: "c9"})
 	plan.Relations = append(plan.Relations, Relation{From: "c1", To: "c9", Relation: "presupposes"})
-	// c9 arrives with no term above, so it is dropped, and the relation with it.
 	plan.Relations = append(plan.Relations, Relation{From: "c1", To: "does-not-exist", Relation: "presupposes"})
 	if err := Validate(plan, methods); err != nil {
 		t.Fatalf("a dangling relation failed the whole plan: %v", err)
@@ -307,10 +264,6 @@ func TestARelationStillNeedsAKnownPredicate(t *testing.T) {
 	}
 }
 
-// TestEveryConceptWithoutATermFails covers the decoding bug, not a thin plan: a
-// real response arrived with eight concepts and every term empty because the
-// model wrote a field name the parser did not read. Storing that produced eight
-// unlabelled boxes and an empty sources list.
 func TestEveryConceptWithoutATermFails(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
@@ -337,15 +290,6 @@ func TestConceptAcceptsAPlausibleNameField(t *testing.T) {
 	}
 }
 
-// TestConceptRoundTripKeepsEveryField guards the custom unmarshaller against the
-// failure it has had four times: a field on the struct that the hand-written alias
-// does not read.
-//
-// Three of those were naming drift (a provider writing `name` for `term`), which
-// the alias set now covers. The fourth was plain omission — `added_by_reader`
-// existed on the struct and not in the alias, so a plan the client wrote with the
-// flag set decoded without it and every work looked planner-chosen. A round trip
-// catches both kinds at once, which per-field assertions did not.
 func TestConceptRoundTripKeepsEveryField(t *testing.T) {
 	want := Concept{
 		ID: "c1", Term: "Collected Essays", Kind: "work",

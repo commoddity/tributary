@@ -43,12 +43,10 @@ func TestUpdatePlanStaleVersion(t *testing.T) {
 	if err := st.ApproveResearchJob(ctx, job.ID, owner); err != nil {
 		t.Fatal(err)
 	}
-	// Approving moved it past awaiting_review, so an edit is the wrong state.
 	if _, err := st.UpdateResearchPlan(ctx, job.ID, 1, raw, ""); err != store.ErrWrongState {
 		t.Fatalf("edit after approve = %v, want ErrWrongState", err)
 	}
 
-	// Back in awaiting_review, an old version is stale and a matching one wins.
 	second, err := st.CreateResearchJob(ctx, owner+"-b", "q", "literature-review", uuid.Nil, nil, 0.1, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -71,9 +69,6 @@ func TestUpdatePlanStaleVersion(t *testing.T) {
 	if _, err := st.UpdateResearchPlan(ctx, second.ID, 1, raw, "compare-sources"); err != nil {
 		t.Fatalf("matching edit: %v", err)
 	}
-	// The method column moved with the plan. The API reports this column, so a
-	// plan switched to a different method that left it alone made the picker
-	// snap back: the edit succeeded and the page showed the old method.
 	revised, err := st.GetResearchJob(ctx, second.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +98,6 @@ func TestHarvestWithoutEvidenceFails(t *testing.T) {
 			Backend: StoreBackend{Store: st}, BudgetUSD: 1, Lease: 30 * time.Second,
 		},
 		Loader: prompts.Loader{}, Methods: &cat, MethodNames: []string{"literature-review"},
-		// A retriever with no hits and a model that keeps nothing.
 		Harvest: HarvestDeps{
 			Retriever: &fakeRetriever{}, Model: &scriptModel{repeat: "[]"},
 			Store: mem, Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
@@ -157,9 +151,6 @@ func TestMethodReachesHarvestPrompt(t *testing.T) {
 		t.Fatal(err)
 	}
 	model := &scriptModel{repeat: "[]"}
-	// The retriever returns one hit, so the harvest runs both stages. The prompt
-	// record keeps every prompt the model saw, because the method must reach
-	// stage two: that is the turn where the passage is actually read.
 	model.keepAllPrompts = true
 	_, err = Harvest(context.Background(), store.ResearchJob{ID: uuid4(t), Question: "q"}, proofPlan(), HarvestDeps{
 		Retriever: &fakeRetriever{hits: []search.Hit{{ChunkIDs: []int64{7}, Passage: "The river rises in spring.", Title: "River Notes"}}},
@@ -185,16 +176,6 @@ func TestMethodReachesHarvestPrompt(t *testing.T) {
 
 var _ = search.Facets{}
 
-// discardResearchOwner removes a test's jobs and, just as importantly, the usage
-// reservations they created.
-//
-// A reservation is released when a job settles, so a test that deletes the job
-// row directly leaves its reservation behind forever. The reservation is counted
-// against the monthly cap for as long as it exists, so a few integration runs
-// filled a $20 cap with subjects nobody had spent anything against, and every
-// later run that widened the cap then failed with "limit reached: cap" in a test
-// that had nothing to do with usage. Deleting both is what makes a test run
-// idempotent.
 func discardResearchOwner(ctx context.Context, st *store.Store, owner string) {
 	_, _ = st.ExecForTest(ctx, "DELETE FROM usage_reservations WHERE subject = $1", owner)
 	_, _ = st.ExecForTest(ctx, "DELETE FROM usage_events WHERE subject = $1", owner)
@@ -212,17 +193,6 @@ func uuid4(t *testing.T) uuid.UUID {
 	return uuid.MustParse("55555555-5555-5555-5555-555555555555")
 }
 
-// TestAReaderAddedWorkSurvivesTheStore is the round trip the checkpoint depends
-// on: the client marks a work `added_by_reader`, the plan is written, and reading
-// it back still says so.
-//
-// It failed twice for different reasons. The hand-written Concept unmarshaller did
-// not list the field, so the server dropped it on decode — the flag never reached
-// the database. And the API container serving the browser was older than the field,
-// so even a correct plan came back without it. This test pins the first; the second
-// is a rebuild, which is why a stored plan written before the field existed cannot
-// be repaired by inference: a work's origin is a fact about how it got there, and
-// guessing it would be worse than the label being wrong.
 func TestAReaderAddedWorkSurvivesTheStore(t *testing.T) {
 	ctx := t.Context()
 	st := openResearchDB(t)
@@ -248,7 +218,6 @@ func TestAReaderAddedWorkSurvivesTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Read it back through the same decode the service uses.
 	stored, err := st.GetResearchJob(ctx, job.ID)
 	if err != nil {
 		t.Fatal(err)

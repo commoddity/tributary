@@ -35,21 +35,9 @@ type planPayload struct {
 	// Works are the sources the plan is grounded in, with the author and year
 	// the corpus records. Kept out of Concepts: an author is not an idea to
 	// investigate.
-	Works []planWork `json:"works,omitempty"`
-	// Expect are the works the corpus actually offers for this plan, discovered by
-	// searching the plan's own ideas.
-	//
-	// Without it the card listed only the works the PLAN NAMED, and for a survey
-	// question that is one book or none — while the report went on to cite
-	// thirty-eight. The list was honest about what it was, but it answered the
-	// wrong question: a reader deciding whether to approve wants to know what will
-	// be read, not which titles the model happened to mention.
+	Works  []planWork `json:"works,omitempty"`
 	Expect []planWork `json:"expect,omitempty"`
 	// Scoped is whether the harvest will read only these works.
-	//
-	// False means the search stays corpus-wide and will find sources this card
-	// never named, so the section must not promise that the report cites only what
-	// is listed. It is the same rule resolveScope applies, reported to the reader.
 	Scoped bool `json:"scoped,omitempty"`
 	// FocusOnly is the reader's own choice to confine the search to the named works.
 	// The card and the panel both show it, so the switch a reader set is visible on
@@ -104,24 +92,11 @@ type planWork struct {
 	// InCorpus is false when the plan named a work the corpus does not hold.
 	// The view still shows it, because a reader deciding whether the plan points
 	// the right way needs to know a source is outside the library.
-	InCorpus bool `json:"in_corpus"`
-	// AddedByReader is true for a work the reader added at the checkpoint. Only
-	// such a work can be removed: the planner's own choices are the plan's
-	// proposal about what to read, and deleting one would let a reader ask a
-	// different question while appearing to edit this one.
+	InCorpus      bool `json:"in_corpus"`
 	AddedByReader bool `json:"added_by_reader,omitempty"`
 }
 
 // planWorks resolves the titled works a plan reads, in plan order.
-//
-// Only `work` concepts become sources. An `actor` is a person — the author of a work —
-// not a searchable thing: resolving an author's name by title found no document and
-// printed the person under "Background, not in this library", which read as though the
-// author of the book were incidental to a question about it. An actor is dropped whether
-// it matches a resolved work's author or nothing at all.
-//
-// A work the corpus does not hold is still returned, with InCorpus false, so the card can
-// say the question turns on a text the library lacks.
 func (s *Service) planWorks(ctx context.Context, plan Plan) []planWork {
 	seen := make(map[string]bool, len(plan.Concepts))
 	out := make([]planWork, 0, 2)
@@ -184,16 +159,6 @@ func (s *Service) planTurn(ctx context.Context, job store.ResearchJob, plan Plan
 	return err
 }
 
-// refreshPlanTurn rewrites the plan turn after an edit, so the card shows the
-// plan the job now holds.
-//
-// An edit used to update the job and leave the turn alone, so the card kept
-// rendering the version written at planning time: the reader asked for a source
-// to be added, got "I did not change the questions", and saw the same card. A
-// stale card after a successful edit is indistinguishable from a broken button.
-//
-// A missing turn is not an error — an API-only job has none — and a failure here
-// must not fail the edit, which has already been stored.
 func (s *Service) refreshPlanTurn(ctx context.Context, job store.ResearchJob, plan Plan) {
 	if s.Conversations == nil {
 		return
@@ -222,22 +187,9 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 		JobID: job.ID.String(), Question: job.Question, State: string(AwaitingReview),
 		Version: plan.Version, Method: plan.Method,
 	}
-	// The works the plan names, with the author and year the corpus records.
-	//
-	// An author or a title is not an idea to investigate; it is the source the
-	// ideas are read in, so it gets its own section. The year comes from the
-	// document row, never from the model: a year the model guessed is not a
-	// citation.
 	payload.Works = s.planWorks(ctx, plan)
-	// The card says "each claim in the report cites one of these". That is only
-	// true when the harvest is confined to them, which needs the corpus to hold
-	// every work the plan named. Otherwise the search is corpus-wide and the
-	// report will cite sources this list never showed, so the card has to say so
-	// rather than promise a closed set it cannot deliver.
 	payload.Scoped = s.planIsScoped(ctx, plan)
 	payload.FocusOnly = plan.FocusOnly
-	// What the corpus actually holds on this plan, so the card previews the
-	// sources rather than only the titles the model named.
 	payload.Expect = s.expectedSources(ctx, plan)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
@@ -249,8 +201,6 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	}
 	for _, c := range plan.Concepts {
 		terms[c.ID] = c.Term
-		// A conversion, not a field-by-field copy: the two types are the same
-		// shape, and spelling it out is how the id got dropped once already.
 		payload.Concepts = append(payload.Concepts, planConceptOption(c))
 	}
 	for _, rel := range plan.Relations {
@@ -358,9 +308,6 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 			"epub":     fmt.Sprintf("/v1/research/%s/export.epub", job.ID),
 		},
 	}
-	// The works a follow-up inherits, so its panel never has to fetch the job it
-	// continues. A plan that will not decode leaves them out rather than failing the
-	// report that already exists.
 	if len(job.Plan) > 0 {
 		var plan Plan
 		if err := json.Unmarshal(job.Plan, &plan); err == nil {
@@ -368,8 +315,6 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		}
 	}
 	if job.FollowUpOf != uuid.Nil {
-		// Read from the report that was written, not recomputed: the thread must show
-		// the same link the report itself carries.
 		if c := s.continuationOf(ctx, job); c != nil {
 			payload.Continues = report.Report{Question: job.Question, Continues: c}.Preamble()
 		}
@@ -391,10 +336,6 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 		})
 	}
 
-	// Citation numbers are per conversation, not per report. A reader following
-	// [4] expects it to mean the same passage for as long as the thread lasts,
-	// so the report continues from wherever the chat left off, and its prose is
-	// shifted by the same amount so a marker and its chip always agree.
 	offset := 0
 	if h, ok := s.Conversations.(interface {
 		HighestCitationNumber(ctx context.Context, conversationID uuid.UUID) (int, error)
@@ -413,8 +354,6 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 			Locator: src.Locator,
 		})
 	}
-	// The payload's footnotes are shifted with the rows, or the rendered report
-	// would point at numbers the citation list does not contain.
 	payload = shiftReportFootnotes(payload, offset)
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -427,14 +366,6 @@ func (s *Service) reportTurn(ctx context.Context, job store.ResearchJob, rep rep
 	return err
 }
 
-// shiftReportFootnotes moves every footnote number in a report payload by
-// offset, so a report rendered in a thread continues the conversation's
-// numbering instead of restarting at 1.
-//
-// The prose is shifted too, not only the manifest arrays. The comment used to
-// claim it did while shifting only the arrays, which was invisible while the
-// markers were appended at render time — and would have been a bug the moment
-// they moved into the text, which is exactly what happened.
 func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 	if offset <= 0 {
 		return payload
@@ -455,15 +386,8 @@ func shiftReportFootnotes(payload reportPayload, offset int) reportPayload {
 			Footnotes: shift(block.Footnotes),
 		}
 	}
-	// Every slice is rebuilt rather than written through. The payload's slices
-	// belong to the stored report, and a copy of the struct shares them: writing
-	// block.Text in place renumbered the export as a side effect of rendering the
-	// thread.
 	out := reportPayload{
 		JobID: payload.JobID, Partial: payload.Partial, Unanswered: payload.Unanswered,
-		// The summary cites like any other paragraph, so it shifts like one.
-		// Missing it left the report's opening sentence pointing at the previous
-		// turn's passages.
 		Summary:        shiftMarkers(payload.Summary, offset),
 		OpenQuestions:  payload.OpenQuestions,
 		Exports:        payload.Exports,
@@ -510,19 +434,12 @@ func shiftMarkers(text string, offset int) string {
 }
 
 // reportContent is the prose a consumer that does not render the payload sees.
-//
-// The markers are already in each block's text, so nothing is appended here. It
-// also carries the synthesis: the report's own judgement used to be dropped from
-// the message body entirely, so the visible answer ended at the last section and
-// the payload held paragraphs nothing rendered.
 func reportContent(payload reportPayload) string {
 	var b strings.Builder
 	if payload.Compiled {
 		b.WriteString("Every report in this thread, compiled into one document.\n\n")
 	}
 	if payload.Continues != "" {
-		// The plain-text body a CLI or a screen reader reads says it is a continuation
-		// too, or the two renderings describe different documents.
 		b.WriteString(payload.Continues)
 		b.WriteString("\n\n")
 	}
@@ -565,14 +482,6 @@ func (s *Service) NoteProgress(ctx context.Context, job store.ResearchJob, line 
 }
 
 // progressTurn writes the line and swallows a write failure.
-// progressPayload is what a progress turn carries so the thread knows which job
-// it describes and, on a failure, that the job is over.
-//
-// A progress line used to be plain content with no payload. That was enough to
-// display and not enough to reason about: after a reload the plan card could see
-// "Finished reading the corpus" and nothing else, so it offered Start again and got
-// a 409. With the job id and a terminal flag, the card can tell a running job from
-// one that stopped.
 type progressPayload struct {
 	JobID string `json:"job_id"`
 	// Failed marks the line that records a job giving up. It is the only terminal
@@ -595,11 +504,6 @@ func (s *Service) progressTurn(ctx context.Context, job store.ResearchJob, line 
 }
 
 // noteFailure records in the thread that a job stopped, and why.
-//
-// The reason is the engine's own error text. It is sanitised before it reaches the
-// sentence — see failureSentence — because an operator reading a toast does not
-// need a provider's URL in it, and the raw text stays in the job row for whoever is
-// debugging.
 func (s *Service) noteFailure(ctx context.Context, job store.ResearchJob, reason string) {
 	if s.Conversations == nil {
 		return

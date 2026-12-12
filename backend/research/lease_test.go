@@ -26,7 +26,6 @@ func TestLeaseIsRenewedWhileAStepRuns(t *testing.T) {
 	eng.Steps = map[State]Step{
 		Planning: func(ctx context.Context, _ store.ResearchJob) (StepResult, error) {
 			close(started)
-			// Run well past the lease.
 			time.Sleep(120 * time.Millisecond)
 			return StepResult{Next: AwaitingReview}, nil
 		},
@@ -56,7 +55,6 @@ func TestLostLeaseStopsTheStep(t *testing.T) {
 	eng.Steps = map[State]Step{
 		Planning: func(ctx context.Context, job store.ResearchJob) (StepResult, error) {
 			close(running)
-			// Someone else cancels the job while this step is in flight.
 			_ = mem.Cancel(ctx, job.ID, "person")
 			<-ctx.Done()
 			return StepResult{}, ctx.Err()
@@ -120,16 +118,8 @@ func TestDescribePlanChangeNamesWhatMoved(t *testing.T) {
 	}
 }
 
-// TestEditPlanSwitchesTheMethodWithoutAskingTheModel is the trap the old
-// "Change something" button fell into: an edit that reported success and left
-// the page unchanged.
-//
-// A chosen method is a fact, not a suggestion, so the switch is applied by the
-// server rather than described to the model.
 func TestEditPlanSwitchesTheMethodWithoutAskingTheModel(t *testing.T) {
 	repo := newPlanRepo(t, samplePlan())
-	// The model ignores the method it was told, which is exactly what a
-	// natural-language instruction produced.
 	stale := samplePlan()
 	stale.Method = "literature-review"
 	svc := repo.service(&scriptModel{repeat: mustJSON(t, stale)})
@@ -152,13 +142,6 @@ func TestEditPlanSwitchesTheMethodWithoutAskingTheModel(t *testing.T) {
 	}
 }
 
-// TestAMethodSwitchWritesTheJobColumn is the reported bug: the picker snapped
-// back to the old method after a successful edit.
-//
-// The plan JSON said `build-a-timeline` while `research_jobs.method` still said
-// `literature-review`, and the API reports the column. A switch therefore
-// looked like it did nothing — the response carried the old method, and so did
-// the next reload.
 func TestAMethodSwitchWritesTheJobColumn(t *testing.T) {
 	repo := newPlanRepo(t, samplePlan())
 	svc := repo.service(&scriptModel{repeat: mustJSON(t, samplePlan())})
@@ -184,8 +167,6 @@ func TestAMethodSwitchRewritesTheQuestionsInsteadOfRedrafting(t *testing.T) {
 	if _, _, err := svc.EditPlan(context.Background(), "owner", repo.jobID, "", "compare-sources"); err != nil {
 		t.Fatal(err)
 	}
-	// The revise prompt is what ran, so the instruction names the method and the
-	// plan's concepts are offered for reuse rather than rebuilt from the question.
 	if !strings.Contains(m.last, "compare-sources") {
 		t.Fatalf("the method did not reach the model: %q", m.last)
 	}
@@ -276,26 +257,17 @@ func (r *planRepo) UpdateResearchPlan(
 	return *job, nil
 }
 
-// TestAStaleRevisionCannotOverwriteANewerPlan is the guard working, which it was
-// not before.
-//
-// The old check compared `plan->>'version'`, the plan *prompt's* metadata string.
-// RevisePlan preserves it, so every editor of a job held the same value and the
-// last write won — two readers editing the same checkpoint silently clobbered
-// each other, and the SQL comment claiming otherwise was wrong.
 func TestAStaleRevisionCannotOverwriteANewerPlan(t *testing.T) {
 	repo := newPlanRepo(t, samplePlan())
 	svc := repo.service(&scriptModel{repeat: mustJSON(t, samplePlan())})
 
 	first := jobRevision(t, repo)
-	// The first editor succeeds and moves the revision on.
 	if _, err := svc.UpdatePlan(context.Background(), "owner", repo.jobID, first, samplePlan()); err != nil {
 		t.Fatalf("first edit: %v", err)
 	}
 	if got := jobRevision(t, repo); got != first+1 {
 		t.Fatalf("revision = %d, want %d", got, first+1)
 	}
-	// The second editor still holds the old number, and must be refused.
 	if _, err := svc.UpdatePlan(context.Background(), "owner", repo.jobID, first, samplePlan()); !errors.Is(err, store.ErrStalePlan) {
 		t.Fatalf("stale edit = %v, want ErrStalePlan", err)
 	}

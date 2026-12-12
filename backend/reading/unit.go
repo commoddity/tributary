@@ -28,15 +28,7 @@ type Unit struct {
 	DeepLink     string
 	Citation     string
 	SourceLink   string
-	// Truncated reports that Text is a window inside the parent section rather
-	// than the whole of it, because the section exceeded MaxTokens.
-	//
-	// The window is why a citation must say so: a locator that names the right
-	// section makes a partial quotation look like the whole argument, and a
-	// reader checking a claim against a book sees a paragraph that never answers
-	// it. Callers that reason over the text, rather than quote it, need to know
-	// which they have.
-	Truncated bool
+	Truncated    bool
 }
 
 // Chapter is an optional transcript chapter that can replace the time window.
@@ -57,12 +49,6 @@ type Span struct {
 type runeSpan struct{ start, end int }
 
 // Select returns the parent text and span for one chunk.
-//
-// truncated reports that the text is a window inside the parent section rather
-// than the whole of it, because the section exceeded MaxTokens. A caller that
-// only quotes still needs to know: the locator names the real section, so a
-// window passed off as that section reads as the author's whole argument when it
-// is one paragraph of it.
 func Select(doc contract.Document, ch chunk.Chunk, pad time.Duration, chapter *Chapter) (text string, span Span, truncated bool, err error) {
 	if doc.Sections != nil && doc.Segments != nil {
 		return "", Span{}, false, errors.New("reading: document has both sections and segments")
@@ -146,9 +132,6 @@ func selectArticle(doc contract.Document, ch chunk.Chunk) (string, Span, bool, e
 	if err != nil {
 		return "", Span{}, false, err
 	}
-	// One section is returned whole, but the article was larger, so the text is
-	// the section rather than the article. Whether that is truncation depends on
-	// what the locator promises, and it promises this section.
 	return sec.Text, charSpan(copyPath(sec.Path), sec.StartChar, sec.EndChar), false, nil
 }
 
@@ -189,8 +172,6 @@ func selectBook(doc contract.Document, ch chunk.Chunk) (string, Span, bool, erro
 	if err != nil {
 		return "", Span{}, false, err
 	}
-	// A grown window can still cover the whole section, in which case nothing
-	// was left out and the citation is not truncated.
 	whole := lo == 0 && hi == len(runes)
 	return string(runes[lo:hi]), charSpan(copyPath(sec.Path), sec.StartChar+lo, sec.StartChar+hi), !whole, nil
 }

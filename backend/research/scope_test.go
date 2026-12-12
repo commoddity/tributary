@@ -29,13 +29,6 @@ func (f *fakeTitles) ResolveDocumentTitles(_ context.Context, titles []string) (
 	return out, nil
 }
 
-// TestResolveScopeConfinesAQuestionToTheNamedWorks covers the original bug: a
-// question named a book, the search matched articles written about that book, and
-// the model correctly found nothing quotable in commentary.
-//
-// Two works, not one. A single named work is a monograph rather than a comparison,
-// and confining six sub-questions to it is what returned a one-source report for a
-// six-source question; one held work now leaves the search corpus-wide.
 func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
 		"A Study of Uneven Growth": 781,
@@ -55,8 +48,6 @@ func TestResolveScopeConfinesAQuestionToTheNamedWorks(t *testing.T) {
 	if len(scope.DocumentIDs) != 2 || scope.DocumentIDs[0] != 781 || scope.DocumentIDs[1] != 1438 {
 		t.Fatalf("scope ids = %v", scope.DocumentIDs)
 	}
-	// Only works are looked up. Sending every concept as a candidate title would
-	// risk scoping a question to a book that merely shares a word.
 	if len(resolver.calls) != 2 {
 		t.Fatalf("resolved %v", resolver.calls)
 	}
@@ -75,10 +66,6 @@ func TestOneHeldWorkDoesNotScope(t *testing.T) {
 	}
 }
 
-// TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld is the reader's report:
-// a plan naming four books, of which the corpus held one, confined six
-// sub-questions to that one book. They asked for a synthesis across several works
-// and got a report on a single author with no articles at all.
 func TestResolveScopeGivesUpWhenFewerThanTwoNamedWorksAreHeld(t *testing.T) {
 	resolver := &fakeTitles{known: map[string]int64{
 		"A Study of Uneven Growth": 783,
@@ -141,10 +128,6 @@ func (r *recordingRetriever) ListFacets(context.Context) (search.Facets, error) 
 	return search.Facets{}, nil
 }
 
-// TestHarvestScopesTheSearchAndFallsBack covers the harvest behaviour a scoped
-// sub-question needs: the search runs against the document id, the per-document
-// cap is lifted so a book is not limited to three of its passages, only prose is
-// searched, and an empty scoped result still falls back to the corpus once.
 func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
 	retriever := &recordingRetriever{}
 	plan := Plan{
@@ -173,21 +156,15 @@ func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
 	if got := first.DocumentIDs; len(got) != 1 || got[0] != 42 {
 		t.Fatalf("first search scope = %v", got)
 	}
-	// A question about one work must be able to read more than three passages of
-	// it: the configured cap is what limits a broad query, and applying it here
-	// was the bug.
 	if first.MaxPerDocument != search.MaxPerDocumentUnlimited {
 		t.Fatalf("per-document cap = %d, want unlimited for a scoped search", first.MaxPerDocument)
 	}
-	// The index names every term a query contains and can never answer one.
 	if !first.ProseOnly {
 		t.Fatal("a research search did not exclude non-prose sections")
 	}
-	// The scoped window is wider than the corpus-wide one, which is the point.
 	if first.Limit <= harvestCandidates {
 		t.Fatalf("scoped candidate window = %d, want more than the unscoped %d", first.Limit, harvestCandidates)
 	}
-	// The fallback searches the corpus, and stays prose-only.
 	found := false
 	for _, call := range retriever.calls[1:] {
 		if len(call.DocumentIDs) == 0 {
@@ -236,12 +213,6 @@ func testResearchJob(t *testing.T) store.ResearchJob {
 	return store.ResearchJob{ID: uuidMust(t), State: string(Harvesting), Question: "What does the book argue?"}
 }
 
-// TestShortlistPromptStaysWithinItsBudget is the failure that made a whole job
-// return no evidence: 24 candidates of the median length produced a prompt of
-// about 44,000 characters, the model spent its whole output budget thinking and
-// returned nothing, and every sub-question looked like a corpus with nothing to
-// say. The bound is characters, not candidates, because chunk length varies by
-// an order of magnitude.
 func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
 	hits := make([]search.Hit, 0, 40)
 	passage := strings.Repeat("a passage of about two thousand characters. ", 50)
@@ -254,28 +225,17 @@ func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
 	sub := SubQuestion{ID: "q1", Text: "What does it argue?", Rationale: "Because."}
 	prompt := shortlistPrompt("base prompt", store.ResearchJob{Question: "q"}, sub, "literature-review", nil, "a query", hits)
 
-	// The passage portion must respect the budget. The prompt also carries the
-	// method body and the instruction text, so the check is that the passages
-	// alone did not exceed it plus one clip's worth of slack.
 	if len(prompt) > shortlistBudget+shortlistClip+4000 {
 		t.Fatalf("shortlist prompt is %d characters, budget is %d", len(prompt), shortlistBudget)
 	}
-	// And it must actually bound the work: 40 long candidates cannot all appear.
 	if strings.Count(prompt, "- chunk ") > 20 {
 		t.Fatalf("shortlist showed %d candidates", strings.Count(prompt, "- chunk "))
 	}
-	// The model is told the list was cut, so it judges from what it has rather
-	// than assuming the results ended.
 	if !strings.Contains(prompt, "further results were not shown") {
 		t.Fatal("the shortlist did not say it was truncated")
 	}
 }
 
-// TestScopeDecisionIsTheSameOneTheCardReports keeps the promise and the search in
-// step. The card's note depends on whether the harvest is confined to the named
-// works; if those two decisions were computed separately they would eventually
-// disagree, and the reader would see a closed list while the search ranged over
-// the whole corpus.
 func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
 	known := map[string]int64{
 		"A Study of Uneven Growth": 781,
@@ -305,10 +265,6 @@ func TestScopeDecisionIsTheSameOneTheCardReports(t *testing.T) {
 	}
 }
 
-// TestThePreviewSearchesThePlanAndListsDistinctWorks is the reader's report: the
-// plan card showed one book under "Starting points", then the report cited
-// thirty-eight works. The card was honest and useless — a reader approving a plan
-// wants the shape of what will be read, not the titles the model happened to name.
 func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 	retriever := &capturingRetriever{hits: []search.Hit{
 		{DocumentID: 1, Title: "First Work", Authors: []string{"A. Author"}},
@@ -329,13 +285,9 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 	if retriever.queries == 0 {
 		t.Fatal("the preview did not search; the card has nothing to preview with")
 	}
-	// One work once, so the list is a set of sources rather than of hits.
 	if len(got) != 2 {
 		t.Fatalf("listed %d works, want 2 distinct: %+v", len(got), got)
 	}
-	// The query is the plan's ideas, not the titles it named: a title in the query
-	// makes the book's own title page the best match, which is the thing scoped
-	// search exists to avoid.
 	if strings.Contains(retriever.lastQuery, "A Named Book") {
 		t.Fatalf("the preview query included a named work: %q", retriever.lastQuery)
 	}

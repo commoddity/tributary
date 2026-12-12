@@ -76,8 +76,6 @@ func svcWithThread(t *testing.T, st *threadStore, job store.ResearchJob) *Servic
 	if _, err := mem.Create(context.Background(), job.Owner, job.Question, job.Method, uuid.Nil, nil, 1, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	// One job in the store, re-keyed to the id under test, because the service reads
-	// the job it was asked about and not whichever it created.
 	created := mem.order[0]
 	stored := mem.jobs[created]
 	delete(mem.jobs, created)
@@ -212,7 +210,6 @@ func TestCompilingTwiceAppendsOneTurn(t *testing.T) {
 	if err := svc.CompileIntoThread(context.Background(), "owner", job.ID); err != nil {
 		t.Fatal(err)
 	}
-	// The compiled turn lands in the thread, which is what the second call reads.
 	payload := payloadOf(t, st.turns[0])
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -262,7 +259,6 @@ func TestAReportAfterACompileMakesItStaleAgain(t *testing.T) {
 		t.Fatalf("wrote %d turns, want a fresh compile after a new report", len(st.turns))
 	}
 	second := payloadOf(t, st.turns[1])
-	// The compile is not compiled into itself, and the new report is in it.
 	joined, _ := json.Marshal(second)
 	if strings.Count(string(joined), "It narrowed") != 1 || !strings.Contains(string(joined), "It widened") {
 		t.Fatalf("the second compile is not the thread's reports: %s", joined)

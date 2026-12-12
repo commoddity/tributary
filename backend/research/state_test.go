@@ -34,8 +34,6 @@ func TestFollowUpMaySkipTheCheckpoint(t *testing.T) {
 	if err := Allowed(Planning, Harvesting, 0, true); err != nil {
 		t.Fatalf("a follow-up may skip review: %v", err)
 	}
-	// The same move without the flag is the regression this guards: a first question
-	// that skips its checkpoint is the feature inverted.
 	if err := Allowed(Planning, Harvesting, 0, false); err == nil {
 		t.Fatal("a plain job reached harvesting without review")
 	}

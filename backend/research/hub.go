@@ -109,9 +109,6 @@ func (w *Worker) Run(ctx context.Context) {
 				if ctx.Err() != nil {
 					return
 				}
-				// Never swallow the reason. A bare error_class made every
-				// research failure look identical, so a stuck job could only be
-				// diagnosed by reading the database.
 				w.Log.Error("research_worker", "outcome", "failed", "operation", "step",
 					"error_class", errorClass(err), "error", err.Error())
 			}

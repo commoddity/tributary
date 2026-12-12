@@ -31,12 +31,6 @@ var ErrTransition = errors.New("research: forbidden transition")
 // ErrReviewCap is a third reviewing → harvesting move.
 var ErrReviewCap = errors.New("research: review round cap")
 
-// Allowed reports whether a job in from, which has already taken reviewRounds
-// trips from reviewing back to harvesting, may move to to.
-//
-// followUp permits planning -> harvesting, which is how a follow-up skips the
-// checkpoint. The edge is not reachable for a plain job, so a first question still
-// cannot skip review.
 func Allowed(from, to State, reviewRounds int, followUp bool) error {
 	if from == to {
 		return fmt.Errorf("%w: %s to %s", ErrTransition, from, to)
@@ -51,8 +45,6 @@ func Allowed(from, to State, reviewRounds int, followUp bool) error {
 	case from == Planning && to == AwaitingReview:
 		return nil
 	case from == Planning && to == Harvesting && followUp:
-		// A follow-up is a continuation: its plan was drafted and approved in the
-		// same request, so there is no checkpoint for the reader to pass.
 		return nil
 	case from == AwaitingReview && to == Harvesting:
 		return nil

@@ -42,11 +42,6 @@ func (m *truncatingModel) Stream(context.Context, model.GenerateRequest) (model.
 }
 
 // TestWrite_retriesWhenTheReportIsCutOff checks the writer survives a truncated JSON object.
-//
-// Measured on a five-question run: two reports were lost to "unexpected end of JSON input",
-// and the failure retried into the same wall because the retry re-sent the same budget. The
-// report is the largest thing any call produces, so the ceiling — not the judgement — is
-// the limit, exactly as in the shortlist stage.
 func TestWrite_retriesWhenTheReportIsCutOff(t *testing.T) {
 	rows := []store.EvidenceRow{
 		{ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."},
@@ -54,7 +49,6 @@ func TestWrite_retriesWhenTheReportIsCutOff(t *testing.T) {
 	good := `{"summary":"It narrowed [11].","sections":[{"sub_question_id":"q1","title":"Early",` +
 		`"paragraphs":["A relation [11]."],"evidence":[[11]]}],"synthesis":null,` +
 		`"contradictions":[],"open_questions":[]}`
-	// The first answer stops mid-object, which is what a cut completion looks like.
 	fake := &truncatingModel{first: good[:len(good)/2], second: good}
 
 	rep, err := Write(context.Background(), store.ResearchJob{
@@ -77,9 +71,6 @@ func TestWrite_retriesWhenTheReportIsCutOff(t *testing.T) {
 	}
 }
 
-// TestWrite_doesNotRetryAnUnparseableAnswerForever stops the retry becoming a loop. An
-// answer that is not truncated — a refusal, or prose instead of an object — is a
-// deterministic failure, and the engine's attempt budget is what should see it.
 func TestWrite_doesNotRetryAnUnparseableAnswerForever(t *testing.T) {
 	rows := []store.EvidenceRow{
 		{ChunkID: 11, Title: "River Notes", SourceName: "Example Gazette", Quote: "It named a relation."},

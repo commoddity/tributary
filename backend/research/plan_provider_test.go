@@ -5,11 +5,6 @@ import (
 	"testing"
 )
 
-// A real provider does not answer with the struct's own field names. This body
-// is what a live model returned for the planner prompt, trimmed: it uses
-// `question` and `search_queries` for a sub-question and `type` for a concept.
-// Scripted fakes used the canonical names, so every real plan decoded to empty
-// sub-questions and failed with "sub-question is invalid".
 const providerPlanJSON = `{
   "version": "v1",
   "method": "literature-review",

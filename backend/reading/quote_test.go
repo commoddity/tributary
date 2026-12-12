@@ -13,12 +13,6 @@ func TestNormalizeQuote(t *testing.T) {
 	}
 }
 
-// TestNormalizeQuote_hyphenation is the regression for valid quotations being rejected
-// because the corpus keeps PDF line-break hyphens.
-//
-// Books were extracted from PDFs, where a word broken across a line keeps the hyphen:
-// "liv-ing". A model tidying the quotation writes "living", which used to fail the substring
-// test and drop a correct citation.
 func TestNormalizeQuote_hyphenation(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -75,13 +69,6 @@ func TestNormalizeQuote_hyphenation(t *testing.T) {
 }
 
 // TestQuoteAppears_ignoresBoundaryPunctuation is the guard on a check that cried wolf.
-//
-// A model quoting a span mid-sentence naturally ends it with the punctuation of its own
-// sentence: "…service of a higher unity," where the source reads "…service of a higher
-// unity." The words are verbatim. A comparison that includes the trailing comma reports the
-// whole quotation as invented, and a reader who checks it by eye finds the passage and
-// concludes the check is broken — which is worse than not having it, because the real
-// findings get dismissed with the false ones.
 func TestQuoteAppears_ignoresBoundaryPunctuation(t *testing.T) {
 	passage := "They confront each other, but not in the service of a higher unity. " +
 		"Governed by a purely Aristotelian logic, they follow the dictates of mutual exclusion."

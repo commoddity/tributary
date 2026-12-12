@@ -46,11 +46,6 @@ type writeDraft struct {
 }
 
 // looseDraft is writeDraft with evidence ids that may be quoted or object-shaped.
-//
-// A reasoning model sometimes writes "3887" instead of 3887, and one question in a
-// twelve-question run failed outright because a single evidence id arrived quoted: the whole
-// report was lost to a JSON error rather than a usable draft. A quoted number is not a different
-// claim, so a second parse accepts it instead of failing the job.
 type looseDraft struct {
 	Summary  string `json:"summary"`
 	Sections []struct {
@@ -120,21 +115,9 @@ type WriteDeps struct {
 	Unanswered []string
 	Method     func(name string) (string, map[string]string)
 	// PassageText resolves a cited chunk to the text the writer should read.
-	//
-	// The harvest stores the sentence a sub-question relied on, averaging under 200
-	// characters, while the chunk it came from averages over 1,800. A writer given only
-	// the sentence writes claims about an argument it cannot see: eight of eight reports
-	// in a measured run failed faithfulness, citation precision and section fidelity
-	// because the cited sentence did not contain the claim it was attached to.
-	//
-	// Nil falls back to the stored quote.
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
 }
 
-// evidenceProvenance is the line telling the writer what a passage is: author, kind, date and
-// section. The judge is handed these fields and told to use them — a passage whose kind is
-// `book` is primary text, an `article` discussing that theorist is commentary — while the
-// writer was given only source and title, so it could not answer the question it is scored on.
 func evidenceProvenance(row store.EvidenceRow) string {
 	parts := make([]string, 0, 4)
 	if len(row.Authors) > 0 {
@@ -153,11 +136,6 @@ func evidenceProvenance(row store.EvidenceRow) string {
 }
 
 // evidenceContextChars bounds how much of a chunk the writer reads per source.
-//
-// A job can harvest seventy rows; at full chunk length that is over 130,000 characters of
-// evidence in one prompt, which crowds out the instructions and the sub-questions. This is
-// enough to carry the argument a claim rests on and small enough that seventy of them still
-// fit.
 const evidenceContextChars = 2000
 
 // ReportStore persists and reads reports.
@@ -209,9 +187,6 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	}
 	b.WriteString("\nEvidence (cite the id):\n")
 	for _, row := range rows {
-		// The passage the citation points at, not only the sentence the sub-question relied
-		// on. A writer shown a 174-character fragment writes claims about an argument it
-		// cannot see, and the citation then fails against the section a reader would open.
 		text := row.Quote
 		if d.PassageText != nil {
 			if full, ok := d.PassageText(ctx, row.ChunkID); ok && strings.TrimSpace(full) != "" {
@@ -231,13 +206,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 
 	promptText := b.String()
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages: []model.Message{{Role: "user", Content: promptText}},
-		// The answer is one JSON object, and a model that reasons first spends a small
-		// budget on reasoning: 3,000 was consumed entirely, the text came back empty,
-		// and the caller retried until the job looked wedged. Scaling with the prompt
-		// rather than a flat 8,000, because 63 rows of evidence made the reasoning
-		// longer and cut the JSON off at the same ceiling on all three attempts.
-		// Whether the object is usable is the parser's call, not this caller's.
+		Messages:   []model.Message{{Role: "user", Content: promptText}},
 		MaxTokens:  writeTokens(len(promptText)),
 		Role:       model.RoleChat,
 		AllowShort: true,
@@ -246,10 +215,6 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	draft, err := parseDraft(resp.Text)
-	// A report cut off at the ceiling is retried once at double the budget, as the shortlist
-	// stage does. Measured: two of five reports were lost this way and the engine's retry
-	// re-sent the same budget into the same wall. A refusal is not retried — it would fail
-	// again — so the finish reason decides.
 	if err != nil && resp.FinishReason == "length" {
 		bigger := writeTokens(len(promptText)) * 2
 		if bigger > 32_000 {
@@ -268,10 +233,6 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		return report.Report{}, err
 	}
 	rep, err := assemble(job, plan, draft, sources)
-	// The model wrote an argument but not the attribution: the citation contract
-	// is the whole point of the report, so ask once more with the failure named.
-	// The same one-retry pattern DraftPlan uses, for the same reason — a
-	// deterministic rejection otherwise loops until the job fails.
 	if errors.Is(err, ErrNoInlineCitations) {
 		retry := b.String() + "\n\nThe previous draft was rejected: " + err.Error() +
 			"\nPut the evidence id in the paragraph text, immediately after the claim it supports."
@@ -291,8 +252,6 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	}
 	rep.Partial = d.Partial
 	rep.Unanswered = d.Unanswered
-	// Stamped here rather than inside assemble: the writer never writes the link, so
-	// it cannot invent or contradict the report it extends.
 	rep.Continues = d.Continues
 	rep.GeneratedAt = time.Now().UTC()
 	writeVersion, _ := d.Loader.Version(writePromptFile)
@@ -334,11 +293,9 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	b.WriteString("\n\nDraft:\n")
 	b.WriteString(rep.Markdown())
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages:  []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens: 2_500,
-		Role:      model.RoleUtility,
-		// A structured answer, like the writer: `{}` means the review found no
-		// gaps and is a valid response, so the chat length floor does not apply.
+		Messages:   []model.Message{{Role: "user", Content: b.String()}},
+		MaxTokens:  2_500,
+		Role:       model.RoleUtility,
 		AllowShort: true,
 	})
 	if err != nil {
@@ -357,11 +314,6 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 }
 
 // writeTokens sizes the writer's output budget from its prompt.
-//
-// The report is the largest thing any call produces and grows with the evidence. A
-// flat budget truncated the JSON on a two-work harvest, which parses as "unexpected
-// end of JSON input" and retried into the same wall. The cap matches the harvest's so
-// one pathological prompt cannot ask for an unbounded completion.
 func writeTokens(promptChars int) int {
 	n := 8_000 + promptChars
 	if n > 16_000 {
@@ -371,12 +323,6 @@ func writeTokens(promptChars int) int {
 }
 
 // sourcesOf indexes the stored evidence by chunk id, in no particular order.
-//
-// Numbering is deliberately not done here. Footnote numbers are assigned in
-// reading order by the citer, because the evidence rows arrive sorted by
-// sub-question and chunk id — an order with no relation to the order a reader
-// meets the citations. Numbering from it produced [1] [3] [4] [6] with the gaps
-// in the middle of a paragraph, and a report whose numbers could not be followed.
 func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 	out := make(map[int64]report.Source, len(rows))
 	for _, row := range rows {
@@ -396,10 +342,6 @@ func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 }
 
 // citer assigns dense footnote numbers in the order the reader meets them.
-//
-// One citer spans the whole report, so [1] is the first passage cited and [N] the last
-// with nothing skipped. Evidence that is never cited holds no number and never reaches
-// the sources list: a reader following markers must be able to read them as a sequence.
 type citer struct {
 	rows    map[int64]report.Source
 	order   []int64
@@ -435,12 +377,6 @@ func (c *citer) sources() []report.Source {
 }
 
 // assemble validates the draft against stored evidence and builds the model.
-//
-// The model writes the evidence id in place and `placeMarkers` turns each into its
-// dense number; a paragraph that arrived with none gets its evidence array appended to
-// its last sentence. A paragraph whose citations resolve to nothing is dropped, as is a
-// contradiction without a citation on each side. Sources are numbered from the
-// citations actually made, so the list has no read-but-unused entry and no gaps.
 func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64]report.Source) (report.Report, error) {
 	c := newCiter(rows)
 	rep := report.Report{Question: job.Question, Method: job.Method}
@@ -480,21 +416,12 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 			ClaimA: contradiction.ClaimA, EvidenceA: a, ClaimB: contradiction.ClaimB, EvidenceB: b, Note: contradiction.Note,
 		})
 	}
-	// Open questions go through the same id rewriting as the prose.
-	//
-	// They were copied verbatim, so a report shipped questions containing raw evidence ids —
-	// "which chapter contains the passage in [3944]" — while every marker in the prose had been
-	// renumbered to a footnote. A reader cannot resolve a chunk id, and the judge read them as
-	// citations pointing at nothing.
 	for _, question := range draft.OpenQuestions {
 		if rewritten := rewriteIDs(question, c); strings.TrimSpace(rewritten) != "" {
 			rep.OpenQuestions = append(rep.OpenQuestions, rewritten)
 		}
 	}
 	rep.Sources = c.sources()
-	// A report that leaned on the paragraph arrays for most of its citations is
-	// not following the contract, and the marker placement is a guess rather than
-	// the model's own attribution. Say so, so the caller retries with this error.
 	if total := countBlocks(rep); fallbacks > 0 && total > 0 && fallbacks*2 > total {
 		return rep, fmt.Errorf("%w: %d of %d paragraphs cited nothing after the claim", ErrNoInlineCitations, fallbacks, total)
 	}
@@ -541,13 +468,6 @@ func buildBlocks(paragraphs []string, evidence [][]int64, c *citer) (blocks []re
 	return blocks, used
 }
 
-// placeMarkers rewrites the evidence ids in a paragraph to dense footnote
-// numbers, in place, right after the claim that carries them.
-//
-// When the paragraph names none, fallback is appended to the end of its last
-// sentence — the paragraph's own claim is then the only thing the citations can
-// be attached to, and one trailing run is better than a dropped paragraph. The
-// bool reports that the fallback was used, which `assemble` counts.
 func placeMarkers(text string, fallback []int64, c *citer) (string, bool, bool) {
 	out := rewriteIDs(text, c)
 	numbers := footnoteOrder(out)
@@ -570,19 +490,11 @@ func placeMarkers(text string, fallback []int64, c *citer) (string, bool, bool) 
 	return appendAfterLastSentence(out, marks.String()), true, true
 }
 
-// appendAfterLastSentence puts markers after the final sentence of a paragraph,
-// inside any closing quotation mark and before the sentence's own full stop.
-//
-// "…is a structural condition." becomes "…is a structural condition [1].": a
-// marker outside the quote reads as the quotation being the source rather than
-// the claim, and one after the full stop reads as a footnote to the paragraph.
 func appendAfterLastSentence(text, marks string) string {
 	trimmed := strings.TrimRight(text, " \t\n")
 	if trimmed == "" {
 		return marks
 	}
-	// Walk back over trailing closing quotes and the full stop that ends the
-	// last sentence, so the marker can be inserted between them.
 	end := len(trimmed)
 	for end > 0 && strings.ContainsRune("\"'”’)]", rune(trimmed[end-1])) {
 		end--
@@ -591,7 +503,6 @@ func appendAfterLastSentence(text, marks string) string {
 		end--
 	}
 	if end == 0 {
-		// No sentence terminator at all: the markers close the paragraph.
 		return trimmed + marks
 	}
 	return trimmed[:end] + marks + trimmed[end:]
@@ -614,13 +525,6 @@ func markerIDs(text string) []int64 {
 	return out
 }
 
-// rewriteIDs replaces each evidence id in a paragraph with its dense footnote
-// number.
-//
-// The model is given evidence ids and writes them after the claim it is making,
-// so a paragraph arrives as "…the surplus [3887]". A chunk id is rewritten to its
-// number on first use; a number that resolves to nothing is removed rather than
-// left as a link that goes nowhere.
 func rewriteIDs(text string, c *citer) string {
 	if strings.TrimSpace(text) == "" {
 		return text
@@ -632,17 +536,12 @@ func rewriteIDs(text string, c *citer) string {
 		}
 		n, ok := c.number(id)
 		if !ok {
-			// A number that resolves to nothing is a link to nowhere. Removing it
-			// is honest; the claim keeps whatever citations do resolve.
 			return ""
 		}
 		return fmt.Sprintf("[%d]", n)
 	})
 }
 
-// footnoteOrder lists the numbers a rendered paragraph cites, in order, one
-// entry each. It is the block's manifest: the markers are already in the prose,
-// so the renderers no longer append anything.
 func footnoteOrder(text string) []int {
 	ids := markerIDs(text)
 	seen := make(map[int]bool, len(ids))
@@ -668,11 +567,6 @@ func firstFootnote(chunks []int64, c *citer) (int, bool) {
 }
 
 // evidenceIDs is one paragraph's evidence ids, tolerant of how the writer wrote them.
-//
-// The schema says integers, and a reasoning model still sometimes emits "3887" as a string —
-// measured: one question in a twelve-question run failed outright because a single evidence id
-// arrived quoted, and the whole report was lost to a JSON error rather than a usable draft. A
-// quoted number is not a different claim, so it is accepted.
 type evidenceIDs []int64
 
 // UnmarshalJSON accepts a number, a quoted number, or an object with an id field.
@@ -691,7 +585,6 @@ func (e *evidenceIDs) UnmarshalJSON(b []byte) error {
 				out = append(out, n)
 			}
 		case map[string]any:
-			// A model that read the prompt as "cite the evidence object" emits {"chunk_id": 12}.
 			for _, key := range []string{"chunk_id", "id", "evidence_id"} {
 				if n, ok := t[key].(float64); ok {
 					out = append(out, int64(n))
@@ -715,9 +608,6 @@ func parseDraft(raw string) (writeDraft, error) {
 	if err := json.Unmarshal(body, &draft); err == nil {
 		return draft, nil
 	}
-	// One quoted evidence id must not cost the whole report. The strict parse is tried first so
-	// an ordinary draft takes the ordinary path; the tolerant parse only runs when it fails, and
-	// a body neither parser can read is still an error.
 	var loose looseDraft
 	if err := json.Unmarshal(body, &loose); err != nil {
 		return writeDraft{}, fmt.Errorf("research: report json: %w", err)

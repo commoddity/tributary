@@ -19,10 +19,6 @@ func turn(question, summary string, numbers ...int) Turn {
 }
 
 // A continuation must say it continues, and which report it extends.
-//
-// Two reports in one thread otherwise open the same way — a heading and a summary —
-// and a reader has no way to tell that the second answers a narrower question than the
-// first.
 func TestAContinuationSaysWhatItExtends(t *testing.T) {
 	r := sample()
 	r.Continues = &Continuation{
@@ -39,8 +35,6 @@ func TestAContinuationSaysWhatItExtends(t *testing.T) {
 	if !strings.Contains(preamble, "unequal exchange") {
 		t.Fatalf("preamble does not say what the earlier report concluded: %q", preamble)
 	}
-	// The parent's markers belong to the parent's numbering, which this document does
-	// not print. A signpost citing a number the page lacks is worse than none.
 	if strings.Contains(preamble, "[3]") {
 		t.Fatalf("the parent's marker leaked into the preamble: %q", preamble)
 	}
@@ -91,7 +85,6 @@ func TestCombineKeepsEveryClaimAndMergesTheSources(t *testing.T) {
 		Question: "And what about finance capital?",
 		Summary:  "Finance capital is not the mechanism [2].",
 		Sections: []Section{{Title: "Finance capital", Blocks: []Block{
-			// The same passage again: one source list means one entry, not two.
 			{Text: "It is a different claim [1][2].", Footnotes: []int{1, 2}},
 		}}},
 		OpenQuestions: []string{"Which edition?", "What would settle it?"},
@@ -117,7 +110,6 @@ func TestCombineKeepsEveryClaimAndMergesTheSources(t *testing.T) {
 			t.Fatalf("compiled markdown is missing %q:\n%s", want, md)
 		}
 	}
-	// A question two turns leave open is listed once.
 	if got := strings.Count(md, "Which edition?"); got != 1 {
 		t.Fatalf("a shared open question appears %d times:\n%s", got, md)
 	}
@@ -143,15 +135,12 @@ func TestCombineKeepsTheThreadsNumbering(t *testing.T) {
 		}
 	}
 	md := combined.Markdown()
-	// Written out, not as a Markdown list item: a renderer numbers "1." from 1 and
-	// would contradict every marker in the prose above.
 	if !strings.Contains(md, "**4.** «A Work»") || !strings.Contains(md, "**11.** «A Work»") {
 		t.Fatalf("the source list was renumbered:\n%s", md)
 	}
 	if !strings.Contains(combined.PrintHTML(), `<li id="footnote-9">`) {
 		t.Fatal("the print page lost the thread's number for a source")
 	}
-	// A marker in the prose still resolves to the source printed under that number.
 	if src, ok := combined.FootnoteOf(9); !ok || src.ChunkID != 9 {
 		t.Fatalf("footnote 9 = %+v, %v", src, ok)
 	}
