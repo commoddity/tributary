@@ -5,9 +5,26 @@ import (
 	"strings"
 )
 
-// DefaultRefusalMarkers are substrings that trigger failover when present in output.
+// DefaultRefusalMarkers are what RefusalDetector matches. Each names a decline
+// in the assistant's own voice, never the subject: a bare "content policy"
+// marker refused a real answer about content policy.
 var DefaultRefusalMarkers = []string{
-	"as an ai", "i can't help", "i cannot help", "content policy",
+	"as an ai",
+	"helpful and harmless",
+	"i cannot answer that question",
+	"i can't answer that question",
+	"i am unable to comment",
+	"i'm unable to comment",
+	"i cannot help with that",
+	"i can't help with that",
+	"against our content policy",
+	"violates our content policy",
+	"violates the content policy",
+	"violates my content policy",
+	"beyond my current scope",
+	"let's talk about something else",
+	"lets talk about something else",
+	"is there anything else i can help",
 }
 
 // RefusalDetector applies marker and optional classifier checks.
