@@ -98,6 +98,13 @@ SKIP_PARTS = (
 )
 SKIP_NAMES = {"package.json", "yarn.lock", "go.sum", "LICENSE"}
 
+GO_DECL = re.compile(r"^(func|type|var|const)\b")
+GO_RECV = re.compile(r"^\([^)]*\)\s*")
+GO_NAME = re.compile(r"[A-Za-z_]\w*")
+GO_FIELD = re.compile(r"^[A-Za-z_]\w*(\s*,\s*[A-Za-z_]\w*)*\s+\S")
+
+DEBT_FILE = pathlib.Path(__file__).resolve().parent / "lint-comments-debt.txt"
+
 
 @dataclass
 class Finding:
@@ -107,6 +114,8 @@ class Finding:
     category: str
     fix: str
     body: str
+    # symbol is the identifier the comment documents, for a doc comment on one.
+    symbol: str = ""
 
 
 @dataclass
@@ -118,6 +127,10 @@ class Comment:
     lines: list[str] = field(default_factory=list)
     blank_import: bool = False
     keep: bool = False
+    # symbol is the identifier a top-level doc comment sits on, when it sits on one.
+    symbol: str = ""
+    # kind is the declaration keyword that identifier belongs to (func, type, const).
+    kind: str = ""
 
 
 def spec_for(path: pathlib.Path) -> dict | None:
@@ -310,6 +323,25 @@ def judge(c: Comment, header_ok: bool) -> Finding | None:
     parts = [ln.strip() for ln in c.lines if ln.strip()]
     if header_ok and len(parts) <= HEADER_LINES and len(stripped) <= HEADER_CHARS:
         return None
+    # Before the length cap, so a file's debt does not change category when someone
+    # shortens a comment: it is the same doc comment on the same symbol either way.
+    if c.kind == "const" and c.symbol and c.symbol[0].islower():
+        if len(parts) > 1:
+            return Finding(c.line, len(c.lines), c.column, "const block comment",
+                           f"'{c.symbol}' carries its limit in one line: shorten this, or "
+                           "name the constant so the second sentence is unnecessary",
+                           body, c.symbol)
+        return None
+    if c.kind == "field":
+        return Finding(c.line, len(c.lines), c.column, "field comment",
+                       f"'{c.symbol}' carries its meaning in its name and type: delete the "
+                       "comment, or rename the field so it says what the comment said",
+                       body, c.symbol)
+    if c.symbol and c.symbol[0].islower():
+        return Finding(c.line, len(c.lines), c.column, "unexported doc comment",
+                       f"'{c.symbol}' is unexported: no caller outside this package can "
+                       "rely on it, so delete the comment or export what it promises",
+                       body, c.symbol)
     if len(parts) > CAP_LINES or len(stripped) > CAP_CHARS:
         return Finding(c.line, len(c.lines), c.column, "too long",
                        f"{len(parts)} lines, {len(stripped)} chars; cap is "
@@ -337,16 +369,40 @@ def judge(c: Comment, header_ok: bool) -> Finding | None:
     return None
 
 
-def scan(text: str, spec: dict) -> list[Finding]:
+def scan(text: str, spec: dict, go_mode: bool = False) -> list[Finding]:
     """Return every comment outside the policy, grouping consecutive lines."""
     findings: list[Finding] = []
     header_open = spec.get("header", False)
     run: Comment | None = None
+    lines = text.splitlines()
+
+    def documented_symbol(c: Comment) -> tuple[str, str]:
+        """The kind and name a doc comment attaches to, or ("", "")."""
+        index = c.line + len(c.lines) - 1
+        while index < len(lines) and not lines[index].strip():
+            index += 1
+        if index >= len(lines):
+            return "", ""
+        text = lines[index].strip()
+        if GO_DECL.match(text):
+            name = GO_RECV.sub("", GO_DECL.sub("", text).strip())
+            match = GO_NAME.match(name.strip())
+            return text.split()[0], (match.group(0) if match else "")
+        # A struct or interface field, told apart from a var/const block entry by the
+        # indentation and by the absence of "=": a field declares a type, not a value.
+        raw = lines[index]
+        if raw[:1].isspace() and "=" not in text and GO_FIELD.match(text):
+            match = GO_NAME.match(text)
+            if match:
+                return "field", match.group(0)
+        return "", ""
 
     def flush() -> None:
         nonlocal run, header_open
         if run is None:
             return
+        if go_mode:
+            run.kind, run.symbol = documented_symbol(run)
         result = judge(run, header_open and run.line == 1)
         if run.line == 1:
             header_open = False
@@ -372,6 +428,9 @@ def scan(text: str, spec: dict) -> list[Finding]:
     return findings
 
 
+NEW_CATEGORIES = ("unexported doc comment", "const block comment", "field comment")
+
+
 def tracked() -> list[str]:
     return subprocess.run(["git", "ls-files"], capture_output=True, text=True,
                           check=True).stdout.split()
@@ -381,6 +440,29 @@ def staged() -> list[str]:
     return subprocess.run(
         ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
         capture_output=True, text=True, check=True).stdout.split()
+
+
+def load_debt() -> dict[str, int]:
+    """Per-file allowance for the newer comment rules.
+
+    The exported-doc-comment rule is newer than most of the tree: 832 doc comments
+    sit on unexported identifiers across 230 files. Refusing those would block
+    every commit, and refusing none lets the rule rot, so each file carries the
+    count it already has and may never exceed it. A file with no entry may have
+    none, which is how a new file is held to the rule in full.
+    """
+    if not DEBT_FILE.is_file():
+        return {}
+    out: dict[str, int] = {}
+    for line in DEBT_FILE.read_text(encoding="utf-8").splitlines():
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        path, _, count = line.rpartition(" ")
+        if not count.isdigit():
+            continue
+        out[path.strip()] = int(count)
+    return out
 
 
 def main(argv: list[str]) -> int:
@@ -394,6 +476,8 @@ def main(argv: list[str]) -> int:
         print("usage: lint-comments.py --all|--staged|PATH...", file=sys.stderr)
         return 2
 
+    debt = load_debt()
+    debt_hit = False
     total = 0
     for rel in paths:
         if skipped(rel):
@@ -406,13 +490,24 @@ def main(argv: list[str]) -> int:
             text = path.read_text(encoding="utf-8")
         except UnicodeDecodeError:
             continue
-        for f in scan(text, spec):
+        allowance = debt.get(rel, 0)
+        seen = 0
+        go_mode = path.suffix == ".go"
+        for f in scan(text, spec, go_mode=go_mode):
+            if f.category in NEW_CATEGORIES:
+                seen += 1
+                if seen <= allowance:
+                    continue
+                debt_hit = True
             print(f"{rel}:{f.line}: {f.category}: {f.fix}")
             total += 1
 
     if total:
         print(f"\nlint-comments: {total} comment(s) outside the policy in "
               ".cursor/rules/comments.mdc")
+        if debt_hit:
+            print("An unexported doc comment is allowed only up to this file's count in "
+                  f"{DEBT_FILE}; lower that number, never raise it.")
         return 1
     print("lint-comments: clean")
     return 0
