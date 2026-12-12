@@ -1,3 +1,7 @@
+// Whether a follow-up plan is about the same subject as the report it continues.
+// Nothing here retrieves or generates: it decides one question, so DraftPlan can
+// refuse a plan that replaced the subject rather than write a report about it.
+
 package research
 
 import (
@@ -6,13 +10,16 @@ import (
 	"unicode/utf8"
 )
 
-// minSharedSubjectWords is two: one shared word is a noun any two questions can use.
-const minSharedSubjectWords = 2
-
 // minSubjectWordRunes excludes "law" and "war", which are too common to place a question.
 const minSubjectWordRunes = 4
 
-var driftStop = map[string]bool{
+// minSharedSubjectWords is two: one bare shared noun is a word any two questions can use.
+const minSharedSubjectWords = 2
+
+// closedClassWords are English function words that name nothing on their own.
+// They are separated from queryStop because a harvest query keeps them
+// ("against" narrows a phrase) while a subject comparison must drop them.
+var closedClassWords = map[string]bool{
 	"against": true, "across": true, "within": true, "without": true,
 	"towards": true, "toward": true, "between": true, "among": true,
 	"during": true, "including": true, "according": true, "based": true,
@@ -20,7 +27,7 @@ var driftStop = map[string]bool{
 	"before": true, "upon": true, "versus": true, "than": true,
 	"also": true, "only": true, "more": true, "most": true, "less": true,
 	"such": true, "both": true, "each": true, "every": true, "some": true,
-	"other": true, "others": true, "same": true, "into": true, "over": true,
+	"other": true, "others": true, "same": true, "over": true,
 }
 
 func subjectWords(text string) []string {
@@ -30,7 +37,7 @@ func subjectWords(text string) []string {
 		if utf8.RuneCountInString(clean) < minSubjectWordRunes {
 			continue
 		}
-		if queryStop[clean] || driftStop[clean] {
+		if queryStop[clean] || closedClassWords[clean] {
 			continue
 		}
 		out = append(out, clean)
@@ -42,20 +49,6 @@ func questionSubject(parent *Continuation) map[string]bool {
 	out := make(map[string]bool, 16)
 	for _, word := range subjectWords(parent.Question) {
 		out[word] = true
-	}
-	return out
-}
-
-func parentSubject(parent *Continuation) map[string]bool {
-	out := make(map[string]bool, 24)
-	add := func(text string) {
-		for _, word := range subjectWords(text) {
-			out[word] = true
-		}
-	}
-	add(parent.Question)
-	for _, title := range parent.Works {
-		add(title)
 	}
 	return out
 }
@@ -75,10 +68,10 @@ func planSubject(plan Plan) []string {
 	return out
 }
 
-func sharedSubjectWords(plan Plan, parent *Continuation) []string {
-	want := parentSubject(parent)
+func sharedQuestionWords(plan Plan, parent *Continuation) []string {
+	want := questionSubject(parent)
 	seen := make(map[string]bool, len(want))
-	out := make([]string, 0, minSharedSubjectWords)
+	out := make([]string, 0, 8)
 	for _, word := range planSubject(plan) {
 		if !want[word] || seen[word] {
 			continue
@@ -89,27 +82,27 @@ func sharedSubjectWords(plan Plan, parent *Continuation) []string {
 	return out
 }
 
-func sharesQuestionSubject(plan Plan, parent *Continuation) bool {
-	question := questionSubject(parent)
-	for _, word := range planSubject(plan) {
-		if question[word] {
-			return true
-		}
-	}
-	return false
+func isCompound(word string) bool {
+	return strings.ContainsAny(word, "-")
 }
 
 func keepsParentSubject(plan Plan, parent *Continuation) bool {
 	if parent == nil {
 		return true
 	}
-	if len(parentSubject(parent)) == 0 {
+	if len(questionSubject(parent)) == 0 {
 		return true
 	}
-	if len(sharedSubjectWords(plan, parent)) < minSharedSubjectWords {
-		return false
+	shared := sharedQuestionWords(plan, parent)
+	if len(shared) >= minSharedSubjectWords {
+		return true
 	}
-	return sharesQuestionSubject(plan, parent)
+	for _, word := range shared {
+		if isCompound(word) {
+			return true
+		}
+	}
+	return false
 }
 
 func parentSubjectDrift(plan Plan, parent *Continuation) error {

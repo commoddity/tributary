@@ -71,6 +71,7 @@ lint:
 # The comment policy in .cursor/rules/comments.mdc. One check for Go, Vue, SQL,
 # shell and YAML, so the hook and this target cannot disagree.
 lint-comments:
+	@python3 scripts/lint-comments.py --selftest
 	@python3 scripts/lint-comments.py --all
 
 lint-boundaries:
