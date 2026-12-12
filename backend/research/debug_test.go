@@ -135,6 +135,37 @@ func TestDebugBundle_carriesEveryPartOfTheRun(t *testing.T) {
 	}
 }
 
+func TestDebugBundle_omitsTheParentOfAFirstQuestion(t *testing.T) {
+	id, parent := uuid.New(), uuid.New()
+	st := &checkpointStore{bundleStore{
+		detail: store.ConversationDetail{ConversationSummary: store.ConversationSummary{ID: id}},
+		jobs: []store.ResearchJob{
+			{ID: parent, Question: "the first question"},
+			{ID: uuid.New(), Question: "widen it", FollowUpOf: parent},
+		},
+	}}
+	svc := newBundleService(st)
+
+	bundle, err := svc.DebugBundle(context.Background(), "dev", id)
+	if err != nil {
+		t.Fatalf("DebugBundle: %v", err)
+	}
+	raw, err := json.Marshal(bundle.Jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var jobs []map[string]any
+	if err := json.Unmarshal(raw, &jobs); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := jobs[0]["follow_up_of"]; ok {
+		t.Fatalf("a first question carried a parent: %s", raw)
+	}
+	if jobs[1]["follow_up_of"] != parent.String() {
+		t.Fatalf("follow_up_of = %v, want %s", jobs[1]["follow_up_of"], parent)
+	}
+}
+
 func TestDebugBundle_refusesAnotherOwnersConversation(t *testing.T) {
 	id := uuid.New()
 	st := &checkpointStore{bundleStore{

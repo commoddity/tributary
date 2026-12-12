@@ -79,10 +79,10 @@ type BundleMessage struct {
 
 type BundleJob struct {
 	ID           uuid.UUID        `json:"id"`
+	FollowUpOf   string           `json:"follow_up_of,omitempty"`
 	Question     string           `json:"question"`
 	State        string           `json:"state"`
 	Method       string           `json:"method"`
-	FollowUpOf   uuid.UUID        `json:"follow_up_of,omitempty"`
 	FocusWorks   []string         `json:"focus_works,omitempty"`
 	FocusOnly    bool             `json:"focus_only,omitempty"`
 	PlanRevision int              `json:"plan_revision"`
@@ -107,9 +107,25 @@ type BundleTrace struct {
 	Payload       json.RawMessage `json:"payload"`
 }
 
+// BundleEvidence is one kept passage as the bundle carries it, with the whole
+// chunk body beside the quote so a reader can check the quote was in it.
 type BundleEvidence struct {
-	store.EvidenceRow
-	FullText string `json:"full_text,omitempty"`
+	ChunkID     int64      `json:"chunk_id"`
+	DocumentID  int64      `json:"document_id"`
+	SubQuestion string     `json:"sub_question_id"`
+	Quote       string     `json:"quote"`
+	Note        string     `json:"note,omitempty"`
+	Title       string     `json:"title"`
+	Kind        string     `json:"kind,omitempty"`
+	SourceName  string     `json:"source_name,omitempty"`
+	Authors     []string   `json:"authors,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	SectionPath []string   `json:"section_path,omitempty"`
+	DeepLink    string     `json:"deep_link,omitempty"`
+	SourceLink  string     `json:"source_link,omitempty"`
+	Truncated   bool       `json:"truncated"`
+	Locator     any        `json:"locator,omitempty"`
+	FullText    string     `json:"full_text,omitempty"`
 }
 
 type BundleReport struct {
@@ -200,9 +216,12 @@ func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID 
 func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (BundleJob, error) {
 	out := BundleJob{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
-		FollowUpOf: job.FollowUpOf, FocusWorks: job.FocusWorks, FocusOnly: job.FocusOnly,
+		FocusWorks: job.FocusWorks, FocusOnly: job.FocusOnly,
 		PlanRevision: job.PlanRevision, BudgetUSD: job.BudgetUSD, SpendUSD: job.SpendUSD,
 		Error: job.Error, Plan: json.RawMessage(job.Plan),
+	}
+	if job.FollowUpOf != uuid.Nil {
+		out.FollowUpOf = job.FollowUpOf.String()
 	}
 	rows, err := db.ListEvidence(ctx, job.ID)
 	if err != nil {
@@ -217,7 +236,13 @@ func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (Bundl
 		return BundleJob{}, err
 	}
 	for _, row := range rows {
-		out.Evidence = append(out.Evidence, BundleEvidence{EvidenceRow: row, FullText: texts[row.ChunkID]})
+		out.Evidence = append(out.Evidence, BundleEvidence{
+			ChunkID: row.ChunkID, DocumentID: row.DocumentID, SubQuestion: row.SubQuestion,
+			Quote: row.Quote, Note: row.Note, Title: row.Title, Kind: row.Kind,
+			SourceName: row.SourceName, Authors: row.Authors, PublishedAt: row.PublishedAt,
+			SectionPath: row.SectionPath, DeepLink: row.DeepLink, SourceLink: row.SourceLink,
+			Truncated: row.Truncated, Locator: row.Locator, FullText: texts[row.ChunkID],
+		})
 	}
 	revisions, err := db.ReportRevisions(ctx, job.ID)
 	if err != nil {
