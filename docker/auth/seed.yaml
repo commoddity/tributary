@@ -1,27 +1,8 @@
 # Local auth server seed for Tributary.
-#
-# Applied at every start by docker/auth/compose.yaml (storage is memory://, so
-# every run begins from this file). A seed error stops zeroauthy at startup and
-# the log names the problem.
-#
-# Every secret and password here is a published local-development value tied to
-# a self-signed certificate on loopback. Never use any of it for a real
-# deployment.
-#
-# Format reference: https://github.com/occupysaas/zeroauthy (docs/testing.md,
-# examples/testing/seed.yaml, tests/e2e/seed.yaml).
 
 tenants:
   - name: tributary
     friendly_name: Tributary (local)
-    # Tokens name the host the request used as their issuer, so the host the
-    # *browser* uses must be configured in Tributary as identity.issuer:
-    #
-    #   https://localhost:8443/      browser on the host (compose publishes 8443)
-    #   https://zeroauthy:8443/      a container on the tributary-auth network
-    #
-    # The Management API audience is always the first domain:
-    #   https://localhost:8443/api/v2/
     domains: ["localhost:8443", "zeroauthy:8443"]
     default_directory: Username-Password-Authentication
     # The web app's callback is http://127.0.0.1:5173/v1/auth/callback (the web
@@ -36,10 +17,6 @@ tenants:
         token_lifetime: 3600
         allow_offline_access: true
         skip_consent_for_verifiable_first_party_clients: true
-        # RBAC is what puts `permissions` on a user's access token. The token
-        # dialect must be access_token_authz (not an rfc9068_* profile), or
-        # `gty` is omitted and the M2M claim rule cannot tell the two shapes
-        # apart. See .cursor/rules/zeroauthy.mdc.
         enforce_policies: true
         token_dialect: access_token_authz
         signing_alg: RS256
@@ -95,7 +72,6 @@ tenants:
         grant_types: [password]
         callbacks: []
 
-      # The admin backend's Management API client (used from T37 on).
       - client_id: tributary-admin
         name: Tributary Admin Backend
         app_type: non_interactive
@@ -133,7 +109,6 @@ tenants:
         # Every client that signs a person in needs the connection enabled.
         enabled_clients: [tributary-web, tributary-local-user]
 
-    # The intent's roles map to permission sets in the auth server (F05 D2).
     roles:
       - name: reader
         description: Chat with cited answers
@@ -159,7 +134,6 @@ tenants:
         email_verified: true
         name: Reader
         given_name: Reader
-      # admin: the operator path, needed by T37 and the accounts proof.
       - connection: Username-Password-Authentication
         email: admin@example.test
         password: "Local-Admin-Password-1"

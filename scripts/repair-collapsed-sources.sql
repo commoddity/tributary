@@ -1,24 +1,4 @@
 -- Repair documents whose source row absorbed another publication.
---
--- Cause: the export sends one provider-wide `source.id` while the publication
--- lives in `source.name`. Before the importer learned to key a source by its
--- name, every document collided onto a single `sources` row, whose `name` was
--- then last-writer-wins — so thousands of documents from dozens of publications
--- display as whichever one was written last.
---
--- This resolves each affected document from evidence it carries itself: the
--- host of its `canonical_url`. It never guesses from a title, and it leaves a
--- document alone when its host matches no source row and none can be derived.
---
--- Idempotent: a second run finds nothing to do, because the documents it fixed
--- no longer point at the collapsed row.
---
--- Usage (the collapsed row's id is discovered, never hardcoded):
---   psql -v ON_ERROR_STOP=1 -f repair-collapsed-sources.sql
---   psql -v ON_ERROR_STOP=1 -v dry_run=off -f repair-collapsed-sources.sql
---
--- The dry run is the default when `dry_run` is not set. Only the explicit
--- `-v dry_run=off` writes.
 
 \if :{?dry_run}
 \else
@@ -27,11 +7,6 @@
 
 BEGIN;
 
--- 0a. The collapsed source row is found by evidence, not by size: a row is
---     collapsed when most of its documents' canonical hosts do not match its
---     own url host. Size alone is not a signal — after a repair the largest row
---     is simply a large publisher — so this guard makes the script a no-op on
---     healthy data instead of "fixing" the biggest publication.
 CREATE TEMP TABLE collapsed ON COMMIT DROP AS
 SELECT s.id AS source_id, s.provider_id, s.external_id, stats.total, stats.mismatched
 FROM sources s
@@ -52,7 +27,6 @@ WHERE stats.total >= 50
   AND stats.mismatched * 2 > stats.total
 ORDER BY stats.mismatched DESC
 LIMIT 1;
-
 
 -- 0. What would move, resolved from the document's own canonical host.
 CREATE TEMP TABLE target ON COMMIT DROP AS

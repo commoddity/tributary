@@ -38,14 +38,10 @@ CAP=10.00
 say() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*" | tee -a "$LOG"; }
 
 spent=0.0
-run() { # run <label> <set> <baselines> <dir> <maxcost>
+run() {
 	"$BIN" eval run --set "$2" --baselines "$3" --max-cost "$5" --out "$4" >>"$LOG" 2>&1
 	local code=$?
 	local cost
-	# Read the cost back from the report rather than estimating. The top-level total does
-	# not include a comparison arm's spend — a run that spent $1.25 reports $0.0000 there
-	# and the figure only appears on the baseline row — so both are summed. Reading only
-	# the top-level total would leave the cap at zero and the loop unbounded.
 	cost=$(python3 - "$4/report.json" <<'PY' 2>/dev/null || echo 0
 import json,sys
 try:
@@ -71,10 +67,6 @@ RUBRIC="$OUT/research-rubric-questions.yaml"
 QUALITY="$OUT/research-questions.yaml"
 
 # A/B with error bars: what retrieval contributes, repeated until the cap.
-#
-# MAX_REPS is a backstop that does not depend on parsing: if the report shape ever changes
-# so the cost reads zero, an unattended run must still stop. Each repetition is a research
-# run plus a plain run, and a research run is roughly $1.25.
 MAX_REPS=5
 i=0
 while ! over_cap && [ "$i" -lt "$MAX_REPS" ]; do
@@ -89,9 +81,6 @@ done
 
 say "BATCH DONE at \$$spent"
 
-# The comparison the batch exists to produce. Written beside the runs so the numbers
-# and the noise they sit in cannot be read apart. A group below two runs is reported
-# by the tool as unable to support any conclusion, which is the answer, not a failure.
 {
 	say "=== judged: research vs no retrieval ==="
 	"$BIN" eval compare \
@@ -106,10 +95,6 @@ say "BATCH DONE at \$$spent"
 		--metric recall@5
 } 2>&1 | tee -a "$LOG"
 
-# Breadth last, so the repeated arms are the ones that get the night. The twelve-question
-# set is the only one with no document reuse; one run covers questions the five rubric
-# questions do not ask. Gated on the room it actually needs (twelve questions at the
-# service's $0.25 reservation each), not merely on being under the cap.
 if python3 -c "import sys; sys.exit(0 if $CAP - $spent >= 3.00 else 1)"; then
 	say "START quality-1"
 	run "quality-1" "$QUALITY" research "$ROOT/quality/run-1" 4.00

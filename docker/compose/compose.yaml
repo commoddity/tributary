@@ -7,11 +7,6 @@ services:
     environment:
       POSTGRES_USER: tributary
       POSTGRES_PASSWORD: tributary
-      # The bootstrap database only. It must be a name no workflow uses as a
-      # corpus: `development` holds the operator's data and `test_evals` the
-      # sample set, and both are created explicitly rather than relying on the
-      # image's default. This keeps `POSTGRES_DB` from ever being the thing a
-      # careless `db-reset` targets.
       POSTGRES_DB: postgres
     command:
       - postgres
@@ -60,14 +55,6 @@ services:
       - web-node-modules:/app/node_modules
     command: ["sh", "-c", "yarn install --immutable && yarn dev --host 0.0.0.0 --port 5173"]
 
-  # Local embedding server. Optional and behind the `ollama` profile so a host
-  # Ollama already bound to :11434 is left alone. Start it with:
-  #   docker compose --profile ollama up -d ollama
-  # Then pull once into the ollama-models volume (see self-hosting docs).
-  # The API reaches it as http://ollama:11434/v1 on the Compose network.
-  # Prefer pointing embed.base_url at a host Ollama via host.docker.internal
-  # when that service is already running. Point embed.base_url at it from the
-  # local config; this repository does not ship a separate Ollama config file.
   ollama:
     profiles: ["ollama"]
     image: ollama/ollama:0.32.1@sha256:6345fbc18bd73a1e16404be681dbc6fd291a027cab43ed541abe78c4c81051b0
