@@ -602,6 +602,20 @@ lost. F15 and F16 carry their own deferred items.
   trusts the default method. Deliberately not offered yet: the checkpoint is the one place a
   reader can catch a wrong direction before it costs a job.
 
+### The session store is one process
+
+- **What:** Sign-in sessions live in the API's memory, so restarting it signs everyone out, and
+  two replicas would not share them. Moving them to Postgres (or a shared cache) would fix both.
+- **Why deferred:** v1 runs one local process, where in-memory is the safe choice: persisting a
+  session means writing down the refresh token, which is exactly what moving the tokens
+  server-side removed from the browser. The trade is recorded rather than hidden, and it becomes
+  a defect the moment there is a second replica or a restart in the middle of someone's session.
+- **Depends on:** public hosting, which is the first thing that makes a restart or a second
+  replica normal.
+- **How to start:** Store the session row in Postgres and keep the cookie opaque, so the tokens
+  still never reach the browser. Decide first whether the stored refresh token is encrypted at
+  rest; that decision is the reason this was deferred rather than done.
+
 ## F15 — The plan is the reader's
 
 Confirmed as [`planning/intents/F15.md`](planning/intents/F15.md) with tasks T77–T81.
