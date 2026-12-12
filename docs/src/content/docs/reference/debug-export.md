@@ -59,7 +59,7 @@ One JSON document, with the run in the order it happened:
 
 | Field | Contents |
 | --- | --- |
-| `meta` | the binary version, the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names. |
+| `meta` | the binary version stamped at build time (`dev` when nothing stamped it), the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names. |
 | `conversation` | every turn with its kind, payload, model, provider, prompt version, token counts and citation count. |
 | `jobs[]` | each research job in the thread, oldest first, with `follow_up_of` so the chain is visible. |
 | `jobs[].plan` | the accepted plan. |
