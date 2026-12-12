@@ -3,13 +3,7 @@ import tseslint from 'typescript-eslint'
 import pluginVue from 'eslint-plugin-vue'
 import globals from 'globals'
 
-// Scope: the TypeScript and Vue this repo owns. Vendored registries
-// (components/ui, ai-elements) and build output are excluded, because their
-// style is the registry's and a diff there is not ours to write.
-//
-// The comment rules mirror .cursor/rules/comments.mdc where ESLint can express
-// them. scripts/lint-comments.py reads the text, so the two never disagree about
-// a marker or a trailing comment.
+// Scope: the TypeScript and Vue this repo owns; vendored registries are excluded.
 export default tseslint.config(
   {
     ignores: [
