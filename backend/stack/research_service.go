@@ -5,11 +5,13 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/logx"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/research"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/skills"
@@ -58,7 +60,7 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 			return texts[0].Text, true
 		},
 	}
-	return &research.Service{
+	svc := &research.Service{
 		Engine: &research.Engine{
 			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
 			Log: log,
@@ -67,4 +69,16 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
 		Conversations: st, Log: log,
 	}
+	// A clarification cannot run without a chat model, so the zero Clarifier is left in
+	// place then: it reports "no report" rather than panicking on a nil chain. The case
+	// is also unreachable in practice, because writing a report needs that same model.
+	if chain != nil {
+		engine := clarify.NewEngine(retriever, chain, log, cfg.SearchKeep)
+		engine.Budget = reading.Budget{
+			Tokens:      cfg.ChatContextBudgetTokens,
+			MinPassages: cfg.ChatMinPassages,
+		}
+		svc.Clarifier = research.CorpusClarifier{Store: st, Engine: engine, Prompts: prompts.Loader{}}
+	}
+	return svc
 }

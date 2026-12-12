@@ -1,0 +1,31 @@
+package stack
+
+import (
+	"context"
+	"log/slog"
+	"testing"
+
+	"github.com/commoddity/tributary/backend/config"
+	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/model"
+)
+
+// A clarification is served by the service's Clarifier, and an unwired one answers
+// every request with "this job has no report" after the route has already sent 200.
+// That reached the reader as a question that vanished with no error at all.
+func TestNewResearchService_wiresTheClarifier(t *testing.T) {
+	// The pool is lazy, so this needs no database; the Service is only constructed.
+	st, err := store.Open(context.Background(), "postgres://u:p@127.0.0.1:1/none?sslmode=disable")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	chain := &model.Chain{}
+	svc := NewResearchService(config.Config{SearchKeep: 12}, st, nil, chain, slog.DiscardHandler)
+
+	if svc.Clarifier.Store == nil {
+		t.Fatal("clarifier has no store, so every clarification reports no report")
+	}
+	if svc.Clarifier.Engine == nil {
+		t.Fatal("clarifier has no engine, so no answer is ever drafted")
+	}
+}
