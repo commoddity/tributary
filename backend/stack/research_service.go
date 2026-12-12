@@ -65,7 +65,7 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 	svc := &research.Service{
 		Engine: &research.Engine{
 			Backend: research.StoreBackend{Store: st}, BudgetUSD: budget, Lease: lease,
-			Log: log,
+			Prices: model.NewPricesFromConfig(cfg.Models), Log: log,
 		},
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
