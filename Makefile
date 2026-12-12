@@ -265,8 +265,11 @@ DB_CONFIG ?= tributary.example.yaml
 # for a development task cannot redirect an eval into the development corpus.
 EVAL_DB ?= test_evals
 EVAL_DB_URL ?= postgres://$(DB_USER):$(DB_USER)@127.0.0.1:5432/$(EVAL_DB)?sslmode=disable
-EVAL_SET ?= backend/evals/sample/questions.yaml
-EVAL_OUT ?= backend/evals/out
+# Absolute, because GO carries `-C backend`: a repo-root path resolves to
+# backend/backend/..., and evals.OutputDir refuses a relative out path that does
+# not contain backend/evals/out.
+EVAL_SET ?= $(CURDIR)/backend/evals/sample/questions.yaml
+EVAL_OUT ?= $(CURDIR)/backend/evals/out
 EVAL_CONTROLS ?= .private/evals/controls/baseline-set
 FLOOR_FILE ?= backend/evals/floor.yaml
 BASELINES ?= grounded,plain_llm
