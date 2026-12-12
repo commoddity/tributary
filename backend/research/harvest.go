@@ -99,7 +99,8 @@ type HarvestDeps struct {
 	Config     HarvestConfig
 	Log        *slog.Logger
 	// Emit receives progress for the SSE stream. Nil is fine.
-	Emit func(event string, detail map[string]any)
+	Emit             func(event string, detail map[string]any)
+	StandingQuestion string
 }
 
 // TargetedHarvest runs only the gaps a self-review listed. It reuses the
@@ -367,7 +368,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			"Found %d passages; choosing which are worth reading in full", len(resp.Hits),
 		), map[string]any{"found": len(resp.Hits), "query": query})
 
-		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits)
+		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion)
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:   []model.Message{{Role: "user", Content: shortlist}},
 			MaxTokens:  shortlistTokens(len(shortlist)),
@@ -437,7 +438,7 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 	d.step(job, sub, "reading", fmt.Sprintf("Reading %d %s: %s",
 		len(chosen), plural(len(chosen), "passage", "passages"), titlesOf(chosen)),
 		map[string]any{"reading": len(chosen), "works": titlesOf(chosen)})
-	prompt := readPrompt(base, job, sub, method, glossary, chosen)
+	prompt := readPrompt(base, job, sub, method, glossary, chosen, d.StandingQuestion)
 	answer, err := d.Model.Generate(ctx, model.GenerateRequest{
 		Messages:   []model.Message{{Role: "user", Content: prompt}},
 		MaxTokens:  readTokens(len(prompt)),
@@ -592,11 +593,11 @@ const shortlistBudget = 12_000
 // readBudget bounds the passage text in one stage-two prompt, in characters.
 const readBudget = 14_000
 
-func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, query string, hits []search.Hit) string {
+func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, query string, hits []search.Hit, standing string) string {
 	var b strings.Builder
 	b.WriteString(base)
 	b.WriteString("\n\nStage 1 of 2: choose passages worth reading.\n")
-	writeContext(&b, job, sub, method, glossary)
+	writeContext(&b, job, sub, method, glossary, standing)
 	fmt.Fprintf(&b, "\nSearch results for %q:\n", query)
 	spent, shown := 0, 0
 	for _, hit := range hits {
@@ -628,11 +629,11 @@ func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method
 
 // readPrompt sends the chosen passages whole, so every quote comes from text
 // the model actually read.
-func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, hits []search.Hit) string {
+func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, hits []search.Hit, standing string) string {
 	var b strings.Builder
 	b.WriteString(base)
 	b.WriteString("\n\nStage 2 of 2: keep what you can quote.\n")
-	writeContext(&b, job, sub, method, glossary)
+	writeContext(&b, job, sub, method, glossary, standing)
 	b.WriteString("\nPassages:\n")
 	spent, shown := 0, 0
 	for _, hit := range hits {
@@ -658,11 +659,16 @@ func readPrompt(base string, job store.ResearchJob, sub SubQuestion, method stri
 	return b.String()
 }
 
-func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string) {
+func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, standing string) {
 	b.WriteString("\nSub-question: ")
 	b.WriteString(sub.Text)
 	b.WriteString("\n\nThe question: ")
 	b.WriteString(job.Question)
+	if strings.TrimSpace(standing) != "" {
+		b.WriteString("\n\nThis turn continues a finished report, and its question was: ")
+		b.WriteString(standing)
+		b.WriteString("\nA pronoun or a bare noun in the sub-question refers to that report's subject, not to the corpus at large.")
+	}
 	if sub.Scope != "" {
 		b.WriteString("\n\nThese results are confined to the work \"")
 		b.WriteString(sub.Scope)
@@ -740,7 +746,6 @@ type evidenceItem struct {
 	Note    string `json:"note"`
 }
 
-// quoteIn reports whether a harvested quotation genuinely appears in its chunk.
 func quoteIn(quote, passage string) bool {
 	return reading.QuoteAppears(quote, passage)
 }

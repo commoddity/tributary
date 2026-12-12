@@ -665,6 +665,9 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		}
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
+	if parent := s.parentReport(ctx, job); parent != nil {
+		deps.StandingQuestion = parent.Question
+	}
 	result, err := Harvest(ctx, job, plan, deps)
 	if err != nil {
 		return StepResult{}, err

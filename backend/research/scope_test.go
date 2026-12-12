@@ -223,7 +223,7 @@ func TestShortlistPromptStaysWithinItsBudget(t *testing.T) {
 		})
 	}
 	sub := SubQuestion{ID: "q1", Text: "What does it argue?", Rationale: "Because."}
-	prompt := shortlistPrompt("base prompt", store.ResearchJob{Question: "q"}, sub, "literature-review", nil, "a query", hits)
+	prompt := shortlistPrompt("base prompt", store.ResearchJob{Question: "q"}, sub, "literature-review", nil, "a query", hits, "")
 
 	if len(prompt) > shortlistBudget+shortlistClip+4000 {
 		t.Fatalf("shortlist prompt is %d characters, budget is %d", len(prompt), shortlistBudget)
