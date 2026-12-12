@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/commoddity/tributary/backend/clarify"
 	"github.com/commoddity/tributary/backend/config"
 	"github.com/commoddity/tributary/backend/database/store"
@@ -67,7 +69,12 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		},
 		Model: mdl, MethodNames: methods, Ground: ground, Store: st,
 		Harvest: deps, Hub: hub, Methods: &catalog, Writer: writer,
-		Conversations: st, Log: log,
+		Conversations: st, Log: log, Temperature: cfg.ResearchTemperature,
+	}
+	if cfg.DebugResearchExport {
+		svc.Trace = func(ctx context.Context, jobID uuid.UUID, r research.TraceRecord) error {
+			return st.SaveTrace(ctx, jobID, r.Stage, r.SubQuestionID, r.Turn, r.Kind, r.Payload)
+		}
 	}
 	if chain != nil {
 		engine := clarify.NewEngine(retriever, chain, log, cfg.SearchKeep)

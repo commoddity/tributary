@@ -326,7 +326,10 @@ func buildServer(
 		})
 	}
 	chatDescribe := model.DescribeChat(cfg.Models, cfg.ModelAPIKeys, chain)
-	routes.Runtime = &api.RuntimeDeps{Chat: chatDescribe}
+	routes.Runtime = &api.RuntimeDeps{
+		Chat:  chatDescribe,
+		Debug: api.DebugRuntime{ResearchExport: cfg.DebugResearchExport},
+	}
 	if st != nil {
 		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
 		// The empty state's examples: a stored pool, generated in the background so a new
@@ -341,8 +344,10 @@ func buildServer(
 			Runner: svc, Store: st,
 			Policy:          policy.Settings{FullText: cfg.DisplayFullText, QuoteWords: cfg.DisplayQuoteWords},
 			MaxMessageBytes: cfg.SearchMaxQueryBytes, Prompts: prompts.Loader{},
-			Limiter: api.UsageAdapter{Limiter: limiter},
-			Log:     slog.New(handler),
+			Limiter:      api.UsageAdapter{Limiter: limiter},
+			Debug:        svc,
+			DebugEnabled: cfg.DebugResearchExport,
+			Log:          slog.New(handler),
 		}
 		routes.Chat = &clarifyDeps
 		srv.SetBackground(func(ctx context.Context) {

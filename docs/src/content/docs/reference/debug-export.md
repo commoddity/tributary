@@ -1,0 +1,112 @@
+---
+title: Debug export
+description: Export one conversation's whole research run as a JSON file, and the flag that turns it on.
+---
+
+A research run keeps the evidence it used and the report it wrote. It does not
+keep the queries that found the evidence, the candidate window each query
+returned, or the answers the shortlist gave. When a run goes wrong those are the
+only records that say why, so this page describes the switch that keeps them and
+the route that exports them.
+
+This is a development and operations tool. It is off by default and it is not
+part of what a reader uses.
+
+## The flag
+
+```yaml
+debug:
+  research_export: true
+```
+
+| Key | Default |
+| --- | --- |
+| `debug.research_export` | `false` |
+
+The flag is read at startup and does all three of these or none of them:
+
+- each research step writes its prompts, queries and answers to the
+  `research_trace` table;
+- `GET /v1/conversations/{id}/debug.json` is served (it answers 404 when the
+  flag is off);
+- the **DEBUG** button appears in the web header, left of the theme toggle.
+
+It is reported to the browser as `debug.research_export` on `GET /v1/runtime`, so
+the app shows the button only on an instance that also serves the route.
+
+There is no environment variable for it, and setting one fails startup rather than
+being ignored: `config: TRIBUTARY_DEBUG__RESEARCH_EXPORT is not a secret: set
+debug.research_export in the config file`. The flag is a development switch, so it
+belongs in the config file beside the corpus it describes, not in a deployment
+environment.
+
+Turn it off again when the diagnosis is done. The trace stores passages
+verbatim, which is the same corpus text a search API already returns, but it
+keeps them after the thread is deleted only for as long as the job row exists.
+
+## The bundle
+
+```bash
+curl -sS -H "Authorization: Bearer $TOKEN" \
+  "http://127.0.0.1:8080/v1/conversations/$CONVERSATION_ID/debug.json" \
+  -o debug-$CONVERSATION_ID.json
+```
+
+Or press **DEBUG** on the thread. The file is saved to your device; nothing is
+uploaded.
+
+One JSON document, with the run in the order it happened:
+
+| Field | Contents |
+| --- | --- |
+| `meta` | the binary version, the generation time, the conversation, and the knobs that shaped the run: job budget, lease, harvest window, tool calls, rerank, temperature, method names. |
+| `conversation` | every turn with its kind, payload, model, provider, prompt version, token counts and citation count. |
+| `jobs[]` | each research job in the thread, oldest first, with `follow_up_of` so the chain is visible. |
+| `jobs[].plan` | the accepted plan. |
+| `jobs[].evidence[]` | every kept row, with the quote, the provenance and the full chunk text. |
+| `jobs[].reports[]` | every stored revision, with its markdown, versions and the structured report. |
+| `jobs[].events[]` | the state machine's transitions, in sequence order. |
+| `jobs[].trace[]` | the recorded steps, in arrival order. |
+| `prompts[]` | the embedded prompt files the run read, verbatim, with their versions. |
+
+A trace row is one of:
+
+| Stage | Kind | Holds |
+| --- | --- | --- |
+| `planning` | `plan` | the prompt and the raw answer. |
+| `planning` | `plan_rejected`, `plan_accepted` | the rejection reason, or the accepted plan. |
+| `harvesting` | `plan` | the sub-questions, scope, extra works, window size and concurrency. |
+| `harvesting` | `query` | the query, its limit and the document ids it was confined to. |
+| `harvesting` | `candidates` | the exact window the model was shown: chunk id, document, title, section, score and passage. |
+| `harvesting` | `shortlist` | the stage-one prompt, the raw answer, and the chunks chosen. |
+| `harvesting` | `read` | the stage-two prompt, the raw answer, and whether it parsed. |
+| `writing` | `write` | the writer prompt and the raw draft. |
+| `reviewing` | `review` | the reviewer prompt and its answer. |
+
+Trace ids are the order of arrival across the whole job, not per sub-question.
+A harvest runs several sub-questions concurrently, so the ids show which
+sub-question raced which. Cite an id when you report a finding.
+
+## What is deliberately absent
+
+- **No credentials.** API keys, bearer tokens and the session cookie are never
+  written to the trace or the bundle.
+- **No passages that were never shown to a model.** The bundle carries the
+  evidence a job kept and the candidate windows it saw, not the corpus.
+- **No private material from another thread.** The bundle is one conversation,
+  and it is served only to the subject that owns it; another subject's
+  conversation answers 404, the same answer an unknown id gives.
+
+The file is downloaded locally and is never uploaded anywhere. Keep it out of
+the repository if it is going to sit in a working tree: it holds corpus text.
+
+## Reading it
+
+`/debug-research` is the skill that turns a bundle into a diagnosis. It takes
+the symptom in your words and the file's path, reads the plan, the harvest and
+the writer in the order the run took them, cites trace ids, and returns a root
+cause and the smallest fix. It edits nothing.
+
+The failure classes it looks for are described there: deictic follow-up drift,
+an empty shortlist, an off-topic plan, a budget-cut section, a duplicate
+preamble, and ranking loss.

@@ -1,0 +1,294 @@
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/backend/buildinfo"
+	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/prompts"
+	"github.com/commoddity/tributary/backend/report"
+)
+
+// DebugStore is the persistence a debug bundle reads. It is deliberately wider
+// than CheckpointStore: the bundle is a read of everything, not a step.
+type DebugStore interface {
+	ListEvidence(ctx context.Context, jobID uuid.UUID) ([]store.EvidenceRow, error)
+	ReportRevisions(ctx context.Context, jobID uuid.UUID) ([]store.ReportRevision, error)
+	ResearchEventRows(ctx context.Context, jobID uuid.UUID) ([]store.EventRow, error)
+	ListTrace(ctx context.Context, jobID uuid.UUID) ([]store.TraceEvent, error)
+	ConversationResearchJobs(ctx context.Context, conversationID uuid.UUID) ([]store.ResearchJob, error)
+	ChunkTextsByID(ctx context.Context, ids []int64) (map[int64]string, error)
+	GetConversation(ctx context.Context, owner string, id uuid.UUID) (store.ConversationDetail, error)
+}
+
+// Bundle is one conversation's debug export: every input, every prompt and
+// every output, in an order a person can follow.
+type Bundle struct {
+	Meta         BundleMeta         `json:"meta"`
+	Conversation BundleConversation `json:"conversation"`
+	Jobs         []BundleJob        `json:"jobs"`
+	Prompts      []BundlePrompt     `json:"prompts"`
+}
+
+type BundleMeta struct {
+	Version      string      `json:"version"`
+	GeneratedAt  time.Time   `json:"generated_at"`
+	Conversation string      `json:"conversation_id"`
+	Owner        string      `json:"owner_subject"`
+	Knobs        BundleKnobs `json:"knobs"`
+}
+
+// BundleKnobs restates the settings that shaped the run. They are read from the
+// service, not the database: a job row does not carry them, and without them a
+// bundle cannot say whether a short report was the model or the window.
+type BundleKnobs struct {
+	JobBudgetUSD    float64       `json:"job_budget_usd"`
+	LeaseTTLSeconds float64       `json:"lease_ttl_seconds"`
+	Harvest         HarvestConfig `json:"harvest"`
+	SkipRerank      bool          `json:"skip_rerank"`
+	Temperature     *float64      `json:"temperature,omitempty"`
+	Methods         []string      `json:"methods"`
+}
+
+type BundleConversation struct {
+	ID        string          `json:"id"`
+	CreatedAt time.Time       `json:"created_at"`
+	UpdatedAt time.Time       `json:"updated_at"`
+	Messages  []BundleMessage `json:"messages"`
+}
+
+type BundleMessage struct {
+	ID            string          `json:"id"`
+	Role          string          `json:"role"`
+	Kind          string          `json:"kind"`
+	Content       string          `json:"content"`
+	Payload       json.RawMessage `json:"payload,omitempty"`
+	Model         string          `json:"model,omitempty"`
+	Provider      string          `json:"provider,omitempty"`
+	PromptVersion string          `json:"prompt_version,omitempty"`
+	InputTokens   int             `json:"input_tokens,omitempty"`
+	OutputTokens  int             `json:"output_tokens,omitempty"`
+	CreatedAt     time.Time       `json:"created_at"`
+	Citations     int             `json:"citations,omitempty"`
+}
+
+type BundleJob struct {
+	ID           uuid.UUID        `json:"id"`
+	FollowUpOf   string           `json:"follow_up_of,omitempty"`
+	Question     string           `json:"question"`
+	State        string           `json:"state"`
+	Method       string           `json:"method"`
+	FocusWorks   []string         `json:"focus_works,omitempty"`
+	FocusOnly    bool             `json:"focus_only,omitempty"`
+	PlanRevision int              `json:"plan_revision"`
+	BudgetUSD    float64          `json:"budget_usd"`
+	SpendUSD     float64          `json:"spend_usd"`
+	Error        string           `json:"error,omitempty"`
+	Plan         json.RawMessage  `json:"plan,omitempty"`
+	Evidence     []BundleEvidence `json:"evidence"`
+	Reports      []BundleReport   `json:"reports"`
+	Events       []BundleEvent    `json:"events"`
+	Trace        []BundleTrace    `json:"trace"`
+}
+
+// BundleTrace is one recorded step, as the bundle carries it.
+type BundleTrace struct {
+	ID            int64           `json:"id"`
+	At            time.Time       `json:"at"`
+	Stage         string          `json:"stage"`
+	SubQuestionID string          `json:"sub_question_id,omitempty"`
+	Turn          int             `json:"turn,omitempty"`
+	Kind          string          `json:"kind"`
+	Payload       json.RawMessage `json:"payload"`
+}
+
+// BundleEvidence is one kept passage as the bundle carries it, with the whole
+// chunk body beside the quote so a reader can check the quote was in it.
+type BundleEvidence struct {
+	ChunkID     int64      `json:"chunk_id"`
+	DocumentID  int64      `json:"document_id"`
+	SubQuestion string     `json:"sub_question_id"`
+	Quote       string     `json:"quote"`
+	Note        string     `json:"note,omitempty"`
+	Title       string     `json:"title"`
+	Kind        string     `json:"kind,omitempty"`
+	SourceName  string     `json:"source_name,omitempty"`
+	Authors     []string   `json:"authors,omitempty"`
+	PublishedAt *time.Time `json:"published_at,omitempty"`
+	SectionPath []string   `json:"section_path,omitempty"`
+	DeepLink    string     `json:"deep_link,omitempty"`
+	SourceLink  string     `json:"source_link,omitempty"`
+	Truncated   bool       `json:"truncated"`
+	Locator     any        `json:"locator,omitempty"`
+	FullText    string     `json:"full_text,omitempty"`
+}
+
+type BundleReport struct {
+	Revision      int           `json:"revision"`
+	Summary       string        `json:"summary"`
+	Markdown      string        `json:"markdown"`
+	Partial       bool          `json:"partial"`
+	WriteVersion  string        `json:"prompt_write,omitempty"`
+	ReviewVersion string        `json:"prompt_review,omitempty"`
+	CreatedAt     time.Time     `json:"created_at"`
+	Report        report.Report `json:"report"`
+}
+
+type BundleEvent struct {
+	Sequence  int             `json:"sequence"`
+	FromState string          `json:"from"`
+	ToState   string          `json:"to"`
+	Actor     string          `json:"actor"`
+	At        time.Time       `json:"at"`
+	Details   json.RawMessage `json:"details,omitempty"`
+}
+
+type BundlePrompt struct {
+	File    string `json:"file"`
+	Version string `json:"version"`
+	Text    string `json:"text"`
+}
+
+var bundlePrompts = []string{
+	planPromptFile, harvestPromptFile, writePromptFile, reviewPromptFile, revisePlanPromptFile,
+}
+
+// DebugBundle assembles the debug export for one conversation.
+func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID uuid.UUID) (Bundle, error) {
+	db, ok := s.Store.(DebugStore)
+	if !ok {
+		return Bundle{}, ErrDebugUnavailable
+	}
+	detail, err := db.GetConversation(ctx, owner, conversationID)
+	if err != nil {
+		if errors.Is(err, store.ErrConversationNotFound) {
+			return Bundle{}, ErrNotFound
+		}
+		return Bundle{}, err
+	}
+	jobs, err := db.ConversationResearchJobs(ctx, conversationID)
+	if err != nil {
+		return Bundle{}, err
+	}
+	harvest := s.Harvest.Config
+	if harvest.MaxToolCalls <= 0 {
+		harvest = DefaultHarvest()
+	}
+	out := Bundle{
+		Meta: BundleMeta{
+			Version: buildinfo.Version(), GeneratedAt: time.Now().UTC(),
+			Conversation: conversationID.String(), Owner: owner,
+			Knobs: BundleKnobs{
+				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
+				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
+				Temperature: s.Temperature, Methods: s.MethodNames,
+			},
+		},
+		Conversation: BundleConversation{
+			ID: detail.ID.String(), CreatedAt: detail.CreatedAt, UpdatedAt: detail.UpdatedAt,
+		},
+		Prompts: promptCopies(),
+	}
+	for _, msg := range detail.Messages {
+		out.Conversation.Messages = append(out.Conversation.Messages, BundleMessage{
+			ID: msg.ID.String(), Role: msg.Role, Kind: msg.Kind, Content: msg.Content,
+			Payload: msg.Payload, Model: msg.Model, Provider: msg.Provider,
+			PromptVersion: msg.PromptVersion, InputTokens: msg.Usage.InputTokens,
+			OutputTokens: msg.Usage.OutputTokens, CreatedAt: msg.CreatedAt,
+			Citations: len(msg.Citations),
+		})
+	}
+	for _, job := range jobs {
+		bundled, berr := bundleJob(ctx, db, job)
+		if berr != nil {
+			return Bundle{}, berr
+		}
+		out.Jobs = append(out.Jobs, bundled)
+	}
+	return out, nil
+}
+
+func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (BundleJob, error) {
+	out := BundleJob{
+		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
+		FocusWorks: job.FocusWorks, FocusOnly: job.FocusOnly,
+		PlanRevision: job.PlanRevision, BudgetUSD: job.BudgetUSD, SpendUSD: job.SpendUSD,
+		Error: job.Error, Plan: json.RawMessage(job.Plan),
+	}
+	if job.FollowUpOf != uuid.Nil {
+		out.FollowUpOf = job.FollowUpOf.String()
+	}
+	rows, err := db.ListEvidence(ctx, job.ID)
+	if err != nil {
+		return BundleJob{}, err
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ChunkID)
+	}
+	texts, err := db.ChunkTextsByID(ctx, ids)
+	if err != nil {
+		return BundleJob{}, err
+	}
+	for _, row := range rows {
+		out.Evidence = append(out.Evidence, BundleEvidence{
+			ChunkID: row.ChunkID, DocumentID: row.DocumentID, SubQuestion: row.SubQuestion,
+			Quote: row.Quote, Note: row.Note, Title: row.Title, Kind: row.Kind,
+			SourceName: row.SourceName, Authors: row.Authors, PublishedAt: row.PublishedAt,
+			SectionPath: row.SectionPath, DeepLink: row.DeepLink, SourceLink: row.SourceLink,
+			Truncated: row.Truncated, Locator: row.Locator, FullText: texts[row.ChunkID],
+		})
+	}
+	revisions, err := db.ReportRevisions(ctx, job.ID)
+	if err != nil {
+		return BundleJob{}, err
+	}
+	for _, rev := range revisions {
+		rev.Report.Question = job.Question
+		out.Reports = append(out.Reports, BundleReport{
+			Revision: rev.Revision, Summary: rev.Report.Summary, Markdown: rev.Markdown,
+			Partial: rev.Report.Partial, WriteVersion: rev.WriteVersion,
+			ReviewVersion: rev.ReviewVersion, CreatedAt: rev.CreatedAt, Report: rev.Report,
+		})
+	}
+	events, err := db.ResearchEventRows(ctx, job.ID)
+	if err != nil {
+		return BundleJob{}, err
+	}
+	for _, ev := range events {
+		out.Events = append(out.Events, BundleEvent{
+			Sequence: ev.Sequence, FromState: ev.FromState, ToState: ev.ToState,
+			Actor: ev.Actor, At: ev.At, Details: ev.Details,
+		})
+	}
+	trace, err := db.ListTrace(ctx, job.ID)
+	if err != nil {
+		return BundleJob{}, err
+	}
+	for _, ev := range trace {
+		out.Trace = append(out.Trace, BundleTrace{
+			ID: ev.ID, At: ev.At, Stage: ev.Stage, SubQuestionID: ev.SubQuestionID,
+			Turn: ev.Turn, Kind: ev.Kind, Payload: ev.Payload,
+		})
+	}
+	return out, nil
+}
+
+func promptCopies() []BundlePrompt {
+	loader := prompts.Loader{}
+	out := make([]BundlePrompt, 0, len(bundlePrompts))
+	for _, name := range bundlePrompts {
+		text, err := loader.Text(name)
+		if err != nil {
+			continue
+		}
+		version, _ := loader.Version(name)
+		out = append(out, BundlePrompt{File: name, Version: version, Text: text})
+	}
+	return out
+}

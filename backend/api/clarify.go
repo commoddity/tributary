@@ -36,7 +36,9 @@ type ClarifyDeps struct {
 	Prompts         prompts.Loader
 	Log             *slog.Logger
 	// Limiter meters and limits a clarification. Nil leaves it unmetered.
-	Limiter ClarifyLimiter
+	Limiter      ClarifyLimiter
+	Debug        DebugRunner
+	DebugEnabled bool
 }
 
 // ClarifyRunner answers one follow-up question from a finished report.
@@ -80,11 +82,12 @@ type clarifyHandler struct {
 
 // ClarifyHandlers are the clarification and conversation routes, bound by the router.
 type ClarifyHandlers struct {
-	Post   http.Handler
-	List   http.Handler
-	Get    http.Handler
-	Patch  http.Handler
-	Delete http.Handler
+	Post        http.Handler
+	List        http.Handler
+	Get         http.Handler
+	Patch       http.Handler
+	Delete      http.Handler
+	DebugExport http.Handler
 }
 
 // NewClarify builds the clarification and conversation handlers.
@@ -97,11 +100,12 @@ func NewClarify(d ClarifyDeps) ClarifyHandlers {
 	}
 	h := &clarifyHandler{deps: d, log: logx.WithComponent(d.Log.Handler(), "api")}
 	return ClarifyHandlers{
-		Post:   http.HandlerFunc(h.postClarify),
-		List:   http.HandlerFunc(h.listConversations),
-		Get:    http.HandlerFunc(h.getConversation),
-		Patch:  http.HandlerFunc(h.patchConversation),
-		Delete: http.HandlerFunc(h.deleteConversation),
+		Post:        http.HandlerFunc(h.postClarify),
+		List:        http.HandlerFunc(h.listConversations),
+		Get:         http.HandlerFunc(h.getConversation),
+		Patch:       http.HandlerFunc(h.patchConversation),
+		Delete:      http.HandlerFunc(h.deleteConversation),
+		DebugExport: http.HandlerFunc(h.getDebugExport),
 	}
 }
 

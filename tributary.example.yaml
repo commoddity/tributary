@@ -46,6 +46,11 @@ research:
   rerank: false
   lease_ttl: 30s
   temperature: ""
+# debug.research_export records every prompt, query and passage a research job
+# saw, serves the bundle at /v1/conversations/{id}/debug.json and shows the
+# DEBUG button. Off by default: the trace holds corpus text.
+debug:
+  research_export: false
 reading:
   transcript_pad: 120s
 links:

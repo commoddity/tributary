@@ -101,6 +101,7 @@ type HarvestDeps struct {
 	// Emit receives progress for the SSE stream. Nil is fine.
 	Emit             func(event string, detail map[string]any)
 	StandingQuestion string
+	Trace            TraceFunc
 }
 
 // TargetedHarvest runs only the gaps a self-review listed. It reuses the
@@ -325,8 +326,19 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		})
 		resp, gerr := d.Retriever.Search(ctx, req)
 		if gerr != nil {
+			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
+				Payload: map[string]any{"query": query, "limit": candidates, "document_ids": scopeIDs, "error": gerr.Error()},
+			})
 			return kept, dropped, gerr
 		}
+		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "query",
+			Payload: map[string]any{
+				"query": query, "limit": candidates, "document_ids": scopeIDs,
+				"extra_document_ids": d.ExtraWorks, "returned": len(resp.Hits),
+			},
+		})
 		if len(d.ExtraWorks) > 0 && len(scopeIDs) == 0 {
 			extra, xerr := d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
@@ -368,6 +380,14 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			"Found %d passages; choosing which are worth reading in full", len(resp.Hits),
 		), map[string]any{"found": len(resp.Hits), "query": query})
 
+		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "candidates",
+			Payload: map[string]any{
+				"query": query, "limit": candidates, "returned": len(resp.Hits),
+				"shown": traceHits(shownInShortlist(resp.Hits)),
+			},
+		})
+
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion)
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
 			Messages:   []model.Message{{Role: "user", Content: shortlist}},
@@ -376,6 +396,10 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			AllowShort: true,
 		})
 		if gerr != nil {
+			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
+				Payload: map[string]any{"prompt": shortlist, "error": gerr.Error()},
+			})
 			return kept, dropped, gerr
 		}
 		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
@@ -390,6 +414,10 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				AllowShort: true,
 			})
 			if gerr != nil {
+				d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+					Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
+					Payload: map[string]any{"prompt": shortlist, "retry": true, "error": gerr.Error()},
+				})
 				return kept, dropped, gerr
 			}
 		}
@@ -399,8 +427,15 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				"sub_question", sub.ID, "prompt_chars", len(shortlist),
 				"max_tokens", shortlistTokens(len(shortlist))*2,
 				"reasoning_tokens", choice.Usage.ReasoningTokens, "fallback", len(fallback))
+			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
+				Payload: map[string]any{
+					"prompt": shortlist, "answer": choice.Text, "finish": choice.FinishReason,
+					"usage": choice.Usage, "fallback": traceHits(fallback),
+				},
+			})
 			if len(fallback) > 0 {
-				readKept, readDropped, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback)
+				readKept, readDropped, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, fallback, call+1)
 				kept += readKept
 				dropped += readDropped
 				if readErr != nil {
@@ -410,6 +445,13 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			continue
 		}
 		wanted := parseChunkIDs(choice.Text, visible)
+		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
+			Payload: map[string]any{
+				"prompt": shortlist, "answer": choice.Text, "finish": choice.FinishReason,
+				"usage": choice.Usage, "chosen": traceHits(wanted),
+			},
+		})
 		if len(wanted) == 0 {
 			d.logInfo("research_harvest", "outcome", "shortlist_empty", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "candidates", len(resp.Hits),
@@ -421,7 +463,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			continue
 		}
 
-		readKept, droppedNow, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, wanted)
+		readKept, droppedNow, readErr := readAndStore(ctx, d, prompt, job, sub, method, glossary, wanted, call+1)
 		kept += readKept
 		dropped += droppedNow
 		if readErr != nil {
@@ -431,7 +473,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	return kept, dropped, nil
 }
 
-func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, chosen []search.Hit) (int, int, error) {
+func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.ResearchJob, sub SubQuestion, method string, glossary map[string]string, chosen []search.Hit, turn int) (int, int, error) {
 	if len(chosen) == 0 {
 		return 0, 0, nil
 	}
@@ -446,6 +488,10 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		AllowShort: true,
 	})
 	if err != nil {
+		d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+			Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
+			Payload: map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "error": err.Error()},
+		})
 		return 0, 0, err
 	}
 	if answer.FinishReason == "length" && strings.TrimSpace(answer.Text) == "" {
@@ -460,13 +506,32 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 			AllowShort: true,
 		})
 		if err != nil {
+			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
+				Payload: map[string]any{"prompt": prompt, "chosen": traceHits(chosen), "retry": true, "error": err.Error()},
+			})
 			return 0, 0, err
 		}
 		if strings.TrimSpace(answer.Text) == "" {
+			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
+				Payload: map[string]any{
+					"prompt": prompt, "answer": answer.Text, "finish": answer.FinishReason,
+					"usage": answer.Usage, "chosen": traceHits(chosen), "retry": true,
+					"error": "the evidence answer was cut off at the output budget",
+				},
+			})
 			return 0, 0, fmt.Errorf("research: the evidence answer was cut off at the output budget; raise it")
 		}
 	}
 	items, perr := parseEvidence(answer.Text)
+	d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
+		Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: turn, Kind: "read",
+		Payload: map[string]any{
+			"prompt": prompt, "answer": answer.Text, "finish": answer.FinishReason,
+			"usage": answer.Usage, "chosen": traceHits(chosen), "parse_error": perr != nil,
+		},
+	})
 	if perr != nil {
 		return 0, 1, nil
 	}
@@ -489,6 +554,29 @@ func readAndStore(ctx context.Context, d HarvestDeps, base string, job store.Res
 		kept++
 	}
 	return kept, dropped, nil
+}
+
+type traceHit struct {
+	ChunkID    int64    `json:"chunk_id"`
+	DocumentID int64    `json:"document_id"`
+	Title      string   `json:"title"`
+	Section    []string `json:"section"`
+	Score      float64  `json:"score"`
+	Passage    string   `json:"passage"`
+}
+
+func traceHits(hits []search.Hit) []traceHit {
+	out := make([]traceHit, 0, len(hits))
+	for _, hit := range hits {
+		if len(hit.ChunkIDs) == 0 {
+			continue
+		}
+		out = append(out, traceHit{
+			ChunkID: hit.ChunkIDs[0], DocumentID: hit.DocumentID, Title: hit.Title,
+			Section: hit.SectionPath, Score: hit.Score, Passage: hit.Passage,
+		})
+	}
+	return out
 }
 
 // topHits is the fallback shortlist: the highest-ranked candidates, up to what
@@ -599,7 +687,28 @@ func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method
 	b.WriteString("\n\nStage 1 of 2: choose passages worth reading.\n")
 	writeContext(&b, job, sub, method, glossary, standing)
 	fmt.Fprintf(&b, "\nSearch results for %q:\n", query)
-	spent, shown := 0, 0
+	shownHits := shownInShortlist(hits)
+	for _, hit := range shownHits {
+		section := strings.Join(hit.SectionPath, " › ")
+		fmt.Fprintf(&b, "- chunk %d: %s", hit.ChunkIDs[0], hit.Title)
+		if section != "" {
+			fmt.Fprintf(&b, " — %s", section)
+		}
+		b.WriteString("\n  ")
+		b.WriteString(clip(hit.Passage, shortlistClip))
+		b.WriteString("\n")
+	}
+	if len(shownHits) < len(hits) {
+		fmt.Fprintf(&b, "\n(%d further results were not shown; decide from those above.)\n", len(hits)-len(shownHits))
+	}
+	b.WriteString("\nAnswer with the chunk ids worth reading in full, as a JSON array of numbers, and nothing else. Example: [12, 15]\n")
+	fmt.Fprintf(&b, "Choose at most %d. Choose only passages that bear on the sub-question. If none do, answer [].\n", maxReadPerTurn)
+	return b.String()
+}
+
+func shownInShortlist(hits []search.Hit) []search.Hit {
+	out := make([]search.Hit, 0, len(hits))
+	spent := 0
 	for _, hit := range hits {
 		if len(hit.ChunkIDs) == 0 {
 			continue
@@ -609,22 +718,9 @@ func shortlistPrompt(base string, job store.ResearchJob, sub SubQuestion, method
 			break
 		}
 		spent += len(clipText)
-		shown++
-		section := strings.Join(hit.SectionPath, " › ")
-		fmt.Fprintf(&b, "- chunk %d: %s", hit.ChunkIDs[0], hit.Title)
-		if section != "" {
-			fmt.Fprintf(&b, " — %s", section)
-		}
-		b.WriteString("\n  ")
-		b.WriteString(clipText)
-		b.WriteString("\n")
+		out = append(out, hit)
 	}
-	if shown < len(hits) {
-		fmt.Fprintf(&b, "\n(%d further results were not shown; decide from those above.)\n", len(hits)-shown)
-	}
-	b.WriteString("\nAnswer with the chunk ids worth reading in full, as a JSON array of numbers, and nothing else. Example: [12, 15]\n")
-	fmt.Fprintf(&b, "Choose at most %d. Choose only passages that bear on the sub-question. If none do, answer [].\n", maxReadPerTurn)
-	return b.String()
+	return out
 }
 
 // readPrompt sends the chosen passages whole, so every quote comes from text
