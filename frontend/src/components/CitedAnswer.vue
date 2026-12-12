@@ -55,14 +55,23 @@ provide(citationContextKey, context)
       </ul>
     </details>
     <MessageResponse :content="linked" />
-    <div v-if="split.notes.length > 0" data-testid="research-notes" class="mt-4 space-y-2">
-      <MessageResponse
-        v-for="(note, index) in split.notes"
-        :key="index"
-        :content="linkCitationMarkers(`${note.kind === 'limit' ? 'Limit' : 'Disagreement'}. ${note.text}`)"
-        class="border-border border-l-2 pl-3 text-sm"
-      />
-    </div>
+  </div>
+
+  <!-- The caveat closes the answer and so must sit above the copy row: an action
+       under a paragraph that is still arguing reads as the end of the answer. Same
+       quiet panel as the cited-works block, because it is context about the prose
+       rather than a second answer. -->
+  <div
+    v-if="split.notes.length > 0"
+    data-testid="research-notes"
+    class="border-border bg-muted/40 mt-4 space-y-2 rounded-md border px-3 py-2"
+  >
+    <MessageResponse
+      v-for="(note, index) in split.notes"
+      :key="index"
+      :content="linkCitationMarkers(`${note.kind === 'limit' ? 'Limit' : 'Disagreement'}. ${note.text}`)"
+      class="text-sm"
+    />
   </div>
 
   <!-- Copy belongs to this answer, not to the conversation: it copies the text
