@@ -203,12 +203,17 @@ re-checks their quality-bar list rather than duplicating them.
       and two chats offer different ways in (`suggestions_test.go`,
       `suggestions_integration_test.go`). A failed generation keeps the previous pool, and
       an unwritten pool falls back to the fixed pair rather than an empty row. About a third
-      of the pool is asked to put an argument under pressure — two works disagreeing on the
-      same evidence, a term shifting under its users, the strongest objection — while the
-      rest keep the plain shapes. Those questions stay at the grain of the works and the
-      publications, not individual writers or titles: an earlier version was handed the
-      author and book lists and wrote questions about the names instead of the arguments,
-      which read narrower and repeated more.
+      of the pool is asked to put an argument under pressure — two accounts disagreeing on the
+      same evidence, a term shifting under its users, the strongest objection — while the rest
+      keep the plain shapes.
+- [x] The examples ask about the corpus's subject, not its contents. Measured on the pool
+      this shipped: **0 of 100** name a publication or an author, where the previous prompt
+      produced 21. Two changes did it — the prompt now says to ask what happened and why, so
+      the books turn up in the answer rather than in the question, and the publications list
+      was removed from the context handed to the model, because a list of sources is what
+      produced "how do works in X and Y explain" as the dominant shape. Naming is rationed in
+      the prompt and enforced in code (`naming_test.go`), since a model that ignores the
+      ration fills the pool with the reading-list shape.
 - [x] The suggestion call dials reasoning down (`ReasoningEffortLow`), because at the
       provider's default effort a fifty-question request spent its whole budget thinking
       and never opened the JSON (`TestGenerateSuggestionsDialsReasoningDown`). Genkit
