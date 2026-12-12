@@ -28,7 +28,7 @@ var (
 )
 
 const (
-	maxDurationS = 604800
+	maxDurationS = 604_800
 	maxURLLen    = 2048
 )
 
@@ -561,7 +561,7 @@ func ValidURL(s string) bool {
 	}
 	if u.Port() != "" {
 		port, err := strconv.Atoi(u.Port())
-		if err != nil || port < 1 || port > 65535 {
+		if err != nil || port < 1 || port > 65_535 {
 			return false
 		}
 	}

@@ -11,10 +11,10 @@ import (
 
 const (
 	defaultMaxChars  = 4000
-	maxMaxChars      = 20000
+	maxMaxChars      = 20_000
 	maxSectionBytes  = 256
 	maxSectionValues = 16
-	maxSearchBody    = 65536
+	maxSearchBody    = 65_536
 	maxExpandBody    = 4096
 )
 

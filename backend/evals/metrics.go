@@ -366,8 +366,8 @@ func hash64(s string) int64 {
 	// FNV-1a, 64 bit. Not cryptographic: this only has to be stable and spread
 	// across a few thousand ids.
 	const (
-		offset = 14695981039346656037
-		prime  = 1099511628211
+		offset = 14_695_981_039_346_656_037
+		prime  = 1_099_511_628_211
 	)
 	h := uint64(offset)
 	for i := 0; i < len(s); i++ {

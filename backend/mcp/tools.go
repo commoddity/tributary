@@ -15,7 +15,7 @@ import (
 
 const (
 	defaultMaxChars = 4000
-	maxMaxChars     = 20000
+	maxMaxChars     = 20_000
 )
 
 type searchIn struct {

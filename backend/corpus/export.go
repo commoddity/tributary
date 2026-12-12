@@ -22,7 +22,7 @@ type exportPage struct {
 
 const (
 	exportPageSize  = 100
-	exportMaxPages  = 10000
+	exportMaxPages  = 10_000
 	exportPageBytes = 8 << 20
 )
 
