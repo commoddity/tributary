@@ -29,13 +29,13 @@ func sanctionsDriftPlan() Plan {
 		Version: "v1",
 		Method:  "literature-review",
 		SubQuestions: []SubQuestion{
-			{ID: "sq1", Text: "What evidence does the literature offer for or against security-necessity claims in export controls on dual-use and strategic technologies?", Queries: []string{"export controls dual-use security necessity"}},
-			{ID: "sq2", Text: "What positions does the corpus hold on whether independent evidence supports or refutes security-necessity claims for economic and financial sanctions?", Queries: []string{"sanctions security necessity evidence"}},
-			{ID: "sq3", Text: "What evidence supports or refutes security-necessity claims for foreign investment screening?", Queries: []string{"investment screening security necessity"}},
+			{ID: "sq1", Text: "What evidence does the literature offer for or against security-necessity claims in export controls on dual-use and strategic technologies?", Queries: []string{"export controls dual-use security necessity"}, Rationale: "r"},
+			{ID: "sq2", Text: "What positions does the corpus hold on whether independent evidence supports or refutes security-necessity claims for economic and financial sanctions?", Queries: []string{"sanctions security necessity evidence"}, Rationale: "r"},
+			{ID: "sq3", Text: "What evidence supports or refutes security-necessity claims for foreign investment screening?", Queries: []string{"investment screening security necessity"}, Rationale: "r"},
 		},
 		Concepts: []Concept{
-			{ID: "c1", Term: "export controls", Kind: "concept", Sense: "restrictions on dual-use goods"},
-			{ID: "c2", Term: "economic sanctions", Kind: "concept", Sense: "coercive economic pressure"},
+			{ID: "c1", Term: "export controls", Kind: "concept", Gloss: "technology denial", Sense: "restrictions on dual-use goods"},
+			{ID: "c2", Term: "economic sanctions", Kind: "concept", Gloss: "coercive pressure", Sense: "coercive economic pressure"},
 		},
 	}
 }
