@@ -267,7 +267,8 @@ report line states what was asked, never what was measured.
 | S4 | Accept a scope and the reader's works on a first question. | `ec28eb8` |
 | S5 | Apply the stored scope to every harvest search. | `533914b` |
 | S6 | Tell the planner what the job may read. | `9f0edf8` |
-| S7 | State the scope on the report and its exports. | — |
+| S7 | State the scope on the report and its exports. | `ccd533b` |
+| S8 | Carry a follow-up's scope from its parent. | — |
 
 S2 departs from the plan's original shape in one way worth recording: rather than threading a
 `JobScope` argument through `Backend.Create`, `Engine.Create`, `Service.start` and twenty test
