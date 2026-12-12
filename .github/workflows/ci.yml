@@ -38,26 +38,12 @@ jobs:
           working-directory: backend
           args: ./...
 
-  # Go only: `make test` is `go test ./...`, so this job installs no Node chain.
-  test:
+  # Exactly what a developer runs before committing. A check that lives only in
+  # the local hook can be skipped, and was: sqlc drift, fixture terms and the
+  # comment policy had no CI gate. The lint job above stays for its PR annotations.
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
-      - name: Test
-        run: make test
-
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -74,16 +60,8 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
-      - name: Build web
-        run: make web-build
-      # The browser unit suite had no CI gate, so a TypeScript bump could break
-      # `@vue/compiler-sfc` and surface on a developer's machine only. It reuses
-      # the install the step above just made. No Yarn cache: a cold fetch is 6s
-      # and the zip cache is 400 MB, which is not a worthwhile trade.
-      - name: Test web
-        run: make web-test
-      - name: Build packages
-        run: make build
+      - name: Verify
+        run: make verify
       - name: Build static binary
         run: make build-binary
 

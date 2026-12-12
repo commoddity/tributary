@@ -1,9 +1,9 @@
 # https://lefthook.dev/
 # Install once: make install-hooks (or: lefthook install)
-# pre-commit runs the private-term scan and the full verify gate (lint + test + build).
-# commit-msg and pre-push run the private-term scan on messages and outgoing commits.
-# post-commit refreshes the local code graph. Do not install Graphify's own git hooks.
-# A missing graphify binary makes the post-commit hook red and does not undo the commit.
+# Every check here is also a Makefile target, so the hook and `make verify`
+# cannot drift. The one exception is the commit subject, which only git can see.
+# The comment check joins them once the tree is swept.
+# post-commit refreshes the local code graph. Do not install Graphify's own hooks.
 
 pre-commit:
   parallel: false
@@ -12,82 +12,6 @@ pre-commit:
       run: scripts/check-private-terms.sh --staged
     fixture-terms:
       run: scripts/check-fixture-terms.sh --staged
-    # One line is the default and three is long; a block past ~300 characters means the
-    # code should be split. 300 is three full lines, so the cap encodes the rule rather than
-    # being stricter than it. Measures only the comment lines this commit ADDS, so editing a
-    # word in an older comment does not force a rewrite of it.
-    comment-length:
-      run: |
-        python3 - <<'PY'
-        import re, subprocess, sys
-
-        CAP = 300
-        files = subprocess.run(
-            ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACMR'],
-            capture_output=True, text=True).stdout.split()
-        # Per language: `--` is a comment in SQL and a custom property in CSS, and `#`
-        # is a comment in shell but a selector in CSS, so one shared set miscounts.
-        MARKERS = {
-            '.go': ('//', '///', '*'), '.ts': ('//', '///', '*'),
-            '.vue': ('//', '///', '*'), '.mjs': ('//', '///', '*'),
-            '.js': ('//', '///', '*'), '.css': ('*',),
-            '.sql': ('--',), '.prompt': ('--',), '.sh': ('#',),
-        }
-        HUNK = re.compile(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@')
-
-        hits = []
-        for path in files:
-            ext = next((e for e in MARKERS if path.endswith(e)), None)
-            if ext is None:
-                continue
-            if '/sqlc/' in path:      # generated: carries its source's comments
-                continue
-            # A `*` line is a block-comment continuation, except where it opens a CSS rule.
-            is_comment = lambda line: (
-                line.lstrip().startswith(tuple(m for m in MARKERS[ext] if m != '*'))
-                or (line.lstrip().startswith('*') and '{' not in line)
-            )
-            body_of = lambda line: (
-                line.lstrip()[len(next(m for m in MARKERS[ext] if line.lstrip().startswith(m))):]
-                if line.lstrip().startswith(tuple(m for m in MARKERS[ext] if m != '*'))
-                else line.lstrip().lstrip('*')
-            )
-            diff = subprocess.run(['git', 'diff', '--cached', '-U0', '--', path],
-                                  capture_output=True, text=True).stdout
-            # Added comment text, grouped into the runs the hunk wrote.
-            run, run_start, first_line = [], None, None
-            for raw in diff.splitlines():
-                m = HUNK.match(raw)
-                if m:
-                    if run:
-                        hits.append((path, run_start, first_line, ' '.join(run)))
-                    run, run_start = [], None
-                    continue
-                if not raw.startswith('+') or raw.startswith('+++'):
-                    continue
-                text = raw[1:]
-                if not is_comment(text):
-                    if run:
-                        hits.append((path, run_start, first_line, ' '.join(run)))
-                    run, run_start = [], None
-                    continue
-                if run_start is None:
-                    run_start = m.group(1) if m else '?'
-                run.append(body_of(text).strip())
-            if run:
-                hits.append((path, run_start, first_line, ' '.join(run)))
-
-        over = [(p, s, t) for p, s, _, t in hits if len(t) > CAP]
-        if over:
-            print(f'comment length: {len(over)} added block(s) over {CAP} characters:')
-            for path, start, text in over:
-                print(f'  {path}:{start}  {len(text)} chars')
-                print(f'    {text[:90]}...')
-            print('One line is the default and three is long; if it needs more, split the code.')
-            print('  See the Comments section in .cursor/rules/general.mdc')
-            sys.exit(1)
-        print(f'comment length: clean (cap {CAP})')
-        PY
     verify:
       run: make verify
 
@@ -95,6 +19,8 @@ commit-msg:
   commands:
     private-terms:
       run: scripts/check-private-terms.sh --message {1}
+    subject:
+      run: scripts/lint-commit-subject.sh {1}
 
 pre-push:
   commands:

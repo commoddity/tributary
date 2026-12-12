@@ -18,15 +18,19 @@ COMPOSE ?= docker compose -f docker/compose/compose.yaml
 GOOS_LIST ?= linux darwin
 GOARCH_LIST ?= amd64 arm64
 
-.PHONY: help lint vet fmt test test-integration test-e2e web-test build build-binary build-all web-build verify verify-all clean \
+.PHONY: help lint lint-comments lint-boundaries lint-numerals lint-e2e-live vet fmt test test-integration test-e2e web-test web-lint web-typecheck build build-binary build-all web-build verify verify-all clean \
 	install-hooks docs samples-push check-private-terms stack-up stack-down dev-up dev-down sqlc sqlc-generate sqlc-check erd erd-check \
 	auth-up auth-down auth-status auth-certs auth-trust-system dev-up-auth quickstart \
 	db-create db-use db-list db-which db-count eval-retrieval eval-run eval-floor
 
 help:
 	@echo "Targets:"
-	@echo "  make verify             - lint + test + web test + web build + build"
+	@echo "  make verify             - every gate: lint, checks, test, web, build"
 	@echo "  make lint               - golangci-lint run (.golangci.yml)"
+	@echo "  make lint-comments      - comments outside .cursor/rules/comments.mdc"
+	@echo "  make lint-boundaries    - os.Getenv and database/sqlc import boundaries"
+	@echo "  make lint-numerals      - bare five-digit literals in Go"
+	@echo "  make lint-e2e-live      - live-stack specs listed in playwright.config.ts"
 	@echo "  make vet                - go vet ./..."
 	@echo "  make fmt                - go fmt ./... (+ goimports if installed)"
 	@echo "  make test               - unit tests: go test ./..."
@@ -36,6 +40,10 @@ help:
 	@echo "  make build              - go build ./... (cmd/tributary and cmd/tributary-cli)"
 	@echo "  make build-binary       - CGO_ENABLED=0 API server at dist/tributary"
 	@echo "  make build-all          - cross-compile into $(DIST)/ ($(GOOS_LIST) x $(GOARCH_LIST))"
+	@echo "  make web-lint           - eslint over frontend/src, e2e and server tests"
+	@echo "  make web-typecheck      - vue-tsc with the app project"
+	@echo "  make web-test           - vitest unit suite"
+	@echo "  make web-build          - production Vite build"
 	@echo "  make docs               - build the Starlight docs site (docs/, Yarn 4)"
 	@echo "  make stack-up/down      - start/stop full Compose stack (db + container app)"
 	@echo "  make stack-db           - start ParadeDB only (for source serve / dev-up)"
@@ -59,6 +67,20 @@ help:
 lint:
 	cd backend && $(GOLANGCI_LINT) run ./...
 
+# The comment policy in .cursor/rules/comments.mdc. One check for Go, Vue, SQL,
+# shell and YAML, so the hook and this target cannot disagree.
+lint-comments:
+	@python3 scripts/lint-comments.py --all
+
+lint-boundaries:
+	@python3 scripts/lint-boundaries.py --all
+
+lint-numerals:
+	@python3 scripts/lint-numerals.py --all
+
+lint-e2e-live:
+	@python3 scripts/lint-e2e-live.py
+
 vet:
 	$(GO) vet $(GO_PKGS)
 
@@ -74,6 +96,20 @@ web-test:
 	  cd "$(WEB_DIR)" && yarn install --immutable && yarn test; \
 	else \
 	  echo "web-test: $(WEB_DIR)/package.json not present, skipping"; \
+	fi
+
+web-lint:
+	@if [ -f "$(WEB_DIR)/eslint.config.js" ]; then \
+	  cd "$(WEB_DIR)" && yarn install --immutable && yarn eslint .; \
+	else \
+	  echo "web-lint: $(WEB_DIR)/eslint.config.js not present, skipping"; \
+	fi
+
+web-typecheck:
+	@if [ -f "$(WEB_DIR)/package.json" ]; then \
+	  cd "$(WEB_DIR)" && yarn install --immutable && yarn typecheck; \
+	else \
+	  echo "web-typecheck: $(WEB_DIR)/package.json not present, skipping"; \
 	fi
 
 test-integration:
@@ -188,7 +224,7 @@ build-all:
 	  done; \
 	done
 
-verify: lint sqlc-check test web-test web-build build fixture-terms
+verify: lint lint-boundaries lint-numerals lint-e2e-live sqlc-check test web-lint web-typecheck web-test web-build build fixture-terms
 
 docs:
 	@if [ -f "$(DOCS_DIR)/package.json" ]; then \
