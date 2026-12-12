@@ -3,6 +3,8 @@ package store
 import (
 	"strings"
 	"testing"
+
+	"github.com/pgvector/pgvector-go"
 )
 
 func TestFilterSQLIsBalanced(t *testing.T) {
@@ -45,5 +47,30 @@ func TestProseFilterIsOptOut(t *testing.T) {
 	statement, _ := bm25SQL("query", Filter{}, 10)
 	if strings.Contains(statement, "section_path") {
 		t.Fatalf("a request without ProseOnly filtered on structure:\n%s", statement)
+	}
+}
+
+func TestNewsFilterIsOptIn(t *testing.T) {
+	plain, args := bm25SQL("query", Filter{}, 10)
+	if strings.Contains(plain, "filter_journalism") {
+		t.Fatalf("a request that did not exclude news filtered on it:\n%s", plain)
+	}
+	if len(args) != 2 {
+		t.Fatalf("an unfiltered request carried %d args, want the query and the limit", len(args))
+	}
+	excluded, args := bm25SQL("query", Filter{ExcludeNews: true}, 10)
+	if !strings.Contains(excluded, "filter_journalism = false") {
+		t.Fatalf("ExcludeNews did not add the predicate:\n%s", excluded)
+	}
+	if len(args) != 2 {
+		t.Fatalf("the predicate needs no argument, so args = %v", args)
+	}
+	vector, _ := vectorSQL(pgvector.HalfVector{}, 1, Filter{ExcludeNews: true}, 10)
+	if !strings.Contains(vector, "AND filter_journalism = false") {
+		t.Fatalf("the vector query did not carry the predicate:\n%s", vector)
+	}
+	joined, _ := vectorSQL(pgvector.HalfVector{}, 1, Filter{ExcludeNews: true, ProseOnly: true}, 10)
+	if !strings.Contains(joined, "AND e.filter_journalism = false") {
+		t.Fatalf("the joined vector query did not qualify the predicate:\n%s", joined)
 	}
 }

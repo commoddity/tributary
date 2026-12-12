@@ -913,6 +913,12 @@ paths:
                 provider: {type: string}
                 published_after: {type: string, format: date-time}
                 published_before: {type: string, format: date-time}
+                exclude_news:
+                  type: boolean
+                  description: >
+                    Drop documents the provider marked as journalism. Omitted or
+                    false keeps them, so a caller that does not set it is
+                    unaffected.
                 skip_rerank:
                   type: boolean
                   description: >

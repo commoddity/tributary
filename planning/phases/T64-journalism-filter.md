@@ -226,7 +226,8 @@ decides a stored value so it joins the extraction fingerprint (`corpus-import.md
 | S3 | Accept an optional journalism mark on an import item. | `02046e0` |
 | S4 | Carry the journalism mark onto the document contract. | `9b2a201` |
 | S5 | Store and denormalise the mark on the search index. | `c524839` |
-| S6 | Fold the mark into the extraction fingerprint. | — |
+| S6 | Fold the mark into the extraction fingerprint. | `1c58bb9` |
+| S7 | Filter marked documents out of a search. | — |
 
 S2 was folded into S1: the plan landed in the same commit as the merged feature, because the
 first commit had to carry both the renumber and the first task's plan.

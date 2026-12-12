@@ -94,6 +94,7 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		PublishedBefore      *time.Time `json:"published_before"`
 		SkipRerank           bool       `json:"skip_rerank"`
 		ProseOnly            bool       `json:"prose_only"`
+		ExcludeNews          bool       `json:"exclude_news"`
 		UnlimitedPerDocument bool       `json:"unlimited_per_document"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
@@ -112,7 +113,7 @@ func (h *handler) searchFromBody(w http.ResponseWriter, r *http.Request) (search
 		Query: body.Q, Limit: body.Limit, Kinds: body.Kinds, Topics: body.Topics, Sources: body.Sources,
 		DocumentIDs: body.DocumentIDs, Language: body.Language, Provider: body.Provider,
 		PublishedAfter: body.PublishedAfter, PublishedBefore: body.PublishedBefore,
-		SkipRerank: body.SkipRerank, ProseOnly: body.ProseOnly,
+		SkipRerank: body.SkipRerank, ProseOnly: body.ProseOnly, ExcludeNews: body.ExcludeNews,
 	}
 	if body.UnlimitedPerDocument {
 		req.MaxPerDocument = search.MaxPerDocumentUnlimited
