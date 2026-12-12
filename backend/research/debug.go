@@ -77,23 +77,27 @@ type BundleMessage struct {
 	Citations     int             `json:"citations,omitempty"`
 }
 
+// BundleJob is one research job as the bundle carries it. PromptVersions holds
+// what the job recorded as it ran, keyed by prompt name; prompts[] holds what the
+// current binary carries, so the two disagree after a prompt changes.
 type BundleJob struct {
-	ID           uuid.UUID        `json:"id"`
-	FollowUpOf   string           `json:"follow_up_of,omitempty"`
-	Question     string           `json:"question"`
-	State        string           `json:"state"`
-	Method       string           `json:"method"`
-	FocusWorks   []string         `json:"focus_works,omitempty"`
-	FocusOnly    bool             `json:"focus_only,omitempty"`
-	PlanRevision int              `json:"plan_revision"`
-	BudgetUSD    float64          `json:"budget_usd"`
-	SpendUSD     float64          `json:"spend_usd"`
-	Error        string           `json:"error,omitempty"`
-	Plan         json.RawMessage  `json:"plan,omitempty"`
-	Evidence     []BundleEvidence `json:"evidence"`
-	Reports      []BundleReport   `json:"reports"`
-	Events       []BundleEvent    `json:"events"`
-	Trace        []BundleTrace    `json:"trace"`
+	ID             uuid.UUID         `json:"id"`
+	FollowUpOf     string            `json:"follow_up_of,omitempty"`
+	Question       string            `json:"question"`
+	State          string            `json:"state"`
+	Method         string            `json:"method"`
+	FocusWorks     []string          `json:"focus_works,omitempty"`
+	FocusOnly      bool              `json:"focus_only,omitempty"`
+	PlanRevision   int               `json:"plan_revision"`
+	BudgetUSD      float64           `json:"budget_usd"`
+	SpendUSD       float64           `json:"spend_usd"`
+	Error          string            `json:"error,omitempty"`
+	Plan           json.RawMessage   `json:"plan,omitempty"`
+	Evidence       []BundleEvidence  `json:"evidence"`
+	Reports        []BundleReport    `json:"reports"`
+	Events         []BundleEvent     `json:"events"`
+	Trace          []BundleTrace     `json:"trace"`
+	PromptVersions map[string]string `json:"prompt_versions,omitempty"`
 }
 
 // BundleTrace is one recorded step, as the bundle carries it.
@@ -148,6 +152,9 @@ type BundleEvent struct {
 	Details   json.RawMessage `json:"details,omitempty"`
 }
 
+// BundlePrompt is a prompt file as the running binary carries it. A run made
+// before a prompt changed will not match what its jobs recorded, so compare
+// Version here with jobs[].prompt_versions rather than assuming they agree.
 type BundlePrompt struct {
 	File    string `json:"file"`
 	Version string `json:"version"`
@@ -250,11 +257,30 @@ func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (Bundl
 	}
 	for _, rev := range revisions {
 		rev.Report.Question = job.Question
+		if rev.WriteVersion != "" {
+			if out.PromptVersions == nil {
+				out.PromptVersions = map[string]string{}
+			}
+			out.PromptVersions[writePromptFile] = rev.WriteVersion
+		}
+		if rev.ReviewVersion != "" {
+			if out.PromptVersions == nil {
+				out.PromptVersions = map[string]string{}
+			}
+			out.PromptVersions[reviewPromptFile] = rev.ReviewVersion
+		}
 		out.Reports = append(out.Reports, BundleReport{
 			Revision: rev.Revision, Summary: rev.Report.Summary, Markdown: rev.Markdown,
 			Partial: rev.Report.Partial, WriteVersion: rev.WriteVersion,
 			ReviewVersion: rev.ReviewVersion, CreatedAt: rev.CreatedAt, Report: rev.Report,
 		})
+	}
+	var storedPlan Plan
+	if err := json.Unmarshal(job.Plan, &storedPlan); err == nil && storedPlan.Version != "" {
+		if out.PromptVersions == nil {
+			out.PromptVersions = map[string]string{}
+		}
+		out.PromptVersions[planPromptFile] = storedPlan.Version
 	}
 	events, err := db.ResearchEventRows(ctx, job.ID)
 	if err != nil {

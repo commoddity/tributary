@@ -348,7 +348,11 @@ components:
           items: {type: object}
         prompts:
           type: array
-          description: The embedded prompt files the run read, verbatim.
+          description: >-
+            The prompt files the running binary carries now, verbatim. A job
+            records the versions it actually used in `jobs[].prompt_versions`;
+            the two disagree when the run predates a prompt change, and then this
+            text is not what produced the report.
           items:
             type: object
             required: [file, version, text]

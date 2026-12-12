@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
 )
 
@@ -133,6 +134,45 @@ func TestDebugBundle_carriesEveryPartOfTheRun(t *testing.T) {
 			t.Fatalf("prompt %q is empty: %+v", p.File, p)
 		}
 	}
+}
+
+func TestDebugBundle_recordsThePromptVersionsTheJobUsed(t *testing.T) {
+	id := uuid.New()
+	job := store.ResearchJob{
+		ID: id, Question: "what happened", State: string(Done), Method: "literature-review",
+		Plan: []byte(`{"version":"v12","sub_questions":[]}`),
+	}
+	st := &checkpointStore{bundleStore{
+		detail: store.ConversationDetail{ConversationSummary: store.ConversationSummary{ID: id}},
+		jobs:   []store.ResearchJob{job},
+		reports: []store.ReportRevision{{
+			Revision: 1, Markdown: "# a report", WriteVersion: "v7", ReviewVersion: "v1",
+			Report: report.Report{Summary: "a summary"},
+		}},
+	}}
+	svc := newBundleService(st)
+
+	bundle, err := svc.DebugBundle(context.Background(), "dev", id)
+	if err != nil {
+		t.Fatalf("DebugBundle: %v", err)
+	}
+	got := bundle.Jobs[0].PromptVersions
+	if got[writePromptFile] != "v7" {
+		t.Fatalf("write version = %q, want the v7 this job recorded", got[writePromptFile])
+	}
+	if got[planPromptFile] != "v12" {
+		t.Fatalf("plan version = %q, want the v12 this job recorded", got[planPromptFile])
+	}
+
+	current, _ := prompts.Loader{}.Version(writePromptFile)
+	if current == "" {
+		t.Fatal("the binary reports no write prompt version")
+	}
+	if current == got[writePromptFile] {
+		t.Skip("binary and run agree, so this bundle cannot show the mismatch")
+	}
+	t.Logf("the run used %s and the binary now carries %s: a reader who assumed prompts[] was what ran would be wrong",
+		got[writePromptFile], current)
 }
 
 func TestDebugBundle_omitsTheParentOfAFirstQuestion(t *testing.T) {

@@ -67,7 +67,8 @@ One JSON document, with the run in the order it happened:
 | `jobs[].reports[]` | every stored revision, with its markdown, versions and the structured report. |
 | `jobs[].events[]` | the state machine's transitions, in sequence order. |
 | `jobs[].trace[]` | the recorded steps, in arrival order. |
-| `prompts[]` | the embedded prompt files the run read, verbatim, with their versions. |
+| `jobs[].prompt_versions` | the prompt versions **this job recorded as it ran**, keyed by file name. |
+| `prompts[]` | the prompt files **the running binary carries now**, verbatim, with their versions. |
 
 A trace row is one of:
 
@@ -86,6 +87,12 @@ A trace row is one of:
 Trace ids are the order of arrival across the whole job, not per sub-question.
 A harvest runs several sub-questions concurrently, so the ids show which
 sub-question raced which. Cite an id when you report a finding.
+
+**A prompt version is not the prompt text.** `jobs[].prompt_versions` is what the
+run recorded; `prompts[]` is what the binary holds now. When they disagree the run
+predates a prompt change, and the text in `prompts[]` is not the text that
+produced the report — read `prompts[]` as context, and report the version from
+`prompt_versions` as the fact.
 
 ## What is deliberately absent
 

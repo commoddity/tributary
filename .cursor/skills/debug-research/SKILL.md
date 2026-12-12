@@ -46,7 +46,12 @@ conversation, because the passages are long.
 | `jobs[].evidence` | each kept row plus `full_text` | what was actually quotable? |
 | `jobs[].reports[]` | every revision, with its markdown | did the writer or the planner change the subject? |
 | `jobs[].events[]` | the state machine's transitions | where did it loop, fail or stop? |
-| `prompts[]` | the embedded prompt text and version | what was the model instructed to do? |
+| `jobs[].prompt_versions` | the prompt versions the job recorded | which prompt **actually** produced this report? |
+| `prompts[]` | the prompt text the binary carries **now** | what does that version say? |
+
+`prompt_versions` is the fact and `prompts[]` is context. A run made before a
+prompt changed records the old version while `prompts[]` shows the new text, so
+never quote `prompts[]` as what the model was told without checking the two agree.
 
 Trace kinds, by stage:
 
@@ -135,7 +140,8 @@ Return, in this order:
 
 1. The symptom the human described, in one line.
 2. The stage the bundle blames, with the trace `id`s that show it.
-3. Which prompt file and version was in force (`prompts[].file`, `.version`).
+3. Which prompt version was in force (`jobs[].prompt_versions`), and whether the
+   text in `prompts[]` matches it — if not, say the text is not the one that ran.
 4. The smallest change that prevents a recurrence, named as a file and a
    behaviour, not as a sketch of code.
 5. What the bundle does **not** show, when the answer is not in it.
