@@ -93,7 +93,7 @@ shown:
 ```bash
 jq -r '.jobs[] | select(.id=="<job>") | .trace[]
   | select(.kind=="candidates" and .id==<trace id>)
-  | .payload.hits[] | [.score, .chunk_id, .title, (.section|join(" > "))] | @tsv' bundle.json
+  | .payload.shown[] | [.score, .chunk_id, .title, (.section|join(" > "))] | @tsv' bundle.json
 ```
 
 If the on-subject works are absent from this window, ranking lost them and the
