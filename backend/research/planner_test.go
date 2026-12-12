@@ -19,7 +19,7 @@ func TestDraftPlanRetriesOnce(t *testing.T) {
 	fake := &scriptModel{texts: []string{"{}", string(good)}}
 	plan, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{
 		Topics: []search.FacetTopic{{Name: "Rivers"}},
-	}, "How did the term change?", "literature-review", []string{"literature-review"}, nil)
+	}, "How did the term change?", "literature-review", []string{"literature-review"}, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestDraftPlanRetriesOnce(t *testing.T) {
 
 func TestDraftPlanDoesNotSearch(t *testing.T) {
 	fake := &scriptModel{}
-	_, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q", "nope", []string{"literature-review"}, nil)
+	_, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{}, "q", "nope", []string{"literature-review"}, nil, nil)
 	if err == nil || fake.calls != 0 {
 		t.Fatalf("err=%v calls=%d", err, fake.calls)
 	}
@@ -55,7 +55,7 @@ func TestDraftPlanNamesTheReadersPinnedWorks(t *testing.T) {
 	fake := &scriptModel{texts: []string{string(good)}}
 	if _, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{},
 		"Widen this", "literature-review", []string{"literature-review"},
-		[]string{"A Work The Reader Pinned"}); err != nil {
+		[]string{"A Work The Reader Pinned"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(fake.last, "A Work The Reader Pinned") {
@@ -63,6 +63,56 @@ func TestDraftPlanNamesTheReadersPinnedWorks(t *testing.T) {
 	}
 	if !strings.Contains(fake.last, "must name them") {
 		t.Fatalf("the prompt did not say the works are required:\n%s", fake.last)
+	}
+}
+
+// TestDraftPlanCarriesTheReportItContinues covers the measured failure: the
+// planner saw "these restrictions" with no antecedent and planned three
+// sub-questions about sanctions instead of counter-terror law.
+func TestDraftPlanCarriesTheReportItContinues(t *testing.T) {
+	good, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent := &Continuation{
+		Question: "What happened to civil liberties in countries that adopted anti-terror laws written for another conflict?",
+		Summary:  "Transplanted counter-terror powers criminalised protest, journalism and association.",
+		Works:    []string{"A Work On Counter-Terror", "A Work On Detention"},
+	}
+	fake := &scriptModel{texts: []string{string(good)}}
+	if _, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{},
+		"Please address these open questions: - What independent evidence supports or refutes official security-necessity claims for each restriction?",
+		"literature-review", []string{"literature-review"}, nil, parent); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"This turn continues a finished report",
+		"anti-terror laws written for another conflict",
+		"criminalised protest",
+		"A Work On Counter-Terror",
+		"A Work On Detention",
+		"without the earlier report",
+	} {
+		if !strings.Contains(fake.last, want) {
+			t.Fatalf("the prompt omitted %q:\n%s", want, fake.last)
+		}
+	}
+}
+
+// TestDraftPlanHasNoContinuationBlockForAFirstQuestion keeps the parent section
+// out of a first question's prompt, where it would invent a report to continue.
+func TestDraftPlanHasNoContinuationBlockForAFirstQuestion(t *testing.T) {
+	good, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &scriptModel{texts: []string{string(good)}}
+	if _, err := DraftPlan(context.Background(), fake, prompts.Loader{}, search.Facets{},
+		"How did the term change?", "literature-review", []string{"literature-review"}, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(fake.last, "This turn continues") {
+		t.Fatalf("a first question's prompt claimed to continue a report:\n%s", fake.last)
 	}
 }
 

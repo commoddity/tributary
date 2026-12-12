@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -158,6 +159,38 @@ func TestFollowUpMergesTheFocusWorksTheModelDropped(t *testing.T) {
 	}
 	if seen[plan.Concepts[0].Term] > 1 {
 		t.Fatalf("a title was duplicated: %+v", plan.Concepts)
+	}
+}
+
+// TestFollowUpPlansFromTheReportItContinues covers the path that went wrong:
+// the planner was given the bare question, so "these restrictions" resolved to
+// nothing and the plan described a different field.
+func TestFollowUpPlansFromTheReportItContinues(t *testing.T) {
+	mem := newMem()
+	parent := finishedParent(t, mem, "owner", "literature-review")
+	raw, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mdl := &scriptModel{repeat: string(raw), keepAllPrompts: true}
+	svc := &Service{
+		Engine:      engine(mem, nil),
+		Model:       mdl,
+		MethodNames: []string{"literature-review"},
+	}
+	if _, err := svc.StartFollowUp(context.Background(), "owner", FollowUp{
+		Parent: parent.ID, Question: "What independent evidence refutes official security-necessity claims for each restriction?",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(mdl.allPrompts) == 0 {
+		t.Fatal("the planner was never called")
+	}
+	if !strings.Contains(mdl.allPrompts[0], "This turn continues a finished report") {
+		t.Fatalf("the planner did not receive the report it continues:\n%s", mdl.allPrompts[0])
+	}
+	if !strings.Contains(mdl.allPrompts[0], "the first question") {
+		t.Fatalf("the planner did not receive the parent's question:\n%s", mdl.allPrompts[0])
 	}
 }
 
