@@ -25,17 +25,33 @@ pre-commit:
         files = subprocess.run(
             ['git', 'diff', '--cached', '--name-only', '--diff-filter=ACMR'],
             capture_output=True, text=True).stdout.split()
-        IS_COMMENT = re.compile(r'^\s*(?:///|//|--|#|\*)')
-        BODY = re.compile(r'^\s*(?:///|//|--|#|\*)\s?(.*)$')
+        # Per language: `--` is a comment in SQL and a custom property in CSS, and `#`
+        # is a comment in shell but a selector in CSS, so one shared set miscounts.
+        MARKERS = {
+            '.go': ('//', '///', '*'), '.ts': ('//', '///', '*'),
+            '.vue': ('//', '///', '*'), '.mjs': ('//', '///', '*'),
+            '.js': ('//', '///', '*'), '.css': ('*',),
+            '.sql': ('--',), '.prompt': ('--',), '.sh': ('#',),
+        }
         HUNK = re.compile(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@')
 
         hits = []
         for path in files:
-            if not path.endswith(('.go', '.ts', '.vue', '.mjs', '.js', '.css', '.sql',
-                                  '.prompt', '.sh')):
+            ext = next((e for e in MARKERS if path.endswith(e)), None)
+            if ext is None:
                 continue
             if '/sqlc/' in path:      # generated: carries its source's comments
                 continue
+            # A `*` line is a block-comment continuation, except where it opens a CSS rule.
+            is_comment = lambda line: (
+                line.lstrip().startswith(tuple(m for m in MARKERS[ext] if m != '*'))
+                or (line.lstrip().startswith('*') and '{' not in line)
+            )
+            body_of = lambda line: (
+                line.lstrip()[len(next(m for m in MARKERS[ext] if line.lstrip().startswith(m))):]
+                if line.lstrip().startswith(tuple(m for m in MARKERS[ext] if m != '*'))
+                else line.lstrip().lstrip('*')
+            )
             diff = subprocess.run(['git', 'diff', '--cached', '-U0', '--', path],
                                   capture_output=True, text=True).stdout
             # Added comment text, grouped into the runs the hunk wrote.
@@ -50,15 +66,14 @@ pre-commit:
                 if not raw.startswith('+') or raw.startswith('+++'):
                     continue
                 text = raw[1:]
-                if not IS_COMMENT.match(text):
+                if not is_comment(text):
                     if run:
                         hits.append((path, run_start, first_line, ' '.join(run)))
                     run, run_start = [], None
                     continue
-                body = BODY.match(text)
                 if run_start is None:
                     run_start = m.group(1) if m else '?'
-                run.append((body.group(1) if body else '').strip())
+                run.append(body_of(text).strip())
             if run:
                 hits.append((path, run_start, first_line, ' '.join(run)))
 
