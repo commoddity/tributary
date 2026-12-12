@@ -8,6 +8,7 @@ import (
 	"hash"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -23,6 +24,7 @@ func fingerprintOf(item Item) string {
 	writePart(h, item.Revision)
 	writePart(h, item.UpdatedAt)
 	writePart(h, strings.TrimSpace(item.Source.Name))
+	writePart(h, strconv.FormatBool(item.IsJournalism))
 	return hex.EncodeToString(h.Sum(nil)[:12])
 }
 

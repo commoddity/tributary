@@ -209,7 +209,7 @@ files, each with one job:
 
 | File | Purpose |
 | --- | --- |
-| `state.json` | Maps `provider`+`external_id` to an extraction fingerprint: the locator, the extractor name **and version**, and the kind. |
+| `state.json` | Maps `provider`+`external_id` to an extraction fingerprint: the locator, the extractor name **and version**, the kind, the item's own version (`revision`, else `updated_at`), the source name, and whether the item is marked as journalism. |
 | `state.lock` | An OS lock (`flock`) held for the whole run. |
 | `watermark.json` | When the last clean run started, used as `since` by the next sync run. |
 

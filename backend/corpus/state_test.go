@@ -44,3 +44,17 @@ func TestFingerprintOfDistinguishesLocators(t *testing.T) {
 		t.Fatal("different locators produced the same fingerprint")
 	}
 }
+
+func TestFingerprintOfIncludesTheJournalismMark(t *testing.T) {
+	base := Item{
+		Kind:     contract.KindArticle,
+		URL:      "https://example.test/an-article",
+		Provider: "example-feed",
+		Source:   Source{ID: "example-feed", Name: "Monthly Review", URL: "https://monthlyreview.org"},
+	}
+	marked := base
+	marked.IsJournalism = true
+	if fingerprintOf(base) == fingerprintOf(marked) {
+		t.Fatal("a changed mark did not change the fingerprint, so a re-run would keep the old stored value")
+	}
+}
