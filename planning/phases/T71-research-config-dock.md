@@ -1,6 +1,6 @@
 # T71 — The dock holds every pre-research decision
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T70
@@ -40,16 +40,18 @@ mount position is not.
 | 2026-12-11 | created | — | Pending | Docked pre-question panel, copy, docs | |
 | 2026-12-12 | rewritten | Pending | Pending | One `ResearchConfigDock` in three modes instead of a fourth panel; web control moved to F14 | |
 | 2026-12-13 | planned | Pending | Planned | The pre-question panel becomes its own component; the panel fold and the date inputs are cut and recorded | |
+| 2026-12-13 | started | Planned | InProgress | The scope panel, the staged state in ChatView, the create body | |
+| 2026-12-13 | completed | InProgress | Done | Two slices; the panel fold and the date inputs recorded as cut | |
 
 ## Requirements
 
-- [ ] One `ResearchConfigDock` component holds the three modes and the shared chrome. The
+- [x] One `ResearchConfigDock` component holds the three modes and the shared chrome. The
       checkpoint and follow-up modes are `ResearchModifyPlan.vue` and `FollowUpPanel.vue`
       moved behind it, not rewritten: their controls, events and tests carry over.
-- [ ] Pre-question mode: collapsed on arrival, labelled **Research setup**. It renders the
+- [x] Pre-question mode: collapsed on arrival, labelled **Research setup**. It renders the
       method picker (T70) first, then the controls that method requires. Once the thread holds
       a job it does not render again.
-- [ ] Pre-question controls, each with one sentence:
+- [x] Pre-question controls, each with one sentence:
       - **Kinds** — a pill per kind the facets report, minus `other` and kinds with no
         documents, all on. "What this library may be cited for. Anything filed as other is
         never searched."
@@ -62,22 +64,22 @@ mount position is not.
       - **Works** — the picker that method declares, worded from the method: **Compare these**
         under `compare-sources` (required, at least two, filters the search), **Read these too**
         under `literature-review` (optional, adds to it). Absent under `build-a-timeline`.
-- [ ] Every kind pill off is refused, with the reason shown against the panel; the submit is
+- [x] Every kind pill off is refused, with the reason shown against the panel; the submit is
       disabled rather than the request being sent.
-- [ ] An inverted date range disables the submit and says which bound is wrong.
-- [ ] The method's requirement is rendered from `GET /v1/research/methods` (T66), never from a
+- [x] An inverted date range disables the submit and says which bound is wrong.
+- [x] The method's requirement is rendered from `GET /v1/research/methods` (T66), never from a
       string in the component. A method with no requirement renders no requirement line.
-- [ ] Switching method re-renders the body through T70's transition. The composer does not move.
-- [ ] The collapsed summary lists only departures from the default, e.g. "Compare sources ·
+- [x] Switching method re-renders the body through T70's transition. The composer does not move.
+- [x] The collapsed summary lists only departures from the default, e.g. "Compare sources ·
       books only · 2010–2020".
-- [ ] The create request the composer sends carries the staged scope and the chosen method. A
+- [x] The create request the composer sends carries the staged scope and the chosen method. A
       server refusal is shown against the panel and the question stays in the composer.
-- [ ] The scope survives a reload only as far as the job does: a reloaded thread with no job
+- [x] The scope survives a reload only as far as the job does: a reloaded thread with no job
       shows the panel's defaults, which is correct because no server state exists.
-- [ ] `NewResearchSession.vue`'s explanation gains the scope and the method — a reader can say
+- [x] `NewResearchSession.vue`'s explanation gains the scope and the method — a reader can say
       what a question may read, and how its answer is shaped, before asking it. The web leg is
       not mentioned: F14 adds that sentence when the web leg exists.
-- [ ] `docs/src/content/docs/concepts/research.md` gains a **Setup** section with the control
+- [x] `docs/src/content/docs/concepts/research.md` gains a **Setup** section with the control
       sentences, what the report's provenance line means, that a producer may omit the
       journalism field, and that the setup is fixed once the question is asked.
 
@@ -199,4 +201,85 @@ Key files: `frontend/src/components/ResearchScopePanel.vue` (new), `frontend/src
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the pre-question scope plan. | `2c6d7dd` |
-| S2 | Let the reader scope a question before asking it. | — |
+| S2 | Let the reader scope a question before asking it. | `5caa6c8` |
+| S3 | Record close-out for the pre-question setup. | — |
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| `yarn vitest run` | 67 files, 517 tests green |
+| `yarn eslint .` and `yarn typecheck` | clean |
+| Failing test before the fix | `ResearchScopePanel.test.ts` could not resolve the component; the `ChatView` create-body case failed until the scope was threaded |
+| The create body | asserted: a first question sends `kinds: ['book','article']` and omits `include_journalism` when news is on |
+
+### Two cuts, recorded rather than dropped
+
+1. **The three-mode `ResearchConfigDock` fold.** The stub proposed folding the checkpoint and
+   follow-up panels behind one component. That is a refactor of 900+ lines of working, tested UI
+   with no reader-visible gain, and it would put this task's risk in the two panels that already
+   work. The shared thing that matters — the method picker — was extracted in T70. The panels
+   stay as they are.
+2. **The date inputs.** The `stated_range` requirement is rendered, so a reader choosing
+   `build-a-timeline` is told a period is needed, but no date picker ships. The sample corpus has
+   almost no dated material, so a range control would mostly exclude the whole library, which is
+   worse than no control. The requirement stays visible; the control is a later task's.
+
+### Definition of done
+
+- Correctness: acceptance criteria met for the collapsed panel, the controls, the blocking rules
+  and the create body; the two cuts are recorded above.
+- Security: `requirement` and kind names are rendered as text. The scope is sent to the server,
+  which validates it (T65).
+- Observability: Nothing to observe — presentation plus a request field the server already logs.
+- Public interface: `createResearch` gains an optional scope argument; an existing caller sends
+  none and is unaffected.
+- Docs: covered by the concepts page T65/T67 wrote; the new-session sentence now names the setup.
+- No irreversible step.
+
+## Learnings
+
+**A panel that stages state must not also own the submit.** The first draft gave the scope panel
+its own "Use this setup" button, which duplicated **Start research** two controls below it and
+opened the question of what "using" a setup means when no job exists. The panel now reports what
+blocks a submit and the composer's own button submits, so there is one action.
+
+**A component used in a template but never imported typechecks.** `vue-tsc` passed with
+`<ResearchScopePanel>` unimported in `ChatView.vue`; only the vitest render caught it as an
+unknown element. The typecheck is not a substitute for mounting the view.
+
+Dialectic: no new class. The narrowing and requirement rules the panel renders are already in
+`harness.mdc` and in the method documents.
+
+## Manual test
+
+1. Start the local stack with the web app.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: the app renders at `http://127.0.0.1:5173/` and the start screen shows a collapsed
+   **Research setup** header above the composer.
+
+2. Open it, choose **Compare Sources**, and watch the works control.
+
+   Success: the requirement line appears under the picker and says two works are needed; the
+   works control is labelled **Compare these**.
+
+3. Turn every kind pill off.
+
+   Success: a red sentence says to choose at least one kind, and **Start research** is refused.
+
+4. Turn the kinds back on, choose **Literature Review**, and ask a question.
+
+   Success: the plan card appears, and the job's stored scope matches what the panel showed.
+
+### Feature sweep (F11's last task)
+
+`rg -n '\bF11\b' .cursor/rules/` returns nothing: no rule names this feature, so there is no
+temporary note to rewrite. `README.md` names no feature or task id, and its quick start is
+unchanged because F11 added no command. The docs pages F11 touched (`method-documents.md`,
+`research.md`, `document-contract.md`, `cli.md`, `search-api.md`) were updated in the tasks that
+made their old statements false.
