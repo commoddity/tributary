@@ -1006,6 +1006,12 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
 	plan = markReaderAdditionsFromStored(stored, plan)
+	if conceptsChanged(stored, plan) {
+		plan, err = rederiveRelations(ctx, s.Model, s.Loader, job.Question, plan)
+		if err != nil && s.Log != nil {
+			s.Log.Warn("research", "outcome", "skipped", "operation", "rederive_relations", "job_id", job.ID.String(), "error", err.Error())
+		}
+	}
 	plan, err = Normalize(plan, s.MethodNames)
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)

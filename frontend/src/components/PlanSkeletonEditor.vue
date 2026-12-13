@@ -3,36 +3,35 @@ import { computed } from 'vue'
 import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from '@lucide/vue'
 
 import { Button } from '@/components/ui/button'
-import type { ResearchConcept, ResearchRelation } from '@/lib/research'
+import type { ResearchConcept } from '@/lib/research'
 
 const KINDS = ['concept', 'period', 'place', 'actor', 'work']
 
 const props = defineProps<{
   concepts: ResearchConcept[]
-  relations: ResearchRelation[]
   busy?: boolean
 }>()
 
 const emit = defineEmits<{
-  (e: 'update', skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] }): void
+  (e: 'update', concepts: ResearchConcept[]): void
 }>()
 
-/** sources are the plan's works and actors. The Focus works control owns them, so
- * this editor renders them nowhere but still lets an arrow point at one. */
+/** sources are the plan's works and actors. The Focus works control owns them, so this
+ * editor renders them nowhere. */
 function isSource(kind: string | undefined): boolean {
   return kind === 'work' || kind === 'actor'
 }
 
-/** rows are the idea concepts with their position in the full array, because every
- * edit writes back to the array the parent sent. */
+/** rows are the idea concepts with their position in the full array, because every edit
+ * writes back to the array the parent sent. */
 const rows = computed(() =>
   props.concepts
     .map((concept, index) => ({ concept, index }))
     .filter((row) => !isSource(row.concept.kind)),
 )
 
-function commit(concepts: ResearchConcept[], relations = props.relations) {
-  emit('update', { concepts, relations })
+function commit(concepts: ResearchConcept[]) {
+  emit('update', concepts)
 }
 
 function editConcept(index: number, patch: Partial<ResearchConcept>) {
@@ -56,15 +55,11 @@ function move(index: number, by: number) {
   commit(next)
 }
 
-/** removeConcept takes the idea's arrows with it: an arrow to a term nobody can see is
- * not a claim the reader can judge, and the planner cannot reconnect it. */
+/** removeConcept drops the idea. Its arrows go with it server-side, where they are
+ * derived: an arrow between terms the reader cannot see is not a claim. */
 function removeConcept(index: number) {
-  const gone = props.concepts[index]
-  if (!gone) return
-  commit(
-    props.concepts.filter((_, at) => at !== index),
-    props.relations.filter((rel) => rel.from !== gone.id && rel.to !== gone.id),
-  )
+  if (!props.concepts[index]) return
+  commit(props.concepts.filter((_, at) => at !== index))
 }
 
 function addConcept() {

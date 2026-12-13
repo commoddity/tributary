@@ -277,14 +277,16 @@ describe('ResearchModifyPlan edits', () => {
     wrapper.unmount()
   })
 
-  it('drops an arrow when its idea is removed from the ideas block', async () => {
+  it('sends the remaining concepts when an idea is removed, leaving the arrows to the server', async () => {
     const wrapper = mountPlan(plan)
     await openBlock('ideas')
     await click('plan-skeleton-remove-concept')
     await click('research-plan-modify-apply')
 
-    const emitted = wrapper.emitted('modify') as [[{ skeleton: { relations: unknown[] } | null }]]
-    expect(emitted[0][0].skeleton?.relations).toEqual([])
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { id: string }[] } | null }]]
+    const ids = (emitted[0][0].skeleton?.concepts ?? []).map((concept) => concept.id)
+    expect(ids).not.toContain('c2')
+    expect(ids).toContain('c3')
     wrapper.unmount()
   })
 
@@ -319,21 +321,21 @@ describe('ResearchModifyPlan connections', () => {
     wrapper.unmount()
   })
 
-  it('stages a corrected claim for the arrow it belongs to', async () => {
+  it('shows the claim as text, with nothing to type into', async () => {
     const wrapper = mountPlan(plan)
     await openBlock('connections')
-    const why = el('plan-relation-why') as HTMLTextAreaElement
-    expect(why.value).toBe('Draining the surplus is what leaves the structure dependent.')
 
-    why.value = 'Draining the surplus leaves nothing to accumulate.'
-    why.dispatchEvent(new Event('input'))
-    await flushPromises()
-    await click('research-plan-modify-apply')
+    const claim = el('plan-relation-why')
+    expect(claim.tagName).toBe('P')
+    expect(claim.textContent).toContain('Draining the surplus is what leaves the structure dependent.')
+    expect(document.querySelector('textarea[data-testid="plan-relation-why"]')).toBeNull()
+    wrapper.unmount()
+  })
 
-    const emitted = wrapper.emitted('modify') as [[{ skeleton: { relations: { why: string }[] } | null }]]
-    expect(emitted[0][0].skeleton?.relations[0]?.why).toBe(
-      'Draining the surplus leaves nothing to accumulate.',
-    )
+  it('says the arrows follow from the ideas, so the reader knows why they are fixed', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('connections')
+    expect(el('plan-relations').textContent).toContain('they are rewritten')
     wrapper.unmount()
   })
 

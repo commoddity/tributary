@@ -1,0 +1,123 @@
+package research
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"github.com/commoddity/tributary/backend/model"
+	"github.com/commoddity/tributary/backend/prompts"
+)
+
+func relationAnswer(t *testing.T, relations ...Relation) string {
+	t.Helper()
+	raw, err := json.Marshal(struct {
+		Relations []Relation `json:"relations"`
+	}{Relations: relations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+func TestARedescribedIdeaRedraftsTheArrows(t *testing.T) {
+	stored := twoPeriodPlan()
+	changed := twoPeriodPlan()
+	changed.Concepts[0].Sense = "the first formulation, as the reader now reads it"
+	if !conceptsChanged(stored, changed) {
+		t.Fatal("a redefined idea was not seen as a change")
+	}
+
+	m := &scriptModel{texts: []string{relationAnswer(t,
+		Relation{From: "p1", To: "p2", Relation: "determines", Why: "The first period sets the second."},
+	)}}
+	got, err := rederiveRelations(context.Background(), m, prompts.Loader{}, "How did it change?", changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Relations) != 1 || got.Relations[0].Relation != "determines" {
+		t.Fatalf("relations = %+v, want the redrafted arrow", got.Relations)
+	}
+}
+
+func TestAQuestionOnlyEditLeavesTheArrowsAlone(t *testing.T) {
+	stored := samplePlan()
+	changed := samplePlan()
+	changed.SubQuestions[0].Text = "A rewritten line"
+	if conceptsChanged(stored, changed) {
+		t.Fatal("a question rewrite was treated as an idea change, so it would cost a model call")
+	}
+}
+
+func TestAddingAWorkDoesNotRedraftTheArrows(t *testing.T) {
+	stored := samplePlan()
+	changed := samplePlan()
+	changed.Concepts = append(changed.Concepts, Concept{
+		ID: "w9", Term: "A Work The Reader Added", Kind: "work",
+		Sense: "a work the reader added to this plan.",
+	})
+	if conceptsChanged(stored, changed) {
+		t.Fatal("adding a source was treated as an argument change")
+	}
+}
+
+func TestAnArrowWithAnUnknownEndpointIsDropped(t *testing.T) {
+	plan := twoPeriodPlan()
+	m := &scriptModel{texts: []string{relationAnswer(t,
+		Relation{From: "p1", To: "gone", Relation: "determines", Why: "A claim about a missing idea."},
+		Relation{From: "p1", To: "p2", Relation: "presupposes", Why: "The second reads the first back."},
+	)}}
+	got, err := rederiveRelations(context.Background(), m, prompts.Loader{}, "q", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Relations) != 1 || got.Relations[0].To != "p2" {
+		t.Fatalf("relations = %+v, want only the arrow whose ideas exist", got.Relations)
+	}
+}
+
+func TestAnArrowOutsideTheSevenPredicatesIsDropped(t *testing.T) {
+	plan := twoPeriodPlan()
+	m := &scriptModel{texts: []string{relationAnswer(t,
+		Relation{From: "p1", To: "p2", Relation: "causes", Why: "A word the enum does not allow."},
+	)}}
+	got, err := rederiveRelations(context.Background(), m, prompts.Loader{}, "q", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Relations) != 0 {
+		t.Fatalf("relations = %+v, want none: the predicate is not in the enum", got.Relations)
+	}
+}
+
+func TestARedraftThatFailsKeepsTheReadersIdeas(t *testing.T) {
+	plan := twoPeriodPlan()
+	plan.Relations = []Relation{
+		{From: "p1", To: "p2", Relation: "determines", Why: "The first period sets the second."},
+	}
+	got, err := rederiveRelations(context.Background(), &scriptModel{}, prompts.Loader{}, "q", plan)
+	if err == nil {
+		t.Fatal("an empty model answer was accepted")
+	}
+	if len(got.Concepts) != len(plan.Concepts) {
+		t.Fatalf("the reader's ideas were lost: %+v", got.Concepts)
+	}
+}
+
+func TestOneIdeaAloneMakesNoArrows(t *testing.T) {
+	plan := twoPeriodPlan()
+	plan.Concepts = plan.Concepts[:1]
+	m := &scriptModel{}
+	got, err := rederiveRelations(context.Background(), m, prompts.Loader{}, "q", plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Relations) != 0 {
+		t.Fatalf("relations = %+v, want none: one idea connects to nothing", got.Relations)
+	}
+	if m.calls != 0 {
+		t.Fatalf("the model was called %d times for an argument of one idea", m.calls)
+	}
+}
+
+var _ model.Model = (*scriptModel)(nil)

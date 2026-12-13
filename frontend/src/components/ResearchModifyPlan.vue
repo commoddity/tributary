@@ -144,22 +144,15 @@ const worksDialogOpen = ref(false)
  * keeps the text it had rather than being resent from a stale copy. */
 const stagedTexts = ref<Record<string, string>>({})
 
-/** stagedSkeleton is the whole concepts-and-relations set the reader shaped, or
- * null when they have not touched it. Kept whole rather than as a diff: the
- * validator's rules are about the set, not about which row moved. */
-const stagedSkeleton = ref<{ concepts: ResearchConcept[]; relations: ResearchRelation[] } | null>(null)
+/** stagedConcepts is the ideas the reader shaped, or null when untouched. Arrows are not
+ * staged: the server redrafts them when the ideas changed. */
+const stagedConcepts = ref<ResearchConcept[] | null>(null)
 
-const skeletonConcepts = computed<ResearchConcept[]>(() => stagedSkeleton.value?.concepts ?? props.concepts)
-const skeletonRelations = computed<ResearchRelation[]>(
-  () => stagedSkeleton.value?.relations ?? props.relations ?? [],
-)
+const skeletonConcepts = computed<ResearchConcept[]>(() => stagedConcepts.value ?? props.concepts)
+const skeletonRelations = computed<ResearchRelation[]>(() => props.relations ?? [])
 
-function stageConcepts(skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] }) {
-  stagedSkeleton.value = skeleton
-}
-
-function stageRelations(relations: ResearchRelation[]) {
-  stagedSkeleton.value = { concepts: skeletonConcepts.value, relations }
+function stageConcepts(concepts: ResearchConcept[]) {
+  stagedConcepts.value = concepts
 }
 
 const planFingerprint = computed(() =>
@@ -171,7 +164,7 @@ watch(planFingerprint, () => {
   removedStaged.value = []
   instruction.value = ''
   stagedTexts.value = {}
-  stagedSkeleton.value = null
+  stagedConcepts.value = null
 })
 
 /** rewrittenLines are the sub-questions whose text the reader changed, in plan order. */
@@ -193,11 +186,11 @@ const stagedMethodChange = computed(() =>
   stagedMethod.value !== props.method ? stagedMethod.value : '',
 )
 
-const skeletonChanged = computed(() => {
-  if (stagedSkeleton.value === null) return false
-  return JSON.stringify(stagedSkeleton.value.concepts) !== JSON.stringify(props.concepts)
-    || JSON.stringify(stagedSkeleton.value.relations) !== JSON.stringify(props.relations ?? [])
-})
+/** conceptsChanged is whether the reader altered the ideas, which is what makes the
+ * server redraft the arrows. Reordering counts: it changes the order the report uses. */
+const conceptsChanged = computed(
+  () => stagedConcepts.value !== null && JSON.stringify(stagedConcepts.value) !== JSON.stringify(props.concepts),
+)
 
 const dirty = computed(
   () =>
@@ -206,7 +199,7 @@ const dirty = computed(
     removedStaged.value.length > 0 ||
     instruction.value.trim() !== '' ||
     rewrittenLines.value.length > 0 ||
-    skeletonChanged.value,
+    conceptsChanged.value,
 )
 
 /** heldWorks are the works the library holds, with the ones staged for removal dropped. */
@@ -316,7 +309,9 @@ function modification(thenApprove = false): PlanModification {
     removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
     subQuestions: (props.subQuestions ?? []).map((line) => ({ ...line, text: textOf(line) })),
-    skeleton: skeletonChanged.value ? stagedSkeleton.value : null,
+    skeleton: conceptsChanged.value
+      ? { concepts: skeletonConcepts.value, relations: skeletonRelations.value }
+      : null,
     thenApprove,
   }
 }
@@ -439,8 +434,9 @@ function confirmStartDiscarding() {
           What should change?
         </label>
         <p class="text-muted-foreground text-xs">
-          Say it in your own words and the model rewrites the plan to match. This is the plainest way
-          to change a plan; the sections below let you correct one part without rewriting the rest.
+          Say it in your own words and the model rewrites the plan to match, including how the ideas
+          connect. This is the plainest way to change a plan; the sections below let you correct one
+          part without rewriting the rest.
         </p>
         <textarea
           id="research-change"
@@ -634,7 +630,6 @@ function confirmStartDiscarding() {
       >
         <PlanSkeletonEditor
           :concepts="skeletonConcepts"
-          :relations="skeletonRelations"
           :busy="busy"
           @update="stageConcepts"
         />
@@ -652,8 +647,6 @@ function confirmStartDiscarding() {
         <PlanRelations
           :concepts="skeletonConcepts"
           :relations="skeletonRelations"
-          :busy="busy"
-          @update="stageRelations"
         />
       </PlanSection>
     </div>
