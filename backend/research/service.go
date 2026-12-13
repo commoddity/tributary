@@ -986,6 +986,7 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
+	plan = markReaderAdditionsFromStored(stored, plan)
 	plan, err = Normalize(plan, s.MethodNames)
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
