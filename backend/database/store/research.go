@@ -397,6 +397,29 @@ func (s *Store) CancelResearchJob(ctx context.Context, id uuid.UUID, actor strin
 	})
 }
 
+// StopResearchJob returns an active job to review and discards what its harvest had
+// read, because the plan it read for is about to be editable.
+func (s *Store) StopResearchJob(ctx context.Context, id uuid.UUID, actor string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		job, err := q.GetResearchJob(ctx, pgUUID(id))
+		if err != nil {
+			return err
+		}
+		n, err := q.StopResearchJob(ctx, pgUUID(id))
+		if err != nil || n != 1 {
+			return err
+		}
+		if _, err := writeResearchEvent(ctx, q, id, job.State, "awaiting_review", actor, ""); err != nil {
+			return err
+		}
+		if err := q.ClearResearchHarvest(ctx, pgUUID(id)); err != nil {
+			return err
+		}
+		return q.ClearResearchEvidence(ctx, pgUUID(id))
+	})
+}
+
 // ListResearchJobs returns the owner's jobs, newest first.
 func (s *Store) ListResearchJobs(ctx context.Context, owner string, limit int) ([]ResearchSummary, error) {
 	rows, err := db.New(s.pool).ListResearchJobs(ctx, db.ListResearchJobsParams{

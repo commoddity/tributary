@@ -91,6 +91,9 @@ func (b StoreBackend) Approve(ctx context.Context, id uuid.UUID, actor string) e
 func (b StoreBackend) Cancel(ctx context.Context, id uuid.UUID, actor string) error {
 	return b.Store.CancelResearchJob(ctx, id, actor)
 }
+func (b StoreBackend) Stop(ctx context.Context, id uuid.UUID, actor string) error {
+	return b.Store.StopResearchJob(ctx, id, actor)
+}
 func (b StoreBackend) SetScope(ctx context.Context, id uuid.UUID, scope store.JobScope) error {
 	return b.Store.SetResearchScope(ctx, id, scope)
 }
@@ -152,6 +155,27 @@ func (e *Engine) Cancel(ctx context.Context, id uuid.UUID, actor string) error {
 		return err
 	}
 	e.transition(id, State(job.State), Cancelled, actor)
+	return nil
+}
+
+type jobStopper interface {
+	Stop(ctx context.Context, id uuid.UUID, actor string) error
+}
+
+// Stop returns an active job to review, keeping its plan editable.
+func (e *Engine) Stop(ctx context.Context, id uuid.UUID, actor string) error {
+	stopper, ok := e.Backend.(jobStopper)
+	if !ok {
+		return ErrStopUnsupported
+	}
+	job, err := e.Backend.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := stopper.Stop(ctx, id, actor); err != nil {
+		return err
+	}
+	e.transition(id, State(job.State), AwaitingReview, actor)
 	return nil
 }
 

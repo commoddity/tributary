@@ -34,6 +34,9 @@ var ErrPlanOffTopic = errors.New("research: plan_off_topic")
 // ErrDebugUnavailable means the service has no store a bundle can be read from.
 var ErrDebugUnavailable = errors.New("research: debug export is not configured")
 
+// ErrStopUnsupported means the configured backend cannot return a job to review.
+var ErrStopUnsupported = errors.New("research: this store cannot stop a job")
+
 // ErrRelationsUnderived means the redraft of a changed plan's arrows failed, so the edit was
 // refused. Saving the edit would keep arrows that describe the plan the reader has left
 // behind; saving it with none would drop the argument.

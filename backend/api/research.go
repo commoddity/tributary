@@ -37,10 +37,12 @@ type ResearchRunner interface {
 	StartFollowUp(ctx context.Context, owner string, req research.FollowUp) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	List(ctx context.Context, owner string, limit int) ([]research.Summary, error)
-	MethodSummaries() []map[string]string
+	MethodSummaries() []map[string]any
 	UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan research.Plan) (research.View, error)
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
+	// Stop pauses a running job and puts its plan back under review.
+	Stop(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
 	// SearchSources finds corpus works one page at a time, skipping the works the
 	// reader has already chosen, so a picker can show the true total.
@@ -76,6 +78,7 @@ type ResearchHandlers struct {
 	Edit            http.Handler
 	Approve         http.Handler
 	Cancel          http.Handler
+	Stop            http.Handler
 	Events          http.Handler
 	Report          http.Handler
 	ExportMarkdown  http.Handler
@@ -103,6 +106,7 @@ func NewResearch(runner ResearchRunner, log *slog.Logger) ResearchHandlers {
 		Edit:            http.HandlerFunc(h.edit),
 		Approve:         http.HandlerFunc(h.approve),
 		Cancel:          http.HandlerFunc(h.cancel),
+		Stop:            http.HandlerFunc(h.stop),
 		Events:          http.HandlerFunc(h.events),
 		Report:          http.HandlerFunc(h.report),
 		ExportMarkdown:  http.HandlerFunc(h.exportMarkdown),
@@ -595,12 +599,20 @@ func (h *researchHandler) cancel(w http.ResponseWriter, r *http.Request) {
 	h.move(w, r, "cancelled", h.cancelOne)
 }
 
+func (h *researchHandler) stop(w http.ResponseWriter, r *http.Request) {
+	h.move(w, r, "stopped", h.stopOne)
+}
+
 func (h *researchHandler) approveOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
 	return h.runner.Approve(ctx, owner, id)
 }
 
 func (h *researchHandler) cancelOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
 	return h.runner.Cancel(ctx, owner, id)
+}
+
+func (h *researchHandler) stopOne(ctx context.Context, owner string, id uuid.UUID) (research.View, error) {
+	return h.runner.Stop(ctx, owner, id)
 }
 
 func (h *researchHandler) move(w http.ResponseWriter, r *http.Request, outcome string, run func(context.Context, string, uuid.UUID) (research.View, error)) {

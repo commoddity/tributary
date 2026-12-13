@@ -458,8 +458,8 @@ func (f *researchFake) List(_ context.Context, owner string, _ int) ([]research.
 	return []research.Summary{{ID: f.view.ID, Question: "How did the term change?", State: f.view.State, Method: f.view.Method}}, nil
 }
 
-func (f *researchFake) MethodSummaries() []map[string]string {
-	return []map[string]string{{"name": "literature-review"}}
+func (f *researchFake) MethodSummaries() []map[string]any {
+	return []map[string]any{{"name": "literature-review"}}
 }
 
 func (f *researchFake) UpdatePlan(_ context.Context, owner string, id uuid.UUID, revision int, _ research.Plan) (research.View, error) {
@@ -544,6 +544,17 @@ func (f *researchFake) Cancel(_ context.Context, owner string, id uuid.UUID) (re
 		return research.View{}, research.ErrNotFound
 	}
 	f.view.State = "cancelled"
+	return f.view, nil
+}
+
+func (f *researchFake) Stop(_ context.Context, owner string, id uuid.UUID) (research.View, error) {
+	if owner != "owner" || id != f.view.ID {
+		return research.View{}, research.ErrNotFound
+	}
+	if f.view.State != "harvesting" && f.view.State != "planning" {
+		return research.View{}, store.ErrWrongState
+	}
+	f.view.State = "awaiting_review"
 	return f.view, nil
 }
 

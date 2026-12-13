@@ -205,6 +205,27 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 	return i, err
 }
 
+const clearResearchEvidence = `-- name: ClearResearchEvidence :exec
+DELETE FROM research_evidence WHERE job_id = $1
+`
+
+func (q *Queries) ClearResearchEvidence(ctx context.Context, jobID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchEvidence, jobID)
+	return err
+}
+
+const clearResearchHarvest = `-- name: ClearResearchHarvest :exec
+DELETE FROM research_harvests WHERE job_id = $1
+`
+
+// A stop discards what the harvest had read, because the plan it read for is about
+// to be editable: keeping a finished sub-question would let a rewritten line be
+// skipped and the report cite evidence for the line the reader replaced.
+func (q *Queries) ClearResearchHarvest(ctx context.Context, jobID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, clearResearchHarvest, jobID)
+	return err
+}
+
 const clearResearchStepAttempts = `-- name: ClearResearchStepAttempts :exec
 UPDATE research_jobs
 SET attempts = 0, attempt_state = ''
@@ -1011,6 +1032,26 @@ func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopePara
 		arg.ID,
 	)
 	return err
+}
+
+const stopResearchJob = `-- name: StopResearchJob :execrows
+UPDATE research_jobs
+SET state = 'awaiting_review', lease_until = NULL, leased_by = '',
+    evidence_count = 0, error = '', review_rounds = 0,
+    attempts = 0, attempt_state = '', updated_at = now()
+WHERE id = $1
+  AND state IN ('planning', 'harvesting', 'writing', 'reviewing')
+`
+
+// A stop is the human's pause, not an ending: the plan goes back to review so the
+// reader can change it and start again. Only a runnable job can be stopped, because
+// awaiting_review is already stopped and a finished job has nothing to release.
+func (q *Queries) StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, stopResearchJob, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateResearchPlanAwaitingReview = `-- name: UpdateResearchPlanAwaitingReview :one

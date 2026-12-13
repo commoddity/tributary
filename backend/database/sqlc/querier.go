@@ -17,6 +17,11 @@ type Querier interface {
 	ClaimResearchJob(ctx context.Context, arg ClaimResearchJobParams) (ClaimResearchJobRow, error)
 	ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJobByIDParams) (ClaimResearchJobByIDRow, error)
 	ClearActiveEmbeddingSets(ctx context.Context) error
+	ClearResearchEvidence(ctx context.Context, jobID pgtype.UUID) error
+	// A stop discards what the harvest had read, because the plan it read for is about
+	// to be editable: keeping a finished sub-question would let a rewritten line be
+	// skipped and the report cite evidence for the line the reader replaced.
+	ClearResearchHarvest(ctx context.Context, jobID pgtype.UUID) error
 	// A step that committed a transition starts a fresh budget, so a later state
 	// that fails is not judged by an earlier state's mistakes.
 	ClearResearchStepAttempts(ctx context.Context, id pgtype.UUID) error
@@ -211,6 +216,10 @@ type Querier interface {
 	SetEmbeddingState(ctx context.Context, arg SetEmbeddingStateParams) error
 	SetResearchPlan(ctx context.Context, arg SetResearchPlanParams) error
 	SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error
+	// A stop is the human's pause, not an ending: the plan goes back to review so the
+	// reader can change it and start again. Only a runnable job can be stopped, because
+	// awaiting_review is already stopped and a finished job has nothing to release.
+	StopResearchJob(ctx context.Context, id pgtype.UUID) (int64, error)
 	SumMonthlySpend(ctx context.Context, since pgtype.Timestamptz) (pgtype.Numeric, error)
 	// Reservations that may still belong to a request in flight.
 	//

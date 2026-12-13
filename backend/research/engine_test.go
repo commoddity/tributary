@@ -164,6 +164,31 @@ func TestEngineCancelDropsStep(t *testing.T) {
 	}
 }
 
+func TestEngineStopReturnsThePlanToReview(t *testing.T) {
+	mem := newMem()
+	eng := engine(mem, nil)
+	job := mustCreate(t, eng, "q")
+	eng.Steps = map[State]Step{
+		Planning: func(context.Context, store.ResearchJob) (StepResult, error) {
+			return StepResult{Next: AwaitingReview}, nil
+		},
+	}
+	mustRun(t, eng, "w1")
+	mustState(t, mem, job.ID, AwaitingReview)
+	if err := eng.Approve(context.Background(), job.ID, "reader"); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	mustState(t, mem, job.ID, Harvesting)
+
+	if err := eng.Stop(context.Background(), job.ID, "reader"); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	mustState(t, mem, job.ID, AwaitingReview)
+	if err := eng.Stop(context.Background(), job.ID, "reader"); !errors.Is(err, store.ErrWrongState) {
+		t.Fatalf("stop on a job already at review = %v, want ErrWrongState", err)
+	}
+}
+
 func TestEngineDailyLimit(t *testing.T) {
 	mem := newMem()
 	mem.daily = 1
@@ -424,6 +449,23 @@ func (m *memStore) Cancel(_ context.Context, id uuid.UUID, _ string) error {
 		return nil
 	}
 	job.State = string(Cancelled)
+	delete(m.leased, id)
+	m.events[id]++
+	return nil
+}
+
+func (m *memStore) Stop(_ context.Context, id uuid.UUID, _ string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	job := m.jobs[id]
+	if job == nil {
+		return store.ErrResearchJobNotFound
+	}
+	if !Runnable(State(job.State)) {
+		return store.ErrWrongState
+	}
+	job.State = string(AwaitingReview)
+	job.Evidence = 0
 	delete(m.leased, id)
 	m.events[id]++
 	return nil

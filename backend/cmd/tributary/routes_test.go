@@ -64,6 +64,7 @@ var wantRoutes = map[string]string{
 	"POST /v1/research/{id}/edit":             string(auth.ResearchRun),
 	"POST /v1/research/{id}/approve":          string(auth.ResearchRun),
 	"POST /v1/research/{id}/cancel":           string(auth.ResearchRun),
+	"POST /v1/research/{id}/stop":             string(auth.ResearchRun),
 	"PUT /v1/documents":                       string(auth.IngestWrite),
 	"DELETE /v1/documents":                    string(auth.IngestWrite),
 	"POST /v1/providers/{provider}/reconcile": string(auth.IngestWrite),
