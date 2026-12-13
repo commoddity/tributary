@@ -31,7 +31,7 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
 | 2026-12-12 | created | — | Pending | F11 proof: one question, three methods, three shapes | |
 | 2026-12-12 | merged | Pending | Pending | Three proofs into one walk over one fixture | |
 | 2026-12-13 | started | Pending | InProgress | The walk, the scope proofs and the approved paid run | |
-| 2026-12-13 | completed | InProgress | Done | 14/16 at $0.2967; the reviewer's skipped call and the unmeasured floor recorded | |
+| 2026-12-13 | completed | InProgress | Done | 14/16 at $0.2967, then 12/16 at $0.3073 after the reviewer fix; the review now returns verdicts and the cost is recorded | |
 
 ## Requirements
 
@@ -258,6 +258,10 @@ and the plan's own commit is folded into the close-out.
 | S2 | Prove a scoped question states what it read. | `02f9de7` |
 | S3 | Prove a default question reads a marked document too. | `4abd193` |
 | S4 | Record close-out for the F11 and F12 proof. | the plan and the close-out landed in one commit |
+| S5 | Record the F12 study note. | `5378e98` |
+| S6 | Test the three claims the note makes. | `6849a10` |
+| S7 | Ask the reviewer for shallow reasoning so its verdict fits. | `1e17da7` |
+| S8 | Record what the reviewer fix cost. | the close-out update below |
 
 ### Results
 
@@ -267,6 +271,7 @@ and the plan's own commit is folded into the close-out.
 | The three-shape walk | `TestOneQuestionThreeShapes/compare-sources`, `/build-a-timeline`, `/literature-review` all pass on the real database and search layer |
 | The scope proofs | `TestAScopedQuestionSaysWhatItRead` and `TestADefaultQuestionCanCiteAMarkedAndAnUnmarkedDocument` pass |
 | The paid eval | 14 of 16 dimensions, `$0.2967`, one question under the research baseline |
+| After the reviewer fix | 12 of 16, `$0.3073`: the review ran three times with two gap rounds, which added the two failures |
 
 ### The eval run (approved, $3 cap)
 
@@ -284,15 +289,14 @@ What moved:
   rather than publishing a number as though it were validated.
 - **Every citation resolved to stored text** (13 of 13).
 
-Two things the run found, recorded rather than fixed here:
+Two things the run found. The first is fixed in S7, described under "The reviewer fix" below:
 
 1. **The reviewer's call hit its output budget.** `research_review` logged `outcome: skipped` with
    `the review returned no verdict (finish reason "length")`, so this job's review step was
    skipped and the report went straight to done. The budget is 16,000 tokens and the report it
    was reading had grown, because F12 makes a report answer a skeleton as well as its
    sub-questions. A skipped review is not fatal by design, but a run where it always skips means
-   the gap-finding half of the pipeline never runs. The next task that touches the reviewer
-   should raise `reviewTokens` and re-run.
+   the gap-finding half of the pipeline never runs.
 2. **Analytic depth and completeness are still the two failures**, as at F11. Neither is a shape
    defect: the report is organised correctly and its citations resolve. They are writer-quality
    failures, and F17's peer grading is the instrument that can say whether they are the writer's
@@ -301,6 +305,66 @@ Two things the run found, recorded rather than fixed here:
 The recorded floor was measured by earlier prompts (`research_write.prompt` v8, `eval_judge.prompt`
 v10). This run used v9 and v11, so **the floor is unmeasured for the current prompts** and the
 14 of 16 above is a first reading, not a comparison.
+
+### The reviewer fix, and the run that checked it
+
+The defect above was fixed in S7: the review now asks for `ReasoningEffortLow`, because a
+deliberating review spent the whole output budget thinking and returned no verdict. A re-run at
+the same $3 cap (`out/f12b`) proves the fix works and shows what it costs.
+
+**The fix works.** The job ran `reviewing → harvesting → writing → reviewing → harvesting →
+writing → reviewing → done`: three review verdicts and two gap-fixing harvest rounds, where the
+previous run had one skipped review and no rounds. The gap-finding half of the pipeline now
+runs.
+
+**The score went down, 14/16 → 12/16.** Two dimensions newly failed:
+
+| Dimension | Note |
+| --- | --- |
+| `citation_mechanics` | "0 marker(s) open a sentence; 2 vague subject(s) stand in for a named work" |
+| `provenance_completeness` | "folds translator/editorial notes such as [1] and [17][18] into the evidentiary base without marking them as notes" |
+
+The mechanism is traceable. Running the real rule (`clarify.AttributionIssues`) against each
+stored revision:
+
+| Revision | Vague subjects | Report size |
+| --- | --- | --- |
+| 1 (first draft) | 0 | 13,957 bytes |
+| 2 (after gap round 1) | 1 | 18,905 bytes |
+| 3 (after gap round 2) | 2 | 16,240 bytes |
+
+**The gap rounds added them: 0 → 1 → 2.** Not because the report only grows — revision 3 is
+smaller than revision 2 and still carries one more — but because each round rewrites sections,
+and a rewrite is another chance to open with "The sources…". The failure the previous run never
+surfaced, because its review skipped before it could ask for anything.
+
+`citation_mechanics` is computed in code, not judged, so this is not an opinion: two sentences in
+the final report genuinely stand "the sources" or "the passages" where a work should be named.
+
+Two readings, and the run cannot separate them at n=1:
+
+- **The review is doing its job and reporting a real writer habit.** Naming "the sources" instead
+  of a work is the kind of vague attribution the rule exists for. More rounds means more rewrites,
+  and a rewrite is another chance to open with a vague subject — the two failures are the cost of
+  the work the review asked for.
+- **n=1 noise.** Before the fix, a single draft happened to contain no such sentence and
+  `citation_mechanics` passed; now three drafts were written and the last kept two.
+
+One reading is ruled out by reading the code: **a gap round does not re-draft prose without the
+writer's contract.** `reviewStep` sends the job back to `harvesting`, the gap becomes a
+synthesised sub-question (`harvest.go:151`), and the next `writeStep` calls `Write` with the full
+`research_write.prompt` (`service.go:602`). The vague subjects are the writer's own habit under
+its normal prompt.
+
+What is settled: the reviewer now returns verdicts, and the pipeline has a gap-finding stage that
+actually fires. What is not: whether the extra prose is a net gain. That is what a measured
+comparison with more than one question is for, and it is F08's instrument rather than this
+proof's.
+
+**Recommendation for the next task that touches the writer:** add the vague-subject rule to
+`research_write.prompt` as a named prohibition — "name the work, never 'the passages'" — beside
+the existing rules about not naming a work as if it were a citation. It is a prompt line, not a
+design change, and `citation_mechanics` will show whether it took.
 
 ### The manual test found the startup was broken
 
@@ -342,7 +406,8 @@ reason — they were duplicating work the merged script now does.
 - Observability: Nothing new. The eval run's per-dimension table and its cost are the output.
 - Public interface: no route changed in this task.
 - Docs: covered by T73's concepts page and the method-documents reference.
-- The paid eval was explicitly approved at a $3 cap and spent $0.2967.
+- The paid eval was explicitly approved at a $3 cap. It ran twice: `$0.2967` before the reviewer
+  fix and `$0.3073` after, both far under the cap.
 
 ## Learnings
 
