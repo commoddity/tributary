@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test'
 
-test.use({ baseURL: 'http://127.0.0.1:5173' })
+import { findPlansWithRelations, open, signIn } from './threads'
 
-// Threads whose plans are tangled enough to be worth looking at.
-const THREADS = [
-  '524f9b1a-4b90-4433-a97e-15c6ceb9a487',
-  '44da7673-fda7-4ca3-8401-7690d157729a',
-]
+test.use({ baseURL: 'http://127.0.0.1:5173' })
+// Sign-in plus discovery outlives the 30s default before a diagram is drawn.
+test.setTimeout(3 * 60 * 1000)
 
 test('the plan diagram routes its edges without covering a node', async ({ page }) => {
   const warnings: string[] = []
@@ -15,30 +13,16 @@ test('the plan diagram routes its edges without covering a node', async ({ page 
     if (text.includes('Vue warn')) warnings.push(text.slice(0, 200))
   })
 
-  await page.goto('/')
-  const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.locator('textarea[name="message"]')).first()
-    .waitFor({ timeout: 30_000 })
-  if (await button.isVisible().catch(() => false)) {
-    await button.click()
-    await page.waitForURL(/localhost:8443|127\.0\.0\.1:8443/, { timeout: 30_000 })
-    await page.locator('input[name=username]').fill('admin@example.test')
-    await page.locator('input[name=password]').fill('Local-Admin-Password-1')
-    await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
-    await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
-  }
+  await signIn(page)
+  const threads = await findPlansWithRelations(page)
+  expect(threads.length, 'no plan here draws an arrow; run a research turn to create one').toBeGreaterThan(0)
 
-  for (const [index, thread] of THREADS.entries()) {
-    await page.evaluate((id) => {
-      window.history.pushState({}, '', `/?conversation_id=${id}`)
-      window.dispatchEvent(new PopStateEvent('popstate'))
-    }, thread)
+  let drawn = 0
+  for (const [index, thread] of threads.entries()) {
+    await open(page, thread)
 
     const figure = page.getByTestId('research-plan-graph')
-    if (!(await figure.isVisible({ timeout: 20_000 }).catch(() => false))) {
-      continue
-    }
+    if (!(await figure.isVisible({ timeout: 20_000 }).catch(() => false))) continue
     await figure.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await page.waitForTimeout(1500)
     await figure.screenshot({ path: `/tmp/plan-diagram-${index + 1}.png` })
@@ -46,7 +30,9 @@ test('the plan diagram routes its edges without covering a node', async ({ page 
 
     const bezierEdges = await page.locator('.vue-flow__edge-default').count()
     expect(bezierEdges).toBe(0)
+    drawn++
   }
 
+  expect(drawn, 'none of the plans with arrows drew a diagram').toBeGreaterThan(0)
   expect(warnings.filter((w) => w.includes('made a reactive object'))).toEqual([])
 })

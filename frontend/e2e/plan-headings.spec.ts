@@ -1,29 +1,16 @@
 import { expect, test } from '@playwright/test'
 
+import { findPlanPreview, open, requireThread, signIn } from './threads'
+
 /** The plan card's section headings, photographed. */
 test.use({ baseURL: 'http://127.0.0.1:5173' })
-
-const THREAD = 'cc86fc98-4a85-42c8-b588-ef349b763dac'
+// Sign-in plus discovery outlives the 30s default before the card is even asked for.
+test.setTimeout(3 * 60 * 1000)
 
 test('the search results block has an Aboreto heading', async ({ page }) => {
-  await page.goto('/')
-  const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.locator('textarea[name="message"]')).first()
-    .waitFor({ timeout: 30_000 })
-  if (await button.isVisible().catch(() => false)) {
-    await button.click()
-    await page.waitForURL(/localhost:8443|127\.0\.0\.1:8443/, { timeout: 30_000 })
-    await page.locator('input[name=username]').fill('admin@example.test')
-    await page.locator('input[name=password]').fill('Local-Admin-Password-1')
-    await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
-    await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
-  }
-
-  await page.evaluate((id) => {
-    window.history.pushState({}, '', `/?conversation_id=${id}`)
-    window.dispatchEvent(new PopStateEvent('popstate'))
-  }, THREAD)
+  await signIn(page)
+  const thread = requireThread(await findPlanPreview(page), 'a plan with search results')
+  await open(page, thread)
 
   const card = page.getByTestId('research-plan')
   await expect(card).toBeVisible({ timeout: 60_000 })

@@ -1,28 +1,15 @@
 import { expect, test } from '@playwright/test'
 
-test.use({ baseURL: 'http://127.0.0.1:5173' })
+import { findThread, open, requireThread, signIn } from './threads'
 
-const THREAD = '158045ab-330c-498e-aa2d-d085c9f76663'
+test.use({ baseURL: 'http://127.0.0.1:5173' })
+// Sign-in plus discovery outlives the 30s default before the report is asked for.
+test.setTimeout(3 * 60 * 1000)
 
 test('a finished report is visible when the thread is opened', async ({ page }) => {
-  await page.goto('/')
-  const button = page.getByRole('button', { name: /sign in/i })
-  await button.or(page.locator('textarea[name="message"]')).first()
-    .waitFor({ timeout: 30_000 })
-  if (await button.isVisible().catch(() => false)) {
-    await button.click()
-    await page.waitForURL(/localhost:8443|127\.0\.0\.1:8443/, { timeout: 30_000 })
-    await page.locator('input[name=username]').fill('admin@example.test')
-    await page.locator('input[name=password]').fill('Local-Admin-Password-1')
-    await page.getByRole('button', { name: /continue|sign in|submit/i }).last().click()
-    await page.waitForURL((url) => !url.href.includes(':8443'), { timeout: 30_000 })
-    await page.locator('textarea[name="message"]').waitFor({ timeout: 30_000 })
-  }
-
-  await page.evaluate((id) => {
-    window.history.pushState({}, '', `/?conversation_id=${id}`)
-    window.dispatchEvent(new PopStateEvent('popstate'))
-  }, THREAD)
+  await signIn(page)
+  const thread = requireThread(await findThread(page, 'research_report'), 'a finished report')
+  await open(page, thread)
 
   const report = page.getByTestId('research-report')
   await expect(report).toBeVisible({ timeout: 60_000 })
