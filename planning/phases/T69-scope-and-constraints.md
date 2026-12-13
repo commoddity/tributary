@@ -121,3 +121,10 @@ Key files: `backend/research/plan.go` (the field and its validation), `backend/r
 
 - Structured constraint chips, as recorded above.
 - The control that sets a pin (T71).
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the per-line pin plan. | `6a56f01` |
+| S2 | Confine one line of inquiry to the works the reader pinned. | — |

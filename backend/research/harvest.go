@@ -293,7 +293,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	visible := map[int64]search.Hit{}
 	searched := map[string]bool{}
 	var scopeIDs []int64
-	if d.Scope != nil && len(d.Scope.DocumentIDs) > 0 {
+	if len(sub.PinnedIDs) > 0 {
+		scopeIDs = append(scopeIDs, sub.PinnedIDs...)
+	} else if d.Scope != nil && len(d.Scope.DocumentIDs) > 0 {
 		scopeIDs = append(scopeIDs, d.Scope.DocumentIDs...)
 	}
 

@@ -54,10 +54,12 @@ type Plan struct {
 
 // SubQuestion is one line of inquiry and the queries harvest will run later.
 type SubQuestion struct {
-	ID        string   `json:"id"`
-	Text      string   `json:"text"`
-	Queries   []string `json:"queries"`
-	Rationale string   `json:"rationale,omitempty"`
+	ID          string   `json:"id"`
+	Text        string   `json:"text"`
+	Queries     []string `json:"queries"`
+	Rationale   string   `json:"rationale,omitempty"`
+	PinnedWorks []string `json:"pinned_works,omitempty"`
+	PinnedIDs   []int64  `json:"-"`
 	// Scope is the work this sub-question is confined to, filled in at harvest
 	// time from the plan's concepts. It is not part of the stored plan: it is	// derived when the job runs, so it never drifts from the corpus.
 	Scope string `json:"-"`
@@ -241,6 +243,13 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 		senses[key] = true
 		ids[c.ID] = c
 	}
+	for _, sub := range plan.SubQuestions {
+		for _, work := range sub.PinnedWorks {
+			if !planNamesWork(plan, work) {
+				return fmt.Errorf("research: sub-question %q pins %q, which the plan does not name", sub.ID, work)
+			}
+		}
+	}
 	for i := range plan.Concepts {
 		if isSourceKind(plan.Concepts[i].Kind) {
 			continue
@@ -274,6 +283,19 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 		}
 	}
 	return nil
+}
+
+func planNamesWork(plan Plan, term string) bool {
+	want := strings.TrimSpace(term)
+	if want == "" {
+		return false
+	}
+	for _, c := range plan.Concepts {
+		if isSourceKind(c.Kind) && strings.EqualFold(strings.TrimSpace(c.Term), want) {
+			return true
+		}
+	}
+	return false
 }
 
 // isSourceKind reports whether a concept names a work or a person rather than an

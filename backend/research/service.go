@@ -165,6 +165,37 @@ func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
 	return out
 }
 
+func (s *Service) resolvePins(ctx context.Context, resolver titleResolver, plan Plan) Plan {
+	titles := make([]string, 0, len(plan.SubQuestions))
+	for _, sub := range plan.SubQuestions {
+		titles = append(titles, sub.PinnedWorks...)
+	}
+	if len(titles) == 0 {
+		return plan
+	}
+	found, err := resolver.ResolveDocumentTitles(ctx, titles)
+	if err != nil {
+		return plan
+	}
+	for i, sub := range plan.SubQuestions {
+		if len(sub.PinnedWorks) == 0 {
+			continue
+		}
+		ids := make([]int64, 0, len(sub.PinnedWorks))
+		seen := make(map[int64]bool, len(sub.PinnedWorks))
+		for _, title := range sub.PinnedWorks {
+			doc, ok := found[title]
+			if !ok || seen[doc.ID] {
+				continue
+			}
+			seen[doc.ID] = true
+			ids = append(ids, doc.ID)
+		}
+		plan.SubQuestions[i].PinnedIDs = ids
+	}
+	return plan
+}
+
 // isWorkKind reports whether a concept kind names a work rather than an idea.
 func isWorkKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
@@ -738,6 +769,7 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		if scope := s.resolveScope(ctx, resolver, plan); scope != nil {
 			deps.Scope = scope
 		}
+		plan = s.resolvePins(ctx, resolver, plan)
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
 	if parent := s.parentReport(ctx, job); parent != nil {
