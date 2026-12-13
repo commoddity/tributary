@@ -652,7 +652,8 @@ function confirmStartDiscarding() {
         :count="arrowCount"
         :open="openSection === 'connections'"
         @open="chooseSection"
-      >        <PlanRelations
+      >
+        <PlanRelations
           :concepts="skeletonConcepts"
           :relations="skeletonRelations"
           :busy="busy"
