@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue'
 import { Trash2Icon } from '@lucide/vue'
 
-import PlanRelations from '@/components/PlanRelations.vue'
 import PlanSection from '@/components/PlanSection.vue'
 import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
@@ -86,7 +85,7 @@ type PlanModification = {
 }
 
 const HELP =
-  'Changes here are staged in the browser until you apply them. Modify plan writes them ' +
+  'Changes here are staged in the browser until you save them. Save modified plan writes them ' +
   'and leaves the plan on screen; Start research writes them and begins reading the corpus.'
 
 /** expanded is the panel's own state. The dock owns the strip's toggle, so this
@@ -97,6 +96,7 @@ watch(
   () => props.open,
   (open) => {
     expanded.value = open
+    if (open) resetToPrompt()
   },
 )
 
@@ -113,16 +113,21 @@ function setOpen(value: boolean) {
   emit('update:open', value)
 }
 
-/** closePanel is the dock's request to shut: closing an unapplied plan loses nothing
- * that was written, but the staged edits go, so the reader is told rather than asked. */
+/** closePanel is the dock's request to shut. Staged edits go with it, so a panel holding
+ * unsaved changes asks first rather than dropping them on an X. */
 function closePanel() {
-  setOpen(false)
+  askDiscard()
 }
 
 /** openSection keeps one block open at a time: the panel is a list a reader scans,
- * and four expanded forms at once is the wall it was. Every block starts shut. */
-type SectionName = 'questions' | 'works' | 'ideas' | 'connections'
-const openSection = ref<SectionName | ''>('')
+ * and five expanded forms at once is the wall it was. */
+type SectionName = 'change' | 'questions' | 'works' | 'ideas'
+const openingSection: SectionName = 'change'
+const openSection = ref<SectionName | ''>(openingSection)
+
+function resetToPrompt() {
+  openSection.value = openingSection
+}
 
 function chooseSection(name: string) {
   openSection.value = openSection.value === name ? '' : (name as SectionName)
@@ -228,13 +233,6 @@ const ideaCount = computed(
   () => skeletonConcepts.value.filter((concept) => !isSourceKind(concept.kind)).length,
 )
 
-/** arrowCount is the arrows the block actually lists: an arrow whose endpoint is gone is
- * dropped by the list, so counting it here would overstate the block. */
-const arrowCount = computed(() => {
-  const known = new Set(skeletonConcepts.value.map((concept) => concept.id ?? ''))
-  return skeletonRelations.value.filter((rel) => known.has(rel.from) && known.has(rel.to)).length
-})
-
 /** suggestedWorks are preview hits the plan does not already read. */
 const suggestedWorks = computed(() => {
   const already = new Set(
@@ -322,6 +320,35 @@ function apply() {
 }
 
 const confirmStart = ref(false)
+const confirmDiscard = ref(false)
+
+/** clearStaged drops every staged edit without writing any of it. One function, because
+ * the two ways out that discard must clear the same fields. */
+function clearStaged() {
+  emit('update:stagedMethod', '')
+  addedSources.value = []
+  removedStaged.value = []
+  instruction.value = ''
+  stagedTexts.value = {}
+  stagedConcepts.value = null
+}
+
+/** askDiscard only asks when there is something to lose; a clean panel just shuts. */
+function askDiscard() {
+  if (props.busy) return
+  if (!dirty.value) {
+    setOpen(false)
+    return
+  }
+  confirmDiscard.value = true
+}
+
+function discardChanges() {
+  confirmDiscard.value = false
+  clearStaged()
+  resetToPrompt()
+  setOpen(false)
+}
 
 /** onStartClick asks for confirmation only when there is something to apply. */
 function onStartClick() {
@@ -348,11 +375,7 @@ function confirmStartAndStart() {
 
 function confirmStartDiscarding() {
   collapseForStart()
-  emit('update:stagedMethod', '')
-  addedSources.value = []
-  removedStaged.value = []
-  instruction.value = ''
-  stagedTexts.value = {}
+  clearStaged()
   emit('start')
 }
 </script>
@@ -375,16 +398,6 @@ function confirmStartDiscarding() {
       <span v-if="dirty" class="text-muted-foreground text-xs italic" data-testid="research-plan-dirty">
         unsaved
       </span>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        :disabled="busy || !dirty"
-        data-testid="research-plan-modify-apply"
-        @click="apply"
-      >
-        Modify plan
-      </Button>
       <!-- Start is disabled, not merely dimmed, while something else is running: a
            control that only looks disabled fires when the reader reaches it. -->
       <Button
@@ -429,28 +442,35 @@ function confirmStartDiscarding() {
     <div class="flex flex-col gap-3 p-4">
       <!-- The prose box is first because it is the whole plan in one sentence: a
            reader who knows what is wrong says so, rather than hunting for the field
-           that says it. -->
-      <div class="flex flex-col gap-1">
-        <label class="font-display text-xs tracking-[0.14em] uppercase" for="research-change">
-          What should change?
-        </label>
-        <p class="text-muted-foreground text-xs">
-          Say it in your own words and the model rewrites the plan to match, including how the ideas
-          connect. This is the plainest way to change a plan; the sections below let you correct one
-          part without rewriting the rest.
-        </p>
-        <textarea
-          id="research-change"
-          v-model="instruction"
-          data-testid="research-plan-instruction"
-          rows="2"
-          class="border-input focus-visible:border-ring mt-1 w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm"
-          placeholder="Drop the third question and ask about the chapter instead."
-        />
-        <span class="text-muted-foreground text-xs" data-testid="research-plan-method-summary">
-          {{ methodLabel(stagedMethod) }} — chosen in research setup above the prompt.
-        </span>
-      </div>
+           that says it. It is the one block that opens on arrival. -->
+      <PlanSection
+        name="change"
+        title="What should change?"
+        note="The model rewrites the plan to match what you say."
+        :open="openSection === 'change'"
+        @open="chooseSection"
+      >
+        <div class="flex flex-col gap-1">
+          <textarea
+            id="research-change"
+            v-model="instruction"
+            aria-label="What should change?"
+            data-testid="research-plan-instruction"
+            rows="2"
+            class="border-input focus-visible:border-ring w-full resize-y rounded-md border bg-transparent px-3 py-2 text-sm"
+            placeholder="Drop the third question and ask about the chapter instead."
+          />
+          <p class="text-muted-foreground text-xs">
+            Write what should be different and the model rewrites the whole plan to match, including
+            how the ideas connect. This is the place to change any part of the plan: the questions,
+            the works it reads, and the ideas each have their own section below. Nothing is written
+            until you press Save modified plan.
+          </p>
+          <span class="text-muted-foreground text-xs" data-testid="research-plan-method-summary">
+            {{ methodLabel(stagedMethod) }} — chosen in research setup above the prompt.
+          </span>
+        </div>
+      </PlanSection>
 
       <PlanSection
         name="questions"
@@ -636,21 +656,53 @@ function confirmStartDiscarding() {
         />
       </PlanSection>
 
-      <PlanSection
-        v-if="arrowCount > 0"
-        name="connections"
-        title="How they connect"
-        note="The arrows the plan argues with, redrawn from your changes."
-        :count="arrowCount"
-        :open="openSection === 'connections'"
-        @open="chooseSection"
-      >
-        <PlanRelations
-          :concepts="skeletonConcepts"
-          :relations="skeletonRelations"
-        />
-      </PlanSection>
+      <div class="border-border bg-popover sticky bottom-0 -mx-4 -mb-4 mt-1 flex items-center justify-between gap-2 border-t px-4 py-3">
+        <span
+          v-if="dirty"
+          class="text-muted-foreground text-xs italic"
+          data-testid="research-plan-unsaved"
+        >
+          You have unsaved changes.
+        </span>
+        <span v-else class="text-muted-foreground text-xs" data-testid="research-plan-unchanged">
+          No changes yet.
+        </span>
+        <div class="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="ghost" size="sm" :disabled="busy" data-testid="research-plan-discard" @click="askDiscard">
+            Discard
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            :disabled="busy || !dirty"
+            data-testid="research-plan-modify-apply"
+            @click="apply"
+          >
+            Save modified plan
+          </Button>
+        </div>
+      </div>
     </div>
+
+    <Dialog :open="confirmDiscard" @update:open="confirmDiscard = false">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Discard your unsaved changes?</DialogTitle>
+          <DialogDescription>
+            The changes you staged in this panel will be thrown away, and the plan will stay as it
+            is. Nothing has been written yet.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" data-testid="research-plan-discard-cancel" @click="confirmDiscard = false">
+            Keep editing
+          </Button>
+          <Button type="button" variant="destructive" data-testid="research-plan-discard-confirm" @click="discardChanges">
+            Discard changes
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <Dialog :open="pendingRemoval !== ''" @update:open="pendingRemoval = ''">
       <DialogContent class="sm:max-w-md">
@@ -658,8 +710,9 @@ function confirmStartDiscarding() {
           <DialogTitle>Remove this work from the plan?</DialogTitle>
           <DialogDescription>
             <span class="font-medium italic">{{ pendingRemoval }}</span> will be taken out of the
-            plan, along with any arrows that point at it, when you press Modify plan or Start
-            research. Nothing is written until then.
+            plan when you press Save modified plan or Start research. The plan's connections are
+            redrawn from the ideas that remain, so an arrow that depended on this one goes with it.
+            Nothing is written until then.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

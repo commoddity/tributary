@@ -161,13 +161,28 @@ describe('ResearchModifyPlan layout', () => {
     wrapper.unmount()
   })
 
-  it('opens with every block shut, so the panel is its prompt and four headings', () => {
+  it('opens with the prompt open and the four changeable blocks shut', () => {
     const wrapper = mountPlan(plan)
     expect(has('research-plan-subquestion-sq1')).toBe(false)
     expect(has('research-plan-sources')).toBe(false)
-    for (const name of ['questions', 'works', 'ideas', 'connections']) {
+    expect(el('plan-section-change-trigger').getAttribute('data-state')).toBe('open')
+    expect(has('research-plan-instruction')).toBe(true)
+    for (const name of ['questions', 'works', 'ideas']) {
       expect(el(`plan-section-${name}-trigger`).getAttribute('data-state')).toBe('closed')
     }
+    wrapper.unmount()
+  })
+
+  it('goes back to the prompt when the panel is reopened', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    expect(el('plan-section-ideas-trigger').getAttribute('data-state')).toBe('open')
+
+    await wrapper.setProps({ open: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+    expect(el('plan-section-change-trigger').getAttribute('data-state')).toBe('open')
+    expect(el('plan-section-ideas-trigger').getAttribute('data-state')).toBe('closed')
     wrapper.unmount()
   })
 
@@ -202,27 +217,14 @@ describe('ResearchModifyPlan layout', () => {
     wrapper.unmount()
   })
 
-  it('counts only the arrows whose endpoints still exist', () => {
-    const wrapper = mountPlan({
-      ...plan,
-      relations: [
-        ...plan.relations,
-        { from: 'c3', to: 'gone', relation: 'expresses', sentence: 'x', why: 'y' },
-      ],
-    })
-    const badge = el('plan-section-connections-trigger').querySelector('.tabular-nums')
-    expect(badge?.textContent?.trim()).toBe('1')
-    wrapper.unmount()
-  })
-
   it('gives every block an uppercase heading and a sentence saying what it is', () => {
     const wrapper = mountPlan(plan)
-    for (const name of ['questions', 'works', 'ideas', 'connections']) {
+    for (const name of ['change', 'questions', 'works', 'ideas']) {
       const trigger = el(`plan-section-${name}-trigger`)
       expect(trigger.textContent).toMatch(/\S/)
       expect(trigger.querySelector('.font-display')?.className).toContain('uppercase')
     }
-    expect(el('plan-section-connections-trigger').textContent).toContain('redrawn from your changes')
+    expect(el('plan-section-change-trigger').textContent).toContain('rewrites the plan to match')
     wrapper.unmount()
   })
 })
@@ -263,6 +265,61 @@ describe('ResearchModifyPlan edits', () => {
   it('will not apply when nothing has changed', () => {
     const wrapper = mountPlan(plan)
     expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('warns about unsaved changes in the footer once something is staged', async () => {
+    const wrapper = mountPlan(plan)
+    expect(has('research-plan-unsaved')).toBe(false)
+    expect(el('research-plan-unchanged').textContent?.trim()).toBe('No changes yet.')
+
+    await wrapper.setProps({ stagedMethod: 'compare-sources' })
+    expect(el('research-plan-unsaved').textContent?.trim()).toBe('You have unsaved changes.')
+    wrapper.unmount()
+  })
+
+  it('offers Save and Discard in the panel footer', () => {
+    const wrapper = mountPlan(plan)
+    const footer = el('research-plan-discard').parentElement as HTMLElement
+    expect(el('research-plan-modify-apply').textContent?.trim()).toBe('Save modified plan')
+    expect(footer.contains(el('research-plan-discard'))).toBe(true)
+    expect(footer.contains(el('research-plan-modify-apply'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shuts without asking when Discard is pressed with nothing staged', async () => {
+    const wrapper = mountPlan(plan)
+    await click('research-plan-discard')
+    expect(has('research-plan-discard-confirm')).toBe(false)
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false])
+    wrapper.unmount()
+  })
+
+  it('asks before Discard throws staged changes away', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-discard')
+    expect(has('research-plan-discard-confirm')).toBe(true)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('keeps editing when the reader declines the discard', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-discard')
+    await click('research-plan-discard-cancel')
+    expect(has('research-plan-discard-confirm')).toBe(false)
+    expect(wrapper.emitted('update:open')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('drops every staged change when the reader confirms a discard', async () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    await click('research-plan-discard')
+    await click('research-plan-discard-confirm')
+
+    expect(wrapper.emitted('update:stagedMethod')?.[0]).toEqual([''])
+    expect(wrapper.emitted('update:open')?.[0]).toEqual([false])
+    expect(wrapper.emitted('modify')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -342,41 +399,26 @@ describe('ResearchModifyPlan edits', () => {
 })
 
 describe('ResearchModifyPlan connections', () => {
-  it('shows each arrow with its endpoints and its claim, and no controls to redraw it', async () => {
+  it('has no connections block at all, because the panel only offers what a reader can change', () => {
     const wrapper = mountPlan(plan)
-    await openBlock('connections')
-
-    const arrows = document.querySelectorAll('[data-testid="plan-relation"]')
-    expect(arrows).toHaveLength(1)
-    expect(arrows[0]!.textContent).toContain('extraction')
-    expect(arrows[0]!.textContent).toContain('determines')
-    expect(arrows[0]!.textContent).toContain('underdevelopment')
-    expect(document.querySelector('[data-testid="plan-skeleton-relation-from"]')).toBeNull()
-    expect(document.querySelector('[data-testid="plan-skeleton-add-relation"]')).toBeNull()
-    wrapper.unmount()
-  })
-
-  it('shows the claim as text, with nothing to type into', async () => {
-    const wrapper = mountPlan(plan)
-    await openBlock('connections')
-
-    const claim = el('plan-relation-why')
-    expect(claim.tagName).toBe('P')
-    expect(claim.textContent).toContain('Draining the surplus is what leaves the structure dependent.')
-    expect(document.querySelector('textarea[data-testid="plan-relation-why"]')).toBeNull()
-    wrapper.unmount()
-  })
-
-  it('says the arrows follow from the ideas, so the reader knows why they are fixed', async () => {
-    const wrapper = mountPlan(plan)
-    await openBlock('connections')
-    expect(el('plan-relations').textContent).toContain('they are rewritten')
-    wrapper.unmount()
-  })
-
-  it('has no block at all when the plan makes no argument', () => {
-    const wrapper = mountPlan({ ...plan, relations: [] })
     expect(has('plan-section-connections')).toBe(false)
+    expect(has('plan-section-connections-trigger')).toBe(false)
+    expect(document.querySelector('[data-testid="plan-relations"]')).toBeNull()
+    expect(document.querySelector('[data-testid="plan-relation"]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('still sends the plan\'s arrows back, so a save that edits an idea keeps working', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    const sense = el('plan-skeleton-sense') as HTMLTextAreaElement
+    sense.value = 'a meaning the reader typed'
+    sense.dispatchEvent(new Event('input'))
+    await flushPromises()
+    await click('research-plan-modify-apply')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { relations: { from: string }[] } | null }]]
+    expect(emitted[0][0].skeleton?.relations).toHaveLength(1)
     wrapper.unmount()
   })
 

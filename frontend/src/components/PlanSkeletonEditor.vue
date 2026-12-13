@@ -193,7 +193,7 @@ const canMoveDown = (index: number) => rows.value[rows.value.length - 1]?.index 
           <DialogTitle>Remove this idea from the plan?</DialogTitle>
           <DialogDescription>
             <span class="font-medium italic">{{ pendingRemoval?.term }}</span> will be taken out of
-            the plan when you press Modify plan or Start research. The plan's connections are
+            the plan when you press Save modified plan or Start research. The plan's connections are
             redrawn from the ideas that remain, so an arrow that depended on this one goes with it.
             Nothing is written until then.
           </DialogDescription>
