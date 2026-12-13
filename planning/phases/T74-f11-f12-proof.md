@@ -164,8 +164,13 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   no-op control is what makes this evidence rather than an assertion: resending the plan
   unchanged also returns 200 and bumps the revision, but in 1.7s with no model call, against
   14.1s with one. **The paid call wrote no `usage_events` row** and `spend_usd` did not move:
-  `patchPlan` has no limiter, so the redraft is the one metered-path gap left in the plan
-  editor. Recorded, not fixed — it is a metering decision rather than a display bug.
+  `patchPlan` has no limiter, so the redraft was spend nobody counted. `UpdatePlan` and
+  `EditPlan` now install a `usage.Recorder` on the context and write the priced calls to the
+  ledger through `Store.RecordPlanSpend`, so they count against the monthly cap. The write is
+  deliberately unpriced-by-reservation: an edit is small, and refusing a save the reader has
+  already made is worse than the overshoot. `TestAPlanEditWritesWhatItsModelCallsCost`,
+  `TestAPlanEditThatCallsNoModelWritesNoUsage` and `TestPlanSpendReachesTheLedger` cover it,
+  the last against the real schema.
 - **The live browser specs: two run, four need data this environment lacks.** With the cycle
   fixed, `plan-diagram` and `plan-diagram-7` pass against the real thread. Two genuine spec
   bugs surfaced doing it. `locator.isVisible()` does not retry, so its `timeout` option waits
