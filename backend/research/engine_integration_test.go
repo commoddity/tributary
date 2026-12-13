@@ -44,13 +44,9 @@ func TestWorkersDoNotShareAStep(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for {
-				ok, err := eng.RunOnce(context.Background(), "worker")
-				if err != nil {
-					t.Errorf("RunOnce: %v", err)
-					return
-				}
-				if !ok {
+			for _, id := range ids {
+				if _, err := eng.RunJob(context.Background(), "worker", id); err != nil {
+					t.Errorf("RunJob: %v", err)
 					return
 				}
 			}
@@ -99,7 +95,7 @@ func TestResumeAfterCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		_, err := eng.RunOnce(ctx, "w")
+		_, err := eng.RunJob(ctx, "w", job.ID)
 		done <- err
 	}()
 	<-started
@@ -114,7 +110,7 @@ func TestResumeAfterCancel(t *testing.T) {
 	eng.Steps[Planning] = func(context.Context, store.ResearchJob) (StepResult, error) {
 		return StepResult{Next: AwaitingReview}, nil
 	}
-	if ok, err := eng.RunOnce(context.Background(), "w2"); err != nil || !ok {
+	if ok, err := eng.RunJob(context.Background(), "w2", job.ID); err != nil || !ok {
 		t.Fatalf("resume ok=%v err=%v", ok, err)
 	}
 	got, err := st.GetResearchJob(context.Background(), job.ID)

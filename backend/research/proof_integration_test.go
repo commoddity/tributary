@@ -97,7 +97,7 @@ func TestResearchPath(t *testing.T) {
 
 	deadline := time.Now().Add(2 * time.Minute)
 	for {
-		ran, err := svc.Engine.RunOnce(ctx, "proof")
+		ran, err := svc.Engine.RunJob(ctx, "proof", view.ID)
 		if err != nil {
 			t.Fatalf("worker: %v", err)
 		}
@@ -245,7 +245,7 @@ func TestResearchRestart(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_, _ = first.Engine.RunOnce(runCtx, "first")
+		_, _ = first.Engine.RunJob(runCtx, "first", view.ID)
 	}()
 	time.Sleep(25 * time.Millisecond)
 	cancel()
@@ -265,7 +265,7 @@ func TestResearchRestart(t *testing.T) {
 		if got.State == string(Done) || got.State == string(Failed) {
 			break
 		}
-		ran, err := second.Engine.RunOnce(ctx, "second")
+		ran, err := second.Engine.RunJob(ctx, "second", view.ID)
 		if err != nil {
 			t.Fatalf("resume: %v", err)
 		}
@@ -340,6 +340,11 @@ func (s *scriptedResearchModel) Generate(ctx context.Context, req model.Generate
 		prompt = req.Messages[0].Content
 	}
 	switch {
+	case strings.Contains(prompt, "A reader rewrote one line of inquiry"):
+		raw, _ := json.Marshal(map[string]any{
+			"queries": []string{"river", "water"}, "rationale": "The rewritten line is about the same passage.",
+		})
+		return model.GenerateResponse{Text: string(raw), Provider: "fake", Model: "fake"}, nil
 	case strings.Contains(prompt, "You draft a research plan"):
 		s.plannerCalls++
 		raw, _ := json.Marshal(proofPlan())
