@@ -22,6 +22,14 @@ import PanelResizer from '@/components/PanelResizer.vue'
 import ReaderPanel from '@/components/ReaderPanel.vue'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 
 import {
   Conversation,
@@ -75,6 +83,7 @@ import {
   listSuggestions,
   savePlan,
   searchSources,
+  stopResearch,
   type ResearchJob,
   type ResearchMethod,
   type ResearchPlan,
@@ -152,6 +161,10 @@ const scopeWorks = ref<string[]>([])
 /** scopeFocusOnly is whether the chosen works are the whole shelf rather than an
  * addition to it. It is the reader's answer, and the harvest must keep it. */
 const scopeFocusOnly = ref(false)
+/** scopeAllTime is the timeline's default: the reader has not narrowed the period. */
+const scopeAllTime = ref(true)
+const scopeFrom = ref('')
+const scopeTo = ref('')
 /** scopeWorkKinds is each chosen work's media type, so the panel can warn before a
  * deselected pill takes a work away. */
 const scopeWorkKinds = ref<Record<string, string>>({})
@@ -231,6 +244,8 @@ type PlanModificationEvent = {
   /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
   skeleton?: { concepts: ResearchPlan['concepts']; relations: ResearchPlan['relations'] } | null
   thenApprove?: boolean
+  /** focusOnly is the reader's scope choice when it differs from the plan's. */
+  focusOnly?: boolean
 }
 
 onMounted(() => {
@@ -411,7 +426,12 @@ async function askClarification(reportJobId: string, text: string) {
   }
 }
 
-async function askResearch(text: string, followUpOf = '', method = '', works: string[] = [], focusOnly = false) {
+/** chosenMethodFor is what a create names: the caller's method, else the setup's. */
+function chosenMethodFor(firstQuestion: boolean, method: string): string {
+  return method !== '' ? method : firstQuestion ? scopeMethod.value : ''
+}
+
+async function askResearch(text: string, followUpOf = '', requestedMethod = '', works: string[] = [], focusOnly = false) {
   const question = text.trim()
   if (question === '' || streaming.value) {
     return
@@ -452,17 +472,28 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     // follow-up names its parent instead, and inherits that report's thread and
     // scope. A first question also carries the pre-question setup.
     const firstQuestion = followUpOf === ''
-    const scope = firstQuestion ? { kinds: scopeKindsOn.value, newsMode: scopeNewsMode.value } : {}
-    const chosenMethod = method || (firstQuestion ? scopeMethod.value : '')
+    const method = chosenMethodFor(firstQuestion, requestedMethod)
+    // A timeline's period travels with the question. All time is a stated answer rather
+    // than a missing one, which is what makes range_stated meaningful.
+    const wantsRange = researchMethods.value.find((item) => item.name === method)?.needs_range === true
+    const scope = firstQuestion
+      ? {
+          kinds: scopeKindsOn.value,
+          newsMode: scopeNewsMode.value,
+          rangeStated: wantsRange,
+          publishedAfter: wantsRange && !scopeAllTime.value ? scopeFrom.value : '',
+          publishedBefore: wantsRange && !scopeAllTime.value ? scopeTo.value : '',
+        }
+      : {}
     const chosenWorks = firstQuestion ? scopeWorks.value : works
     // Two things confine a first question's search to named works, and both are the
     // reader's answer: the comparison method, whose works ARE the question, and the
     // setup's include-only switch. With no works chosen there is nothing to confine.
-    const filterMethod = chosenMethod === 'compare-sources'
+    const filterMethod = method === 'compare-sources'
     const confine = firstQuestion
       ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
       : focusOnly
-    const job = await createResearch(question, chosenMethod, conversationId.value, followUpOf, chosenWorks, confine, scope)
+    const job = await createResearch(question, method, conversationId.value, followUpOf, chosenWorks, confine, scope)
     researchJobId.value = job.id
     researchState.value = job.state
     researchFinished.value = 0
@@ -581,9 +612,12 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
 }
 
 function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPlan | null {
+  const focusOnly =
+    change.focusOnly !== undefined ? change.focusOnly : (job.plan.focus_only ?? false)
   const plan: ResearchPlan = {
     version: job.plan.version,
     method: change.method !== '' ? change.method : job.plan.method,
+    focus_only: focusOnly,
     sub_questions: (job.plan.sub_questions ?? []).map((line) => {
       const rewritten = change.subQuestions?.find((item) => item.id === line.id)
       return rewritten && rewritten.text !== line.text ? { ...line, text: rewritten.text } : line
@@ -622,8 +656,15 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
     } as ResearchPlan['concepts'][number])
   }
   const rewrote = plan.sub_questions.some((line, at) => line.text !== (job.plan.sub_questions ?? [])[at]?.text)
+  const focusChanged =
+    change.focusOnly !== undefined && change.focusOnly !== (job.plan.focus_only ?? false)
   const changed =
-    change.method !== '' || gone.size > 0 || change.addedSources.length > 0 || rewrote || change.skeleton != null
+    change.method !== '' ||
+    gone.size > 0 ||
+    change.addedSources.length > 0 ||
+    rewrote ||
+    change.skeleton != null ||
+    focusChanged
   return changed ? plan : null
 }
 
@@ -683,12 +724,19 @@ function saveScope(choice: {
   works: string[]
   workKinds: Record<string, string>
   focusOnly: boolean
+  allTime?: boolean
+  publishedAfter?: string
+  publishedBefore?: string
 }) {
   scopeMethod.value = choice.method
   scopeKindsOn.value = choice.selectedKinds
   scopeNewsMode.value = choice.newsMode
   scopeWorks.value = choice.works
   scopeFocusOnly.value = choice.focusOnly
+  // A method that declares no range never sends these, so an absent answer is All time.
+  scopeAllTime.value = choice.allTime ?? true
+  scopeFrom.value = choice.publishedAfter ?? ''
+  scopeTo.value = choice.publishedBefore ?? ''
   // Only the works still chosen need a media type: a dropped work's kind would
   // warn about a work the question does not name.
   const kept: Record<string, string> = {}
@@ -996,6 +1044,9 @@ const showResearchStatus = computed(() => {
   if (researchState.value === '') {
     return false
   }
+  if (researchState.value === 'awaiting_review') {
+    return false
+  }
   return researchState.value !== 'done'
 })
 
@@ -1021,8 +1072,74 @@ watch(hideScopeStrip, (hidden) => {
   if (hidden) dockOpen.value = false
 })
 
+/** researchFollowAbort stops the SSE reader when the reader cancels a running job. */
+let researchFollowAbort: AbortController | null = null
+
+const confirmCancelResearch = ref(false)
+
+function researchJobToCancel(): string {
+  if (researchJobId.value !== '') {
+    return researchJobId.value
+  }
+  return activePlan.value?.payload?.job_id ?? ''
+}
+
+/** requestStop runs from the composer while streaming. A running research job asks
+ * before it cancels; everything else just drops the in-flight call. */
+function requestStop() {
+  if (clarifying.value) {
+    clarifyAbort?.abort()
+    return
+  }
+  const jobId = researchJobToCancel()
+  if (streaming.value && jobId !== '' && (runningResearchState(researchState.value) || researchState.value === 'planning')) {
+    confirmCancelResearch.value = true
+    return
+  }
+  researchFollowAbort?.abort()
+  stop()
+}
+
+async function cancelRunningResearch() {
+  confirmCancelResearch.value = false
+  const jobId = researchJobToCancel()
+  if (jobId === '') {
+    researchFollowAbort?.abort()
+    stop()
+    return
+  }
+  researchFollowAbort?.abort()
+  researchStatusError.value = ''
+  try {
+    // A stop rather than a cancel: the plan goes back to review so the reader can
+    // change it, which is what stopping a run is usually for.
+    const job = await stopResearch(jobId)
+    researchJobId.value = jobId
+    researchState.value = job.state
+    researchFinished.value = 0
+    researchTotal.value = 0
+    researchCurrent.value = ''
+    researchStatus.value = ''
+    jobFacts.value = {
+      ...jobFacts.value,
+      [jobId]: { state: job.state, error: job.error_message ?? '' },
+    }
+    if (conversationId.value) {
+      await loadConversation(conversationId.value, { force: true })
+    }
+    if (job.state === 'awaiting_review') {
+      dockOpen.value = true
+    }
+  } catch (err) {
+    raise(err, 'The research job could not be stopped.')
+  } finally {
+    stop()
+  }
+}
+
 async function followResearch(jobId: string) {
   const controller = new AbortController()
+  researchFollowAbort = controller
   const deadline = Date.now() + 15 * 60 * 1000
   let settled = false
 
@@ -1108,6 +1225,9 @@ async function followResearch(jobId: string) {
     }
   } finally {
     controller.abort()
+    if (researchFollowAbort === controller) {
+      researchFollowAbort = null
+    }
     // The stream resolves on abort; awaiting it here keeps a test from seeing a
     // pending reader after the follower returns.
     await stream
@@ -1274,13 +1394,7 @@ const composerLocked = computed(() => {
 
 function onSubmit(payload: { text: string }) {
   if (streaming.value) {
-    stop()
-    return
-  }
-  // A running clarification is a model call, and the submit button says "Stop" while
-  // it runs. Stopping it removes the placeholders it added and puts the words back.
-  if (clarifying.value) {
-    clarifyAbort?.abort()
+    requestStop()
     return
   }
   // A comparison needs two works. Sending one would ask research further to compare a
@@ -1551,6 +1665,9 @@ function answerError(message: string): string {
                   :works="scopeWorks"
                   :work-kinds="scopeWorkKinds"
                   :focus-only="scopeFocusOnly"
+                  :all-time="scopeAllTime"
+                  :published-after="scopeFrom"
+                  :published-before="scopeTo"
                   :source-results="scopeSourceResults"
                   :source-searching="scopeSourceSearching"
                   :source-total="scopeSourceTotal"
@@ -1704,6 +1821,9 @@ function answerError(message: string): string {
           :news-mode="threadNewsMode"
           :works="threadWorks"
           :thread-scope="threadScope"
+          :all-time="!threadScope?.published_after && !threadScope?.published_before"
+          :published-after="threadScope?.published_after ?? ''"
+          :published-before="threadScope?.published_before ?? ''"
           :busy="streaming"
           @update:method="stageThreadMethod"
         />
@@ -1735,6 +1855,7 @@ function answerError(message: string): string {
           :relations="activePlan.payload?.relations ?? []"
           :sub-questions="activePlan.payload?.sub_questions ?? []"
           :works="activePlan.payload?.works ?? []"
+          :focus-only="activePlan.payload?.focus_only ?? false"
           :suggestions="activePlan.payload?.expect ?? []"
           :busy="streaming"
           :source-results="sourceResults"
@@ -1898,6 +2019,35 @@ function answerError(message: string): string {
               /></PromptInputFooter>
           </PromptInput>
         </template>
+        <Dialog :open="confirmCancelResearch" @update:open="confirmCancelResearch = $event">
+          <DialogContent class="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>Stop this research?</DialogTitle>
+              <DialogDescription>
+                Reading and writing will stop. The plan will stay on screen so you can change it
+                and start again.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="ghost"
+                data-testid="research-cancel-dismiss"
+                @click="confirmCancelResearch = false"
+              >
+                Keep going
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                data-testid="research-cancel-confirm"
+                @click="cancelRunningResearch"
+              >
+                Stop research
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       </div>
     </section>
     <!-- The thread's one source list, opened by the button under the pinned question. -->

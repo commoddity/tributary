@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 
+import DateFieldButton from '@/components/DateFieldButton.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
 import ScopeWorksControl from '@/components/ScopeWorksControl.vue'
 import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import {
   Dialog,
   DialogContent,
@@ -15,6 +17,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { kindLabel } from '@/lib/kind-label'
+import { dayOf, rangeBounds, rangeProblem } from '@/lib/date-range'
+import type { Day } from '@/lib/date-range'
 import type { ResearchMethod, SourceOption } from '@/lib/research'
 import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 
@@ -30,6 +34,12 @@ export type StagedScope = {
   workKinds: Record<string, string>
   /** focusOnly searches only the chosen works rather than the corpus as well. */
   focusOnly: boolean
+  /** allTime is the reader leaving the period open. Present only under a method that
+   * declares a stated range, which is the one case the date control is drawn. */
+  allTime?: boolean
+  /** publishedAfter and publishedBefore bound the period; absent under All time. */
+  publishedAfter?: string
+  publishedBefore?: string
 }
 
 /** ThreadScope is what a job was created with, for the strip in a thread. It is the
@@ -54,6 +64,11 @@ const props = withDefaults(defineProps<{
   workKinds?: Record<string, string>
   /** focusOnly is the saved answer to whether the named works are the whole shelf. */
   focusOnly?: boolean
+  /** allTime is the saved answer to the timeline's date question: no period chosen. */
+  allTime?: boolean
+  /** publishedAfter and publishedBefore are the saved period's bounds, ISO 8601. */
+  publishedAfter?: string
+  publishedBefore?: string
   sourceResults?: SourceOption[]
   sourceSearching?: boolean
   /** sourceTotal is every match excluding the works already chosen. */
@@ -79,6 +94,9 @@ const props = withDefaults(defineProps<{
   threadScope: undefined,
   workKinds: () => ({}),
   focusOnly: false,
+  allTime: true,
+  publishedAfter: '',
+  publishedBefore: '',
 })
 
 const emit = defineEmits<{
@@ -144,6 +162,30 @@ const draftWorkKinds = ref<Record<string, string>>({ ...props.workKinds })
  * addition to it. The difference is the search's reach, so it is the reader's answer
  * and not a property of the method. */
 const draftFocusOnly = ref(props.focusOnly)
+/** draftAllTime is the timeline's default: the reader has not narrowed the period. */
+const draftAllTime = ref(props.allTime)
+/** shallowRef, because a CalendarDate is a class: `ref` would deep-unwrap it into a
+ * proxy type and lose the methods `compare` and `toString` the range check needs. */
+const draftFrom = shallowRef<Day | null>(dayOf(props.publishedAfter))
+const draftTo = shallowRef<Day | null>(dayOf(props.publishedBefore))
+
+/** needsRange is true under a method that declares a stated range. It reads the draft's
+ * method, so the date control appears the moment the reader picks a timeline. */
+const needsRange = computed(
+  () =>
+    props.methods.find((m) => m.name === (staging.value ? draftMethod.value : props.method))
+      ?.needs_range === true,
+)
+
+
+/** shownAllTime is the switch's position: the draft while staging, the job's answer in a thread. */
+const shownAllTime = computed(() => (staging.value ? draftAllTime.value : props.allTime))
+
+/** rangeBlocked is the sentence that holds Save while a period is half-chosen. */
+const rangeBlocked = computed(() => {
+  if (!needsRange.value || draftAllTime.value) return ''
+  return rangeProblem(draftFrom.value, draftTo.value)
+})
 
 /** adopt copies the saved answer into the draft, which is the state Discard restores. */
 function adopt() {
@@ -153,10 +195,23 @@ function adopt() {
   draftWorks.value = [...props.works]
   draftWorkKinds.value = { ...props.workKinds }
   draftFocusOnly.value = props.focusOnly
+  draftAllTime.value = props.allTime
+  draftFrom.value = dayOf(props.publishedAfter)
+  draftTo.value = dayOf(props.publishedBefore)
 }
 
 watch(
-  () => [props.method, props.selectedKinds, props.newsMode, props.works, props.workKinds, props.focusOnly],
+  () => [
+    props.method,
+    props.selectedKinds,
+    props.newsMode,
+    props.works,
+    props.workKinds,
+    props.focusOnly,
+    props.allTime,
+    props.publishedAfter,
+    props.publishedBefore,
+  ],
   adopt,
   { deep: true },
 )
@@ -186,6 +241,7 @@ const blocked = computed(() => {
   if (noKinds.value) return 'Choose at least one type of work to search.'
   if (needsTwoWorks.value) return 'Compare sources needs at least two works to compare.'
   if (shownMethod.value === '') return 'Choose a method.'
+  if (rangeBlocked.value !== '') return rangeBlocked.value
   return ''
 })
 
@@ -195,11 +251,21 @@ const dirty = computed(
     draftMethod.value !== props.method ||
     draftNews.value !== props.newsMode ||
     draftFocusOnly.value !== props.focusOnly ||
+    draftAllTime.value !== props.allTime ||
+    (draftFrom.value?.toString() ?? '') !== (dayOf(props.publishedAfter)?.toString() ?? '') ||
+    (draftTo.value?.toString() ?? '') !== (dayOf(props.publishedBefore)?.toString() ?? '') ||
     draftWorks.value.length !== props.works.length ||
     draftWorks.value.some((work) => !props.works.includes(work)) ||
     draftKinds.value.length !== props.selectedKinds.length ||
     draftKinds.value.some((kind) => !props.selectedKinds.includes(kind)),
 )
+
+/** sentPeriod is the bounds the request carries, empty under All time or a half answer. */
+const sentPeriod = computed<{ after: string; before: string } | null>(() => {
+  if (!needsRange.value || draftAllTime.value) return null
+  if (rangeProblem(draftFrom.value, draftTo.value) !== '') return null
+  return rangeBounds(draftFrom.value!, draftTo.value!)
+})
 
 /** line is the collapsed sentence: the job's scope in a thread, the saved choice at staging. */
 const line = computed(() => {
@@ -219,6 +285,8 @@ const line = computed(() => {
     newsMode: props.newsMode,
     works: props.works,
     focusOnly: props.focusOnly,
+    from: dayOf(props.publishedAfter),
+    to: dayOf(props.publishedBefore),
   })
 })
 
@@ -327,6 +395,13 @@ function save() {
     workKinds: { ...draftWorkKinds.value },
     // Confining an empty shelf is not a narrower question, it is no question.
     focusOnly: kept.length > 0 && draftFocusOnly.value,
+    ...(needsRange.value
+      ? {
+          allTime: draftAllTime.value,
+          publishedAfter: sentPeriod.value?.after,
+          publishedBefore: sentPeriod.value?.before,
+        }
+      : {}),
   })
   setOpen(false)
 }
@@ -443,6 +518,50 @@ function chooseMethod(name: string) {
             journalism.
           </template>
         </p>
+      </div>
+
+      <!-- The date control belongs only to a method that declares a stated range. It
+           stays visible in a thread, disabled, because a period is part of the job's
+           ceiling rather than something a later turn may widen. -->
+      <div v-if="needsRange" class="flex flex-col gap-1.5" data-testid="scope-range">
+        <div class="flex items-center gap-2">
+          <Switch
+            id="scope-all-time"
+            :model-value="shownAllTime"
+            :disabled="busy || !staging"
+            data-testid="scope-all-time"
+            @update:model-value="draftAllTime = $event === true"
+          />
+          <label for="scope-all-time" class="text-xs font-medium" data-testid="scope-all-time-label">
+            All time
+          </label>
+        </div>
+        <p class="text-muted-foreground text-xs" data-testid="scope-range-hint">
+          <template v-if="shownAllTime">
+            Every year the library holds is searched, and the plan names the periods it
+            finds rather than the ones you asked for.
+          </template>
+          <template v-else>
+            Only works published inside the period are searched, so the plan's periods
+            come from the years you name.
+          </template>
+        </p>
+        <div v-if="!shownAllTime" class="flex flex-wrap items-end gap-2">
+          <DateFieldButton
+            label="From"
+            testid="scope-range-from"
+            :value="staging ? draftFrom : dayOf(props.publishedAfter)"
+            :disabled="busy || !staging"
+            @update:value="draftFrom = $event"
+          />
+          <DateFieldButton
+            label="To"
+            testid="scope-range-to"
+            :value="staging ? draftTo : dayOf(props.publishedBefore)"
+            :disabled="busy || !staging"
+            @update:value="draftTo = $event"
+          />
+        </div>
       </div>
 
       <ScopeWorksControl

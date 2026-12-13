@@ -222,7 +222,7 @@ const panelMaxHeight = computed(() => {
         <span class="font-display shrink-0 text-xs tracking-[0.14em] uppercase">{{ title }}</span>
         <span
           v-if="line !== ''"
-          class="text-muted-foreground truncate text-xs"
+          class="text-muted-foreground min-w-0 flex-1 text-xs leading-snug line-clamp-2"
           :data-testid="`${testid}-summary`"
         >
           {{ line }}

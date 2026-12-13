@@ -13,6 +13,9 @@ export function newsModeOf(scope: { news_mode?: string; include_journalism?: boo
   return scope.include_journalism === false ? 'exclude' : 'all'
 }
 
+/** Day is the part of a date a scope sentence names: the years, not the instant. */
+export type Day = { year: number }
+
 /** ScopeChoice is the saved answer to the research setup, in the shape the summary names. */
 export type ScopeChoice = {
   method: string
@@ -24,6 +27,9 @@ export type ScopeChoice = {
   works: string[]
   /** focusOnly says the works are the whole shelf rather than an addition to it. */
   focusOnly?: boolean
+  /** from and to bound a chosen period; both absent under All time. */
+  from?: Day | null
+  to?: Day | null
 }
 
 /** scopeSummary names in one line what a question will read, omitting every default. */
@@ -55,6 +61,11 @@ export function scopeSummary(choice: ScopeChoice): string {
     parts.push(choice.focusOnly === true ? '1 work only' : '1 work')
   } else if (choice.works.length > 1) {
     parts.push(choice.focusOnly === true ? `${choice.works.length} works only` : `${choice.works.length} works`)
+  }
+  // A period is named only when one was chosen: "All time" says nothing a reader who
+  // did not narrow anything needs to read back.
+  if (choice.from && choice.to) {
+    parts.push(`${choice.from.year}–${choice.to.year}`)
   }
   return parts.join(', ')
 }

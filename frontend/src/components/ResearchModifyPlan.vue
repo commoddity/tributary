@@ -7,6 +7,7 @@ import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
 import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import {
   Dialog,
   DialogContent,
@@ -36,6 +37,8 @@ const props = withDefaults(defineProps<{
   subQuestions: PlanSubQuestion[]
   works?: PlanWork[]
   busy?: boolean
+  /** focusOnly is whether named works are the whole shelf rather than an addition. */
+  focusOnly?: boolean
   /** Results of a source search, supplied by the parent. */
   sourceResults?: SourceOption[]
   suggestions?: PlanWork[]
@@ -51,6 +54,7 @@ const props = withDefaults(defineProps<{
   relations: () => [],
   works: () => [],
   busy: false,
+  focusOnly: false,
   sourceResults: () => [],
   suggestions: () => [],
   sourceSearching: false,
@@ -82,6 +86,8 @@ type PlanModification = {
   skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] } | null
   /** Set by Start: write the change, then approve. */
   thenApprove?: boolean
+  /** focusOnly is the reader's scope choice when it differs from the plan's. */
+  focusOnly?: boolean
 }
 
 const HELP =
@@ -144,6 +150,8 @@ const instruction = ref('')
 const addedSources = ref<string[]>([])
 const removedStaged = ref<string[]>([])
 const worksDialogOpen = ref(false)
+/** stagedFocusOnly is null until the reader touches the scope switch. */
+const stagedFocusOnly = ref<boolean | null>(null)
 
 /** stagedTexts holds a rewritten line keyed by sub-question id, so a sibling
  * keeps the text it had rather than being resent from a stale copy. */
@@ -161,7 +169,13 @@ function stageConcepts(concepts: ResearchConcept[]) {
 }
 
 const planFingerprint = computed(() =>
-  JSON.stringify([props.method, props.works ?? [], props.subQuestions ?? [], props.concepts ?? []]),
+  JSON.stringify([
+    props.method,
+    props.focusOnly,
+    props.works ?? [],
+    props.subQuestions ?? [],
+    props.concepts ?? [],
+  ]),
 )
 
 watch(planFingerprint, () => {
@@ -170,7 +184,14 @@ watch(planFingerprint, () => {
   instruction.value = ''
   stagedTexts.value = {}
   stagedConcepts.value = null
+  stagedFocusOnly.value = null
 })
+
+const focusOnlyEffective = computed(() => stagedFocusOnly.value ?? props.focusOnly)
+
+function stageFocusOnly(value: boolean) {
+  stagedFocusOnly.value = value
+}
 
 /** rewrittenLines are the sub-questions whose text the reader changed, in plan order. */
 const rewrittenLines = computed(() =>
@@ -197,6 +218,10 @@ const conceptsChanged = computed(
   () => stagedConcepts.value !== null && JSON.stringify(stagedConcepts.value) !== JSON.stringify(props.concepts),
 )
 
+const focusOnlyChanged = computed(
+  () => stagedFocusOnly.value !== null && stagedFocusOnly.value !== props.focusOnly,
+)
+
 const dirty = computed(
   () =>
     stagedMethodChange.value !== '' ||
@@ -204,7 +229,8 @@ const dirty = computed(
     removedStaged.value.length > 0 ||
     instruction.value.trim() !== '' ||
     rewrittenLines.value.length > 0 ||
-    conceptsChanged.value,
+    conceptsChanged.value ||
+    focusOnlyChanged.value,
 )
 
 /** heldWorks are the works the library holds, with the ones staged for removal dropped. */
@@ -285,12 +311,13 @@ function confirmRemove() {
   }
 }
 
-/** line is the strip's one-line hint: the method, how many works, and whether edits are pending. */
+/** line is the strip summary: method, works, scope, and whether edits are pending. */
 const line = computed(() => {
   const parts: string[] = [methodLabel(props.method)]
   const held = heldWorks.value.length + addedSources.value.length
   if (held > 0) {
     parts.push(`${held} source${held === 1 ? '' : 's'}`)
+    parts.push(focusOnlyEffective.value ? 'only these works' : 'include these works')
   }
   if (dirty.value) {
     parts.push('unsaved changes')
@@ -301,7 +328,7 @@ const line = computed(() => {
 /** modification is what both exits emit. One builder, because a staged field added
  * to one emit site and not the other silently drops the reader's edit. */
 function modification(thenApprove = false): PlanModification {
-  return {
+  const change: PlanModification = {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
     removedSources: [...removedStaged.value],
@@ -312,6 +339,10 @@ function modification(thenApprove = false): PlanModification {
       : null,
     thenApprove,
   }
+  if (focusOnlyChanged.value) {
+    change.focusOnly = focusOnlyEffective.value
+  }
+  return change
 }
 
 function apply() {
@@ -331,6 +362,7 @@ function clearStaged() {
   instruction.value = ''
   stagedTexts.value = {}
   stagedConcepts.value = null
+  stagedFocusOnly.value = null
 }
 
 /** askDiscard only asks when there is something to lose; a clean panel just shuts. */
@@ -395,9 +427,6 @@ function confirmStartDiscarding() {
     @close="closePanel"
   >
     <template #actions>
-      <span v-if="dirty" class="text-muted-foreground text-xs italic" data-testid="research-plan-dirty">
-        unsaved
-      </span>
       <!-- Start is disabled, not merely dimmed, while something else is running: a
            control that only looks disabled fires when the reader reaches it. -->
       <Button
@@ -517,9 +546,37 @@ function confirmStartDiscarding() {
       >
         <div class="flex flex-col gap-2" data-testid="research-plan-sources">
           <p class="text-muted-foreground text-xs">
-            These works are read as well as the corpus, so the report may also cite what else it
-            finds.
+            {{
+              focusOnlyEffective
+                ? 'Searches these works and nothing else. Every claim cites one of them.'
+                : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
+            }}
           </p>
+          <div
+            v-if="heldWorks.length + addedSources.length > 0"
+            class="border-border flex flex-col gap-1 rounded-md border px-2 py-1.5"
+            data-testid="research-plan-focus-scope"
+          >
+            <div class="flex items-center gap-2">
+              <Switch
+                id="research-plan-focus-only"
+                :model-value="focusOnlyEffective === true"
+                :disabled="busy"
+                data-testid="research-plan-focus-only"
+                @update:model-value="stageFocusOnly($event === true)"
+              />
+              <label for="research-plan-focus-only" class="text-xs font-medium" data-testid="research-plan-focus-only-label">
+                {{ focusOnlyEffective ? 'Only include these works' : 'Include these works' }}
+              </label>
+            </div>
+            <p class="text-muted-foreground text-xs" data-testid="research-plan-focus-only-hint">
+              {{
+                focusOnlyEffective
+                  ? 'Searches these works and nothing else. Every claim cites one of them, so a question they do not answer goes unanswered.'
+                  : 'Searches the whole library, and reads these works as well, so the report may also cite what else it finds.'
+              }}
+            </p>
+          </div>
           <!-- The one place a reader can act on a work the plan named and the
                library lacks. Saying it here, beside the control that searches,
                is more use than a note in the read-only plan above. -->

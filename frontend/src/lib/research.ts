@@ -32,6 +32,8 @@ export type ResearchPlan = {
   sub_questions: ResearchSubQuestion[]
   concepts: ResearchConcept[]
   relations: ResearchRelation[]
+  /** When true, harvest confines search to the plan's named works only. */
+  focus_only?: boolean
 }
 
 export type ResearchJob = {
@@ -275,6 +277,8 @@ export type ResearchMethod = {
   works_mode?: 'filter' | 'add'
   /** The sentence a reader sees when this method's requirement is unmet. */
   requirement?: string
+  /** True when the method declares a stated range, so the setup draws its date control. */
+  needs_range?: boolean
 }
 
 export async function listMethods(): Promise<ResearchMethod[]> {
@@ -454,6 +458,18 @@ export async function compileResearch(id: string): Promise<void> {
 
 export async function cancelResearch(id: string): Promise<ResearchJob> {
   const res = await fetch(`/v1/research/${encodeURIComponent(id)}/cancel`, {
+    method: 'POST',
+    headers: authHeaders(),
+  })
+  if (!res.ok) {
+    throw await readError(res)
+  }
+  return (await res.json()) as ResearchJob
+}
+
+/** stopResearch pauses a running job: its plan goes back to review, ready to change. */
+export async function stopResearch(id: string): Promise<ResearchJob> {
+  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/stop`, {
     method: 'POST',
     headers: authHeaders(),
   })

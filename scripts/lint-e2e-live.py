@@ -24,6 +24,9 @@ LIVE_MARKERS = re.compile(
     r"TRIBUTARY_E2E_LIVE|/v1/research|research/clarify|/mcp\b|signInWithPassword"
 )
 
+# A spec that stubs the whole API answers every request itself, so it drives nothing.
+STUBBED_API = re.compile(r"route\(\s*['\"]\*\*/v1/\*\*['\"]")
+
 
 def main() -> int:
     if not CONFIG.is_file() or not SPEC_DIR.is_dir():
@@ -41,6 +44,8 @@ def main() -> int:
         if spec.name in listed:
             continue
         if spec.name == "playback.spec.ts":
+            continue
+        if STUBBED_API.search(text):
             continue
         if LIVE_MARKERS.search(text):
             print(f"{spec}: drives the live stack but is not in the testIgnore "

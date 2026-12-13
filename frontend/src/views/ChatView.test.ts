@@ -643,7 +643,7 @@ describe('ChatView', () => {
       expect(question.text()).toContain('Research question')
       const transcript = wrapper.get('[role="log"]')
       expect(transcript.element.contains(question.element)).toBe(false)
-      expect(wrapper.get('[data-testid="research-status"]').text()).toContain('The plan is ready to read.')
+      expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
 
@@ -653,6 +653,65 @@ describe('ChatView', () => {
       })
       expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
+      wrapper.unmount()
+    })
+
+    it('stops a running job after confirmation and returns to the modify-plan dock', async () => {
+      stubStorage()
+      let stopCalled = false
+      let approved = false
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target.includes('/v1/research/job-1/approve') && (init?.method ?? 'GET') === 'POST') {
+          approved = true
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'harvesting',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/stop') && (init?.method ?? 'GET') === 'POST') {
+          stopCalled = true
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/research/job-1/events')) {
+          return new Response(new ReadableStream(), { status: 200, headers: { 'Content-Type': 'text/event-stream' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question,
+            state: approved && !stopCalled ? 'harvesting' : 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {},
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(wrapper.text()).toContain('Reading the corpus')
+      })
+
+      await wrapper.get('form').trigger('submit')
+      await vi.waitFor(() => {
+        expect(document.querySelector('[data-testid="research-cancel-confirm"]')).not.toBeNull()
+      })
+      ;(document.querySelector('[data-testid="research-cancel-confirm"]') as HTMLElement).click()
+      await vi.waitFor(() => {
+        expect(stopCalled).toBe(true)
+        expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="research-status"]').exists()).toBe(false)
+      })
       wrapper.unmount()
     })
 

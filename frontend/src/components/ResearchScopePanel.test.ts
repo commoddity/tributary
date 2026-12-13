@@ -12,7 +12,7 @@ const methods = [
     works_mode: 'filter' as const,
     requirement: 'At least 2 works',
   },
-  { name: 'build-a-timeline', description: 'Order by period.' },
+  { name: 'build-a-timeline', description: 'Order by period.', needs_range: true },
 ]
 
 const kinds = [
@@ -584,6 +584,63 @@ describe('ResearchScopePanel', () => {
     const float = body('scope-panel-float') as HTMLElement
     expect(parseFloat(float.style.width)).toBeCloseTo(720 * 1.15, 0)
     stub.mockRestore()
+    wrapper.unmount()
+  })
+})
+
+describe('ResearchScopePanel range', () => {
+  it('draws no date control under a method that declares no stated range', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    expect(body('scope-range')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('saves All time for a timeline only once something else changed', async () => {
+    const wrapper = mountPanel({ method: 'build-a-timeline' })
+    await openPanel(wrapper)
+    expect(body('scope-range')).not.toBeNull()
+    expect(body('scope-all-time')?.getAttribute('aria-checked')).toBe('true')
+    expect(body('scope-range-from')).toBeNull()
+
+    const select = body('scope-news-select') as HTMLSelectElement
+    select.value = 'only'
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+
+    const saved = wrapper.emitted('save')?.[0]?.[0] as Record<string, unknown>
+    expect(saved.allTime).toBe(true)
+    expect(saved.publishedAfter).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('blocks the save with a sentence when a period has no dates yet', async () => {
+    const wrapper = mountPanel({ method: 'build-a-timeline' })
+    await openPanel(wrapper)
+    ;(body('scope-all-time') as HTMLElement).click()
+    await flushPromises()
+
+    expect(body('scope-range-from')).not.toBeNull()
+    expect(body('scope-panel-blocked')?.textContent).toContain('first year')
+    expect((body('scope-save') as HTMLElement).hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('names the chosen period on the collapsed strip and sends its bounds', async () => {
+    const wrapper = mountPanel({
+      method: 'build-a-timeline',
+      allTime: false,
+      publishedAfter: '2010-03-01T00:00:00Z',
+      publishedBefore: '2020-06-30T23:59:59.999Z',
+    })
+    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('2010–2020')
+
+    await openPanel(wrapper)
+    expect(body('scope-all-time')?.getAttribute('aria-checked')).toBe('false')
+    expect(body('scope-range-from')?.textContent).toContain('1 March 2010')
+    expect(body('scope-range-to')?.textContent).toContain('30 June 2020')
     wrapper.unmount()
   })
 })

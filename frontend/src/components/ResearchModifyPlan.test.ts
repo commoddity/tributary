@@ -73,14 +73,15 @@ const plan = {
 }
 
 describe('ResearchModifyPlan strip', () => {
-  it('names itself and the plan it edits, with the actions in the strip', () => {
+  it('names itself and the plan it edits, with start in the strip only', () => {
     const wrapper = mountPlan({ ...plan, works: [{ title: 'A Study of Uneven Growth', in_corpus: true }] })
     const strip = el('research-plan-modify-strip')
     expect(strip.textContent).toContain('Modify research plan')
     expect(strip.textContent).toContain('1 source')
     expect(strip.textContent).toContain('Literature Review')
+    expect(strip.contains(el('research-plan-modify-apply'))).toBe(false)
+    expect(strip.contains(el('research-plan-start'))).toBe(true)
     expect(has('research-plan-modify-apply')).toBe(true)
-    expect(has('research-plan-start')).toBe(true)
     wrapper.unmount()
   })
 
@@ -118,12 +119,12 @@ describe('ResearchModifyPlan strip', () => {
     wrapper.unmount()
   })
 
-  it('shows the unsaved marker in the strip only once something is staged', async () => {
+  it('shows the unsaved marker in the footer only once something is staged', async () => {
     const wrapper = mountPlan(plan)
-    expect(has('research-plan-dirty')).toBe(false)
+    expect(has('research-plan-unsaved')).toBe(false)
 
     await wrapper.setProps({ stagedMethod: 'compare-sources' })
-    expect(el('research-plan-dirty').textContent?.trim()).toBe('unsaved')
+    expect(el('research-plan-unsaved').textContent?.trim()).toContain('unsaved')
     wrapper.unmount()
   })
 
@@ -134,7 +135,7 @@ describe('ResearchModifyPlan strip', () => {
     sense.value = 'a meaning the server refused to save'
     sense.dispatchEvent(new Event('input'))
     await flushPromises()
-    expect(has('research-plan-dirty')).toBe(true)
+    expect(has('research-plan-unsaved')).toBe(true)
 
     await wrapper.setProps({ busy: true })
     await flushPromises()
@@ -145,7 +146,7 @@ describe('ResearchModifyPlan strip', () => {
     expect((el('plan-skeleton-sense') as HTMLTextAreaElement).value).toBe(
       'a meaning the server refused to save',
     )
-    expect(has('research-plan-dirty')).toBe(true)
+    expect(has('research-plan-unsaved')).toBe(true)
     wrapper.unmount()
   })
 })
@@ -376,7 +377,7 @@ describe('ResearchModifyPlan edits', () => {
     await click('plan-skeleton-remove-concept')
     await click('plan-skeleton-remove-cancel')
 
-    expect(has('research-plan-dirty')).toBe(false)
+    expect(has('research-plan-unsaved')).toBe(false)
     await click('research-plan-modify-apply')
     expect(wrapper.emitted('modify')).toBeUndefined()
     wrapper.unmount()
@@ -475,6 +476,20 @@ describe('ResearchModifyPlan sources', () => {
     await flushPromises()
 
     expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('stages a focus-only scope change and sends it with the plan write', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      focusOnly: false,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+    })
+    await openBlock('works')
+    await click('research-plan-focus-only')
+    await click('research-plan-modify-apply')
+    const emitted = wrapper.emitted('modify') as [[{ focusOnly: boolean }]]
+    expect(emitted[0][0].focusOnly).toBe(true)
     wrapper.unmount()
   })
 
