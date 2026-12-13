@@ -355,6 +355,10 @@ and the plan's own commit is folded into the close-out.
 | S67 | Record which live specs run and which need data this stack lacks. | `644f815` |
 | S68 | Count what a plan edit's redraft costs. | `dcd7d7f` |
 | S69 | Record that a redraft's spend now reaches the ledger. | `fd176af` |
+| S70 | Name this turn's slices in the commit table. | `632a05e` |
+| S71 | Ask before an idea's removal takes its arrows with it. | `3084ae4` |
+| S72 | Save and discard from the panel footer, over only what it can change. | `f345902` |
+| S73 | Say how the panel saves now that nothing is written on a click. | `61ad10f` |
 
 The table stops at S11 and picks up again at S63; slices S13 to S62 are recorded in the branch's own
 history and were never copied into it. S12 was never used, so the count is not the gap's size.
