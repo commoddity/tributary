@@ -29,12 +29,15 @@ const props = withDefaults(defineProps<{
   /** required is true when the method needs at least two works. */
   required?: boolean
   label?: string
+  /** filterable hides the media-type pills where the scope is already fixed. */
+  filterable?: boolean
 }>(), {
   open: false,
   sourceResults: () => [],
   searching: false,
   required: false,
   label: 'Works',
+  filterable: true,
 })
 
 const emit = defineEmits<{
@@ -96,7 +99,9 @@ function toggleKind(kind: string) {
 /** selectable are the hits the reader has not already chosen. */
 const selectable = computed(() => props.sourceResults.filter((s) => !props.works.includes(s.title)))
 
-const noneHeld = computed(() => props.selectedKinds.length === 0)
+/** noneHeld is only a refusal when the reader can do something about it: with the
+ * filter hidden, the search is not the reader's to switch on. */
+const noneHeld = computed(() => props.filterable && props.selectedKinds.length === 0)
 
 function choose(option: SourceOption) {
   emit('add-work', option)
@@ -122,7 +127,7 @@ function close() {
           data-testid="works-dialog"
         >
       <DialogHeader class="border-border border-b px-5 pt-4 pb-3">
-        <DialogTitle>{{ required ? 'Works to compare' : 'Include specific sources' }}</DialogTitle>
+        <DialogTitle>{{ required ? 'Works to compare' : label }}</DialogTitle>
         <DialogDescription>
           {{
             required
@@ -153,7 +158,7 @@ function close() {
           </span>
         </div>
 
-        <div class="flex flex-wrap items-center gap-1.5" data-testid="works-dialog-kinds">
+        <div v-if="filterable" class="flex flex-wrap items-center gap-1.5" data-testid="works-dialog-kinds">
           <span class="text-muted-foreground text-xs">Media types</span>
           <button
             v-for="kind in offerable"

@@ -509,6 +509,7 @@ function chooseMethod(name: string) {
       :source-results="sourceResults"
       :searching="sourceSearching"
       :required="worksMode === 'filter'"
+      label="Include specific sources"
       @update:selected-kinds="setKinds"
       @add-work="addWork"
       @remove-work="removeWork"

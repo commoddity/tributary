@@ -46,14 +46,25 @@ async function type(text: string) {
 }
 
 describe('WorksSearchDialog', () => {
-  it('names the works control by the method it serves', async () => {
+  it('names the works control by the label the caller gives it', async () => {
     const compare = await mountDialog({ required: true })
     expect(body('works-dialog')?.textContent).toContain('Works to compare')
     compare.unmount()
 
-    const survey = await mountDialog({ required: false })
+    const survey = await mountDialog({ required: false, label: 'Include specific sources' })
     expect(body('works-dialog')?.textContent).toContain('Include specific sources')
     survey.unmount()
+  })
+
+  it('hides the media-type filter where the scope is already fixed', async () => {
+    const plan = await mountDialog({ required: false, label: 'Focus works', filterable: false })
+    expect(body('works-dialog-kinds')).toBeNull()
+    expect(body('works-dialog-no-kinds')).toBeNull()
+    plan.unmount()
+
+    const setup = await mountDialog({})
+    expect(body('works-dialog-kinds')).not.toBeNull()
+    setup.unmount()
   })
 
   it('says what the two modes do with the works', async () => {
