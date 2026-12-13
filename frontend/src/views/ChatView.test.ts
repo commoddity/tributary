@@ -76,7 +76,9 @@ async function mountChat() {
   signIn()
   await router.push({ path: '/', query: {} })
   await router.isReady()
-  const wrapper = mount(App, { global: { plugins: [router] } })
+  // Attached to the body because the panels portal their dialogs there, and a
+  // detached tree leaves those queries empty.
+  const wrapper = mount(App, { global: { plugins: [router] }, attachTo: document.body })
   await flushPromises()
   return wrapper
 }
@@ -515,12 +517,14 @@ describe('ChatView', () => {
       const transcript = wrapper.get('[role="log"]')
       expect(transcript.element.contains(question.element)).toBe(false)
       expect(wrapper.get('[data-testid="research-status"]').text()).toContain('The plan is ready to read.')
-      expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
 
       released?.()
       await vi.waitFor(() => {
         expect(wrapper.get('[data-testid="research-status"]').text()).toContain('Reading the corpus')
       })
+      expect(wrapper.find('[data-testid="research-plan-modify-toggle"]').exists()).toBe(false)
       expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
       wrapper.unmount()
     })

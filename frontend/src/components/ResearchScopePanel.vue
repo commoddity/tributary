@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { SlidersHorizontalIcon, XIcon } from '@lucide/vue'
+import { computed, ref, watch } from 'vue'
 
-import InfoTip from '@/components/InfoTip.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
+import ResearchDock from '@/components/ResearchDock.vue'
 import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
 import {
@@ -85,6 +84,12 @@ const emit = defineEmits<{
  * when mounted on its own. */
 const expanded = ref(props.open)
 
+const HELP =
+  'These decisions are made before the question is sent and stay with it: the method ' +
+  'decides what the research looks for and the shape of the report, and what the ' +
+  'question may read decides which works it can cite. Nothing here is stored until ' +
+  'you start a research session.'
+
 watch(
   () => props.open,
   (open) => {
@@ -93,6 +98,10 @@ watch(
 )
 
 function setOpen(value: boolean) {
+  if (value && !expanded.value) {
+    // A fresh look at the saved answer, never the draft a previous visit left.
+    adopt()
+  }
   expanded.value = value
   emit('update:open', value)
 }
@@ -260,16 +269,6 @@ watch(
 
 const confirmDiscard = ref(false)
 
-function toggleOpen() {
-  if (props.busy) return
-  if (expanded.value) {
-    requestClose()
-    return
-  }
-  adopt()
-  setOpen(true)
-}
-
 /** requestClose asks before dropping a draft; with nothing staged it simply closes. */
 function requestClose() {
   if (staging.value && dirty.value) {
@@ -309,303 +308,143 @@ function chooseMethod(name: string) {
   emit('update:method', name)
 }
 
-/* The body floats over the page rather than inside the transcript's scroll box: a
-   scroll container clips its overflow, so a panel placed above the strip inside
-   one is cut off at the top. */
-const anchorRef = ref<HTMLElement | null>(null)
-const anchorRect = ref<{ left: number; width: number; fromBottom: number } | null>(null)
-
-function measureAnchor() {
-  const el = anchorRef.value
-  if (!el) return
-  const rect = el.getBoundingClientRect()
-  anchorRect.value = {
-    left: rect.left,
-    width: rect.width,
-    fromBottom: window.innerHeight - rect.top + 6,
-  }
-}
-
-const bodyRef = ref<HTMLElement | null>(null)
-const bodyHeight = ref(0)
-
-let observer: ResizeObserver | null = null
-
-function measureBody() {
-  const el = bodyRef.value
-  if (el) bodyHeight.value = el.scrollHeight
-}
-
-function onViewportChange() {
-  if (!expanded.value) return
-  measureAnchor()
-}
-
-function stopMeasuring() {
-  window.removeEventListener('resize', onViewportChange)
-  window.removeEventListener('scroll', onViewportChange, true)
-  observer?.disconnect()
-  observer = null
-}
-
-watch(
-  expanded,
-  async (open) => {
-    if (!open) {
-      stopMeasuring()
-      return
-    }
-    measureAnchor()
-    await nextTick()
-    measureBody()
-    window.addEventListener('resize', onViewportChange)
-    window.addEventListener('scroll', onViewportChange, true)
-    if (typeof ResizeObserver === 'undefined') return
-    observer?.disconnect()
-    observer = new ResizeObserver(() => {
-      measureAnchor()
-      measureBody()
-    })
-    if (anchorRef.value) observer.observe(anchorRef.value)
-    if (bodyRef.value) observer.observe(bodyRef.value)
-  },
-  { immediate: true },
-)
-
-onBeforeUnmount(stopMeasuring)
-
-/** panelStyle pins the floating body above the strip, clear of the page beneath. The
- * body is a little wider than the strip and centred on it, so the header it hangs
- * from still reads as its anchor; the viewport clamps keep it on screen. */
-const panelStyle = computed(() => {
-  const rect = anchorRect.value
-  if (!rect) return { display: 'none' }
-  const width = Math.min(rect.width * 1.15, window.innerWidth - 24)
-  const centred = rect.left + rect.width / 2 - width / 2
-  const left = Math.max(12, Math.min(centred, window.innerWidth - width - 12))
-  return {
-    left: `${left}px`,
-    width: `${width}px`,
-    bottom: `${rect.fromBottom}px`,
-  }
-})
 </script>
 
 <template>
-  <div class="relative" data-testid="scope-panel">
-    <!-- The page behind the panel is not the page the reader is working on. A real
-         overlay rather than a shadow, because only an overlay can blur what it
-         covers; the dock itself is raised above it by the view while open. -->
-    <Teleport to="body">
-      <div
-        v-if="expanded"
-        class="fixed inset-0 z-30 bg-background/40 backdrop-blur-sm"
-        aria-hidden="true"
-        data-testid="scope-panel-overlay"
-        @click="requestClose"
+  <ResearchDock
+    :open="expanded"
+    testid="scope-panel"
+    title="Research setup"
+    :line="line"
+    :busy="busy"
+    :help="HELP"
+    @update:open="setOpen"
+    @close="requestClose"
+  >
+    <div class="flex flex-col gap-4 p-4">
+      <!-- A thread may change the method and nothing else: the kind, news and
+           date decisions are the ceiling its job was created with, and the
+           harvest has already been reading inside it. -->
+      <MethodPicker
+        :methods="methods"
+        :model-value="shownMethod"
+        :disabled="busy || !staging"
+        @update:model-value="chooseMethod"
       />
-    </Teleport>
 
-    <!-- The strip is the composer's own top band: square at the bottom, where the
-         field continues, so the two read as one box with a header. The whole band is
-         the control, with an inert label so a click anywhere on it toggles. -->
-    <div
-      ref="anchorRef"
-      class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
-      :class="busy ? 'opacity-50' : ''"
-      data-testid="scope-strip"
-    >
-      <button
-        type="button"
-        class="focus-visible:ring-ring/50 absolute inset-0 rounded-t-lg focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
-        :aria-expanded="expanded"
-        aria-controls="scope-panel-body"
-        aria-label="Research setup"
-        data-testid="scope-panel-toggle"
-        :disabled="busy"
-        @click="toggleOpen"
-      />
-      <span class="pointer-events-none flex min-w-0 flex-1 items-center gap-2">
-        <SlidersHorizontalIcon
-          aria-hidden="true"
-          class="text-muted-foreground size-4 shrink-0"
-          data-testid="scope-panel-icon"
-        />
-        <span class="font-display shrink-0 text-xs tracking-[0.14em] uppercase">Research setup</span>
-        <span v-if="!expanded" class="text-muted-foreground truncate text-xs" data-testid="scope-panel-summary">
-          {{ line }}
-        </span>
-      </span>
-      <span v-if="!staging && expanded" class="text-muted-foreground pointer-events-none shrink-0 text-xs italic">
-        set when this question was asked
-      </span>
-      <span class="relative z-10">
-        <InfoTip name="research setup" side="top">
-          These decisions are made before the question is sent and stay with it: the method
-          decides what the research looks for and the shape of the report, and what the
-          question may read decides which works it can cite. Nothing here is stored until
-          you start a research session.
-        </InfoTip>
-      </span>
-    </div>
-
-    <!-- Fixed to the strip's measured rect and portalled out of every scrolling or
-         clipping ancestor. Opening it covers the page instead of moving it, and a
-         method switch animates the body's own height. -->
-    <Teleport to="body">
-      <div
-        v-if="expanded"
-        class="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none fixed z-50"
-        :style="panelStyle"
-        data-testid="scope-panel-float"
-      >
-        <div
-          class="border-border bg-popover text-popover-foreground overflow-hidden rounded-lg border shadow-2xl transition-[height] duration-200 ease-out motion-reduce:transition-none"
-          :style="{ height: `${bodyHeight}px` }"
-        >
-          <div id="scope-panel-body" ref="bodyRef" class="max-h-[70vh] overflow-y-auto">
-            <!-- Sticky, so the way out is on screen however far the body is
-                 scrolled: the panel can be taller than the window. -->
-            <div class="border-border bg-popover sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4 py-2">
-              <span class="font-display text-xs tracking-[0.14em] uppercase">Research setup</span>
-              <button
-                type="button"
-                class="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
-                aria-label="Close research setup"
-                data-testid="scope-panel-close"
-                @click="requestClose"
-              >
-                <XIcon aria-hidden="true" class="size-4" />
-              </button>
-            </div>
-            <div class="flex flex-col gap-4 p-4">
-              <!-- A thread may change the method and nothing else: the kind, news and
-                   date decisions are the ceiling its job was created with, and the
-                   harvest has already been reading inside it. -->
-              <MethodPicker
-                :methods="methods"
-                :model-value="shownMethod"
-                :disabled="busy || !staging"
-                @update:model-value="chooseMethod"
-              />
-
-              <div class="flex flex-col gap-1.5" data-testid="scope-kinds">
-                <span class="text-xs font-medium">Media types</span>
-                <p class="text-muted-foreground text-xs">
-                  What media types to include in the research. Deselected media types will be
-                  excluded.
-                </p>
-                <div class="flex flex-wrap gap-1">
-                  <button
-                    v-for="kind in offerable"
-                    :key="kind.kind"
-                    type="button"
-                    class="rounded-full border px-2 py-0.5 text-xs transition-colors disabled:opacity-50"
-                    :class="toggleKindOn(kind.kind) ? 'bg-foreground text-background border-foreground' : 'bg-muted border-border'"
-                    :aria-pressed="toggleKindOn(kind.kind)"
-                    :disabled="busy || !staging"
-                    data-testid="scope-kind-pill"
-                    @click="toggleKind(kind.kind)"
-                  >
-                    {{ kindLabel(kind.kind) }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="flex flex-col gap-1.5" data-testid="scope-news">
-                <span class="text-xs font-medium">News outlets</span>
-                <div class="flex items-start gap-2">
-                  <Switch
-                    id="scope-news-switch"
-                    aria-label="News outlets"
-                    :model-value="shownNews"
-                    :disabled="busy || !staging"
-                    @update:model-value="draftNews = $event"
-                  />
-                  <p class="text-muted-foreground text-xs">
-                    Outlets marked as journalism, which report events. This does not separate a
-                    paper from an opinion piece. Off drops those documents from the library.
-                  </p>
-                </div>
-              </div>
-
-              <div v-if="worksMode !== ''" class="flex flex-col gap-1.5" data-testid="scope-works">
-                <span class="text-xs font-medium">
-                  {{ worksMode === 'filter' ? 'Works to compare' : 'Include specific sources' }}
-                </span>
-                <p class="text-muted-foreground text-xs">
-                  {{
-                    worksMode === 'filter'
-                      ? 'The works this comparison sets against each other. These and only these are searched.'
-                      : 'Search and select works that must be included in the research.'
-                  }}
-                </p>
-                <ul v-if="shownWorks.length > 0" class="flex flex-wrap gap-1" data-testid="scope-works-chosen">
-                  <li
-                    v-for="work in shownWorks"
-                    :key="work"
-                    class="border-border bg-background flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
-                  >
-                    {{ work }}
-                    <button
-                      v-if="staging"
-                      type="button"
-                      :aria-label="`Remove ${work}`"
-                      :disabled="busy"
-                      @click="removeWork(work)"
-                    >
-                      ×
-                    </button>
-                  </li>
-                </ul>
-                <Button
-                  v-if="staging"
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  class="self-start"
-                  :disabled="busy"
-                  data-testid="scope-choose-works"
-                  @click="worksOpen = true"
-                >
-                  {{ shownWorks.length > 0 ? 'Change works' : 'Choose works' }}
-                </Button>
-              </div>
-
-              <p v-if="blocked !== ''" class="text-destructive text-xs" role="status" data-testid="scope-panel-blocked">
-                {{ blocked }}
-              </p>
-
-              <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">                <span v-if="dropWarning !== ''" class="text-amber-700 dark:text-amber-300 mr-auto text-xs" data-testid="scope-drop-warning">
-                  {{ dropWarning }}
-                </span>
-                <span v-else-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="scope-dirty">
-                  Unsaved changes
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  data-testid="scope-discard"
-                  @click="requestClose"
-                >
-                  Discard
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  :disabled="!dirty || blocked !== '' || busy"
-                  data-testid="scope-save"
-                  @click="save"
-                >
-                  Save
-                </Button>
-              </div>
-            </div>
-          </div>
+      <div class="flex flex-col gap-1.5" data-testid="scope-kinds">
+        <span class="text-xs font-medium">Media types</span>
+        <p class="text-muted-foreground text-xs">
+          What media types to include in the research. Deselected media types will be
+          excluded.
+        </p>
+        <div class="flex flex-wrap gap-1">
+          <button
+            v-for="kind in offerable"
+            :key="kind.kind"
+            type="button"
+            class="rounded-full border px-2 py-0.5 text-xs transition-colors disabled:opacity-50"
+            :class="toggleKindOn(kind.kind) ? 'bg-foreground text-background border-foreground' : 'bg-muted border-border'"
+            :aria-pressed="toggleKindOn(kind.kind)"
+            :disabled="busy || !staging"
+            data-testid="scope-kind-pill"
+            @click="toggleKind(kind.kind)"
+          >
+            {{ kindLabel(kind.kind) }}
+          </button>
         </div>
       </div>
-    </Teleport>
+
+      <div class="flex flex-col gap-1.5" data-testid="scope-news">
+        <span class="text-xs font-medium">News outlets</span>
+        <div class="flex items-start gap-2">
+          <Switch
+            id="scope-news-switch"
+            aria-label="News outlets"
+            :model-value="shownNews"
+            :disabled="busy || !staging"
+            @update:model-value="draftNews = $event"
+          />
+          <p class="text-muted-foreground text-xs">
+            Outlets marked as journalism, which report events. This does not separate a
+            paper from an opinion piece. Off drops those documents from the library.
+          </p>
+        </div>
+      </div>
+
+      <div v-if="worksMode !== ''" class="flex flex-col gap-1.5" data-testid="scope-works">
+        <span class="text-xs font-medium">
+          {{ worksMode === 'filter' ? 'Works to compare' : 'Include specific sources' }}
+        </span>
+        <p class="text-muted-foreground text-xs">
+          {{
+            worksMode === 'filter'
+              ? 'The works this comparison sets against each other. These and only these are searched.'
+              : 'Search and select works that must be included in the research.'
+          }}
+        </p>
+        <ul v-if="shownWorks.length > 0" class="flex flex-wrap gap-1" data-testid="scope-works-chosen">
+          <li
+            v-for="work in shownWorks"
+            :key="work"
+            class="border-border bg-background flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+          >
+            {{ work }}
+            <button
+              v-if="staging"
+              type="button"
+              :aria-label="`Remove ${work}`"
+              :disabled="busy"
+              @click="removeWork(work)"
+            >
+              ×
+            </button>
+          </li>
+        </ul>
+        <Button
+          v-if="staging"
+          type="button"
+          variant="outline"
+          size="sm"
+          class="self-start"
+          :disabled="busy"
+          data-testid="scope-choose-works"
+          @click="worksOpen = true"
+        >
+          {{ shownWorks.length > 0 ? 'Change works' : 'Choose works' }}
+        </Button>
+      </div>
+
+      <p v-if="blocked !== ''" class="text-destructive text-xs" role="status" data-testid="scope-panel-blocked">
+        {{ blocked }}
+      </p>
+
+      <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">        <span v-if="dropWarning !== ''" class="text-amber-700 dark:text-amber-300 mr-auto text-xs" data-testid="scope-drop-warning">
+          {{ dropWarning }}
+        </span>
+        <span v-else-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="scope-dirty">
+          Unsaved changes
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-testid="scope-discard"
+          @click="requestClose"
+        >
+          Discard
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          :disabled="!dirty || blocked !== '' || busy"
+          data-testid="scope-save"
+          @click="save"
+        >
+          Save
+        </Button>
+      </div>
+    </div>
 
     <Dialog v-model:open="confirmDiscard">
       <DialogContent class="sm:max-w-md">
@@ -640,5 +479,5 @@ const panelStyle = computed(() => {
       @remove-work="removeWork"
       @search="searchWorks"
     />
-  </div>
+  </ResearchDock>
 </template>

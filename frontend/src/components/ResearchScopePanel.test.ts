@@ -75,7 +75,7 @@ describe('ResearchScopePanel', () => {
   it('leaves the composer under the blur, so only the app chrome stays crisp', async () => {
     const wrapper = mountPanel()
     await openPanel(wrapper)
-    const strip = wrapper.get('[data-testid="scope-strip"]')
+    const strip = wrapper.get('[data-testid="scope-panel-strip"]')
     expect(strip.classes()).not.toContain('z-40')
     const overlay = body('scope-panel-overlay') as HTMLElement
     expect(overlay.className).toContain('z-30')
@@ -88,13 +88,13 @@ describe('ResearchScopePanel', () => {
     expect(wrapper.get('[data-testid="scope-panel-toggle"]').attributes('aria-expanded')).toBe('true')
     expect(body('scope-panel-float')).not.toBeNull()
     expect(body('scope-panel-overlay')).not.toBeNull()
-    expect(wrapper.element.contains(body('scope-panel-float'))).toBe(false)
+    expect(wrapper.element.contains(body('scope-panel-float'))).toBe(true)
     wrapper.unmount()
   })
 
   it('keeps the strip attached to the composer with square bottom corners', () => {
     const wrapper = mountPanel()
-    const classes = wrapper.get('[data-testid="scope-strip"]').classes()
+    const classes = wrapper.get('[data-testid="scope-panel-strip"]').classes()
     expect(classes).toContain('rounded-t-lg')
     expect(classes).toContain('border-b')
     expect(classes).not.toContain('rounded-b-lg')
@@ -103,7 +103,7 @@ describe('ResearchScopePanel', () => {
 
   it('makes the whole strip one control, with the hover on the band itself', () => {
     const wrapper = mountPanel()
-    const strip = wrapper.get('[data-testid="scope-strip"]')
+    const strip = wrapper.get('[data-testid="scope-panel-strip"]')
     expect(strip.classes()).toContain('hover:bg-muted')
     const toggle = wrapper.get('[data-testid="scope-panel-toggle"]')
     expect(toggle.classes()).toContain('absolute')

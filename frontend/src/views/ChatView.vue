@@ -152,8 +152,9 @@ const scopeWorks = ref<string[]>([])
 /** scopeWorkKinds is each chosen work's media type, so the panel can warn before a
  * deselected pill takes a work away. */
 const scopeWorkKinds = ref<Record<string, string>>({})
-/** scopeOpen disables the composer beside it, so one open panel cannot leave two ways in. */
-const scopeOpen = ref(false)
+/** dockOpen is whether whichever context strip is mounted has its panel open, which
+ * disables the composer beside it: one surface takes input at a time. */
+const dockOpen = ref(false)
 /** planStagedMethod is the method the strip picked for a plan awaiting review. */
 const planStagedMethod = ref('')
 /** The setup panel's own source search, so a comparison can name its works before the job exists. */
@@ -998,8 +999,18 @@ const hideScopeStrip = computed(
   () => researchStatus.value !== '' || runningResearchState(openJobState.value),
 )
 
+/** dockContext names the one strip the thread's dock shows.
+ *
+ * `running` is not a context: no strip shows while a turn runs. `plan` wins over `continue`. */
+const dockContext = computed<'none' | 'setup' | 'plan' | 'continue'>(() => {
+  if (hideScopeStrip.value) return 'none'
+  if (activePlan.value !== null) return 'plan'
+  if (latestReportJobId.value !== '') return 'continue'
+  return 'setup'
+})
+
 watch(hideScopeStrip, (hidden) => {
-  if (hidden) scopeOpen.value = false
+  if (hidden) dockOpen.value = false
 })
 
 async function followResearch(jobId: string) {
@@ -1229,8 +1240,10 @@ async function removeChat(id: string) {
   }
 }
 
-/** inputTakenElsewhere is true while a surface other than the composer owns the keyboard. */
-const inputTakenElsewhere = computed(() => scopeOpen.value)
+/** inputTakenElsewhere is true while a surface other than the composer owns the keyboard.
+ * The continuation strip is not one: it configures the turn the composer sends, so the
+ * reader types into the composer while it is open. */
+const inputTakenElsewhere = computed(() => dockOpen.value && dockContext.value !== 'continue')
 
 const composerLocked = computed(() => {
   if (inputTakenElsewhere.value) {
@@ -1521,7 +1534,7 @@ function answerError(message: string): string {
                      and what it may read are decisions made before typing, and the
                      thread has no other surface for them. -->
                 <ResearchScopePanel
-                  v-model:open="scopeOpen"
+                  v-model:open="dockOpen"
                   :methods="researchMethods"
                   :kinds="scopeKinds"
                   :method="scopeMethod"
@@ -1654,19 +1667,23 @@ function answerError(message: string): string {
       </div>
       <!-- The dock is for a thread that exists. On the empty state the composer sits under
            the examples instead, and two live prompt boxes would be two places to type.
-           It stays under the research setup's blur: only the app header is excluded. -->
+           It stays under the research setup's blur: only the app header is excluded. The
+           continuation strip is the exception, because the reader types the turn into the
+           composer while it is open, so that dock rises above the blur with the header. -->
       <div
         v-if="messages.length > 0"
-        class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        class="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        :class="dockOpen && dockContext === 'continue' ? 'z-40' : 'z-20'"
         data-testid="composer-dock"
       >
-        <!-- The same setup strip as the start screen, in its read-only thread form:
-             the kind, news and date decisions are the ceiling the running job was
-             created with, but the method can still be changed before Start. Hidden
-             while a turn runs, where the status line is the only band worth reading. -->
+        <!-- One strip, in whatever context the thread is in: the setup before a
+             question, the plan's editor while one awaits review, the continuation
+             after a report. Only one is ever mounted, so the reader never faces two
+             bands of chrome over one prompt. It is hidden while a turn runs, where
+             the status line is the only band worth reading. -->
         <ResearchScopePanel
-          v-if="!hideScopeStrip"
-          v-model:open="scopeOpen"
+          v-if="dockContext === 'setup'"
+          v-model:open="dockOpen"
           mode="thread"
           :methods="researchMethods"
           :kinds="scopeKinds"
@@ -1698,7 +1715,8 @@ function answerError(message: string): string {
              reader already looks, and it stays on screen while a long plan or
              report above it is scrolled. -->
         <ResearchModifyPlan
-          v-if="activePlan"
+          v-if="dockContext === 'plan' && activePlan"
+          v-model:open="dockOpen"
           :method="activePlan.payload?.method ?? ''"
           :staged-method="planStagedMethod"
           :concepts="activePlan.payload?.concepts ?? []"
@@ -1724,11 +1742,10 @@ function answerError(message: string): string {
         <template v-else>
           <!-- The follow-up panel. It continues a finished report, so what it holds is
                what the next turn inherits and what it aims at — not an edit of the plan
-               that produced the report. Collapsed by default: it sits under a long
-               report, and the reader's first act is usually to read. -->
+               that produced the report. -->
           <FollowUpPanel
-            v-if="latestReportJobId !== ''"
-            class="mb-2"
+            v-if="dockContext === 'continue'"
+            v-model:open="dockOpen"
             :open-questions="stillOpen"
             :citations="conversationSources"
             :method="inheritedMethod"
