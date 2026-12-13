@@ -113,6 +113,8 @@ const researchRequest = 'research'
 export type ResearchScope = {
   kinds?: string[]
   includeJournalism?: boolean
+  /** newsMode is the three-way choice; it supersedes includeJournalism when set. */
+  newsMode?: 'all' | 'only' | 'exclude'
   publishedAfter?: string
   publishedBefore?: string
   rangeStated?: boolean
@@ -148,8 +150,13 @@ export async function createResearch(
   if (scope.kinds && scope.kinds.length > 0) {
     body.kinds = scope.kinds
   }
-  if (scope.includeJournalism === false) {
-    // Omitted means include, so only an explicit exclusion is sent.
+  if (scope.newsMode && scope.newsMode !== 'all') {
+    // Omitted means all, so only a narrower choice is sent. The boolean goes with
+    // it for a server that does not yet read the mode.
+    body.news_mode = scope.newsMode
+    body.include_journalism = scope.newsMode !== 'exclude'
+  } else if (scope.includeJournalism === false) {
+    // A caller that only has the boolean still narrows the search.
     body.include_journalism = false
   }
   if (scope.publishedAfter) {

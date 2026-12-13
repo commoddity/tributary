@@ -63,17 +63,41 @@ type ResearchJob struct {
 // range the reader never answered.
 type JobScope struct {
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    *time.Time
 	PublishedBefore   *time.Time
 	RangeStated       bool
 }
 
+const (
+	NewsAll     = "all"
+	NewsOnly    = "only"
+	NewsExclude = "exclude"
+)
+
 // DefaultScope is what a caller that names no scope gets: every held kind, news
 // included, and a stated range. It is a function rather than a zero value
 // because this struct's zero value would exclude news outlets.
 func DefaultScope() JobScope {
-	return JobScope{IncludeJournalism: true, RangeStated: true}
+	return JobScope{IncludeJournalism: true, NewsMode: NewsAll, RangeStated: true}
+}
+
+func normalizeNewsMode(mode string) string {
+	switch mode {
+	case NewsOnly, NewsExclude:
+		return mode
+	default:
+		return NewsAll
+	}
+}
+
+func storedNewsMode(mode string, includeJournalism bool) string {
+	read := normalizeNewsMode(mode)
+	if read == NewsAll && !includeJournalism {
+		return NewsExclude
+	}
+	return read
 }
 
 // ResearchFinish is the transition a worker commits with its step output.
@@ -176,8 +200,9 @@ func (s *Store) SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnl
 
 // SetResearchScope writes the resolved scope a job was created with.
 func (s *Store) SetResearchScope(ctx context.Context, id uuid.UUID, scope JobScope) error {
+	mode := storedNewsMode(scope.NewsMode, scope.IncludeJournalism)
 	err := db.New(s.pool).SetResearchScope(ctx, db.SetResearchScopeParams{
-		ID: pgUUID(id), IncludeJournalism: scope.IncludeJournalism,
+		ID: pgUUID(id), IncludeJournalism: mode != NewsExclude, NewsMode: mode,
 		Kinds:           nonNilStrings(scope.Kinds),
 		PublishedAfter:  timestamptzOrNull(scope.PublishedAfter),
 		PublishedBefore: timestamptzOrNull(scope.PublishedBefore),
@@ -189,9 +214,10 @@ func (s *Store) SetResearchScope(ctx context.Context, id uuid.UUID, scope JobSco
 	return nil
 }
 
-func jobScopeOf(includeJournalism bool, kinds []string, after, before pgtype.Timestamptz, rangeStated bool) JobScope {
+func jobScopeOf(includeJournalism bool, newsMode string, kinds []string, after, before pgtype.Timestamptz, rangeStated bool) JobScope {
+	mode := storedNewsMode(newsMode, includeJournalism)
 	return JobScope{
-		IncludeJournalism: includeJournalism, Kinds: kinds,
+		IncludeJournalism: mode != NewsExclude, NewsMode: mode, Kinds: kinds,
 		PublishedAfter: timestamptzPtr(after), PublishedBefore: timestamptzPtr(before),
 		RangeStated: rangeStated,
 	}
@@ -229,7 +255,7 @@ func (s *Store) ClaimResearchJob(ctx context.Context, worker string, lease time.
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
-	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
 
@@ -250,7 +276,7 @@ func (s *Store) ClaimResearchJobByID(ctx context.Context, id uuid.UUID, worker s
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
-	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, true, nil
 }
 
@@ -484,7 +510,7 @@ func (s *Store) GetResearchJob(ctx context.Context, id uuid.UUID) (ResearchJob, 
 	job.FollowUpOf = parentJobOf(row.FollowUpOf)
 	job.FocusWorks = row.FocusWorks
 	job.FocusOnly = row.FocusOnly
-	job.Scope = jobScopeOf(row.IncludeJournalism, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
+	job.Scope = jobScopeOf(row.IncludeJournalism, row.NewsMode, row.Kinds, row.PublishedAfter, row.PublishedBefore, row.RangeStated)
 	return job, nil
 }
 

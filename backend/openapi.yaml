@@ -48,6 +48,10 @@ components:
             include_journalism:
               type: boolean
               description: False when outlets marked as journalism were dropped.
+            news_mode:
+              type: string
+              enum: [all, only, exclude]
+              description: The stored three-way news choice.
             published_after: {type: string, format: date-time}
             published_before: {type: string, format: date-time}
             range_stated:
@@ -1187,6 +1191,14 @@ paths:
                     Whether outlets the provider marked as journalism may be cited.
                     Omitted means included, so a caller that does not set it is
                     unaffected; an explicit false drops those documents.
+                news_mode:
+                  type: string
+                  enum: [all, only, exclude]
+                  description: >
+                    The three-way form of the news choice. `all` reads every outlet,
+                    `only` reads just those marked as journalism, and `exclude`
+                    drops them. Omitted falls back to `include_journalism`, which
+                    can express only `all` and `exclude`.
                 published_after:
                   type: string
                   format: date-time

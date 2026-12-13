@@ -55,7 +55,7 @@ WHERE j.id = (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobParams struct {
@@ -84,6 +84,7 @@ type ClaimResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -114,6 +115,7 @@ func (q *Queries) ClaimResearchJob(ctx context.Context, arg ClaimResearchJobPara
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
@@ -133,7 +135,7 @@ WHERE j.id = $3
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type ClaimResearchJobByIDParams struct {
@@ -163,6 +165,7 @@ type ClaimResearchJobByIDRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -193,6 +196,7 @@ func (q *Queries) ClaimResearchJobByID(ctx context.Context, arg ClaimResearchJob
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
@@ -311,7 +315,7 @@ const getResearchJob = `-- name: GetResearchJob :one
 SELECT id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, plan, plan_revision, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 FROM research_jobs
 WHERE id = $1
 `
@@ -338,6 +342,7 @@ type GetResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -369,6 +374,7 @@ func (q *Queries) GetResearchJob(ctx context.Context, id pgtype.UUID) (GetResear
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
@@ -428,7 +434,7 @@ INSERT INTO research_jobs (
 RETURNING id, owner_subject, question, state, method, budget_usd, spend_usd,
   review_rounds, evidence_count, error, request_id, lease_until, leased_by,
   created_at, updated_at, follow_up_of, focus_works, focus_only,
-  include_journalism, kinds, published_after, published_before, range_stated
+  include_journalism, news_mode, kinds, published_after, published_before, range_stated
 `
 
 type InsertResearchJobParams struct {
@@ -463,6 +469,7 @@ type InsertResearchJobRow struct {
 	FocusWorks        []string
 	FocusOnly         bool
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -502,6 +509,7 @@ func (q *Queries) InsertResearchJob(ctx context.Context, arg InsertResearchJobPa
 		&i.FocusWorks,
 		&i.FocusOnly,
 		&i.IncludeJournalism,
+		&i.NewsMode,
 		&i.Kinds,
 		&i.PublishedAfter,
 		&i.PublishedBefore,
@@ -887,16 +895,18 @@ func (q *Queries) SetResearchPlan(ctx context.Context, arg SetResearchPlanParams
 const setResearchScope = `-- name: SetResearchScope :exec
 UPDATE research_jobs SET
   include_journalism = $1::boolean,
-  kinds = $2::text[],
-  published_after = $3::timestamptz,
-  published_before = $4::timestamptz,
-  range_stated = $5::boolean,
+  news_mode = $2::text,
+  kinds = $3::text[],
+  published_after = $4::timestamptz,
+  published_before = $5::timestamptz,
+  range_stated = $6::boolean,
   updated_at = now()
-WHERE id = $6
+WHERE id = $7
 `
 
 type SetResearchScopeParams struct {
 	IncludeJournalism bool
+	NewsMode          string
 	Kinds             []string
 	PublishedAfter    pgtype.Timestamptz
 	PublishedBefore   pgtype.Timestamptz
@@ -907,6 +917,7 @@ type SetResearchScopeParams struct {
 func (q *Queries) SetResearchScope(ctx context.Context, arg SetResearchScopeParams) error {
 	_, err := q.db.Exec(ctx, setResearchScope,
 		arg.IncludeJournalism,
+		arg.NewsMode,
 		arg.Kinds,
 		arg.PublishedAfter,
 		arg.PublishedBefore,

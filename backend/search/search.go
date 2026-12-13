@@ -469,6 +469,9 @@ func filterCount(f store.Filter) int {
 	if f.ExcludeNews {
 		n++
 	}
+	if f.NewsOnly {
+		n++
+	}
 	return n
 }
 
@@ -477,7 +480,7 @@ func storeFilter(req SearchRequest) store.Filter {
 		Kinds: req.Kinds, PublishedAfter: req.PublishedAfter, PublishedBefore: req.PublishedBefore,
 		Topics: req.Topics, Sources: req.Sources, Language: req.Language,
 		Provider: req.Provider, DocumentIDs: req.DocumentIDs,
-		ProseOnly: req.ProseOnly, ExcludeNews: req.ExcludeNews,
+		ProseOnly: req.ProseOnly, ExcludeNews: req.ExcludeNews, NewsOnly: req.NewsOnly,
 	}
 }
 

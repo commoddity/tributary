@@ -309,6 +309,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		Mode            string     `json:"mode"`
 		Kinds           []string   `json:"kinds"`
 		IncludeNews     *bool      `json:"include_journalism"`
+		NewsMode        string     `json:"news_mode"`
 		PublishedAfter  *time.Time `json:"published_after"`
 		PublishedBefore *time.Time `json:"published_before"`
 		RangeStated     *bool      `json:"range_stated"`
@@ -349,7 +350,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 		})
 	} else {
 		scope, serr := h.runner.ResolveJobScopeRequest(r.Context(), research.JobScopeRequest{
-			Kinds: body.Kinds, IncludeJournalism: body.IncludeNews,
+			Kinds: body.Kinds, IncludeJournalism: body.IncludeNews, NewsMode: body.NewsMode,
 			PublishedAfter: body.PublishedAfter, PublishedBefore: body.PublishedBefore,
 			RangeStated: body.RangeStated,
 		})
@@ -754,6 +755,8 @@ func (h *researchHandler) writeScopeErr(w http.ResponseWriter, err error) {
 		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "the from date is after the to date")
 	case errors.Is(err, research.ErrScopeRangeSilent):
 		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "say whether the range was chosen, or clear the dates")
+	case errors.Is(err, research.ErrScopeUnknownNewsMode):
+		writeAPIError(w, http.StatusBadRequest, "invalid_scope", "news mode must be all, only or exclude")
 	default:
 		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "scope_resolve_failed")
 	}
@@ -832,12 +835,12 @@ func researchJSON(view research.View) map[string]any {
 }
 
 func scopeJSON(scope store.JobScope) map[string]any {
-	if len(scope.Kinds) == 0 && scope.PublishedAfter == nil && scope.PublishedBefore == nil {
+	if len(scope.Kinds) == 0 && scope.PublishedAfter == nil && scope.PublishedBefore == nil && scope.NewsMode == "" {
 		return nil
 	}
 	out := map[string]any{
 		"kinds": scope.Kinds, "include_journalism": scope.IncludeJournalism,
-		"range_stated": scope.RangeStated,
+		"news_mode": scope.NewsMode, "range_stated": scope.RangeStated,
 	}
 	if scope.PublishedAfter != nil {
 		out["published_after"] = scope.PublishedAfter.UTC().Format(time.RFC3339)

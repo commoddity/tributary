@@ -1,6 +1,18 @@
 import { kindLabel } from './kind-label'
 import { methodLabel } from './method-label'
 
+/** NewsMode is the three-way news choice: every outlet, only those marked as
+ * journalism, or neither. A boolean could not hold the middle one. */
+export type NewsMode = 'all' | 'only' | 'exclude'
+
+/** newsModeOf reads a stored scope, falling back to the old boolean. */
+export function newsModeOf(scope: { news_mode?: string; include_journalism?: boolean }): NewsMode {
+  if (scope.news_mode === 'only' || scope.news_mode === 'exclude') {
+    return scope.news_mode
+  }
+  return scope.include_journalism === false ? 'exclude' : 'all'
+}
+
 /** ScopeChoice is the saved answer to the research setup, in the shape the summary names. */
 export type ScopeChoice = {
   method: string
@@ -8,7 +20,7 @@ export type ScopeChoice = {
   selectedKinds: string[]
   /** offerableKinds are the kinds the library actually holds, so the default can be named. */
   offerableKinds: string[]
-  includeNews: boolean
+  newsMode: NewsMode
   works: string[]
 }
 
@@ -29,8 +41,11 @@ export function scopeSummary(choice: ScopeChoice): string {
       parts.push(labels.join(', '))
     }
   }
-  if (!choice.includeNews) {
+  if (choice.newsMode === 'exclude') {
     parts.push('News excluded')
+  }
+  if (choice.newsMode === 'only') {
+    parts.push('News only')
   }
   if (choice.works.length === 1) {
     parts.push('1 work')

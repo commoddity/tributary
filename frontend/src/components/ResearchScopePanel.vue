@@ -13,10 +13,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
 import { kindLabel } from '@/lib/kind-label'
 import type { ResearchMethod, SourceOption } from '@/lib/research'
-import { scopeSummary } from '@/lib/scope-summary'
+import { newsModeOf, scopeSummary, type NewsMode } from '@/lib/scope-summary'
 
 type KindCount = { kind: string; count: number }
 
@@ -24,7 +23,7 @@ type KindCount = { kind: string; count: number }
 export type StagedScope = {
   method: string
   selectedKinds: string[]
-  includeNews: boolean
+  newsMode: NewsMode
   works: string[]
   /** workKinds is each chosen work's media type, which a deselected pill can invalidate. */
   workKinds: Record<string, string>
@@ -35,6 +34,7 @@ export type StagedScope = {
 export type ThreadScope = {
   kinds?: string[]
   include_journalism?: boolean
+  news_mode?: string
   published_after?: string
   published_before?: string
   range_stated?: boolean
@@ -45,7 +45,7 @@ const props = withDefaults(defineProps<{
   kinds: KindCount[]
   method: string
   selectedKinds: string[]
-  includeNews: boolean
+  newsMode: NewsMode
   works: string[]
   /** workKinds is each chosen work's media type, when the view knows it. */
   workKinds?: Record<string, string>
@@ -118,7 +118,7 @@ const staging = computed(() => props.mode === 'staging')
 
 const draftMethod = ref(props.method)
 const draftKinds = ref<string[]>([...props.selectedKinds])
-const draftNews = ref(props.includeNews)
+const draftNews = ref<NewsMode>(props.newsMode)
 const draftWorks = ref<string[]>([...props.works])
 /** draftKindsByWork remembers each picked work's media type, which a deselected
  * pill silently invalidates. Only works picked in this panel are known. */
@@ -128,13 +128,13 @@ const draftWorkKinds = ref<Record<string, string>>({ ...props.workKinds })
 function adopt() {
   draftMethod.value = props.method
   draftKinds.value = [...props.selectedKinds]
-  draftNews.value = props.includeNews
+  draftNews.value = props.newsMode
   draftWorks.value = [...props.works]
   draftWorkKinds.value = { ...props.workKinds }
 }
 
 watch(
-  () => [props.method, props.selectedKinds, props.includeNews, props.works, props.workKinds],
+  () => [props.method, props.selectedKinds, props.newsMode, props.works, props.workKinds],
   adopt,
   { deep: true },
 )
@@ -143,11 +143,21 @@ watch(
 const shownMethod = computed(() => (staging.value ? draftMethod.value : props.method))
 
 const shownKinds = computed(() => (staging.value ? draftKinds.value : props.selectedKinds))
-const shownNews = computed(() => (staging.value ? draftNews.value : props.includeNews))
+const shownNews = computed(() => (staging.value ? draftNews.value : props.newsMode))
 const shownWorks = computed(() => (staging.value ? draftWorks.value : props.works))
 
 const needsTwoWorks = computed(() => worksMode.value === 'filter' && shownWorks.value.length < 2)
 const noKinds = computed(() => shownKinds.value.length === 0)
+
+/**
+ * newsDisabled is true when every selected kind is a book: a book cannot be news.
+ */
+const newsDisabled = computed(
+  () => shownKinds.value.length > 0 && shownKinds.value.every((kind) => kind === 'book'),
+)
+
+/** sentNews is the mode the request carries: all, unless a book-only choice disabled it. */
+const sentNews = computed<NewsMode>(() => (newsDisabled.value ? 'all' : shownNews.value))
 
 /** blocked is the sentence that explains a disabled save, or empty when it can save. */
 const blocked = computed(() => {
@@ -161,7 +171,7 @@ const blocked = computed(() => {
 const dirty = computed(
   () =>
     draftMethod.value !== props.method ||
-    draftNews.value !== props.includeNews ||
+    draftNews.value !== props.newsMode ||
     draftWorks.value.length !== props.works.length ||
     draftWorks.value.some((work) => !props.works.includes(work)) ||
     draftKinds.value.length !== props.selectedKinds.length ||
@@ -175,7 +185,7 @@ const line = computed(() => {
       method: props.method,
       selectedKinds: props.threadScope?.kinds ?? [],
       offerableKinds: offerable.value.map((k) => k.kind),
-      includeNews: props.threadScope?.include_journalism !== false,
+      newsMode: newsModeOf(props.threadScope ?? {}),
       works: props.works,
     })
   }
@@ -183,7 +193,7 @@ const line = computed(() => {
     method: props.method,
     selectedKinds: props.selectedKinds,
     offerableKinds: offerable.value.map((k) => k.kind),
-    includeNews: props.includeNews,
+    newsMode: props.newsMode,
     works: props.works,
   })
 })
@@ -286,7 +296,9 @@ function save() {
   emit('save', {
     method: draftMethod.value,
     selectedKinds: [...draftKinds.value],
-    includeNews: draftNews.value,
+    // A book-only choice cannot read news either way, so the value is left at all
+    // rather than stored as a filter that does nothing.
+    newsMode: sentNews.value,
     works: kept,
     workKinds: { ...draftWorkKinds.value },
   })
@@ -356,20 +368,39 @@ function chooseMethod(name: string) {
       </div>
 
       <div class="flex flex-col gap-1.5" data-testid="scope-news">
-        <span class="text-xs font-medium">News outlets</span>
-        <div class="flex items-start gap-2">
-          <Switch
-            id="scope-news-switch"
-            aria-label="News outlets"
-            :model-value="shownNews"
-            :disabled="busy || !staging"
-            @update:model-value="draftNews = $event"
-          />
-          <p class="text-muted-foreground text-xs">
-            Outlets marked as journalism, which report events. This does not separate a
-            paper from an opinion piece. Off drops those documents from the library.
-          </p>
-        </div>
+        <label class="text-xs font-medium" for="scope-news-mode">News outlets</label>
+        <select
+          id="scope-news-mode"
+          class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+          :value="shownNews"
+          :disabled="busy || !staging || newsDisabled"
+          data-testid="scope-news-select"
+          @change="draftNews = ($event.target as HTMLSelectElement).value as NewsMode"
+        >
+          <option value="all">All outlets</option>
+          <option value="only">News only</option>
+          <option value="exclude">Exclude news</option>
+        </select>
+        <!-- One sentence that answers the choice just made, so the control explains
+             itself rather than relying on the reader to infer it from a label. -->
+        <p class="text-muted-foreground text-xs" data-testid="scope-news-hint">
+          <template v-if="newsDisabled">
+            Every media type you chose is Books, and a book cannot be news, so this
+            choice does not apply and is left out of the question.
+          </template>
+          <template v-else-if="shownNews === 'only'">
+            Reads only the outlets marked as journalism, which report events. A paper
+            and an opinion piece in the same outlet are treated alike.
+          </template>
+          <template v-else-if="shownNews === 'exclude'">
+            Drops every outlet marked as journalism, leaving books, journals and other
+            documents. This does not separate a paper from an opinion piece.
+          </template>
+          <template v-else>
+            Every outlet the library holds is searched, including those marked as
+            journalism.
+          </template>
+        </p>
       </div>
 
       <div v-if="worksMode !== ''" class="flex flex-col gap-1.5" data-testid="scope-works">

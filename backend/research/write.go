@@ -424,6 +424,7 @@ func scopeOf(job store.ResearchJob, plan Plan) *report.Scope {
 	scope := &report.Scope{
 		Method: job.Method, Kinds: job.Scope.Kinds,
 		NewsExcluded: !job.Scope.IncludeJournalism,
+		NewsOnly:     job.Scope.NewsMode == "only",
 		After:        job.Scope.PublishedAfter, Before: job.Scope.PublishedBefore,
 	}
 	if job.Method == methodCompareSources {

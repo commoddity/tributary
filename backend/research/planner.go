@@ -194,6 +194,9 @@ func scopeSentence(scope store.JobScope) string {
 	if !scope.IncludeJournalism {
 		parts = append(parts, "news outlets excluded")
 	}
+	if scope.NewsMode == "only" {
+		parts = append(parts, "news outlets only")
+	}
 	if scope.PublishedAfter != nil || scope.PublishedBefore != nil {
 		bounds := "publication dates "
 		if scope.PublishedAfter != nil {

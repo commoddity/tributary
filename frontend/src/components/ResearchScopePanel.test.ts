@@ -45,7 +45,7 @@ function mountPanel(overrides: Record<string, unknown> = {}) {
       kinds,
       method: 'literature-review',
       selectedKinds: ['article', 'book'],
-      includeNews: true,
+      newsMode: 'all',
       works: [],
       ...overrides,
     },
@@ -169,7 +169,7 @@ describe('ResearchScopePanel', () => {
       {
         method: 'literature-review',
         selectedKinds: ['article'],
-        includeNews: true,
+        newsMode: 'all',
         works: [],
         workKinds: {},
       },
@@ -255,10 +255,75 @@ describe('ResearchScopePanel', () => {
   })
 
   it('summarises the departures from the default when collapsed', () => {
-    const wrapper = mountPanel({ method: 'compare-sources', includeNews: false })
+    const wrapper = mountPanel({ method: 'compare-sources', newsMode: 'exclude' })
     const summary = wrapper.get('[data-testid="scope-panel-summary"]').text()
     expect(summary).toContain('Compare Sources')
     expect(summary).toContain('News excluded')
+    wrapper.unmount()
+  })
+
+  it('offers the middle news answer the old switch could not express', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const options = Array.from((body('scope-news-select') as HTMLSelectElement).options)
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'All outlets',
+      'News only',
+      'Exclude news',
+    ])
+    wrapper.unmount()
+  })
+
+  it('says what the chosen news answer does, in a sentence that follows it', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const select = body('scope-news-select') as HTMLSelectElement
+    expect(body('scope-news-hint')?.textContent).toContain('Every outlet the library holds')
+
+    select.value = 'only'
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(body('scope-news-hint')?.textContent).toContain('Reads only the outlets marked as journalism')
+
+    select.value = 'exclude'
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(body('scope-news-hint')?.textContent).toContain('Drops every outlet marked as journalism')
+    wrapper.unmount()
+  })
+
+  it('sends news only as the mode, so the middle answer reaches the server', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const select = body('scope-news-select') as HTMLSelectElement
+    select.value = 'only'
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+
+    const emitted = wrapper.emitted('save') as [[{ newsMode: string }]]
+    expect(emitted[0][0].newsMode).toBe('only')
+    wrapper.unmount()
+  })
+
+  it('disables the news choice when every selected kind is a book, and leaves it out', async () => {
+    const wrapper = mountPanel({ method: 'literature-review', selectedKinds: ['book'] })
+    await openPanel(wrapper)
+    const select = body('scope-news-select') as HTMLSelectElement
+    expect(select.disabled).toBe(true)
+    expect(body('scope-news-hint')?.textContent).toContain('a book cannot be news')
+
+    const articles = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Articles') as HTMLElement
+    articles.click()
+    await flushPromises()
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+
+    const emitted = wrapper.emitted('save') as [[{ newsMode: string; selectedKinds: string[] }]]
+    expect(emitted[0][0].selectedKinds).toEqual(['book', 'article'])
+    expect(emitted[0][0].newsMode).toBe('all')
     wrapper.unmount()
   })
 

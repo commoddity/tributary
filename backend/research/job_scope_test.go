@@ -85,6 +85,54 @@ func TestOmittingTheNewsFieldIncludesNews(t *testing.T) {
 	}
 }
 
+func TestResolveJobScopeReadsTheThreeWayNewsChoice(t *testing.T) {
+	facets := heldKinds("article", "book")
+	cases := []struct {
+		mode        string
+		wantMode    string
+		wantInclude bool
+	}{
+		{mode: store.NewsAll, wantMode: store.NewsAll, wantInclude: true},
+		{mode: store.NewsOnly, wantMode: store.NewsOnly, wantInclude: true},
+		{mode: store.NewsExclude, wantMode: store.NewsExclude, wantInclude: false},
+		{mode: "", wantMode: store.NewsAll, wantInclude: true},
+	}
+	for _, c := range cases {
+		got, err := ResolveJobScope(JobScopeRequest{
+			Kinds: []string{"book"}, NewsMode: c.mode, RangeStated: &yes,
+		}, facets)
+		if err != nil {
+			t.Fatalf("mode %q was refused: %v", c.mode, err)
+		}
+		if got.NewsMode != c.wantMode {
+			t.Fatalf("mode %q resolved to %q", c.mode, got.NewsMode)
+		}
+		if got.IncludeJournalism != c.wantInclude {
+			t.Fatalf("mode %q set include_journalism to %v", c.mode, got.IncludeJournalism)
+		}
+	}
+
+	exclude := false
+	got, err := ResolveJobScope(JobScopeRequest{
+		Kinds: []string{"book"}, IncludeJournalism: &exclude, RangeStated: &yes,
+	}, facets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NewsMode != store.NewsExclude {
+		t.Fatalf("an explicit exclude resolved to mode %q", got.NewsMode)
+	}
+}
+
+func TestResolveJobScopeRefusesAnUnknownNewsMode(t *testing.T) {
+	_, err := ResolveJobScope(JobScopeRequest{
+		Kinds: []string{"book"}, NewsMode: "some", RangeStated: &yes,
+	}, heldKinds("book"))
+	if !errors.Is(err, ErrScopeUnknownNewsMode) {
+		t.Fatalf("an unknown news mode returned %v, want ErrScopeUnknownNewsMode", err)
+	}
+}
+
 func TestResolveJobScopeRefusesBadShapes(t *testing.T) {
 	facets := heldKinds("article", "book")
 	after := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)

@@ -50,6 +50,7 @@ type planPayload struct {
 type planScope struct {
 	Kinds             []string   `json:"kinds,omitempty"`
 	IncludeJournalism bool       `json:"include_journalism"`
+	NewsMode          string     `json:"news_mode"`
 	PublishedAfter    *time.Time `json:"published_after,omitempty"`
 	PublishedBefore   *time.Time `json:"published_before,omitempty"`
 	RangeStated       bool       `json:"range_stated"`
@@ -59,6 +60,7 @@ func planScopeOf(scope store.JobScope) planScope {
 	return planScope{
 		Kinds:             scope.Kinds,
 		IncludeJournalism: scope.IncludeJournalism,
+		NewsMode:          scope.NewsMode,
 		PublishedAfter:    scope.PublishedAfter,
 		PublishedBefore:   scope.PublishedBefore,
 		RangeStated:       scope.RangeStated,

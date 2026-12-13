@@ -42,4 +42,6 @@ var (
 	ErrScopeRepeatedKind  = errors.New("research: question scope names the same kind twice")
 	ErrScopeInvertedRange = errors.New("research: the from date is after the to date")
 	ErrScopeRangeSilent   = errors.New("research: a date bound was set without saying the range was chosen")
+
+	ErrScopeUnknownNewsMode = errors.New("research: question scope names a news mode that is not all, only or exclude")
 )

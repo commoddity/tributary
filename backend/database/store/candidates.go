@@ -26,6 +26,7 @@ type Filter struct {
 	DocumentIDs     []int64
 	ProseOnly       bool
 	ExcludeNews     bool
+	NewsOnly        bool
 }
 
 // CandidateRow is one BM25 or vector hit in scan order, with its locator.
@@ -138,6 +139,9 @@ func writeFiltersFor(b *strings.Builder, args *[]any, n int, f Filter, joined bo
 	}
 	if f.ExcludeNews {
 		fmt.Fprintf(b, "\nAND %sfilter_journalism = false", col)
+	}
+	if f.NewsOnly {
+		fmt.Fprintf(b, "\nAND %sfilter_journalism = true", col)
 	}
 	if f.ProseOnly {
 		sectionPrefix, textCol := "", "text"

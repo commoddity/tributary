@@ -18,6 +18,7 @@ import (
 type JobScopeRequest struct {
 	Kinds             []string
 	IncludeJournalism *bool
+	NewsMode          string
 	PublishedAfter    *time.Time
 	PublishedBefore   *time.Time
 	RangeStated       *bool
@@ -36,13 +37,43 @@ func ResolveJobScope(req JobScopeRequest, facets search.Facets) (store.JobScope,
 	if !rangeStated(req.RangeStated) && (req.PublishedAfter != nil || req.PublishedBefore != nil) {
 		return store.JobScope{}, ErrScopeRangeSilent
 	}
+	mode, err := resolveNewsMode(req)
+	if err != nil {
+		return store.JobScope{}, err
+	}
 	return store.JobScope{
-		IncludeJournalism: req.IncludeJournalism == nil || *req.IncludeJournalism,
+		IncludeJournalism: mode != store.NewsExclude,
+		NewsMode:          mode,
 		Kinds:             kinds,
 		PublishedAfter:    req.PublishedAfter,
 		PublishedBefore:   req.PublishedBefore,
 		RangeStated:       rangeStated(req.RangeStated),
 	}, nil
+}
+
+func resolveNewsMode(req JobScopeRequest) (string, error) {
+	switch req.NewsMode {
+	case "":
+		if req.IncludeJournalism != nil && !*req.IncludeJournalism {
+			return store.NewsExclude, nil
+		}
+		return store.NewsAll, nil
+	case store.NewsAll, store.NewsOnly, store.NewsExclude:
+		return req.NewsMode, nil
+	default:
+		return "", ErrScopeUnknownNewsMode
+	}
+}
+
+func newsExcluded(scope store.JobScope) bool {
+	if scope.NewsMode == store.NewsExclude {
+		return true
+	}
+	return scope.NewsMode == "" && !scope.IncludeJournalism
+}
+
+func newsOnly(scope store.JobScope) bool {
+	return scope.NewsMode == store.NewsOnly
 }
 
 func rangeStated(stated *bool) bool {

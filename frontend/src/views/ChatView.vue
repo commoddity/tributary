@@ -47,6 +47,7 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
+import { newsModeOf, type NewsMode } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
@@ -147,7 +148,7 @@ const researchMethods = ref<ResearchMethod[]>([])
 const scopeMethod = ref('')
 const scopeKinds = ref<{ kind: string; count: number }[]>([])
 const scopeKindsOn = ref<string[]>([])
-const scopeIncludeNews = ref(true)
+const scopeNewsMode = ref<NewsMode>('all')
 const scopeWorks = ref<string[]>([])
 /** scopeWorkKinds is each chosen work's media type, so the panel can warn before a
  * deselected pill takes a work away. */
@@ -449,7 +450,7 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     // follow-up names its parent instead, and inherits that report's thread and
     // scope. A first question also carries the pre-question setup.
     const firstQuestion = followUpOf === ''
-    const scope = firstQuestion ? { kinds: scopeKindsOn.value, includeJournalism: scopeIncludeNews.value } : {}
+    const scope = firstQuestion ? { kinds: scopeKindsOn.value, newsMode: scopeNewsMode.value } : {}
     const chosenMethod = method || (firstQuestion ? scopeMethod.value : '')
     const chosenWorks = firstQuestion ? scopeWorks.value : works
     // Under compare-sources the chosen works confine the search, so the narrower
@@ -661,13 +662,13 @@ async function searchScopeSources(query: string, kinds: string[]) {
 function saveScope(choice: {
   method: string
   selectedKinds: string[]
-  includeNews: boolean
+  newsMode: NewsMode
   works: string[]
   workKinds: Record<string, string>
 }) {
   scopeMethod.value = choice.method
   scopeKindsOn.value = choice.selectedKinds
-  scopeIncludeNews.value = choice.includeNews
+  scopeNewsMode.value = choice.newsMode
   scopeWorks.value = choice.works
   // Only the works still chosen need a media type: a dropped work's kind would
   // warn about a work the question does not name.
@@ -697,7 +698,7 @@ const threadMethod = computed(() => {
   return activePlan.value?.payload?.method ?? followUpReport.value?.method ?? inheritedMethod.value
 })
 const threadScopeKinds = computed(() => threadScope.value?.kinds ?? [])
-const threadIncludeNews = computed(() => threadScope.value?.include_journalism !== false)
+const threadNewsMode = computed(() => newsModeOf(threadScope.value ?? {}))
 const threadWorks = computed(() => focusWorks.value)
 
 /** stageThreadMethod is the one place a thread's method is chosen, for both panels. */
@@ -1539,7 +1540,7 @@ function answerError(message: string): string {
                   :kinds="scopeKinds"
                   :method="scopeMethod"
                   :selected-kinds="scopeKindsOn"
-                  :include-news="scopeIncludeNews"
+                  :news-mode="scopeNewsMode"
                   :works="scopeWorks"
                   :work-kinds="scopeWorkKinds"
                   :source-results="scopeSourceResults"
@@ -1689,7 +1690,7 @@ function answerError(message: string): string {
           :kinds="scopeKinds"
           :method="threadMethod"
           :selected-kinds="threadScopeKinds"
-          :include-news="threadIncludeNews"
+          :news-mode="threadNewsMode"
           :works="threadWorks"
           :thread-scope="threadScope"
           :busy="streaming"
