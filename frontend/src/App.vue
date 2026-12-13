@@ -94,7 +94,13 @@ async function signOut() {
 
 <template>
   <div class="flex h-dvh flex-col">
-    <header class="flex items-center justify-between gap-3 border-b px-3 py-2">
+    <!-- Above the research setup's blur overlay (z-30) and below dialogs and toasts
+         (z-50): opening the panel dims the page, not the chrome the reader needs to
+         leave it. A solid background, or the dim would show through the band. -->
+    <header
+      class="bg-background relative z-40 flex items-center justify-between gap-3 border-b px-3 py-2"
+      data-testid="app-header"
+    >
       <div class="flex items-center gap-4">
         <router-link to="/" class="inline-flex items-center" aria-label="Tributary">
           <img :src="logoUrl" alt="" class="h-7 w-auto dark:invert" />

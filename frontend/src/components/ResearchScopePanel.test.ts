@@ -72,14 +72,11 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
-  it('keeps the strip above the blur so the control that opened it stays crisp', async () => {
+  it('leaves the composer under the blur, so only the app chrome stays crisp', async () => {
     const wrapper = mountPanel()
     await openPanel(wrapper)
     const strip = wrapper.get('[data-testid="scope-strip"]')
-    expect(strip.classes()).toContain('relative')
-    expect(strip.classes()).toContain('z-40')
-    expect(strip.classes()).toContain('bg-muted')
-    expect(strip.classes()).not.toContain('bg-muted/60')
+    expect(strip.classes()).not.toContain('z-40')
     const overlay = body('scope-panel-overlay') as HTMLElement
     expect(overlay.className).toContain('z-30')
     wrapper.unmount()

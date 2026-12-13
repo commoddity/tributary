@@ -348,15 +348,12 @@ const panelStyle = computed(() => {
     </Teleport>
 
     <!-- The strip is the composer's own top band: square at the bottom, where the
-         field continues, so the two read as one box with a header. Its bottom border
-         is the line between them. The whole band is the control: a full-area button
-         sits under the label, and the label ignores the pointer so a click on any
-         part of the strip lands on it. `z-40` puts the band above the blur overlay
-         (z-30) while the panel is open, so the control that opened it stays crisp. -->
+         field continues, so the two read as one box with a header. The whole band is
+         the control, with an inert label so a click anywhere on it toggles. -->
     <div
       ref="anchorRef"
-      class="border-border hover:bg-muted relative z-40 flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
-      :class="[busy ? 'opacity-50' : '', expanded ? 'bg-muted' : 'bg-muted/60']"
+      class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
+      :class="busy ? 'opacity-50' : ''"
       data-testid="scope-strip"
     >
       <button

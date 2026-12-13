@@ -1618,11 +1618,11 @@ function answerError(message: string): string {
         />
       </div>
       <!-- The dock is for a thread that exists. On the empty state the composer sits under
-           the examples instead, and two live prompt boxes would be two places to type. -->
+           the examples instead, and two live prompt boxes would be two places to type.
+           It stays under the research setup's blur: only the app header is excluded. -->
       <div
         v-if="messages.length > 0"
-        class="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
-        :class="scopeOpen ? 'z-50' : 'z-20'"
+        class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
         data-testid="composer-dock"
       >
         <!-- The same setup strip as the start screen, in its read-only thread form:
