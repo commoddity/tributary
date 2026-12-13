@@ -342,6 +342,34 @@ func (s *Store) FinishResearchJob(ctx context.Context, worker string, id uuid.UU
 	})
 }
 
+// RecordPlanSpend writes the ledger rows a plan edit's model calls cost, so the spend
+// counts against the monthly cap. It takes no reservation, so the caller's edit is
+// never refused for budget after the reader has already saved it.
+func (s *Store) RecordPlanSpend(ctx context.Context, subject string, jobID uuid.UUID, records []UsageRecord) error {
+	if len(records) == 0 {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		requestID := uuid.New()
+		for _, rec := range records {
+			if err := q.InsertUsageEvent(ctx, db.InsertUsageEventParams{
+				Subject: subject, Kind: "research", RequestID: pgUUID(requestID),
+				JobID:    pgtype.Text{String: jobID.String(), Valid: true},
+				Provider: rec.Provider, Model: rec.Model,
+				InputTokens:       int32(rec.Usage.InputTokens),
+				OutputTokens:      int32(rec.Usage.OutputTokens),
+				ReasoningTokens:   int32(rec.Usage.ReasoningTokens),
+				CachedInputTokens: int32(rec.Usage.CachedInputTokens),
+				CostUsd:           numericFromFloat(rec.CostUSD),
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // ApproveResearchJob moves awaiting_review to harvesting.
 func (s *Store) ApproveResearchJob(ctx context.Context, id uuid.UUID, actor string) error {
 	return moveResearch(ctx, s, id, func(q *db.Queries) (int64, string, string, error) {

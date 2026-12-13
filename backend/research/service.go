@@ -19,6 +19,7 @@ import (
 	"github.com/commoddity/tributary/backend/report"
 	"github.com/commoddity/tributary/backend/search"
 	"github.com/commoddity/tributary/backend/skills"
+	"github.com/commoddity/tributary/backend/usage"
 )
 
 // titleResolver turns a titled work into the document the corpus holds.
@@ -264,6 +265,31 @@ type CheckpointStore interface {
 // a method for it.
 type focusOnlyStore interface {
 	SetResearchFocusOnly(ctx context.Context, id uuid.UUID, focusOnly bool) error
+}
+
+type planSpendStore interface {
+	RecordPlanSpend(ctx context.Context, subject string, jobID uuid.UUID, records []store.UsageRecord) error
+}
+
+func (s *Service) recordPlanSpend(ctx context.Context, job store.ResearchJob, calls []model.UsageRecord) {
+	if len(calls) == 0 {
+		return
+	}
+	writer, ok := s.Store.(planSpendStore)
+	if !ok {
+		return
+	}
+	rows := make([]store.UsageRecord, 0, len(calls))
+	for _, call := range calls {
+		rows = append(rows, store.UsageRecord{
+			Provider: call.Provider, Model: call.Model, Usage: call.Usage,
+			CostUSD: call.Usage.WithCostAt(s.Engine.Prices, call.Provider, call.Model, call.At).USD,
+			JobID:   job.ID.String(),
+		})
+	}
+	if err := writer.RecordPlanSpend(ctx, job.Owner, job.ID, rows); err != nil && s.Log != nil {
+		s.Log.Warn("research", "outcome", "failure", "operation", "plan_spend", "job_id", job.ID.String())
+	}
 }
 
 // setFocusOnly records the choice when the store can hold it.
@@ -1014,6 +1040,8 @@ func (s *Service) redraftArrows(ctx context.Context, job store.ResearchJob, plan
 }
 
 func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan Plan) (View, error) {
+	calls := &usage.Recorder{}
+	ctx = usage.WithRecorder(ctx, calls)
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
 		return View{}, ErrNotFound
@@ -1051,11 +1079,14 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, err
 	}
+	s.recordPlanSpend(ctx, job, calls.Records())
 	s.refreshPlanTurn(ctx, updated, plan)
 	return s.Get(ctx, owner, id)
 }
 
 func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (View, string, error) {
+	calls := &usage.Recorder{}
+	ctx = usage.WithRecorder(ctx, calls)
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
 		return View{}, "", ErrNotFound
@@ -1114,6 +1145,7 @@ func (s *Service) EditPlan(ctx context.Context, owner string, id uuid.UUID, inst
 	if err != nil {
 		return View{}, "", err
 	}
+	s.recordPlanSpend(ctx, job, calls.Records())
 	s.refreshPlanTurn(ctx, updated, revised)
 	view, err := s.Get(ctx, owner, id)
 	if err != nil {
