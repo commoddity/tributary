@@ -201,4 +201,4 @@ One commit predates the renumber and keeps its original subject: `74f9af9 F18 T8
 3. `/task-3-complete T01` → lint and tests green, close-out commit, push, manual test. Stays on `T01-skeleton`.
 4. Repeat. `/build-entire-feature F01` does this for every F01 task, then opens a pull request into `main`. The next feature starts only after that pull request is merged.
 
-Confirmed intents: `planning/intents/F01.md` … `planning/intents/F17.md` (F11, F12, F13, F14, F16 and F17 proposed; F15 confirmed). F11's absorbed predecessors are in `planning/intents/absorbed/` and are not features.
+Confirmed intents: `planning/intents/F01.md` … `planning/intents/F17.md` (F12, F13, F14, F16 and F17 proposed; F11 and F15 confirmed). F11's absorbed predecessors are in `planning/intents/absorbed/` and are not features.
