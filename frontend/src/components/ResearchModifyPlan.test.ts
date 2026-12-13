@@ -420,7 +420,7 @@ describe('ResearchModifyPlan sources', () => {
     search.value = 'development'
     search.dispatchEvent(new Event('input'))
     await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    ;(el('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(wrapper.emitted('searchSources')).toEqual([['development']])
     })
@@ -449,7 +449,7 @@ describe('ResearchModifyPlan sources', () => {
     search.value = 'development'
     search.dispatchEvent(new Event('input'))
     await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    ;(el('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(has('works-dialog-result')).toBe(true)
     })

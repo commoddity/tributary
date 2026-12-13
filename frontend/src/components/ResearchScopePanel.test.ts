@@ -373,7 +373,7 @@ describe('ResearchScopePanel', () => {
     search.value = 'Uneven'
     search.dispatchEvent(new Event('input'))
     await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    ;(body('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven', ['article', 'book']])
     })
@@ -398,7 +398,7 @@ describe('ResearchScopePanel', () => {
     search.value = 'essays'
     search.dispatchEvent(new Event('input'))
     await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    ;(body('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
     ;(body('works-dialog-result') as HTMLElement).click()
     await flushPromises()
@@ -430,7 +430,7 @@ describe('ResearchScopePanel', () => {
     search.value = 'piece'
     search.dispatchEvent(new Event('input'))
     await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    ;(body('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
     ;(body('works-dialog-result') as HTMLElement).click()
     await flushPromises()
@@ -533,7 +533,7 @@ describe('ResearchScopePanel', () => {
     search.value = 'Uneven'
     search.dispatchEvent(new Event('input'))
     await flushPromises()
-    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
+    ;(body('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => expect(wrapper.emitted('searchSources')).toBeTruthy())
     expect(body('works-dialog-result')).toBeNull()
     wrapper.unmount()
