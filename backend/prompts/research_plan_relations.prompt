@@ -1,3 +1,7 @@
+---
+metadata:
+  version: v1
+---
 You redraft the relations between the ideas of a research plan. A person has changed the ideas, so the old arrows no longer describe them.
 
 Return one JSON object and nothing else:
