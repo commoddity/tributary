@@ -1,6 +1,6 @@
 # T70 — The method shapes the configuration
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T69
@@ -34,6 +34,7 @@ animates between methods; the composer does not move.
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Split out of the F11/F15/F17 merge; method-driven control obligations | |
+| 2026-12-13 | planned | Pending | Planned | T65/T66 already shipped the backend; this is the picker and the requirement rendering | |
 
 ## Requirements
 
@@ -101,3 +102,80 @@ animates between methods; the composer does not move.
 - `SearchRequest` already carries `Kinds`, `PublishedAfter`, `PublishedBefore` and
   `DocumentIDs` (`backend/search/filters.go:60`), so none of these controls needs a new
   search field. The work is the declaration, the panel and the plumbing.
+- T66 shipped `works_mode` and `requirement` on `GET /v1/research/methods`, and T65 shipped
+  `focus_works` on a first question. So this task's backend half is already done: it reads the
+  declaration and sends the works. `MethodPicker.vue` does not exist yet; `methodLabel`,
+  `METHOD_EXPLAINER` and `METHOD_HINT` live in `frontend/src/lib/method-label.ts:16`.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-13
+**Codebase snapshot:** `d9df5b8` on `T70-method-shaped-config`
+**Feature:** F11
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+The method a reader picks decides which controls the panel shows and what each one means.
+T66 already put `works_mode` and `requirement` on the methods endpoint; this task renders them.
+
+**Binding choices:**
+
+1. **One `MethodPicker.vue`**, a labelled `<select>` with a description line under it, used by
+   both `ResearchModifyPlan.vue` and `FollowUpPanel.vue`. It replaces the two separate selects and
+   the duplicated `methodLabel` calls. It renders as a select everywhere, per the settled intent.
+2. **The requirement is rendered, never re-derived.** The component prints the `requirement`
+   string the API sent. `ResearchModifyPlan.vue`'s hard-coded `comparisonNeedsAnotherSource`
+   computed and its warning markup are deleted.
+3. **`compare-sources` sends `focus_works` and `focus_only: true`** from the panel's staged works
+   when the method's `works_mode` is `filter`; `literature-review` sends `focus_works` alone.
+   The distinction is read from the API payload, not from a name.
+4. **`build-a-timeline`'s range control is out of this task.** The requirement is rendered (so the
+   reader is told a period is needed), but the date picker that sets it belongs to the dock in
+   T71, which owns the pre-question surface. Shipping a control here that no layout holds would
+   be the same dead-code problem T69 recorded.
+
+Key files: `frontend/src/components/MethodPicker.vue` (new),
+`frontend/src/components/ResearchModifyPlan.vue`, `frontend/src/components/FollowUpPanel.vue`,
+`frontend/src/lib/research.ts` (the `ResearchMethod` type), and their vitest files.
+
+### Steps
+
+1. **Failing component test.** `MethodPicker.test.ts`: it renders one option per method with its
+   description, shows the chosen method's requirement sentence, and shows nothing when the method
+   declares none. → verify: fails, because the component does not exist.
+2. **Build `MethodPicker.vue`** and widen `ResearchMethod` to carry `works_mode` and
+   `requirement`. → verify: step 1 passes.
+3. **Use it in both panels** and delete the hard-coded compare-sources warning. → verify: the
+   existing tests pass with the warning cases replaced by requirement-from-API cases.
+4. **Send the works by mode.** A test asserts `compare-sources` sends `focus_only` and
+   `literature-review` does not. → verify: green.
+5. **Prove the composer does not move.** A vitest case samples the composer's rect before and
+   after a method switch. → verify: it fails if the panel body changes height without the
+   transition, which is the regression guard.
+
+### Commit subjects
+
+1. `F11 T70 S1 Record the method-shaped configuration plan.`
+2. `F11 T70 S2 Let the method decide what the panel asks for.`
+
+### Verify commands
+
+- `cd frontend && yarn vitest run src/components/MethodPicker.test.ts src/components/ResearchModifyPlan.test.ts`
+- `make verify`
+
+### Risks / pitfalls
+
+- The requirement string comes from the operator's file. Render it as text, never as markup.
+- Deleting the client-side warning must not delete the *server* check: T66's create-time refusal
+  is what actually enforces it, and the panel now merely tells the reader first.
+
+### Pause points
+
+- none. No auth, no migration, no secrets.
+
+### Out of scope
+
+- The date-range control for `build-a-timeline` (T71).
+- The dock that hosts these panels before a question exists (T71).
