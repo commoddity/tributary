@@ -1,6 +1,6 @@
 # T68 — Sub-question editing
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T67
@@ -31,6 +31,7 @@ side.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-11 | created | — | Pending | First F15 slice; splits out of the F10 grill | |
 | 2026-12-12 | reality-checked | Pending | Pending | Reorder guarantee qualified by the method's section set; the panel it edits is the dock's checkpoint mode (T71) | |
+| 2026-12-13 | planned | Pending | Planned | Regeneration scoped to changed lines; a reorder calls no model; client queries ignored | |
 
 ## Requirements
 
@@ -68,3 +69,76 @@ side.
   because after F11 the section *set* is the method's. A test that asserts one section per
   sub-question in order would fail under `compare-sources` and would be wrong to fix by
   changing the method.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-13
+**Codebase snapshot:** `eb33dac` on `T68-subquestion-editing`
+**Feature:** F11
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+`PATCH /v1/research/{id}/plan` already validates a plan, writes it under the revision guard and
+rewrites the plan turn. What it cannot do is regenerate the search queries for a sub-question
+whose text the reader changed: the reader would edit words and the harvest would keep searching
+the old vocabulary. This task adds that one server-side step, plus the reorder guarantee.
+
+**Binding choices:**
+
+1. **The regeneration is scoped to changed lines.** `Service.UpdatePlan` compares the incoming
+   plan's sub-question text against the stored plan's, and calls the model once for each line
+   whose text moved. An unchanged line keeps its queries exactly, so an edit elsewhere cannot
+   silently change what a different line searches.
+2. **A reorder is detected, not regenerated.** When every id still exists and only the order
+   changed, nothing calls a model: the order is a fact the reader set.
+3. **A changed id set is refused rather than repaired.** Adding or removing a sub-question through
+   this endpoint is a different capability; `Validate`'s minimum still applies, and an id that
+   does not exist in the stored plan is an error naming it.
+4. **Queries are never accepted from the client.** The request carries text, order and ids; the
+   queries come from the model or from the stored plan. `queries` in the body is ignored.
+
+Key files: `backend/research/service.go` (UpdatePlan), `backend/research/planner.go` (the
+regeneration call), `backend/api/research.go` (the error mapping), `backend/research/*_test.go`.
+
+### Steps
+
+1. **Failing tests.** In `backend/research/subquestion_edit_test.go`: an edit to one line
+   regenerates only that line's queries and leaves the other line's queries byte-identical; a
+   reorder changes order and calls no model; an unknown id is refused naming it; a stale
+   revision is still refused. → verify: fails.
+2. **Implement.** Add `regenerateQueries` in `planner.go` and the diff-and-regenerate step in
+   `UpdatePlan`. → verify: step 1 passes.
+3. **Prove the queries reach the harvest.** A test that the regenerated query appears in the
+   harvest prompt for that sub-question. → verify: green.
+4. **Expose the refusal.** Map the unknown-id error to 400 `invalid_plan` with the id named, and
+   update the OpenAPI description of `PATCH /plan`. → verify: handler test green.
+
+### Commit subjects
+
+1. `F11 T68 S1 Record the sub-question editing plan.`
+2. `F11 T68 S2 Regenerate the queries of a line the reader rewrote.`
+
+### Verify commands
+
+- `go -C backend test ./research/ ./api/ -count=1`
+- `make verify`
+
+### Risks / pitfalls
+
+- The model call is per changed line, so a plan where every line changed costs one call each. Cap
+  it: a plan has at most twenty sub-questions, but refuse the regeneration entirely rather than
+  making twenty calls, and say so.
+- The stored plan's queries are what the harvest used. Replacing them on a line whose text did not
+  change would make an unrelated edit look like a retrieval change.
+
+### Pause points
+
+- none. No auth, no migration, no secrets.
+
+### Out of scope
+
+- Adding or deleting a sub-question through this endpoint.
+- Per-line pins and constraint chips (T69).
+- The panel's control (T71).
