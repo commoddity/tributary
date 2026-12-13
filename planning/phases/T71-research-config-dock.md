@@ -202,7 +202,7 @@ Key files: `frontend/src/components/ResearchScopePanel.vue` (new), `frontend/src
 | --- | ------- | --- |
 | S1 | Record the pre-question scope plan. | `2c6d7dd` |
 | S2 | Let the reader scope a question before asking it. | `5caa6c8` |
-| S3 | Record close-out for the pre-question setup. | — |
+| S3 | Record close-out for the pre-question setup. | `fc7ac65` |
 
 ### Results
 

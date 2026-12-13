@@ -310,10 +310,10 @@ decisions replace what an earlier draft of this item said:
   earlier "no local copy is kept" shape could not verify a quote.
 
 What this item adds on top is the *secondary-source toggle and its filters*; the search leg itself
-belongs to F14, and the switch that turns it on is the **Search the web** control in F11's
-research-setup dock. F11 also carries the news-outlet and date controls this item's filter set
-describes; what stays deferred
-here is the secondary *evidence kind* and its routing through the plan.
+belongs to F14, and the switch that turns it on is the **Search the web** control in the research-setup
+panel. That panel carries the news-outlet control this item's filter set describes; the date
+control it would need is not built. What stays deferred here is the secondary *evidence kind* and its
+routing through the plan.
 
 #### The schema fact that shapes it
 
@@ -347,8 +347,8 @@ it is a catch-all and its inclusion would silently widen the search.
 - **Language**, when the corpus grows beyond English.
 - **Publication** (`sources`), already a filter: a reader may trust some outlets and not others.
 - **Peer-reviewed vs journalistic vs advocacy**, which is a judgement about publication rather than
-  about text. One part of this now ships: F11 adds a per-document `is_journalism` boolean (T64), imported
-  optionally, and a **News outlets** control on the pre-question dock (T71) that drops marked documents.
+  about text. One part of this ships: a per-document `is_journalism` boolean, imported optionally, and a
+  **News outlets** control on the pre-question setup panel that drops marked documents.
   It is the provider's publication flag, not a genre: it does not separate a paper from an opinion
   piece. Peer-reviewed versus advocacy is still deferred, because it needs a source-level attribute
   the corpus does not record.
@@ -635,8 +635,8 @@ reader's, and scope before the question. The absorbed reasoning is in
 replaced it.
 
 What is deferred here came from the scope half of that merge. The web enable it used to discuss is
-settled on F14's job column, and the only switch is the **Search the web** control in F11's
-research-setup dock.
+settled on F14's job column, and the only switch will be a **Search the web** control in the
+research-setup panel.
 
 ### Scope the question to named publications
 
@@ -647,12 +647,12 @@ research-setup dock.
   so a searchable multiselect is a different kind of control from the pills and dates beside it. The
   panel would grow from a glance to a form. The filter is genuinely useful — a reader may trust some
   outlets and not others — so it belongs in the panel once a corpus makes it worth the room.
-- **Depends on:** F11's stored job scope and T71's dock. A source chosen here must be stored on
+- **Depends on:** The stored job scope and the research-setup panel. A source chosen here must be stored on
   the job like the kinds and dates, so a follow-up keeps it.
 - **How to start:** Add a publisher multi-select to the panel, stored as a source allow-list (or
   deny-list) on the job and passed to every corpus search. Reuse the facet source picker the chat
   filters already render rather than writing a second one. Do not add it to the Modify Plan
-  checkpoint: per-line scope stays in F11 (T69).
+  checkpoint: per-line scope stays in the pre-question panel.
 
 ### A piece-level genre (news, scholarship, opinion)
 
@@ -687,9 +687,9 @@ F11 on 2026-12-12 because it changes what every report looks like and will want 
 
 - **What:** A method whose periods or works *are* its skeleton, so the planner does not draft a
   separate concept graph.
-- **Why deferred:** F11's requirements decide what a method may declare; T72's editor assumes a
-  skeleton exists. The interaction belongs to a method, not to the editor.
-- **Depends on:** F11 (T66) and T72.
+- **Why deferred:** The method requirements decide what a method may declare; the skeleton editor
+  assumes a skeleton exists. The interaction belongs to a method, not to the editor.
+- **Depends on:** The method requirement declaration and the skeleton editor.
 - **How to start:** Add the declaration to the method front matter and have the checkpoint skip the
   skeleton section when it is set. Leave the writer contract unchanged.
 
