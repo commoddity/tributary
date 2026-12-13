@@ -1,16 +1,6 @@
 ---
 description: What a comment may say, and the check that refuses everything else
-globs:
-  - "**/*.go"
-  - "**/*.ts"
-  - "**/*.mjs"
-  - "**/*.vue"
-  - "**/*.sh"
-  - "**/*.sql"
-  - "**/*.prompt"
-  - "Makefile"
-  - "**/*.yml"
-  - "**/*.yaml"
+globs: ["**/*.go", "**/*.ts", "**/*.mjs", "**/*.vue", "**/*.sh", "**/*.sql", "**/*.prompt", "Makefile", "**/*.yml", "**/*.yaml"]
 alwaysApply: false
 ---
 
@@ -29,20 +19,18 @@ below on the whole tree; the rest is the judgment `/sweep-comments` applies.
 - One doc comment on an exported identifier, at most 3 lines and 240 characters,
   starting with the identifier and stating what a caller may rely on that the
   signature does not say. Delete it when it restates the signature. An **exported
-  function or method** may use 5 lines and 500 characters, because a caller
-  deciding whether to call it needs what it does, what it costs and what it
-  refuses. The bans below still apply in full: a comment that narrates history or
-  justifies a shortcut is refused however short it is.
+  function or method** may use 5 lines and 500 characters: a caller deciding
+  whether to call it needs what it does, what it costs and what it refuses. The
+  bans below still apply in full.
 - One line above a constant or package-level var whose name cannot carry the
   meaning. One line strictly: a second sentence means the name is wrong.
 - A comment on a package-level table (a word list, a lookup map) that names
   **another identifier in the package** to say how the two differ. That is the one
   thing a table cannot say for itself; a comment that only describes its own
-  contents is refused as before.
-- A file-purpose comment at the top of a Go file, separated from the package
+  contents is refused as before.- A file-purpose comment at the top of a Go file, separated from the package
   clause by a blank line: why the file exists, at most 3 lines and 300 characters.
-  A package has one doc comment and many files, so this is the only place that
-  can be said. It still faces every ban below (no history, no ids, no markers).
+  A package has one doc comment and many files, so this is its only home. It
+  still faces every ban below (no history, no ids, no markers).
 - A published URL or RFC the code implements, with the section number.
 - The tag beside a pinned action SHA in a workflow (`@<sha> # v7.0.1`). A bare
   SHA cannot be read; `ci.mdc` requires the tag on the same line.

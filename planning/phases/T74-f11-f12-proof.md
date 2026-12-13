@@ -55,9 +55,12 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
       `TestARequirementRefusesAPlanThatMissesIt` and `TestResolveScopeConfinesAQuestionToTheNamedWorks`.
 - [x] Method 2: `build-a-timeline` with All time untouched submits, and the stored job records
       that the reader chose All time rather than never answering.
-      `TestAStatedRangeRequirementIsCheckedWhereTheScopeIsKnown`. True of the API, not of a
-      reader: the panel has no date control, so this holds because `rangeStated(nil)` defaults to
-      stated. See the deferred note below.
+      `TestAStatedRangeRequirementIsCheckedWhereTheScopeIsKnown`. True of a reader as well as of
+      the API since the setup panel gained its date control: the All time switch is on by
+      default, choosing a period reveals two calendar fields, and a half-chosen period blocks
+      Save with the sentence that names the missing end. `ResearchScopePanel.test.ts` proves all
+      three, and `frontend/e2e/setup-panel.spec.ts` proves the control appears only under the
+      method that declares a range.
 - [x] Method 3: each of the three stages receives only its own method section.
       `TestThePlannerReadsOnlyThePlanSection`, `...HarvestSection`, `...WriteSection`.
 - [x] Edit 1: a rewritten sub-question is searched with its regenerated queries, and its
@@ -188,11 +191,28 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   needs a thread in a different state (harvesting, or one with a report) rather than a fixed id.
   Making them pass needs a paid research turn (or a curated fixture), which is the operator's
   call rather than a quiet side effect of this run.
-- **Deferred: the setup panel's Build a Timeline date controls.** `build-a-timeline` declares
-  `stated_range: true`, but the panel has no date inputs and never sends `range_stated`, so
-  `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.
-  The control's shape is decided and not built: **All time on, dates empty**, with the reader
-  opting into a range. Until it lands, a timeline question is silently recorded as all time.
+- **The setup panel's Build a Timeline date controls landed.** `build-a-timeline` declares
+  `stated_range: true`, and the panel now draws an **All time** switch, on by default, over two
+  calendar fields that appear when the reader turns it off. The two are day pickers in a popover,
+  because two inline calendars side by side push every control below them down the panel each
+  time one opens; the lower bound is the start of its day and the upper the end of its, so a work
+  published at 23:00 on the last day is inside the period the reader named. A period with a
+  missing or inverted end blocks Save with the sentence that names it, since the server reads an
+  omitted bound as no answer rather than as a choice the reader never made. The control keys off
+  the *draft's* method, not the saved one — the e2e spec found that picking a timeline in the
+  panel left the dates hidden, which is a bug a unit test could not see because the two methods
+  were passed in already resolved. `requires.summary` also landed: a method can state its
+  requirement line rather than have `requirementSummary` compose one from its conditions, which
+  is what the timeline does because "A stated period or all time. At least 2 periods" reads as
+  two rules where the reader sees one choice.
+- **Stop is a pause; cancel is an ending.** The composer's Stop on a running job used to call
+  `cancel`, which is terminal, so the reader was left looking at a dead job whose plan could
+  never be approved again. `POST /v1/research/{id}/stop` now returns the job to
+  `awaiting_review` with the plan it drafted and discards the evidence its harvest had read,
+  because the plan it read for is about to be editable: keeping a finished sub-question would let
+  a rewritten line be skipped while the report still cited what the old line found. The web app
+  asks before it stops, then puts the modify-plan panel back. `TestEngineStopReturnsThePlanToReview`
+  and the `ChatView` cancel-then-return test cover it.
 - **Known flake, not this task's:** `backend/corpus` fails intermittently with
   `run_test.go:38: unexpected HEAD /` from `BookDownloadURL`. It failed 2 of 3 runs with this
   task's changes stashed, and a single test passes alone, so it is order-dependent state in that
@@ -359,6 +379,9 @@ and the plan's own commit is folded into the close-out.
 | S71 | Ask before an idea's removal takes its arrows with it. | `3084ae4` |
 | S72 | Save and discard from the panel footer, over only what it can change. | `f345902` |
 | S73 | Say how the panel saves now that nothing is written on a click. | `61ad10f` |
+| S77 | Let a method state its requirement line instead of composing one. | `dc45ca2` |
+| S78 | Return a stopped job to review instead of ending it. | `c4b0ddd` |
+| S79 | Let the setup ask for a period and the composer ask before it stops. | `12fcd45` |
 
 The table stops at S11 and picks up again at S63; slices S13 to S62 are recorded in the branch's own
 history and were never copied into it. S12 was never used, so the count is not the gap's size.
