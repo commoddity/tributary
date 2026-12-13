@@ -33,6 +33,7 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
 | 2026-12-13 | started | Pending | InProgress | The walk, the scope proofs and the approved paid run | |
 | 2026-12-13 | completed | InProgress | Done | 14/16 at $0.2967, then 12/16 at $0.3073 after the reviewer fix; the review now returns verdicts and the cost is recorded | |
 | 2026-12-13 | gap recorded | Done | Done | The setup panel's Build a Timeline date controls were never built: `stated_range` passes silently because `rangeStated(nil)` reads as stated. Deferred by the operator, and the chosen default is All time on | |
+| 2026-12-13 | verified live | Done | Done | A second operator-approved redraft against a live model, plus the browser specs re-run. It found a cyclic-plan hang that locked the tab, two stale spec predicates, and a redraft whose spend reached no ledger; all three are fixed | |
 
 ## Requirements
 
@@ -348,9 +349,15 @@ and the plan's own commit is folded into the close-out.
 | S10 | Name the last two slices in the commit table. | `669f17d` |
 | S11 | Say how each side derives the database URL. | `f7fbd24` |
 | S63 | Stop a cyclic plan from hanging the graph layout. | `c1447ae` |
+| S64 | Record the cycle that hung the plan card, and the second live redraft. | `4ade8de` |
+| S65 | Prove a loop, a self-arrow and a two-way pair all lay out. | `c6f73f6` |
+| S66 | Wait for the diagram, and pick a thread that draws a preview. | `d57149b` |
+| S67 | Record which live specs run and which need data this stack lacks. | `644f815` |
+| S68 | Count what a plan edit's redraft costs. | `dcd7d7f` |
+| S69 | Record that a redraft's spend now reaches the ledger. | `fd176af` |
 
-The table stops at S11; slices S13 to S62 are recorded in the branch's own history and were never
-copied into it. S12 was never used, so the count is not the gap's size.
+The table stops at S11 and picks up again at S63; slices S13 to S62 are recorded in the branch's own
+history and were never copied into it. S12 was never used, so the count is not the gap's size.
 
 ### Results
 
