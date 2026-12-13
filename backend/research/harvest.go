@@ -19,6 +19,7 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 // EvidenceStore is the persistence a harvest needs.
@@ -88,7 +89,7 @@ type HarvestDeps struct {
 	Methods   []string
 	// Method returns the chosen method's procedure and declared senses. Nil
 	// leaves the prompt without them.
-	Method func(name string) (body string, glossary map[string]string)
+	Method func(name string) (sections skills.Sections)
 	// Gaps, when set, replaces the plan's sub-questions with a targeted pass
 	// for a self-review's gaps.
 	Gaps []string
@@ -135,7 +136,8 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	}
 	methodBody, glossary := "", map[string]string{}
 	if d.Method != nil {
-		methodBody, glossary = d.Method(plan.Method)
+		sections := d.Method(plan.Method)
+		methodBody, glossary = sections.Harvest, sections.Glossary
 	}
 	subs := plan.SubQuestions
 	if d.Scope != nil {

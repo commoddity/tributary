@@ -273,16 +273,17 @@ type Service struct {
 	lastUnansweredJob uuid.UUID
 }
 
-// methodLookup returns a resolver for the method body and glossary.
-func (s *Service) methodLookup() func(string) (string, map[string]string) {
+func (s *Service) methodSections() func(string) skills.Sections {
 	if s.Methods == nil {
 		return nil
 	}
-	return func(name string) (string, map[string]string) {
+	return func(name string) skills.Sections {
 		if m, err := s.Methods.Get(name); err == nil {
-			return m.Body, m.Glossary
+			sections := m.Sections
+			sections.Glossary = m.Glossary
+			return sections
 		}
-		return "", nil
+		return skills.Sections{}
 	}
 }
 
@@ -357,6 +358,15 @@ func (s *Service) jobConversation(ctx context.Context, id uuid.UUID) (uuid.UUID,
 		return uuid.Nil, false
 	}
 	return s.Conversations.ResearchJobConversation(ctx, id)
+}
+
+// sectionsOf resolves one method's per-stage instructions, empty when the method
+// is not loaded.
+func (s *Service) sectionsOf(name string) skills.Sections {
+	if resolver := s.methodSections(); resolver != nil {
+		return resolver(name)
+	}
+	return skills.Sections{}
 }
 
 func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, followUpOf uuid.UUID, focusWorks []string, focusOnly bool, scope store.JobScope) (View, error) {
@@ -723,7 +733,7 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		deps.Gaps = s.nextGaps
 		s.nextGaps = nil
 	}
-	deps.Method = s.methodLookup()
+	deps.Method = s.methodSections()
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
 		if scope := s.resolveScope(ctx, resolver, plan); scope != nil {
 			deps.Scope = scope
@@ -787,7 +797,8 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 		}
 	}
 	plan, err := DraftPlanScoped(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
-		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job), job.Scope)
+		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job), job.Scope,
+		s.sectionsOf(job.Method))
 	if err != nil {
 		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 			Stage: string(Planning), Kind: "plan_rejected", Payload: map[string]any{"error": err.Error()},

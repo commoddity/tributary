@@ -11,6 +11,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 const planPromptFile = "research_plan.prompt"
@@ -53,12 +54,13 @@ func continuationBlock(c *Continuation) string {
 // when the first draft is invalid. It reads facet names so the skeleton can
 // use the corpus vocabulary. It does not search. Retrieval waits for approval.
 func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string, parent *Continuation) (Plan, error) {
-	return DraftPlanScoped(ctx, m, loader, facets, question, method, methods, focusWorks, parent, store.DefaultScope())
+	return DraftPlanScoped(ctx, m, loader, facets, question, method, methods, focusWorks, parent, store.DefaultScope(), skills.Sections{})
 }
 
-// DraftPlanScoped is DraftPlan with the job's stored scope, so the planner does
-// not ask for material the harvest will not search.
-func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string, parent *Continuation, scope store.JobScope) (Plan, error) {
+// DraftPlanScoped is DraftPlan with the job's stored scope and the method's own
+// planning section, so the planner does not ask for material the harvest will not
+// search and reads only the advice written for its stage.
+func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string, parent *Continuation, scope store.JobScope, sections skills.Sections) (Plan, error) {
 	if strings.TrimSpace(question) == "" || utf8Len(question) > maxQuestionRunes {
 		return Plan{}, fmt.Errorf("research: question length")
 	}
@@ -75,6 +77,9 @@ func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, 
 	}
 	prompt := text + continuationBlock(parent) + "\n\nQuestion:\n" + question + "\nMethod: " + method +
 		"\nWhat the library holds:\n" + facetLines(facets) + scopeSentence(scope)
+	if strings.TrimSpace(sections.Plan) != "" {
+		prompt += "\nHow this method wants the plan shaped:\n" + strings.TrimSpace(sections.Plan) + "\n"
+	}
 	if len(focusWorks) > 0 {
 		prompt += "\nThe reader asked to read these works, so the plan must name them:\n- " +
 			strings.Join(focusWorks, "\n- ")

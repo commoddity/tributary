@@ -156,7 +156,9 @@ func TestMethodReachesHarvestPrompt(t *testing.T) {
 		Retriever: &fakeRetriever{hits: []search.Hit{{ChunkIDs: []int64{7}, Passage: "The river rises in spring.", Title: "River Notes"}}},
 		Model:     model, Loader: prompts.Loader{}, Store: newEvidenceMem(),
 		Config: HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
-		Method: func(string) (string, map[string]string) { return method.Body, method.Glossary },
+		Method: func(string) skills.Sections {
+			return skills.Sections{Harvest: method.Body, Glossary: method.Glossary}
+		},
 	})
 	if err != nil {
 		t.Fatal(err)

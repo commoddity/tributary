@@ -40,9 +40,10 @@ type Method struct {
 // headings gives the same text to all three, so an operator's existing file keeps
 // working and no stage is ever left without an instruction.
 type Sections struct {
-	Plan    string
-	Harvest string
-	Write   string
+	Plan     string
+	Harvest  string
+	Write    string
+	Glossary map[string]string
 }
 
 // Stage headings a method body may carry.
