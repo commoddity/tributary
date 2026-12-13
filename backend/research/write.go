@@ -368,7 +368,7 @@ type ReviewerDraft struct {
 
 const reviewPromptFile = "research_review.prompt"
 
-// reviewTokens is the reviewer's output budget; measured, 2_500 returned no verdict.
+// reviewTokens is the reviewer's output budget; measured, 2,500 returned no verdict.
 const reviewTokens = 16_000
 
 // Review asks the reviewer which claims the evidence does not support and
@@ -389,10 +389,11 @@ func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Re
 	b.WriteString("\n\nDraft:\n")
 	b.WriteString(rep.Markdown())
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
-		Messages:   []model.Message{{Role: "user", Content: b.String()}},
-		MaxTokens:  reviewTokens,
-		Role:       model.RoleUtility,
-		AllowShort: true,
+		Messages:        []model.Message{{Role: "user", Content: b.String()}},
+		MaxTokens:       reviewTokens,
+		Role:            model.RoleUtility,
+		ReasoningEffort: model.ReasoningEffortLow,
+		AllowShort:      true,
 	})
 	if err != nil {
 		return ReviewerDraft{}, err
