@@ -311,9 +311,10 @@ function confirmRemove() {
   }
 }
 
-/** line is the strip summary: method, works, scope, and whether edits are pending. */
+/** line is the strip summary: works, scope, and whether edits are pending. The
+ * method is its own label, so it is not repeated here. */
 const line = computed(() => {
-  const parts: string[] = [methodLabel(props.method)]
+  const parts: string[] = []
   const held = heldWorks.value.length + addedSources.value.length
   if (held > 0) {
     parts.push(`${held} source${held === 1 ? '' : 's'}`)
@@ -426,6 +427,15 @@ function confirmStartDiscarding() {
     @update:open="setOpen"
     @close="closePanel"
   >
+    <template #label>
+      <span
+        class="border-border bg-background font-display inline-flex items-center rounded-full border px-2 py-0.5 text-[0.65rem] tracking-[0.12em] uppercase"
+        data-testid="research-plan-method-label"
+      >
+        {{ methodLabel(stagedMethod) }}
+      </span>
+    </template>
+
     <template #actions>
       <!-- Start is disabled, not merely dimmed, while something else is running: a
            control that only looks disabled fires when the reader reaches it. -->

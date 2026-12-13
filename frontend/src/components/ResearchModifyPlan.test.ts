@@ -77,11 +77,20 @@ describe('ResearchModifyPlan strip', () => {
     const wrapper = mountPlan({ ...plan, works: [{ title: 'A Study of Uneven Growth', in_corpus: true }] })
     const strip = el('research-plan-modify-strip')
     expect(strip.textContent).toContain('Modify research plan')
-    expect(strip.textContent).toContain('1 source')
-    expect(strip.textContent).toContain('Literature Review')
+    expect(el('research-plan-method-label').textContent?.trim()).toBe('Literature Review')
+    expect(strip.contains(el('research-plan-method-label'))).toBe(true)
+    expect(el('research-plan-modify-summary').textContent).toBe('1 source · include these works')
     expect(strip.contains(el('research-plan-modify-apply'))).toBe(false)
     expect(strip.contains(el('research-plan-start'))).toBe(true)
     expect(has('research-plan-modify-apply')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('wears the staged method when the setup strip changed it', () => {
+    const wrapper = mountPlan({ ...plan, stagedMethod: 'compare-sources' })
+    expect(el('research-plan-method-label').textContent?.trim()).toBe('Compare Sources')
+    expect(el('research-plan-modify-summary').textContent).not.toContain('Compare Sources')
+    expect(el('research-plan-modify-summary').textContent).not.toContain('Literature Review')
     wrapper.unmount()
   })
 
