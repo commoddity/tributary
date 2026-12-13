@@ -142,12 +142,29 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   environment has none. Five of them also lacked a `setTimeout`, so sign-in plus discovery
   outlived the 30s default before the assertion they exist for could run; the suite's
   `globalTimeout` of five minutes could not hold eleven live specs either, and is now forty
-  when `TRIBUTARY_E2E_LIVE=1`. **What is not proven:** with the rework in place, a live spec
-  still does not render its plan card on this machine — sign-in completes, discovery finds a
-  thread, and the card never appears — so the rework is verified by typecheck, lint and the
-  stubbed suite only. `make test-e2e` (the four stubbed tests CI runs) passes, and it was
-  never blocked by the stale ids: every live spec is in `testIgnore` unless the live flag is
-  set.
+  when `TRIBUTARY_E2E_LIVE=1`. **What is not proven, and why.** A live spec did not render its
+  plan card on this machine — sign-in completed, discovery found a thread, and the card never
+  appeared — so the rework stood on typecheck, lint and the stubbed suite alone. **That cause is
+  now known and fixed.** The card never appeared because the tab's main thread was spinning: `depthOf` in `frontend/src/lib/plan-graph.ts` re-relaxes around a cycle
+  forever, and the only thread holding a live plan draws
+  `security_apparatus_authoritarianism → coercive_repression → security_apparatus_authoritarianism`.
+  A plan with a two-way pair — which the relation prompt permits, since `contradicts` and
+  `reproduces` read correctly in both directions — hung the page on open, and a screenshot
+  could not be taken because rendering never returned. The walk is now bounded by the idea
+  count, which is exact for an acyclic plan. Re-probed on that thread: the card renders,
+  six nodes and six edges, and its arrows are the redrafted ones. `make test-e2e` (the four
+  stubbed tests CI runs) passes and was never blocked by the stale ids: every live spec is in
+  `testIgnore` unless the live flag is set, so CI never ran one.
+- **The arrow redraft, proved against a live model a second time.** One edit redefined
+  `coercive_repression` to name standing surveillance, not only policing after dissent, saved
+  through `PATCH /v1/research/{id}/plan`. The stored plan went revision 4 to 5 and both
+  coercion arrows came back carrying the new sense ("continuous policing of opposition and
+  population surveillance", "Continuous surveillance and policing deter opposition"). The
+  no-op control is what makes this evidence rather than an assertion: resending the plan
+  unchanged also returns 200 and bumps the revision, but in 1.7s with no model call, against
+  14.1s with one. **The paid call wrote no `usage_events` row** and `spend_usd` did not move:
+  `patchPlan` has no limiter, so the redraft is the one metered-path gap left in the plan
+  editor. Recorded, not fixed — it is a metering decision rather than a display bug.
 - **Deferred: the setup panel's Build a Timeline date controls.** `build-a-timeline` declares
   `stated_range: true`, but the panel has no date inputs and never sends `range_stated`, so
   `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.
@@ -308,6 +325,10 @@ and the plan's own commit is folded into the close-out.
 | S9 | Point the study note at the code the reviewer fix shipped. | `5c9ed8f` |
 | S10 | Name the last two slices in the commit table. | `669f17d` |
 | S11 | Say how each side derives the database URL. | `f7fbd24` |
+| S63 | Stop a cyclic plan from hanging the graph layout. | `c1447ae` |
+
+The table stops at S11; slices S13 to S62 are recorded in the branch's own history and were never
+copied into it. S12 was never used, so the count is not the gap's size.
 
 ### Results
 
@@ -469,6 +490,19 @@ writes no row and the failure surfaces three steps later as "the plan named a wo
 does not hold". The helper now asserts the document was not rejected, and the two documents it
 seeds carry different text because ingest dedupes on the content hash.
 
+**A layout that assumes a DAG hangs on the argument the model actually writes.** The graph
+walks out from every node with no incoming edge and re-relaxes a node whenever it finds a longer
+path. That is exact for a chain, and unbounded for a cycle: every lap raises the depth, so the
+queue never empties. The relation prompt permits it — `contradicts` and `reproduces` read
+correctly in both directions — and one redraft duly produced
+`security_apparatus_authoritarianism → coercive_repression → security_apparatus_authoritarianism`.
+The visible symptom was not "the diagram is wrong": the tab stopped responding, so the plan card
+never appeared, and a browser run could not even screenshot the page. It read as a broken feature
+for a day. The walk is now bounded by the node count, which is exact acyclic and finite cyclic,
+and the case has a test. The general shape — a derived artifact whose checks cover only the
+input its author had in mind — is not yet a spoke entry; `frontend/src/lib/plan-graph.ts` is the
+place a second instance of it would show up.
+
 Dialectic: no new class. The narrowing and cap rules are in `harness.mdc`; "a model counting
 things is not evidence" is why coverage is code.
 
@@ -497,11 +531,12 @@ things is not evidence" is why coverage is code.
 
    Success: the report's sections are the plan's periods, in the plan's order.
 
-5. Open the plan's skeleton, delete a relation, and approve. Then ask a follow-up question in the
-   same thread.
+5. Open the plan's **The ideas** block, change one idea's meaning, and press **Modify plan**. Then
+   ask a follow-up question in the same thread.
 
-   Success: the follow-up inherits the parent's method and scope, and is not offered the setup
-   panel.
+   Success: the save redrafts the arrows — the read-only **How they connect** list carries the new
+   wording — and the follow-up inherits the parent's method and scope and is not offered the setup
+   panel. A plan whose arrows form a cycle still draws its diagram; before S63 that hung the tab.
 
 6. Run a targeted eval and read the per-dimension table.
 
