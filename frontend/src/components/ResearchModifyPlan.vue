@@ -337,6 +337,7 @@ const line = computed(() => {
     :line="line"
     :busy="busy"
     :help="HELP"
+    :attached="false"
     keep-mounted
     @update:open="setOpen"
     @close="closePanel"

@@ -25,12 +25,15 @@ const props = withDefaults(defineProps<{
   closable?: boolean
   /** keepMounted leaves the body in the tree while closed, so a typed draft survives. */
   keepMounted?: boolean
+  /** attached says the band sits on a prompt box below it; a band alone is a card. */
+  attached?: boolean
 }>(), {
   line: '',
   open: false,
   busy: false,
   closable: true,
   keepMounted: false,
+  attached: true,
 })
 
 const emit = defineEmits<{
@@ -84,7 +87,13 @@ defineExpose({ open: openPanel, close: () => setOpen(false) })
    scroll container clips its overflow, so a panel placed above the strip inside
    one is cut off at the top. */
 const anchorRef = ref<HTMLElement | null>(null)
-const anchorRect = ref<{ left: number; width: number; fromBottom: number } | null>(null)
+const anchorRect = ref<{ left: number; width: number; fromBottom: number; above: number } | null>(null)
+
+/** minPanelHeight is the floor a short viewport leaves the panel: below it the header
+ * would scroll out of reach and the panel would be a line of text. */
+const minPanelHeight = 160
+/** headerGap is the breathing room kept under the app header's bottom edge. */
+const headerGap = 12
 
 function measureAnchor() {
   const el = anchorRef.value
@@ -94,17 +103,16 @@ function measureAnchor() {
     left: rect.left,
     width: rect.width,
     fromBottom: window.innerHeight - rect.top + 6,
+    above: Math.max(minPanelHeight, rect.top - chromeBottom() - headerGap),
   }
 }
 
-const bodyRef = ref<HTMLElement | null>(null)
-const bodyHeight = ref(0)
-
-let observer: ResizeObserver | null = null
-
-function measureBody() {
-  const el = bodyRef.value
-  if (el) bodyHeight.value = el.scrollHeight
+/** chromeBottom is the app header's lower edge: the panel hangs below it and never
+ * over it, so the header stays crisp and its controls stay reachable. */
+function chromeBottom(): number {
+  const header = document.querySelector('[data-testid="app-header"]')
+  if (!(header instanceof HTMLElement)) return 0
+  return header.getBoundingClientRect().bottom
 }
 
 function onViewportChange() {
@@ -119,6 +127,8 @@ function stopMeasuring() {
   observer = null
 }
 
+let observer: ResizeObserver | null = null
+
 watch(
   expanded,
   async (open) => {
@@ -128,17 +138,12 @@ watch(
     }
     measureAnchor()
     await nextTick()
-    measureBody()
     window.addEventListener('resize', onViewportChange)
     window.addEventListener('scroll', onViewportChange, true)
     if (typeof ResizeObserver === 'undefined') return
     observer?.disconnect()
-    observer = new ResizeObserver(() => {
-      measureAnchor()
-      measureBody()
-    })
+    observer = new ResizeObserver(() => measureAnchor())
     if (anchorRef.value) observer.observe(anchorRef.value)
-    if (bodyRef.value) observer.observe(bodyRef.value)
   },
   { immediate: true },
 )
@@ -160,6 +165,15 @@ const panelStyle = computed(() => {
     bottom: `${rect.fromBottom}px`,
   }
 })
+
+/** panelMaxHeight is the room between the header and the strip. The body scrolls
+ * inside it, so a long panel is bounded rather than tall enough to leave the screen
+ * at both ends at once. */
+const panelMaxHeight = computed(() => {
+  const rect = anchorRect.value
+  if (!rect) return '70vh'
+  return `${rect.above}px`
+})
 </script>
 
 <template>
@@ -180,13 +194,14 @@ const panelStyle = computed(() => {
          it. Actions are raised above it, so their own clicks never toggle the panel. -->
     <div
       ref="anchorRef"
-      class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
-      :class="busy ? 'opacity-50' : ''"
+      class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 border px-3 py-2 transition-colors"
+      :class="[attached ? 'rounded-t-lg border-b' : 'rounded-lg', busy ? 'opacity-50' : '']"
       :data-testid="`${testid}-strip`"
     >
       <button
         type="button"
-        class="focus-visible:ring-ring/50 absolute inset-0 rounded-t-lg focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
+        class="focus-visible:ring-ring/50 absolute inset-0 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
+        :class="attached ? 'rounded-t-lg' : 'rounded-lg'"
         :aria-expanded="expanded"
         :aria-controls="`${testid}-body`"
         :aria-label="title"
@@ -230,11 +245,14 @@ const panelStyle = computed(() => {
       :style="panelStyle"
       :data-testid="`${testid}-float`"
     >
+      <!-- Content-sized up to the measured ceiling, never past it: the box grows
+           upward from the strip, so an unbounded one spent its first screen on empty
+           background with the controls at the top, off the page. -->
       <div
-        class="border-border bg-popover text-popover-foreground overflow-hidden rounded-lg border shadow-2xl transition-[height] duration-200 ease-out motion-reduce:transition-none"
-        :style="{ height: `${bodyHeight}px` }"
+        class="border-border bg-popover text-popover-foreground flex flex-col overflow-hidden rounded-lg border shadow-2xl"
+        :style="{ maxHeight: panelMaxHeight }"
       >
-        <div :id="`${testid}-body`" ref="bodyRef" class="max-h-[70vh] overflow-y-auto">
+        <div :id="`${testid}-body`" class="min-h-0 flex-1 overflow-y-auto">
           <!-- Sticky, so the way out is on screen however far the body is
                scrolled: the panel can be taller than the window. -->
           <div class="border-border bg-popover sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4 py-2">

@@ -78,12 +78,13 @@ describe('ResearchModifyPlan strip', () => {
     wrapper.unmount()
   })
 
-  it('wears the same band as the setup strip: square below, one border in between', () => {
+  it('is a card on its own, with nothing below it to seam against', () => {
     const wrapper = mountPlan(plan)
-    const classes = el('research-plan-modify-strip').className
-    expect(classes).toContain('rounded-t-lg')
-    expect(classes).toContain('border-b')
-    expect(classes).not.toContain('rounded-b-lg')
+    const classes = el('research-plan-modify-strip').classList
+    expect(classes.contains('rounded-lg')).toBe(true)
+    expect(classes.contains('border')).toBe(true)
+    expect(classes.contains('rounded-t-lg')).toBe(false)
+    expect(classes.contains('border-b')).toBe(false)
     wrapper.unmount()
   })
 
