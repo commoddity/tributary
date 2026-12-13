@@ -560,12 +560,13 @@ things is not evidence" is why coverage is code.
 
    Success: the report's sections are the plan's periods, in the plan's order.
 
-5. Open the plan's **The ideas** block, change one idea's meaning, and press **Modify plan**. Then
-   ask a follow-up question in the same thread.
+5. Open the plan's **The ideas** block, change one idea's meaning, and press **Save modified plan**.
+   Then ask a follow-up question in the same thread.
 
-   Success: the save redrafts the arrows — the read-only **How they connect** list carries the new
-   wording — and the follow-up inherits the parent's method and scope and is not offered the setup
-   panel. A plan whose arrows form a cycle still draws its diagram; before S63 that hung the tab.
+   Success: the save redrafts the arrows — the read-only **How the ideas connect** list in the
+   plan card carries the new wording — and the follow-up inherits the parent's method and scope and
+   is not offered the setup panel. A plan whose arrows form a cycle still draws its diagram; before
+   S63 that hung the tab.
 
 6. Run a targeted eval and read the per-dimension table.
 
