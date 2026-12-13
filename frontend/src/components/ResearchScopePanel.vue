@@ -355,8 +355,8 @@ const panelStyle = computed(() => {
          (z-30) while the panel is open, so the control that opened it stays crisp. -->
     <div
       ref="anchorRef"
-      class="border-border bg-muted/60 hover:bg-muted relative z-40 flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
-      :class="busy ? 'opacity-50' : ''"
+      class="border-border hover:bg-muted relative z-40 flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
+      :class="[busy ? 'opacity-50' : '', expanded ? 'bg-muted' : 'bg-muted/60']"
       data-testid="scope-strip"
     >
       <button

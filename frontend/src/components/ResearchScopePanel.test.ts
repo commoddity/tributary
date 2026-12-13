@@ -78,6 +78,8 @@ describe('ResearchScopePanel', () => {
     const strip = wrapper.get('[data-testid="scope-strip"]')
     expect(strip.classes()).toContain('relative')
     expect(strip.classes()).toContain('z-40')
+    expect(strip.classes()).toContain('bg-muted')
+    expect(strip.classes()).not.toContain('bg-muted/60')
     const overlay = body('scope-panel-overlay') as HTMLElement
     expect(overlay.className).toContain('z-30')
     wrapper.unmount()
