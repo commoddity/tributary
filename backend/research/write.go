@@ -146,6 +146,50 @@ type ReportStore interface {
 	LatestReport(ctx context.Context, jobID uuid.UUID) (report.Report, error)
 }
 
+func skeletonBlock(plan Plan) string {
+	ideas := make([]Concept, 0, len(plan.Concepts))
+	byID := make(map[string]Concept, len(plan.Concepts))
+	for _, concept := range plan.Concepts {
+		byID[concept.ID] = concept
+		if !isSourceKind(concept.Kind) {
+			ideas = append(ideas, concept)
+		}
+	}
+	if len(ideas) == 0 && len(plan.Relations) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\n\nThe plan's argument, which this report must answer:\n")
+	for _, concept := range ideas {
+		fmt.Fprintf(&b, "- %s", concept.Term)
+		if kind := strings.TrimSpace(concept.Kind); kind != "" && kind != "concept" {
+			fmt.Fprintf(&b, " (%s)", kind)
+		}
+		if sense := strings.TrimSpace(concept.Sense); sense != "" {
+			fmt.Fprintf(&b, ": %s", sense)
+		}
+		b.WriteByte('\n')
+	}
+	if len(plan.Relations) > 0 {
+		b.WriteString("How they connect:\n")
+		for _, rel := range plan.Relations {
+			from, okFrom := byID[rel.From]
+			to, okTo := byID[rel.To]
+			if !okFrom || !okTo {
+				continue
+			}
+			fmt.Fprintf(&b, "- %s %s %s", from.Term, rel.Relation, to.Term)
+			if why := strings.TrimSpace(rel.Why); why != "" {
+				fmt.Fprintf(&b, ": %s", why)
+			}
+			b.WriteByte('\n')
+		}
+	}
+	b.WriteString("Every relation above is a claim this report has to make or refute, not a note " +
+		"about the plan. Where the evidence cannot reach one, say so in open questions.\n")
+	return b.String()
+}
+
 // Write builds the report for a job from its stored evidence.
 func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, d WriteDeps) (report.Report, error) {
 	if d.Model == nil || d.Store == nil {
@@ -187,6 +231,7 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 			}
 		}
 	}
+	b.WriteString(skeletonBlock(plan))
 	b.WriteString("\n\nSub-questions:\n")
 	for _, sub := range plan.SubQuestions {
 		fmt.Fprintf(&b, "- %s: %s\n", sub.ID, sub.Text)
