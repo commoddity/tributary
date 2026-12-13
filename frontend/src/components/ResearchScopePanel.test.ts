@@ -91,6 +91,18 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
+  it('makes the whole strip one control, with the hover on the band itself', () => {
+    const wrapper = mountPanel()
+    const strip = wrapper.get('[data-testid="scope-strip"]')
+    expect(strip.classes()).toContain('hover:bg-muted')
+    const toggle = wrapper.get('[data-testid="scope-panel-toggle"]')
+    expect(toggle.classes()).toContain('absolute')
+    expect(toggle.classes()).toContain('inset-0')
+    const inertLabel = strip.get('.pointer-events-none')
+    expect(inertLabel.classes()).toContain('pointer-events-none')
+    wrapper.unmount()
+  })
+
   it('offers the method picker inside, and the kind pills from the corpus, excluding other', async () => {
     const wrapper = mountPanel()
     await openPanel(wrapper)
@@ -308,6 +320,26 @@ describe('ResearchScopePanel', () => {
     expect(body('scope-save')).toBeNull()
     expect(body('scope-discard')).toBeNull()
     expect(body('method-picker')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('closes from a control in the panel\'s own top corner', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    ;(body('scope-panel-close') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    wrapper.unmount()
+  })
+
+  it('opens a little wider than the strip it hangs from', async () => {
+    const stripRect = new DOMRect(200, 600, 720, 40)
+    const stub = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(stripRect)
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const float = body('scope-panel-float') as HTMLElement
+    expect(parseFloat(float.style.width)).toBeCloseTo(720 * 1.15, 0)
+    stub.mockRestore()
     wrapper.unmount()
   })
 })

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ChevronDownIcon } from '@lucide/vue'
+import { ChevronDownIcon, XIcon } from '@lucide/vue'
 
 import InfoTip from '@/components/InfoTip.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
@@ -315,13 +315,18 @@ watch(
 
 onBeforeUnmount(stopMeasuring)
 
-/** panelStyle pins the floating body above the strip, clear of the page beneath. */
+/** panelStyle pins the floating body above the strip, clear of the page beneath. The
+ * body is a little wider than the strip and centred on it, so the header it hangs
+ * from still reads as its anchor; the viewport clamps keep it on screen. */
 const panelStyle = computed(() => {
   const rect = anchorRect.value
   if (!rect) return { display: 'none' }
+  const width = Math.min(rect.width * 1.15, window.innerWidth - 24)
+  const centred = rect.left + rect.width / 2 - width / 2
+  const left = Math.max(12, Math.min(centred, window.innerWidth - width - 12))
   return {
-    left: `${rect.left}px`,
-    width: `${rect.width}px`,
+    left: `${left}px`,
+    width: `${width}px`,
     bottom: `${rect.fromBottom}px`,
   }
 })
@@ -344,21 +349,26 @@ const panelStyle = computed(() => {
 
     <!-- The strip is the composer's own top band: square at the bottom, where the
          field continues, so the two read as one box with a header. Its bottom border
-         is the line between them. -->
+         is the line between them. The whole band is the control: a full-area button
+         sits under the label, and the label ignores the pointer so a click on any
+         part of the strip lands on it. -->
     <div
       ref="anchorRef"
-      class="border-border bg-muted/60 flex items-center gap-2 rounded-t-lg border border-b px-3 py-2"
+      class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
+      :class="busy ? 'opacity-50' : ''"
       data-testid="scope-strip"
     >
       <button
         type="button"
-        class="hover:bg-muted/60 flex min-w-0 flex-1 items-center gap-2 rounded text-left disabled:cursor-not-allowed disabled:opacity-50"
+        class="focus-visible:ring-ring/50 absolute inset-0 rounded-t-lg focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
         :aria-expanded="expanded"
         aria-controls="scope-panel-body"
+        aria-label="Research setup"
         data-testid="scope-panel-toggle"
         :disabled="busy"
         @click="toggleOpen"
-      >
+      />
+      <span class="pointer-events-none flex min-w-0 flex-1 items-center gap-2">
         <ChevronDownIcon
           aria-hidden="true"
           class="size-4 shrink-0 transition-transform duration-200"
@@ -368,16 +378,18 @@ const panelStyle = computed(() => {
         <span v-if="!expanded" class="text-muted-foreground truncate text-xs" data-testid="scope-panel-summary">
           {{ line }}
         </span>
-      </button>
-      <span v-if="!staging && expanded" class="text-muted-foreground shrink-0 text-xs italic">
+      </span>
+      <span v-if="!staging && expanded" class="text-muted-foreground pointer-events-none shrink-0 text-xs italic">
         set when this question was asked
       </span>
-      <InfoTip name="research setup" side="top">
-        These decisions are made before the question is sent and stay with it: the method
-        decides what the research looks for and the shape of the report, and what the
-        question may read decides which works it can cite. Nothing here is stored until
-        you start a research session.
-      </InfoTip>
+      <span class="relative z-10">
+        <InfoTip name="research setup" side="top">
+          These decisions are made before the question is sent and stay with it: the method
+          decides what the research looks for and the shape of the report, and what the
+          question may read decides which works it can cite. Nothing here is stored until
+          you start a research session.
+        </InfoTip>
+      </span>
     </div>
 
     <!-- Fixed to the strip's measured rect and portalled out of every scrolling or
@@ -395,6 +407,20 @@ const panelStyle = computed(() => {
           :style="{ height: `${bodyHeight}px` }"
         >
           <div id="scope-panel-body" ref="bodyRef" class="max-h-[70vh] overflow-y-auto">
+            <!-- Sticky, so the way out is on screen however far the body is
+                 scrolled: the panel can be taller than the window. -->
+            <div class="border-border bg-popover sticky top-0 z-10 flex items-center justify-between gap-2 border-b px-4 py-2">
+              <span class="font-display text-xs tracking-[0.14em] uppercase">Research setup</span>
+              <button
+                type="button"
+                class="text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-md focus-visible:ring-2 focus-visible:outline-none"
+                aria-label="Close research setup"
+                data-testid="scope-panel-close"
+                @click="requestClose"
+              >
+                <XIcon aria-hidden="true" class="size-4" />
+              </button>
+            </div>
             <div class="flex flex-col gap-4 p-4">
               <!-- A thread may change the method and nothing else: the kind, news and
                    date decisions are the ceiling its job was created with, and the
