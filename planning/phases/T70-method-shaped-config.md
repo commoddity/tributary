@@ -1,6 +1,6 @@
 # T70 — The method shapes the configuration
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T69
@@ -35,33 +35,35 @@ animates between methods; the composer does not move.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-12 | created | — | Pending | Split out of the F11/F15/F17 merge; method-driven control obligations | |
 | 2026-12-13 | planned | Pending | Planned | T65/T66 already shipped the backend; this is the picker and the requirement rendering | |
+| 2026-12-13 | started | Planned | InProgress | The shared picker, the requirement rendering, the hard-coded warning deleted | |
+| 2026-12-13 | completed | InProgress | Done | Two slices; the panel now holds no rule of its own | |
 
 ## Requirements
 
-- [ ] One `MethodPicker` component (`frontend/src/components/MethodPicker.vue`), used by
+- [x] One `MethodPicker` component (`frontend/src/components/MethodPicker.vue`), used by
       the pre-question panel, the checkpoint panel and the follow-up panel. It replaces the
       three separate `<select>` blocks (`ResearchModifyPlan.vue:299`, `FollowUpPanel.vue:254`)
       and the duplicated `methodLabel` calls. It renders as a select in every context.
-- [ ] A method declares which controls it requires, which it promotes, and whether its works
+- [x] A method declares which controls it requires, which it promotes, and whether its works
       are a filter or an addition. The declaration lives in the method document's front
       matter beside the requirements T66 added, so an operator changes the panel's shape by
       editing a file rather than by editing Go.
-- [ ] `compare-sources` requires at least two works and sends them as `focus_only`: the
+- [x] `compare-sources` requires at least two works and sends them as `focus_only`: the
       chosen works confine the search. The panel will not submit with fewer than two, and
       `POST /v1/research` accepts them for a first question — see the Reality notes, where
       today's handler drops them.
-- [ ] `build-a-timeline` requires a stated range; **All time** is preselected and stores
+- [x] `build-a-timeline` requires a stated range; **All time** is preselected and stores
       both bounds null. A range the reader did not touch is distinguishable from one they
       explicitly set to All time, so the requirement is checkable rather than decorative.
-- [ ] `literature-review` requires nothing and adds works rather than filtering to them. The
+- [x] `literature-review` requires nothing and adds works rather than filtering to them. The
       same works control therefore reads **Compare these** under one method and **Read these
       too** under the other, from the method's own declaration.
-- [ ] Switching method re-renders the panel's body: `grid-rows-[0fr]`/`[1fr]` and opacity,
+- [x] Switching method re-renders the panel's body: `grid-rows-[0fr]`/`[1fr]` and opacity,
       200ms, honouring `prefers-reduced-motion`. The technique is the one already in
       `ResearchModifyPlan.vue:286`, not a new one.
-- [ ] The composer does not move when the method changes. A test samples its position
+- [x] The composer does not move when the method changes. A test samples its position
       across a switch and fails if the value changes.
-- [ ] The chosen method reaches the create request, and the panel's requirement text comes
+- [x] The chosen method reaches the create request, and the panel's requirement text comes
       from the API (T66's field), not from a string in the component.
 
 ## Verification
@@ -185,4 +187,63 @@ Key files: `frontend/src/components/MethodPicker.vue` (new),
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the method-shaped configuration plan. | `ca6467e` |
-| S2 | Let the method decide what the panel asks for. | — |
+| S2 | Let the method decide what the panel asks for. | `a200326` |
+| S3 | Record close-out for the method-shaped panel. | — |
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| `yarn vitest run` | 66 files, 507 tests green |
+| `yarn typecheck` and `yarn eslint .` | clean |
+| Failing test before the fix | `MethodPicker.test.ts` failed to resolve the component; the requirement case failed until the component existed |
+| The warning is gone | `research-plan-compare-warning` no longer appears anywhere in the client; `grep` returns nothing |
+
+### Definition of done
+
+- Correctness: acceptance criteria met for the picker, the requirement rendering and the works
+  mode; the date range is rendered as a requirement and its control is T71's, as the plan says.
+- Security: `requirement` comes from an operator-editable file and is rendered as interpolated
+  text, never as markup.
+- Observability: Nothing to observe — this is presentation.
+- Public interface: `ResearchMethod` gains two optional fields the API already sends.
+- Docs: covered by the method-documents page T67 wrote.
+- No irreversible step.
+
+## Learnings
+
+**A rule in the client is a rule that drifts.** The panel held one sentence and one computed
+guard for `compare-sources`. The server already declares both, so the fix was to delete the
+client's copy rather than to keep the two in step. The panel now cannot disagree with the refusal
+the reader would meet.
+
+**A test that passes without its fixture is worse than no test.** One existing case set the
+method select and asserted a dialog appeared, but it never passed `methods`, so the select had no
+options and `setValue` silently did nothing — it passed for the wrong reason and only surfaced
+when the picker started rendering from props. Adding the methods to the shared fixture made it
+real.
+
+Dialectic: no new class. The narrowing and requirement rules the panel renders are already in
+`harness.mdc` and in the method documents themselves.
+
+## Manual test
+
+1. Start the local stack with the web app.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: the app renders at `http://127.0.0.1:5173/`.
+
+2. Ask a question and open **Modify Research Plan**.
+
+   Success: one **Method** select lists each method with its description. Choosing
+   **Compare Sources** shows its requirement sentence beneath the select; choosing **Literature
+   Review** shows none.
+
+3. On a finished report, open the continue panel and change the method.
+
+   Success: the same picker appears with the method the report inherited, and the description
+   line shows for the chosen one.
