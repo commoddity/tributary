@@ -10,6 +10,7 @@ import {
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
+  SlidersHorizontalIcon,
   Trash2Icon,
 } from '@lucide/vue'
 
@@ -151,6 +152,8 @@ const scopeIncludeNews = ref(true)
 const scopeWorks = ref<string[]>([])
 /** scopeOpen disables the composer beside it, so one open panel cannot leave two ways in. */
 const scopeOpen = ref(false)
+/** scopePanel is the component handle the saved banner reopens, so there is one panel. */
+const scopePanel = ref<{ open: () => void } | null>(null)
 /** scopeSaved shows the banner naming what the question will read. */
 const scopeSaved = ref(false)
 /** planStagedMethod is the method the strip picked for a plan awaiting review. */
@@ -1500,19 +1503,25 @@ function answerError(message: string): string {
               <template #prompt>
                 <!-- The banner names what the question will read. It appears once the
                      reader has saved a setup, so a fresh screen is not cluttered with
-                     a line restating the defaults. -->
-                <p
+                     a line restating the defaults. It reopens the same panel: a saved
+                     summary is the natural place to go back and change one of them. -->
+                <button
                   v-if="scopeSaved && scopeLine !== ''"
-                  class="border-border bg-muted/40 text-muted-foreground mb-2 flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs"
+                  type="button"
+                  class="border-border bg-muted/40 hover:bg-muted focus-visible:ring-ring/50 text-muted-foreground mb-2 flex w-full items-center gap-2 rounded-lg border px-3 py-1.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
                   data-testid="scope-banner"
+                  :disabled="scopeOpen"
+                  @click="scopePanel?.open()"
                 >
-                  <span class="text-foreground font-medium">Research setup:</span>
+                  <SlidersHorizontalIcon aria-hidden="true" class="size-3.5 shrink-0" />
+                  <span class="text-foreground shrink-0 font-medium">Selected research decisions:</span>
                   <span class="truncate">{{ scopeLine }}</span>
-                </p>
+                </button>
                 <!-- The pre-question setup is the composer's own header band: the method
                      and what it may read are decisions made before typing, and the
                      thread has no other surface for them. -->
                 <ResearchScopePanel
+                  ref="scopePanel"
                   v-model:open="scopeOpen"
                   :methods="researchMethods"
                   :kinds="scopeKinds"
@@ -1537,7 +1546,7 @@ function answerError(message: string): string {
                 >
                   <PromptInputTextarea
                     :disabled="composerLocked"
-                    placeholder="Describe the research plan you would like to begin: what do you want to learn, research, analyze or deconstruct..."
+                    placeholder="Describe the research plan you would like to begin: what do you want to learn, research, analyze, retrieve or deconstruct..."
                     class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4 pb-0"
                     :style="{ height: `${startPromptHeight}px` }"
                   />

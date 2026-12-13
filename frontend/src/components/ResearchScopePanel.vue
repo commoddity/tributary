@@ -250,6 +250,15 @@ function chooseMethod(name: string) {
   emit('update:method', name)
 }
 
+/** openFromElsewhere lets the banner reopen the same panel rather than a copy of it. */
+function openFromElsewhere() {
+  if (expanded.value) return
+  adopt()
+  setOpen(true)
+}
+
+defineExpose({ open: openFromElsewhere })
+
 /* The body floats over the page rather than inside the transcript's scroll box: a
    scroll container clips its overflow, so a panel placed above the strip inside
    one is cut off at the top. */

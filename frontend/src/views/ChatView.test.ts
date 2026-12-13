@@ -163,8 +163,18 @@ describe('ChatView', () => {
     ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
     await flushPromises()
 
-    expect(wrapper.get('[data-testid="scope-banner"]').text()).toContain('Articles only')
+    const banner = wrapper.get('[data-testid="scope-banner"]')
+    expect(banner.text()).toContain('Selected research decisions:')
+    expect(banner.text()).toContain('Articles only')
+    expect(banner.find('svg').exists()).toBe(true)
     expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeUndefined()
+
+    await banner.trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="scope-panel-float"]')).not.toBeNull()
+    expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeDefined()
+    ;(document.querySelector('[data-testid="scope-panel-close"]') as HTMLElement).click()
+    await flushPromises()
 
     await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
     await wrapper.get('form').trigger('submit')
