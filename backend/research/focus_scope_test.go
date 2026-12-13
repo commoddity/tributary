@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/google/uuid"
@@ -117,5 +118,27 @@ func TestAPlannerNamedWorkStillScopes(t *testing.T) {
 	scope := (&Service{}).resolveScope(context.Background(), resolver, plan)
 	if scope == nil || len(scope.DocumentIDs) != 2 {
 		t.Fatalf("scope = %+v, want both planner-named works", scope)
+	}
+}
+
+func TestAFocusOnlyPlanWithNoHeldWorksFailsRatherThanReadingTheCorpus(t *testing.T) {
+	svc := &Service{Harvest: HarvestDeps{
+		Store:     titledStore{&fakeTitles{known: map[string]int64{}}},
+		Retriever: &recordingRetriever{},
+		Model:     &scriptModel{repeat: `[]`},
+	}}
+	raw, err := json.Marshal(Plan{FocusOnly: true, Concepts: []Concept{
+		{ID: "w1", Term: "A Book The Library Lacks", Kind: "work"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	step, err := svc.harvestStep(context.Background(), store.ResearchJob{ID: uuid.New(), Plan: raw})
+	if err != nil {
+		t.Fatalf("harvestStep: %v", err)
+	}
+	if step.Next != Failed || step.Reason != "focus_works_unavailable" {
+		t.Fatalf("next=%v reason=%q, want the job failed rather than reading the corpus",
+			step.Next, step.Reason)
 	}
 }

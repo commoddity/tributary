@@ -179,6 +179,37 @@ func TestHarvestScopesTheSearchAndFallsBack(t *testing.T) {
 	}
 }
 
+func TestAStrictScopeNeverFallsBackToTheCorpus(t *testing.T) {
+	retriever := &recordingRetriever{}
+	plan := Plan{
+		Version: "v1", Method: "literature-review",
+		SubQuestions: []SubQuestion{{
+			ID: "q1", Text: "What does the book argue?", Queries: []string{"the argument"},
+			Rationale: "Locates the argument.",
+		}},
+		Concepts:  []Concept{{ID: "c1", Term: "The Book", Kind: "work"}},
+		Relations: []Relation{},
+	}
+	deps := HarvestDeps{
+		Retriever: retriever,
+		Model:     &scriptModel{repeat: `[]`},
+		Store:     newEvidenceMem(),
+		Scope:     &SubQuestionScope{Titles: []string{"The Book"}, DocumentIDs: []int64{42}, OnlyNamedWorks: true},
+		Config:    HarvestConfig{MaxToolCalls: 1, Concurrency: 1},
+	}
+	if _, err := Harvest(context.Background(), testResearchJob(t), plan, deps); err != nil {
+		t.Fatal(err)
+	}
+	if len(retriever.calls) == 0 {
+		t.Fatal("the strict scope made no search at all")
+	}
+	for _, call := range retriever.calls {
+		if len(call.DocumentIDs) == 0 {
+			t.Fatal("a strict scope widened to the whole corpus after an empty search")
+		}
+	}
+}
+
 // TestHarvestWithoutScopeSearchesTheCorpus pins the default: no named work
 // means no document filter, not a broken filter.
 func TestHarvestWithoutScopeSearchesTheCorpus(t *testing.T) {
@@ -280,7 +311,7 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 		{ID: "a1", Term: "A. Writer", Kind: "actor"},
 	}}
 
-	got := svc.expectedSources(context.Background(), plan)
+	got := svc.expectedSources(context.Background(), plan, nil)
 
 	if retriever.queries == 0 {
 		t.Fatal("the preview did not search; the card has nothing to preview with")
@@ -294,6 +325,24 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 	if !strings.Contains(retriever.lastQuery, "domestic trading class") {
 		t.Fatalf("the preview query missed the plan's idea: %q", retriever.lastQuery)
 	}
+	if len(retriever.lastScope) != 0 {
+		t.Fatalf("an unconfined preview was filtered to %v", retriever.lastScope)
+	}
+}
+
+func TestThePreviewStaysInsideAConfinedSearch(t *testing.T) {
+	retriever := &capturingRetriever{hits: []search.Hit{{DocumentID: 781, Title: "The Wretched of the Earth"}}}
+	svc := &Service{Harvest: HarvestDeps{Retriever: retriever}}
+	plan := Plan{FocusOnly: true, Concepts: []Concept{
+		{ID: "c1", Term: "uneven growth", Kind: "concept"},
+		{ID: "w1", Term: "The Wretched of the Earth", Kind: "work"},
+	}}
+	svc.expectedSources(context.Background(), plan, &SubQuestionScope{
+		Titles: []string{"The Wretched of the Earth"}, DocumentIDs: []int64{781}, OnlyNamedWorks: true,
+	})
+	if len(retriever.lastScope) != 1 || retriever.lastScope[0] != 781 {
+		t.Fatalf("the preview searched %v, want only the confined work", retriever.lastScope)
+	}
 }
 
 // TestAPreviewFailureIsNotAnError keeps the checkpoint safe. The preview is a
@@ -301,7 +350,7 @@ func TestThePreviewSearchesThePlanAndListsDistinctWorks(t *testing.T) {
 func TestAPreviewFailureIsNotAnError(t *testing.T) {
 	svc := &Service{Harvest: HarvestDeps{Retriever: &capturingRetriever{err: errors.New("index down")}}}
 	plan := Plan{Concepts: []Concept{{ID: "c1", Term: "an idea", Kind: "concept"}}}
-	if got := svc.expectedSources(context.Background(), plan); got != nil {
+	if got := svc.expectedSources(context.Background(), plan, nil); got != nil {
 		t.Fatalf("got %+v, want nothing", got)
 	}
 }
@@ -312,11 +361,13 @@ type capturingRetriever struct {
 	err       error
 	queries   int
 	lastQuery string
+	lastScope []int64
 }
 
 func (c *capturingRetriever) Search(_ context.Context, req search.SearchRequest) (search.SearchResponse, error) {
 	c.queries++
 	c.lastQuery = req.Query
+	c.lastScope = req.DocumentIDs
 	if c.err != nil {
 		return search.SearchResponse{}, c.err
 	}

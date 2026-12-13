@@ -1177,7 +1177,11 @@ paths:
                   description: Works the reader pinned to this turn, by title. Merged into the drafted plan as reader-added works.
                 focus_only:
                   type: boolean
-                  description: Confines every search to those works instead of adding them to the corpus. Defaults to false.
+                  description: >
+                    Confines every search to those works instead of adding them to
+                    the corpus. Defaults to false. A confined job whose works the
+                    library does not hold fails with `focus_works_unavailable`
+                    rather than searching the corpus the caller excluded.
                 kinds:
                   type: array
                   items: {type: string}

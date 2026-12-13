@@ -34,8 +34,9 @@ type EvidenceStore interface {
 type SubQuestionScope struct {
 	// Titles are the works as the question named them, shown to the model so it
 	// knows which texts it is reading.
-	Titles      []string
-	DocumentIDs []int64
+	Titles         []string
+	DocumentIDs    []int64
+	OnlyNamedWorks bool
 }
 
 // Title is the scope described for a prompt: one title, or a list when the
@@ -283,6 +284,10 @@ func (d HarvestDeps) logInfo(msg string, args ...any) {
 	}
 }
 
+func readerConfined(sub SubQuestion, scope *SubQuestionScope) bool {
+	return len(sub.PinnedIDs) == 0 && scope != nil && scope.OnlyNamedWorks
+}
+
 // harvestOne runs one sub-question in two stages per turn.
 func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQuestion, method string, glossary map[string]string, d HarvestDeps, cfg HarvestConfig) (int, int, error) {
 	prompt, err := d.Loader.Text(harvestPromptFile)
@@ -298,6 +303,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	} else if d.Scope != nil && len(d.Scope.DocumentIDs) > 0 {
 		scopeIDs = append(scopeIDs, d.Scope.DocumentIDs...)
 	}
+	strictScope := readerConfined(sub, d.Scope)
 
 	candidates := harvestCandidates
 	calls := cfg.MaxToolCalls
@@ -366,7 +372,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				}
 			}
 		}
-		if len(resp.Hits) == 0 && len(scopeIDs) > 0 {
+		if len(resp.Hits) == 0 && len(scopeIDs) > 0 && !strictScope {
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 				ProseOnly: true,

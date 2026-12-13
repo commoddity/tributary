@@ -210,9 +210,10 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 		Version: plan.Version, Method: plan.Method,
 	}
 	payload.Works = s.planWorks(ctx, plan)
-	payload.Scoped = s.planIsScoped(ctx, plan)
+	scope := s.planScope(ctx, plan)
+	payload.Scoped = scope != nil
 	payload.FocusOnly = plan.FocusOnly
-	payload.Expect = s.expectedSources(ctx, plan)
+	payload.Expect = s.expectedSources(ctx, plan, scope)
 	payload.Scope = planScopeOf(job.Scope)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))

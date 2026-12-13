@@ -26,8 +26,10 @@ type titleResolver interface {
 	ResolveDocumentTitles(ctx context.Context, titles []string) (map[string]store.DocumentTitle, error)
 }
 
-// expectedSources previews the works a plan will draw on.
-func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
+// expectedSources previews the works a plan will draw on. A confined plan searches
+// only its named works, so the preview is confined too: listing the rest of the corpus
+// beside a card that promises "only these" is the contradiction readers reported.
+func (s *Service) expectedSources(ctx context.Context, plan Plan, scope *SubQuestionScope) []planWork {
 	if s.Harvest.Retriever == nil || len(plan.Concepts) == 0 {
 		return nil
 	}
@@ -46,12 +48,16 @@ func (s *Service) expectedSources(ctx context.Context, plan Plan) []planWork {
 	if len(terms) > maxPreviewTerms {
 		terms = terms[:maxPreviewTerms]
 	}
-	resp, err := s.Harvest.Retriever.Search(ctx, search.SearchRequest{
+	req := search.SearchRequest{
 		Query:      strings.Join(terms, " "),
 		Limit:      previewCandidates,
 		SkipRerank: true,
 		ProseOnly:  true,
-	})
+	}
+	if scope != nil {
+		req.DocumentIDs = scope.DocumentIDs
+	}
+	resp, err := s.Harvest.Retriever.Search(ctx, req)
 	if err != nil || len(resp.Hits) == 0 {
 		return nil
 	}
@@ -83,12 +89,12 @@ const maxPreviewTerms = 6
 // of what will be read, few enough to stay a summary.
 const previewCandidates = 8
 
-func (s *Service) planIsScoped(ctx context.Context, plan Plan) bool {
+func (s *Service) planScope(ctx context.Context, plan Plan) *SubQuestionScope {
 	resolver, ok := s.Harvest.Store.(titleResolver)
 	if !ok {
-		return false
+		return nil
 	}
-	return s.resolveScope(ctx, resolver, plan) != nil
+	return s.resolveScope(ctx, resolver, plan)
 }
 
 func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan Plan) *SubQuestionScope {
@@ -113,7 +119,7 @@ func (s *Service) resolveScope(ctx context.Context, resolver titleResolver, plan
 	if !plan.FocusOnly && len(found) < minScopedWorks {
 		return nil
 	}
-	scope := &SubQuestionScope{}
+	scope := &SubQuestionScope{OnlyNamedWorks: plan.FocusOnly}
 	for _, title := range named {
 		doc, ok := found[title]
 		if !ok {
@@ -746,6 +752,9 @@ func (s *Service) skipReview(ctx context.Context, job store.ResearchJob, err err
 	return StepResult{Next: Done}, nil
 }
 
+// reasonFocusWorksUnavailable is how a confined search fails when the library lacks its works.
+const reasonFocusWorksUnavailable = "focus_works_unavailable"
+
 // harvestStep runs the plan's sub-questions and moves the job to writing with
 // the evidence it kept. A harvest that kept nothing fails the job with a
 // reason rather than writing from an empty evidence set.
@@ -777,6 +786,9 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 			deps.Scope = scope
 		}
 		plan = s.resolvePins(ctx, resolver, plan)
+	}
+	if plan.FocusOnly && deps.Scope == nil {
+		return StepResult{Next: Failed, Reason: reasonFocusWorksUnavailable}, nil
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
 	if parent := s.parentReport(ctx, job); parent != nil {

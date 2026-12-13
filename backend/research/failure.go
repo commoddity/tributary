@@ -17,6 +17,8 @@ func FailureSentence(method, reason string) string {
 	case strings.Contains(lower, "no evidence"),
 		strings.Contains(lower, "no_evidence"):
 		return "The research found nothing it could cite, so there was no report to write. Widening the question, or adding a source, is the way forward."
+	case strings.Contains(lower, reasonFocusWorksUnavailable):
+		return "You asked to read only the works you named, and this library holds none of them. Choosing works it does hold, or letting the search also use the corpus, is the way forward."
 	case strings.Contains(lower, "plan_off_topic"):
 		return "The follow-up plan came back about a different subject than the report it continues, so no report was written. Asking the follow-up again from the report, with the subject named in the question, is the way forward."
 	case strings.Contains(lower, "budget"):
@@ -47,6 +49,8 @@ func FailureCode(reason string) string {
 		return "model_unavailable"
 	case strings.Contains(lower, "no evidence"), strings.Contains(lower, "no_evidence"):
 		return "no_evidence"
+	case strings.Contains(lower, reasonFocusWorksUnavailable):
+		return reasonFocusWorksUnavailable
 	case strings.Contains(lower, "budget"):
 		return "budget_exhausted"
 	case strings.Contains(lower, "unknown method"):
