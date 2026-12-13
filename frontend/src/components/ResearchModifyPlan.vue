@@ -559,13 +559,31 @@ function confirmStartDiscarding() {
 
           <div
             v-if="addedSources.length > 0"
-            class="border-border flex flex-wrap gap-1 border-t pt-2"
+            class="border-border flex flex-col gap-1.5 border-t pt-2"
             data-testid="research-plan-added-sources"
           >
-            <span class="border-border bg-background flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs">
-              <span class="italic">{{ addedSources.join(', ') }}</span>
-              <span class="text-muted-foreground/70">(will be added)</span>
+            <span class="text-muted-foreground text-[0.65rem] tracking-[0.12em] uppercase">
+              Will be added
             </span>
+            <ul class="flex flex-wrap gap-1">
+              <li
+                v-for="title in addedSources"
+                :key="'added-' + title"
+                class="border-border bg-background flex items-center gap-1 rounded-full border border-dashed px-2 py-0.5 text-xs"
+                data-testid="research-plan-added-source"
+              >
+                <span class="italic">{{ title }}</span>
+                <button
+                  type="button"
+                  :aria-label="`Undo adding ${title}`"
+                  :disabled="busy"
+                  data-testid="research-plan-undo-add"
+                  @click="undoAddition(title)"
+                >
+                  ×
+                </button>
+              </li>
+            </ul>
           </div>
 
           <div class="flex flex-col gap-1.5">

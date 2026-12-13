@@ -401,6 +401,30 @@ describe('ResearchModifyPlan sources', () => {
     wrapper.unmount()
   })
 
+  it('shows each staged addition as its own chip, and lets the reader take it back', async () => {
+    const wrapper = mountPlan({
+      ...plan,
+      works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
+      sourceResults: [{ id: 7, title: 'Economic Development', year: 2022 }],
+    })
+    await openBlock('works')
+    await click('research-plan-choose-works')
+    const search = el('works-dialog-search') as HTMLInputElement
+    search.value = 'development'
+    search.dispatchEvent(new Event('input'))
+    await vi.waitFor(() => {
+      expect(has('works-dialog-result')).toBe(true)
+    })
+    await click('works-dialog-result')
+
+    expect(el('research-plan-added-source').textContent).toContain('Economic Development')
+
+    await click('research-plan-undo-add')
+    expect(has('research-plan-added-sources')).toBe(false)
+    expect(el('research-plan-modify-apply').hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
   it('says a work the plan names is missing from the library', async () => {
     const wrapper = mountPlan({
       ...plan,
