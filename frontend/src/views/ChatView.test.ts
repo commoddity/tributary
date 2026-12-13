@@ -217,6 +217,8 @@ describe('ChatView', () => {
     const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
     search.value = 'underdeveloped'
     search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
     })
@@ -276,6 +278,8 @@ describe('ChatView', () => {
     const search = document.querySelector('[data-testid="works-dialog-search"]') as HTMLInputElement
     search.value = 'underdeveloped'
     search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(document.querySelector('[data-testid="works-dialog-result"]')).not.toBeNull()
     })
@@ -730,6 +734,8 @@ describe('ChatView', () => {
         expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
       })
       await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="plan-section-questions-trigger"]').trigger('click')
       await flushPromises()
       await wrapper.get('[data-testid="research-plan-subquestion-sq1"]').setValue('How were the mines organised?')
       await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')

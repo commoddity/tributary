@@ -139,9 +139,20 @@ describe('ResearchModifyPlan layout', () => {
     wrapper.unmount()
   })
 
-  it('opens on the first block and keeps only one open at a time', async () => {
+  it('opens with every block shut, so the panel is its prompt and four headings', () => {
     const wrapper = mountPlan(plan)
-    expect(el('research-plan-subquestion-sq1')).toBeTruthy()
+    expect(has('research-plan-subquestion-sq1')).toBe(false)
+    expect(has('research-plan-sources')).toBe(false)
+    for (const name of ['questions', 'works', 'ideas', 'connections']) {
+      expect(el(`plan-section-${name}-trigger`).getAttribute('data-state')).toBe('closed')
+    }
+    wrapper.unmount()
+  })
+
+  it('keeps only one block open at a time', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    expect(has('research-plan-subquestion-sq1')).toBe(true)
 
     await openBlock('works')
     expect(has('research-plan-subquestion-sq1')).toBe(false)
@@ -155,6 +166,8 @@ describe('ResearchModifyPlan layout', () => {
 
   it('shuts the open block when its own heading is pressed again', async () => {
     const wrapper = mountPlan(plan)
+    await openBlock('questions')
+    expect(has('research-plan-subquestion-sq1')).toBe(true)
     await openBlock('questions')
     expect(has('research-plan-subquestion-sq1')).toBe(false)
     wrapper.unmount()
@@ -233,6 +246,7 @@ describe('ResearchModifyPlan edits', () => {
 
   it('rewrites one sub-question and leaves its siblings alone', async () => {
     const wrapper = mountPlan(plan)
+    await openBlock('questions')
     const field = el('research-plan-subquestion-sq1') as HTMLTextAreaElement
     field.value = 'Which chapters describe the mines?'
     field.dispatchEvent(new Event('input'))
@@ -394,7 +408,7 @@ describe('ResearchModifyPlan sources', () => {
     wrapper.unmount()
   })
 
-  it('searches only when the dialog debounce fires, and stages the pick', async () => {
+  it('searches only when the dialog Search button is pressed, and stages the pick', async () => {
     const wrapper = mountPlan({
       ...plan,
       sourceResults: [{ id: 7, title: 'Economic Development', authors: ['A. Writer'], year: 2022 }],
@@ -405,6 +419,8 @@ describe('ResearchModifyPlan sources', () => {
     const search = el('works-dialog-search') as HTMLInputElement
     search.value = 'development'
     search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(wrapper.emitted('searchSources')).toEqual([['development']])
     })
@@ -432,6 +448,8 @@ describe('ResearchModifyPlan sources', () => {
     const search = el('works-dialog-search') as HTMLInputElement
     search.value = 'development'
     search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(document.querySelector('[data-testid="works-dialog-search-button"]') as HTMLElement).click()
     await vi.waitFor(() => {
       expect(has('works-dialog-result')).toBe(true)
     })

@@ -114,15 +114,9 @@ function closePanel() {
 }
 
 /** openSection keeps one block open at a time: the panel is a list a reader scans,
- * and four expanded forms at once is the wall it was. */
+ * and four expanded forms at once is the wall it was. Every block starts shut. */
 type SectionName = 'questions' | 'works' | 'ideas' | 'connections'
-const openSection = ref<SectionName | ''>(props.open ? 'questions' : '')
-
-/** landingSection puts the reader on the first block rather than a page of shut headings. */
-function landingSection(open: boolean) {
-  if (open && openSection.value === '') openSection.value = 'questions'
-}
-watch(expanded, landingSection)
+const openSection = ref<SectionName | ''>('')
 
 function chooseSection(name: string) {
   openSection.value = openSection.value === name ? '' : (name as SectionName)
