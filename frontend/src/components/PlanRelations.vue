@@ -18,15 +18,11 @@ const emit = defineEmits<{
   (e: 'update', relations: ResearchRelation[]): void
 }>()
 
-/** sources are drawn as works rather than ideas, but an arrow may still start at one. */
-function isSource(kind: string | undefined): boolean {
-  return kind === 'work' || kind === 'actor'
-}
-
+/** terms resolves an id to the words a reader sees, so an arrow never renders an id. */
 const terms = computed(() => {
-  const byID = new Map<string, { term: string; source: boolean }>()
+  const byID = new Map<string, string>()
   for (const concept of props.concepts) {
-    byID.set(concept.id ?? '', { term: concept.term ?? '', source: isSource(concept.kind) })
+    byID.set(concept.id ?? '', concept.term ?? '')
   }
   return byID
 })
@@ -60,13 +56,13 @@ function rewrite(index: number, why: string) {
         data-testid="plan-relation"
       >
         <span class="flex flex-wrap items-baseline gap-1.5 text-xs">
-          <span class="font-medium">{{ terms.get(row.relation.from)?.term }}</span>
+          <span class="font-medium">{{ terms.get(row.relation.from) }}</span>
           <span class="text-muted-foreground italic">{{ relationWords(row.relation.relation) }}</span>
-          <span class="font-medium">{{ terms.get(row.relation.to)?.term }}</span>
+          <span class="font-medium">{{ terms.get(row.relation.to) }}</span>
         </span>
         <textarea
           :value="row.relation.why"
-          :aria-label="`What ${terms.get(row.relation.from)?.term} ${relationWords(row.relation.relation)} ${terms.get(row.relation.to)?.term} claims`"
+          :aria-label="`What ${terms.get(row.relation.from)} ${relationWords(row.relation.relation)} ${terms.get(row.relation.to)} claims`"
           :disabled="busy === true"
           placeholder="What this arrow claims"
           rows="1"
