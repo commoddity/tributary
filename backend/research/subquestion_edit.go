@@ -16,33 +16,42 @@ func applyEdits(ctx context.Context, m model.Model, loader prompts.Loader, store
 		byID[sub.ID] = sub
 	}
 	out := incoming
-	changed := 0
+	need := make([]int, 0, len(out.SubQuestions))
 	for i, sub := range out.SubQuestions {
-		prev, ok := byID[sub.ID]
-		if !ok {
-			return Plan{}, fmt.Errorf("research: sub-question %q is not in the stored plan", sub.ID)
+		if strings.TrimSpace(sub.Text) == "" {
+			return Plan{}, fmt.Errorf("research: sub-question %q has no text", sub.ID)
 		}
-		if prev.Text == sub.Text {
+		prev, known := byID[sub.ID]
+		switch {
+		case !known:
+			need = append(need, i)
+		case prev.Text != sub.Text:
+			need = append(need, i)
+		default:
 			out.SubQuestions[i].Queries = prev.Queries
-			continue
+			if strings.TrimSpace(sub.Rationale) == "" {
+				out.SubQuestions[i].Rationale = prev.Rationale
+			}
 		}
-		changed++
 	}
-	if changed == 0 || m == nil {
+	if len(need) == 0 {
 		return out, nil
 	}
-	if changed > maxRegeneratedLines {
-		return Plan{}, fmt.Errorf("research: %d lines changed at once, the most this endpoint regenerates is %d", changed, maxRegeneratedLines)
+	if m == nil {
+		return Plan{}, fmt.Errorf("research: %d lines need their searches generated and no model is configured to write them", len(need))
 	}
-	for i, sub := range out.SubQuestions {
-		if byID[sub.ID].Text == sub.Text {
-			continue
-		}
-		queries, err := regenerateQueries(ctx, m, loader, sub.Text)
+	if len(need) > maxRegeneratedLines {
+		return Plan{}, fmt.Errorf("research: %d lines need their searches generated, the most this endpoint regenerates is %d", len(need), maxRegeneratedLines)
+	}
+	for _, i := range need {
+		queries, rationale, err := regenerateQueries(ctx, m, loader, out.SubQuestions[i].Text)
 		if err != nil {
 			return Plan{}, err
 		}
 		out.SubQuestions[i].Queries = queries
+		if strings.TrimSpace(out.SubQuestions[i].Rationale) == "" {
+			out.SubQuestions[i].Rationale = firstNonEmpty(rationale, rationaleFromText(out.SubQuestions[i].Text))
+		}
 	}
 	return out, nil
 }
@@ -50,12 +59,18 @@ func applyEdits(ctx context.Context, m model.Model, loader prompts.Loader, store
 // maxRegeneratedLines bounds how many model calls one edit may make.
 const maxRegeneratedLines = 20
 
-func regenerateQueries(ctx context.Context, m model.Model, loader prompts.Loader, text string) ([]string, error) {
+const maxDerivedRationaleRunes = 300
+
+func rationaleFromText(text string) string {
+	return "A line the reader added to the plan: " + clipRunes(strings.TrimSpace(text), maxDerivedRationaleRunes)
+}
+
+func regenerateQueries(ctx context.Context, m model.Model, loader prompts.Loader, text string) ([]string, string, error) {
 	text2, err := loader.Text(planPromptFile)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	prompt := text2 + "\n\nA reader rewrote one line of inquiry. Return the search queries that line needs.\n" +
+	prompt := text2 + "\n\nA reader set one line of inquiry. Return the search queries that line needs.\n" +
 		"Answer with one JSON object and nothing else: {\"queries\": [\"...\", \"...\"], \"rationale\": \"one sentence\"}\n" +
 		"Give two or three queries that approach the line differently. Do not put the title of the work being studied in every query.\n\n" +
 		"Line: " + text
@@ -63,17 +78,18 @@ func regenerateQueries(ctx context.Context, m model.Model, loader prompts.Loader
 		Messages: []model.Message{{Role: "user", Content: prompt}}, MaxTokens: 1_500, Role: model.RoleUtility,
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	body, err := jsonObject(resp.Text)
 	if err != nil {
-		return nil, fmt.Errorf("research: the query rewrite returned no object: %w", err)
+		return nil, "", fmt.Errorf("research: the query rewrite returned no object: %w", err)
 	}
 	var answer struct {
-		Queries []string `json:"queries"`
+		Queries   []string `json:"queries"`
+		Rationale string   `json:"rationale"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return nil, fmt.Errorf("research: the query rewrite is not JSON: %w", err)
+		return nil, "", fmt.Errorf("research: the query rewrite is not JSON: %w", err)
 	}
 	kept := make([]string, 0, len(answer.Queries))
 	for _, query := range answer.Queries {
@@ -82,7 +98,7 @@ func regenerateQueries(ctx context.Context, m model.Model, loader prompts.Loader
 		}
 	}
 	if len(kept) == 0 {
-		return nil, fmt.Errorf("research: the query rewrite produced no query")
+		return nil, "", fmt.Errorf("research: the query rewrite produced no query")
 	}
-	return kept, nil
+	return kept, strings.TrimSpace(answer.Rationale), nil
 }

@@ -46,15 +46,12 @@ func planChanged(stored, incoming Plan) bool {
 			return true
 		}
 	}
-	if len(stored.SubQuestions) != len(incoming.SubQuestions) {
-		return true
-	}
 	text := make(map[string]string, len(stored.SubQuestions))
 	for _, sub := range stored.SubQuestions {
 		text[sub.ID] = sub.Text
 	}
 	for _, sub := range incoming.SubQuestions {
-		if before, ok := text[sub.ID]; !ok || before != sub.Text {
+		if before, ok := text[sub.ID]; ok && before != sub.Text {
 			return true
 		}
 	}

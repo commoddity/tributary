@@ -68,6 +68,23 @@ func TestAnUnchangedPlanRedraftsNothing(t *testing.T) {
 	}
 }
 
+func TestAQuestionAddedOrRemovedLeavesTheArrowsAlone(t *testing.T) {
+	stored := samplePlan()
+	added := samplePlan()
+	added.SubQuestions = append(added.SubQuestions, SubQuestion{
+		ID: "sq_reader_1", Text: "A line the reader added", Queries: []string{"a"},
+		Rationale: "A line the reader added to the plan.",
+	})
+	if planChanged(stored, added) {
+		t.Fatal("an added question redrafted the arrows; a question is not a concept")
+	}
+	removed := samplePlan()
+	removed.SubQuestions = removed.SubQuestions[:2]
+	if planChanged(stored, removed) {
+		t.Fatal("a removed question redrafted the arrows; a question is not a concept")
+	}
+}
+
 func TestAnArrowWithAnUnknownEndpointIsDropped(t *testing.T) {
 	plan := twoPeriodPlan()
 	m := &scriptModel{texts: []string{relationAnswer(t,

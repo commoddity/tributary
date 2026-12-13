@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -233,6 +234,64 @@ func TestAConceptTheClientCallsItsOwnIsNotTrustedBecauseTheFlagScopesASearch(t *
 	out := markReaderAdditionsFromStored(stored, incoming)
 	if out.Concepts[0].AddedByReader {
 		t.Fatal("the client's own flag was believed over the stored plan")
+	}
+}
+
+func TestAPlanEditThatAddsAQuestionStoresItWithItsNewQueries(t *testing.T) {
+	checkpoint := &recordingCheckpoint{}
+	m := &scriptModel{texts: []string{`{"queries":["later reading"],"rationale":"Locates the later reading."}`}}
+	stored := samplePlan()
+	svc, jobID := editServiceWithModel(t, stored, checkpoint, m)
+
+	incoming := samplePlan()
+	incoming.SubQuestions = append(incoming.SubQuestions,
+		SubQuestion{ID: "sq_reader_1", Text: "What did the later reading add?"})
+
+	if _, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	var written Plan
+	if err := json.Unmarshal(checkpoint.written, &written); err != nil {
+		t.Fatal(err)
+	}
+	last := written.SubQuestions[len(written.SubQuestions)-1]
+	if last.ID != "sq_reader_1" {
+		t.Fatalf("the added question was not stored in order: %+v", written.SubQuestions)
+	}
+	if len(last.Queries) != 1 || last.Queries[0] != "later reading" {
+		t.Fatalf("the added question's queries = %v, want the generated set", last.Queries)
+	}
+	if last.Rationale == "" {
+		t.Fatal("the added question was stored with no rationale, which the validator refuses")
+	}
+	if m.calls != 1 {
+		t.Fatalf("model calls = %d, want one for the queries and none for the arrows", m.calls)
+	}
+	if !slices.Equal(written.Relations, stored.Relations) {
+		t.Fatalf("relations = %+v, want the stored arrows untouched by a question edit", written.Relations)
+	}
+}
+
+func TestAPlanEditThatRemovesAQuestionStoresTheRest(t *testing.T) {
+	checkpoint := &recordingCheckpoint{}
+	svc, jobID := editService(t, twoPeriodPlan(), checkpoint)
+
+	incoming := twoPeriodPlan()
+	incoming.SubQuestions = incoming.SubQuestions[:2]
+
+	if _, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	var written Plan
+	if err := json.Unmarshal(checkpoint.written, &written); err != nil {
+		t.Fatal(err)
+	}
+	if len(written.SubQuestions) != 2 {
+		t.Fatalf("stored %d questions, want the two that remain", len(written.SubQuestions))
+	}
+	ids := []string{written.SubQuestions[0].ID, written.SubQuestions[1].ID}
+	if !slices.Equal(ids, []string{"q1", "q2"}) {
+		t.Fatalf("stored ids = %v", ids)
 	}
 }
 
