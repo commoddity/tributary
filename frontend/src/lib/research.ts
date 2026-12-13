@@ -315,15 +315,35 @@ export async function savePlan(
   return (await res.json()) as ResearchJob
 }
 
-/** searchSources finds corpus works by title, optionally confined to some kinds. */
-export async function searchSources(query: string, kinds: string[] = []): Promise<SourceOption[]> {
+/** SourcePage is one page of a work search, with the totals it was drawn from. */
+export type SourcePage = {
+  sources: SourceOption[]
+  /** total is every work the query matches, excluding the ones already chosen. */
+  total: number
+  /** matched counts every match, including works the reader has already chosen. */
+  matched: number
+  page: number
+  per_page: number
+}
+
+/** searchSources finds corpus works one page at a time, skipping the works the reader
+ * has already chosen, so the picker can show the true total. */
+export async function searchSources(
+  query: string,
+  kinds: string[] = [],
+  page = 1,
+  excluded: string[] = [],
+): Promise<SourcePage> {
   const trimmed = query.trim()
   if (trimmed === '') {
-    return []
+    return { sources: [], total: 0, matched: 0, page: 1, per_page: 20 }
   }
-  const params = new URLSearchParams({ q: trimmed })
+  const params = new URLSearchParams({ q: trimmed, page: String(page) })
   for (const kind of kinds) {
     params.append('kind', kind)
+  }
+  for (const title of excluded) {
+    params.append('exclude', title)
   }
   const res = await fetch(`/v1/research/sources?${params.toString()}`, {
     headers: authHeaders(),
@@ -331,8 +351,14 @@ export async function searchSources(query: string, kinds: string[] = []): Promis
   if (!res.ok) {
     throw await readError(res)
   }
-  const body = (await res.json()) as { sources?: SourceOption[] }
-  return body.sources ?? []
+  const body = (await res.json()) as Partial<SourcePage>
+  return {
+    sources: body.sources ?? [],
+    total: body.total ?? 0,
+    matched: body.matched ?? 0,
+    page: body.page ?? page,
+    per_page: body.per_page ?? 20,
+  }
 }
 
 export type ResearchReport = {

@@ -576,19 +576,49 @@ func pgUUIDOrNull(id uuid.UUID) pgtype.UUID {
 	return pgUUID(id)
 }
 
-func (s *Store) SearchDocuments(ctx context.Context, query string, kinds []string, limit int) ([]DocumentTitle, error) {
-	query = strings.TrimSpace(query)
-	if query == "" {
-		return nil, nil
+// SourceQuery is what a picker asks for: the words, the media types it may show, the
+// works already chosen, and which page it wants.
+type SourceQuery struct {
+	Text     string
+	Kinds    []string
+	Excluded []string
+	Page     int
+	PerPage  int
+}
+
+// SourcePage is one page of a work search with the totals it was drawn from. Total
+// excludes the reader's own choices; Matched includes them, so a picker can tell "no
+// such work" from "you already chose every match".
+type SourcePage struct {
+	Works   []DocumentTitle
+	Total   int
+	Matched int
+}
+
+func (s *Store) SearchDocuments(ctx context.Context, q SourceQuery) (SourcePage, error) {
+	text := strings.TrimSpace(q.Text)
+	if text == "" {
+		return SourcePage{}, nil
 	}
-	if limit <= 0 || limit > maxSourceSearch {
-		limit = maxSourceSearch
+	per := q.PerPage
+	if per <= 0 || per > maxSourceSearch {
+		per = maxSourceSearch
 	}
-	rows, err := db.New(s.pool).SearchDocuments(ctx, db.SearchDocumentsParams{
-		Q: query, Kinds: kinds, RowLimit: int32(limit),
+	page := max(q.Page, 1)
+	offset := (page - 1) * per
+	q2 := db.New(s.pool)
+	total, err := q2.CountSourceMatches(ctx, db.CountSourceMatchesParams{
+		Q: text, Kinds: q.Kinds, Excluded: q.Excluded,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("store: search documents: %w", err)
+		return SourcePage{}, fmt.Errorf("store: count documents: %w", err)
+	}
+	rows, err := q2.SearchDocuments(ctx, db.SearchDocumentsParams{
+		Q: text, Kinds: q.Kinds, Excluded: q.Excluded,
+		RowLimit: int32(per), RowOffset: int32(offset),
+	})
+	if err != nil {
+		return SourcePage{}, fmt.Errorf("store: search documents: %w", err)
 	}
 	out := make([]DocumentTitle, 0, len(rows))
 	for _, row := range rows {
@@ -597,11 +627,11 @@ func (s *Store) SearchDocuments(ctx context.Context, query string, kinds []strin
 			Year: int(row.PublishedYear), Kind: row.Kind, SourceName: row.SourceName,
 		})
 	}
-	return out, nil
+	return SourcePage{Works: out, Total: int(total.Total), Matched: int(total.Matched)}, nil
 }
 
-// maxSourceSearch bounds a title search. The picker shows a short list; more
-// than this is a query the reader should narrow rather than scroll.
+// maxSourceSearch is the page size a work search returns. The picker pages through
+// the rest rather than pretending the first page is the library.
 const maxSourceSearch = 20
 
 // DocumentTitle is one titled work the corpus holds.

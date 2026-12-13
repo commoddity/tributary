@@ -92,7 +92,7 @@ describe('WorksSearchDialog', () => {
     ;(body('works-dialog-search-button') as HTMLElement).click()
     await flushPromises()
     expect(wrapper.emitted('search')).toHaveLength(1)
-    expect(wrapper.emitted('search')?.[0]).toEqual(['growth'])
+    expect(wrapper.emitted('search')?.[0]).toEqual(['growth', 1])
     wrapper.unmount()
   })
 
@@ -108,7 +108,7 @@ describe('WorksSearchDialog', () => {
     const input = body('works-dialog-search') as HTMLInputElement
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await flushPromises()
-    expect(wrapper.emitted('search')?.[0]).toEqual(['growth'])
+    expect(wrapper.emitted('search')?.[0]).toEqual(['growth', 1])
     wrapper.unmount()
   })
 
@@ -208,6 +208,80 @@ describe('WorksSearchDialog', () => {
     const wrapper = await mountDialog()
     expect(body('works-dialog-hint')?.textContent).toContain('title, author or subject')
     expect(wrapper.emitted('search')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('says how much of the library it is not showing', async () => {
+    const wrapper = await mountDialog({
+      sourceResults: [{ id: 1, title: 'A Book' }],
+      sourceTotal: 3053,
+      sourceMatched: 3053,
+      perPage: 20,
+    })
+    await search('imperial')
+    expect(body('works-dialog-range')?.textContent).toContain('1–20 of 3053')
+    expect(body('works-dialog-range')?.textContent).toContain('page 1 of 153')
+    wrapper.unmount()
+  })
+
+  it('pages forward from the pager, asking the server for the page it names', async () => {
+    const wrapper = await mountDialog({
+      sourceResults: [{ id: 1, title: 'A Book' }],
+      sourceTotal: 45,
+      sourceMatched: 45,
+      perPage: 20,
+    })
+    await search('a')
+    expect(wrapper.emitted('search')?.[0]).toEqual(['a', 1])
+
+    ;(body('works-dialog-next') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('search')?.[1]).toEqual(['a', 2])
+    wrapper.unmount()
+  })
+
+  it('jumps to a numbered page', async () => {
+    const wrapper = await mountDialog({
+      sourceResults: [{ id: 1, title: 'A Book' }],
+      sourceTotal: 45,
+      sourceMatched: 45,
+      perPage: 20,
+    })
+    await search('a')
+    expect(body('works-dialog-page-3')).not.toBeNull()
+
+    ;(body('works-dialog-page-3') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('search')?.[1]).toEqual(['a', 3])
+    wrapper.unmount()
+  })
+
+  it('leaves Prev disabled on the first page and Next on the last', async () => {
+    const wrapper = await mountDialog({
+      sourceResults: [{ id: 1, title: 'A Book' }],
+      sourceTotal: 25,
+      sourceMatched: 25,
+      perPage: 20,
+    })
+    await search('a')
+    expect((body('works-dialog-prev') as HTMLButtonElement).disabled).toBe(true)
+
+    ;(body('works-dialog-next') as HTMLElement).click()
+    await flushPromises()
+    expect((body('works-dialog-next') as HTMLButtonElement).disabled).toBe(true)
+    expect(body('works-dialog-range')?.textContent).toContain('21–25 of 25')
+    wrapper.unmount()
+  })
+
+  it('shows the range but no paging controls when everything fits on one page', async () => {
+    const wrapper = await mountDialog({
+      sourceResults: [{ id: 1, title: 'A Book' }],
+      sourceTotal: 1,
+      sourceMatched: 1,
+    })
+    await search('book')
+    expect(body('works-dialog-pager')?.textContent).toContain('1–1 of 1')
+    expect(body('works-dialog-next')).toBeNull()
     wrapper.unmount()
   })
 

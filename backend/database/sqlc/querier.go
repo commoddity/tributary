@@ -39,6 +39,16 @@ type Querier interface {
 	CountResearchEvidence(ctx context.Context, jobID pgtype.UUID) (int64, error)
 	CountSectionsByDocument(ctx context.Context, documentID int64) (int64, error)
 	CountSegmentsByDocument(ctx context.Context, documentID int64) (int64, error)
+	// Counts the works a SearchDocuments page is drawn from, so a picker can say "1-20
+	// of 3,053" rather than implying its first page is the whole library.
+	//
+	// Matched is counted before the excluded titles are removed. Without it a picker whose
+	// every match was already chosen would report no match at all, which is the same lie
+	// the unfiltered list used to tell: the work exists, the reader already has it.
+	//
+	// The predicate must stay in step with SearchDocuments: a count that disagreed with
+	// the rows would make the last page wrong, which is worse than not paging at all.
+	CountSourceMatches(ctx context.Context, arg CountSourceMatchesParams) (CountSourceMatchesRow, error)
 	CountTopicsBySlug(ctx context.Context, slug string) (int64, error)
 	DeleteChunksByDocument(ctx context.Context, documentID int64) error
 	DeleteConversation(ctx context.Context, arg DeleteConversationParams) (int64, error)

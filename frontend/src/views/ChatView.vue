@@ -79,6 +79,7 @@ import {
   type ResearchMethod,
   type ResearchPlan,
   type SourceOption,
+  type SourcePage,
 } from '@/lib/research'
 import { downloadExport, exportURL, type ExportKind } from '@/lib/export'
 import { sourceHref } from '@/lib/reader-url'
@@ -161,6 +162,8 @@ const dockOpen = ref(false)
 const planStagedMethod = ref('')
 /** The setup panel's own source search, so a comparison can name its works before the job exists. */
 const scopeSourceResults = ref<SourceOption[]>([])
+const scopeSourceTotal = ref(0)
+const scopeSourceMatched = ref(0)
 const scopeSourceSearching = ref(false)
 const suggestions = ref<string[]>([])
 
@@ -168,6 +171,8 @@ const startReady = ref(false)
 
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
+const sourceTotal = ref(0)
+const sourceMatched = ref(0)
 const sourceSearching = ref(false)
 
 const { show: showToast } = useToast()
@@ -632,26 +637,41 @@ function sourceConceptID(term: string, existing: { id: string }[]): string {
   return `${base}_${n}`
 }
 
-/** findWorks searches titles for a works control, keeping a failure on the page and out of the promise. */
-async function findWorks(query: string, kinds: string[] = []): Promise<SourceOption[]> {
-  if (query.trim() === '') return []
+/** findWorks searches the library for a works control, keeping a failure on the page and
+ * out of the promise. Excluded titles are the works already chosen, so the totals the
+ * picker shows describe the list it can actually offer. */
+async function findWorks(
+  query: string,
+  kinds: string[] = [],
+  page = 1,
+  excluded: string[] = [],
+): Promise<SourcePage> {
+  const empty: SourcePage = { sources: [], total: 0, matched: 0, page: 1, per_page: 20 }
+  if (query.trim() === '') return empty
   try {
-    return await searchSources(query, kinds)
+    return await searchSources(query, kinds, page, excluded)
   } catch (err) {
     raise(err, 'The library could not be searched.')
-    return []
+    return empty
   }
 }
 
-async function searchPlanSources(query: string) {
+async function searchPlanSources(query: string, page: number) {
   sourceSearching.value = true
-  sourceResults.value = await findWorks(query)
+  const held = (activePlan.value?.payload?.works ?? []).map((work) => work.title)
+  const found = await findWorks(query, [], page, [...held, ...stagedAdded.value])
+  sourceResults.value = found.sources
+  sourceTotal.value = found.total
+  sourceMatched.value = found.matched
   sourceSearching.value = false
 }
 
-async function searchScopeSources(query: string, kinds: string[]) {
+async function searchScopeSources(query: string, kinds: string[], page: number) {
   scopeSourceSearching.value = true
-  scopeSourceResults.value = await findWorks(query, kinds)
+  const found = await findWorks(query, kinds, page, [...scopeWorks.value])
+  scopeSourceResults.value = found.sources
+  scopeSourceTotal.value = found.total
+  scopeSourceMatched.value = found.matched
   scopeSourceSearching.value = false
 }
 
@@ -853,11 +873,13 @@ function removeFocusWork(title: string) {
   focusWorks.value = focusWorks.value.filter((work) => work !== title)
 }
 
-/** followUpSources is the title search behind the panel's work picker. */
+/** followUpSources is the work search behind the panel's picker, which lists the first
+ * page only: it is a short "add one" list, not the full browser the dialog offers. */
 const followUpSources = ref<SourceOption[]>([])
 
 async function searchFollowUpSources(query: string) {
-  followUpSources.value = await searchSources(query).catch(() => [])
+  const found = await findWorks(query, [], 1, [...focusWorks.value])
+  followUpSources.value = found.sources
 }
 
 const actionPill = 'inline-flex shrink-0 items-center whitespace-nowrap px-3 text-sm transition-colors'
@@ -1531,6 +1553,8 @@ function answerError(message: string): string {
                   :focus-only="scopeFocusOnly"
                   :source-results="scopeSourceResults"
                   :source-searching="scopeSourceSearching"
+                  :source-total="scopeSourceTotal"
+                  :source-matched="scopeSourceMatched"
                   @save="saveScope"
                   @search-sources="searchScopeSources"
                 />
@@ -1715,6 +1739,8 @@ function answerError(message: string): string {
           :busy="streaming"
           :source-results="sourceResults"
           :source-searching="sourceSearching"
+          :source-total="sourceTotal"
+          :source-matched="sourceMatched"
           @start="startResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"

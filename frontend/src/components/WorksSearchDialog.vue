@@ -26,6 +26,12 @@ const props = withDefaults(defineProps<{
   works: string[]
   sourceResults?: SourceOption[]
   searching?: boolean
+  /** sourceTotal is every work the query matches, excluding the ones already chosen. */
+  sourceTotal?: number
+  /** sourceMatched counts every match, including works the reader already chose. */
+  sourceMatched?: number
+  /** perPage is how many the server puts on a page. */
+  perPage?: number
   /** required is true when the method needs at least two works. */
   required?: boolean
   label?: string
@@ -35,6 +41,9 @@ const props = withDefaults(defineProps<{
   open: false,
   sourceResults: () => [],
   searching: false,
+  sourceTotal: 0,
+  sourceMatched: 0,
+  perPage: 20,
   required: false,
   label: 'Works',
   filterable: true,
@@ -45,7 +54,8 @@ const emit = defineEmits<{
   (e: 'update:selectedKinds', kinds: string[]): void
   (e: 'add-work', work: SourceOption): void
   (e: 'remove-work', title: string): void
-  (e: 'search', query: string): void
+  /** search carries the page the reader asked for, so the parent fetches just that. */
+  (e: 'search', query: string, page: number): void
 }>()
 
 /** offerable is what the library actually holds, minus the catch-all kind. */
@@ -69,6 +79,10 @@ const staleKinds = computed(
       searchedKinds.value.some((kind) => !props.selectedKinds.includes(kind))),
 )
 
+/** page is the page on screen. Kept here rather than in the parent so a page click
+ * needs no other state to travel with it. */
+const page = ref(1)
+
 function runSearch() {
   const trimmed = query.value.trim()
   if (trimmed === '') {
@@ -76,8 +90,39 @@ function runSearch() {
   }
   searched.value = trimmed
   searchedKinds.value = [...props.selectedKinds]
-  emit('search', trimmed)
+  // A new query is a new result set, so it starts at its first page. Leaving the page
+  // where the last query left it made the pager name a page the reader was not on.
+  page.value = 1
+  emit('search', trimmed, 1)
 }
+
+/** shownTotal is what the pager reports: the server's count when it gave one, else the
+ * page it returned. */
+const shownTotal = computed(() => (props.sourceTotal > 0 ? props.sourceTotal : props.sourceResults.length))
+
+/** totalPages is what the total implies at the server's page size. */
+const totalPages = computed(() => Math.max(1, Math.ceil(shownTotal.value / Math.max(1, props.perPage))))
+
+/** firstOnPage and lastOnPage are the 1-based bounds the footer reports. */
+const firstOnPage = computed(() => (shownTotal.value === 0 ? 0 : (page.value - 1) * props.perPage + 1))
+const lastOnPage = computed(() => Math.min(page.value * props.perPage, shownTotal.value))
+
+function goToPage(next: number) {
+  const target = Math.min(Math.max(1, next), totalPages.value)
+  if (target === page.value) return
+  page.value = target
+  emit('search', searched.value, target)
+}
+
+/** pageNumbers is a short run around the current page, so a 150-page result set does
+ * not render a hundred and fifty buttons. */
+const pageNumbers = computed(() => {
+  const total = totalPages.value
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+  if (page.value <= 4) return [1, 2, 3, 4, 5, total]
+  if (page.value >= total - 3) return [1, total - 4, total - 3, total - 2, total - 1, total]
+  return [1, page.value - 1, page.value, page.value + 1, total]
+})
 
 watch(
   () => props.open,
@@ -86,6 +131,7 @@ watch(
     query.value = ''
     searched.value = ''
     searchedKinds.value = []
+    page.value = 1
   },
 )
 
@@ -96,8 +142,22 @@ function toggleKind(kind: string) {
     : [...props.selectedKinds, kind]
   emit('update:selectedKinds', next)
 }
-/** selectable are the hits the reader has not already chosen. */
+/** selectable hides a work the reader just picked, which stays in this page's payload
+ * until the next search. The server excludes chosen works when it fetches, so this only
+ * covers the moment between a pick and the next request. */
 const selectable = computed(() => props.sourceResults.filter((s) => !props.works.includes(s.title)))
+
+/** noMatch and allChosen tell the two empty results apart: the dialog once claimed the
+ * library held nothing when every match was simply already chosen. */
+const chosenEveryHit = computed(
+  () => props.sourceResults.length > 0 || props.sourceMatched > 0,
+)
+const noMatch = computed(
+  () => searched.value !== '' && selectable.value.length === 0 && !chosenEveryHit.value,
+)
+const allChosen = computed(
+  () => searched.value !== '' && selectable.value.length === 0 && chosenEveryHit.value,
+)
 
 /** noneHeld is only a refusal when the reader can do something about it: with the
  * filter hidden, the search is not the reader's to switch on. */
@@ -230,14 +290,14 @@ function close() {
           Search by title, author or subject.
         </p>
         <p
-          v-else-if="sourceResults.length === 0"
+          v-else-if="noMatch"
           class="text-muted-foreground py-6 text-center text-sm"
           data-testid="works-dialog-empty"
         >
           No work in this library matches “{{ searched }}”. It searches titles, authors and subjects.
         </p>
         <p
-          v-else-if="selectable.length === 0"
+          v-else-if="allChosen"
           class="text-muted-foreground py-6 text-center text-sm"
           data-testid="works-dialog-all-chosen"
         >
@@ -272,6 +332,63 @@ function close() {
             </button>
           </li>
         </ul>
+      </div>
+
+      <!-- Paging is in the footer beside Done: it belongs to the list above it, and
+           putting it there keeps the search controls at the top where they are used. -->
+      <div
+        v-if="shownTotal > 0"
+        class="border-border flex flex-wrap items-center justify-between gap-2 border-t px-5 py-2"
+        data-testid="works-dialog-pager"
+      >
+        <span class="text-muted-foreground text-xs tabular-nums" data-testid="works-dialog-range">
+          {{ firstOnPage }}–{{ lastOnPage }} of {{ shownTotal }}
+          <span v-if="totalPages > 1"> · page {{ page }} of {{ totalPages }}</span>
+        </span>
+        <div v-if="totalPages > 1" class="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="px-2"
+            :disabled="page <= 1 || searching === true"
+            aria-label="Previous page"
+            data-testid="works-dialog-prev"
+            @click="goToPage(page - 1)"
+          >
+            Prev
+          </Button>
+          <template v-for="(number, index) in pageNumbers" :key="number">
+            <span
+              v-if="index > 0 && number - pageNumbers[index - 1]! > 1"
+              class="text-muted-foreground px-0.5 text-xs"
+              aria-hidden="true"
+            >…</span>
+            <button
+              type="button"
+              class="min-w-7 rounded-md border px-1.5 py-0.5 text-xs tabular-nums transition-colors disabled:opacity-50"
+              :class="number === page ? 'bg-foreground text-background border-foreground' : 'bg-muted border-border hover:bg-muted/70'"
+              :aria-current="number === page ? 'page' : undefined"
+              :disabled="searching === true"
+              :data-testid="`works-dialog-page-${number}`"
+              @click="goToPage(number)"
+            >
+              {{ number }}
+            </button>
+          </template>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            class="px-2"
+            :disabled="page >= totalPages || searching === true"
+            aria-label="Next page"
+            data-testid="works-dialog-next"
+            @click="goToPage(page + 1)"
+          >
+            Next
+          </Button>
+        </div>
       </div>
 
       <div class="border-border flex items-center justify-between gap-2 border-t px-5 py-3">

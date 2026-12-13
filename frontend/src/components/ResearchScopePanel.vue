@@ -56,6 +56,10 @@ const props = withDefaults(defineProps<{
   focusOnly?: boolean
   sourceResults?: SourceOption[]
   sourceSearching?: boolean
+  /** sourceTotal is every match excluding the works already chosen. */
+  sourceTotal?: number
+  /** sourceMatched counts every match, including works the reader already chose. */
+  sourceMatched?: number
   /** open is the view's, because an open panel disables the composer beside it. */
   open?: boolean
   /** staging collects a draft with Save and Discard; thread shows a job's own scope. */
@@ -70,6 +74,8 @@ const props = withDefaults(defineProps<{
   busy: false,
   sourceResults: () => [],
   sourceSearching: false,
+  sourceTotal: 0,
+  sourceMatched: 0,
   threadScope: undefined,
   workKinds: () => ({}),
   focusOnly: false,
@@ -81,8 +87,9 @@ const emit = defineEmits<{
   (e: 'update:method', name: string): void
   (e: 'blocked', reason: string): void
   /** searchSources carries the kinds the dialog's filter holds, so the server can
-   * confine the search rather than the client discarding hits after the fact. */
-  (e: 'searchSources', query: string, kinds: string[]): void
+   * confine the search rather than the client discarding hits after the fact, and the
+   * page the reader asked for. */
+  (e: 'searchSources', query: string, kinds: string[], page: number): void
 }>()
 
 /** expanded is the panel's own state, mirrored to `open` so a view can disable the
@@ -228,9 +235,9 @@ function toggleKindOn(kind: string): boolean {
 /** sourceQuery is what the reader typed; the works dialog owns it now. */
 const worksOpen = ref(false)
 
-/** searchWorks asks the view for one search, narrowed by the kinds the reader kept. */
-function searchWorks(query: string) {
-  if (query.trim() !== '') emit('searchSources', query, [...shownKinds.value])
+/** searchWorks asks the view for one page, narrowed by the kinds the reader kept. */
+function searchWorks(query: string, page: number) {
+  if (query.trim() !== '') emit('searchSources', query, [...shownKinds.value], page)
 }
 
 function addWork(option: SourceOption) {
@@ -509,6 +516,8 @@ function chooseMethod(name: string) {
       :works="shownWorks"
       :source-results="sourceResults"
       :searching="sourceSearching"
+      :source-total="sourceTotal"
+      :source-matched="sourceMatched"
       :required="worksMode === 'filter'"
       label="Include specific sources"
       @update:selected-kinds="setKinds"

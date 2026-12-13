@@ -158,6 +158,45 @@ func TestResearchSourcesWithoutAKindSearchesEveryKind(t *testing.T) {
 	}
 }
 
+func TestResearchSourcesCarriesThePageAndExclusions(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet,
+		"/v1/research/sources?q=growth&page=3&exclude=A+Book&exclude=Another+Book", nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sources %d %s", rec.Code, rec.Body.String())
+	}
+	if fake.sourceQuery.Page != 3 {
+		t.Fatalf("page = %d, want 3", fake.sourceQuery.Page)
+	}
+	if len(fake.sourceQuery.Excluded) != 2 || fake.sourceQuery.Excluded[0] != "A Book" {
+		t.Fatalf("exclusions = %v, want both chosen titles", fake.sourceQuery.Excluded)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{`"total"`, `"matched"`, `"per_page"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("body %s does not carry %s", body, want)
+		}
+	}
+}
+
+func TestResearchSourcesRefusesAPageThatIsNotAPositiveNumber(t *testing.T) {
+	fake := &researchFake{}
+	srv := researchServer(fake)
+	for _, page := range []string{"0", "-2", "first"} {
+		req := httptest.NewRequest(http.MethodGet, "/v1/research/sources?q=growth&page="+page, nil)
+		req.Header.Set("Authorization", "Bearer research")
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("page %q answered %d, want 400: %s", page, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestResearchCreateRefusesABadScope(t *testing.T) {
 	fake := &researchFake{view: research.View{ID: uuid.New()}, scopeErr: research.ErrScopeEmptyKinds}
 	srv := researchServer(fake)
@@ -386,6 +425,7 @@ type researchFake struct {
 	scopeWorks     []string
 	scopeFocusOnly bool
 	sourceKinds    []string
+	sourceQuery    research.SourceQuery
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
@@ -436,15 +476,19 @@ func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string, stri
 	return f.view, "I did not change the questions", f.err
 }
 
-func (f *researchFake) SearchSources(_ context.Context, query string, kinds []string) ([]research.SourceOption, error) {
+func (f *researchFake) SearchSources(_ context.Context, q research.SourceQuery) (research.SourceSearch, error) {
 	if f.err != nil {
-		return nil, f.err
+		return research.SourceSearch{}, f.err
 	}
-	if query == "" {
-		return nil, nil
+	if q.Text == "" {
+		return research.SourceSearch{Sources: []research.SourceOption{}, Page: 1, PerPage: research.SourcePageSize}, nil
 	}
-	f.sourceKinds = kinds
-	return []research.SourceOption{{ID: 7, Title: "How Europe Underdeveloped Africa", Year: 1972}}, nil
+	f.sourceKinds = q.Kinds
+	f.sourceQuery = q
+	return research.SourceSearch{
+		Sources: []research.SourceOption{{ID: 7, Title: "How Europe Underdeveloped Africa", Year: 1972}},
+		Total:   1, Matched: 1, Page: q.Page, PerPage: research.SourcePageSize,
+	}, nil
 }
 
 func (f *researchFake) Approve(_ context.Context, owner string, id uuid.UUID) (research.View, error) {

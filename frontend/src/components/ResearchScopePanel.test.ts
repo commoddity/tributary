@@ -375,7 +375,7 @@ describe('ResearchScopePanel', () => {
     await flushPromises()
     ;(body('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => {
-      expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven', ['article', 'book']])
+      expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven', ['article', 'book'], 1])
     })
 
     await wrapper.setProps({ sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }] })

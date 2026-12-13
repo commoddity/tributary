@@ -95,9 +95,11 @@ components:
                   can act on. Absent when the method requires nothing.
     ResearchSources:
       type: object
+      required: [sources, total, matched, page, per_page]
       properties:
         sources:
           type: array
+          description: This page's works. Absent works are those the caller excluded.
           items:
             type: object
             required: [id, title]
@@ -112,6 +114,18 @@ components:
               year: {type: integer}
               kind: {type: string}
               source_name: {type: string}
+        total:
+          type: integer
+          description: Every match excluding the works named in `exclude`; the number of pages is derived from it.
+        matched:
+          type: integer
+          description: Every match including the excluded titles, so a picker can say "all already chosen" rather than "no match".
+        page:
+          type: integer
+          description: The page this response holds.
+        per_page:
+          type: integer
+          description: The page size the server used, so the client need not assume it.
     ResearchSuggestions:
       type: object
       required: [questions]
@@ -1248,18 +1262,25 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
   /v1/research/sources:
     get:
-      summary: Find corpus works by title, for the plan checkpoint's Sources control.
+      summary: Find corpus works, for the plan checkpoint's Sources control.
       description: |
         Searches works, not passages: a reader adding a source needs to pick a
-        book, and a passage-level search would make them choose a chunk. An empty
-        `q` returns an empty list rather than an error, because the control shows
-        nothing until the reader types.
+        book, and a passage-level search would make them choose a chunk. A reader
+        types what they remember, which is as often an author or a subject as a
+        title, so all three are matched. An empty `q` returns an empty list rather
+        than an error, because the control shows nothing until the reader searches.
+
+        Answers one page at a time with the totals it was drawn from, so a picker
+        can say how much of the library it is not showing. Works named in `exclude`
+        are omitted from `sources` and from `total`, but still counted in `matched`,
+        which is how a picker tells "no such work" from "you already chose every
+        match".
       parameters:
         - name: q
           in: query
           required: false
           schema: {type: string}
-          description: A substring of the work's title.
+          description: A substring of the work's title, an author's name, or a subject.
         - name: kind
           in: query
           required: false
@@ -1271,12 +1292,35 @@ paths:
           description: >
             Repeatable. Narrows the search to these media types. Omitted or empty
             searches every kind the library holds.
+        - name: exclude
+          in: query
+          required: false
+          style: form
+          explode: true
+          schema:
+            type: array
+            items: {type: string}
+          description: >
+            Repeatable. Titles the caller has already chosen. Matched case-insensitively
+            against a work's title. Omitted means nothing is excluded.
+        - name: page
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, default: 1}
+          description: >
+            Which page of matches to return. Refused with 400 `bad_page` when it is
+            not a positive integer. A page past the end returns no works, not an error.
       responses:
         "200":
-          description: Matching works.
+          description: One page of matching works, with the totals it was drawn from.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ResearchSources"}
+        "400":
+          description: The page is not a positive integer.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
         "401":
           description: Missing or invalid token.
           content:

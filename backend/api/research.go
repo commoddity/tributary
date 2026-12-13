@@ -42,9 +42,9 @@ type ResearchRunner interface {
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
-	// SearchSources finds corpus works by title, for the checkpoint's Sources
-	// control. Kinds narrows the search to the media types the reader kept on.
-	SearchSources(ctx context.Context, query string, kinds []string) ([]research.SourceOption, error)
+	// SearchSources finds corpus works one page at a time, skipping the works the
+	// reader has already chosen, so a picker can show the true total.
+	SearchSources(ctx context.Context, q research.SourceQuery) (research.SourceSearch, error)
 	Subscribe(jobID string) (<-chan research.Event, func())
 	Report(ctx context.Context, owner string, id uuid.UUID) (research.ReportView, error)
 	Export(ctx context.Context, owner string, id uuid.UUID) (report.Report, error)
@@ -454,19 +454,34 @@ func (h *researchHandler) sources(w http.ResponseWriter, r *http.Request) {
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if query == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"sources": []research.SourceOption{}})
+		writeJSON(w, http.StatusOK, research.SourceSearch{
+			Sources: []research.SourceOption{}, Page: 1, PerPage: research.SourcePageSize,
+		})
 		return
 	}
-	kinds := r.URL.Query()["kind"]
-	found, err := h.runner.SearchSources(r.Context(), query, kinds)
+	page := 1
+	if raw := strings.TrimSpace(r.URL.Query().Get("page")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 {
+			h.fail(w, http.StatusBadRequest, "bad_page", "page must be a positive integer")
+			return
+		}
+		page = parsed
+	}
+	found, err := h.runner.SearchSources(r.Context(), research.SourceQuery{
+		Text:     query,
+		Kinds:    r.URL.Query()["kind"],
+		Excluded: r.URL.Query()["exclude"],
+		Page:     page,
+	})
 	if err != nil {
 		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "source_search_failed")
 		return
 	}
-	if found == nil {
-		found = []research.SourceOption{}
+	if found.Sources == nil {
+		found.Sources = []research.SourceOption{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"sources": found})
+	writeJSON(w, http.StatusOK, found)
 }
 
 func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {

@@ -41,6 +41,10 @@ const props = withDefaults(defineProps<{
   sourceResults?: SourceOption[]
   suggestions?: PlanWork[]
   sourceSearching?: boolean
+  /** sourceTotal is every match excluding the works already on the plan. */
+  sourceTotal?: number
+  /** sourceMatched counts every match, including works the plan already reads. */
+  sourceMatched?: number
   /** open mirrors the panel's state, so the view can disable the composer beside it. */
   open?: boolean
 }>(), {
@@ -51,6 +55,8 @@ const props = withDefaults(defineProps<{
   sourceResults: () => [],
   suggestions: () => [],
   sourceSearching: false,
+  sourceTotal: 0,
+  sourceMatched: 0,
   open: false,
 })
 
@@ -58,8 +64,8 @@ const emit = defineEmits<{
   start: []
   /** The staged plan, ready to write. */
   modify: [change: PlanModification]
-  /** A source search, when the reader asks for one. */
-  searchSources: [query: string]
+  /** A source search, when the reader asks for one, for the page they asked for. */
+  searchSources: [query: string, page: number]
   /** The method the strip staged, or empty when the reader put it back. */
   'update:stagedMethod': [name: string]
   /** Whether this strip's panel is open, which the view needs to disable the composer. */
@@ -250,13 +256,9 @@ function addSuggested(work: PlanWork) {
   stageAddition(work.title)
 }
 
-/** selectableResults are search hits the plan does not already read. */
-const selectableResults = computed(() => {
-  const already = new Set(
-    [...heldWorks.value.map((work) => work.title), ...addedSources.value].map((title) => title.toLowerCase()),
-  )
-  return (props.sourceResults ?? []).filter((item) => !already.has(item.title.trim().toLowerCase()))
-})
+/** selectableResults are what the parent returned. The server already excludes the
+ * works the plan reads, so the page and its totals describe the same list. */
+const selectableResults = computed(() => props.sourceResults ?? [])
 
 function stageAddition(title: string) {
   const trimmed = title.trim()
@@ -686,11 +688,13 @@ function confirmStartDiscarding() {
       :works="heldWorks.map((work) => work.title)"
       :source-results="selectableResults"
       :searching="sourceSearching"
+      :source-total="sourceTotal"
+      :source-matched="sourceMatched"
       label="Focus works"
       :filterable="false"
       @add-work="addSource"
       @remove-work="askRemove"
-      @search="emit('searchSources', $event)"
+      @search="(query, page) => emit('searchSources', query, page)"
     />
   </ResearchDock>
 </template>

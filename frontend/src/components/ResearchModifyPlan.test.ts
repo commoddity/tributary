@@ -422,7 +422,7 @@ describe('ResearchModifyPlan sources', () => {
     await flushPromises()
     ;(el('works-dialog-search-button') as HTMLElement).click()
     await vi.waitFor(() => {
-      expect(wrapper.emitted('searchSources')).toEqual([['development']])
+      expect(wrapper.emitted('searchSources')).toEqual([['development', 1]])
     })
 
     await vi.waitFor(() => {

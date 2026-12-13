@@ -259,6 +259,62 @@ func (q *Queries) CountResearchEvents(ctx context.Context, jobID pgtype.UUID) (i
 	return n, err
 }
 
+const countSourceMatches = `-- name: CountSourceMatches :one
+WITH matches AS (
+  SELECT d.title,
+    EXISTS (
+      SELECT 1 FROM unnest(COALESCE($1::text[], '{}'::text[])) AS ex(title)
+      WHERE lower(ex.title) = lower(d.title)
+    ) AS chosen
+  FROM documents d
+  LEFT JOIN sources s ON s.id = d.source_id
+  WHERE (
+      d.title ILIKE '%' || $2::text || '%'
+      OR array_to_string(d.authors, ' ') ILIKE '%' || $2::text || '%'
+      OR COALESCE(s.name, '') ILIKE '%' || $2::text || '%'
+      OR EXISTS (
+        SELECT 1
+        FROM document_topics dt
+        JOIN topics t ON t.id = dt.topic_id
+        WHERE dt.document_id = d.id
+          AND (t.name ILIKE '%' || $2::text || '%'
+               OR t.slug ILIKE '%' || $2::text || '%')
+      )
+    )
+    AND (COALESCE(cardinality($3::text[]), 0) = 0 OR d.kind = ANY($3::text[]))
+)
+SELECT count(*) FILTER (WHERE NOT chosen)::bigint AS total,
+  count(*)::bigint AS matched
+FROM matches
+`
+
+type CountSourceMatchesParams struct {
+	Excluded []string
+	Q        string
+	Kinds    []string
+}
+
+type CountSourceMatchesRow struct {
+	Total   int64
+	Matched int64
+}
+
+// Counts the works a SearchDocuments page is drawn from, so a picker can say "1-20
+// of 3,053" rather than implying its first page is the whole library.
+//
+// Matched is counted before the excluded titles are removed. Without it a picker whose
+// every match was already chosen would report no match at all, which is the same lie
+// the unfiltered list used to tell: the work exists, the reader already has it.
+//
+// The predicate must stay in step with SearchDocuments: a count that disagreed with
+// the rows would make the last page wrong, which is worse than not paging at all.
+func (q *Queries) CountSourceMatches(ctx context.Context, arg CountSourceMatchesParams) (CountSourceMatchesRow, error) {
+	row := q.db.QueryRow(ctx, countSourceMatches, arg.Excluded, arg.Q, arg.Kinds)
+	var i CountSourceMatchesRow
+	err := row.Scan(&i.Total, &i.Matched)
+	return i, err
+}
+
 const deleteResearchReservation = `-- name: DeleteResearchReservation :exec
 DELETE FROM usage_reservations WHERE request_id = $1
 `
@@ -824,14 +880,20 @@ WHERE (
     )
   )
   AND (COALESCE(cardinality($2::text[]), 0) = 0 OR d.kind = ANY($2::text[]))
+  AND NOT EXISTS (
+    SELECT 1 FROM unnest(COALESCE($3::text[], '{}'::text[])) AS ex(title)
+    WHERE lower(ex.title) = lower(d.title)
+  )
 ORDER BY (d.title ILIKE '%' || $1::text || '%') DESC, d.title, d.id
-LIMIT $3::int
+LIMIT $5::int OFFSET $4::int
 `
 
 type SearchDocumentsParams struct {
-	Q        string
-	Kinds    []string
-	RowLimit int32
+	Q         string
+	Kinds     []string
+	Excluded  []string
+	RowOffset int32
+	RowLimit  int32
 }
 
 type SearchDocumentsRow struct {
@@ -868,7 +930,13 @@ type SearchDocumentsRow struct {
 // kinds at all gives cardinality a NULL, and `NULL = 0` is not true, so without it
 // every search with an unfiltered picker returned nothing.
 func (q *Queries) SearchDocuments(ctx context.Context, arg SearchDocumentsParams) ([]SearchDocumentsRow, error) {
-	rows, err := q.db.Query(ctx, searchDocuments, arg.Q, arg.Kinds, arg.RowLimit)
+	rows, err := q.db.Query(ctx, searchDocuments,
+		arg.Q,
+		arg.Kinds,
+		arg.Excluded,
+		arg.RowOffset,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

@@ -291,5 +291,46 @@ WHERE (
     )
   )
   AND (COALESCE(cardinality(sqlc.arg(kinds)::text[]), 0) = 0 OR d.kind = ANY(sqlc.arg(kinds)::text[]))
+  AND NOT EXISTS (
+    SELECT 1 FROM unnest(COALESCE(sqlc.arg(excluded)::text[], '{}'::text[])) AS ex(title)
+    WHERE lower(ex.title) = lower(d.title)
+  )
 ORDER BY (d.title ILIKE '%' || sqlc.arg(q)::text || '%') DESC, d.title, d.id
-LIMIT sqlc.arg(row_limit)::int;
+LIMIT sqlc.arg(row_limit)::int OFFSET sqlc.arg(row_offset)::int;
+
+-- name: CountSourceMatches :one
+-- Counts the works a SearchDocuments page is drawn from, so a picker can say "1-20
+-- of 3,053" rather than implying its first page is the whole library.
+--
+-- Matched is counted before the excluded titles are removed. Without it a picker whose
+-- every match was already chosen would report no match at all, which is the same lie
+-- the unfiltered list used to tell: the work exists, the reader already has it.
+--
+-- The predicate must stay in step with SearchDocuments: a count that disagreed with
+-- the rows would make the last page wrong, which is worse than not paging at all.
+WITH matches AS (
+  SELECT d.title,
+    EXISTS (
+      SELECT 1 FROM unnest(COALESCE(sqlc.arg(excluded)::text[], '{}'::text[])) AS ex(title)
+      WHERE lower(ex.title) = lower(d.title)
+    ) AS chosen
+  FROM documents d
+  LEFT JOIN sources s ON s.id = d.source_id
+  WHERE (
+      d.title ILIKE '%' || sqlc.arg(q)::text || '%'
+      OR array_to_string(d.authors, ' ') ILIKE '%' || sqlc.arg(q)::text || '%'
+      OR COALESCE(s.name, '') ILIKE '%' || sqlc.arg(q)::text || '%'
+      OR EXISTS (
+        SELECT 1
+        FROM document_topics dt
+        JOIN topics t ON t.id = dt.topic_id
+        WHERE dt.document_id = d.id
+          AND (t.name ILIKE '%' || sqlc.arg(q)::text || '%'
+               OR t.slug ILIKE '%' || sqlc.arg(q)::text || '%')
+      )
+    )
+    AND (COALESCE(cardinality(sqlc.arg(kinds)::text[]), 0) = 0 OR d.kind = ANY(sqlc.arg(kinds)::text[]))
+)
+SELECT count(*) FILTER (WHERE NOT chosen)::bigint AS total,
+  count(*)::bigint AS matched
+FROM matches;

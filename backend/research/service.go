@@ -1355,24 +1355,56 @@ type SourceOption struct {
 	SourceName string   `json:"source_name,omitempty"`
 }
 
-// SearchSources finds corpus works by title, optionally confined to some kinds.
-func (s *Service) SearchSources(ctx context.Context, query string, kinds []string) ([]SourceOption, error) {
-	searcher, ok := s.Harvest.Store.(interface {
-		SearchDocuments(ctx context.Context, query string, kinds []string, limit int) ([]store.DocumentTitle, error)
-	})
+// SourceSearch is one page of a work search as the API answers it. Total excludes the
+// works the reader already chose; Matched includes them, so a picker can say "all
+// already chosen" rather than "no match".
+type SourceSearch struct {
+	Sources []SourceOption `json:"sources"`
+	Total   int            `json:"total"`
+	Matched int            `json:"matched"`
+	Page    int            `json:"page"`
+	PerPage int            `json:"per_page"`
+}
+
+type sourceSearcher interface {
+	SearchDocuments(ctx context.Context, q store.SourceQuery) (store.SourcePage, error)
+}
+
+// SearchSources finds corpus works by title, author, publication or subject, one page
+// at a time, skipping the works the reader has already chosen.
+func (s *Service) SearchSources(ctx context.Context, q SourceQuery) (SourceSearch, error) {
+	searcher, ok := s.Harvest.Store.(sourceSearcher)
 	if !ok {
-		return nil, nil
+		return SourceSearch{Sources: []SourceOption{}, Page: 1, PerPage: SourcePageSize}, nil
 	}
-	found, err := searcher.SearchDocuments(ctx, query, kinds, 0)
+	found, err := searcher.SearchDocuments(ctx, store.SourceQuery{
+		Text: q.Text, Kinds: q.Kinds, Excluded: q.Excluded,
+		Page: q.Page, PerPage: SourcePageSize,
+	})
 	if err != nil {
-		return nil, err
+		return SourceSearch{}, err
 	}
-	out := make([]SourceOption, 0, len(found))
-	for _, doc := range found {
+	out := make([]SourceOption, 0, len(found.Works))
+	for _, doc := range found.Works {
 		out = append(out, SourceOption{
 			ID: doc.ID, Title: doc.Title, Authors: doc.Author,
 			Year: doc.Year, Kind: doc.Kind, SourceName: doc.SourceName,
 		})
 	}
-	return out, nil
+	return SourceSearch{
+		Sources: out, Total: found.Total, Matched: found.Matched,
+		Page: max(q.Page, 1), PerPage: SourcePageSize,
+	}, nil
+}
+
+// SourcePageSize is how many works one page of a picker shows.
+const SourcePageSize = 20
+
+// SourceQuery is a picker's request: what to search for, which media types it may show,
+// which works are already chosen, and which page it wants.
+type SourceQuery struct {
+	Text     string
+	Kinds    []string
+	Excluded []string
+	Page     int
 }
