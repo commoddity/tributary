@@ -65,9 +65,12 @@ func citedID(prompt string) int64 {
 func planForMethod(method string) Plan {
 	plan := samplePlan()
 	plan.Method = method
-	plan.SubQuestions[0].Text = "What does the coast record say?"
+	plan.SubQuestions[0].Text = "What does the harbour ledger record about coastal shipments?"
+	plan.SubQuestions[0].Queries = []string{"harbour ledger coastal shipment", "harbour tariff shipment", "harbour warehouse release"}
+	plan.SubQuestions[1].Queries = []string{"harbour tariff shipment", "harbour ledger"}
+	plan.SubQuestions[2].Queries = []string{"harbour warehouse release"}
 	plan.Concepts = []Concept{
-		{ID: "c1", Term: "trade", Kind: "concept", Sense: "what the coast exchanged", Gloss: "what moved"},
+		{ID: "c1", Term: "harbour tariff", Kind: "concept", Sense: "what each shipment paid at the coast", Gloss: "what paid"},
 	}
 	plan.Relations = nil
 	switch method {
@@ -181,6 +184,11 @@ func TestOneQuestionThreeShapes(t *testing.T) {
 
 func seedTitledArticle(t *testing.T, st *store.Store, provider, title string) {
 	t.Helper()
+	seedMarkedArticle(t, st, provider, title, nil)
+}
+
+func seedMarkedArticle(t *testing.T, st *store.Store, provider, title string, journalism *bool) {
+	t.Helper()
 	ctx := t.Context()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "samples", "articles", "pg-21040-pigeons.json"))
 	if err != nil {
@@ -191,25 +199,54 @@ func seedTitledArticle(t *testing.T, st *store.Store, provider, title string) {
 		t.Fatal(err)
 	}
 	body["provider"] = provider
-	body["external_id"] = fmt.Sprintf("shape-%d", time.Now().UnixNano())
+	body["external_id"] = fmt.Sprintf("shape-%d-%s", time.Now().UnixNano(), strings.ReplaceAll(title, " ", "-"))
 	body["title"] = title
+	body["sections"] = proofSections(title)
+	if journalism != nil {
+		body["is_journalism"] = *journalism
+	}
 	rewritten, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	model, label := "proof-model", "local"
+	embedModel, label := "proof-model", "local"
 	if active, aerr := st.ActiveEmbeddingSet(ctx); aerr == nil {
-		model, label = active.ModelID, active.EndpointLabel
+		embedModel, label = active.ModelID, active.EndpointLabel
 	}
 	emb := embed.NewFake("Given a research question, retrieve passages that answer it")
 	pipe := &ingest.Pipeline{
 		Store: st, Embedder: emb, MaxDocumentBytes: 10_000_000,
 		MaxTokens: 400, TranscriptWindow: 90 * time.Second,
-		EmbedModel: model, EmbedEndpointLabel: label,
+		EmbedModel: embedModel, EmbedEndpointLabel: label,
 	}
-	if _, err := pipe.Upsert(ctx, []json.RawMessage{rewritten}); err != nil {
+	result, err := pipe.Upsert(ctx, []json.RawMessage{rewritten})
+	if err != nil {
 		t.Fatalf("seed %q: %v", title, err)
 	}
+	requireSeededDocument(t, title, result)
+}
+
+func requireSeededDocument(t *testing.T, title string, result ingest.UpsertResult) {
+	t.Helper()
+	for _, doc := range result.Documents {
+		if doc.Status == "rejected" {
+			t.Fatalf("seed %q was rejected: %+v", title, doc.Reasons)
+		}
+	}
+}
+
+func proofSections(title string) []map[string]any {
+	return []map[string]any{{
+		"path": []string{"Intro"}, "title": "Intro", "text": proofPassageFor(title),
+	}}
+}
+
+// proofSubject is the passage a scoped question about the proof's subject reaches.
+const proofSubject = "The harbour ledger records every coastal shipment, and the harbour " +
+	"tariff was levied on each shipment before the harbour warehouse released it."
+
+func proofPassageFor(title string) string {
+	return proofSubject + " " + title + " records it separately."
 }
 
 func methodLabelFor(method string) string {

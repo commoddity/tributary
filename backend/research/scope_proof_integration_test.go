@@ -97,7 +97,7 @@ func TestAScopedQuestionSaysWhatItRead(t *testing.T) {
 	}
 }
 
-func scopedService(st *store.Store, retriever search.Retriever, writer *scopeWriter, cat *skills.Catalog) *Service {
+func scopedService(st *store.Store, retriever search.Retriever, writer model.Model, cat *skills.Catalog) *Service {
 	svc := &Service{
 		Engine: &Engine{
 			Backend: StoreBackend{Store: st}, BudgetUSD: 1, Lease: 30 * time.Second,
