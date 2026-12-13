@@ -99,20 +99,69 @@ func checkPeriods(plan Plan, draft writeDraft) error {
 }
 
 func orderSections(plan Plan, draft writeDraft) writeDraft {
-	periods := planPeriods(plan)
-	if len(periods) < 2 {
-		return draft
-	}
-	rank := make(map[string]int, len(periods))
-	for at, period := range periods {
-		rank[strings.ToLower(period)] = at
-	}
 	out := draft
 	out.Sections = slices.Clone(draft.Sections)
-	slices.SortStableFunc(out.Sections, func(a, b draftSection) int {
+	switch plan.Method {
+	case methodCompareSources:
+		out.Sections = sortByWork(plan, out.Sections)
+	case "build-a-timeline":
+		out.Sections = sortByPeriod(plan, out.Sections)
+	default:
+		out.Sections = sortBySubQuestion(plan, out.Sections)
+	}
+	return out
+}
+
+func sortByWork(plan Plan, sections []draftSection) []draftSection {
+	rank := rankOfValues(compareWorks(plan))
+	slices.SortStableFunc(sections, func(a, b draftSection) int {
+		return rankOfWork(rank, a) - rankOfWork(rank, b)
+	})
+	return sections
+}
+
+func sortByPeriod(plan Plan, sections []draftSection) []draftSection {
+	rank := rankOfValues(planPeriods(plan))
+	if len(rank) < 2 {
+		return sections
+	}
+	slices.SortStableFunc(sections, func(a, b draftSection) int {
 		return rankOf(rank, a) - rankOf(rank, b)
 	})
+	return sections
+}
+
+func sortBySubQuestion(plan Plan, sections []draftSection) []draftSection {
+	rank := make(map[string]int, len(plan.SubQuestions))
+	for at, sub := range plan.SubQuestions {
+		rank[sub.ID] = at
+	}
+	slices.SortStableFunc(sections, func(a, b draftSection) int {
+		return rankOfSubQuestion(rank, a) - rankOfSubQuestion(rank, b)
+	})
+	return sections
+}
+
+func rankOfValues(values []string) map[string]int {
+	out := make(map[string]int, len(values))
+	for at, value := range values {
+		out[strings.ToLower(strings.TrimSpace(value))] = at
+	}
 	return out
+}
+
+func rankOfWork(rank map[string]int, section draftSection) int {
+	if at, ok := rank[strings.ToLower(strings.TrimSpace(section.Work))]; ok {
+		return at
+	}
+	return len(rank)
+}
+
+func rankOfSubQuestion(rank map[string]int, section draftSection) int {
+	if at, ok := rank[section.SubQuestionID]; ok {
+		return at
+	}
+	return len(rank)
 }
 
 func rankOf(rank map[string]int, section draftSection) int {
