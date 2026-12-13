@@ -941,6 +941,9 @@ func requirementSummary(req skills.Requirements) string {
 	if req.MinWorks > 0 {
 		parts = append(parts, fmt.Sprintf("At least %d works", req.MinWorks))
 	}
+	if req.MinPeriods > 0 {
+		parts = append(parts, fmt.Sprintf("At least %d periods", req.MinPeriods))
+	}
 	if req.StatedRange {
 		parts = append(parts, "A stated period or all time")
 	}

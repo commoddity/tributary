@@ -16,12 +16,13 @@ func writeRaw(t *testing.T, dir, name, body string) {
 
 func TestMethodRequirementDeclaration(t *testing.T) {
 	tests := []struct {
-		name      string
-		body      string
-		wantWorks int
-		wantRange bool
-		wantMode  string
-		wantErr   string
+		name        string
+		body        string
+		wantWorks   int
+		wantPeriods int
+		wantRange   bool
+		wantMode    string
+		wantErr     string
 	}{
 		{
 			name: "no declaration requires nothing",
@@ -49,6 +50,32 @@ func TestMethodRequirementDeclaration(t *testing.T) {
 			body: "---\nname: bad\ndescription: d\nwhen_to_use: w\n" +
 				"requires:\n  min_citations: 3\n---\nBody.\n",
 			wantErr: "min_citations",
+		},
+		{
+			name: "a period count with its own sentence",
+			body: "---\nname: ordered\ndescription: d\nwhen_to_use: w\n" +
+				"requires:\n  min_periods: 2\n  message: choose a period or all time\n" +
+				"  periods_message: name at least two periods\n---\nBody.\n",
+			wantPeriods: 2,
+		},
+		{
+			name: "a period count alone needs no scope message",
+			body: "---\nname: ordered2\ndescription: d\nwhen_to_use: w\n" +
+				"requires:\n  min_periods: 2\n  periods_message: name at least two periods\n---\nBody.\n",
+			wantPeriods: 2,
+		},
+		{
+			name: "a period count with no sentence of its own",
+			body: "---\nname: bad4\ndescription: d\nwhen_to_use: w\n" +
+				"requires:\n  min_periods: 2\n  message: choose a period or all time\n---\nBody.\n",
+			wantErr: "periods_message",
+		},
+		{
+			name: "a period count of one",
+			body: "---\nname: bad5\ndescription: d\nwhen_to_use: w\n" +
+				"requires:\n  min_periods: 1\n  message: choose a period or all time\n" +
+				"  periods_message: name at least two periods\n---\nBody.\n",
+			wantErr: "min_periods",
 		},
 		{
 			name:    "an unknown works mode",
@@ -85,6 +112,9 @@ func TestMethodRequirementDeclaration(t *testing.T) {
 			}
 			if got.Requires.MinWorks != tt.wantWorks {
 				t.Fatalf("MinWorks = %d, want %d", got.Requires.MinWorks, tt.wantWorks)
+			}
+			if got.Requires.MinPeriods != tt.wantPeriods {
+				t.Fatalf("MinPeriods = %d, want %d", got.Requires.MinPeriods, tt.wantPeriods)
 			}
 			if got.Requires.StatedRange != tt.wantRange {
 				t.Fatalf("StatedRange = %v, want %v", got.Requires.StatedRange, tt.wantRange)
@@ -130,11 +160,17 @@ func TestShippedMethodsDeclareWhatTheyNeed(t *testing.T) {
 	if !timeline.Requires.StatedRange {
 		t.Fatal("build-a-timeline does not require a stated range")
 	}
+	if timeline.Requires.MinPeriods < 2 {
+		t.Fatalf("build-a-timeline requires %d periods, want at least 2", timeline.Requires.MinPeriods)
+	}
+	if timeline.Requires.PeriodMessage == "" || timeline.Requires.PeriodMessage == timeline.Requires.Message {
+		t.Fatal("build-a-timeline's period requirement has no sentence of its own")
+	}
 	survey, err := cat.Get("literature-review")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if survey.Requires.MinWorks != 0 || survey.Requires.StatedRange {
+	if survey.Requires.MinWorks != 0 || survey.Requires.StatedRange || survey.Requires.MinPeriods != 0 {
 		t.Fatalf("literature-review acquired a requirement: %+v", survey.Requires)
 	}
 }

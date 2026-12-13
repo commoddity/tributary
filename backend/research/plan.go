@@ -215,11 +215,14 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 	plan.Concepts = kept
 	ids := map[string]Concept{}
 	senses := map[string]bool{}
-	ideas, sources := 0, 0
+	ideas, sources, periods := 0, 0, 0
 	for _, c := range plan.Concepts {
 		if isSourceKind(c.Kind) {
 			sources++
 			continue
+		}
+		if isPeriodKind(c.Kind) {
+			periods++
 		}
 		ideas++
 	}
@@ -231,6 +234,9 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 	}
 	if req, ok := reqs[plan.Method]; ok && req.MinWorks > 0 && sources > 0 && sources < req.MinWorks {
 		return fmt.Errorf("research: %s", req.Message)
+	}
+	if req, ok := reqs[plan.Method]; ok && req.MinPeriods > 0 && periods < req.MinPeriods {
+		return fmt.Errorf("research: %s", req.PeriodMessage)
 	}
 	for _, c := range plan.Concepts {
 		if _, ok := ids[c.ID]; ok {
@@ -307,6 +313,10 @@ func isSourceKind(kind string) bool {
 		return true
 	}
 	return false
+}
+
+func isPeriodKind(kind string) bool {
+	return strings.ToLower(strings.TrimSpace(kind)) == "period"
 }
 
 // clipRunes shortens text to at most n runes, on a word boundary, and adds no

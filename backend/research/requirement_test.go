@@ -1,6 +1,7 @@
 package research
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -84,5 +85,53 @@ func TestValidateStillEnforcesTheShippedDeclaration(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "at least two works") {
 		t.Fatalf("the refusal is not the declared message: %v", err)
+	}
+}
+
+func timelinePlan(periods int) Plan {
+	plan := oneWorkPlan("build-a-timeline")
+	plan.Concepts = []Concept{
+		{ID: "c1", Term: "extraction", Kind: "concept", Sense: "what drains the surplus", Gloss: "drains surplus"},
+	}
+	for i := range periods {
+		plan.Concepts = append(plan.Concepts, Concept{
+			ID: fmt.Sprintf("p%d", i+1), Term: fmt.Sprintf("period %d", i+1), Kind: "period",
+			Sense: fmt.Sprintf("the %dth formulation", i+1), Gloss: fmt.Sprintf("formulation %d", i+1),
+		})
+	}
+	return plan
+}
+
+func TestATimelineNeedsTwoPeriodsBeforeItCanBeEdited(t *testing.T) {
+	reqs := map[string]skills.Requirements{
+		"build-a-timeline": {
+			MinPeriods:    2,
+			PeriodMessage: "Build a timeline needs at least two periods to order, or it is a single dated claim",
+		},
+	}
+	err := ValidateAgainst(timelinePlan(1), []string{"build-a-timeline"}, reqs)
+	if err == nil {
+		t.Fatal("a one-period timeline was accepted; there is nothing to order it against")
+	}
+	if !strings.Contains(err.Error(), "at least two periods") {
+		t.Fatalf("the refusal is not the declared message: %v", err)
+	}
+	if err := ValidateAgainst(timelinePlan(2), []string{"build-a-timeline"}, reqs); err != nil {
+		t.Fatalf("a two-period timeline was refused: %v", err)
+	}
+}
+
+func TestATimelineRequirementCountsPeriodsNotIdeas(t *testing.T) {
+	reqs := map[string]skills.Requirements{
+		"build-a-timeline": {MinPeriods: 2, PeriodMessage: "Build a timeline needs at least two periods to order"},
+	}
+	plan := timelinePlan(0)
+	plan.Concepts = append(plan.Concepts,
+		Concept{ID: "k1", Term: "dependence", Kind: "concept", Sense: "the structure left behind", Gloss: "left behind"},
+		Concept{ID: "k2", Term: "surplus", Kind: "concept", Sense: "what leaves the colony", Gloss: "what leaves"},
+	)
+	err := ValidateAgainst(plan, []string{"build-a-timeline"}, reqs)
+	if err == nil {
+		t.Fatal("two ideas satisfied a period requirement; ideas are not periods")
 	}
 }
