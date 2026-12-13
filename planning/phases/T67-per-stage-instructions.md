@@ -1,6 +1,6 @@
 # T67 — Per-stage method instructions
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T66
@@ -35,21 +35,23 @@ line 18, the sub-question shape paragraph at line 38), and that is what the firs
 | 2026-12-12 | reality-checked | Pending | Pending | The planner never saw the body; the plan prompt already carries method prose | |
 | 2026-12-12 | renumbered | Pending | Pending | Was T65; now T67 under the merged F11 | |
 | 2026-12-12 | planned | Pending | Planned | Headings in the body rather than front matter; a body with no heading stays the fallback for all three stages | |
+| 2026-12-13 | started | Planned | InProgress | The parser, the resolver, the three rewritten methods and the prompt trim | |
+| 2026-12-13 | completed | InProgress | Done | Five slices; a targeted paid eval scored 11 of 15 dimensions on one question for $0.3003 | |
 
 ## Requirements
 
-- [ ] Method documents gain `plan`, `harvest` and `write` sections in place of the single body.
-- [ ] A method that supplies only a body still loads, and its body is used everywhere, so an
+- [x] Method documents gain `plan`, `harvest` and `write` sections in place of the single body.
+- [x] A method that supplies only a body still loads, and its body is used everywhere, so an
       operator's existing files do not break.
-- [ ] `DraftPlan` receives only the planning section; `harvest` only the harvest section;
+- [x] `DraftPlan` receives only the planning section; `harvest` only the harvest section;
       `Write` only the writing section.
-- [ ] The method-specific prose in `backend/prompts/research_plan.prompt` (the compare-sources
+- [x] The method-specific prose in `backend/prompts/research_plan.prompt` (the compare-sources
       rule at line 18, the sub-question shape paragraph at line 38) moves into the `plan`
       section, so the same instruction is not in the universal prompt and the document at once.
       The prompt keeps only what is true of every method.
-- [ ] Tests prove each section reaches its own stage's prompt and not the others'. Asserting a
+- [x] Tests prove each section reaches its own stage's prompt and not the others'. Asserting a
       section exists in the file is not enough.
-- [ ] The three shipped methods are rewritten with all three sections, and each harvest section
+- [x] The three shipped methods are rewritten with all three sections, and each harvest section
       says what to look for rather than how to write.
 
 ## Verification
@@ -186,4 +188,115 @@ Key files:
 | S2 | Split a method body into plan harvest and write sections. | `91aaecd` |
 | S3 | Give each stage only its own method section. | `0aad598` |
 | S4 | Move the method prose out of the plan prompt. | `4835580` |
-| S5 | Document the method sections and their fallback. | — |
+| S5 | Document the method sections and their fallback. | `3bee3c5` |
+| S6 | Record close-out for the per-stage instructions. | — |
+
+### The eval run (approved, $3 cap)
+
+`harness.mdc` requires an eval run for a prompt change, and two prompts changed. The operator
+approved a cheap targeted run with a $3 cap. It was one question, not the set:
+
+```bash
+tributary-cli eval run --set backend/evals/sample/questions.yaml --max-cost 3 \
+  --baselines research --only colonial-extraction-mechanisms --out backend/evals/out/t67b
+```
+
+| What | Result |
+| --- | --- |
+| Cost | **$0.3003** against a $3.00 cap, and the run stopped on its own |
+| Scored | 1 question, 0 failed |
+| Dimensions | **11 of 15 passed (73%)** |
+| Failed | `analytic_depth`, `citation_mechanics`, `citation_precision`, `completeness` |
+| Citations counted in code | 8/10 named a section or chapter, 10/10 carried a link, 10/10 had stored text |
+| Judge | `deepseek-flash` via `deepseek`, judge prompt `v10` |
+
+**What this does and does not say.** It says the pipeline still runs end to end after the prompt
+split: a real job planned, harvested 137 evidence rows, wrote, self-reviewed, harvested its gaps,
+rewrote, and was judged — and the report it produced passed two thirds of the rubric. It does
+**not** say the per-stage sections improved the writing, because there is no before-and-after:
+one question against no baseline is a smoke test with a score attached, not a measurement. The
+report says so itself ("Treat a single verdict as a signal rather than a measurement"), and F08's
+question set owns the actual comparison.
+
+**A defect the run surfaced.** The report's `answer_prompt_version` is empty. The research
+baseline drives a job, so its prompt versions are the research prompts, but the field records
+nothing — meaning a later comparison cannot tell which plan or writer prompt produced a report.
+That is a pre-existing gap in the eval report, not something this task introduced; recorded here
+rather than fixed, because it belongs with the eval harness and not with the method documents.
+
+A first attempt at the same command was killed by a 600-second timeout I set on it, mid-write. The
+report it left said "no report object in the answer", which was an artifact of the kill and not a
+defect: the same question completed on the rerun with a 40-minute limit. Recording it because the
+artifact is indistinguishable from a real failure in the output directory.
+
+### Definition of done
+
+- Correctness: acceptance criteria met; behaviour exercised through the loader, the three stage
+  prompts and a real research job; every behaviour change has a test that failed first.
+- Security: `sectionsOf` parses an operator-editable file and never reaches a shell or a query.
+  No new endpoint, no new input class.
+- Observability: Nothing to observe — the split changes what text a prompt contains, not a path.
+- Public interface: `Method` gains `Sections`; the resolver's shape changed inside the package
+  only. `research_plan.prompt` moves from v13 to v14, which the eval report records.
+- Docs: `method-documents.md` states the three headings, the fallback and the `works` and
+  `requires` keys; `research.md` already states the scope.
+- No irreversible step.
+
+## Learnings
+
+The work was small and the eval was the interesting part, in a way worth writing down.
+
+**A body split by headings keeps an operator file working, and that is the whole design.** The
+temptation was front-matter keys (`plan: |`, `harvest: |`), which a program validates more
+naturally. A YAML block scalar holding three paragraphs of prose is unreadable in the file the
+operator actually edits, and it would have made every existing operator file invalid. Headings
+inside the body cost one fallback rule — a stage whose heading is missing uses the whole body —
+and buy a file that looks like the Markdown it is.
+
+**The compare-sources rule had three homes and now has one.** Go's `Validate` special case, a
+sentence in `research_plan.prompt`, and a warning in the plan panel. The prompt sentence is gone
+(its section replaced it), the Go check now reads the declaration, and the panel's copy is T70's.
+Each removal was a separate slice, which is why the prompt version moved only once.
+
+**One question is not a measurement.** The run cost 30 cents and produced a 73% score, and the
+honest reading of that number is "the pipeline works". Writing it down as an improvement would be
+false: with no baseline comparison and one question, the interval around 73% is enormous. The
+report's own calibration line says the same thing, which is the harness being right rather than
+modest.
+
+Dialectic: no new class. The comment-length and sentinel-error rules the slices tripped were
+already enforced, and each was a fix rather than a discovery.
+
+## Manual test
+
+1. Start the local stack.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Read one shipped method and check it carries three sections.
+
+   ```bash
+   sed -n '/^## Plan/,/^## Harvest/p' backend/skills/examples/compare-sources.md | head -8
+   ```
+
+   Success: the file has `## Plan`, `## Harvest` and `## Write`, and the harvest section talks
+   about what to look for rather than how to write.
+
+3. Check that an operator file with no headings still loads.
+
+   ```bash
+   dir=$(mktemp -d)
+   printf -- '---\nname: plain\ndescription: d\nwhen_to_use: w\n---\nRead the section, then cite it.\n' > "$dir/plain.md"
+   go -C backend test ./skills/ -run TestABodyWithNoHeadingIsUsedByEveryStage -count=1
+   ```
+
+   Success: the test passes, which is the fallback proved rather than asserted.
+
+4. Ask a question and read the plan turn's rationale.
+
+   Success: the plan's sub-questions take the shape the chosen method asks for, and the harvest
+   progress names several sub-questions rather than one.
