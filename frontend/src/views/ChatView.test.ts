@@ -515,11 +515,13 @@ describe('ChatView', () => {
       const transcript = wrapper.get('[role="log"]')
       expect(transcript.element.contains(question.element)).toBe(false)
       expect(wrapper.get('[data-testid="research-status"]').text()).toContain('The plan is ready to read.')
+      expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(true)
 
       released?.()
       await vi.waitFor(() => {
         expect(wrapper.get('[data-testid="research-status"]').text()).toContain('Reading the corpus')
       })
+      expect(wrapper.find('[data-testid="scope-panel-toggle"]').exists()).toBe(false)
       wrapper.unmount()
     })
 

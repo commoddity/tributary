@@ -556,6 +556,10 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
     // The alternatives were drafted against the skeleton that just changed, so
     // offering them now would offer arguments for a plan the reader replaced.
     skeletonAlternatives.value = []
+    // The edit is over once its writes return. Holding this label through the
+    // approval and the harvest made "Applying your change" the status of a run
+    // that had already started reading, so the standard progress takes over here.
+    researchStatus.value = ''
     if (change.thenApprove) {
       await approveResearch(jobId)
       researchState.value = 'harvesting'
@@ -984,6 +988,18 @@ const showResearchStatus = computed(() => {
     return false
   }
   return researchState.value !== 'done'
+})
+
+/**
+ * hideScopeStrip is true while a turn is running: the setup belongs to a question
+ * that has not been asked yet, and the status line is the only band worth reading.
+ */
+const hideScopeStrip = computed(
+  () => researchStatus.value !== '' || runningResearchState(openJobState.value),
+)
+
+watch(hideScopeStrip, (hidden) => {
+  if (hidden) scopeOpen.value = false
 })
 
 async function followResearch(jobId: string) {
@@ -1646,8 +1662,10 @@ function answerError(message: string): string {
       >
         <!-- The same setup strip as the start screen, in its read-only thread form:
              the kind, news and date decisions are the ceiling the running job was
-             created with, but the method can still be changed before Start. -->
+             created with, but the method can still be changed before Start. Hidden
+             while a turn runs, where the status line is the only band worth reading. -->
         <ResearchScopePanel
+          v-if="!hideScopeStrip"
           v-model:open="scopeOpen"
           mode="thread"
           :methods="researchMethods"

@@ -35,7 +35,7 @@ const label = computed(() => {
     case 'switching':
       return 'Reworking the plan for the new method…'
     case 'editing':
-      return 'Applying your change to the plan, then reading the corpus…'
+      return 'Applying your change to the plan…'
     case 'done':
       return 'Done.'
     case 'failed':
@@ -81,13 +81,13 @@ const showBar = computed(() => running.value || steps.value > 0)
     :role="failed ? 'alert' : 'status'"
     data-testid="research-status"
   >
-    <p class="flex items-center gap-2">
+    <p class="flex min-h-[2.4rem] items-start gap-2 leading-snug">
       <!-- A moving mark, not just pulsing text: the point is that a stalled job
            and a working one look different at a glance. -->
       <span
         v-if="running"
         aria-hidden="true"
-        class="border-muted-foreground/40 border-t-foreground inline-block size-3 shrink-0 animate-spin rounded-full border-2"
+        class="border-muted-foreground/40 border-t-foreground mt-1 inline-block size-3 shrink-0 animate-spin rounded-full border-2"
       />
       <!-- The label shimmers while the job is working, which is the same treatment
            a streaming answer uses: motion says "this is live" without needing a
@@ -130,23 +130,27 @@ const showBar = computed(() => running.value || steps.value > 0)
       </template>
     </div>
     <!-- What the researcher is doing right now, one line, replaced as it moves.
-           The transition is keyed on the text: without it each step snapped into
-           place, which read as a glitch rather than as progress. -->
-    <Transition
-      mode="out-in"
-      enter-active-class="transition-opacity duration-200"
-      enter-from-class="opacity-0"
-      leave-active-class="transition-opacity duration-150"
-      leave-to-class="opacity-0"
-    >
-      <p
-        v-if="running && current"
-        :key="current"
-        class="pl-5 text-xs leading-snug break-words opacity-80"
-        data-testid="research-status-current"
+         The transition is keyed on the text: without it each step snapped into
+         place, which read as a glitch rather than as progress. The box holds two
+         lines whether or not a line is set, so a long question arriving or leaving
+         cannot move the composer below it. -->
+    <div v-if="running" class="min-h-[2.1rem]" data-testid="research-status-current-box">
+      <Transition
+        mode="out-in"
+        enter-active-class="transition-opacity duration-200"
+        enter-from-class="opacity-0"
+        leave-active-class="transition-opacity duration-150"
+        leave-to-class="opacity-0"
       >
-        {{ current }}
-      </p>
-    </Transition>
+        <p
+          v-if="current"
+          :key="current"
+          class="pl-5 text-xs leading-snug break-words opacity-80"
+          data-testid="research-status-current"
+        >
+          {{ current }}
+        </p>
+      </Transition>
+    </div>
   </div>
 </template>

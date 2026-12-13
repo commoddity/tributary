@@ -59,6 +59,25 @@ describe('ResearchStatus', () => {
   it('says a modification is being applied, then reading', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'editing', total: 3 } })
     expect(wrapper.text()).toContain('Applying your change to the plan')
+    expect(wrapper.text()).not.toContain('then reading the corpus')
+  })
+
+  it('reserves two lines for the label, so a longer message cannot move the composer', () => {
+    const wrapper = mount(ResearchStatus, { props: { state: 'planning' } })
+    const label = wrapper.get('[data-testid="research-status"] p')
+    expect(label.classes()).toContain('min-h-[2.4rem]')
+  })
+
+  it('reserves two lines for the current question too, set or not', () => {
+    const withQuestion = mount(ResearchStatus, {
+      props: { state: 'harvesting', finished: 1, total: 4, current: 'What independence changed' },
+    })
+    const holder = withQuestion.get('[data-testid="research-status-current-box"]')
+    expect(holder.classes()).toContain('min-h-[2.1rem]')
+
+    const withoutQuestion = mount(ResearchStatus, { props: { state: 'harvesting', finished: 1, total: 4 } })
+    expect(withoutQuestion.find('[data-testid="research-status-current"]').exists()).toBe(false)
+    expect(withoutQuestion.get('[data-testid="research-status-current-box"]').classes()).toContain('min-h-[2.1rem]')
   })
 
   it('shows a moving bar while the plan size is unknown', () => {
