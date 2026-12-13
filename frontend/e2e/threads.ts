@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /**
  * Shared plumbing for the live browser specs, which find a thread by what it holds rather
@@ -40,7 +40,8 @@ export type Thread = {
   id: string
   /** kinds is every turn kind in the thread, so a spec can ask for a plan or a report. */
   kinds: string[]
-  /** hasPreview is whether a plan turn carries the search-results preview. */
+  /** hasPreview is whether the card actually draws its search-results block: a confined
+   * plan hides it, and works the plan already names are dropped from the list. */
   hasPreview: boolean
   /** relations is the relation count on the thread's plan, 0 when it holds none. */
   relations: number
@@ -71,10 +72,15 @@ export async function threadsInSession(page: Page): Promise<Thread[]> {
       }[]
       const plan = messages.find((m) => m.kind === 'research_plan')?.payload
       const concepts = plan?.concepts ?? []
+      const expected = plan?.expect ?? []
+      const named = new Set((plan?.works ?? []).map((work) => String(work.title ?? '').toLowerCase()))
+      const showsSearchResults =
+        plan?.scoped !== true &&
+        expected.some((work) => !named.has(String(work.title ?? '').toLowerCase()))
       out.push({
         id: summary.id,
         kinds: messages.map((m) => m.kind ?? ''),
-        hasPreview: (plan?.expect?.length ?? 0) > 0,
+        hasPreview: showsSearchResults,
         relations: plan?.relations?.length ?? 0,
         ideas: concepts.filter((c) => c.kind !== 'work' && c.kind !== 'actor').length,
       })
@@ -116,4 +122,12 @@ export async function findPlanWithIdeas(page: Page, least: number): Promise<stri
 export function requireThread(id: string, what: string): string {
   expect(id, `no thread in this environment holds ${what}; run a research turn to create one`).not.toBe('')
   return id
+}
+
+/** appearsWithin is the waiting form of isVisible, whose own timeout option waits for nothing. */
+export function appearsWithin(locator: Locator, ms: number): Promise<boolean> {
+  return locator
+    .waitFor({ timeout: ms })
+    .then(() => true)
+    .catch(() => false)
 }

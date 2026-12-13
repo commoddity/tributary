@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-import { findPlansWithRelations, open, signIn } from './threads'
+import { appearsWithin, findPlansWithRelations, open, signIn } from './threads'
 
 test.use({ baseURL: 'http://127.0.0.1:5173' })
 // Sign-in plus discovery outlives the 30s default before a diagram is drawn.
@@ -22,7 +22,7 @@ test('the plan diagram routes its edges without covering a node', async ({ page 
     await open(page, thread)
 
     const figure = page.getByTestId('research-plan-graph')
-    if (!(await figure.isVisible({ timeout: 20_000 }).catch(() => false))) continue
+    if (!(await appearsWithin(figure, 20_000))) continue
     await figure.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     await page.waitForTimeout(1500)
     await figure.screenshot({ path: `/tmp/plan-diagram-${index + 1}.png` })
