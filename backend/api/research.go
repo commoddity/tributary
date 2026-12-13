@@ -31,6 +31,8 @@ type ResearchRunner interface {
 	StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (research.View, error)
 	// ResolveJobScopeRequest turns a create's request into the ceiling the job stores.
 	ResolveJobScopeRequest(ctx context.Context, req research.JobScopeRequest) (store.JobScope, error)
+	// CheckScopeRequirement refuses a scope its method cannot accept.
+	CheckScopeRequirement(method string, scope store.JobScope) error
 	// StartFollowUp continues a finished job in its own thread, with no checkpoint.
 	StartFollowUp(ctx context.Context, owner string, req research.FollowUp) (research.View, error)
 	Get(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
@@ -348,6 +350,10 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			RangeStated: body.RangeStated,
 		})
 		if serr != nil {
+			h.writeScopeErr(w, serr)
+			return
+		}
+		if serr := h.runner.CheckScopeRequirement(body.Method, scope); serr != nil {
 			h.writeScopeErr(w, serr)
 			return
 		}

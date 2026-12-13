@@ -309,6 +309,12 @@ func (s *Service) ResolveJobScopeRequest(ctx context.Context, req JobScopeReques
 	return ResolveJobScope(req, facets)
 }
 
+// CheckScopeRequirement refuses a create whose scope cannot satisfy its method's
+// declaration, before any job exists.
+func (s *Service) CheckScopeRequirement(method string, scope store.JobScope) error {
+	return RequireScope(method, s.MethodRequirements(), scope)
+}
+
 // FollowUp is one request to continue a finished report.
 type FollowUp struct {
 	// Parent is the finished job being continued.
@@ -874,9 +880,41 @@ func (s *Service) MethodSummaries() []map[string]string {
 				if method.WhenToUse != "" {
 					entry["when_to_use"] = method.WhenToUse
 				}
+				if method.WorksMode != "" {
+					entry["works_mode"] = method.WorksMode
+				}
+				if !method.Requires.Empty() {
+					entry["requirement"] = requirementSummary(method.Requires)
+				}
 			}
 		}
 		out = append(out, entry)
+	}
+	return out
+}
+
+func requirementSummary(req skills.Requirements) string {
+	var parts []string
+	if req.MinWorks > 0 {
+		parts = append(parts, fmt.Sprintf("At least %d works", req.MinWorks))
+	}
+	if req.StatedRange {
+		parts = append(parts, "A stated period or all time")
+	}
+	return strings.Join(parts, ". ")
+}
+
+// MethodRequirements is the declaration each loaded method carries, keyed by name,
+// so the create and plan paths check the same text the panel renders.
+func (s *Service) MethodRequirements() map[string]skills.Requirements {
+	out := map[string]skills.Requirements{}
+	if s.Methods == nil {
+		return skills.ShippedRequirements()
+	}
+	for _, name := range s.MethodNames {
+		if method, err := s.Methods.Get(name); err == nil && !method.Requires.Empty() {
+			out[name] = method.Requires
+		}
 	}
 	return out
 }

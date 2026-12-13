@@ -64,7 +64,7 @@ func TestAStatedRangeRequirementIsCheckedWhereTheScopeIsKnown(t *testing.T) {
 	}
 	scope := store.DefaultScope()
 	scope.RangeStated = false
-	err := CheckScopeRequirement("build-a-timeline", reqs, scope)
+	err := RequireScope("build-a-timeline", reqs, scope)
 	if err == nil {
 		t.Fatal("a timeline scope with no stated range was accepted")
 	}
@@ -72,7 +72,7 @@ func TestAStatedRangeRequirementIsCheckedWhereTheScopeIsKnown(t *testing.T) {
 		t.Fatalf("the refusal is not the declared message: %v", err)
 	}
 	scope.RangeStated = true
-	if err := CheckScopeRequirement("build-a-timeline", reqs, scope); err != nil {
+	if err := RequireScope("build-a-timeline", reqs, scope); err != nil {
 		t.Fatalf("a stated range was refused: %v", err)
 	}
 }

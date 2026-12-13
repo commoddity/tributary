@@ -148,9 +148,8 @@ type Relation struct {
 	Why string `json:"why,omitempty"`
 }
 
-// CheckScopeRequirement enforces the part of a method's declaration that only the
-// create request can answer: whether the reader stated a range.
-func CheckScopeRequirement(method string, reqs map[string]skills.Requirements, scope store.JobScope) error {
+// RequireScope refuses a scope that cannot satisfy its method's declaration.
+func RequireScope(method string, reqs map[string]skills.Requirements, scope store.JobScope) error {
 	req, ok := reqs[method]
 	if !ok || !req.StatedRange || scope.RangeStated {
 		return nil

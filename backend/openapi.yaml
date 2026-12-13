@@ -58,6 +58,20 @@ components:
             type: object
             properties:
               name: {type: string}
+              description: {type: string}
+              when_to_use: {type: string}
+              works_mode:
+                type: string
+                enum: [filter, add]
+                description: >
+                  How a works control behaves under this method. `filter` confines
+                  the search to the chosen works, `add` reads them in addition to
+                  the corpus. Absent when the method has no works control.
+              requirement:
+                type: string
+                description: >
+                  What this method needs before it can run, in a sentence a reader
+                  can act on. Absent when the method requires nothing.
     ResearchSources:
       type: object
       properties:

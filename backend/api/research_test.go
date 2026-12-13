@@ -323,6 +323,10 @@ func (f *researchFake) ResolveJobScopeRequest(context.Context, research.JobScope
 	return f.scope, f.scopeErr
 }
 
+func (f *researchFake) CheckScopeRequirement(string, store.JobScope) error {
+	return f.scopeErr
+}
+
 func (f *researchFake) StartFollowUp(_ context.Context, _ string, req research.FollowUp) (research.View, error) {
 	f.followUp = req.Parent
 	f.asked = req.Question
