@@ -234,6 +234,9 @@ func citedClaim(claim string, n int) string {
 	if trimmed == "" {
 		trimmed = claim
 	}
+	if continuationMarker.MatchString(trimmed) {
+		return trimmed + "."
+	}
 	return fmt.Sprintf("%s [%d].", trimmed, n)
 }
 

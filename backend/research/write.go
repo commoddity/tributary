@@ -435,11 +435,13 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 	for _, contradiction := range draft.Contradictions {
 		a, okA := firstFootnote(contradiction.EvidenceA, c)
 		b, okB := firstFootnote(contradiction.EvidenceB, c)
-		if !okA || !okB || strings.TrimSpace(contradiction.ClaimA) == "" || strings.TrimSpace(contradiction.ClaimB) == "" {
+		claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
+		claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
+		if !okA || !okB || claimA == "" || claimB == "" {
 			continue
 		}
 		rep.Contradictions = append(rep.Contradictions, report.Contradiction{
-			ClaimA: contradiction.ClaimA, EvidenceA: a, ClaimB: contradiction.ClaimB, EvidenceB: b, Note: contradiction.Note,
+			ClaimA: claimA, EvidenceA: a, ClaimB: claimB, EvidenceB: b, Note: contradiction.Note,
 		})
 	}
 	for _, question := range draft.OpenQuestions {
@@ -562,6 +564,15 @@ func rewriteIDs(text string, c *citer) string {
 		}
 		return fmt.Sprintf("[%d]", n)
 	})
+}
+
+func tidyAfterDroppedMarker(text string) string {
+	for strings.Contains(text, "  ") {
+		text = strings.ReplaceAll(text, "  ", " ")
+	}
+	text = strings.ReplaceAll(text, " .", ".")
+	text = strings.ReplaceAll(text, " ,", ",")
+	return text
 }
 
 func footnoteOrder(text string) []int {

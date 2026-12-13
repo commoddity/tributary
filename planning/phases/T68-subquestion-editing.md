@@ -148,4 +148,10 @@ regeneration call), `backend/api/research.go` (the error mapping), `backend/rese
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the sub-question editing plan. | `e2c599a` |
-| S2 | Regenerate the queries of a line the reader rewrote. | — |
+| S2 | Regenerate the queries of a line the reader rewrote. | `208fa1d` |
+| S3 | Keep a contradiction claim's citation numbers honest. | — |
+
+S3 is a defect T67's eval run found: a contradiction claim kept the model's raw chunk
+ids while every other paragraph was rewritten, so the report printed `[77]` beside a
+real `[10]`. Found on T67's branch, fixed here because T67 had closed.
+

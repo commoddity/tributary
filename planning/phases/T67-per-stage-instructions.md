@@ -300,3 +300,25 @@ already enforced, and each was a fix rather than a discovery.
 
    Success: the plan's sub-questions take the shape the chosen method asks for, and the harvest
    progress names several sub-questions rather than one.
+
+### The defect the eval found, fixed under T68 (S3)
+
+The judge's note on `citation_precision` named the exact fault: *"The contradiction bullets
+attach nonexistent [77] and [230] to claims already sourced to [10] and [8]."* Reading the stored
+report confirmed it — the contradictions section printed raw chunk ids beside rewritten footnote
+numbers.
+
+Two real defects, both in code rather than in a prompt:
+
+1. **A contradiction claim was never rewritten.** `assemble` passed `claim_a` and `claim_b`
+   through untouched while every other piece of prose went through `rewriteIDs`. So a claim the
+   model wrote with evidence ids kept those ids, and `citedClaim` then appended a footnote
+   number: `"... mutual advantage [77] [10]."` The judge is right that `[77]` points at nothing —
+   it is an internal chunk id that never reached a footnote.
+2. **A claim that already carried a marker got a second one.** With claims now rewritten, a claim
+   ending in `[10]` had `[10]` appended by `citedClaim`, printing `[10] [10]`.
+
+The fix rewrites the claims like every other paragraph, tidies the gap a dropped marker leaves,
+and makes `citedClaim` keep a marker the claim already carries instead of appending a second.
+`TestAClaimCarryingItsOwnMarkerDoesNotLeakARawChunkID` reproduces the stored report's shape and
+fails on both counts before the change.

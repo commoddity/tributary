@@ -283,6 +283,18 @@ type evalRetrievalDeps struct {
 	stderr    io.Writer
 }
 
+func (d evalRetrievalDeps) writeBundle(questionID string, bundle research.Bundle) {
+	dir := filepath.Join(d.outDir, "bundles")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	raw, err := json.MarshalIndent(bundle, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(dir, questionID+".json"), raw, 0o600)
+}
+
 // evalScoreRetrieval runs the retrieval-only path and writes its report.
 func evalScoreRetrieval(ctx context.Context, d evalRetrievalDeps) int {
 	run := evals.NewRetrievalRunner(evals.RetrievalOptions{
@@ -472,6 +484,9 @@ type researchJobDriver interface {
 	Approve(ctx context.Context, owner string, id uuid.UUID) error
 	RunJob(ctx context.Context, worker string, id uuid.UUID) (bool, error)
 	State(ctx context.Context, id uuid.UUID) (string, error)
+	// Bundle returns the debug export for one job, so an eval run can keep the
+	// evidence, prompts and trace beside its score.
+	Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error)
 }
 
 type followUpDriver interface {
@@ -517,6 +532,10 @@ func (d researchServiceDriver) State(ctx context.Context, id uuid.UUID) (string,
 		return "", err
 	}
 	return job.State, nil
+}
+
+func (d researchServiceDriver) Bundle(ctx context.Context, id uuid.UUID) (research.Bundle, error) {
+	return d.svc.DebugJobBundle(ctx, id)
 }
 
 const maxResearchSteps = 40
@@ -697,6 +716,12 @@ func evalResearchBaseline(ctx context.Context, d evalRetrievalDeps, chain *model
 			out.Notes = append(out.Notes, fmt.Sprintf("%s: judged with an error: %s", q.ID, ans.Err))
 		}
 		out.Answers = append(out.Answers, ans)
+
+		if bundle, berr := driver.Bundle(ctx, job.ID); berr == nil {
+			d.writeBundle(q.ID, bundle)
+		} else {
+			out.Notes = append(out.Notes, fmt.Sprintf("%s: its debug bundle could not be written: %v", q.ID, berr))
+		}
 
 		cost := evals.Cost(ans, model.NewPricesFromConfig(d.cfg.Models))
 		jobCost := d.cfg.ResearchJobBudgetUSD
