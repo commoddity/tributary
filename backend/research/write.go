@@ -206,6 +206,29 @@ func skeletonBlock(plan Plan) string {
 	return b.String()
 }
 
+func acceptDraft(job store.ResearchJob, plan Plan, draft writeDraft, sources map[int64]report.Source) (report.Report, error) {
+	draft = orderSections(plan, draft)
+	if err := checkShape(plan, draft); err != nil {
+		return report.Report{}, err
+	}
+	return assemble(job, plan, draft, sources)
+}
+
+func repairDraft(ctx context.Context, d WriteDeps, job store.ResearchJob, plan Plan, retry string, sources map[int64]report.Source) (report.Report, error) {
+	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
+		Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
+		Role: model.RoleChat, AllowShort: true,
+	})
+	if err != nil {
+		return report.Report{}, err
+	}
+	draft, err := parseDraft(resp.Text)
+	if err != nil {
+		return report.Report{}, err
+	}
+	return acceptDraft(job, plan, draft, sources)
+}
+
 // Write builds the report for a job from its stored evidence.
 func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, d WriteDeps) (report.Report, error) {
 	if d.Model == nil || d.Store == nil {
@@ -299,19 +322,21 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	if err != nil {
 		return report.Report{}, err
 	}
-	rep, err := assemble(job, plan, draft, sources)
+	rep, err := acceptDraft(job, plan, draft, sources)
 	if errors.Is(err, ErrNoInlineCitations) {
-		retry := b.String() + "\n\nThe previous draft was rejected: " + err.Error() +
+		rejected := err
+		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
 			"\nPut the evidence id in the paragraph text, immediately after the claim it supports."
-		if again, rerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages: []model.Message{{Role: "user", Content: retry}}, MaxTokens: writeTokens(len(retry)),
-			Role: model.RoleChat, AllowShort: true,
-		}); rerr == nil {
-			if redraft, perr := parseDraft(again.Text); perr == nil {
-				if fixed, aerr := assemble(job, plan, redraft, sources); aerr == nil {
-					rep, err = fixed, nil
-				}
-			}
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+			rep, err = fixed, nil
+		}
+	}
+	if errors.Is(err, ErrWrongShape) {
+		rejected := err
+		retry := b.String() + "\n\nThe previous draft was rejected: " + rejected.Error() +
+			"\nReorganise the sections to match the method above."
+		if fixed, rerr := repairDraft(ctx, d, job, plan, retry, sources); rerr == nil {
+			rep, err = fixed, nil
 		}
 	}
 	if err != nil {

@@ -8,6 +8,10 @@ var ErrNotFound = errors.New("research: job not found")
 // ErrPlanInvalid means the model did not produce a valid plan. The job stays in planning.
 var ErrPlanInvalid = errors.New("research: plan invalid")
 
+// ErrWrongShape means the report's sections do not follow the method the plan
+// chose. The writer's one repair call did not fix it, so the draft is rejected.
+var ErrWrongShape = errors.New("research: the report's sections do not follow the method")
+
 // ErrNotFollowable means the job is not finished, so it has no report to continue.
 var ErrNotFollowable = errors.New("research: this job cannot be continued")
 
