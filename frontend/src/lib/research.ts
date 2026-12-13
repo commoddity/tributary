@@ -1,4 +1,4 @@
-import { APIError, authHeaders } from './api'
+import { APIError, authHeaders, type ScopePayload } from './api'
 import { feedSSE } from './sse'
 
 export type ResearchConcept = {
@@ -53,6 +53,8 @@ export type ResearchJob = {
   /** The thread the job belongs to, when it was started from one. */
   conversation_id?: string
   plan_revision?: number
+  /** What the job may read. Absent on a job whose scope was never resolved. */
+  scope?: ScopePayload
 }
 
 /** SourceOption is one corpus work a plan can add. */

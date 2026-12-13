@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { CircleHelpIcon, ChevronDownIcon, PlusIcon } from '@lucide/vue'
+import { ChevronDownIcon, PlusIcon } from '@lucide/vue'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -11,13 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import MethodPicker from '@/components/MethodPicker.vue'
 import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
 import type { PlanSkeleton, SourceOption, ResearchConcept, ResearchRelation } from '@/lib/research'
-import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
+import { methodLabel } from '@/lib/method-label'
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
-type PlanMethod = { name: string; description?: string; when_to_use?: string }
 type PlanWork = {
   title: string
   author?: string
@@ -28,7 +25,8 @@ type PlanWork = {
 
 const props = defineProps<{
   method: string
-  methods?: PlanMethod[]
+  /** stagedMethod is the method the reader picked in the setup strip, empty when untouched. */
+  stagedMethod?: string
   concepts: ResearchConcept[]
   relations?: ResearchRelation[]
   subQuestions: PlanSubQuestion[]
@@ -51,6 +49,8 @@ const emit = defineEmits<{
   searchSources: [query: string]
   /** Other skeletons to choose between, when the reader asks for them. */
   draftSkeletons: []
+  /** The method the strip staged, or empty when the reader put it back. */
+  'update:stagedMethod': [name: string]
 }>()
 
 type PlanModification = {
@@ -85,12 +85,6 @@ function removeStoredSource(title: string) {
 const missingWorks = computed(() =>
   (props.works ?? []).filter((work) => !work.in_corpus).map((work) => work.title),
 )
-const methodChoices = computed(() => props.methods ?? [])
-
-function methodDescriptionOf(choice: PlanMethod): string {
-  const description = (choice.description ?? '').trim()
-  return description !== '' ? description : (choice.when_to_use ?? '').trim()
-}
 
 /** open is whether the panel is expanded. Collapsed shows only the hint. */
 const open = ref(false)
@@ -102,7 +96,12 @@ watch(
   },
 )
 
-const stagedMethod = ref(props.method)
+/** stagedMethod is the strip's pick while it differs from the plan's own method. The
+ * strip owns the control now, so the panel reads the stage instead of keeping one. */
+const stagedMethod = computed(() => {
+  const staged = (props.stagedMethod ?? '').trim()
+  return staged !== '' ? staged : props.method
+})
 const addedSources = ref<string[]>([])
 const instruction = ref('')
 const sourceQuery = ref('')
@@ -122,7 +121,6 @@ const planFingerprint = computed(() =>
 )
 
 watch(planFingerprint, () => {
-  stagedMethod.value = props.method
   addedSources.value = []
   removedStaged.value = []
   instruction.value = ''
@@ -286,7 +284,7 @@ function confirmStartAndStart() {
 
 function confirmStartDiscarding() {
   collapseForStart()
-  stagedMethod.value = props.method
+  emit('update:stagedMethod', '')
   addedSources.value = []
   removedStaged.value = []
   instruction.value = ''
@@ -343,40 +341,12 @@ const summary = computed(() => {
     >
       <div class="overflow-hidden">
         <div id="research-plan-modify-body" class="flex flex-col gap-4 px-3 pt-1 pb-3">
-          <!-- Method -->
-          <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-method">
-            <p class="text-muted-foreground text-xs" data-testid="research-plan-method-explainer">
-              {{ METHOD_EXPLAINER }}
-            </p>
-            <MethodPicker
-              :methods="methodChoices"
-              :model-value="stagedMethod"
-              :disabled="busy"
-              @update:model-value="stagedMethod = $event"
-            />
-            <TooltipProvider :ignore-non-keyboard-focus="true">
-              <Tooltip>
-                <TooltipTrigger as-child>
-                  <button
-                    type="button"
-                    class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex w-full items-center gap-1 text-left text-xs underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:outline-none"
-                    aria-label="What each method does"
-                    data-testid="research-plan-method-hint"
-                  >
-                    <CircleHelpIcon class="size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{{ METHOD_HINT }}</span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent class="max-w-80" data-testid="research-plan-method-tooltip">
-                  <ul class="flex flex-col gap-1.5">
-                    <li v-for="choice in methodChoices" :key="choice.name" class="text-xs leading-snug">
-                      <span class="font-medium">{{ methodLabel(choice.name) }}</span>
-                      <span class="text-background/70"> — {{ methodDescriptionOf(choice) }}</span>
-                    </li>
-                  </ul>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+          <!-- The method is staged in the setup strip above the composer, so this
+               panel shows what is chosen rather than a second control for it. -->
+          <div class="flex flex-col gap-1" data-testid="research-plan-method">
+            <span class="text-muted-foreground text-xs" data-testid="research-plan-method-summary">
+              {{ methodLabel(stagedMethod) }} — chosen in research setup above the prompt.
+            </span>
           </div>
 
           <!-- Sub-questions. Before this, the only way to change a line was the

@@ -1,16 +1,44 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
+import InfoTip from '@/components/InfoTip.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
-import { methodLabel } from '@/lib/method-label'
+import { kindLabel } from '@/lib/kind-label'
 import type { ResearchMethod, SourceOption } from '@/lib/research'
+import { scopeSummary } from '@/lib/scope-summary'
 
 type KindCount = { kind: string; count: number }
 
-const props = defineProps<{
+/** StagedScope is what Save hands the view: the whole answer, not a diff. */
+export type StagedScope = {
+  method: string
+  selectedKinds: string[]
+  includeNews: boolean
+  works: string[]
+}
+
+/** ThreadScope is what a job was created with, for the strip in a thread. It is the
+ * job's stored ceiling in the API's own field names, so nothing has to translate. */
+export type ThreadScope = {
+  kinds?: string[]
+  include_journalism?: boolean
+  published_after?: string
+  published_before?: string
+  range_stated?: boolean
+}
+
+const props = withDefaults(defineProps<{
   methods: ResearchMethod[]
   kinds: KindCount[]
   method: string
@@ -19,19 +47,47 @@ const props = defineProps<{
   works: string[]
   sourceResults?: SourceOption[]
   sourceSearching?: boolean
-}>()
+  /** open is the view's, because an open panel disables the composer beside it. */
+  open?: boolean
+  /** staging collects a draft with Save and Discard; thread shows a job's own scope. */
+  mode?: 'staging' | 'thread'
+  /** threadScope is the job's stored ceiling, when the view has one. */
+  threadScope?: ThreadScope
+  /** busy disables every control while a job runs. */
+  busy?: boolean
+}>(), {
+  mode: 'staging',
+  open: false,
+  busy: false,
+  sourceResults: () => [],
+  sourceSearching: false,
+  threadScope: undefined,
+})
 
 const emit = defineEmits<{
+  (e: 'update:open', value: boolean): void
+  (e: 'save', value: StagedScope): void
   (e: 'update:method', name: string): void
-  (e: 'update:selectedKinds', kinds: string[]): void
-  (e: 'update:includeNews', value: boolean): void
-  (e: 'update:works', works: string[]): void
   (e: 'blocked', reason: string): void
   (e: 'searchSources', query: string): void
 }>()
 
-/** open is whether the body is expanded. Collapsed is the ordinary path: defaults run. */
-const open = ref(false)
+/** expanded is the panel's own state, mirrored to `open` so a view can disable the
+ * composer beside it. Both are needed: the view must know, and the panel must open
+ * when mounted on its own. */
+const expanded = ref(props.open)
+
+watch(
+  () => props.open,
+  (open) => {
+    expanded.value = open
+  },
+)
+
+function setOpen(value: boolean) {
+  expanded.value = value
+  emit('update:open', value)
+}
 
 /** offerable is what the library actually holds, minus the catch-all kind. */
 const offerable = computed(() => props.kinds.filter((k) => k.kind !== 'other' && k.count > 0))
@@ -41,37 +97,84 @@ const chosen = computed(() => props.methods.find((m) => m.name === props.method)
 /** worksMode decides the wording of the works control and whether it is required. */
 const worksMode = computed(() => chosen.value?.works_mode ?? '')
 
-const needsTwoWorks = computed(() => worksMode.value === 'filter' && props.works.length < 2)
-const noKinds = computed(() => offerable.value.length > 0 && props.selectedKinds.length === 0)
+const staging = computed(() => props.mode === 'staging')
 
-/** blocked is the sentence that explains a disabled submit, or empty when it can submit. */
+const draftMethod = ref(props.method)
+const draftKinds = ref<string[]>([...props.selectedKinds])
+const draftNews = ref(props.includeNews)
+const draftWorks = ref<string[]>([...props.works])
+
+/** adopt copies the saved answer into the draft, which is the state Discard restores. */
+function adopt() {
+  draftMethod.value = props.method
+  draftKinds.value = [...props.selectedKinds]
+  draftNews.value = props.includeNews
+  draftWorks.value = [...props.works]
+}
+
+watch(
+  () => [props.method, props.selectedKinds, props.includeNews, props.works],
+  adopt,
+  { deep: true },
+)
+
+/** method is the name both modes show: a thread cannot be left without one either. */
+const shownMethod = computed(() => (staging.value ? draftMethod.value : props.method))
+
+const shownKinds = computed(() => (staging.value ? draftKinds.value : props.selectedKinds))
+const shownNews = computed(() => (staging.value ? draftNews.value : props.includeNews))
+const shownWorks = computed(() => (staging.value ? draftWorks.value : props.works))
+
+const needsTwoWorks = computed(() => worksMode.value === 'filter' && shownWorks.value.length < 2)
+const noKinds = computed(() => shownKinds.value.length === 0)
+
+/** blocked is the sentence that explains a disabled save, or empty when it can save. */
 const blocked = computed(() => {
-  if (noKinds.value) return 'Choose at least one kind of work to search.'
+  if (noKinds.value) return 'Choose at least one type of work to search.'
   if (needsTwoWorks.value) return 'Compare sources needs at least two works to compare.'
+  if (shownMethod.value === '') return 'Choose a method.'
   return ''
 })
 
-/** summary is the collapsed line: departures from the default, or the default itself. */
-const summary = computed(() => {
-  const parts: string[] = [methodLabel(props.method)]
-  const held = offerable.value.filter((k) => props.selectedKinds.includes(k.kind)).map((k) => k.kind)
-  if (offerable.value.length > 0 && held.length !== offerable.value.length) {
-    parts.push(held.length === 1 ? `${held[0]} only` : held.join(', '))
+/** dirty is whether the draft departs from the saved answer, which Save needs. */
+const dirty = computed(
+  () =>
+    draftMethod.value !== props.method ||
+    draftNews.value !== props.includeNews ||
+    draftWorks.value.length !== props.works.length ||
+    draftWorks.value.some((work) => !props.works.includes(work)) ||
+    draftKinds.value.length !== props.selectedKinds.length ||
+    draftKinds.value.some((kind) => !props.selectedKinds.includes(kind)),
+)
+
+/** line is the collapsed sentence: the job's scope in a thread, the saved choice at staging. */
+const line = computed(() => {
+  if (!staging.value) {
+    return scopeSummary({
+      method: props.method,
+      selectedKinds: props.threadScope?.kinds ?? [],
+      offerableKinds: offerable.value.map((k) => k.kind),
+      includeNews: props.threadScope?.include_journalism !== false,
+      works: props.works,
+    })
   }
-  if (!props.includeNews) parts.push('news outlets excluded')
-  if (props.works.length > 0) parts.push(`${props.works.length} works`)
-  return parts.join(' · ')
+  return scopeSummary({
+    method: props.method,
+    selectedKinds: props.selectedKinds,
+    offerableKinds: offerable.value.map((k) => k.kind),
+    includeNews: props.includeNews,
+    works: props.works,
+  })
 })
 
 function toggleKind(kind: string) {
-  const next = props.selectedKinds.includes(kind)
-    ? props.selectedKinds.filter((k) => k !== kind)
-    : [...props.selectedKinds, kind]
-  emit('update:selectedKinds', next)
+  draftKinds.value = draftKinds.value.includes(kind)
+    ? draftKinds.value.filter((k) => k !== kind)
+    : [...draftKinds.value, kind]
 }
 
 function toggleKindOn(kind: string): boolean {
-  return props.selectedKinds.includes(kind)
+  return shownKinds.value.includes(kind)
 }
 
 /** sourceQuery is what the reader typed; the parent runs the search, as the plan editor does. */
@@ -83,161 +186,381 @@ function searchWorks() {
 }
 
 function addWork(title: string) {
-  if (props.works.includes(title)) return
-  emit('update:works', [...props.works, title])
+  if (draftWorks.value.includes(title)) return
+  draftWorks.value = [...draftWorks.value, title]
+}
+
+function removeWork(title: string) {
+  draftWorks.value = draftWorks.value.filter((work) => work !== title)
 }
 
 /** selectable are the hits the reader has not already chosen. */
-const selectable = computed(() => (props.sourceResults ?? []).filter((s) => !props.works.includes(s.title)))
+const selectable = computed(() => (props.sourceResults ?? []).filter((s) => !shownWorks.value.includes(s.title)))
 
 watch(
   blocked,
   (reason) => emit('blocked', reason),
   { immediate: true },
 )
+
+const confirmDiscard = ref(false)
+
+function toggleOpen() {
+  if (props.busy) return
+  if (expanded.value) {
+    requestClose()
+    return
+  }
+  adopt()
+  setOpen(true)
+}
+
+/** requestClose asks before dropping a draft; with nothing staged it simply closes. */
+function requestClose() {
+  if (staging.value && dirty.value) {
+    confirmDiscard.value = true
+    return
+  }
+  setOpen(false)
+}
+
+function save() {
+  if (blocked.value !== '') return
+  emit('save', {
+    method: draftMethod.value,
+    selectedKinds: [...draftKinds.value],
+    includeNews: draftNews.value,
+    works: [...draftWorks.value],
+  })
+  setOpen(false)
+}
+
+function discard() {
+  confirmDiscard.value = false
+  adopt()
+  setOpen(false)
+}
+
+/** chooseMethod routes the picker: a draft while staging, the view's staged method in a thread. */
+function chooseMethod(name: string) {
+  if (staging.value) {
+    draftMethod.value = name
+    return
+  }
+  emit('update:method', name)
+}
+
+/* The body floats over the page rather than inside the transcript's scroll box: a
+   scroll container clips its overflow, so a panel placed above the strip inside
+   one is cut off at the top. */
+const anchorRef = ref<HTMLElement | null>(null)
+const anchorRect = ref<{ left: number; width: number; fromBottom: number } | null>(null)
+
+function measureAnchor() {
+  const el = anchorRef.value
+  if (!el) return
+  const rect = el.getBoundingClientRect()
+  anchorRect.value = {
+    left: rect.left,
+    width: rect.width,
+    fromBottom: window.innerHeight - rect.top + 6,
+  }
+}
+
+const bodyRef = ref<HTMLElement | null>(null)
+const bodyHeight = ref(0)
+
+let observer: ResizeObserver | null = null
+
+function measureBody() {
+  const el = bodyRef.value
+  if (el) bodyHeight.value = el.scrollHeight
+}
+
+function onViewportChange() {
+  if (!expanded.value) return
+  measureAnchor()
+}
+
+function stopMeasuring() {
+  window.removeEventListener('resize', onViewportChange)
+  window.removeEventListener('scroll', onViewportChange, true)
+  observer?.disconnect()
+  observer = null
+}
+
+watch(
+  expanded,
+  async (open) => {
+    if (!open) {
+      stopMeasuring()
+      return
+    }
+    measureAnchor()
+    await nextTick()
+    measureBody()
+    window.addEventListener('resize', onViewportChange)
+    window.addEventListener('scroll', onViewportChange, true)
+    if (typeof ResizeObserver === 'undefined') return
+    observer?.disconnect()
+    observer = new ResizeObserver(() => {
+      measureAnchor()
+      measureBody()
+    })
+    if (anchorRef.value) observer.observe(anchorRef.value)
+    if (bodyRef.value) observer.observe(bodyRef.value)
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(stopMeasuring)
+
+/** panelStyle pins the floating body above the strip, clear of the page beneath. */
+const panelStyle = computed(() => {
+  const rect = anchorRect.value
+  if (!rect) return { display: 'none' }
+  return {
+    left: `${rect.left}px`,
+    width: `${rect.width}px`,
+    bottom: `${rect.fromBottom}px`,
+  }
+})
 </script>
 
 <template>
-  <div class="border-border bg-muted/40 rounded-lg border" data-testid="scope-panel">
-    <button
-      type="button"
-      class="hover:bg-muted/60 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left"
-      :aria-expanded="open"
-      aria-controls="scope-panel-body"
-      data-testid="scope-panel-toggle"
-      @click="open = !open"
-    >
-      <ChevronDownIcon
+  <div class="relative" data-testid="scope-panel">
+    <!-- The page behind the panel is not the page the reader is working on. A real
+         overlay rather than a shadow, because only an overlay can blur what it
+         covers; the dock itself is raised above it by the view while open. -->
+    <Teleport to="body">
+      <div
+        v-if="expanded"
+        class="fixed inset-0 z-30 bg-background/40 backdrop-blur-sm"
         aria-hidden="true"
-        class="size-4 shrink-0 transition-transform duration-200"
-        :class="open ? '' : '-rotate-90'"
+        data-testid="scope-panel-overlay"
+        @click="requestClose"
       />
-      <span class="font-display text-xs tracking-[0.14em] uppercase">Research setup</span>
-      <span v-if="!open" class="text-muted-foreground truncate text-xs" data-testid="scope-panel-summary">
-        {{ summary }}
-      </span>
-    </button>
+    </Teleport>
 
+    <!-- The strip is the composer's own top band: square at the bottom, where the
+         field continues, so the two read as one box with a header. Its bottom border
+         is the line between them. -->
     <div
-      class="grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none"
-      :class="open ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'"
+      ref="anchorRef"
+      class="border-border bg-muted/60 flex items-center gap-2 rounded-t-lg border border-b px-3 py-2"
+      data-testid="scope-strip"
     >
-      <div class="overflow-hidden">
-        <div id="scope-panel-body" class="flex flex-col gap-4 px-3 pt-1 pb-3">
-          <MethodPicker
-            :methods="methods"
-            :model-value="method"
-            @update:model-value="emit('update:method', $event)"
-          />
+      <button
+        type="button"
+        class="hover:bg-muted/60 flex min-w-0 flex-1 items-center gap-2 rounded text-left disabled:cursor-not-allowed disabled:opacity-50"
+        :aria-expanded="expanded"
+        aria-controls="scope-panel-body"
+        data-testid="scope-panel-toggle"
+        :disabled="busy"
+        @click="toggleOpen"
+      >
+        <ChevronDownIcon
+          aria-hidden="true"
+          class="size-4 shrink-0 transition-transform duration-200"
+          :class="expanded ? '' : '-rotate-90'"
+        />
+        <span class="font-display shrink-0 text-xs tracking-[0.14em] uppercase">Research setup</span>
+        <span v-if="!expanded" class="text-muted-foreground truncate text-xs" data-testid="scope-panel-summary">
+          {{ line }}
+        </span>
+      </button>
+      <span v-if="!staging && expanded" class="text-muted-foreground shrink-0 text-xs italic">
+        set when this question was asked
+      </span>
+      <InfoTip name="research setup" side="top">
+        These decisions are made before the question is sent and stay with it: the method
+        decides what the research looks for and the shape of the report, and what the
+        question may read decides which works it can cite. Nothing here is stored until
+        you start a research session.
+      </InfoTip>
+    </div>
 
-          <div class="flex flex-col gap-1.5" data-testid="scope-kinds">
-            <span class="text-xs font-medium">Kinds</span>
-            <p class="text-muted-foreground text-xs">
-              What this library may be cited for. Anything filed as other is never searched.
-            </p>
-            <div class="flex flex-wrap gap-1">
-              <button
-                v-for="kind in offerable"
-                :key="kind.kind"
-                type="button"
-                class="rounded-full border px-2 py-0.5 text-xs"
-                :class="toggleKindOn(kind.kind) ? 'bg-foreground text-background border-foreground' : 'border-border'"
-                :aria-pressed="toggleKindOn(kind.kind)"
-                data-testid="scope-kind-pill"
-                @click="toggleKind(kind.kind)"
-              >
-                {{ kind.kind }}
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-start gap-2" data-testid="scope-news">
-            <Switch
-              id="scope-news-switch"
-              aria-label="News outlets"
-              :model-value="includeNews"
-              @update:model-value="emit('update:includeNews', $event)"
-            />
-            <div class="flex flex-col gap-1">
-              <label for="scope-news-switch" class="text-xs font-medium">News outlets</label>
-              <p class="text-muted-foreground text-xs">
-                Outlets marked as journalism, which report events. This does not separate a paper
-                from an opinion piece. Off drops those documents from the library.
-              </p>
-            </div>
-          </div>
-
-          <div v-if="worksMode !== ''" class="flex flex-col gap-1.5" data-testid="scope-works">
-            <span class="text-xs font-medium">
-              {{ worksMode === 'filter' ? 'Compare these' : 'Read these too' }}
-            </span>
-            <p class="text-muted-foreground text-xs">
-              {{
-                worksMode === 'filter'
-                  ? 'The works this comparison sets against each other. These and only these are searched.'
-                  : 'Works to read as well as the corpus, so the report may still cite others.'
-              }}
-            </p>
-            <ul v-if="works.length > 0" class="flex flex-wrap gap-1">
-              <li
-                v-for="work in works"
-                :key="work"
-                class="border-border bg-background flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
-              >
-                {{ work }}
-                <button
-                  type="button"
-                  :aria-label="`Remove ${work}`"
-                  @click="emit('update:works', works.filter((w) => w !== work))"
-                >
-                  ×
-                </button>
-              </li>
-            </ul>
-            <!-- A button, not search-as-you-type: the plan editor's source search made the
-                 same choice, because a live search moves the page on every keystroke. -->
-            <div class="flex items-center gap-1.5">
-              <input
-                v-model="sourceQuery"
-                type="search"
-                class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
-                placeholder="Search works by title…"
-                aria-label="Search works by title"
-                data-testid="scope-work-search"
-                @keydown.enter.prevent="searchWorks"
+    <!-- Fixed to the strip's measured rect and portalled out of every scrolling or
+         clipping ancestor. Opening it covers the page instead of moving it, and a
+         method switch animates the body's own height. -->
+    <Teleport to="body">
+      <div
+        v-if="expanded"
+        class="fixed z-50"
+        :style="panelStyle"
+        data-testid="scope-panel-float"
+      >
+        <div
+          class="border-border bg-popover text-popover-foreground overflow-hidden rounded-lg border shadow-2xl transition-[height] duration-200 ease-out motion-reduce:transition-none"
+          :style="{ height: `${bodyHeight}px` }"
+        >
+          <div id="scope-panel-body" ref="bodyRef" class="max-h-[70vh] overflow-y-auto">
+            <div class="flex flex-col gap-4 p-4">
+              <!-- A thread may change the method and nothing else: the kind, news and
+                   date decisions are the ceiling its job was created with, and the
+                   harvest has already been reading inside it. -->
+              <MethodPicker
+                :methods="methods"
+                :model-value="shownMethod"
+                :disabled="busy || !staging"
+                @update:model-value="chooseMethod"
               />
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                :disabled="sourceQuery.trim() === '' || sourceSearching === true"
-                data-testid="scope-work-search-button"
-                @click="searchWorks"
-              >
-                Search
-              </Button>
-            </div>
-            <p v-if="sourceSearching === true" class="text-muted-foreground text-xs">Searching…</p>
-            <ul v-else-if="selectable.length > 0" class="flex flex-col gap-0.5" data-testid="scope-work-results">
-              <li v-for="option in selectable" :key="option.id">
-                <button
-                  type="button"
-                  class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-2 py-1 text-left text-xs"
-                  data-testid="scope-work-result"
-                  @click="addWork(option.title)"
-                >
-                  <span class="truncate">{{ option.title }}</span>
-                  <span v-if="option.year" class="text-muted-foreground shrink-0">{{ option.year }}</span>
-                </button>
-              </li>
-            </ul>
-          </div>
 
-          <p v-if="blocked !== ''" class="text-destructive text-xs" role="status" data-testid="scope-panel-blocked">
-            {{ blocked }}
-          </p>
+              <div class="flex flex-col gap-1.5" data-testid="scope-kinds">
+                <span class="text-xs font-medium">Media types</span>
+                <p class="text-muted-foreground text-xs">
+                  What media types to include in the research. Deselected media types will be
+                  excluded.
+                </p>
+                <div class="flex flex-wrap gap-1">
+                  <button
+                    v-for="kind in offerable"
+                    :key="kind.kind"
+                    type="button"
+                    class="rounded-full border px-2 py-0.5 text-xs transition-colors disabled:opacity-50"
+                    :class="toggleKindOn(kind.kind) ? 'bg-foreground text-background border-foreground' : 'bg-muted border-border'"
+                    :aria-pressed="toggleKindOn(kind.kind)"
+                    :disabled="busy || !staging"
+                    data-testid="scope-kind-pill"
+                    @click="toggleKind(kind.kind)"
+                  >
+                    {{ kindLabel(kind.kind) }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-col gap-1.5" data-testid="scope-news">
+                <span class="text-xs font-medium">News outlets</span>
+                <div class="flex items-start gap-2">
+                  <Switch
+                    id="scope-news-switch"
+                    aria-label="News outlets"
+                    :model-value="shownNews"
+                    :disabled="busy || !staging"
+                    @update:model-value="draftNews = $event"
+                  />
+                  <p class="text-muted-foreground text-xs">
+                    Outlets marked as journalism, which report events. This does not separate a
+                    paper from an opinion piece. Off drops those documents from the library.
+                  </p>
+                </div>
+              </div>
+
+              <div v-if="worksMode !== ''" class="flex flex-col gap-1.5" data-testid="scope-works">
+                <span class="text-xs font-medium">
+                  {{ worksMode === 'filter' ? 'Works to compare' : 'Include specific sources' }}
+                </span>
+                <p class="text-muted-foreground text-xs">
+                  {{
+                    worksMode === 'filter'
+                      ? 'The works this comparison sets against each other. These and only these are searched.'
+                      : 'Search and select works that must be included in the research.'
+                  }}
+                </p>
+                <ul v-if="shownWorks.length > 0" class="flex flex-wrap gap-1">
+                  <li
+                    v-for="work in shownWorks"
+                    :key="work"
+                    class="border-border bg-background flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
+                  >
+                    {{ work }}
+                    <button
+                      v-if="staging"
+                      type="button"
+                      :aria-label="`Remove ${work}`"
+                      :disabled="busy"
+                      @click="removeWork(work)"
+                    >
+                      ×
+                    </button>
+                  </li>
+                </ul>
+                <div v-if="staging" class="flex items-center gap-1.5">
+                  <input
+                    v-model="sourceQuery"
+                    type="search"
+                    class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
+                    placeholder="Search works by title…"
+                    aria-label="Search works by title"
+                    data-testid="scope-work-search"
+                    @keydown.enter.prevent="searchWorks"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :disabled="sourceQuery.trim() === '' || sourceSearching === true"
+                    data-testid="scope-work-search-button"
+                    @click="searchWorks"
+                  >
+                    Search
+                  </Button>
+                </div>
+                <p v-if="sourceSearching === true" class="text-muted-foreground text-xs">Searching…</p>
+                <ul v-else-if="selectable.length > 0" class="flex flex-col gap-0.5" data-testid="scope-work-results">
+                  <li v-for="option in selectable" :key="option.id">
+                    <button
+                      type="button"
+                      class="hover:bg-muted flex w-full items-baseline gap-1.5 rounded px-2 py-1 text-left text-xs"
+                      data-testid="scope-work-result"
+                      @click="addWork(option.title)"
+                    >
+                      <span class="truncate">{{ option.title }}</span>
+                      <span v-if="option.year" class="text-muted-foreground shrink-0">{{ option.year }}</span>
+                    </button>
+                  </li>
+                </ul>
+              </div>
+
+              <p v-if="blocked !== ''" class="text-destructive text-xs" role="status" data-testid="scope-panel-blocked">
+                {{ blocked }}
+              </p>
+
+              <div v-if="staging" class="border-border flex items-center justify-end gap-2 border-t pt-3">
+                <span v-if="dirty" class="text-muted-foreground mr-auto text-xs italic" data-testid="scope-dirty">
+                  Unsaved changes
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  data-testid="scope-discard"
+                  @click="requestClose"
+                >
+                  Discard
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  :disabled="!dirty || blocked !== '' || busy"
+                  data-testid="scope-save"
+                  @click="save"
+                >
+                  Save
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
+
+    <Dialog v-model:open="confirmDiscard">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Discard your research setup?</DialogTitle>
+          <DialogDescription>
+            The method, media types and sources you changed here are not saved. Discarding puts
+            them back to what the question would use now.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button type="button" variant="ghost" @click="confirmDiscard = false">Keep editing</Button>
+          <Button type="button" variant="destructive" data-testid="scope-discard-confirm" @click="discard">
+            Discard
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

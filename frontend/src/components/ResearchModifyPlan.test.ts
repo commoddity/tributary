@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchModifyPlan from './ResearchModifyPlan.vue'
@@ -14,10 +14,12 @@ class ResizeObserverStub {
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  document.body.innerHTML = ''
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  document.body.innerHTML = ''
 })
 
 const plan = {
@@ -49,98 +51,30 @@ const plan = {
 }
 
 describe('ResearchModifyPlan', () => {
-  it('offers a method the reader can change', async () => {
-    const methods = [
-      {
-        name: 'literature-review',
-        description: 'Survey how the corpus treats one question before drawing a conclusion.',
-        when_to_use: 'The question needs the range of positions, not a single passage.',
-      },
-      {
-        name: 'compare-sources',
-        description: 'Set two or more sources beside each other on one question.',
-        when_to_use: 'The question asks whether sources agree.',
-      },
-    ]
-    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, methods } })
-    const select = wrapper.get('[data-testid="research-plan-method"] select')
-    expect(select.element.value).toBe('literature-review')
-    await select.setValue('compare-sources')
-    expect(wrapper.emitted('modify')).toBeUndefined()
+  it('names the method the strip staged, rather than offering a second control', () => {
+    const wrapper = mount(ResearchModifyPlan, { props: plan })
+    const method = wrapper.get('[data-testid="research-plan-method"]')
+    expect(method.find('select').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="research-plan-method-summary"]').text()).toContain('Literature Review')
+  })
+
+  it('wears the staged method when the setup strip changed it', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, stagedMethod: 'compare-sources' } })
+    expect(wrapper.get('[data-testid="research-plan-method-summary"]').text()).toContain('Compare Sources')
     expect(wrapper.get('[data-testid="research-plan-dirty"]').exists()).toBe(true)
   })
 
-  it('names each method as a phrase with its description in the option', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    const options = wrapper.findAll('[data-testid="research-plan-method"] option').map((o) => o.text())
-    expect(options).toEqual([
-      'Literature Review — Survey the corpus.',
-      'Compare Sources — Set two sources beside each other.',
-    ])
-    expect(wrapper.get('[data-testid="research-plan-method"] option').element.value).toBe(
-      'literature-review',
-    )
-  })
-
-  it('offers each method exactly once, with no duplicate current entry', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    const options = wrapper.findAll('[data-testid="research-plan-method"] option')
-    expect(options).toHaveLength(2)
-    expect(options.map((o) => o.element.value)).toEqual(['literature-review', 'compare-sources'])
-    expect(wrapper.text()).not.toContain('(current)')
+  it('sends the staged method with the change it applies', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, stagedMethod: 'compare-sources' } })
+    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+    const emitted = wrapper.emitted('modify') as [[{ method: string }]]
+    expect(emitted[0][0].method).toBe('compare-sources')
   })
 
   it('does not explain method switching in a paragraph', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     expect(wrapper.text()).not.toContain('reworks the plan')
     expect(wrapper.find('[data-testid="research-plan-method-rework"]').exists()).toBe(false)
-  })
-
-  it('explains what a method changes in hardcoded text above the dropdown', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [{ name: 'literature-review', description: 'Survey the corpus.' }],
-      },
-    })
-    const method = wrapper.get('[data-testid="research-plan-method"]')
-    const explainer = wrapper.get('[data-testid="research-plan-method-explainer"]')
-    expect(explainer.text()).toContain('which passages the research looks for')
-    const html = method.html()
-    expect(html.indexOf('research-plan-method-explainer')).toBeLessThan(html.indexOf('<select'))
-  })
-
-  it('opens a real tooltip from the hint, listing what each method does', () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus on one question.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    const trigger = wrapper.get('[data-testid="research-plan-method-hint"]')
-    expect(trigger.element.tagName).toBe('BUTTON')
-    expect(trigger.attributes('title')).toBeUndefined()
-    expect(trigger.text()).toBe('What each method does')
-    expect(trigger.classes()).toContain('w-full')
   })
 
   it('sends the instruction the reader typed', async () => {
@@ -152,12 +86,22 @@ describe('ResearchModifyPlan', () => {
   })
 
   it('confirms before starting when changes are staged', async () => {
-    const wrapper = mount(ResearchModifyPlan, { props: plan })
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, stagedMethod: 'compare-sources' } })
     await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
     expect(wrapper.emitted('start')).toBeUndefined()
     const dialog = document.querySelector('[role="dialog"]')
     expect(dialog).not.toBeNull()
+  })
+
+  it('puts the staged method back when the reader starts without applying', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, stagedMethod: 'compare-sources' } })
+    await wrapper.get('[data-testid="research-plan-start"]').trigger('click')
+    await flushPromises()
+    const discard = document.querySelector('[data-testid="research-plan-start-discard"]') as HTMLElement
+    discard.click()
+    await flushPromises()
+    expect(wrapper.emitted('update:stagedMethod')?.[0]).toEqual([''])
+    expect(wrapper.emitted('start')).toEqual([[]])
   })
 
   it('starts directly when nothing is staged', async () => {
@@ -185,20 +129,11 @@ describe('ResearchModifyPlan', () => {
 
   it('takes the full width of its column', () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
-    expect(wrapper.get('[data-testid="research-plan-method"] select').classes()).toContain('w-full')
+    expect(wrapper.get('[data-testid="research-plan-method"]').classes()).toContain('flex-col')
   })
 
   it('stages nothing until a button is pressed', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        ...plan,
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set two sources beside each other.' },
-        ],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
+    const wrapper = mount(ResearchModifyPlan, { props: { ...plan, stagedMethod: 'compare-sources' } })
     expect(wrapper.emitted('modify')).toBeUndefined()
     expect(wrapper.get('[data-testid="research-plan-dirty"]').text()).toContain('Unsaved changes')
   })
@@ -354,40 +289,17 @@ describe('ResearchModifyPlan', () => {
     expect(wrapper.get('[data-testid="research-plan-method"]').exists()).toBe(true)
   })
 
-  it('states the requirement the server sends for the chosen method', async () => {
+  it('states the requirement in the setup strip, not here', async () => {
     const wrapper = mount(ResearchModifyPlan, {
       props: {
         method: 'literature-review',
         concepts: [],
         subQuestions: [],
-        methods: [
-          { name: 'literature-review', description: 'Survey the corpus.' },
-          {
-            name: 'compare-sources',
-            description: 'Set sources beside each other.',
-            requirement: 'At least 2 works',
-          },
-        ],
         works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       },
     })
     expect(wrapper.find('[data-testid="method-requirement"]').exists()).toBe(false)
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    expect(wrapper.get('[data-testid="method-requirement"]').text()).toContain('At least 2 works')
-  })
-
-  it('holds no compare-sources rule of its own', async () => {
-    const wrapper = mount(ResearchModifyPlan, {
-      props: {
-        method: 'literature-review',
-        concepts: [],
-        subQuestions: [],
-        methods: [{ name: 'compare-sources', description: 'Set sources beside each other.' }],
-        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
-      },
-    })
-    await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    expect(wrapper.find('[data-testid="method-requirement"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="method-picker"]').exists()).toBe(false)
   })
 
   it('says a missing work can be searched for from here', () => {

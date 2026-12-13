@@ -82,6 +82,49 @@ func TestResearchCreateCarriesTheScope(t *testing.T) {
 	}
 }
 
+func TestResearchGetCarriesTheScope(t *testing.T) {
+	jobID := uuid.MustParse("22222222-2222-2222-2222-222222222222")
+	after := time.Date(2010, 1, 1, 0, 0, 0, 0, time.UTC)
+	fake := &researchFake{view: research.View{
+		ID: jobID, State: "harvesting", Method: "build-a-timeline",
+		Scope: store.JobScope{
+			IncludeJournalism: false, Kinds: []string{"book"},
+			PublishedAfter: &after, RangeStated: true,
+		},
+	}}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodGet, "/v1/research/"+jobID.String(), nil)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("get %d %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Scope struct {
+			Kinds             []string `json:"kinds"`
+			IncludeJournalism bool     `json:"include_journalism"`
+			PublishedAfter    string   `json:"published_after"`
+			RangeStated       bool     `json:"range_stated"`
+		} `json:"scope"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Scope.IncludeJournalism {
+		t.Fatalf("the job reports news as included: %s", rec.Body.String())
+	}
+	if len(body.Scope.Kinds) != 1 || body.Scope.Kinds[0] != "book" {
+		t.Fatalf("scope kinds = %v", body.Scope.Kinds)
+	}
+	if body.Scope.PublishedAfter != "2010-01-01T00:00:00Z" {
+		t.Fatalf("published_after = %q", body.Scope.PublishedAfter)
+	}
+	if !body.Scope.RangeStated {
+		t.Fatal("the job lost the stated range")
+	}
+}
+
 func TestResearchCreateRefusesABadScope(t *testing.T) {
 	fake := &researchFake{view: research.View{ID: uuid.New()}, scopeErr: research.ErrScopeEmptyKinds}
 	srv := researchServer(fake)

@@ -817,7 +817,7 @@ func researchJSON(view research.View) map[string]any {
 	if len(plan) == 0 {
 		plan = json.RawMessage(`{}`)
 	}
-	return map[string]any{
+	out := map[string]any{
 		"id": view.ID, "question": view.Question, "state": view.State,
 		"method": view.Method, "plan": plan,
 		"error":           failureDetail(view),
@@ -825,6 +825,27 @@ func researchJSON(view research.View) map[string]any {
 		"plan_revision":   view.PlanRevision,
 		"conversation_id": conversationID(view),
 	}
+	if scope := scopeJSON(view.Scope); scope != nil {
+		out["scope"] = scope
+	}
+	return out
+}
+
+func scopeJSON(scope store.JobScope) map[string]any {
+	if len(scope.Kinds) == 0 && scope.PublishedAfter == nil && scope.PublishedBefore == nil {
+		return nil
+	}
+	out := map[string]any{
+		"kinds": scope.Kinds, "include_journalism": scope.IncludeJournalism,
+		"range_stated": scope.RangeStated,
+	}
+	if scope.PublishedAfter != nil {
+		out["published_after"] = scope.PublishedAfter.UTC().Format(time.RFC3339)
+	}
+	if scope.PublishedBefore != nil {
+		out["published_before"] = scope.PublishedBefore.UTC().Format(time.RFC3339)
+	}
+	return out
 }
 
 // conversationID is the thread a job belongs to, empty when it has none.

@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -42,7 +43,26 @@ type planPayload struct {
 	// FocusOnly is the reader's own choice to confine the search to the named works.
 	// The card and the panel both show it, so the switch a reader set is visible on
 	// the plan it produced.
-	FocusOnly bool `json:"focus_only,omitempty"`
+	FocusOnly bool      `json:"focus_only,omitempty"`
+	Scope     planScope `json:"scope"`
+}
+
+type planScope struct {
+	Kinds             []string   `json:"kinds,omitempty"`
+	IncludeJournalism bool       `json:"include_journalism"`
+	PublishedAfter    *time.Time `json:"published_after,omitempty"`
+	PublishedBefore   *time.Time `json:"published_before,omitempty"`
+	RangeStated       bool       `json:"range_stated"`
+}
+
+func planScopeOf(scope store.JobScope) planScope {
+	return planScope{
+		Kinds:             scope.Kinds,
+		IncludeJournalism: scope.IncludeJournalism,
+		PublishedAfter:    scope.PublishedAfter,
+		PublishedBefore:   scope.PublishedBefore,
+		RangeStated:       scope.RangeStated,
+	}
 }
 
 type planSubQuestion struct {
@@ -191,6 +211,7 @@ func (s *Service) planPayload(ctx context.Context, job store.ResearchJob, plan P
 	payload.Scoped = s.planIsScoped(ctx, plan)
 	payload.FocusOnly = plan.FocusOnly
 	payload.Expect = s.expectedSources(ctx, plan)
+	payload.Scope = planScopeOf(job.Scope)
 	if len(plan.SubQuestions) > 0 {
 		payload.SubQuestions = make([]planSubQuestion, 0, len(plan.SubQuestions))
 		for _, sub := range plan.SubQuestions {

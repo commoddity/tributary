@@ -218,6 +218,7 @@ type View struct {
 	// PlanRevision is what an edit must send back. It is monotonic, so a second
 	// editor holding an old number is refused rather than overwriting.
 	PlanRevision int
+	Scope        store.JobScope
 }
 
 // ReportView is the stored report as the HTTP layer returns it.
@@ -893,7 +894,7 @@ func viewOf(job store.ResearchJob) View {
 	}
 	return View{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
-		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision,
+		Plan: plan, Error: job.Error, PlanRevision: job.PlanRevision, Scope: job.Scope,
 	}
 }
 

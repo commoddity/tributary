@@ -154,12 +154,24 @@ describe('ChatView', () => {
     const wrapper = await mountChat()
     await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
     await flushPromises()
+    expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeDefined()
+
+    const book = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    book.click()
+    await flushPromises()
+    ;(document.querySelector('[data-testid="scope-save"]') as HTMLElement).click()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="scope-banner"]').text()).toContain('Articles only')
+    expect(wrapper.get('[data-testid="new-research-session"] textarea').attributes('disabled')).toBeUndefined()
+
     await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     const body = bodies[0]
     expect(body).toBeDefined()
-    expect(body!.kinds).toEqual(['book', 'article'])
+    expect(body!.kinds).toEqual(['article'])
     expect(body!.include_journalism).toBeUndefined()
     wrapper.unmount()
   })

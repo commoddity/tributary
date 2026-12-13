@@ -9,6 +9,12 @@ import { PROMPT_INPUT_KEY } from './types'
 
 const props = defineProps<{
   class?: HTMLAttributes['class']
+  /**
+   * groupClass styles the bordered box the field sits in. A composer with a band
+   * above it is one box with a header, so that band's neighbour drops its top
+   * rounding and the two edges meet instead of leaving a notch.
+   */
+  groupClass?: HTMLAttributes['class']
   accept?: string
   multiple?: boolean
   globalDrop?: boolean
@@ -166,7 +172,7 @@ function onSubmit(e: Event) {
       @dragover.prevent="handleDragOver"
       @drop.prevent.stop="handleDrop"
     >
-      <InputGroup class="overflow-hidden">
+      <InputGroup class="overflow-hidden" :class="props.groupClass">
         <slot />
       </InputGroup>
     </form>

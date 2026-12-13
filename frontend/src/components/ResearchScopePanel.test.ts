@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import ResearchScopePanel from './ResearchScopePanel.vue'
 
@@ -21,8 +21,25 @@ const kinds = [
   { kind: 'other', count: 2 },
 ]
 
+class ResizeObserverStub {
+  observe() { }
+  unobserve() { }
+  disconnect() { }
+}
+
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+  document.body.innerHTML = ''
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.innerHTML = ''
+})
+
 function mountPanel(overrides: Record<string, unknown> = {}) {
   return mount(ResearchScopePanel, {
+    attachTo: document.body,
     props: {
       methods,
       kinds,
@@ -35,37 +52,168 @@ function mountPanel(overrides: Record<string, unknown> = {}) {
   })
 }
 
-function lastBlocked(wrapper: ReturnType<typeof mountPanel>): string {
-  const events = wrapper.emitted('blocked') as string[][] | undefined
-  return events && events.length > 0 ? events[events.length - 1][0] : ''
+/** body is the portalled panel, which a wrapper query cannot reach. */
+function body(testid: string): HTMLElement | null {
+  return document.querySelector(`[data-testid="${testid}"]`)
+}
+
+async function openPanel(wrapper: ReturnType<typeof mountPanel>) {
+  await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+  await flushPromises()
 }
 
 describe('ResearchScopePanel', () => {
-  it('starts collapsed and names itself', () => {
+  it('starts collapsed and names itself without covering the page', () => {
     const wrapper = mountPanel()
     expect(wrapper.get('[data-testid="scope-panel-toggle"]').attributes('aria-expanded')).toBe('false')
     expect(wrapper.text()).toContain('Research setup')
+    expect(body('scope-panel-float')).toBeNull()
+    expect(body('scope-panel-overlay')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('opens a floating body over the page, with a blurred overlay behind it', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    expect(wrapper.get('[data-testid="scope-panel-toggle"]').attributes('aria-expanded')).toBe('true')
+    expect(body('scope-panel-float')).not.toBeNull()
+    expect(body('scope-panel-overlay')).not.toBeNull()
+    expect(wrapper.element.contains(body('scope-panel-float'))).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the strip attached to the composer with square bottom corners', () => {
+    const wrapper = mountPanel()
+    const classes = wrapper.get('[data-testid="scope-strip"]').classes()
+    expect(classes).toContain('rounded-t-lg')
+    expect(classes).toContain('border-b')
+    expect(classes).not.toContain('rounded-b-lg')
+    wrapper.unmount()
   })
 
   it('offers the method picker inside, and the kind pills from the corpus, excluding other', async () => {
     const wrapper = mountPanel()
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(wrapper.get('[data-testid="method-picker"]').exists()).toBe(true)
-    const pills = wrapper.findAll('[data-testid="scope-kind-pill"]')
-    expect(pills.map((pill) => pill.text())).toEqual(['article', 'book'])
+    await openPanel(wrapper)
+    expect(body('method-picker')).not.toBeNull()
+    const pills = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+    expect(pills.map((pill) => pill.textContent?.trim())).toEqual(['Articles', 'Books'])
+    wrapper.unmount()
   })
 
-  it('reports nothing blocking for literature-review', () => {
+  it('labels kinds as media types and says what deselecting one does', async () => {
     const wrapper = mountPanel()
-    expect(lastBlocked(wrapper)).toBe('')
+    await openPanel(wrapper)
+    const text = body('scope-kinds')?.textContent ?? ''
+    expect(text).toContain('Media types')
+    expect(text).toContain('What media types to include in the research')
+    expect(text).toContain('Deselected media types will be excluded')
+    wrapper.unmount()
+  })
+
+  it('fills a selected pill and leaves the rest on a dark surface with a border', async () => {
+    const wrapper = mountPanel({ selectedKinds: ['article'] })
+    await openPanel(wrapper)
+    const pills = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]')) as HTMLElement[]
+    const selected = pills.find((pill) => pill.getAttribute('aria-pressed') === 'true')
+    const unselected = pills.find((pill) => pill.getAttribute('aria-pressed') === 'false')
+    expect(selected?.className).toContain('bg-foreground')
+    expect(unselected?.className).toContain('bg-muted')
+    expect(unselected?.className).toContain('border')
+    wrapper.unmount()
+  })
+
+  it('stages a pill change in the draft, not in the saved answer', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const book = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    book.click()
+    await flushPromises()
+    expect(wrapper.emitted('save')).toBeUndefined()
+    expect(body('scope-dirty')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('hands the whole answer to Save and closes', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const book = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    book.click()
+    await flushPromises()
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('save')?.[0]).toEqual([
+      { method: 'literature-review', selectedKinds: ['article'], includeNews: true, works: [] },
+    ])
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    wrapper.unmount()
+  })
+
+  it('will not save until something changed', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    expect((body('scope-save') as HTMLElement).hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('asks before discarding a draft', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const book = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    book.click()
+    await flushPromises()
+    ;(body('scope-discard') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([true])
+    const dialog = document.querySelector('[role="dialog"]')
+    expect(dialog?.textContent).toContain('Discard your research setup?')
+    wrapper.unmount()
+  })
+
+  it('discards back to the saved answer once the reader confirms', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const book = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
+    book.click()
+    await flushPromises()
+    ;(body('scope-discard') as HTMLElement).click()
+    await flushPromises()
+    ;(body('scope-discard-confirm') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    expect(wrapper.emitted('save')).toBeUndefined()
+    await openPanel(wrapper)
+    const books = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]'))
+      .find((pill) => pill.textContent?.trim() === 'Books')
+    expect(books?.getAttribute('aria-pressed')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('closes without a question when nothing was staged', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    ;(body('scope-discard') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
+    wrapper.unmount()
+  })
+
+  it('blocks a question with every kind off', async () => {
+    const wrapper = mountPanel({ selectedKinds: [] })
+    await openPanel(wrapper)
+    expect(body('scope-panel-blocked')?.textContent).toContain('at least one type of work')
+    wrapper.unmount()
   })
 
   it('shows the requirement and blocks a comparison with one work', async () => {
     const wrapper = mountPanel({ method: 'compare-sources', works: ['A Study of Uneven Growth'] })
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(wrapper.get('[data-testid="method-requirement"]').text()).toContain('At least 2 works')
-    expect(lastBlocked(wrapper)).toContain('two works')
-    expect(wrapper.get('[data-testid="scope-panel-blocked"]').text()).toContain('two works')
+    await openPanel(wrapper)
+    expect(body('method-requirement')?.textContent).toContain('At least 2 works')
+    expect(body('scope-panel-blocked')?.textContent).toContain('two works')
+    wrapper.unmount()
   })
 
   it('stops blocking once a second work is chosen', async () => {
@@ -73,73 +221,55 @@ describe('ResearchScopePanel', () => {
       method: 'compare-sources',
       works: ['A Study of Uneven Growth', 'Economic Development'],
     })
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(lastBlocked(wrapper)).toBe('')
-    expect(wrapper.find('[data-testid="scope-panel-blocked"]').exists()).toBe(false)
-  })
-
-  it('blocks a question with every kind off', async () => {
-    const wrapper = mountPanel({ selectedKinds: [] })
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(lastBlocked(wrapper)).toContain('at least one kind')
-  })
-
-  it('emits the staged kinds when a pill is toggled', async () => {
-    const wrapper = mountPanel()
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    await wrapper.get('[data-testid="scope-kind-pill"]').trigger('click')
-    expect(wrapper.emitted('update:selectedKinds')?.[0]).toEqual([['book']])
+    await openPanel(wrapper)
+    expect(body('scope-panel-blocked')).toBeNull()
+    wrapper.unmount()
   })
 
   it('summarises the departures from the default when collapsed', () => {
     const wrapper = mountPanel({ method: 'compare-sources', includeNews: false })
     const summary = wrapper.get('[data-testid="scope-panel-summary"]').text()
     expect(summary).toContain('Compare Sources')
-    expect(summary).toContain('news outlets excluded')
+    expect(summary).toContain('News excluded')
+    wrapper.unmount()
   })
 
   it('wears the works control the method declares, and no other', async () => {
     const compare = mountPanel({ method: 'compare-sources' })
-    await compare.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(compare.get('[data-testid="scope-works"]').text()).toContain('Compare these')
+    await openPanel(compare)
+    expect(body('scope-works')?.textContent).toContain('Works to compare')
+    compare.unmount()
 
     const survey = mountPanel({ method: 'literature-review' })
-    await survey.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(survey.get('[data-testid="scope-works"]').text()).toContain('Read these too')
+    await openPanel(survey)
+    expect(body('scope-works')?.textContent).toContain('Include specific sources')
+    survey.unmount()
 
     const timeline = mountPanel({ method: 'build-a-timeline' })
-    await timeline.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(timeline.find('[data-testid="scope-works"]').exists()).toBe(false)
+    await openPanel(timeline)
+    expect(body('scope-works')).toBeNull()
+    timeline.unmount()
   })
 
   it('offers a way to add a work, so a comparison can be satisfied', async () => {
     const wrapper = mountPanel({ method: 'compare-sources' })
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(lastBlocked(wrapper)).toContain('two works')
+    await openPanel(wrapper)
+    expect(body('scope-panel-blocked')?.textContent).toContain('two works')
 
-    await wrapper.get('[data-testid="scope-work-search"]').setValue('Uneven')
-    await wrapper.get('[data-testid="scope-work-search-button"]').trigger('click')
+    const search = body('scope-work-search') as HTMLInputElement
+    search.value = 'Uneven'
+    search.dispatchEvent(new Event('input'))
+    await flushPromises()
+    ;(body('scope-work-search-button') as HTMLElement).click()
     expect(wrapper.emitted('searchSources')?.[0]).toEqual(['Uneven'])
 
-    await wrapper.setProps({
-      sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }],
-    })
-    await wrapper.get('[data-testid="scope-work-result"]').trigger('click')
-    expect(wrapper.emitted('update:works')?.[0]).toEqual([['A Study of Uneven Growth']])
-  })
-
-  it('clears the block once the added works reach the declared minimum', async () => {
-    const wrapper = mountPanel({
-      method: 'compare-sources',
-      works: ['A Study of Uneven Growth'],
-      sourceResults: [{ id: 1438, title: 'Economic Development' }],
-    })
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(lastBlocked(wrapper)).toContain('two works')
-
-    await wrapper.get('[data-testid="scope-work-result"]').trigger('click')
-    await wrapper.setProps({ works: ['A Study of Uneven Growth', 'Economic Development'] })
-    expect(lastBlocked(wrapper)).toBe('')
+    await wrapper.setProps({ sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }] })
+    await flushPromises()
+    ;(body('scope-work-result') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('save')).toBeUndefined()
+    expect(body('scope-works')?.textContent).toContain('A Study of Uneven Growth')
+    wrapper.unmount()
   })
 
   it('keeps a chosen work out of the results rather than offering it twice', async () => {
@@ -148,7 +278,36 @@ describe('ResearchScopePanel', () => {
       works: ['A Study of Uneven Growth'],
       sourceResults: [{ id: 781, title: 'A Study of Uneven Growth' }],
     })
-    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
-    expect(wrapper.find('[data-testid="scope-work-result"]').exists()).toBe(false)
+    await openPanel(wrapper)
+    expect(body('scope-work-result')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('explains itself from a help control on the strip', () => {
+    const wrapper = mountPanel()
+    const help = wrapper.get('[aria-label="About research setup"]')
+    expect(help.element.tagName).toBe('BUTTON')
+    wrapper.unmount()
+  })
+
+  it('reads a thread job as a locked summary and only lets the method change', async () => {
+    const wrapper = mountPanel({
+      mode: 'thread',
+      method: 'compare-sources',
+      selectedKinds: ['book'],
+      threadScope: { kinds: ['book'], include_journalism: false },
+    })
+    const summary = wrapper.get('[data-testid="scope-panel-summary"]').text()
+    expect(summary).toContain('Compare Sources')
+    expect(summary).toContain('Books only')
+    expect(summary).toContain('News excluded')
+
+    await openPanel(wrapper)
+    const pills = Array.from(document.querySelectorAll('[data-testid="scope-kind-pill"]')) as HTMLElement[]
+    expect(pills.every((pill) => pill.hasAttribute('disabled'))).toBe(true)
+    expect(body('scope-save')).toBeNull()
+    expect(body('scope-discard')).toBeNull()
+    expect(body('method-picker')).not.toBeNull()
+    wrapper.unmount()
   })
 })

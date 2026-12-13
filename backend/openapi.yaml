@@ -36,6 +36,23 @@ components:
           description: >-
             The reason the job stopped, as a sentence a reader can act on. Empty
             while the job is running or if it finished.
+        scope:
+          type: object
+          description: >-
+            What the job may read. Absent on a job whose scope was never resolved,
+            which is every job created through `Start` rather than `StartScoped`.
+          properties:
+            kinds:
+              type: array
+              items: {type: string}
+            include_journalism:
+              type: boolean
+              description: False when outlets marked as journalism were dropped.
+            published_after: {type: string, format: date-time}
+            published_before: {type: string, format: date-time}
+            range_stated:
+              type: boolean
+              description: Whether the reader answered the date question.
     ResearchJobs:
       type: object
       properties:

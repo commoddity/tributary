@@ -47,6 +47,7 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
+import { scopeSummary } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
@@ -148,6 +149,12 @@ const scopeKinds = ref<{ kind: string; count: number }[]>([])
 const scopeKindsOn = ref<string[]>([])
 const scopeIncludeNews = ref(true)
 const scopeWorks = ref<string[]>([])
+/** scopeOpen disables the composer beside it, so one open panel cannot leave two ways in. */
+const scopeOpen = ref(false)
+/** scopeSaved shows the banner naming what the question will read. */
+const scopeSaved = ref(false)
+/** planStagedMethod is the method the strip picked for a plan awaiting review. */
+const planStagedMethod = ref('')
 /** The setup panel's own source search, so a comparison can name its works before the job exists. */
 const scopeSourceResults = ref<SourceOption[]>([])
 const scopeSourceSearching = ref(false)
@@ -166,7 +173,8 @@ const skeletonDrafting = ref(false)
 const { show: showToast } = useToast()
 
 const jobFacts = ref<Record<string, { state: string; error: string }>>({})
-
+/** jobScopes is what a job fetched by id may read, for a thread with no plan turn in it. */
+const jobScopes = ref<Record<string, ResearchTurnPayload['scope']>>({})
 const stagedAdded = ref<string[]>([])
 const stagedRemoved = ref<string[]>([])
 
@@ -237,6 +245,13 @@ async function startScreenSettled() {
 async function loadMethods() {
   try {
     researchMethods.value = await listMethods()
+    if (scopeMethod.value === '') {
+      // The server defaults a missing method to literature-review. Showing that
+      // choice before the reader opens the panel is what makes the strip honest:
+      // an empty select is a decision the reader never made.
+      const names = researchMethods.value.map((method) => method.name)
+      scopeMethod.value = names.includes('literature-review') ? 'literature-review' : (names[0] ?? '')
+    }
   } catch {
     researchMethods.value = []
   }
@@ -636,6 +651,53 @@ async function searchScopeSources(query: string) {
   scopeSourceSearching.value = false
 }
 
+/** saveScope adopts what the reader saved in the panel, so the banner can name it. */
+function saveScope(choice: { method: string; selectedKinds: string[]; includeNews: boolean; works: string[] }) {
+  scopeMethod.value = choice.method
+  scopeKindsOn.value = choice.selectedKinds
+  scopeIncludeNews.value = choice.includeNews
+  scopeWorks.value = choice.works
+  scopeSaved.value = true
+}
+
+/** scopeLine is the banner's sentence, drawn from the same builder the strip uses. */
+const scopeLine = computed(() =>
+  scopeSummary({
+    method: scopeMethod.value,
+    selectedKinds: scopeKindsOn.value,
+    offerableKinds: scopeKinds.value.map((kind) => kind.kind),
+    includeNews: scopeIncludeNews.value,
+    works: scopeWorks.value,
+  }),
+)
+
+/** threadScope is what the running job may read, from its newest plan turn or a fetched job. */
+const threadScope = computed(() => {
+  for (let i = messages.value.length - 1; i >= 0; i--) {
+    const payload = messages.value[i]?.payload
+    if (messages.value[i]?.kind === 'research_plan' && payload?.scope) {
+      return payload.scope
+    }
+  }
+  const id = researchJobId.value
+  return id !== '' ? jobScopes.value[id] : undefined
+})
+
+/** threadMethod is the method a thread would run: the strip's stage, then the plan's. */
+const threadMethod = computed(() => {
+  if (planStagedMethod.value !== '') return planStagedMethod.value
+  return activePlan.value?.payload?.method ?? followUpReport.value?.method ?? inheritedMethod.value
+})
+const threadScopeKinds = computed(() => threadScope.value?.kinds ?? [])
+const threadIncludeNews = computed(() => threadScope.value?.include_journalism !== false)
+const threadWorks = computed(() => focusWorks.value)
+
+/** stageThreadMethod is the one place a thread's method is chosen, for both panels. */
+function stageThreadMethod(name: string) {
+  planStagedMethod.value = activePlan.value !== null && name !== (activePlan.value.payload?.method ?? '') ? name : ''
+  if (latestReportJobId.value !== '') inheritedMethod.value = name
+}
+
 /** draftOtherSkeletons asks the server for other arguments to compare. */
 async function draftOtherSkeletons(jobId: string) {
   if (jobId === '' || skeletonDrafting.value) return
@@ -879,6 +941,9 @@ async function settlePlans() {
         ...jobFacts.value,
         [jobId]: { state: job.state, error: job.error_message ?? '' },
       }
+      if (job.scope) {
+        jobScopes.value = { ...jobScopes.value, [jobId]: job.scope }
+      }
       // A job that is still running has to be followed, not just recorded.
       if (runningResearchState(job.state) && !streaming.value) {
         researchJobId.value = jobId
@@ -903,7 +968,6 @@ function runningResearchState(state: string): boolean {
     state === 'reviewing'
   )
 }
-
 /** terminalResearchState is a state the follower can stop on. */
 function terminalResearchState(state: string): boolean {
   return state === 'awaiting_review' || state === 'done' || state === 'failed' || state === 'cancelled'
@@ -1146,7 +1210,13 @@ async function removeChat(id: string) {
   }
 }
 
+/** inputTakenElsewhere is true while a surface other than the composer owns the keyboard. */
+const inputTakenElsewhere = computed(() => scopeOpen.value)
+
 const composerLocked = computed(() => {
+  if (inputTakenElsewhere.value) {
+    return true
+  }
   if (streaming.value) {
     return true
   }
@@ -1428,11 +1498,22 @@ function answerError(message: string): string {
           <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
             <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
               <template #prompt>
-                <!-- The pre-question setup sits above the composer it configures: the
-                     method and what it may read are decisions made before typing, and the
+                <!-- The banner names what the question will read. It appears once the
+                     reader has saved a setup, so a fresh screen is not cluttered with
+                     a line restating the defaults. -->
+                <p
+                  v-if="scopeSaved && scopeLine !== ''"
+                  class="border-border bg-muted/40 text-muted-foreground mb-2 flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs"
+                  data-testid="scope-banner"
+                >
+                  <span class="text-foreground font-medium">Research setup:</span>
+                  <span class="truncate">{{ scopeLine }}</span>
+                </p>
+                <!-- The pre-question setup is the composer's own header band: the method
+                     and what it may read are decisions made before typing, and the
                      thread has no other surface for them. -->
                 <ResearchScopePanel
-                  class="mb-2"
+                  v-model:open="scopeOpen"
                   :methods="researchMethods"
                   :kinds="scopeKinds"
                   :method="scopeMethod"
@@ -1441,20 +1522,22 @@ function answerError(message: string): string {
                   :works="scopeWorks"
                   :source-results="scopeSourceResults"
                   :source-searching="scopeSourceSearching"
-                  @update:method="scopeMethod = $event"
-                  @update:selected-kinds="scopeKindsOn = $event"
-                  @update:include-news="scopeIncludeNews = $event"
-                  @update:works="scopeWorks = $event"
+                  @save="saveScope"
                   @search-sources="searchScopeSources"
                 />
                 <!-- The same composer as the dock, so text, restore-after-failure and the
                      disabled states behave identically; only its placement and its submit
                      label differ. It is mounted only on the empty state, so the two never
-                     exist at once and cannot share a draft. -->
-                <PromptInput :draft="composerDraft" @submit="onSubmit">
+                     exist at once and cannot share a draft. The group's top corners and
+                     top border are dropped: the strip above it is the box's own header. -->
+                <PromptInput
+                  group-class="rounded-t-none border-t-0"
+                  :draft="composerDraft"
+                  @submit="onSubmit"
+                >
                   <PromptInputTextarea
                     :disabled="composerLocked"
-                    placeholder="Enter your research query or inquiry to begin the session..."
+                    placeholder="Describe the research plan you would like to begin: what do you want to learn, research, analyze or deconstruct..."
                     class="field-sizing-fixed max-h-none flex-none resize-none px-5 pt-4 pb-0"
                     :style="{ height: `${startPromptHeight}px` }"
                   />
@@ -1564,9 +1647,26 @@ function answerError(message: string): string {
            the examples instead, and two live prompt boxes would be two places to type. -->
       <div
         v-if="messages.length > 0"
-        class="relative z-20 mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        class="relative mx-auto w-full max-w-3xl shrink-0 px-4 pb-4"
+        :class="scopeOpen ? 'z-50' : 'z-20'"
         data-testid="composer-dock"
       >
+        <!-- The same setup strip as the start screen, in its read-only thread form:
+             the kind, news and date decisions are the ceiling the running job was
+             created with, but the method can still be changed before Start. -->
+        <ResearchScopePanel
+          v-model:open="scopeOpen"
+          mode="thread"
+          :methods="researchMethods"
+          :kinds="scopeKinds"
+          :method="threadMethod"
+          :selected-kinds="threadScopeKinds"
+          :include-news="threadIncludeNews"
+          :works="threadWorks"
+          :thread-scope="threadScope"
+          :busy="streaming"
+          @update:method="stageThreadMethod"
+        />
         <!-- The state of the job this thread is following. Without it a job
              that is reading looked identical to one that had died: the plan
              card is static and nothing else on the page moves. It disappears
@@ -1589,7 +1689,7 @@ function answerError(message: string): string {
         <ResearchModifyPlan
           v-if="activePlan"
           :method="activePlan.payload?.method ?? ''"
-          :methods="researchMethods"
+          :staged-method="planStagedMethod"
           :concepts="activePlan.payload?.concepts ?? []"
           :relations="activePlan.payload?.relations ?? []"
           :sub-questions="activePlan.payload?.sub_questions ?? []"
@@ -1604,6 +1704,7 @@ function answerError(message: string): string {
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
           @draft-skeletons="draftOtherSkeletons(activePlan!.payload!.job_id)"
+          @update:staged-method="planStagedMethod = $event"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so
              the composer area has the same shape in both modes: the decision the reader
@@ -1619,7 +1720,6 @@ function answerError(message: string): string {
             class="mb-2"
             :open-questions="stillOpen"
             :citations="conversationSources"
-            :methods="researchMethods"
             :method="inheritedMethod"
             :focus-works="focusWorks"
             :focus-only="focusOnly"
@@ -1627,7 +1727,6 @@ function answerError(message: string): string {
             :source-results="followUpSources"
             :busy="clarifying || streaming"
             :aim-limit="followUpAction === 'clarify' ? tickCapClarify : 99"
-            @update:method="inheritedMethod = $event"
             @update:aims="aims = $event"
             @add-work="addFocusWork"
             @remove-work="removeFocusWork"

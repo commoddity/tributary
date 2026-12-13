@@ -51,6 +51,15 @@ export type ConversationMessage = {
   payload?: ResearchTurnPayload;
 };
 
+/** ScopePayload is a job's stored ceiling, in the shape the setup strip renders. */
+export type ScopePayload = {
+  kinds?: string[];
+  include_journalism?: boolean;
+  published_after?: string;
+  published_before?: string;
+  range_stated?: boolean;
+};
+
 /** The structured part a research turn carries. */
 export type ResearchTurnPayload = {
   job_id: string;
@@ -58,6 +67,8 @@ export type ResearchTurnPayload = {
   partial?: boolean;
   unanswered?: string[];
   summary?: string;
+  /** What the job may read, written with the plan turn. */
+  scope?: ScopePayload;
   sub_questions?: { id: string; text: string; rationale?: string }[];
   concepts?: {
     id: string;

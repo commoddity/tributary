@@ -3,17 +3,15 @@ import { computed, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import type { CitationPayload } from '@/lib/api'
-import MethodPicker from '@/components/MethodPicker.vue'
-import type { ResearchMethod, SourceOption } from '@/lib/research'
+import type { SourceOption } from '@/lib/research'
 import { citedWorks, comparisonHint } from '@/components/follow-up'
 import { Switch } from '@/components/ui/switch'
-
+import { methodLabel } from '@/lib/method-label'
 const props = defineProps<{
   /** The report's still-open questions, offered as one-tap aims. */
   openQuestions: string[]
   /** Every citation in the thread; the compare section offers the report's works. */
   citations: CitationPayload[]
-  methods?: ResearchMethod[]
   method: string
   /** Works already added to this follow-up, by title. */
   focusWorks: string[]
@@ -26,7 +24,6 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'update:method', value: string): void
   (e: 'add-work', title: string): void
   (e: 'remove-work', title: string): void
   (e: 'search-works', query: string): void
@@ -249,13 +246,9 @@ watch(reportedWorks, (works) => {
           </div>
 
           <div class="flex flex-col gap-1">
-            <MethodPicker
-              :methods="methods ?? []"
-              :model-value="method"
-              :disabled="busy"
-              @update:model-value="emit('update:method', $event)"
-            />
-            <span class="text-muted-foreground text-xs">inherited from the report</span>
+            <span class="text-muted-foreground text-xs" data-testid="follow-up-method">
+              {{ methodLabel(method) }} — chosen in research setup above the prompt.
+            </span>
           </div>
 
           <div class="flex flex-col gap-1">
