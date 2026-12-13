@@ -179,3 +179,10 @@ Key files: `frontend/src/components/MethodPicker.vue` (new),
 
 - The date-range control for `build-a-timeline` (T71).
 - The dock that hosts these panels before a question exists (T71).
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the method-shaped configuration plan. | `ca6467e` |
+| S2 | Let the method decide what the panel asks for. | — |

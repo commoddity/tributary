@@ -229,7 +229,15 @@ export async function listResearch(limit = 20): Promise<ResearchJobSummary[]> {
   return body.jobs ?? []
 }
 
-export type ResearchMethod = { name: string; description?: string; when_to_use?: string }
+export type ResearchMethod = {
+  name: string
+  description?: string
+  when_to_use?: string
+  /** `filter` confines a search to the chosen works, `add` reads them as well. */
+  works_mode?: 'filter' | 'add'
+  /** The sentence a reader sees when this method's requirement is unmet. */
+  requirement?: string
+}
 
 export async function listMethods(): Promise<ResearchMethod[]> {
   const res = await fetch('/v1/research/methods', { headers: authHeaders() })

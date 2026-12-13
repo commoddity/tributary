@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import MethodPicker from '@/components/MethodPicker.vue'
 import type { SourceOption } from '@/lib/research'
 import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
 
@@ -122,11 +123,6 @@ const dirty = computed(
     instruction.value.trim() !== '',
 )
 
-/** remainingSources is what the plan would read after the staged changes. */
-const remainingSources = computed(
-  () => Math.max(0, heldWorks.value.length - removedStaged.value.length + addedSources.value.length),
-)
-
 const WORKS_FIXED_HINT =
   'This work came with the plan, because the question is about it. Add another to read alongside it.'
 
@@ -150,10 +146,6 @@ const selectableResults = computed(() => {
   const already = new Set([...heldWorks.value.map((w) => w.title), ...addedSources.value].map((t) => t.toLowerCase()))
   return (props.sourceResults ?? []).filter((item) => !already.has(item.title.trim().toLowerCase()))
 })
-
-const comparisonNeedsAnotherSource = computed(
-  () => stagedMethod.value === 'compare-sources' && remainingSources.value === 1,
-)
 
 /** openSourcePicker runs the search and opens the results dialog. */
 function openSourcePicker() {
@@ -290,22 +282,15 @@ const summary = computed(() => {
         <div id="research-plan-modify-body" class="flex flex-col gap-4 px-3 pt-1 pb-3">
           <!-- Method -->
           <div class="flex w-full flex-col gap-1.5" data-testid="research-plan-method">
-            <span class="text-xs font-medium">Method</span>
             <p class="text-muted-foreground text-xs" data-testid="research-plan-method-explainer">
               {{ METHOD_EXPLAINER }}
             </p>
-            <!-- Full width, and each option carries its own description, so the
-                 choice explains itself without a second line beneath it. -->
-            <select
-              id="research-method"
-              v-model="stagedMethod"
-              class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent px-2 py-1.5 text-sm"
+            <MethodPicker
+              :methods="methodChoices"
+              :model-value="stagedMethod"
               :disabled="busy"
-            >
-              <option v-for="choice in methodChoices" :key="choice.name" :value="choice.name">
-                {{ methodLabel(choice.name) }} — {{ methodDescriptionOf(choice) }}
-              </option>
-            </select>
+              @update:model-value="stagedMethod = $event"
+            />
             <TooltipProvider :ignore-non-keyboard-focus="true">
               <Tooltip>
                 <TooltipTrigger as-child>
@@ -458,18 +443,8 @@ const summary = computed(() => {
                 Search
               </Button>
             </div>
-            <!-- The compare-sources rule, said before the button rather than
-                 after it. A rejection on apply is a rule the reader only meets by
-                 breaking it. -->
-            <p
-              v-if="comparisonNeedsAnotherSource"
-              class="text-destructive text-xs"
-              role="status"
-              data-testid="research-plan-compare-warning"
-            >
-              Compare Sources needs at least two works to compare. Add another, or switch to
-              Literature Review to read just this one.
-            </p>
+            <!-- The requirement is rendered by MethodPicker from the declaration the
+                 server sends, so the client holds no rule of its own. -->
 
             <Dialog v-model:open="pickerOpen">
               <DialogContent class="sm:max-w-lg">

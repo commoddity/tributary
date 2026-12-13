@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ChevronDownIcon } from '@lucide/vue'
 
 import type { CitationPayload } from '@/lib/api'
-import { methodLabel } from '@/lib/method-label'
+import MethodPicker from '@/components/MethodPicker.vue'
 import type { ResearchMethod, SourceOption } from '@/lib/research'
 import { citedWorks, comparisonHint } from '@/components/follow-up'
 import { Switch } from '@/components/ui/switch'
@@ -248,19 +248,13 @@ watch(reportedWorks, (works) => {
             </p>
           </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="text-xs" for="follow-up-method">Method</label>
-            <select
-              id="follow-up-method"
-              class="rounded border bg-transparent px-2 py-1 text-sm"
-              :value="method"
+          <div class="flex flex-col gap-1">
+            <MethodPicker
+              :methods="methods ?? []"
+              :model-value="method"
               :disabled="busy"
-              @change="emit('update:method', ($event.target as HTMLSelectElement).value)"
-            >
-              <option v-for="m in methods ?? []" :key="m.name" :value="m.name">
-                {{ methodLabel(m.name) }}
-              </option>
-            </select>
+              @update:model-value="emit('update:method', $event)"
+            />
             <span class="text-muted-foreground text-xs">inherited from the report</span>
           </div>
 
