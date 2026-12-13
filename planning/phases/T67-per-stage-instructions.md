@@ -184,4 +184,5 @@ Key files:
 | --- | ------- | --- |
 | S1 | Record the per-stage instruction plan. | `df1bf1f` |
 | S2 | Split a method body into plan harvest and write sections. | `91aaecd` |
-| S3 | Give each stage only its own method section. | — |
+| S3 | Give each stage only its own method section. | `0aad598` |
+| S4 | Move the method prose out of the plan prompt. | — |
