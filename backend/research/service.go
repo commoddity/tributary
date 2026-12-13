@@ -743,29 +743,33 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	if err != nil {
 		return s.skipReview(ctx, job, err)
 	}
+	relationGaps := skeletonGaps(plan, rep)
 	gaps := append([]string{}, draft.Gaps...)
-	gaps = append(gaps, skeletonGaps(plan, rep)...)
+	gaps = append(gaps, relationGaps...)
 	for _, claim := range draft.Unsupported {
 		if trimmed := strings.TrimSpace(claim); trimmed != "" {
 			gaps = append(gaps, "The evidence does not support this claim; find support or drop it: "+trimmed)
 		}
 	}
 	reviewVersion, _ := s.Writer.Loader.Version(reviewPromptFile)
+	payload := map[string]any{
+		"unsupported": draft.Unsupported, "gaps": gaps, "reviewer_gaps": draft.Gaps,
+		"rounds": job.ReviewRounds, "prompt_version": reviewVersion,
+	}
+	step := StepResult{Next: Done}
+	if len(gaps) > 0 {
+		if job.ReviewRounds >= 2 || job.SpendUSD >= job.BudgetUSD {
+			step.Reason = reasonReviewGapsUnresolved
+			payload["unresolved"] = gaps
+		} else {
+			step = StepResult{Next: Harvesting, Reason: reasonReviewGaps}
+			s.nextGaps = gaps
+		}
+	}
 	s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
-		Stage: string(Reviewing), Kind: "review_verdict",
-		Payload: map[string]any{
-			"unsupported": draft.Unsupported, "gaps": draft.Gaps,
-			"rounds": job.ReviewRounds, "prompt_version": reviewVersion,
-		},
+		Stage: string(Reviewing), Kind: "review_verdict", Payload: payload,
 	})
-	if len(gaps) == 0 {
-		return StepResult{Next: Done}, nil
-	}
-	if job.ReviewRounds >= 2 || job.SpendUSD >= job.BudgetUSD {
-		return StepResult{Next: Done}, nil
-	}
-	s.nextGaps = gaps
-	return StepResult{Next: Harvesting, Reason: "review_gaps"}, nil
+	return step, nil
 }
 
 func (s *Service) skipReview(ctx context.Context, job store.ResearchJob, err error) (StepResult, error) {
@@ -780,6 +784,12 @@ func (s *Service) skipReview(ctx context.Context, job store.ResearchJob, err err
 
 // reasonFocusWorksUnavailable is how a confined search fails when the library lacks its works.
 const reasonFocusWorksUnavailable = "focus_works_unavailable"
+
+// reasonReviewGaps is the transition a review takes back to harvest with work left.
+const reasonReviewGaps = "review_gaps"
+
+// reasonReviewGapsUnresolved marks a report that finished with a gap the review would have harvested again.
+const reasonReviewGapsUnresolved = "review_gaps_unresolved"
 
 // harvestStep runs the plan's sub-questions and moves the job to writing with
 // the evidence it kept. A harvest that kept nothing fails the job with a

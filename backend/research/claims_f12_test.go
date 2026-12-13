@@ -2,6 +2,7 @@ package research
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -66,5 +67,98 @@ func TestCoverageCountsATermInsideALongerWordBecauseAMissedGapIsWorseThanAWasted
 	rep := reportWithProse("Labouring and valueless things appear here.")
 	if gaps := skeletonGaps(samplePlan(), rep); len(gaps) != 0 {
 		t.Fatalf("a term inside a longer word was not counted: %+v", gaps)
+	}
+}
+
+func TestAReportThatNamesATermsWordsSeparatelyButNeverTheTermIsStillAGap(t *testing.T) {
+	plan := samplePlan()
+	plan.Concepts = []Concept{
+		{ID: "c1", Term: "economic extraction", Kind: "concept"},
+		{ID: "c2", Term: "social contract", Kind: "concept"},
+	}
+	plan.Relations = []Relation{{From: "c1", To: "c2", Relation: "determines", Why: "Rents buy consent."}}
+	rep := reportWithProse(
+		"The sources disagree about extraction, and about contract, and settle neither.",
+	)
+	gaps := skeletonGaps(plan, rep)
+	if len(gaps) == 0 {
+		t.Fatal("'extraction' and 'contract' apart counted as naming the plan's two terms; " +
+			"a loosened match would pass a report that never makes the argument")
+	}
+}
+
+func reviewJobWithPlan(t *testing.T) store.ResearchJob {
+	t.Helper()
+	plan, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store.ResearchJob{ID: uuid.New(), Question: "Q", BudgetUSD: 1.0, Plan: plan}
+}
+
+func TestASkeletonGapReachesTheVerdictAndNotOnlyTheReviewersOwnList(t *testing.T) {
+	sink, trace := newTraceSink()
+	svc := &Service{
+		Writer: WriteDeps{
+			Model:  &reviewModel{reply: `{"unsupported":[],"gaps":[]}`},
+			Loader: prompts.Loader{},
+			Store:  &reviewStore{rep: report.Report{Question: "Q"}},
+		},
+		Trace: trace,
+	}
+
+	step, err := svc.reviewStep(context.Background(), reviewJobWithPlan(t))
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	record, ok := sink.first("review_verdict")
+	if !ok {
+		t.Fatalf("trace = %v, want a review_verdict row", sink.kinds())
+	}
+	recorded, _ := tracePayloadOf(t, record)["gaps"].([]any)
+	joined := ""
+	for _, gap := range recorded {
+		text, _ := gap.(string)
+		joined += text + "\n"
+	}
+	if !strings.Contains(joined, "presupposes") {
+		t.Fatalf("the verdict recorded %q, want the plan's unanswered relation: a gap the trace omits "+
+			"cannot be told from a review that found nothing", joined)
+	}
+	if step.Next != Harvesting {
+		t.Fatalf("next = %v, want harvesting", step.Next)
+	}
+}
+
+func TestALastRoundSkeletonGapIsRecordedRatherThanFinishingAsACleanReview(t *testing.T) {
+	sink, trace := newTraceSink()
+	svc := &Service{
+		Writer: WriteDeps{
+			Model:  &reviewModel{reply: `{"unsupported":[],"gaps":[]}`},
+			Loader: prompts.Loader{},
+			Store:  &reviewStore{rep: report.Report{Question: "Q"}},
+		},
+		Trace: trace,
+	}
+	job := reviewJobWithPlan(t)
+	job.ReviewRounds = 2
+
+	step, err := svc.reviewStep(context.Background(), job)
+	if err != nil {
+		t.Fatalf("reviewStep: %v", err)
+	}
+	if step.Next != Done {
+		t.Fatalf("next = %v, want done: the round cap is spent", step.Next)
+	}
+	if step.Reason != "review_gaps_unresolved" {
+		t.Fatalf("reason = %q, want review_gaps_unresolved: a report that never named a "+
+			"declared relation's terms left the last round as if the review were clean", step.Reason)
+	}
+	record, ok := sink.first("review_verdict")
+	if !ok {
+		t.Fatalf("trace = %v, want a review_verdict row", sink.kinds())
+	}
+	if left, _ := tracePayloadOf(t, record)["unresolved"].([]any); len(left) == 0 {
+		t.Fatal("the verdict recorded no unresolved gap on the round it stopped at")
 	}
 }
