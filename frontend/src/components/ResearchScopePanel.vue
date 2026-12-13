@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ChevronDownIcon, XIcon } from '@lucide/vue'
+import { SlidersHorizontalIcon, XIcon } from '@lucide/vue'
 
 import InfoTip from '@/components/InfoTip.vue'
 import MethodPicker from '@/components/MethodPicker.vue'
@@ -250,15 +250,6 @@ function chooseMethod(name: string) {
   emit('update:method', name)
 }
 
-/** openFromElsewhere lets the banner reopen the same panel rather than a copy of it. */
-function openFromElsewhere() {
-  if (expanded.value) return
-  adopt()
-  setOpen(true)
-}
-
-defineExpose({ open: openFromElsewhere })
-
 /* The body floats over the page rather than inside the transcript's scroll box: a
    scroll container clips its overflow, so a panel placed above the strip inside
    one is cut off at the top. */
@@ -360,10 +351,11 @@ const panelStyle = computed(() => {
          field continues, so the two read as one box with a header. Its bottom border
          is the line between them. The whole band is the control: a full-area button
          sits under the label, and the label ignores the pointer so a click on any
-         part of the strip lands on it. -->
+         part of the strip lands on it. `z-40` puts the band above the blur overlay
+         (z-30) while the panel is open, so the control that opened it stays crisp. -->
     <div
       ref="anchorRef"
-      class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
+      class="border-border bg-muted/60 hover:bg-muted relative z-40 flex items-center gap-2 rounded-t-lg border border-b px-3 py-2 transition-colors"
       :class="busy ? 'opacity-50' : ''"
       data-testid="scope-strip"
     >
@@ -378,10 +370,10 @@ const panelStyle = computed(() => {
         @click="toggleOpen"
       />
       <span class="pointer-events-none flex min-w-0 flex-1 items-center gap-2">
-        <ChevronDownIcon
+        <SlidersHorizontalIcon
           aria-hidden="true"
-          class="size-4 shrink-0 transition-transform duration-200"
-          :class="expanded ? '' : '-rotate-90'"
+          class="text-muted-foreground size-4 shrink-0"
+          data-testid="scope-panel-icon"
         />
         <span class="font-display shrink-0 text-xs tracking-[0.14em] uppercase">Research setup</span>
         <span v-if="!expanded" class="text-muted-foreground truncate text-xs" data-testid="scope-panel-summary">
@@ -407,7 +399,7 @@ const panelStyle = computed(() => {
     <Teleport to="body">
       <div
         v-if="expanded"
-        class="fixed z-50"
+        class="animate-in fade-in-0 slide-in-from-bottom-2 duration-200 ease-out motion-reduce:animate-none fixed z-50"
         :style="panelStyle"
         data-testid="scope-panel-float"
       >

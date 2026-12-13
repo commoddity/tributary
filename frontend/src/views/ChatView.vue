@@ -10,7 +10,6 @@ import {
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
-  SlidersHorizontalIcon,
   Trash2Icon,
 } from '@lucide/vue'
 
@@ -48,7 +47,6 @@ import TranscriptEdges from '@/components/TranscriptEdges.vue'
 import ResearchPlanCard from '@/components/ResearchPlanCard.vue'
 import ResearchReportMessage from '@/components/ResearchReportMessage.vue'
 import ResearchStatus from '@/components/ResearchStatus.vue'
-import { scopeSummary } from '@/lib/scope-summary'
 import { useConversation } from '@/composables/useConversation'
 import { usePanelLayout, type PanelSide } from '@/composables/usePanelLayout'
 import { useSourcePane } from '@/composables/useSourcePane'
@@ -152,10 +150,6 @@ const scopeIncludeNews = ref(true)
 const scopeWorks = ref<string[]>([])
 /** scopeOpen disables the composer beside it, so one open panel cannot leave two ways in. */
 const scopeOpen = ref(false)
-/** scopePanel is the component handle the saved banner reopens, so there is one panel. */
-const scopePanel = ref<{ open: () => void } | null>(null)
-/** scopeSaved shows the banner naming what the question will read. */
-const scopeSaved = ref(false)
 /** planStagedMethod is the method the strip picked for a plan awaiting review. */
 const planStagedMethod = ref('')
 /** The setup panel's own source search, so a comparison can name its works before the job exists. */
@@ -654,25 +648,13 @@ async function searchScopeSources(query: string) {
   scopeSourceSearching.value = false
 }
 
-/** saveScope adopts what the reader saved in the panel, so the banner can name it. */
+/** saveScope adopts what the reader saved in the panel. */
 function saveScope(choice: { method: string; selectedKinds: string[]; includeNews: boolean; works: string[] }) {
   scopeMethod.value = choice.method
   scopeKindsOn.value = choice.selectedKinds
   scopeIncludeNews.value = choice.includeNews
   scopeWorks.value = choice.works
-  scopeSaved.value = true
 }
-
-/** scopeLine is the banner's sentence, drawn from the same builder the strip uses. */
-const scopeLine = computed(() =>
-  scopeSummary({
-    method: scopeMethod.value,
-    selectedKinds: scopeKindsOn.value,
-    offerableKinds: scopeKinds.value.map((kind) => kind.kind),
-    includeNews: scopeIncludeNews.value,
-    works: scopeWorks.value,
-  }),
-)
 
 /** threadScope is what the running job may read, from its newest plan turn or a fetched job. */
 const threadScope = computed(() => {
@@ -1501,27 +1483,10 @@ function answerError(message: string): string {
           <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
             <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
               <template #prompt>
-                <!-- The banner names what the question will read. It appears once the
-                     reader has saved a setup, so a fresh screen is not cluttered with
-                     a line restating the defaults. It reopens the same panel: a saved
-                     summary is the natural place to go back and change one of them. -->
-                <button
-                  v-if="scopeSaved && scopeLine !== ''"
-                  type="button"
-                  class="border-border bg-muted/40 hover:bg-muted focus-visible:ring-ring/50 text-muted-foreground mb-2 flex w-full items-center gap-2 rounded-lg border px-3 py-1.5 text-left text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
-                  data-testid="scope-banner"
-                  :disabled="scopeOpen"
-                  @click="scopePanel?.open()"
-                >
-                  <SlidersHorizontalIcon aria-hidden="true" class="size-3.5 shrink-0" />
-                  <span class="text-foreground shrink-0 font-medium">Selected research decisions:</span>
-                  <span class="truncate">{{ scopeLine }}</span>
-                </button>
                 <!-- The pre-question setup is the composer's own header band: the method
                      and what it may read are decisions made before typing, and the
                      thread has no other surface for them. -->
                 <ResearchScopePanel
-                  ref="scopePanel"
                   v-model:open="scopeOpen"
                   :methods="researchMethods"
                   :kinds="scopeKinds"

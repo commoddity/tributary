@@ -72,6 +72,17 @@ describe('ResearchScopePanel', () => {
     wrapper.unmount()
   })
 
+  it('keeps the strip above the blur so the control that opened it stays crisp', async () => {
+    const wrapper = mountPanel()
+    await openPanel(wrapper)
+    const strip = wrapper.get('[data-testid="scope-strip"]')
+    expect(strip.classes()).toContain('relative')
+    expect(strip.classes()).toContain('z-40')
+    const overlay = body('scope-panel-overlay') as HTMLElement
+    expect(overlay.className).toContain('z-30')
+    wrapper.unmount()
+  })
+
   it('opens a floating body over the page, with a blurred overlay behind it', async () => {
     const wrapper = mountPanel()
     await openPanel(wrapper)
