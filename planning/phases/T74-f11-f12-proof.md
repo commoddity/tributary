@@ -65,7 +65,7 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
 - [x] Edit 3: an edit that breaks a cap or the relation enum is refused with the reason and
       nothing is written. `TestAnEditThatBreaksACapIsRefusedAndNothingIsWritten`,
       `TestAnEditWithAnUnknownPredicateIsRefusedAndNothingIsWritten`.
-- [x] Shape 1: a chosen skeleton with an edited relation is what the writer answers, and the
+- [x] Shape 1: a skeleton with an edited relation claim is what the writer answers, and the
       reviewer's coverage check passes it. `TestTheWriterIsSentThePlansSkeleton` and
       `TestAReportThatNamesBothTermsIsNotAGap`.
 - [x] Shape 2: under `compare-sources` the same question produces per-work sections; under
@@ -115,6 +115,14 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
 - The skeleton-coverage dimension's control set belongs to F17 (peer grading), which is the
   feature that can put humans against the instrument. Say so in the close-out rather than
   implying the dimension is validated.
+- The plan checkpoint was reworked during this task's UI pass. The free-text prompt moved to the
+  top of the panel and the rest became four collapsible blocks, one open at a time. Focus works
+  list the plan's own works above the reader's and open the same search dialog the setup uses.
+  The idea editor asks for a term and its meaning only: the diagram label is derived from the
+  meaning, so a blank gloss is filled rather than refused. An arrow's endpoints and predicate are
+  read-only and follow from the ideas; only its claim is editable, which is the part a reader can
+  judge. The drafted-alternatives chooser is gone, because choosing between whole arguments was
+  more than a checkpoint should ask. T72's record carries the strike-through.
 
 ## Execution plan (filled by /task-1-plan)
 

@@ -28,20 +28,27 @@ and it costs two utility calls at the point where they are cheapest.
 | 2026-12-13 | planned | Pending | Planned | Requirements gain `min_periods`; alternatives are a skeleton validated as the plan it would become; the panel's sub-question control T68 claimed is added | |
 | 2026-12-13 | started | Planned | InProgress | The validator now returns what it normalized; the skeleton editor and chooser land | |
 | 2026-12-13 | completed | InProgress | Done | Nine slices; three defects found and fixed, the diagram-order cut recorded | |
+| 2026-12-13 | superseded in part | Done | Done | The alternatives chooser was removed in T74: the button, the panel wiring, `POST /v1/research/{id}/alternatives`, its prompt file and its tests are gone. The skeleton editor remains, with the arrows read-only except their claim | |
 
 ## Requirements
 
-- [x] Two skeletons are drafted for a plan in one utility call and the reader picks one at the
+- [x] ~~Two skeletons are drafted for a plan in one utility call and the reader picks one at the
       checkpoint. The unchosen alternatives are discarded. One call for both rather than one per
-      alternative: two calls can return the same skeleton twice, and the record is "at most two".
+      alternative: two calls can return the same skeleton twice, and the record is "at most two".~~
+      — withdrawn on 2026-12-13: the chooser was too much cognitive load at the checkpoint, and the
+      plan panel is now the free-text prompt plus four blocks. The endpoint, its prompt and its
+      tests were removed in T74; choose a different argument by saying what to change.
 - [x] A chosen skeleton still satisfies the method's declared requirement — a `build-a-timeline`
       skeleton declares at least two periods, a `compare-sources` one names its works — and a
       skeleton that does not is not offered as a choice rather than being refused after the pick.
 - [x] A concept can be added (term, kind, gloss), edited and deleted while the job is
       `awaiting_review`. Its `AddedByReader` flag is set for concepts the reader added, matching the
-      existing work convention.
+      existing work convention. — the gloss field became derived on 2026-12-13: the editor asks for
+      a term and its meaning, and the server labels the diagram node from the meaning.
 - [x] A relation can be added from the closed enum of seven predicates with its `why`, and edited or
-      deleted. An unknown predicate is refused with a reason.
+      deleted. An unknown predicate is refused with a reason. — narrowed on 2026-12-13: an arrow's
+      endpoints and predicate now follow from the ideas, and only its claim is editable, because a
+      reader choosing endpoints could point an arrow at anything.
 - [x] Concepts and relations reorder, and the order is what the list renders. **The diagram does
       not follow the concept order**, and that is recorded as a cut: `buildGraph` ranks nodes by
       their relations, so a reader who moves an idea changes the list and the stored order, not
@@ -203,7 +210,8 @@ Invariants that apply:
 - `backend/skills/requirements_test.go` — the shipped timeline declares `min_periods`, and an
   unknown requirement key still fails to load.
 - `backend/research/skeleton_test.go` — an alternative is filtered by the plan's own rules; an
-  identical skeleton is not offered.
+  identical skeleton is not offered. (Deleted with the chooser; the surviving plan-edit tests live
+  in `plan_edit_test.go`, and the writer's skeleton test in `skeleton_write_test.go`.)
 - `backend/api/research_test.go` — the new route answers 400 on a bad body and 409 on a job that
   is not awaiting review.
 - `frontend/src/components/ResearchModifyPlan.test.ts` — a sub-question rewrite; a concept edit;
@@ -348,15 +356,18 @@ states.
    timeline needs at least two periods in the plan, or there is nothing to order"; two periods
    are accepted.
 
-3. At the checkpoint, open **Modify Research Plan** and press **Show me other arguments**.
+3. At the checkpoint, open **Modify research plan**.
 
-   Success: one or two named skeletons appear, each with its idea and relation counts. A
-   skeleton that would fail the method's requirement is not in the list.
+   Success: the free-text box is the first control, and below it are four blocks — the questions,
+   the focus works, the ideas and how they connect — with only one open at a time. (The
+   alternatives chooser this step used to exercise is gone; see Status History.)
 
-4. Press **use this** on an alternative, then edit one idea's sense and move a relation up.
+4. Open **The ideas**, edit one idea's meaning, and open **How they connect**.
 
-   Success: the rows reflect the change, the header shows **unsaved**, and **Apply** writes the
-   plan. Reloading the thread shows the same skeleton.
+   Success: each arrow shows its endpoints and predicate as read-only text with an editable claim
+   under them; there is no control to point an arrow elsewhere. The header shows **unsaved**, and
+   **Modify plan** writes the result. Reloading the thread shows the same skeleton, with the
+   diagram node relabelled from the idea's meaning.
 
 5. Rewrite one of the questions in the **The questions** block and press **Apply**.
 
