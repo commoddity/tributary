@@ -34,13 +34,6 @@ export type ResearchPlan = {
   relations: ResearchRelation[]
 }
 
-/** PlanSkeleton is one argument a plan could be written against. */
-export type PlanSkeleton = {
-  name?: string
-  concepts: ResearchConcept[]
-  relations: ResearchRelation[]
-}
-
 export type ResearchJob = {
   id: string
   question: string
@@ -304,19 +297,6 @@ export async function listSuggestions(): Promise<string[]> {
   } catch {
     return []
   }
-}
-
-/** draftSkeletons asks for other arguments the plan could be written against. */
-export async function draftSkeletons(id: string): Promise<PlanSkeleton[]> {
-  const res = await fetch(`/v1/research/${encodeURIComponent(id)}/alternatives`, {
-    method: 'POST',
-    headers: authHeaders(),
-  })
-  if (!res.ok) {
-    throw await readError(res)
-  }
-  const payload = (await res.json()) as { alternatives?: PlanSkeleton[] }
-  return payload.alternatives ?? []
 }
 
 export async function savePlan(

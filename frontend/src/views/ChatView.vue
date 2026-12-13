@@ -68,7 +68,6 @@ import {
   clarifyResearch,
   compileResearch,
   createResearch,
-  draftSkeletons,
   editResearch,
   followResearchEvents,
   getResearch,
@@ -76,7 +75,6 @@ import {
   listSuggestions,
   savePlan,
   searchSources,
-  type PlanSkeleton,
   type ResearchJob,
   type ResearchMethod,
   type ResearchPlan,
@@ -171,10 +169,6 @@ const startReady = ref(false)
 /** Matches for the Modify plan panel's Sources control. */
 const sourceResults = ref<SourceOption[]>([])
 const sourceSearching = ref(false)
-
-/** Other skeletons the server drafted for the plan being reviewed. */
-const skeletonAlternatives = ref<PlanSkeleton[]>([])
-const skeletonDrafting = ref(false)
 
 const { show: showToast } = useToast()
 
@@ -561,9 +555,6 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
     // a pending addition that had already been applied.
     stagedAdded.value = []
     stagedRemoved.value = []
-    // The alternatives were drafted against the skeleton that just changed, so
-    // offering them now would offer arguments for a plan the reader replaced.
-    skeletonAlternatives.value = []
     // The edit is over once its writes return. Holding this label through the
     // approval and the harvest made "Applying your change" the status of a run
     // that had already started reading, so the standard progress takes over here.
@@ -713,20 +704,6 @@ const threadWorks = computed(() => focusWorks.value)
 function stageThreadMethod(name: string) {
   planStagedMethod.value = activePlan.value !== null && name !== (activePlan.value.payload?.method ?? '') ? name : ''
   if (latestReportJobId.value !== '') inheritedMethod.value = name
-}
-
-/** draftOtherSkeletons asks the server for other arguments to compare. */
-async function draftOtherSkeletons(jobId: string) {
-  if (jobId === '' || skeletonDrafting.value) return
-  skeletonDrafting.value = true
-  try {
-    skeletonAlternatives.value = await draftSkeletons(jobId)
-  } catch (err) {
-    skeletonAlternatives.value = []
-    raise(err, 'Other arguments could not be drafted.')
-  } finally {
-    skeletonDrafting.value = false
-  }
 }
 
 const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
@@ -1738,12 +1715,9 @@ function answerError(message: string): string {
           :busy="streaming"
           :source-results="sourceResults"
           :source-searching="sourceSearching"
-          :skeleton-alternatives="skeletonAlternatives"
-          :skeleton-drafting="skeletonDrafting"
           @start="startResearch(activePlan.payload!.job_id, (activePlan.payload?.sub_questions ?? []).length)"
           @modify="(change) => applyPlanChange(activePlan!.payload!.job_id, change)"
           @search-sources="searchPlanSources"
-          @draft-skeletons="draftOtherSkeletons(activePlan!.payload!.job_id)"
           @update:staged-method="planStagedMethod = $event"
         />
         <!-- The continue panel takes the row the plan editor uses, above the prompt, so

@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
-import type { PlanSkeleton, SourceOption, ResearchConcept, ResearchRelation } from '@/lib/research'
+import type { SourceOption, ResearchConcept, ResearchRelation } from '@/lib/research'
 import { methodLabel } from '@/lib/method-label'
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
 type PlanWork = {
@@ -37,9 +37,6 @@ const props = defineProps<{
   sourceResults?: SourceOption[]
   suggestions?: PlanWork[]
   sourceSearching?: boolean
-  /** Other skeletons the server drafted for this plan, once the reader asks. */
-  skeletonAlternatives?: PlanSkeleton[]
-  skeletonDrafting?: boolean
   /** open mirrors the panel's state, so the view can disable the composer beside it. */
   open?: boolean
 }>()
@@ -50,8 +47,6 @@ const emit = defineEmits<{
   modify: [change: PlanModification]
   /** A source search, when the reader asks for one. */
   searchSources: [query: string]
-  /** Other skeletons to choose between, when the reader asks for them. */
-  draftSkeletons: []
   /** The method the strip staged, or empty when the reader put it back. */
   'update:stagedMethod': [name: string]
   /** Whether this strip's panel is open, which the view needs to disable the composer. */
@@ -250,10 +245,6 @@ const skeletonRelations = computed<ResearchRelation[]>(
 
 function stageSkeleton(skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] }) {
   stagedSkeleton.value = skeleton
-}
-
-function chooseSkeleton(alternative: PlanSkeleton) {
-  stagedSkeleton.value = { concepts: alternative.concepts, relations: alternative.relations }
 }
 
 const skeletonChanged = computed(() => {
@@ -622,48 +613,6 @@ const line = computed(() => {
             <!-- The skeleton. T68's close-out said a sub-question was editable here;
                  this is the rest of the plan the reader was promised a say in. -->
             <div v-if="(concepts ?? []).length > 0" class="flex flex-col gap-2">
-              <div class="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  :disabled="busy === true || skeletonDrafting === true"
-                  data-testid="plan-skeleton-other"
-                  @click="emit('draftSkeletons')"
-                >
-                  {{ skeletonDrafting === true ? 'Drafting…' : 'Show me other arguments' }}
-                </Button>
-                <p class="text-muted-foreground text-xs">
-                  A different reading of the same question, drafted for you to compare.
-                </p>
-              </div>
-              <ul
-                v-if="(skeletonAlternatives ?? []).length > 0"
-                class="flex flex-col gap-1.5"
-                data-testid="plan-skeleton-alternatives"
-              >
-                <li
-                  v-for="(alternative, index) in skeletonAlternatives"
-                  :key="alternative.name ?? index"
-                  class="border-border bg-background flex items-baseline justify-between gap-2 rounded-md border px-2 py-1.5"
-                >
-                  <span class="min-w-0">
-                    <span class="text-sm font-medium">{{ alternative.name ?? `Argument ${index + 1}` }}</span>
-                    <span class="text-muted-foreground block text-xs">
-                      {{ alternative.concepts.length }} ideas, {{ alternative.relations.length }} relations
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    class="text-muted-foreground hover:text-foreground shrink-0 text-xs underline-offset-2 hover:underline"
-                    :disabled="busy === true"
-                    data-testid="plan-skeleton-choose"
-                    @click="chooseSkeleton(alternative)"
-                  >
-                    use this
-                  </button>
-                </li>
-              </ul>
               <PlanSkeletonEditor
                 :concepts="skeletonConcepts"
                 :relations="skeletonRelations"

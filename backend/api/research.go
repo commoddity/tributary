@@ -42,9 +42,6 @@ type ResearchRunner interface {
 	Approve(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	Cancel(ctx context.Context, owner string, id uuid.UUID) (research.View, error)
 	EditPlan(ctx context.Context, owner string, id uuid.UUID, instruction, method string) (research.View, string, error)
-	// SkeletonAlternatives drafts other skeletons for a job awaiting review, so
-	// the reader can choose the argument rather than editing the drafted one.
-	SkeletonAlternatives(ctx context.Context, owner string, id uuid.UUID) ([]research.Skeleton, error)
 	// SearchSources finds corpus works by title, for the checkpoint's Sources
 	// control. Kinds narrows the search to the media types the reader kept on.
 	SearchSources(ctx context.Context, query string, kinds []string) ([]research.SourceOption, error)
@@ -77,7 +74,6 @@ type ResearchHandlers struct {
 	Get             http.Handler
 	PatchPlan       http.Handler
 	Edit            http.Handler
-	Alternatives    http.Handler
 	Approve         http.Handler
 	Cancel          http.Handler
 	Events          http.Handler
@@ -105,7 +101,6 @@ func NewResearch(runner ResearchRunner, log *slog.Logger) ResearchHandlers {
 		Get:             http.HandlerFunc(h.get),
 		PatchPlan:       http.HandlerFunc(h.patchPlan),
 		Edit:            http.HandlerFunc(h.edit),
-		Alternatives:    http.HandlerFunc(h.alternatives),
 		Approve:         http.HandlerFunc(h.approve),
 		Cancel:          http.HandlerFunc(h.cancel),
 		Events:          http.HandlerFunc(h.events),
@@ -570,34 +565,6 @@ func (h *researchHandler) edit(w http.ResponseWriter, r *http.Request) {
 		body := researchJSON(view)
 		body["change"] = change
 		writeJSON(w, http.StatusOK, body)
-	}
-}
-
-func (h *researchHandler) alternatives(w http.ResponseWriter, r *http.Request) {
-	if h.runner == nil {
-		h.fail(w, http.StatusServiceUnavailable, "not_configured", "research is not configured")
-		return
-	}
-	id, ok := auth.IdentityFromContext(r.Context())
-	if !ok {
-		h.fail(w, http.StatusUnauthorized, "unauthorized", "missing identity")
-		return
-	}
-	jobID, err := uuid.Parse(r.PathValue("id"))
-	if err != nil {
-		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
-		return
-	}
-	alternatives, err := h.runner.SkeletonAlternatives(r.Context(), id.Subject, jobID)
-	switch {
-	case errors.Is(err, research.ErrNotFound):
-		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
-	case errors.Is(err, store.ErrWrongState):
-		h.fail(w, http.StatusConflict, "wrong_state", "alternatives are offered only while a plan awaits review")
-	case err != nil:
-		h.failWithLog(w, http.StatusInternalServerError, "internal", "internal error", err, "skeleton_alternatives_failed")
-	default:
-		writeJSON(w, http.StatusOK, map[string]any{"alternatives": alternatives})
 	}
 }
 

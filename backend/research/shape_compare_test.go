@@ -25,7 +25,7 @@ func comparisonPlan() Plan {
 }
 
 func shapeService(answers ...string) *Service {
-	svc := skeletonService(answers...)
+	svc := planService(answers...)
 	svc.Writer = WriteDeps{Model: svc.Model, Loader: prompts.Loader{}}
 	return svc
 }

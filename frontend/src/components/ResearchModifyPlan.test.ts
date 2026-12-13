@@ -210,29 +210,6 @@ describe('ResearchModifyPlan edits', () => {
     expect(emitted[0][0].skeleton).toBeNull()
     wrapper.unmount()
   })
-
-  it('asks the parent for other skeletons when the reader presses the chooser', async () => {
-    const wrapper = mountPlan(plan)
-    await click('plan-skeleton-other')
-    expect(wrapper.emitted('draftSkeletons')).toHaveLength(1)
-    wrapper.unmount()
-  })
-
-  it('takes a chosen alternative as the staged skeleton', async () => {
-    const alternative = {
-      name: 'the other argument',
-      concepts: [{ id: 'x1', term: 'surplus', kind: 'concept', sense: 'what leaves', gloss: 'what leaves' }],
-      relations: [],
-    }
-    const wrapper = mountPlan(plan)
-    await wrapper.setProps({ skeletonAlternatives: [alternative] })
-    await click('plan-skeleton-choose')
-    await click('research-plan-modify-apply')
-
-    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { term: string }[] } | null }]]
-    expect(emitted[0][0].skeleton?.concepts.map((concept) => concept.term)).toEqual(['surplus'])
-    wrapper.unmount()
-  })
 })
 
 describe('ResearchModifyPlan sources', () => {

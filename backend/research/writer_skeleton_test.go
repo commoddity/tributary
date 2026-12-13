@@ -42,7 +42,7 @@ func writerPromptFor(t *testing.T, plan Plan, answer string) string {
 	return model.last
 }
 
-func TestTheWriterIsSentThePlansSkeleton(t *testing.T) {
+func TestTheWriterIsSentThePlansConceptsAndArrows(t *testing.T) {
 	prompt := writerPromptFor(t, samplePlan(), `{"summary":"","sections":[],"open_questions":[]}`)
 
 	if !strings.Contains(prompt, "value") || !strings.Contains(prompt, "mature") {

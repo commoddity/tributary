@@ -729,6 +729,8 @@ describe('ChatView', () => {
       await vi.waitFor(() => {
         expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
       })
+      await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+      await flushPromises()
       await wrapper.get('[data-testid="research-plan-subquestion-sq1"]').setValue('How were the mines organised?')
       await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
       await vi.waitFor(() => {

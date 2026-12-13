@@ -436,13 +436,6 @@ func (f *researchFake) EditPlan(context.Context, string, uuid.UUID, string, stri
 	return f.view, "I did not change the questions", f.err
 }
 
-func (f *researchFake) SkeletonAlternatives(context.Context, string, uuid.UUID) ([]research.Skeleton, error) {
-	if f.err != nil {
-		return nil, f.err
-	}
-	return []research.Skeleton{{Name: "the other argument"}}, nil
-}
-
 func (f *researchFake) SearchSources(_ context.Context, query string, kinds []string) ([]research.SourceOption, error) {
 	if f.err != nil {
 		return nil, f.err
