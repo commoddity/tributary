@@ -1566,6 +1566,13 @@ paths:
         409 `stale_plan` rather than overwriting a newer plan. It replaces an
         earlier guard on the plan's prompt-version string, which never changed
         within a job and so could not detect a concurrent edit.
+
+        A sub-question whose `text` differs from the stored plan has its `queries`
+        regenerated server-side, because the reader edits the question and not the
+        search vocabulary. An unchanged line keeps the queries it already had, so an
+        edit elsewhere cannot change what a different line searches. A reorder
+        changes only the order and calls no model. `queries` sent by the client are
+        ignored. A sub-question id the stored plan does not have is refused.
       parameters:
         - name: id
           in: path
