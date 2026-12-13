@@ -127,6 +127,14 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   ideas makes the server redraft the arrows. The drafted-alternatives chooser is gone, because
   choosing between whole arguments was more than a checkpoint should ask. T72's record carries
   the strike-through.
+- **The arrow redraft, proved against a live model.** One edit on a local plan redefined a
+  single idea's sense; the stored plan went revision 2 to 3 and six arrows came back, with the
+  `contradicts` claim reworded to "One treats the party as commanding the security services…" —
+  the reader's own edit, read back in the arrows. The first live run failed twice, and both
+  were real: the redraft asked for 1_500 tokens and the reasoning model spent them before
+  writing JSON (`near-empty answer`, then finish reason `length`), and the plan strip sat under
+  its own blur so **Modify plan could not be clicked at all**. Both are fixed with tests
+  (`TestTheRedraftAsksForAShortAnswerToBeAllowed`, the `raised` strip case).
 - **Deferred: the setup panel's Build a Timeline date controls.** `build-a-timeline` declares
   `stated_range: true`, but the panel has no date inputs and never sends `range_stated`, so
   `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.
