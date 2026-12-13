@@ -1,5 +1,5 @@
-// This file answers one question: whether a plan edit has to redraft its arrows, and what
-// the redraft is. An arrow is a derived claim, so it cannot outlive the ideas it describes.
+// Whether a plan edit redrafts its arrows, and what the redraft is. An arrow is a derived
+// claim, so it cannot outlive the plan; every assertion a plan makes counts, on save only.
 package research
 
 import (
@@ -26,21 +26,32 @@ func ideasOf(plan Plan) []Concept {
 	return out
 }
 
-func conceptsChanged(stored, incoming Plan) bool {
-	before, after := ideasOf(stored), ideasOf(incoming)
-	if len(before) != len(after) {
+func planChanged(stored, incoming Plan) bool {
+	if len(stored.Concepts) != len(incoming.Concepts) {
 		return true
 	}
-	byID := make(map[string]Concept, len(before))
-	for _, concept := range before {
+	byID := make(map[string]Concept, len(stored.Concepts))
+	for _, concept := range stored.Concepts {
 		byID[concept.ID] = concept
 	}
-	for _, next := range after {
+	for _, next := range incoming.Concepts {
 		prev, ok := byID[next.ID]
 		if !ok {
 			return true
 		}
 		if prev.Term != next.Term || prev.Sense != next.Sense || prev.Kind != next.Kind {
+			return true
+		}
+	}
+	if len(stored.SubQuestions) != len(incoming.SubQuestions) {
+		return true
+	}
+	text := make(map[string]string, len(stored.SubQuestions))
+	for _, sub := range stored.SubQuestions {
+		text[sub.ID] = sub.Text
+	}
+	for _, sub := range incoming.SubQuestions {
+		if before, ok := text[sub.ID]; !ok || before != sub.Text {
 			return true
 		}
 	}

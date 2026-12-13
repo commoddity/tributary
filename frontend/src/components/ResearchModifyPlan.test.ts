@@ -200,7 +200,7 @@ describe('ResearchModifyPlan layout', () => {
       expect(trigger.textContent).toMatch(/\S/)
       expect(trigger.querySelector('.font-display')?.className).toContain('uppercase')
     }
-    expect(el('plan-section-connections-trigger').textContent).toContain('what each one claims')
+    expect(el('plan-section-connections-trigger').textContent).toContain('redrawn from your changes')
     wrapper.unmount()
   })
 })

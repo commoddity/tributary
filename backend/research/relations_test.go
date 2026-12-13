@@ -24,7 +24,7 @@ func TestARedescribedIdeaRedraftsTheArrows(t *testing.T) {
 	stored := twoPeriodPlan()
 	changed := twoPeriodPlan()
 	changed.Concepts[0].Sense = "the first formulation, as the reader now reads it"
-	if !conceptsChanged(stored, changed) {
+	if !planChanged(stored, changed) {
 		t.Fatal("a redefined idea was not seen as a change")
 	}
 
@@ -40,24 +40,31 @@ func TestARedescribedIdeaRedraftsTheArrows(t *testing.T) {
 	}
 }
 
-func TestAQuestionOnlyEditLeavesTheArrowsAlone(t *testing.T) {
+func TestARewrittenQuestionRedraftsTheArrows(t *testing.T) {
 	stored := samplePlan()
 	changed := samplePlan()
 	changed.SubQuestions[0].Text = "A rewritten line"
-	if conceptsChanged(stored, changed) {
-		t.Fatal("a question rewrite was treated as an idea change, so it would cost a model call")
+	if !planChanged(stored, changed) {
+		t.Fatal("a question rewrite left the arrows alone; it changes what the argument should claim")
 	}
 }
 
-func TestAddingAWorkDoesNotRedraftTheArrows(t *testing.T) {
+func TestAddingAWorkRedraftsTheArrows(t *testing.T) {
 	stored := samplePlan()
 	changed := samplePlan()
 	changed.Concepts = append(changed.Concepts, Concept{
 		ID: "w9", Term: "A Work The Reader Added", Kind: "work",
 		Sense: "a work the reader added to this plan.",
 	})
-	if conceptsChanged(stored, changed) {
-		t.Fatal("adding a source was treated as an argument change")
+	if !planChanged(stored, changed) {
+		t.Fatal("adding a source left the arrows alone; it can change what the argument should claim")
+	}
+}
+
+func TestAnUnchangedPlanRedraftsNothing(t *testing.T) {
+	stored := samplePlan()
+	if planChanged(stored, samplePlan()) {
+		t.Fatal("an unchanged plan was treated as an edit, so a save would cost a model call")
 	}
 }
 
@@ -90,7 +97,7 @@ func TestAnArrowOutsideTheSevenPredicatesIsDropped(t *testing.T) {
 	}
 }
 
-func TestARedraftThatFailsKeepsTheReadersIdeas(t *testing.T) {
+func TestARedraftThatFailsReturnsTheIdeasAndTheError(t *testing.T) {
 	plan := twoPeriodPlan()
 	plan.Relations = []Relation{
 		{From: "p1", To: "p2", Relation: "determines", Why: "The first period sets the second."},

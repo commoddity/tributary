@@ -105,6 +105,12 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
         message: 'That request did not reach the server in a shape it could read. Reload the page and try again.',
         detail,
       }
+    case 'relations_underived':
+      return {
+        message:
+          'The connections between the plan ideas could not be redrawn, so nothing was saved. Your changes are still staged; press Modify plan to try again.',
+        detail,
+      }
     case 'invalid_filter':
       return {
         message: 'One of those filters is not one this instance recognises. Clear the filters and try again.',

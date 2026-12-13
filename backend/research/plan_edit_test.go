@@ -47,6 +47,7 @@ func editService(t *testing.T, stored Plan, checkpoint *recordingCheckpoint) (*S
 	}
 	return &Service{
 		Engine:      engine(mem, nil),
+		Model:       &scriptModel{repeat: `{"relations":[]}`},
 		Loader:      prompts.Loader{},
 		Store:       checkpoint,
 		Methods:     &cat,
@@ -103,6 +104,9 @@ func TestAnEditThatBreaksACapIsRefusedAndNothingIsWritten(t *testing.T) {
 	}
 	if checkpoint.written != nil {
 		t.Fatalf("a refused edit wrote %s", checkpoint.written)
+	}
+	if calls := svc.Model.(*scriptModel).calls; calls != 0 {
+		t.Fatalf("the model was called %d times for an edit that breaks a cap", calls)
 	}
 }
 
@@ -179,7 +183,7 @@ func TestAPlanEditThatRedefinesAnIdeaAsksForNewArrows(t *testing.T) {
 	}
 }
 
-func TestAPlanEditThatOnlyRewritesAQuestionLeavesTheArrowsAsThePlannerWroteThem(t *testing.T) {
+func TestAPlanEditIsRefusedWhenTheArrowsCannotBeRedrawn(t *testing.T) {
 	checkpoint := &recordingCheckpoint{}
 	stored := twoPeriodPlan()
 	stored.Relations = []Relation{
@@ -191,15 +195,12 @@ func TestAPlanEditThatOnlyRewritesAQuestionLeavesTheArrowsAsThePlannerWroteThem(
 	incoming := twoPeriodPlan()
 	incoming.Relations = stored.Relations
 	incoming.SubQuestions[0].Text = "A rewritten line of inquiry"
-	if _, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming); err != nil {
-		t.Fatalf("update: %v", err)
+	_, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming)
+	if !errors.Is(err, ErrRelationsUnderived) {
+		t.Fatalf("err = %v, want ErrRelationsUnderived: an edit whose arrows cannot be redrawn is refused", err)
 	}
-	var written Plan
-	if err := json.Unmarshal(checkpoint.written, &written); err != nil {
-		t.Fatal(err)
-	}
-	if len(written.Relations) != 1 || written.Relations[0].Relation != "determines" {
-		t.Fatalf("relations = %+v, want the planner's own arrow untouched", written.Relations)
+	if checkpoint.written != nil {
+		t.Fatalf("a refused edit wrote %s", checkpoint.written)
 	}
 }
 

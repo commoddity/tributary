@@ -34,6 +34,11 @@ var ErrPlanOffTopic = errors.New("research: plan_off_topic")
 // ErrDebugUnavailable means the service has no store a bundle can be read from.
 var ErrDebugUnavailable = errors.New("research: debug export is not configured")
 
+// ErrRelationsUnderived means the redraft of a changed plan's arrows failed, so the edit was
+// refused. Saving the edit would keep arrows that describe the plan the reader has left
+// behind; saving it with none would drop the argument.
+var ErrRelationsUnderived = errors.New("research: the plan's connections could not be redrawn")
+
 // The question scope shapes a create can be refused for.
 var (
 	ErrScopeEmptyKinds    = errors.New("research: question scope names no kinds to search")

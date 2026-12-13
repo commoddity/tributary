@@ -520,6 +520,10 @@ func (h *researchHandler) patchPlan(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, research.ErrNotFound):
 		h.fail(w, http.StatusNotFound, "not_found", "research job not found")
+	case errors.Is(err, research.ErrRelationsUnderived):
+		h.failWithLog(w, http.StatusBadGateway, "relations_underived",
+			"The plan's connections could not be redrawn, so nothing was saved. Try again.", err,
+			"rederive_relations_failed")
 	case errors.Is(err, research.ErrPlanInvalid):
 		h.log.Info("research", "outcome", "plan_invalid", "job_id", jobID.String())
 		writeAPIError(w, http.StatusBadRequest, "invalid_plan", planMessage(err))

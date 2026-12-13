@@ -984,6 +984,35 @@ func (s *Service) MethodRequirements() map[string]skills.Requirements {
 	return out
 }
 
+func (s *Service) settleArrows(ctx context.Context, job store.ResearchJob, stored, plan Plan) (Plan, error) {
+	if !planChanged(stored, plan) {
+		return plan, nil
+	}
+	plan, err := s.redraftArrows(ctx, job, plan)
+	if err != nil {
+		return Plan{}, err
+	}
+	plan, err = Normalize(plan, s.MethodNames)
+	if err != nil {
+		return Plan{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+	}
+	return plan, nil
+}
+
+func (s *Service) redraftArrows(ctx context.Context, job store.ResearchJob, plan Plan) (Plan, error) {
+	if s.Model == nil {
+		return Plan{}, fmt.Errorf("%w: the model that redraws them is not configured", ErrRelationsUnderived)
+	}
+	updated, err := rederiveRelations(ctx, s.Model, s.Loader, job.Question, plan)
+	if err != nil {
+		if s.Log != nil {
+			s.Log.Warn("research", "outcome", "failed", "operation", "rederive_relations", "job_id", job.ID.String(), "error", err.Error())
+		}
+		return Plan{}, fmt.Errorf("%w: %v", ErrRelationsUnderived, err)
+	}
+	return updated, nil
+}
+
 func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, revision int, plan Plan) (View, error) {
 	job, err := s.Engine.Backend.Get(ctx, id)
 	if errors.Is(err, store.ErrResearchJobNotFound) {
@@ -1006,15 +1035,13 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
 	plan = markReaderAdditionsFromStored(stored, plan)
-	if conceptsChanged(stored, plan) {
-		plan, err = rederiveRelations(ctx, s.Model, s.Loader, job.Question, plan)
-		if err != nil && s.Log != nil {
-			s.Log.Warn("research", "outcome", "skipped", "operation", "rederive_relations", "job_id", job.ID.String(), "error", err.Error())
-		}
-	}
 	plan, err = Normalize(plan, s.MethodNames)
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+	}
+	plan, err = s.settleArrows(ctx, job, stored, plan)
+	if err != nil {
+		return View{}, err
 	}
 	raw, err := json.Marshal(plan)
 	if err != nil {

@@ -639,7 +639,7 @@ function confirmStartDiscarding() {
         v-if="arrowCount > 0"
         name="connections"
         title="How they connect"
-        note="The arrows between the ideas, and what each one claims."
+        note="The arrows the plan argues with, redrawn from your changes."
         :count="arrowCount"
         :open="openSection === 'connections'"
         @open="chooseSection"
