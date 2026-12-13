@@ -75,13 +75,21 @@ const showBar = computed(() => running.value || steps.value > 0)
 </script>
 
 <template>
+  <!-- While a job runs, the whole block is bottom-aligned in a box sized for the
+       tallest it can become (two lines of label, the bar, two lines of question).
+       Slack then collects above the label, against the transcript fade, instead of
+       opening a gap between the label and the bar. Measured at 5.75rem: the label
+       is 2.4, the bar and its margin 1.0, the question 2.06, the gaps 0.25. -->
   <div
     class="flex flex-col gap-0.5 text-sm"
-    :class="failed ? 'text-destructive' : 'text-muted-foreground'"
+    :class="[
+      failed ? 'text-destructive' : 'text-muted-foreground',
+      running ? 'min-h-[5.75rem] justify-end' : '',
+    ]"
     :role="failed ? 'alert' : 'status'"
     data-testid="research-status"
   >
-    <p class="flex min-h-[2.4rem] items-start gap-2 leading-snug">
+    <p class="flex items-start gap-2 leading-snug">
       <!-- A moving mark, not just pulsing text: the point is that a stalled job
            and a working one look different at a glance. -->
       <span
@@ -129,12 +137,11 @@ const showBar = computed(() => running.value || steps.value > 0)
         </template>
       </template>
     </div>
-    <!-- What the researcher is doing right now, one line, replaced as it moves.
-         The transition is keyed on the text: without it each step snapped into
-         place, which read as a glitch rather than as progress. The box holds two
-         lines whether or not a line is set, so a long question arriving or leaving
-         cannot move the composer below it. -->
-    <div v-if="running" class="min-h-[2.1rem]" data-testid="research-status-current-box">
+    <!-- What the researcher is doing right now, replaced as it moves. The
+         transition is keyed on the text: without it each step snapped into place,
+         which read as a glitch rather than as progress. Its height is reserved by
+         the block above, so a long question arriving or leaving moves nothing. -->
+    <div v-if="running" data-testid="research-status-current-box">
       <Transition
         mode="out-in"
         enter-active-class="transition-opacity duration-200"

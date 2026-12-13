@@ -62,22 +62,28 @@ describe('ResearchStatus', () => {
     expect(wrapper.text()).not.toContain('then reading the corpus')
   })
 
-  it('reserves two lines for the label, so a longer message cannot move the composer', () => {
+  it('reserves room for two lines and anchors the block to its bottom', () => {
     const wrapper = mount(ResearchStatus, { props: { state: 'planning' } })
-    const label = wrapper.get('[data-testid="research-status"] p')
-    expect(label.classes()).toContain('min-h-[2.4rem]')
+    const root = wrapper.get('[data-testid="research-status"]')
+    expect(root.classes()).toContain('min-h-[5.75rem]')
+    expect(root.classes()).toContain('justify-end')
   })
 
-  it('reserves two lines for the current question too, set or not', () => {
+  it('holds the same height with and without a current question, so nothing shifts', () => {
     const withQuestion = mount(ResearchStatus, {
       props: { state: 'harvesting', finished: 1, total: 4, current: 'What independence changed' },
     })
-    const holder = withQuestion.get('[data-testid="research-status-current-box"]')
-    expect(holder.classes()).toContain('min-h-[2.1rem]')
-
     const withoutQuestion = mount(ResearchStatus, { props: { state: 'harvesting', finished: 1, total: 4 } })
     expect(withoutQuestion.find('[data-testid="research-status-current"]').exists()).toBe(false)
-    expect(withoutQuestion.get('[data-testid="research-status-current-box"]').classes()).toContain('min-h-[2.1rem]')
+    expect(withQuestion.get('[data-testid="research-status"]').classes()).toContain('min-h-[5.75rem]')
+    expect(withoutQuestion.get('[data-testid="research-status"]').classes()).toContain('min-h-[5.75rem]')
+  })
+
+  it('reserves nothing once the job has stopped, so a failure sits where it happened', () => {
+    const wrapper = mount(ResearchStatus, { props: { state: 'failed', error: 'no_evidence' } })
+    const root = wrapper.get('[data-testid="research-status"]')
+    expect(root.classes()).not.toContain('min-h-[5.75rem]')
+    expect(root.classes()).not.toContain('justify-end')
   })
 
   it('shows a moving bar while the plan size is unknown', () => {
