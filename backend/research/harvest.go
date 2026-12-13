@@ -405,11 +405,13 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		})
 
 		shortlist := shortlistPrompt(prompt, job, sub, method, glossary, query, resp.Hits, d.StandingQuestion)
+		budget := shortlistTokens(len(shortlist))
 		choice, gerr := d.Model.Generate(ctx, model.GenerateRequest{
-			Messages:   []model.Message{{Role: "user", Content: shortlist}},
-			MaxTokens:  shortlistTokens(len(shortlist)),
-			Role:       model.RoleUtility,
-			AllowShort: true,
+			Messages:        []model.Message{{Role: "user", Content: shortlist}},
+			MaxTokens:       budget,
+			Role:            model.RoleUtility,
+			AllowShort:      true,
+			ReasoningEffort: model.ReasoningEffortLow,
 		})
 		if gerr != nil {
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
@@ -421,13 +423,14 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 		if choice.FinishReason == "length" && strings.TrimSpace(choice.Text) == "" {
 			d.logInfo("research_harvest", "outcome", "shortlist_retry", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "prompt_chars", len(shortlist),
-				"max_tokens", shortlistTokens(len(shortlist)),
+				"max_tokens", budget,
 				"reasoning_tokens", choice.Usage.ReasoningTokens)
 			choice, gerr = d.Model.Generate(ctx, model.GenerateRequest{
-				Messages:   []model.Message{{Role: "user", Content: shortlist}},
-				MaxTokens:  shortlistTokens(len(shortlist)) * 2,
-				Role:       model.RoleUtility,
-				AllowShort: true,
+				Messages:        []model.Message{{Role: "user", Content: shortlist}},
+				MaxTokens:       budget,
+				Role:            model.RoleUtility,
+				AllowShort:      true,
+				ReasoningEffort: model.ReasoningEffortLow,
 			})
 			if gerr != nil {
 				d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
@@ -441,7 +444,7 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			fallback := topHits(resp.Hits)
 			d.logInfo("research_harvest", "outcome", "shortlist_truncated", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "prompt_chars", len(shortlist),
-				"max_tokens", shortlistTokens(len(shortlist))*2,
+				"max_tokens", budget,
 				"reasoning_tokens", choice.Usage.ReasoningTokens, "fallback", len(fallback))
 			d.Trace.record(ctx, d.Log, job.ID, TraceEvent{
 				Stage: string(Harvesting), SubQuestionID: sub.ID, Turn: call + 1, Kind: "shortlist",
@@ -468,11 +471,17 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 				"usage": choice.Usage, "chosen": traceHits(wanted),
 			},
 		})
+		if choice.FinishReason == "length" && len(wanted) > 0 {
+			d.logInfo("research_harvest", "outcome", "shortlist_salvaged", "job_id", job.ID.String(),
+				"sub_question", sub.ID, "prompt_chars", len(shortlist), "max_tokens", budget,
+				"completion_tokens", choice.Usage.OutputTokens,
+				"reasoning_tokens", choice.Usage.ReasoningTokens, "chosen", len(wanted))
+		}
 		if len(wanted) == 0 {
 			d.logInfo("research_harvest", "outcome", "shortlist_empty", "job_id", job.ID.String(),
 				"sub_question", sub.ID, "candidates", len(resp.Hits),
 				"prompt_chars", len(shortlist), "answer_runes", len([]rune(choice.Text)),
-				"finish", choice.FinishReason, "max_tokens", 4000,
+				"finish", choice.FinishReason, "max_tokens", budget,
 				"completion_tokens", choice.Usage.OutputTokens,
 				"reasoning_tokens", choice.Usage.ReasoningTokens,
 				"answer", clip(choice.Text, 120))
@@ -804,20 +813,12 @@ func writeContext(b *strings.Builder, job store.ResearchJob, sub SubQuestion, me
 	}
 }
 
-// parseChunkIDs reads the shortlist answer. Ids the search did not return are
-// ignored, so the model cannot introduce a passage.
+// parseChunkIDs reads the shortlist answer, taking a truncated array's completed
+// ids and ignoring any the search did not return, so the model cannot introduce
+// a passage.
 func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
-	start := strings.Index(raw, "[")
-	end := strings.LastIndex(raw, "]")
-	if start < 0 || end <= start {
-		return nil
-	}
-	var ids []int64
-	if err := json.Unmarshal([]byte(raw[start:end+1]), &ids); err != nil {
-		return nil
-	}
-	out := make([]search.Hit, 0, len(ids))
-	for _, id := range ids {
+	out := make([]search.Hit, 0, maxReadPerTurn)
+	for _, id := range chunkIDsIn(raw) {
 		if hit, ok := visible[id]; ok && len(hit.ChunkIDs) > 0 {
 			out = append(out, hit)
 		}
@@ -826,6 +827,70 @@ func parseChunkIDs(raw string, visible map[int64]search.Hit) []search.Hit {
 		}
 	}
 	return out
+}
+
+func chunkIDsIn(raw string) []int64 {
+	start := strings.Index(raw, "[")
+	if start < 0 {
+		return nil
+	}
+	body := raw[start:]
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.UseNumber()
+	var ids []int64
+	depth, key := 0, ""
+	pendingKey := false
+	for {
+		tok, err := dec.Token()
+		if err != nil {
+			return ids
+		}
+		switch v := tok.(type) {
+		case json.Delim:
+			switch v {
+			case '[', '{':
+				depth++
+				if v == '{' {
+					key, pendingKey = "", true
+				}
+			case ']':
+				depth--
+				if depth == 0 {
+					return ids
+				}
+			case '}':
+				depth--
+			case ',':
+				if depth > 1 {
+					key, pendingKey = "", true
+				}
+			}
+		case string:
+			if pendingKey {
+				key = v
+			}
+			pendingKey = false
+		case json.Number:
+			named := depth == 1 || (depth == 2 && key == "chunk_id")
+			key, pendingKey = "", false
+			id, err := v.Int64()
+			if err != nil || !named || !numberEnded(body, dec.InputOffset()) {
+				continue
+			}
+			ids = append(ids, id)
+		}
+	}
+}
+
+func numberEnded(body string, offset int64) bool {
+	if offset <= 0 || offset >= int64(len(body)) {
+		return false
+	}
+	switch body[offset] {
+	case ',', '}', ']', ' ', '\t', '\n', '\r':
+		return true
+	}
+	return false
 }
 
 // maxReadPerTurn bounds stage two, so one turn cannot send a whole book.
