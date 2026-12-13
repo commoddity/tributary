@@ -193,12 +193,13 @@ const panelMaxHeight = computed(() => {
       @click="askClose"
     />
 
-    <!-- The whole band is the control: a full-area button sits under the label, and
-         the label ignores the pointer so a click on any part of the strip lands on
-         it. Actions are raised above it, so their own clicks never toggle the panel. -->
+    <!-- The whole band is the control: a full-area button sits under the rows, and
+         every row that is not itself a control ignores the pointer so a click on
+         any part of the strip lands on it. Actions and help take the pointer back,
+         so their own clicks never toggle the panel. -->
     <div
       ref="anchorRef"
-      class="border-border bg-muted/60 hover:bg-muted relative flex items-center gap-2 border px-3 py-2 transition-colors"
+      class="border-border bg-muted/60 hover:bg-muted relative flex flex-col gap-1 border px-3 py-2 transition-colors"
       :class="[attached ? 'rounded-t-lg border-b' : 'rounded-lg', busy ? 'opacity-50' : '', raised && expanded ? 'z-40' : '']"
       :data-testid="`${testid}-strip`"
     >
@@ -213,33 +214,41 @@ const panelMaxHeight = computed(() => {
         :disabled="busy"
         @click="toggle"
       />
-      <span class="pointer-events-none flex min-w-0 flex-1 items-center gap-2">
-        <SlidersHorizontalIcon
-          aria-hidden="true"
-          class="text-muted-foreground size-4 shrink-0"
-          :data-testid="`${testid}-icon`"
-        />
-        <span class="font-display shrink-0 text-xs tracking-[0.14em] uppercase">{{ title }}</span>
-        <!-- The label names what the panel is about, so it shrinks never: the
-             summary beside it is the part that may be cut. -->
-        <span v-if="$slots.label" class="shrink-0">
-          <slot name="label" />
+      <!-- Both rows are static siblings, so they paint over the absolute button and
+           would swallow its clicks; each row ignores the pointer, and the controls
+           that need clicks take it back. -->
+      <div class="pointer-events-none flex min-w-0 items-center gap-2">
+        <span class="flex min-w-0 flex-1 items-center gap-2">
+          <SlidersHorizontalIcon
+            aria-hidden="true"
+            class="text-muted-foreground size-4 shrink-0"
+            :data-testid="`${testid}-icon`"
+          />
+          <span class="font-display shrink-0 text-xs tracking-[0.14em] uppercase">{{ title }}</span>
+          <!-- The label names what the panel is about, so it shrinks never. Its
+               line box is its own size rather than the inherited body leading, so
+               the chip centres on the title instead of riding above it. -->
+          <span v-if="$slots.label" class="inline-flex shrink-0 items-center leading-none">
+            <slot name="label" />
+          </span>
         </span>
-        <span
-          v-if="line !== ''"
-          class="text-muted-foreground min-w-0 flex-1 text-xs leading-snug line-clamp-2"
-          :data-testid="`${testid}-summary`"
-        >
-          {{ line }}
+        <span v-if="$slots.actions" class="pointer-events-auto relative z-10 flex shrink-0 items-center gap-2">
+          <slot name="actions" />
         </span>
-      </span>
-      <span v-if="$slots.actions" class="relative z-10 flex shrink-0 items-center gap-2">
-        <slot name="actions" />
-      </span>
-      <span class="relative z-10">
-        <InfoTip :name="title.toLowerCase()" side="top">
-          <slot name="help">{{ help }}</slot>
-        </InfoTip>
+        <span class="pointer-events-auto relative z-10">
+          <InfoTip :name="title.toLowerCase()" side="top">
+            <slot name="help">{{ help }}</slot>
+          </InfoTip>
+        </span>
+      </div>
+      <!-- A line of its own, so the summary reads whole instead of competing
+           with the controls beside it for the row's width. -->
+      <span
+        v-if="line !== ''"
+        class="text-muted-foreground pointer-events-none text-xs leading-snug"
+        :data-testid="`${testid}-summary`"
+      >
+        {{ line }}
       </span>
     </div>
 

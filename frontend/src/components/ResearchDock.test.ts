@@ -133,6 +133,64 @@ describe('ResearchDock', () => {
     wrapper.unmount()
   })
 
+  it('gives the summary a row of its own, clear of the controls and uncut', () => {
+    const wrapper = mount(ResearchDock, {
+      slots: { label: methodLabel.label, actions: '<button data-testid="strip-action">Start</button>' },
+      props: {
+        testid: 'dock',
+        title: 'Modify research plan',
+        help: 'What this does.',
+        line: '6 questions · 3 sources · include these works',
+      } as never,
+    })
+    const strip = wrapper.get('[data-testid="dock-strip"]')
+    const summary = wrapper.get('[data-testid="dock-summary"]')
+    expect(summary.element.parentElement).toBe(strip.element)
+    expect(summary.element.querySelectorAll('button')).toHaveLength(0)
+    expect(strip.element.contains(summary.element)).toBe(true)
+    expect(summary.element.contains(wrapper.get('[data-testid="strip-action"]').element)).toBe(false)
+    expect(summary.element.previousElementSibling?.contains(wrapper.get('[data-testid="strip-action"]').element)).toBe(true)
+    expect(summary.classes()).not.toContain('line-clamp-2')
+    expect(summary.classes()).not.toContain('truncate')
+    const actions = wrapper.get('[data-testid="strip-action"]').element.parentElement as HTMLElement
+    expect(actions.className).toContain('pointer-events-auto')
+    const toggle = wrapper.get('[data-testid="dock-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(toggle.classes()).toContain('absolute')
+    expect(toggle.classes()).toContain('inset-0')
+    expect(toggle.element.parentElement).toBe(strip.element)
+    expect(strip.classes()).toContain('relative')
+    wrapper.unmount()
+  })
+
+  it('keeps the chip and the title on one line, the summary under them', () => {
+    const wrapper = mountDock({ line: '2 questions · 1 source' }, methodLabel)
+    const strip = wrapper.get('[data-testid="dock-strip"]')
+    const chip = wrapper.get('[data-testid="dock-label"]')
+    const summary = wrapper.get('[data-testid="dock-summary"]')
+    const rows = strip.element.querySelectorAll(':scope > div')
+    expect(rows).toHaveLength(1)
+    const titleRow = rows[0] as HTMLElement
+    expect(titleRow.className).toContain('items-center')
+    expect(titleRow.className).toContain('pointer-events-none')
+    expect(titleRow.contains(chip.element)).toBe(true)
+    expect(titleRow.contains(summary.element)).toBe(false)
+    expect(summary.classes()).toContain('pointer-events-none')
+    expect(strip.element.children).toHaveLength(3)
+    expect(chip.element.parentElement?.className).toContain('items-center')
+    wrapper.unmount()
+  })
+
+  it('renders no second row at all when the summary is empty', () => {
+    const wrapper = mountDock({ line: '' }, methodLabel)
+    const strip = wrapper.get('[data-testid="dock-strip"]')
+    expect(wrapper.find('[data-testid="dock-summary"]').exists()).toBe(false)
+    expect(strip.element.children).toHaveLength(2)
+    expect(strip.text()).toContain('Research setup')
+    expect(wrapper.get('[data-testid="dock-label"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('names the label slot in the strip and again in the panel header', async () => {
     const wrapper = mountDock({ open: true }, methodLabel)
     await flushPromises()
