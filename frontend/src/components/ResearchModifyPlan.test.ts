@@ -255,6 +255,29 @@ describe('ResearchModifyPlan', () => {
     expect(emitted[0][0].skeleton).toBeNull()
   })
 
+  it('asks the parent for other skeletons when the reader presses the chooser', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: plan })
+    await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="plan-skeleton-other"]').trigger('click')
+    expect(wrapper.emitted('draftSkeletons')).toHaveLength(1)
+  })
+
+  it('takes a chosen alternative as the staged skeleton', async () => {
+    const alternative = {
+      name: 'the other argument',
+      concepts: [{ id: 'x1', term: 'surplus', kind: 'concept', sense: 'what leaves', gloss: 'what leaves' }],
+      relations: [],
+    }
+    const wrapper = mount(ResearchModifyPlan, { props: plan })
+    await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+    await wrapper.setProps({ skeletonAlternatives: [alternative] })
+    await wrapper.get('[data-testid="plan-skeleton-choose"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { term: string }[] } | null }]]
+    expect(emitted[0][0].skeleton?.concepts.map((concept) => concept.term)).toEqual(['surplus'])
+  })
+
   it('searches only when the reader asks to', async () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     await wrapper.get('[data-testid="research-plan-source-search"]').setValue('growth')
