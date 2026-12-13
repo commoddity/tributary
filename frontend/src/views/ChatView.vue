@@ -207,6 +207,8 @@ type PlanModificationEvent = {
   addedSources: string[]
   removedSources?: string[]
   instruction: string
+  /** subQuestions is every line with the reader's staged text, in plan order. */
+  subQuestions?: { id: string; text: string }[]
   thenApprove?: boolean
 }
 
@@ -502,18 +504,21 @@ async function applyPlanChange(jobId: string, change: PlanModificationEvent) {
     // real length rather than an indeterminate sweep while the change is applied.
     researchTotal.value = current.plan?.sub_questions?.length ?? researchTotal.value
     const staged = applyDiff(current, change)
-    if (change.instruction.trim() !== '') {
-      // The instruction is prose, so only the model can act on it. It goes
-      // through the edit endpoint, which also carries the method.
-      const { job } = await editResearch(jobId, change.instruction, change.method)
+    if (staged !== null) {
+      // A method, a source or a rewritten line is a fact, so it is written
+      // directly rather than described to the model.
+      const job = await savePlan(jobId, current.plan_revision ?? 1, staged)
       researchState.value = job.state
       if (conversationId.value) {
         await loadConversation(conversationId.value, { force: true })
       }
-    } else if (staged !== null) {
-      // A method or source change is a fact, so it is written directly rather
-      // than described to the model, which may or may not honour it.
-      const job = await savePlan(jobId, current.plan_revision ?? 1, staged)
+    }
+    if (change.instruction.trim() !== '') {
+      // Prose, so only the model can act on it. Run after the staged facts so it
+      // is applied to the plan the reader can already see, and without the method
+      // when the write above carried one.
+      const method = staged !== null && change.method !== '' ? '' : change.method
+      const { job } = await editResearch(jobId, change.instruction, method)
       researchState.value = job.state
       if (conversationId.value) {
         await loadConversation(conversationId.value, { force: true })
@@ -544,7 +549,10 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
   const plan: ResearchPlan = {
     version: job.plan.version,
     method: change.method !== '' ? change.method : job.plan.method,
-    sub_questions: job.plan.sub_questions ?? [],
+    sub_questions: (job.plan.sub_questions ?? []).map((line) => {
+      const rewritten = change.subQuestions?.find((item) => item.id === line.id)
+      return rewritten && rewritten.text !== line.text ? { ...line, text: rewritten.text } : line
+    }),
     concepts: [...(job.plan.concepts ?? [])],
     relations: [...(job.plan.relations ?? [])],
   }
@@ -576,8 +584,9 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
       added_by_reader: true,
     } as ResearchPlan['concepts'][number])
   }
+  const rewrote = plan.sub_questions.some((line, at) => line.text !== (job.plan.sub_questions ?? [])[at]?.text)
   const changed =
-    change.method !== '' || gone.size > 0 || change.addedSources.length > 0
+    change.method !== '' || gone.size > 0 || change.addedSources.length > 0 || rewrote
   return changed ? plan : null
 }
 

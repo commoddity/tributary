@@ -53,6 +53,8 @@ type PlanModification = {
   addedSources: string[]
   removedSources: string[]
   instruction: string
+  /** subQuestions is every line with the reader's staged text applied, in plan order. */
+  subQuestions: PlanSubQuestion[]
   /** Set by Start: write the change, then approve. */
   thenApprove?: boolean
 }
@@ -100,6 +102,9 @@ const sourceQuery = ref('')
 const pickerOpen = ref(false)
 const pickerQuery = ref('')
 
+/** stagedTexts holds a rewritten line keyed by sub-question id, so a sibling
+ * keeps the text it had rather than being resent from a stale copy. */
+const stagedTexts = ref<Record<string, string>>({})
 const planFingerprint = computed(() =>
   JSON.stringify([props.method, props.works ?? [], props.subQuestions ?? []]),
 )
@@ -109,7 +114,23 @@ watch(planFingerprint, () => {
   addedSources.value = []
   removedStaged.value = []
   instruction.value = ''
+  stagedTexts.value = {}
 })
+
+/** rewrittenLines are the sub-questions whose text the reader changed, in plan order. */
+const rewrittenLines = computed(() =>
+  (props.subQuestions ?? []).filter(
+    (line) => stagedTexts.value[line.id] !== undefined && stagedTexts.value[line.id] !== line.text,
+  ),
+)
+
+function textOf(line: PlanSubQuestion): string {
+  return stagedTexts.value[line.id] ?? line.text
+}
+
+function stageText(id: string, text: string) {
+  stagedTexts.value = { ...stagedTexts.value, [id]: text }
+}
 
 const stagedMethodChange = computed(() =>
   stagedMethod.value !== props.method ? stagedMethod.value : '',
@@ -120,7 +141,8 @@ const dirty = computed(
     stagedMethodChange.value !== '' ||
     addedSources.value.length > 0 ||
     removedStaged.value.length > 0 ||
-    instruction.value.trim() !== '',
+    instruction.value.trim() !== '' ||
+    rewrittenLines.value.length > 0,
 )
 
 const WORKS_FIXED_HINT =
@@ -176,6 +198,11 @@ function removeSource(title: string) {
   }
 }
 
+/** stagedLines is every sub-question with the reader's text applied, in plan order. */
+const stagedLines = computed(() =>
+  (props.subQuestions ?? []).map((line) => ({ ...line, text: textOf(line) })),
+)
+
 function apply() {
   if (!dirty.value) return
   emit('modify', {
@@ -183,6 +210,7 @@ function apply() {
     addedSources: [...addedSources.value],
     removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
+    subQuestions: stagedLines.value,
   })
 }
 
@@ -218,6 +246,7 @@ function confirmStartAndStart() {
     addedSources: [...addedSources.value],
     removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
+    subQuestions: stagedLines.value,
     thenApprove: true,
   })
 }
@@ -228,6 +257,7 @@ function confirmStartDiscarding() {
   addedSources.value = []
   removedStaged.value = []
   instruction.value = ''
+  stagedTexts.value = {}
   emit('start')
 }
 
@@ -314,6 +344,36 @@ const summary = computed(() => {
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
+          </div>
+
+          <!-- Sub-questions. Before this, the only way to change a line was the
+               prose box below, which the model may or may not honour. -->
+          <div
+            v-if="(subQuestions ?? []).length > 0"
+            class="flex w-full flex-col gap-1.5"
+            data-testid="research-plan-subquestions"
+          >
+            <span class="text-xs font-medium">The questions</span>
+            <p class="text-muted-foreground text-xs">
+              Rewrite a line and only that line's searches are redrawn. Reordering or adding a line
+              is the box at the bottom.
+            </p>
+            <div
+              v-for="(line, index) in subQuestions"
+              :key="line.id"
+              class="flex items-start gap-1.5"
+            >
+              <span class="text-muted-foreground w-4 shrink-0 pt-1.5 text-xs">{{ index + 1 }}.</span>
+              <textarea
+                :value="textOf(line)"
+                :aria-label="`Question ${index + 1}`"
+                :data-testid="`research-plan-subquestion-${line.id}`"
+                :disabled="busy"
+                rows="2"
+                class="border-input focus-visible:border-ring w-full resize-y rounded-md border bg-transparent px-2 py-1.5 text-sm"
+                @input="stageText(line.id, ($event.target as HTMLTextAreaElement).value)"
+              />
+            </div>
           </div>
 
           <!-- Sources -->

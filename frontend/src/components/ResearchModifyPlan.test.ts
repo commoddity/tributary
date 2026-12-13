@@ -208,6 +208,27 @@ describe('ResearchModifyPlan', () => {
     expect(wrapper.get('[data-testid="research-plan-modify-apply"]').attributes('disabled')).toBeDefined()
   })
 
+  it('rewrites one sub-question and leaves its siblings alone', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: plan })
+    await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+    const field = wrapper.get('[data-testid="research-plan-subquestion-sq1"]')
+    await field.setValue('Which chapters describe the mines?')
+    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+
+    const emitted = wrapper.emitted('modify') as [[{ subQuestions: { id: string; text: string }[] }]]
+    const lines = emitted[0][0].subQuestions
+    expect(lines.find((line) => line.id === 'sq1')?.text).toBe('Which chapters describe the mines?')
+    expect(lines.find((line) => line.id === 'sq2')?.text).toBe('What does independence change?')
+  })
+
+  it('shows the sub-question control only when the plan has lines', async () => {
+    const empty = mount(ResearchModifyPlan, {
+      props: { method: 'literature-review', concepts: [], subQuestions: [] },
+    })
+    await empty.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+    expect(empty.find('[data-testid="research-plan-subquestions"]').exists()).toBe(false)
+  })
+
   it('searches only when the reader asks to', async () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     await wrapper.get('[data-testid="research-plan-source-search"]').setValue('growth')

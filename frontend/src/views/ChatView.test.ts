@@ -552,8 +552,51 @@ describe('ChatView', () => {
       wrapper.unmount()
     })
 
-    it('does not offer Start on a job that has already stopped', async () => {
+    it('writes a rewritten sub-question through the plan endpoint', async () => {
       stubStorage()
+      const bodies: Record<string, unknown>[] = []
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        const target = String(url)
+        if (target.startsWith('/v1/runtime')) return runtimeResponse()
+        if (target.startsWith('/v1/facets')) return facetsResponse()
+        if (target === '/v1/research/job-1/plan' && (init?.method ?? 'GET') === 'PATCH') {
+          bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan: {}, plan_revision: 2,
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target === '/v1/research/job-1') {
+          return new Response(JSON.stringify({
+            id: 'job-1', question: planPayload.question, state: 'awaiting_review',
+            method: 'literature-review', conversation_id: 'c1', plan_revision: 1,
+            plan: {
+              version: 'v1', method: 'literature-review', concepts: [], relations: [],
+              sub_questions: planPayload.sub_questions,
+            },
+          }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+        }
+        if (target.includes('/v1/conversations/c1')) return researchThread(planPayload)
+        return listResponse()
+      }))
+
+      const wrapper = await mountChat()
+      await router.push({ path: '/', query: { conversation_id: 'c1' } })
+      await vi.waitFor(() => {
+        expect(wrapper.find('[data-testid="research-plan"]').exists()).toBe(true)
+      })
+      await wrapper.get('[data-testid="research-plan-subquestion-sq1"]').setValue('How were the mines organised?')
+      await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+      await vi.waitFor(() => {
+        expect(bodies).toHaveLength(1)
+      })
+      const sent = (bodies[0]!.plan as { sub_questions: { id: string; text: string }[] }).sub_questions
+      expect(sent[0]!.text).toBe('How were the mines organised?')
+      expect(sent[1]!.text).toBe('What did independence change?')
+      wrapper.unmount()
+    })
+
+    it('does not offer Start on a job that has already stopped', async () => {      stubStorage()
       vi.stubGlobal('fetch', vi.fn(async (url: string) => {
         const target = String(url)
         if (target.startsWith('/v1/runtime')) {
