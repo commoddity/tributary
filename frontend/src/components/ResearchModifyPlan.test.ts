@@ -126,6 +126,28 @@ describe('ResearchModifyPlan strip', () => {
     expect(el('research-plan-dirty').textContent?.trim()).toBe('unsaved')
     wrapper.unmount()
   })
+
+  it('keeps a staged idea when a write closes the panel and then fails', async () => {
+    const wrapper = mountPlan(plan)
+    await openBlock('ideas')
+    const sense = el('plan-skeleton-sense') as HTMLTextAreaElement
+    sense.value = 'a meaning the server refused to save'
+    sense.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(has('research-plan-dirty')).toBe(true)
+
+    await wrapper.setProps({ busy: true })
+    await flushPromises()
+    await wrapper.setProps({ busy: false })
+    await wrapper.setProps({ open: true })
+    await flushPromises()
+
+    expect((el('plan-skeleton-sense') as HTMLTextAreaElement).value).toBe(
+      'a meaning the server refused to save',
+    )
+    expect(has('research-plan-dirty')).toBe(true)
+    wrapper.unmount()
+  })
 })
 
 describe('ResearchModifyPlan layout', () => {

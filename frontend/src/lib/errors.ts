@@ -108,7 +108,7 @@ export function noticeFor(err: unknown, fallback = ''): ErrorNotice {
     case 'relations_underived':
       return {
         message:
-          'The connections between the plan ideas could not be redrawn, so nothing was saved. Your changes are still staged; press Modify plan to try again.',
+          'The connections between the plan ideas could not be redrawn, so nothing was saved. Your changes are still staged: reopen the panel and press Modify plan to try again.',
         detail,
       }
     case 'invalid_filter':
