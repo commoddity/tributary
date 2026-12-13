@@ -97,6 +97,14 @@ async function readError(res: Response): Promise<APIError> {
 // thread even when the caller has no conversation yet.
 const researchRequest = 'research'
 
+export type ResearchScope = {
+  kinds?: string[]
+  includeJournalism?: boolean
+  publishedAfter?: string
+  publishedBefore?: string
+  rangeStated?: boolean
+}
+
 export async function createResearch(
   question: string,
   method = '',
@@ -104,6 +112,7 @@ export async function createResearch(
   followUpOf = '',
   focusWorks: string[] = [],
   focusOnly = false,
+  scope: ResearchScope = {},
 ): Promise<ResearchJob> {
   const body: Record<string, unknown> = { question, mode: researchRequest }
   if (method) {
@@ -122,6 +131,22 @@ export async function createResearch(
   if (focusOnly) {
     // The reader chose the narrower question: search only the named works.
     body.focus_only = true
+  }
+  if (scope.kinds && scope.kinds.length > 0) {
+    body.kinds = scope.kinds
+  }
+  if (scope.includeJournalism === false) {
+    // Omitted means include, so only an explicit exclusion is sent.
+    body.include_journalism = false
+  }
+  if (scope.publishedAfter) {
+    body.published_after = scope.publishedAfter
+  }
+  if (scope.publishedBefore) {
+    body.published_before = scope.publishedBefore
+  }
+  if (scope.rangeStated) {
+    body.range_stated = true
   }
   const res = await fetch('/v1/research', {
     method: 'POST',

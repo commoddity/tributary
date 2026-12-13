@@ -65,7 +65,7 @@ const shown = computed(() => {
     <div class="feathered-rule h-px w-full" aria-hidden="true" data-testid="rule-heading" />
 
     <p class="text-muted-foreground max-w-2xl text-center text-sm leading-relaxed text-balance">
-      <em>Ask a question to start a new research session: a detailed plan that traces the contents of the corpus, expands the question into a detailed examination and suggests a list of sources. You have full control to customize your plan, suggest sources and refine the examination before initiating the research.</em>
+      <em>Ask a question to start a new research session: a detailed plan that traces the contents of the corpus, expands the question into a detailed examination and suggests a list of sources. Before you ask, you can say what the question may read — the kinds of work, whether news outlets are included — and pick the method that shapes the answer. You keep full control to customize the plan and its sources before the research begins.</em>
     </p>
       
     <p class="text-muted-foreground max-w-2xl text-center text-sm leading-relaxed text-balance">

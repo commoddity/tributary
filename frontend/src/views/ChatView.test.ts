@@ -118,6 +118,52 @@ describe('ChatView', () => {
     wrapper.unmount()
   })
 
+  it('sends the pre-question setup on a first question', async () => {
+    stubStorage()
+    const bodies: Record<string, unknown>[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      const target = String(url)
+      if (target.startsWith('/v1/runtime')) return runtimeResponse()
+      if (target.startsWith('/v1/facets')) {
+        return facetsResponse(200, {
+          topics: [],
+          sources: [],
+          kinds: [{ kind: 'book', count: 3 }, { kind: 'article', count: 9 }, { kind: 'other', count: 1 }],
+          dates: [],
+          counts: { documents: 13 },
+        })
+      }
+      if (target === '/v1/research' && (init?.method ?? 'GET') === 'POST') {
+        bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>)
+        return new Response(JSON.stringify({
+          id: 'job-1', question: 'q', state: 'planning', method: 'literature-review',
+          conversation_id: 'c1', plan: {},
+        }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.startsWith('/v1/research/methods')) {
+        return new Response(JSON.stringify({
+          methods: [
+            { name: 'literature-review', description: 'Survey the range of positions.' },
+            { name: 'compare-sources', description: 'Set sources beside each other.' },
+          ],
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      }
+      if (target.includes('/v1/research/job-1/events')) return sse([])
+      return listResponse()
+    }))
+    const wrapper = await mountChat()
+    await wrapper.get('[data-testid="scope-panel-toggle"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="new-research-session"] textarea').setValue('q')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    const body = bodies[0]
+    expect(body).toBeDefined()
+    expect(body!.kinds).toEqual(['book', 'article'])
+    expect(body!.include_journalism).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('offers a right-aligned Start research button with the enter mark', async () => {
     stubStorage()
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
