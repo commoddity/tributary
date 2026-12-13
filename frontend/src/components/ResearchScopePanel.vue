@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 
 import MethodPicker from '@/components/MethodPicker.vue'
 import ResearchDock from '@/components/ResearchDock.vue'
+import ScopeWorksControl from '@/components/ScopeWorksControl.vue'
 import WorksSearchDialog from '@/components/WorksSearchDialog.vue'
 import { Button } from '@/components/ui/button'
 import {
@@ -27,6 +28,8 @@ export type StagedScope = {
   works: string[]
   /** workKinds is each chosen work's media type, which a deselected pill can invalidate. */
   workKinds: Record<string, string>
+  /** focusOnly searches only the chosen works rather than the corpus as well. */
+  focusOnly: boolean
 }
 
 /** ThreadScope is what a job was created with, for the strip in a thread. It is the
@@ -49,6 +52,8 @@ const props = withDefaults(defineProps<{
   works: string[]
   /** workKinds is each chosen work's media type, when the view knows it. */
   workKinds?: Record<string, string>
+  /** focusOnly is the saved answer to whether the named works are the whole shelf. */
+  focusOnly?: boolean
   sourceResults?: SourceOption[]
   sourceSearching?: boolean
   /** open is the view's, because an open panel disables the composer beside it. */
@@ -67,6 +72,7 @@ const props = withDefaults(defineProps<{
   sourceSearching: false,
   threadScope: undefined,
   workKinds: () => ({}),
+  focusOnly: false,
 })
 
 const emit = defineEmits<{
@@ -114,6 +120,10 @@ const chosen = computed(() => props.methods.find((m) => m.name === props.method)
 /** worksMode decides the wording of the works control and whether it is required. */
 const worksMode = computed(() => chosen.value?.works_mode ?? '')
 
+/** worksFirst places the control under the method, which a comparison's works
+ * deserve and a survey's optional extras do not. */
+const worksFirst = computed(() => worksMode.value === 'filter')
+
 const staging = computed(() => props.mode === 'staging')
 
 const draftMethod = ref(props.method)
@@ -123,6 +133,10 @@ const draftWorks = ref<string[]>([...props.works])
 /** draftKindsByWork remembers each picked work's media type, which a deselected
  * pill silently invalidates. Only works picked in this panel are known. */
 const draftWorkKinds = ref<Record<string, string>>({ ...props.workKinds })
+/** draftFocusOnly is whether the chosen works are the whole shelf rather than an
+ * addition to it. The difference is the search's reach, so it is the reader's answer
+ * and not a property of the method. */
+const draftFocusOnly = ref(props.focusOnly)
 
 /** adopt copies the saved answer into the draft, which is the state Discard restores. */
 function adopt() {
@@ -131,10 +145,11 @@ function adopt() {
   draftNews.value = props.newsMode
   draftWorks.value = [...props.works]
   draftWorkKinds.value = { ...props.workKinds }
+  draftFocusOnly.value = props.focusOnly
 }
 
 watch(
-  () => [props.method, props.selectedKinds, props.newsMode, props.works, props.workKinds],
+  () => [props.method, props.selectedKinds, props.newsMode, props.works, props.workKinds, props.focusOnly],
   adopt,
   { deep: true },
 )
@@ -172,6 +187,7 @@ const dirty = computed(
   () =>
     draftMethod.value !== props.method ||
     draftNews.value !== props.newsMode ||
+    draftFocusOnly.value !== props.focusOnly ||
     draftWorks.value.length !== props.works.length ||
     draftWorks.value.some((work) => !props.works.includes(work)) ||
     draftKinds.value.length !== props.selectedKinds.length ||
@@ -195,6 +211,7 @@ const line = computed(() => {
     offerableKinds: offerable.value.map((k) => k.kind),
     newsMode: props.newsMode,
     works: props.works,
+    focusOnly: props.focusOnly,
   })
 })
 
@@ -301,6 +318,8 @@ function save() {
     newsMode: sentNews.value,
     works: kept,
     workKinds: { ...draftWorkKinds.value },
+    // Confining an empty shelf is not a narrower question, it is no question.
+    focusOnly: kept.length > 0 && draftFocusOnly.value,
   })
   setOpen(false)
 }
@@ -342,6 +361,22 @@ function chooseMethod(name: string) {
         :model-value="shownMethod"
         :disabled="busy || !staging"
         @update:model-value="chooseMethod"
+      />
+
+      <!-- A comparison's works are the question, so they sit directly under the
+           method that asks for them; a survey's extra sources are a footnote and
+           come last. One component, placed twice, because the two are the same
+           control and must not drift apart. -->
+      <ScopeWorksControl
+        v-if="worksMode !== '' && worksFirst"
+        :mode="worksMode"
+        :works="shownWorks"
+        :staging="staging"
+        :focus-only="draftFocusOnly"
+        :busy="busy"
+        @update:works="draftWorks = $event"
+        @update:focus-only="draftFocusOnly = $event"
+        @choose="worksOpen = true"
       />
 
       <div class="flex flex-col gap-1.5" data-testid="scope-kinds">
@@ -403,48 +438,17 @@ function chooseMethod(name: string) {
         </p>
       </div>
 
-      <div v-if="worksMode !== ''" class="flex flex-col gap-1.5" data-testid="scope-works">
-        <span class="text-xs font-medium">
-          {{ worksMode === 'filter' ? 'Works to compare' : 'Include specific sources' }}
-        </span>
-        <p class="text-muted-foreground text-xs">
-          {{
-            worksMode === 'filter'
-              ? 'The works this comparison sets against each other. These and only these are searched.'
-              : 'Search and select works that must be included in the research.'
-          }}
-        </p>
-        <ul v-if="shownWorks.length > 0" class="flex flex-wrap gap-1" data-testid="scope-works-chosen">
-          <li
-            v-for="work in shownWorks"
-            :key="work"
-            class="border-border bg-background flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
-          >
-            {{ work }}
-            <button
-              v-if="staging"
-              type="button"
-              :aria-label="`Remove ${work}`"
-              :disabled="busy"
-              @click="removeWork(work)"
-            >
-              ×
-            </button>
-          </li>
-        </ul>
-        <Button
-          v-if="staging"
-          type="button"
-          variant="outline"
-          size="sm"
-          class="self-start"
-          :disabled="busy"
-          data-testid="scope-choose-works"
-          @click="worksOpen = true"
-        >
-          {{ shownWorks.length > 0 ? 'Change works' : 'Choose works' }}
-        </Button>
-      </div>
+      <ScopeWorksControl
+        v-if="worksMode !== '' && !worksFirst"
+        :mode="worksMode"
+        :works="shownWorks"
+        :staging="staging"
+        :focus-only="draftFocusOnly"
+        :busy="busy"
+        @update:works="draftWorks = $event"
+        @update:focus-only="draftFocusOnly = $event"
+        @choose="worksOpen = true"
+      />
 
       <p v-if="blocked !== ''" class="text-destructive text-xs" role="status" data-testid="scope-panel-blocked">
         {{ blocked }}

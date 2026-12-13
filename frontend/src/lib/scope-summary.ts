@@ -22,6 +22,8 @@ export type ScopeChoice = {
   offerableKinds: string[]
   newsMode: NewsMode
   works: string[]
+  /** focusOnly says the works are the whole shelf rather than an addition to it. */
+  focusOnly?: boolean
 }
 
 /** scopeSummary names in one line what a question will read, omitting every default. */
@@ -47,10 +49,12 @@ export function scopeSummary(choice: ScopeChoice): string {
   if (choice.newsMode === 'only') {
     parts.push('News only')
   }
+  // The words "only" are the whole difference between a shelf and an addition, and
+  // the collapsed strip is the last place the reader sees the choice before asking.
   if (choice.works.length === 1) {
-    parts.push('1 work')
+    parts.push(choice.focusOnly === true ? '1 work only' : '1 work')
   } else if (choice.works.length > 1) {
-    parts.push(`${choice.works.length} works`)
+    parts.push(choice.focusOnly === true ? `${choice.works.length} works only` : `${choice.works.length} works`)
   }
   return parts.join(', ')
 }

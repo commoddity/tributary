@@ -172,6 +172,7 @@ describe('ResearchScopePanel', () => {
         newsMode: 'all',
         works: [],
         workKinds: {},
+        focusOnly: false,
       },
     ])
     expect(wrapper.emitted('update:open')?.at(-1)).toEqual([false])
@@ -344,6 +345,21 @@ describe('ResearchScopePanel', () => {
     timeline.unmount()
   })
 
+  it('places the comparison works directly under the method, and a survey last', async () => {
+    const order = () => Array.from((body('scope-panel-float') as HTMLElement).querySelectorAll('[data-testid="method-picker"], [data-testid="scope-works"], [data-testid="scope-kinds"]'))
+      .map((el) => el.getAttribute('data-testid'))
+
+    const compare = mountPanel({ method: 'compare-sources' })
+    await openPanel(compare)
+    expect(order()).toEqual(['method-picker', 'scope-works', 'scope-kinds'])
+    compare.unmount()
+
+    const survey = mountPanel({ method: 'literature-review' })
+    await openPanel(survey)
+    expect(order()).toEqual(['method-picker', 'scope-kinds', 'scope-works'])
+    survey.unmount()
+  })
+
   it('offers a way to add a work, so a comparison can be satisfied', async () => {
     const wrapper = mountPanel({ method: 'compare-sources' })
     await openPanel(wrapper)
@@ -452,6 +468,49 @@ describe('ResearchScopePanel', () => {
     })
     await openPanel(wrapper)
     expect(body('scope-drop-warning')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('offers the include-only choice once a survey has works to confine', async () => {
+    const wrapper = mountPanel({ method: 'literature-review', works: ['A Book Of Essays'] })
+    await openPanel(wrapper)
+    const toggle = body('scope-focus-only') as HTMLElement
+    expect(toggle.getAttribute('role')).toBe('switch')
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    expect(body('scope-focus-only-label')?.textContent).toContain('Include these works')
+    expect(body('scope-focus-only-hint')?.textContent).toContain('Searches the whole library')
+
+    toggle.click()
+    await flushPromises()
+    expect(body('scope-focus-only-label')?.textContent).toContain('Only include these works')
+    expect(body('scope-focus-only-hint')?.textContent).toContain('these works and nothing else')
+    wrapper.unmount()
+  })
+
+  it('sends the include-only answer with everything else Save carries', async () => {
+    const wrapper = mountPanel({ method: 'literature-review', works: ['A Book Of Essays'] })
+    await openPanel(wrapper)
+    ;(body('scope-focus-only') as HTMLElement).click()
+    await flushPromises()
+    ;(body('scope-save') as HTMLElement).click()
+    await flushPromises()
+
+    const emitted = wrapper.emitted('save') as [[{ focusOnly: boolean; works: string[] }]]
+    expect(emitted[0][0].focusOnly).toBe(true)
+    expect(emitted[0][0].works).toEqual(['A Book Of Essays'])
+    wrapper.unmount()
+  })
+
+  it('has no switch under a comparison, whose works already are the shelf', async () => {
+    const wrapper = mountPanel({ method: 'compare-sources', works: ['A Study of Uneven Growth', 'Economic Development'] })
+    await openPanel(wrapper)
+    expect(body('scope-focus-only')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('says "only" on the collapsed strip when the works are the whole shelf', () => {
+    const wrapper = mountPanel({ method: 'literature-review', works: ['A Book Of Essays'], focusOnly: true })
+    expect(wrapper.get('[data-testid="scope-panel-summary"]').text()).toContain('1 work only')
     wrapper.unmount()
   })
 

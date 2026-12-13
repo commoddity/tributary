@@ -105,6 +105,8 @@ export type ResearchTurnPayload = {
   exports?: Record<string, string>;
   failed?: boolean;
   scoped?: boolean;
+  /** The reader's own choice to search only the named works, which scoped reports. */
+  focus_only?: boolean;
   expect?: {
     title: string;
     author?: string;

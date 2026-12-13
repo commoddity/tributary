@@ -150,6 +150,9 @@ const scopeKinds = ref<{ kind: string; count: number }[]>([])
 const scopeKindsOn = ref<string[]>([])
 const scopeNewsMode = ref<NewsMode>('all')
 const scopeWorks = ref<string[]>([])
+/** scopeFocusOnly is whether the chosen works are the whole shelf rather than an
+ * addition to it. It is the reader's answer, and the harvest must keep it. */
+const scopeFocusOnly = ref(false)
 /** scopeWorkKinds is each chosen work's media type, so the panel can warn before a
  * deselected pill takes a work away. */
 const scopeWorkKinds = ref<Record<string, string>>({})
@@ -453,10 +456,13 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
     const scope = firstQuestion ? { kinds: scopeKindsOn.value, newsMode: scopeNewsMode.value } : {}
     const chosenMethod = method || (firstQuestion ? scopeMethod.value : '')
     const chosenWorks = firstQuestion ? scopeWorks.value : works
-    // Under compare-sources the chosen works confine the search, so the narrower
-    // question is what the reader asked for rather than a shelf added to the corpus.
-    // With no works chosen the method compares the whole corpus, so nothing is confined.
-    const confine = firstQuestion ? (chosenMethod === 'compare-sources' && chosenWorks.length > 0) : focusOnly
+    // Two things confine a first question's search to named works, and both are the
+    // reader's answer: the comparison method, whose works ARE the question, and the
+    // setup's include-only switch. With no works chosen there is nothing to confine.
+    const filterMethod = chosenMethod === 'compare-sources'
+    const confine = firstQuestion
+      ? chosenWorks.length > 0 && (filterMethod || scopeFocusOnly.value)
+      : focusOnly
     const job = await createResearch(question, chosenMethod, conversationId.value, followUpOf, chosenWorks, confine, scope)
     researchJobId.value = job.id
     researchState.value = job.state
@@ -665,11 +671,13 @@ function saveScope(choice: {
   newsMode: NewsMode
   works: string[]
   workKinds: Record<string, string>
+  focusOnly: boolean
 }) {
   scopeMethod.value = choice.method
   scopeKindsOn.value = choice.selectedKinds
   scopeNewsMode.value = choice.newsMode
   scopeWorks.value = choice.works
+  scopeFocusOnly.value = choice.focusOnly
   // Only the works still chosen need a media type: a dropped work's kind would
   // warn about a work the question does not name.
   const kept: Record<string, string> = {}
@@ -1543,6 +1551,7 @@ function answerError(message: string): string {
                   :news-mode="scopeNewsMode"
                   :works="scopeWorks"
                   :work-kinds="scopeWorkKinds"
+                  :focus-only="scopeFocusOnly"
                   :source-results="scopeSourceResults"
                   :source-searching="scopeSourceSearching"
                   @save="saveScope"
@@ -1614,6 +1623,7 @@ function answerError(message: string): string {
                     :concepts="message.payload.concepts ?? []"
                     :works="message.payload.works ?? []"
                     :scoped="message.payload.scoped ?? false"
+                    :focus-only="message.payload.focus_only ?? false"
                     :expected="message.payload.expect ?? []"
                     :relations="message.payload.relations ?? []"
                     :spent="planSpent(message.payload)"
