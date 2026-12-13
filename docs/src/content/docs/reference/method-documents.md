@@ -15,8 +15,48 @@ A method file is Markdown. It opens with YAML front matter between lines that co
 | `description` | yes | One sentence a person can scan. |
 | `when_to_use` | yes | When this method fits the question. |
 | `glossary` | no | A mapping of term to the sense this method uses. |
+| `works` | no | `filter` confines a search to the works the reader chose; `add` reads them in addition to the corpus. Absent means the method has no works control. |
+| `requires` | no | What the plan must satisfy before this method can run. See below. |
 
 The text after the closing `---` is the procedure. It must not be empty. `name`, `description`, and `when_to_use` must not be blank and must not contain a line break. `name` is at most 200 characters and the other two at most 500. An unknown front-matter key is an error. A glossary that is not a mapping, or a term or sense that is blank, is an error. The error names the file. A file larger than 64 KiB is rejected.
+
+### Per-stage instructions
+
+The procedure is divided by three headings, so each stage of a research run reads only the advice written for it:
+
+```markdown
+---
+name: compare-sources
+description: Set two or more sources beside each other on one question.
+when_to_use: The question asks whether sources agree.
+---
+
+## Plan
+
+What the planner should make the plan contain.
+
+## Harvest
+
+What the harvester should look for, and what to keep as evidence.
+
+## Write
+
+How the writer should arrange the report.
+```
+
+A heading that is missing falls back to the whole body for that stage, and a body with no heading at all is used by every stage. That fallback is deliberate: an operator file written before the sections existed keeps behaving exactly as it did, and no stage is ever left without an instruction.
+
+### Requirements
+
+`requires` declares what a plan must satisfy. It is a closed set:
+
+| Key | Meaning |
+| --- | --- |
+| `min_works` | The fewest distinct works a plan must name, or none to compare against the whole corpus. |
+| `stated_range` | The reader must have answered the date question, even if the answer is all time. |
+| `message` | What the reader sees when the requirement is unmet. It carries no colon. |
+
+A requirement with no `message` is an error, and so is an unknown key. `min_works` is checked against a drafted or edited plan; `stated_range` is checked when the question is created, because only the request knows whether the reader answered. The `GET /v1/research/methods` response carries each method's requirement as one sentence, which is what the plan panel shows.
 
 ## Shipped methods
 
