@@ -1,6 +1,6 @@
 # T68 — Sub-question editing
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T67
@@ -32,24 +32,26 @@ side.
 | 2026-12-11 | created | — | Pending | First F15 slice; splits out of the F10 grill | |
 | 2026-12-12 | reality-checked | Pending | Pending | Reorder guarantee qualified by the method's section set; the panel it edits is the dock's checkpoint mode (T71) | |
 | 2026-12-13 | planned | Pending | Planned | Regeneration scoped to changed lines; a reorder calls no model; client queries ignored | |
+| 2026-12-13 | started | Planned | InProgress | The edit diff, the regeneration call and a defect T67's eval found | |
+| 2026-12-13 | completed | InProgress | Done | Four slices, one of them the contradiction-marker fix | |
 
 ## Requirements
 
-- [ ] A sub-question's text is editable in the checkpoint's panel — the dock's modify-plan mode
+- [x] A sub-question's text is editable in the checkpoint's panel — the dock's modify-plan mode
       (T71), not a separate control. Saving writes through `PATCH /v1/research/{id}/plan` with
       the revision guard; no second write path.
-- [ ] A changed sub-question keeps its id and its position unless the reader moves it; ids are
+- [x] A changed sub-question keeps its id and its position unless the reader moves it; ids are
       what relations and evidence key on.
-- [ ] The server regenerates the queries for a changed sub-question with one utility call and
+- [x] The server regenerates the queries for a changed sub-question with one utility call and
       validates the plan with `research.Validate` before storing. A client never invents queries.
-- [ ] Reordering sub-questions writes the new order through the same endpoint. The report's
+- [x] Reordering sub-questions writes the new order through the same endpoint. The report's
       sections follow that order under `literature-review`; under a method that constrains the
       section set, the order is the tie-break inside a group (F11's Decision 6).
-- [ ] The regenerated queries reach the harvest prompt; a test proves they are used, not merely
+- [x] The regenerated queries reach the harvest prompt; a test proves they are used, not merely
       stored.
-- [ ] The free-text instruction path stays, but it is no longer the only control.
-- [ ] A stale revision is still refused, including after a reorder-only edit.
-- [ ] The plan turn in the thread shows the edited text after a reload.
+- [x] The free-text instruction path stays, but it is no longer the only control.
+- [x] A stale revision is still refused, including after a reorder-only edit.
+- [x] The plan turn in the thread shows the edited text after a reload.
 
 ## Verification
 
@@ -150,9 +152,74 @@ regeneration call), `backend/api/research.go` (the error mapping), `backend/rese
 | S1 | Record the sub-question editing plan. | `e2c599a` |
 | S2 | Regenerate the queries of a line the reader rewrote. | `208fa1d` |
 | S3 | Keep a contradiction claim's citation numbers honest. | `954d716` |
-| S4 | Prove a regenerated query reaches the harvest. | — |
+| S4 | Prove a regenerated query reaches the harvest. | `bb1b83b` |
+| S5 | Record close-out for sub-question editing. | — |
 
 S3 is a defect T67's eval run found: a contradiction claim kept the model's raw chunk
 ids while every other paragraph was rewritten, so the report printed `[77]` beside a
 real `[10]`. Found on T67's branch, fixed here because T67 had closed.
 
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| Failing test before the fix | `TestARewrittenLineGetsFreshQueriesAndItsSiblingsKeepTheirs`, `TestAReorderCallsNoModel`, `TestAnUnknownLineIdIsRefusedNamingIt` and `TestAClaimCarryingItsOwnMarkerDoesNotLeakARawChunkID` each failed first for the intended reason |
+| Non-vacuity | returning the incoming queries unchanged makes the rewrite test fail; appending a marker to a claim that has one makes the marker test print `[1] [1]` |
+
+S3 arrived from a different direction than the plan expected: it fixes a defect T67's paid eval
+run found in the *report*, not in the edit path. T67 had closed by then, so it lands here and is
+recorded in both task files.
+
+### Definition of done
+
+- Correctness: acceptance criteria met; behaviour exercised through the unit suite and the CLI.
+- Security: `applyEdits` compares ids against the stored plan and refuses an unknown one, so a
+  client cannot introduce a sub-question through this endpoint. Regenerated text comes from the
+  model, and the client's own `queries` are ignored.
+- Observability: Nothing to observe — the edit path already logs through the plan-turn refresh.
+- Public interface: `PATCH /plan` now also regenerates queries; the OpenAPI description says so.
+  No route changed.
+- Docs: covered by the OpenAPI description; the concepts page already describes the endpoint.
+- No irreversible step.
+
+## Learnings
+
+**A bounded diff is what makes a server-side regeneration safe.** The model call is per changed
+line, and a line whose text did not change keeps its queries byte-identically. Without that, an
+edit to line one could silently change what line three searches, and the reader would have no
+way to see it: the queries are deliberately not shown at the checkpoint.
+
+**A reorder is not an edit.** It was tempting to route every submitted plan through the same
+regeneration, which would have made a drag of two lines cost a model call and could have
+rewritten queries the reader never touched. Comparing text per id makes "nothing changed" a
+zero-call path.
+
+Dialectic: no new class. The defect S3 fixes is a citation-plumbing bug, and the rule it violates
+— every claim resolves to a verified passage, including one inside a contradiction — is already
+stated in `harness.mdc`.
+
+## Manual test
+
+1. Start the local stack.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Ask a question, then edit one sub-question's text at the checkpoint.
+
+   Success: the plan is accepted, and the edited line's queries change while the other lines'
+   queries do not (visible in the debug bundle's `plan`).
+
+3. Reorder two sub-questions and approve.
+
+   Success: the plan is accepted and the report's sections follow the new order under
+   `literature-review`.
+
+4. Submit an edit naming a sub-question id that does not exist.
+
+   Success: HTTP 400 `invalid_plan`, and the message names the id.
