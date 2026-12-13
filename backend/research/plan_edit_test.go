@@ -148,6 +148,61 @@ func planService(answers ...string) *Service {
 	}
 }
 
+func editServiceWithModel(t *testing.T, stored Plan, checkpoint *recordingCheckpoint, m *scriptModel) (*Service, uuid.UUID) {
+	t.Helper()
+	svc, jobID := editService(t, stored, checkpoint)
+	svc.Model = m
+	return svc, jobID
+}
+
+func TestAPlanEditThatRedefinesAnIdeaAsksForNewArrows(t *testing.T) {
+	checkpoint := &recordingCheckpoint{}
+	m := &scriptModel{texts: []string{relationAnswer(t,
+		Relation{From: "p1", To: "p2", Relation: "presupposes", Why: "The second period reads the first back."},
+	)}}
+	svc, jobID := editServiceWithModel(t, twoPeriodPlan(), checkpoint, m)
+
+	incoming := twoPeriodPlan()
+	incoming.Concepts[0].Sense = "the first formulation, as the reader now reads it"
+	if _, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if m.calls == 0 {
+		t.Fatal("an idea edit was stored without asking the model for new arrows")
+	}
+	var written Plan
+	if err := json.Unmarshal(checkpoint.written, &written); err != nil {
+		t.Fatal(err)
+	}
+	if len(written.Relations) != 1 || written.Relations[0].Relation != "presupposes" {
+		t.Fatalf("relations = %+v, want the redrafted arrow", written.Relations)
+	}
+}
+
+func TestAPlanEditThatOnlyRewritesAQuestionLeavesTheArrowsAsThePlannerWroteThem(t *testing.T) {
+	checkpoint := &recordingCheckpoint{}
+	stored := twoPeriodPlan()
+	stored.Relations = []Relation{
+		{From: "p1", To: "p2", Relation: "determines", Why: "The first period sets the second."},
+	}
+	m := &scriptModel{texts: []string{`{"queries":["the first formulation"],"rationale":"Locates it."}`}}
+	svc, jobID := editServiceWithModel(t, stored, checkpoint, m)
+
+	incoming := twoPeriodPlan()
+	incoming.Relations = stored.Relations
+	incoming.SubQuestions[0].Text = "A rewritten line of inquiry"
+	if _, err := svc.UpdatePlan(context.Background(), "owner", jobID, 1, incoming); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	var written Plan
+	if err := json.Unmarshal(checkpoint.written, &written); err != nil {
+		t.Fatal(err)
+	}
+	if len(written.Relations) != 1 || written.Relations[0].Relation != "determines" {
+		t.Fatalf("relations = %+v, want the planner's own arrow untouched", written.Relations)
+	}
+}
+
 func TestAConceptTheReaderIntroducedIsMarkedAsTheirs(t *testing.T) {
 	stored := twoPeriodPlan()
 	incoming := twoPeriodPlan()
