@@ -57,12 +57,15 @@ A heading that is missing falls back to the whole body for that stage, and a bod
 | `stated_range` | The reader must have answered the date question, even if the answer is all time. |
 | `message` | What the reader sees when the works or range requirement is unmet. It carries no colon. |
 | `periods_message` | What the reader sees when `min_periods` is unmet. Required with `min_periods`, because a method can declare both a scope requirement and a period one and they are refused at different moments. |
+| `summary` | The one line the setup shows instead of the composed requirement. Optional, and worth setting when the conditions read wrong as a list. |
 
 A requirement with no message is an error, and so is an unknown key. `min_works` and
 `min_periods` are checked against a drafted or edited plan; `stated_range` is checked when the
 question is created, because only the request knows whether the reader answered. The `GET
 /v1/research/methods` response carries each method's requirement as one sentence, which is what
-the plan panel shows.
+the plan panel shows: the declared `summary` when there is one, otherwise one composed from the
+conditions. That response also carries `needs_range`, true for a method declaring `stated_range`,
+which is what makes the setup draw its All time switch and date fields.
 
 ## Shipped methods
 
