@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 // Relations is the only vocabulary a skeleton may use.
@@ -145,9 +148,28 @@ type Relation struct {
 	Why string `json:"why,omitempty"`
 }
 
-// Validate checks a plan against the method names the loader knows.
-// It does not merge concepts that share a term.
+// CheckScopeRequirement enforces the part of a method's declaration that only the
+// create request can answer: whether the reader stated a range.
+func CheckScopeRequirement(method string, reqs map[string]skills.Requirements, scope store.JobScope) error {
+	req, ok := reqs[method]
+	if !ok || !req.StatedRange || scope.RangeStated {
+		return nil
+	}
+	return fmt.Errorf("research: %s", req.Message)
+}
+
+// Validate checks a plan against the method names the loader knows, using the
+// requirements the shipped methods declare. It does not merge concepts that share
+// a term.
 func Validate(plan Plan, methods []string) error {
+	return ValidateAgainst(plan, methods, skills.ShippedRequirements())
+}
+
+// ValidateAgainst checks a plan against a requirement set the caller resolved, so
+// a service that loaded operator methods can pass their declarations too. Only the
+// work-count requirement is checked here: a stated range is a property of the
+// create request, so CheckScope enforces it where the scope is known.
+func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Requirements) error {
 	if plan.Version == "" {
 		return fmt.Errorf("research: plan version is empty")
 	}
@@ -206,8 +228,8 @@ func Validate(plan Plan, methods []string) error {
 	if sources > maxSources {
 		return fmt.Errorf("research: plan has %d sources, the most a checkpoint shows is %d", sources, maxSources)
 	}
-	if plan.Method == methodCompareSources && sources == 1 {
-		return fmt.Errorf("research: compare-sources needs at least two works to compare, or none to compare against the whole corpus")
+	if req, ok := reqs[plan.Method]; ok && req.MinWorks > 0 && sources > 0 && sources < req.MinWorks {
+		return fmt.Errorf("research: %s", req.Message)
 	}
 	for _, c := range plan.Concepts {
 		if _, ok := ids[c.ID]; ok {

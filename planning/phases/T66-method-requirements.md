@@ -232,4 +232,5 @@ Key files:
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the method requirement plan. | `d4e18c4` |
-| S2 | Declare what a method requires in its front matter. | — |
+| S2 | Declare what a method requires in its front matter. | `c0c3834` |
+| S3 | Refuse a plan that misses its method's requirement. | — |
