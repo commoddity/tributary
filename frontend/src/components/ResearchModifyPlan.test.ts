@@ -160,6 +160,26 @@ describe('ResearchModifyPlan layout', () => {
     wrapper.unmount()
   })
 
+  it('counts only the ideas the block lists, not the works it leaves to the works block', () => {
+    const wrapper = mountPlan(plan)
+    const badge = el('plan-section-ideas-trigger').querySelector('.tabular-nums')
+    expect(badge?.textContent?.trim()).toBe('2')
+    wrapper.unmount()
+  })
+
+  it('counts only the arrows whose endpoints still exist', () => {
+    const wrapper = mountPlan({
+      ...plan,
+      relations: [
+        ...plan.relations,
+        { from: 'c3', to: 'gone', relation: 'expresses', sentence: 'x', why: 'y' },
+      ],
+    })
+    const badge = el('plan-section-connections-trigger').querySelector('.tabular-nums')
+    expect(badge?.textContent?.trim()).toBe('1')
+    wrapper.unmount()
+  })
+
   it('gives every block an uppercase heading and a sentence saying what it is', () => {
     const wrapper = mountPlan(plan)
     for (const name of ['questions', 'works', 'ideas', 'connections']) {

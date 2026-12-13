@@ -223,6 +223,25 @@ const missingWorks = computed(() =>
   (props.works ?? []).filter((work) => !work.in_corpus).map((work) => work.title),
 )
 
+/** isSourceKind names a concept that is a work or a person rather than an idea. The Focus
+ * works block owns those, so a count of the ideas must not include them. */
+function isSourceKind(kind: string | undefined): boolean {
+  const normal = (kind ?? '').toLowerCase().trim()
+  return normal === 'work' || normal === 'actor'
+}
+
+/** ideaCount is the ideas the block actually lists, which is what its badge claims. */
+const ideaCount = computed(
+  () => skeletonConcepts.value.filter((concept) => !isSourceKind(concept.kind)).length,
+)
+
+/** arrowCount is the arrows the block actually lists: an arrow whose endpoint is gone is
+ * dropped by the list, so counting it here would overstate the block. */
+const arrowCount = computed(() => {
+  const known = new Set(skeletonConcepts.value.map((concept) => concept.id ?? ''))
+  return skeletonRelations.value.filter((rel) => known.has(rel.from) && known.has(rel.to)).length
+})
+
 /** suggestedWorks are preview hits the plan does not already read. */
 const suggestedWorks = computed(() => {
   const already = new Set(
@@ -609,11 +628,11 @@ function confirmStartDiscarding() {
       </PlanSection>
 
       <PlanSection
-        v-if="(concepts ?? []).length > 0"
+        v-if="ideaCount > 0"
         name="ideas"
         title="The ideas"
         note="The terms the argument turns on."
-        :count="(concepts ?? []).length"
+        :count="ideaCount"
         :open="openSection === 'ideas'"
         @open="chooseSection"
       >
@@ -626,15 +645,14 @@ function confirmStartDiscarding() {
       </PlanSection>
 
       <PlanSection
-        v-if="(relations ?? []).length > 0"
+        v-if="arrowCount > 0"
         name="connections"
         title="How they connect"
         note="The arrows between the ideas, and what each one claims."
-        :count="(relations ?? []).length"
+        :count="arrowCount"
         :open="openSection === 'connections'"
         @open="chooseSection"
-      >
-        <PlanRelations
+      >        <PlanRelations
           :concepts="skeletonConcepts"
           :relations="skeletonRelations"
           :busy="busy"
