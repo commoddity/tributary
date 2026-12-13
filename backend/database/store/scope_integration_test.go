@@ -127,7 +127,8 @@ func TestAFocusWorkSurvivesTheStoreAndTheClaim(t *testing.T) {
 	}
 }
 
-func TestAFollowUpKeepsItsParentsScope(t *testing.T) {	ctx := t.Context()
+func TestAFollowUpKeepsItsParentsScope(t *testing.T) {
+	ctx := t.Context()
 	owner := scopeOwner(t)
 	parent, err := testStore.CreateResearchJob(ctx, owner, "first", "compare-sources", uuid.Nil, nil, 0.1, time.Now())
 	if err != nil {
