@@ -95,13 +95,20 @@ func TestValidatePlan(t *testing.T) {
 	}
 }
 
-// TestValidateRequiresAGloss guards the diagram's own text.
-func TestValidateRequiresAGloss(t *testing.T) {
+// TestValidateDerivesTheDiagramLabel guards the label the diagram draws: a reader edits
+// an idea's meaning once, and the node text follows from it rather than being a second
+// field to keep in step.
+func TestValidateDerivesTheDiagramLabel(t *testing.T) {
 	methods := []string{"literature-review"}
 	plan := samplePlan()
 	plan.Concepts[0].Gloss = ""
-	if err := Validate(plan, methods); err == nil {
-		t.Fatal("an idea with no gloss was accepted")
+	plan.Concepts[0].Sense = "what extraction leaves behind"
+	got, err := Normalize(plan, methods)
+	if err != nil {
+		t.Fatalf("an idea with a meaning but no label was refused: %v", err)
+	}
+	if got.Concepts[0].Gloss != "what extraction leaves behind" {
+		t.Fatalf("gloss = %q, want the idea's meaning", got.Concepts[0].Gloss)
 	}
 	sources := samplePlan()
 	sources.Concepts = []Concept{{ID: "c1", Term: "How Europe Underdeveloped Africa", Kind: "work"}}

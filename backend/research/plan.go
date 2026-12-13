@@ -271,10 +271,10 @@ func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Require
 		if isSourceKind(plan.Concepts[i].Kind) {
 			continue
 		}
-		plan.Concepts[i].Gloss = clipRunes(strings.TrimSpace(plan.Concepts[i].Gloss), maxGlossRunes)
-		if plan.Concepts[i].Gloss == "" {
-			return Plan{}, fmt.Errorf("research: concept %q has no gloss", plan.Concepts[i].Term)
+		if strings.TrimSpace(plan.Concepts[i].Sense) == "" && strings.TrimSpace(plan.Concepts[i].Gloss) == "" {
+			return Plan{}, fmt.Errorf("research: concept %q has no meaning", plan.Concepts[i].Term)
 		}
+		plan.Concepts[i].Gloss = diagramLabel(plan.Concepts[i])
 	}
 	keptRelations := plan.Relations[:0]
 	for _, rel := range plan.Relations {
@@ -343,6 +343,13 @@ func clipRunes(text string, n int) string {
 		cut = cut[:at]
 	}
 	return strings.TrimSpace(cut)
+}
+
+func diagramLabel(c Concept) string {
+	if label := clipRunes(strings.TrimSpace(c.Gloss), maxGlossRunes); label != "" {
+		return label
+	}
+	return clipRunes(strings.TrimSpace(c.Sense), maxGlossRunes)
 }
 
 func ParsePlan(raw string, methods []string) (Plan, error) {
