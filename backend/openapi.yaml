@@ -1661,6 +1661,14 @@ paths:
         edit elsewhere cannot change what a different line searches. A reorder
         changes only the order and calls no model. `queries` sent by the client are
         ignored. A sub-question id the stored plan does not have is refused.
+
+        A save that changes any assertion the plan makes — a concept's term, sense or
+        kind, a source it reads, or a sub-question's text — also redraws the plan's
+        relations in one utility call, because an arrow is a derived claim and cannot
+        survive the terms it describes being redefined. The returned arrows are kept
+        only when both endpoints exist, the predicate is one of the seven, and the
+        claim is present. `relations` sent by the client are ignored: authoring the
+        argument is the planner's work, so the panel shows them read-only.
       parameters:
         - name: id
           in: path
@@ -1708,6 +1716,15 @@ paths:
               schema: {$ref: "#/components/schemas/Error"}
         "409":
           description: The plan is stale, or the job is not awaiting review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "502":
+          description: >
+            The changed plan's arrows could not be redrawn, so nothing was written.
+            A save that changes any assertion the plan makes redrafts its relations
+            first; keeping the old ones would describe a plan the caller has left
+            behind. Retrying is the way forward. Code `relations_underived`.
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
