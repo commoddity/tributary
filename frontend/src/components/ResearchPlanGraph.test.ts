@@ -257,6 +257,37 @@ describe('rank-skipping edges', () => {
   })
 })
 
+describe('a plan whose arrows form a cycle', () => {
+  const cyclic = [
+    { id: 'mass_party_authoritarianism', term: 'mass-party authoritarian rule' },
+    { id: 'security_apparatus_authoritarianism', term: 'security-apparatus authoritarian rule' },
+    { id: 'coercive_repression', term: 'coercive repression' },
+  ]
+  const cyclicRelations = [
+    { from: 'mass_party_authoritarianism', to: 'security_apparatus_authoritarianism', relation: 'contradicts' },
+    { from: 'security_apparatus_authoritarianism', to: 'coercive_repression', relation: 'presupposes' },
+    { from: 'coercive_repression', to: 'security_apparatus_authoritarianism', relation: 'reproduces' },
+  ]
+
+  it('lays out instead of looping forever', () => {
+    const graph = buildGraph(cyclic, cyclicRelations)
+    expect(graph.nodes).toHaveLength(3)
+    expect(graph.edges).toHaveLength(3)
+    expect(graph.height).toBeGreaterThan(0)
+  })
+
+  it('still ranks a chain by depth around the cycle', () => {
+    const graph = buildGraph(cyclic, cyclicRelations)
+    const at = (id: string) => graph.nodes.find((n) => n.id === id)!
+    expect(at('mass_party_authoritarianism').position.y).toBeLessThan(
+      at('security_apparatus_authoritarianism').position.y,
+    )
+    expect(at('security_apparatus_authoritarianism').position.y).toBeLessThan(
+      at('coercive_repression').position.y,
+    )
+  })
+})
+
 describe('segmentHitsBox', () => {
   const box = { left: 342, right: 494, top: 116, bottom: 163 }
 
