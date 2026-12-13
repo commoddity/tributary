@@ -145,8 +145,9 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   when `TRIBUTARY_E2E_LIVE=1`. **What is not proven, and why.** A live spec did not render its
   plan card on this machine — sign-in completed, discovery found a thread, and the card never
   appeared — so the rework stood on typecheck, lint and the stubbed suite alone. **That cause is
-  now known and fixed.** The card never appeared because the tab's main thread was spinning: `depthOf` in `frontend/src/lib/plan-graph.ts` re-relaxes around a cycle
-  forever, and the only thread holding a live plan draws
+  now known and fixed.** The card never appeared because the tab's main thread was spinning:
+  `depthOf` in `frontend/src/lib/plan-graph.ts` re-relaxes around a cycle forever, and the only
+  thread holding a live plan draws
   `security_apparatus_authoritarianism → coercive_repression → security_apparatus_authoritarianism`.
   A plan with a two-way pair — which the relation prompt permits, since `contradicts` and
   `reproduces` read correctly in both directions — hung the page on open, and a screenshot
@@ -165,6 +166,22 @@ It comes last because it needs the field (T64), the job's scope (T65), the requi
   14.1s with one. **The paid call wrote no `usage_events` row** and `spend_usd` did not move:
   `patchPlan` has no limiter, so the redraft is the one metered-path gap left in the plan
   editor. Recorded, not fixed — it is a metering decision rather than a display bug.
+- **The live browser specs: two run, four need data this environment lacks.** With the cycle
+  fixed, `plan-diagram` and `plan-diagram-7` pass against the real thread. Two genuine spec
+  bugs surfaced doing it. `locator.isVisible()` does not retry, so its `timeout` option waits
+  for nothing: `plan-diagram` read the page once, immediately after navigation, and reported
+  "none of the plans drew a diagram" while the diagram drew a second later — it now uses a
+  named `appearsWithin` helper built on `waitFor`. And `findPlanPreview` counted `expect` on
+  the plan payload, which is not what the card draws: a confined plan hides **Search results**
+  and drops works the plan already names, so it selected threads that render no block. Both
+  predicates now mirror the card's own rule. The remaining four are not defects: two fail on
+  `requireThread` because this database holds exactly one plan thread with no report, one
+  needs a plan carrying preview suggestions that is not confined to its own works, and
+  `follow-up-hint` asks for a composer that names the thread's state — but the only thread here
+  has a plan awaiting review, where the plan dock replaces the composer by design, so that spec
+  needs a thread in a different state (harvesting, or one with a report) rather than a fixed id.
+  Making them pass needs a paid research turn (or a curated fixture), which is the operator's
+  call rather than a quiet side effect of this run.
 - **Deferred: the setup panel's Build a Timeline date controls.** `build-a-timeline` declares
   `stated_range: true`, but the panel has no date inputs and never sends `range_stated`, so
   `rangeStated(nil)` reads as stated and the requirement passes without ever asking the reader.
