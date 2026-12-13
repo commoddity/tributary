@@ -142,3 +142,10 @@ regeneration call), `backend/api/research.go` (the error mapping), `backend/rese
 - Adding or deleting a sub-question through this endpoint.
 - Per-line pins and constraint chips (T69).
 - The panel's control (T71).
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the sub-question editing plan. | `e2c599a` |
+| S2 | Regenerate the queries of a line the reader rewrote. | — |

@@ -941,6 +941,16 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if job.Owner != owner {
 		return View{}, ErrNotFound
 	}
+	var stored Plan
+	if len(job.Plan) > 0 {
+		if err := json.Unmarshal(job.Plan, &stored); err != nil {
+			return View{}, err
+		}
+	}
+	plan, err = applyEdits(ctx, s.Model, s.Loader, stored, plan)
+	if err != nil {
+		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
+	}
 	if err := Validate(plan, s.MethodNames); err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
