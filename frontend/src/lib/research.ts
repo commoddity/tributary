@@ -7,6 +7,8 @@ export type ResearchConcept = {
   kind: string
   period?: string
   sense?: string
+  /** A few words for the diagram node, when the plan gave one apart from `sense`. */
+  gloss?: string
   added_by_reader?: boolean
 }
 
@@ -14,6 +16,8 @@ export type ResearchRelation = {
   from: string
   to: string
   relation: string
+  /** One sentence on what the relation claims, shown under the arrow. */
+  why?: string
 }
 
 export type ResearchSubQuestion = {

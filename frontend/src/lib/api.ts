@@ -59,7 +59,16 @@ export type ResearchTurnPayload = {
   unanswered?: string[];
   summary?: string;
   sub_questions?: { id: string; text: string; rationale?: string }[];
-  concepts?: { id?: string; term: string; kind: string; period?: string; sense?: string }[];
+  concepts?: {
+    id: string;
+    term: string;
+    kind: string;
+    period?: string;
+    sense?: string;
+    /** What the diagram node shows, which is not the sense restated. */
+    gloss?: string;
+    added_by_reader?: boolean;
+  }[];
   works?: {
     title: string;
     author?: string;
@@ -68,7 +77,7 @@ export type ResearchTurnPayload = {
     /** True for a work the reader added, which is the only kind removable. */
     added_by_reader?: boolean;
   }[];
-  relations?: { from: string; to: string; relation: string; sentence: string }[];
+  relations?: { from: string; to: string; relation: string; sentence: string; why?: string }[];
   method?: string;
   version?: string;
   state?: string;

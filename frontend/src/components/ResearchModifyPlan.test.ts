@@ -229,6 +229,32 @@ describe('ResearchModifyPlan', () => {
     expect(empty.find('[data-testid="research-plan-subquestions"]').exists()).toBe(false)
   })
 
+  it('emits the skeleton the reader shaped, and nothing when they left it alone', async () => {
+    const wrapper = mount(ResearchModifyPlan, { props: plan })
+    await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="plan-skeleton-sense"]').setValue('what extraction leaves behind')
+    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: { concepts: { sense: string }[] } | null }]]
+    const senses = (emitted[0][0].skeleton?.concepts ?? []).map((concept) => concept.sense)
+    expect(senses).toContain('what extraction leaves behind')
+  })
+
+  it('sends no skeleton when the reader changed only a source', async () => {
+    const wrapper = mount(ResearchModifyPlan, {
+      props: {
+        ...plan,
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true, added_by_reader: true }],
+      },
+    })
+    await wrapper.get('[data-testid="research-plan-modify-toggle"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-remove-source"]').trigger('click')
+    await wrapper.get('[data-testid="research-plan-modify-apply"]').trigger('click')
+
+    const emitted = wrapper.emitted('modify') as [[{ skeleton: unknown }]]
+    expect(emitted[0][0].skeleton).toBeNull()
+  })
+
   it('searches only when the reader asks to', async () => {
     const wrapper = mount(ResearchModifyPlan, { props: plan })
     await wrapper.get('[data-testid="research-plan-source-search"]').setValue('growth')

@@ -209,6 +209,8 @@ type PlanModificationEvent = {
   instruction: string
   /** subQuestions is every line with the reader's staged text, in plan order. */
   subQuestions?: { id: string; text: string }[]
+  /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
+  skeleton?: { concepts: ResearchPlan['concepts']; relations: ResearchPlan['relations'] } | null
   thenApprove?: boolean
 }
 
@@ -553,8 +555,10 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
       const rewritten = change.subQuestions?.find((item) => item.id === line.id)
       return rewritten && rewritten.text !== line.text ? { ...line, text: rewritten.text } : line
     }),
-    concepts: [...(job.plan.concepts ?? [])],
-    relations: [...(job.plan.relations ?? [])],
+    // A shaped skeleton is the whole set, so the work controls below edit it
+    // rather than the plan the reader was looking at before they shaped it.
+    concepts: [...(change.skeleton?.concepts ?? job.plan.concepts ?? [])],
+    relations: [...(change.skeleton?.relations ?? job.plan.relations ?? [])],
   }
   const removed = new Set((change.removedSources ?? []).map((title) => title.trim().toLowerCase()))
   const gone = new Set(
@@ -586,7 +590,7 @@ function applyDiff(job: ResearchJob, change: PlanModificationEvent): ResearchPla
   }
   const rewrote = plan.sub_questions.some((line, at) => line.text !== (job.plan.sub_questions ?? [])[at]?.text)
   const changed =
-    change.method !== '' || gone.size > 0 || change.addedSources.length > 0 || rewrote
+    change.method !== '' || gone.size > 0 || change.addedSources.length > 0 || rewrote || change.skeleton != null
   return changed ? plan : null
 }
 
@@ -1564,6 +1568,7 @@ function answerError(message: string): string {
           :method="activePlan.payload?.method ?? ''"
           :methods="researchMethods"
           :concepts="activePlan.payload?.concepts ?? []"
+          :relations="activePlan.payload?.relations ?? []"
           :sub-questions="activePlan.payload?.sub_questions ?? []"
           :works="activePlan.payload?.works ?? []"
           :suggestions="activePlan.payload?.expect ?? []"

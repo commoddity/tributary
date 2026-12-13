@@ -13,11 +13,11 @@ import {
 } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import MethodPicker from '@/components/MethodPicker.vue'
+import PlanSkeletonEditor from '@/components/PlanSkeletonEditor.vue'
 import type { SourceOption } from '@/lib/research'
+import type { ResearchConcept, ResearchRelation } from '@/lib/research'
 import { METHOD_EXPLAINER, METHOD_HINT, methodLabel } from '@/lib/method-label'
-
 type PlanSubQuestion = { id: string; text: string; rationale?: string }
-type PlanConcept = { id?: string; term: string; kind?: string; period?: string; sense?: string; gloss?: string }
 type PlanMethod = { name: string; description?: string; when_to_use?: string }
 type PlanWork = {
   title: string
@@ -30,7 +30,8 @@ type PlanWork = {
 const props = defineProps<{
   method: string
   methods?: PlanMethod[]
-  concepts: PlanConcept[]
+  concepts: ResearchConcept[]
+  relations?: ResearchRelation[]
   subQuestions: PlanSubQuestion[]
   works?: PlanWork[]
   busy?: boolean
@@ -55,6 +56,8 @@ type PlanModification = {
   instruction: string
   /** subQuestions is every line with the reader's staged text applied, in plan order. */
   subQuestions: PlanSubQuestion[]
+  /** skeleton is the concepts and relations the reader shaped, or null when untouched. */
+  skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] } | null
   /** Set by Start: write the change, then approve. */
   thenApprove?: boolean
 }
@@ -105,6 +108,11 @@ const pickerQuery = ref('')
 /** stagedTexts holds a rewritten line keyed by sub-question id, so a sibling
  * keeps the text it had rather than being resent from a stale copy. */
 const stagedTexts = ref<Record<string, string>>({})
+
+/** stagedSkeleton is the whole concepts-and-relations set the reader shaped, or
+ * null when they have not touched it. Kept whole rather than as a diff: the
+ * validator's rules are about the set, not about which row moved. */
+const stagedSkeleton = ref<{ concepts: ResearchConcept[]; relations: ResearchRelation[] } | null>(null)
 const planFingerprint = computed(() =>
   JSON.stringify([props.method, props.works ?? [], props.subQuestions ?? []]),
 )
@@ -142,7 +150,8 @@ const dirty = computed(
     addedSources.value.length > 0 ||
     removedStaged.value.length > 0 ||
     instruction.value.trim() !== '' ||
-    rewrittenLines.value.length > 0,
+    rewrittenLines.value.length > 0 ||
+    skeletonChanged.value,
 )
 
 const WORKS_FIXED_HINT =
@@ -203,15 +212,38 @@ const stagedLines = computed(() =>
   (props.subQuestions ?? []).map((line) => ({ ...line, text: textOf(line) })),
 )
 
-function apply() {
-  if (!dirty.value) return
-  emit('modify', {
+const skeletonConcepts = computed<ResearchConcept[]>(() => stagedSkeleton.value?.concepts ?? props.concepts)
+const skeletonRelations = computed<ResearchRelation[]>(
+  () => stagedSkeleton.value?.relations ?? props.relations ?? [],
+)
+
+function stageSkeleton(skeleton: { concepts: ResearchConcept[]; relations: ResearchRelation[] }) {
+  stagedSkeleton.value = skeleton
+}
+
+const skeletonChanged = computed(() => {
+  if (stagedSkeleton.value === null) return false
+  return JSON.stringify(stagedSkeleton.value.concepts) !== JSON.stringify(props.concepts)
+    || JSON.stringify(stagedSkeleton.value.relations) !== JSON.stringify(props.relations ?? [])
+})
+
+/** modification is what both exits emit. One builder, because a staged field added
+ * to one emit site and not the other silently drops the reader's edit. */
+function modification(thenApprove = false): PlanModification {
+  return {
     method: stagedMethodChange.value,
     addedSources: [...addedSources.value],
     removedSources: [...removedStaged.value],
     instruction: instruction.value.trim(),
     subQuestions: stagedLines.value,
-  })
+    skeleton: skeletonChanged.value ? stagedSkeleton.value : null,
+    thenApprove,
+  }
+}
+
+function apply() {
+  if (!dirty.value) return
+  emit('modify', modification())
 }
 
 const confirmStart = ref(false)
@@ -241,14 +273,7 @@ function toggleOpen() {
 
 function confirmStartAndStart() {
   collapseForStart()
-  emit('modify', {
-    method: stagedMethodChange.value,
-    addedSources: [...addedSources.value],
-    removedSources: [...removedStaged.value],
-    instruction: instruction.value.trim(),
-    subQuestions: stagedLines.value,
-    thenApprove: true,
-  })
+  emit('modify', modification(true))
 }
 
 function confirmStartDiscarding() {
@@ -558,6 +583,16 @@ const summary = computed(() => {
               </DialogContent>
             </Dialog>
           </div>
+
+          <!-- The skeleton. T68's close-out said a sub-question was editable here;
+               this is the rest of the plan the reader was promised a say in. -->
+          <PlanSkeletonEditor
+            v-if="(concepts ?? []).length > 0"
+            :concepts="skeletonConcepts"
+            :relations="skeletonRelations"
+            :busy="busy"
+            @update="stageSkeleton"
+          />
 
           <!-- Instruction -->
           <div class="flex w-full flex-col gap-1.5">
