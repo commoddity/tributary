@@ -28,7 +28,7 @@ const maxResearchBody = 16_384
 type ResearchRunner interface {
 	Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (research.View, error)
 	// StartScoped creates a first question with the reader's scope resolved.
-	StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (research.View, error)
+	StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error)
 	// ResolveJobScopeRequest turns a create's request into the ceiling the job stores.
 	ResolveJobScopeRequest(ctx context.Context, req research.JobScopeRequest) (store.JobScope, error)
 	// CheckScopeRequirement refuses a scope its method cannot accept.
@@ -361,7 +361,7 @@ func (h *researchHandler) post(w http.ResponseWriter, r *http.Request) {
 			h.writeScopeErr(w, serr)
 			return
 		}
-		view, err = h.runner.StartScoped(r.Context(), id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, scope)
+		view, err = h.runner.StartScoped(r.Context(), id.Subject, convID, attach, body.Question, body.Method, body.FocusWorks, body.FocusOnly, scope)
 	}
 	if err != nil {
 		h.writeStartErr(w, err, view)

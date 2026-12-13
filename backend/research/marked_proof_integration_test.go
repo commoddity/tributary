@@ -105,7 +105,7 @@ func TestADefaultQuestionCanCiteAMarkedAndAnUnmarkedDocument(t *testing.T) {
 
 	owner := "research-both-" + time.Now().Format("150405.000000000")
 	view, err := svc.StartScoped(ctx, owner, nil, false, "What do these documents say about trade?",
-		"literature-review", nil, store.DefaultScope())
+		"literature-review", nil, false, store.DefaultScope())
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

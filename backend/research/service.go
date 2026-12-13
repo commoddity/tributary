@@ -324,9 +324,10 @@ func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.
 }
 
 // StartScoped creates a first question with the reader's scope already resolved
-// and the works they named carried onto the job.
-func (s *Service) StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (View, error) {
-	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, focusWorks, false, scope)
+// and the works they named carried onto the job. FocusOnly confines the search to
+// those works rather than adding them to the corpus, as a follow-up already can.
+func (s *Service) StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, focusOnly bool, scope store.JobScope) (View, error) {
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, focusWorks, focusOnly, scope)
 }
 
 // ResolveJobScopeRequest turns a create's request into the ceiling the job will
@@ -413,7 +414,7 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 		if followUpOf != uuid.Nil {
 			return s.Engine.CreateFollowUp(ctx, owner, question, method, followUpOf, focusWorks)
 		}
-		return s.Engine.Create(ctx, owner, question, method)
+		return s.Engine.Create(ctx, owner, question, method, focusWorks)
 	}
 	job, err := create()
 	if err != nil {

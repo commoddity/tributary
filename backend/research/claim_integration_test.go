@@ -104,7 +104,7 @@ func TestHarvestWithoutEvidenceFails(t *testing.T) {
 		},
 	}
 	svc.Steps()
-	job, err := svc.Engine.Create(ctx, owner, "q", "literature-review")
+	job, err := svc.Engine.Create(ctx, owner, "q", "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

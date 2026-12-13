@@ -1,9 +1,100 @@
 package research
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
+
+	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/backend/database/store"
 )
+
+func TestAFirstQuestionCarriesItsFocusWorks(t *testing.T) {
+	mem := newMem()
+	raw, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := &scriptModel{texts: []string{string(raw)}, keepAllPrompts: true}
+	writer := &fakeTurns{conv: uuid.New(), attached: true}
+	svc := &Service{
+		Engine:        engine(mem, nil),
+		Model:         asked,
+		MethodNames:   []string{"literature-review"},
+		Conversations: writer,
+	}
+	works := []string{
+		"Stalin: History and Critique of a Black Legend",
+		"Gleichschaltung in Nazi Germany",
+	}
+	if _, err := svc.StartScoped(context.Background(), "owner", nil, true, "How do the two differ?", "", works, false, store.DefaultScope()); err != nil {
+		t.Fatal(err)
+	}
+
+	if !strings.Contains(asked.last, works[0]) {
+		t.Fatalf("the planning prompt never named the pinned work:\n%s", asked.last)
+	}
+	if !strings.Contains(asked.last, works[1]) {
+		t.Fatalf("the planning prompt named only one of the two pinned works:\n%s", asked.last)
+	}
+
+	var stored store.ResearchJob
+	for _, job := range mem.jobs {
+		stored = *job
+	}
+	if len(stored.FocusWorks) != 2 || stored.FocusWorks[0] != works[0] {
+		t.Fatalf("the job stored focus works %v, want %v", stored.FocusWorks, works)
+	}
+
+	payload := writer.turns[0].Payload.(planPayload)
+	if len(payload.Works) == 0 {
+		t.Fatal("the plan turn reports no focus works, which is what the card renders")
+	}
+}
+
+type confiningStore struct {
+	mem     *memStore
+	focusOn bool
+}
+
+func (c *confiningStore) ListResearchJobs(context.Context, string, int) ([]store.ResearchSummary, error) {
+	return nil, nil
+}
+
+func (c *confiningStore) UpdateResearchPlan(_ context.Context, _ uuid.UUID, _ int, _ []byte, _ string) (store.ResearchJob, error) {
+	return store.ResearchJob{}, nil
+}
+
+func (c *confiningStore) SetResearchFocusOnly(_ context.Context, _ uuid.UUID, focusOnly bool) error {
+	c.focusOn = focusOnly
+	return nil
+}
+
+func TestAFirstQuestionCarriesItsFocusOnly(t *testing.T) {
+	mem := newMem()
+	raw, err := json.Marshal(samplePlan())
+	if err != nil {
+		t.Fatal(err)
+	}
+	confining := &confiningStore{mem: mem}
+	svc := &Service{
+		Engine:        engine(mem, nil),
+		Model:         &scriptModel{texts: []string{string(raw)}},
+		MethodNames:   []string{"literature-review"},
+		Conversations: &fakeTurns{conv: uuid.New(), attached: true},
+		Store:         confining,
+	}
+	works := []string{"A Study of Uneven Growth", "Economic Development"}
+	if _, err := svc.StartScoped(context.Background(), "owner", nil, true, "How do they differ?", "literature-review", works, true, store.DefaultScope()); err != nil {
+		t.Fatal(err)
+	}
+	if !confining.focusOn {
+		t.Fatal("a first question dropped the reader's choice to confine the search")
+	}
+}
 
 func TestMergeFocusWorksStopsAtTheSourceCap(t *testing.T) {
 	plan := samplePlan()

@@ -71,7 +71,7 @@ func TestAScopedQuestionSaysWhatItRead(t *testing.T) {
 
 	owner := "research-scoped-" + time.Now().Format("150405.000000000")
 	view, err := svc.StartScoped(ctx, owner, nil, false, "What does the report say?",
-		"literature-review", nil, scope)
+		"literature-review", nil, false, scope)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}

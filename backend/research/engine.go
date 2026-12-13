@@ -120,8 +120,10 @@ type Engine struct {
 }
 
 // Create starts a job in planning.
-func (e *Engine) Create(ctx context.Context, owner, question, method string) (store.ResearchJob, error) {
-	return e.Backend.Create(ctx, owner, question, method, uuid.Nil, nil, e.BudgetUSD, e.now())
+// Create starts a first question. FocusWorks travel with it: a reader who pins a book
+// to the question gets a plan that names it, exactly as a follow-up does.
+func (e *Engine) Create(ctx context.Context, owner, question, method string, focusWorks []string) (store.ResearchJob, error) {
+	return e.Backend.Create(ctx, owner, question, method, uuid.Nil, focusWorks, e.BudgetUSD, e.now())
 }
 
 // CreateFollowUp starts a job that continues a finished one.

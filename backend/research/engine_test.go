@@ -169,7 +169,7 @@ func TestEngineDailyLimit(t *testing.T) {
 	mem.daily = 1
 	eng := engine(mem, nil)
 	mustCreate(t, eng, "q")
-	_, err := eng.Create(context.Background(), "owner", "second", "literature-review")
+	_, err := eng.Create(context.Background(), "owner", "second", "literature-review", nil)
 	var lim *store.ErrLimitReached
 	if !asLimit(err, &lim) || lim.Limit != "daily" {
 		t.Fatalf("err = %v", err)
@@ -202,7 +202,7 @@ func advanceSteps() map[State]Step {
 
 func mustCreate(t *testing.T, eng *Engine, question string) store.ResearchJob {
 	t.Helper()
-	job, err := eng.Create(context.Background(), "owner", question, "literature-review")
+	job, err := eng.Create(context.Background(), "owner", question, "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,6 +438,15 @@ func (m *memStore) SetScope(_ context.Context, id uuid.UUID, scope store.JobScop
 	return nil
 }
 
+func (m *memStore) SetResearchFocusOnly(_ context.Context, id uuid.UUID, focusOnly bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if job := m.jobs[id]; job != nil {
+		job.FocusOnly = focusOnly
+	}
+	return nil
+}
+
 // mustJSON marshals a value for a scripted model answer.
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
@@ -482,7 +491,7 @@ func TestAFailingStepStopsAfterItsBudget(t *testing.T) {
 			return StepResult{}, errors.New("model: all providers failed: near-empty answer")
 		},
 	}
-	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +540,7 @@ func TestASuccessfulStepResetsTheBudget(t *testing.T) {
 			return StepResult{Next: AwaitingReview}, nil
 		},
 	}
-	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -557,7 +566,7 @@ func TestAShutdownIsNotAFailure(t *testing.T) {
 			return StepResult{}, ctx.Err()
 		},
 	}
-	job, err := eng.Create(context.Background(), "owner", "q", "literature-review")
+	job, err := eng.Create(context.Background(), "owner", "q", "literature-review", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

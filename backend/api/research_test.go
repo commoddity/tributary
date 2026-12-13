@@ -380,19 +380,20 @@ type researchFake struct {
 	followUp uuid.UUID
 	asked    string
 	// compiled records that the thread's reports were merged into one turn.
-	compiled    bool
-	scope       store.JobScope
-	scopeErr    error
-	scopeWorks  []string
-	sourceKinds []string
+	compiled       bool
+	scope          store.JobScope
+	scopeErr       error
+	scopeWorks     []string
+	scopeFocusOnly bool
+	sourceKinds    []string
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
 	return f.view, f.err
 }
 
-func (f *researchFake) StartScoped(_ context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, scope store.JobScope) (research.View, error) {
-	f.scope, f.scopeWorks, f.asked = scope, focusWorks, question
+func (f *researchFake) StartScoped(_ context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, focusOnly bool, scope store.JobScope) (research.View, error) {
+	f.scope, f.scopeWorks, f.asked, f.scopeFocusOnly = scope, focusWorks, question, focusOnly
 	return f.view, f.err
 }
 

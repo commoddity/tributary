@@ -33,7 +33,7 @@ func TestWorkersDoNotShareAStep(t *testing.T) {
 	const n = 6
 	ids := make([]uuid.UUID, 0, n)
 	for i := range n {
-		job, err := eng.Create(context.Background(), owner, fmt.Sprintf("q-%d", i), "compare-sources")
+		job, err := eng.Create(context.Background(), owner, fmt.Sprintf("q-%d", i), "compare-sources", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,7 +88,7 @@ func TestResumeAfterCancel(t *testing.T) {
 	}
 	owner := fmt.Sprintf("research-resume-%d", time.Now().UnixNano())
 	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
-	job, err := eng.Create(context.Background(), owner, "q", "build-a-timeline")
+	job, err := eng.Create(context.Background(), owner, "q", "build-a-timeline", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestReviewLoopCanRevisitWriting(t *testing.T) {
 	}
 	owner := fmt.Sprintf("research-review-%d", time.Now().UnixNano())
 	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
-	job, err := eng.Create(context.Background(), owner, "q", "compare-sources")
+	job, err := eng.Create(context.Background(), owner, "q", "compare-sources", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,7 +254,7 @@ func TestADeterministicFailureStopsInPostgres(t *testing.T) {
 	}
 	owner := fmt.Sprintf("research-budget-%d", time.Now().UnixNano())
 	t.Cleanup(func() { discardResearchOwner(context.Background(), st, owner) })
-	job, err := eng.Create(context.Background(), owner, "q", "compare-sources")
+	job, err := eng.Create(context.Background(), owner, "q", "compare-sources", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

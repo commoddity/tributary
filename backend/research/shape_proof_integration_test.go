@@ -156,7 +156,7 @@ func TestOneQuestionThreeShapes(t *testing.T) {
 
 			owner := "research-shape-" + method + "-" + time.Now().Format("150405.000000000")
 			view, err := svc.StartScoped(ctx, owner, nil, false, "How did the coast's trade work?",
-				method, nil, store.DefaultScope())
+				method, nil, false, store.DefaultScope())
 			if err != nil {
 				t.Fatalf("start: %v", err)
 			}
