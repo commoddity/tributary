@@ -26,12 +26,33 @@ type Summary struct {
 	WhenToUse   string
 }
 
-// Method is one loaded document.
+// Method is one loaded document. WorksMode is WorksFilter, WorksAdd or empty.
 type Method struct {
 	Summary
-	Body     string
-	Glossary map[string]string
+	Body      string
+	Glossary  map[string]string
+	Requires  Requirements
+	WorksMode string
 }
+
+// Works control modes a method may declare: WorksFilter confines the search to
+// the chosen works, WorksAdd reads them in addition to the corpus.
+const (
+	WorksFilter = "filter"
+	WorksAdd    = "add"
+)
+
+// Requirements is what a method declares a plan must satisfy. Message is what a
+// reader sees when a requirement is unmet, and it carries no colon because the
+// API strips everything before the first one.
+type Requirements struct {
+	MinWorks    int
+	StatedRange bool
+	Message     string
+}
+
+// Empty reports whether the method declares nothing.
+func (r Requirements) Empty() bool { return r.MinWorks <= 0 && !r.StatedRange }
 
 // Catalog is the shipped examples plus any operator files, sorted by name.
 type Catalog struct {
@@ -48,6 +69,8 @@ type frontMatter struct {
 	Description string            `yaml:"description"`
 	WhenToUse   string            `yaml:"when_to_use"`
 	Glossary    map[string]string `yaml:"glossary"`
+	Works       string            `yaml:"works"`
+	Requires    yaml.Node         `yaml:"requires"`
 }
 
 type loaded struct {
@@ -178,14 +201,24 @@ func parseMethod(path string, raw []byte) (Method, error) {
 	if err != nil {
 		return Method{}, err
 	}
+	requires, err := decodeRequires(path, fm.Requires)
+	if err != nil {
+		return Method{}, err
+	}
+	works, err := decodeWorks(path, fm.Works)
+	if err != nil {
+		return Method{}, err
+	}
 	method := Method{
 		Summary: Summary{
 			Name:        strings.TrimSpace(fm.Name),
 			Description: strings.TrimSpace(fm.Description),
 			WhenToUse:   strings.TrimSpace(fm.WhenToUse),
 		},
-		Body:     strings.TrimSpace(string(body)),
-		Glossary: fm.Glossary,
+		Body:      strings.TrimSpace(string(body)),
+		Glossary:  fm.Glossary,
+		Requires:  requires,
+		WorksMode: works,
 	}
 	if err := checkField(path, "name", method.Name, 200); err != nil {
 		return Method{}, err
@@ -211,7 +244,7 @@ func decodeFront(path string, meta []byte) (frontMatter, error) {
 	if node.Kind != yaml.MappingNode {
 		return frontMatter{}, fmt.Errorf("skills: %s: front matter: must be a mapping", path)
 	}
-	allowed := map[string]bool{"name": true, "description": true, "when_to_use": true, "glossary": true}
+	allowed := map[string]bool{"name": true, "description": true, "when_to_use": true, "glossary": true, "works": true, "requires": true}
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		key := node.Content[i].Value
 		if !allowed[key] {
@@ -231,6 +264,57 @@ func decodeFront(path string, meta []byte) (frontMatter, error) {
 		}
 	}
 	return fm, nil
+}
+
+func decodeWorks(path, mode string) (string, error) {
+	switch trimmed := strings.TrimSpace(mode); trimmed {
+	case "", WorksFilter, WorksAdd:
+		return trimmed, nil
+	default:
+		return "", fmt.Errorf("skills: %s: front matter: unknown works mode %q", path, trimmed)
+	}
+}
+
+func decodeRequires(path string, node yaml.Node) (Requirements, error) {
+	if node.Kind == 0 {
+		return Requirements{}, nil
+	}
+	if node.Kind != yaml.MappingNode {
+		return Requirements{}, fmt.Errorf("skills: %s: requires must be a mapping", path)
+	}
+	var out Requirements
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := node.Content[i].Value, node.Content[i+1]
+		switch key {
+		case "min_works":
+			var n int
+			if err := value.Decode(&n); err != nil || n < 1 {
+				return Requirements{}, fmt.Errorf("skills: %s: requires.min_works must be a positive integer", path)
+			}
+			out.MinWorks = n
+		case "stated_range":
+			var b bool
+			if err := value.Decode(&b); err != nil {
+				return Requirements{}, fmt.Errorf("skills: %s: requires.stated_range must be a boolean", path)
+			}
+			out.StatedRange = b
+		case "message":
+			var s string
+			if err := value.Decode(&s); err != nil {
+				return Requirements{}, fmt.Errorf("skills: %s: requires.message must be a string", path)
+			}
+			out.Message = strings.TrimSpace(s)
+		default:
+			return Requirements{}, fmt.Errorf("skills: %s: requires: unknown key %q", path, key)
+		}
+	}
+	if !out.Empty() && out.Message == "" {
+		return Requirements{}, fmt.Errorf("skills: %s: requires declares a requirement with no message", path)
+	}
+	if out.Message != "" && strings.Contains(out.Message, ":") {
+		return Requirements{}, fmt.Errorf("skills: %s: requires.message must not contain a colon", path)
+	}
+	return out, nil
 }
 
 func checkField(path, field, value string, maxRunes int) error {

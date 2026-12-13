@@ -226,3 +226,10 @@ Key files:
 
 - Per-stage instructions (T67).
 - The panel rendering the requirement (T70).
+
+## Commits
+
+| Sub | Subject | SHA |
+| --- | ------- | --- |
+| S1 | Record the method requirement plan. | `d4e18c4` |
+| S2 | Declare what a method requires in its front matter. | — |

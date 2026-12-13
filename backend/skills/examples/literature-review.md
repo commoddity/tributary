@@ -2,6 +2,7 @@
 name: literature-review
 description: Survey how the corpus treats one question before drawing a conclusion.
 when_to_use: The question needs the range of positions in the corpus, not a single passage.
+works: add
 glossary:
   source: The work a claim is checked against, named apart from any later commentary on it.
 ---
