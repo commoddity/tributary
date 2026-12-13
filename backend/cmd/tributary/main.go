@@ -331,7 +331,10 @@ func buildServer(
 		Debug: api.DebugRuntime{ResearchExport: cfg.DebugResearchExport},
 	}
 	if st != nil {
-		svc := stack.NewResearchService(cfg, st, retriever, chain, handler)
+		svc, svcErr := stack.NewResearchService(cfg, st, retriever, chain, handler)
+		if svcErr != nil {
+			return nil, svcErr
+		}
 		// The empty state's examples: a stored pool, generated in the background so a new
 		// chat never waits for a model call.
 		pool := stack.NewSuggestionPool(st, retriever, chain, handler)

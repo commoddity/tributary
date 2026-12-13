@@ -439,3 +439,33 @@ func TestValidateDoesNotNormalize(t *testing.T) {
 		t.Fatalf("language %q title %q", *doc.Language, doc.Title)
 	}
 }
+
+func TestValidateJournalismMark(t *testing.T) {
+	plain, err := contract.Validate(readFixture(t, "accept/article.json"), maxBytes)
+	if err != nil {
+		t.Fatalf("a payload without the property must still validate: %v", err)
+	}
+	if plain.IsJournalism {
+		t.Fatal("an absent mark decoded as set")
+	}
+	raw := edit(t, "accept/article.json", func(doc map[string]any) {
+		doc["is_journalism"] = true
+	})
+	doc, err := contract.Validate(raw, maxBytes)
+	if err != nil {
+		t.Fatalf("a marked payload must validate: %v", err)
+	}
+	if !doc.IsJournalism {
+		t.Fatal("the mark was dropped by the validator")
+	}
+	nulled := edit(t, "accept/article.json", func(doc map[string]any) {
+		doc["is_journalism"] = nil
+	})
+	doc, err = contract.Validate(nulled, maxBytes)
+	if err != nil {
+		t.Fatalf("null must be the same as absent: %v", err)
+	}
+	if doc.IsJournalism {
+		t.Fatal("null decoded as set")
+	}
+}

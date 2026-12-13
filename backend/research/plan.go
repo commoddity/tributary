@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/commoddity/tributary/backend/database/store"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 // Relations is the only vocabulary a skeleton may use.
@@ -51,10 +54,12 @@ type Plan struct {
 
 // SubQuestion is one line of inquiry and the queries harvest will run later.
 type SubQuestion struct {
-	ID        string   `json:"id"`
-	Text      string   `json:"text"`
-	Queries   []string `json:"queries"`
-	Rationale string   `json:"rationale,omitempty"`
+	ID          string   `json:"id"`
+	Text        string   `json:"text"`
+	Queries     []string `json:"queries"`
+	Rationale   string   `json:"rationale,omitempty"`
+	PinnedWorks []string `json:"pinned_works,omitempty"`
+	PinnedIDs   []int64  `json:"-"`
 	// Scope is the work this sub-question is confined to, filled in at harvest
 	// time from the plan's concepts. It is not part of the stored plan: it is	// derived when the job runs, so it never drifts from the corpus.
 	Scope string `json:"-"`
@@ -145,9 +150,27 @@ type Relation struct {
 	Why string `json:"why,omitempty"`
 }
 
-// Validate checks a plan against the method names the loader knows.
-// It does not merge concepts that share a term.
+// RequireScope refuses a scope that cannot satisfy its method's declaration.
+func RequireScope(method string, reqs map[string]skills.Requirements, scope store.JobScope) error {
+	req, ok := reqs[method]
+	if !ok || !req.StatedRange || scope.RangeStated {
+		return nil
+	}
+	return fmt.Errorf("research: %s", req.Message)
+}
+
+// Validate checks a plan against the method names the loader knows, using the
+// requirements the shipped methods declare. It does not merge concepts that share
+// a term.
 func Validate(plan Plan, methods []string) error {
+	return ValidateAgainst(plan, methods, skills.ShippedRequirements())
+}
+
+// ValidateAgainst checks a plan against a requirement set the caller resolved, so
+// a service that loaded operator methods can pass their declarations too. Only the
+// work-count requirement is checked here: a stated range is a property of the
+// create request, so CheckScope enforces it where the scope is known.
+func ValidateAgainst(plan Plan, methods []string, reqs map[string]skills.Requirements) error {
 	if plan.Version == "" {
 		return fmt.Errorf("research: plan version is empty")
 	}
@@ -206,8 +229,8 @@ func Validate(plan Plan, methods []string) error {
 	if sources > maxSources {
 		return fmt.Errorf("research: plan has %d sources, the most a checkpoint shows is %d", sources, maxSources)
 	}
-	if plan.Method == methodCompareSources && sources == 1 {
-		return fmt.Errorf("research: compare-sources needs at least two works to compare, or none to compare against the whole corpus")
+	if req, ok := reqs[plan.Method]; ok && req.MinWorks > 0 && sources > 0 && sources < req.MinWorks {
+		return fmt.Errorf("research: %s", req.Message)
 	}
 	for _, c := range plan.Concepts {
 		if _, ok := ids[c.ID]; ok {
@@ -219,6 +242,13 @@ func Validate(plan Plan, methods []string) error {
 		}
 		senses[key] = true
 		ids[c.ID] = c
+	}
+	for _, sub := range plan.SubQuestions {
+		for _, work := range sub.PinnedWorks {
+			if !planNamesWork(plan, work) {
+				return fmt.Errorf("research: sub-question %q pins %q, which the plan does not name", sub.ID, work)
+			}
+		}
 	}
 	for i := range plan.Concepts {
 		if isSourceKind(plan.Concepts[i].Kind) {
@@ -253,6 +283,19 @@ func Validate(plan Plan, methods []string) error {
 		}
 	}
 	return nil
+}
+
+func planNamesWork(plan Plan, term string) bool {
+	want := strings.TrimSpace(term)
+	if want == "" {
+		return false
+	}
+	for _, c := range plan.Concepts {
+		if isSourceKind(c.Kind) && strings.EqualFold(strings.TrimSpace(c.Term), want) {
+			return true
+		}
+	}
+	return false
 }
 
 // isSourceKind reports whether a concept names a work or a person rather than an

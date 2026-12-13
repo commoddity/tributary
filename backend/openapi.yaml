@@ -58,6 +58,20 @@ components:
             type: object
             properties:
               name: {type: string}
+              description: {type: string}
+              when_to_use: {type: string}
+              works_mode:
+                type: string
+                enum: [filter, add]
+                description: >
+                  How a works control behaves under this method. `filter` confines
+                  the search to the chosen works, `add` reads them in addition to
+                  the corpus. Absent when the method has no works control.
+              requirement:
+                type: string
+                description: >
+                  What this method needs before it can run, in a sentence a reader
+                  can act on. Absent when the method requires nothing.
     ResearchSources:
       type: object
       properties:
@@ -913,6 +927,12 @@ paths:
                 provider: {type: string}
                 published_after: {type: string, format: date-time}
                 published_before: {type: string, format: date-time}
+                exclude_news:
+                  type: boolean
+                  description: >
+                    Drop documents the provider marked as journalism. Omitted or
+                    false keeps them, so a caller that does not set it is
+                    unaffected.
                 skip_rerank:
                   type: boolean
                   description: >
@@ -1122,6 +1142,33 @@ paths:
                 focus_only:
                   type: boolean
                   description: Confines every search to those works instead of adding them to the corpus. Defaults to false.
+                kinds:
+                  type: array
+                  items: {type: string}
+                  description: >
+                    The kinds of work this question may cite. Omit it to search every
+                    kind the library holds except `other`, which is never searched.
+                    An empty list is refused.
+                include_journalism:
+                  type: boolean
+                  description: >
+                    Whether outlets the provider marked as journalism may be cited.
+                    Omitted means included, so a caller that does not set it is
+                    unaffected; an explicit false drops those documents.
+                published_after:
+                  type: string
+                  format: date-time
+                  description: The earliest publication date the question may read.
+                published_before:
+                  type: string
+                  format: date-time
+                  description: The latest publication date the question may read.
+                range_stated:
+                  type: boolean
+                  description: >
+                    Whether the reader answered the date question. Omitted counts as
+                    answered, so a caller that never shows the control is not refused;
+                    false with a date bound is refused.
                 mode:
                   type: string
                   description: "`research` when the question came from the web composer, which asks for a thread to be opened."
@@ -1519,6 +1566,13 @@ paths:
         409 `stale_plan` rather than overwriting a newer plan. It replaces an
         earlier guard on the plan's prompt-version string, which never changed
         within a job and so could not detect a concurrent edit.
+
+        A sub-question whose `text` differs from the stored plan has its `queries`
+        regenerated server-side, because the reader edits the question and not the
+        search vocabulary. An unchanged line keeps the queries it already had, so an
+        edit elsewhere cannot change what a different line searches. A reorder
+        changes only the order and calls no model. `queries` sent by the client are
+        ignored. A sub-question id the stored plan does not have is refused.
       parameters:
         - name: id
           in: path

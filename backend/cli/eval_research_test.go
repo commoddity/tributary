@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+
+	"github.com/commoddity/tributary/backend/research"
 )
 
 // fakeDriver scripts a research job's states so the drive loop can be tested without
@@ -27,6 +29,10 @@ type fakeDriver struct {
 
 func (f *fakeDriver) Start(context.Context, string, string) (researchJob, error) {
 	return researchJob{ID: uuid.New(), State: "planning"}, nil
+}
+
+func (f *fakeDriver) Bundle(context.Context, uuid.UUID) (research.Bundle, error) {
+	return research.Bundle{}, nil
 }
 
 func (f *fakeDriver) Approve(context.Context, string, uuid.UUID) error {

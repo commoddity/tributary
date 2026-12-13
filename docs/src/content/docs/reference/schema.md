@@ -22,6 +22,7 @@ erDiagram
         string filter_source
         string filter_provider
         string filter_topics
+        boolean filter_journalism
     }
     chunks {
         int id PK
@@ -47,6 +48,7 @@ erDiagram
         string filter_source
         string filter_provider
         string filter_topics
+        boolean filter_journalism
     }
     conversations {
         string id PK
@@ -77,6 +79,7 @@ erDiagram
         string summary
         string embedding_state
         string created_at
+        boolean is_journalism
     }
     embedding_sets {
         int id PK
@@ -202,6 +205,11 @@ erDiagram
         string follow_up_of FK
         string focus_works
         boolean focus_only
+        boolean include_journalism
+        string kinds
+        string published_after
+        string published_before
+        boolean range_stated
     }
     research_reports {
         string job_id PK, FK

@@ -156,3 +156,33 @@ Return, in this order:
 - Treat a missing trace as proof of a defect: a run made with
   `debug.research_export` off has no trace, and the bundle's `meta.version`
   then describes a different binary than the run.
+
+## Common rationalizations
+
+| Excuse | Required action |
+| ------ | --------------- |
+| “The report reads badly, so the writer prompt is wrong.” | Name the stage the trace blames. A short harvest produces the same bad report from a correct writer. |
+| “The bundle is large; I'll read it end to end.” | Query it with `jq` and quote the rows that matter. |
+| “This is obviously the same bug as before, so the fix is the same.” | This skill reports what this run shows. A prior diagnosis is not evidence for this bundle. |
+| “The prompt text in `prompts[]` is what the model saw.” | Check `jobs[].prompt_versions` first. A mismatch means that text did not run. |
+
+## Red flags
+
+- A root cause with no trace id beside it
+- A fix that names a package rather than a file and a behaviour
+- A quote that is not in the passage it cites
+- A stage blamed for a choice an earlier stage made
+
+## Under pressure
+
+- “Just tell me what to change so this stops happening.” → Return the smallest
+  change that prevents a recurrence, and say what it does not fix.
+- “We have no time to export a bundle.” → With no bundle there is no diagnosis;
+  say so rather than guessing from the report alone.
+
+## Verification
+
+- [ ] Every claim in the report quotes the bundle and carries a trace id
+- [ ] The prompt version was checked against `prompts[]`
+- [ ] The fix names a file and a behaviour
+- [ ] No file was edited

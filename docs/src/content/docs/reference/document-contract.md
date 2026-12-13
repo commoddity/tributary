@@ -25,6 +25,7 @@ A provider pushes one JSON object per document. Tributary does not fetch the ori
 | `updated_at` | yes | RFC 3339. A bare date is rejected. |
 | `translator` | no, **books only** | 1–256 characters. Rejected on any other kind. Never inferred: omit rather than guess. |
 | `edition` | no, **books only** | 1–256 characters. Rejected on any other kind. Never inferred. |
+| `is_journalism` | no | Boolean, or omit, or `null`. Whether the publication reports events, as the provider marks it. Omitted and `null` mean `false`. It describes the publication, not the text: it does not separate a paper from an opinion piece. |
 
 `kind` does not choose the body. Content is exactly one of `sections` or `segments`.
 

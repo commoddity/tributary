@@ -17,6 +17,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 const writePromptFile = "research_write.prompt"
@@ -113,7 +114,7 @@ type WriteDeps struct {
 	// Unanswered names sub-questions the harvest could not fill. They are
 	// carried into the report so a thin report says why it is thin.
 	Unanswered []string
-	Method     func(name string) (string, map[string]string)
+	Method     func(name string) (sections skills.Sections)
 	// PassageText resolves a cited chunk to the text the writer should read.
 	PassageText func(ctx context.Context, chunkID int64) (string, bool)
 }
@@ -171,18 +172,18 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 		b.WriteString(strings.TrimSpace(d.Continues.Question))
 		b.WriteString("\nA pronoun or a bare noun in this question refers to that report's subject, not to the corpus at large.")
 	}
-	if body, glossary := methodOf(d, plan.Method); body != "" {
+	if sections := methodOf(d, plan.Method); sections.Write != "" {
 		b.WriteString("\n\nMethod:\n")
-		b.WriteString(body)
-		if len(glossary) > 0 {
+		b.WriteString(sections.Write)
+		if len(sections.Glossary) > 0 {
 			b.WriteString("\nTerms:\n")
-			terms := make([]string, 0, len(glossary))
-			for term := range glossary {
+			terms := make([]string, 0, len(sections.Glossary))
+			for term := range sections.Glossary {
 				terms = append(terms, term)
 			}
 			slices.Sort(terms)
 			for _, term := range terms {
-				fmt.Fprintf(&b, "- %s: %s\n", term, glossary[term])
+				fmt.Fprintf(&b, "- %s: %s\n", term, sections.Glossary[term])
 			}
 		}
 	}
@@ -266,9 +267,9 @@ func Write(ctx context.Context, job store.ResearchJob, plan Plan, revision int, 
 	return rep, nil
 }
 
-func methodOf(d WriteDeps, name string) (string, map[string]string) {
+func methodOf(d WriteDeps, name string) skills.Sections {
 	if d.Method == nil {
-		return "", nil
+		return skills.Sections{}
 	}
 	return d.Method(name)
 }
@@ -331,6 +332,22 @@ func writeTokens(promptChars int) int {
 }
 
 // sourcesOf indexes the stored evidence by chunk id, in no particular order.
+func scopeOf(job store.ResearchJob, plan Plan) *report.Scope {
+	scope := &report.Scope{
+		Method: job.Method, Kinds: job.Scope.Kinds,
+		NewsExcluded: !job.Scope.IncludeJournalism,
+		After:        job.Scope.PublishedAfter, Before: job.Scope.PublishedBefore,
+	}
+	if job.Method == methodCompareSources {
+		for _, concept := range plan.Concepts {
+			if isSourceKind(concept.Kind) {
+				scope.Works = append(scope.Works, concept.Term)
+			}
+		}
+	}
+	return scope
+}
+
 func sourcesOf(rows []store.EvidenceRow) map[int64]report.Source {
 	out := make(map[int64]report.Source, len(rows))
 	for _, row := range rows {
@@ -388,6 +405,7 @@ func (c *citer) sources() []report.Source {
 func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64]report.Source) (report.Report, error) {
 	c := newCiter(rows)
 	rep := report.Report{Question: job.Question, Method: job.Method}
+	rep.Scope = scopeOf(job, plan)
 
 	summary, _, _ := placeMarkers(draft.Summary, nil, c)
 	rep.Summary = summary
@@ -417,11 +435,13 @@ func assemble(job store.ResearchJob, plan Plan, draft writeDraft, rows map[int64
 	for _, contradiction := range draft.Contradictions {
 		a, okA := firstFootnote(contradiction.EvidenceA, c)
 		b, okB := firstFootnote(contradiction.EvidenceB, c)
-		if !okA || !okB || strings.TrimSpace(contradiction.ClaimA) == "" || strings.TrimSpace(contradiction.ClaimB) == "" {
+		claimA := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimA, c)))
+		claimB := tidyAfterDroppedMarker(strings.TrimSpace(rewriteIDs(contradiction.ClaimB, c)))
+		if !okA || !okB || claimA == "" || claimB == "" {
 			continue
 		}
 		rep.Contradictions = append(rep.Contradictions, report.Contradiction{
-			ClaimA: contradiction.ClaimA, EvidenceA: a, ClaimB: contradiction.ClaimB, EvidenceB: b, Note: contradiction.Note,
+			ClaimA: claimA, EvidenceA: a, ClaimB: claimB, EvidenceB: b, Note: contradiction.Note,
 		})
 	}
 	for _, question := range draft.OpenQuestions {
@@ -544,6 +564,15 @@ func rewriteIDs(text string, c *citer) string {
 		}
 		return fmt.Sprintf("[%d]", n)
 	})
+}
+
+func tidyAfterDroppedMarker(text string) string {
+	for strings.Contains(text, "  ") {
+		text = strings.ReplaceAll(text, "  ", " ")
+	}
+	text = strings.ReplaceAll(text, " .", ".")
+	text = strings.ReplaceAll(text, " ,", ",")
+	return text
 }
 
 func footnoteOrder(text string) []int {

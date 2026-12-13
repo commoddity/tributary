@@ -7,9 +7,11 @@ import (
 
 	"encoding/json"
 
+	"github.com/commoddity/tributary/backend/database/store"
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 const planPromptFile = "research_plan.prompt"
@@ -52,6 +54,13 @@ func continuationBlock(c *Continuation) string {
 // when the first draft is invalid. It reads facet names so the skeleton can
 // use the corpus vocabulary. It does not search. Retrieval waits for approval.
 func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string, parent *Continuation) (Plan, error) {
+	return DraftPlanScoped(ctx, m, loader, facets, question, method, methods, focusWorks, parent, store.DefaultScope(), skills.Sections{})
+}
+
+// DraftPlanScoped is DraftPlan with the job's stored scope and the method's own
+// planning section, so the planner does not ask for material the harvest will not
+// search and reads only the advice written for its stage.
+func DraftPlanScoped(ctx context.Context, m model.Model, loader prompts.Loader, facets search.Facets, question, method string, methods []string, focusWorks []string, parent *Continuation, scope store.JobScope, sections skills.Sections) (Plan, error) {
 	if strings.TrimSpace(question) == "" || utf8Len(question) > maxQuestionRunes {
 		return Plan{}, fmt.Errorf("research: question length")
 	}
@@ -67,7 +76,10 @@ func DraftPlan(ctx context.Context, m model.Model, loader prompts.Loader, facets
 		return Plan{}, err
 	}
 	prompt := text + continuationBlock(parent) + "\n\nQuestion:\n" + question + "\nMethod: " + method +
-		"\nWhat the library holds:\n" + facetLines(facets)
+		"\nWhat the library holds:\n" + facetLines(facets) + scopeSentence(scope)
+	if strings.TrimSpace(sections.Plan) != "" {
+		prompt += "\nHow this method wants the plan shaped:\n" + strings.TrimSpace(sections.Plan) + "\n"
+	}
 	if len(focusWorks) > 0 {
 		prompt += "\nThe reader asked to read these works, so the plan must name them:\n- " +
 			strings.Join(focusWorks, "\n- ")
@@ -171,6 +183,34 @@ func facetLines(facets search.Facets) string {
 	if b.Len() == 0 {
 		return "(none)\n"
 	}
+	return b.String()
+}
+
+func scopeSentence(scope store.JobScope) string {
+	var parts []string
+	if len(scope.Kinds) > 0 {
+		parts = append(parts, "kinds "+strings.Join(scope.Kinds, ", "))
+	}
+	if !scope.IncludeJournalism {
+		parts = append(parts, "news outlets excluded")
+	}
+	if scope.PublishedAfter != nil || scope.PublishedBefore != nil {
+		bounds := "publication dates "
+		if scope.PublishedAfter != nil {
+			bounds += "from " + scope.PublishedAfter.UTC().Format("2006-01-02") + " "
+		}
+		if scope.PublishedBefore != nil {
+			bounds += "to " + scope.PublishedBefore.UTC().Format("2006-01-02")
+		}
+		parts = append(parts, strings.TrimSpace(bounds))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\nWhat this question may read, beyond the corpus inventory above: ")
+	b.WriteString(strings.Join(parts, "; "))
+	b.WriteString(". Plan only questions the harvest can answer from that material, and do not name a work outside it.\n")
 	return b.String()
 }
 

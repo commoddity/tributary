@@ -40,6 +40,7 @@ import {
 } from '@/components/ai-elements/prompt-input'
 import NewResearchSession from '@/components/NewResearchSession.vue'
 import FollowUpPanel from '@/components/FollowUpPanel.vue'
+import ResearchScopePanel from '@/components/ResearchScopePanel.vue'
 import ResearchModifyPlan from '@/components/ResearchModifyPlan.vue'
 import { comparisonQuestion } from '@/components/follow-up'
 import TranscriptEdges from '@/components/TranscriptEdges.vue'
@@ -139,6 +140,15 @@ const researchCurrent = ref('')
 const researchQuestion = ref('')
 /** The methods the server will accept, for the plan card's picker. */
 const researchMethods = ref<ResearchMethod[]>([])
+/** The pre-question setup, staged in the browser: nothing server-side exists until a job does. */
+const scopeMethod = ref('')
+const scopeKinds = ref<{ kind: string; count: number }[]>([])
+const scopeKindsOn = ref<string[]>([])
+const scopeIncludeNews = ref(true)
+const scopeWorks = ref<string[]>([])
+/** The setup panel's own source search, so a comparison can name its works before the job exists. */
+const scopeSourceResults = ref<SourceOption[]>([])
+const scopeSourceSearching = ref(false)
 const suggestions = ref<string[]>([])
 
 const startReady = ref(false)
@@ -233,10 +243,14 @@ async function loadCorpusCounts() {
       books: countOf('book'),
       articles: countOf('article'),
     }
+    scopeKinds.value = facets.kinds.filter((item) => item.kind !== 'other' && item.count > 0)
+    scopeKindsOn.value = scopeKinds.value.map((item) => item.kind)
   } catch {
     // The banner stays absent rather than showing zeros: "0 works" over a full library is
     // worse than no line at all.
     corpusCounts.value = undefined
+    scopeKinds.value = []
+    scopeKindsOn.value = []
   }
 }
 
@@ -404,10 +418,18 @@ async function askResearch(text: string, followUpOf = '', method = '', works: st
       }
       return
     }
-    // Always sent, even when empty: the server then opens a thread for the job,
-    // so the plan has somewhere to appear in this chat. A follow-up names its parent
-    // instead, and the server continues that report's thread with no checkpoint.
-    const job = await createResearch(question, method, conversationId.value, followUpOf, works, focusOnly)
+    // Always sent even when empty, so the server opens a thread for the job. A
+    // follow-up names its parent instead, and inherits that report's thread and
+    // scope. A first question also carries the pre-question setup.
+    const firstQuestion = followUpOf === ''
+    const scope = firstQuestion ? { kinds: scopeKindsOn.value, includeJournalism: scopeIncludeNews.value } : {}
+    const chosenMethod = method || (firstQuestion ? scopeMethod.value : '')
+    const chosenWorks = firstQuestion ? scopeWorks.value : works
+    // Under compare-sources the chosen works confine the search, so the narrower
+    // question is what the reader asked for rather than a shelf added to the corpus.
+    // With no works chosen the method compares the whole corpus, so nothing is confined.
+    const confine = firstQuestion ? (chosenMethod === 'compare-sources' && chosenWorks.length > 0) : focusOnly
+    const job = await createResearch(question, chosenMethod, conversationId.value, followUpOf, chosenWorks, confine, scope)
     researchJobId.value = job.id
     researchState.value = job.state
     researchFinished.value = 0
@@ -569,21 +591,27 @@ function sourceConceptID(term: string, existing: { id: string }[]): string {
   return `${base}_${n}`
 }
 
-/** searchPlanSources finds corpus works for the Sources control. */
-async function searchPlanSources(query: string) {
-  if (query.trim() === '') {
-    sourceResults.value = []
-    return
-  }
-  sourceSearching.value = true
+/** findWorks searches titles for a works control, keeping a failure on the page and out of the promise. */
+async function findWorks(query: string): Promise<SourceOption[]> {
+  if (query.trim() === '') return []
   try {
-    sourceResults.value = await searchSources(query)
+    return await searchSources(query)
   } catch (err) {
-    sourceResults.value = []
     raise(err, 'The library could not be searched.')
-  } finally {
-    sourceSearching.value = false
+    return []
   }
+}
+
+async function searchPlanSources(query: string) {
+  sourceSearching.value = true
+  sourceResults.value = await findWorks(query)
+  sourceSearching.value = false
+}
+
+async function searchScopeSources(query: string) {
+  scopeSourceSearching.value = true
+  scopeSourceResults.value = await findWorks(query)
+  scopeSourceSearching.value = false
 }
 
 const composerDraft = ref<{ text: string; seq: number }>({ text: '', seq: 0 })
@@ -1364,6 +1392,25 @@ function answerError(message: string): string {
           <div v-if="messages.length === 0 && startReady" class="mx-auto w-full max-w-6xl px-4 py-10">
             <NewResearchSession :suggestions="suggestions" :counts="corpusCounts" @ask="askResearch">
               <template #prompt>
+                <!-- The pre-question setup sits above the composer it configures: the
+                     method and what it may read are decisions made before typing, and the
+                     thread has no other surface for them. -->
+                <ResearchScopePanel
+                  class="mb-2"
+                  :methods="researchMethods"
+                  :kinds="scopeKinds"
+                  :method="scopeMethod"
+                  :selected-kinds="scopeKindsOn"
+                  :include-news="scopeIncludeNews"
+                  :works="scopeWorks"
+                  :source-results="scopeSourceResults"
+                  :source-searching="scopeSourceSearching"
+                  @update:method="scopeMethod = $event"
+                  @update:selected-kinds="scopeKindsOn = $event"
+                  @update:include-news="scopeIncludeNews = $event"
+                  @update:works="scopeWorks = $event"
+                  @search-sources="searchScopeSources"
+                />
                 <!-- The same composer as the dock, so text, restore-after-failure and the
                      disabled states behave identically; only its placement and its submit
                      label differ. It is mounted only on the empty state, so the two never

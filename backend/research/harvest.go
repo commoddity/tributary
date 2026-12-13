@@ -19,6 +19,7 @@ import (
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/reading"
 	"github.com/commoddity/tributary/backend/search"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 // EvidenceStore is the persistence a harvest needs.
@@ -88,7 +89,7 @@ type HarvestDeps struct {
 	Methods   []string
 	// Method returns the chosen method's procedure and declared senses. Nil
 	// leaves the prompt without them.
-	Method func(name string) (body string, glossary map[string]string)
+	Method func(name string) (sections skills.Sections)
 	// Gaps, when set, replaces the plan's sub-questions with a targeted pass
 	// for a self-review's gaps.
 	Gaps []string
@@ -135,7 +136,8 @@ func Harvest(ctx context.Context, job store.ResearchJob, plan Plan, d HarvestDep
 	}
 	methodBody, glossary := "", map[string]string{}
 	if d.Method != nil {
-		methodBody, glossary = d.Method(plan.Method)
+		sections := d.Method(plan.Method)
+		methodBody, glossary = sections.Harvest, sections.Glossary
 	}
 	subs := plan.SubQuestions
 	if d.Scope != nil {
@@ -291,7 +293,9 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 	visible := map[int64]search.Hit{}
 	searched := map[string]bool{}
 	var scopeIDs []int64
-	if d.Scope != nil && len(d.Scope.DocumentIDs) > 0 {
+	if len(sub.PinnedIDs) > 0 {
+		scopeIDs = append(scopeIDs, sub.PinnedIDs...)
+	} else if d.Scope != nil && len(d.Scope.DocumentIDs) > 0 {
 		scopeIDs = append(scopeIDs, d.Scope.DocumentIDs...)
 	}
 
@@ -317,6 +321,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 			DocumentIDs: scopeIDs,
 			ProseOnly:   true,
+			Kinds:       job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+			PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 		}
 		if len(scopeIDs) > 0 {
 			req.MaxPerDocument = search.MaxPerDocumentUnlimited
@@ -343,6 +349,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			extra, xerr := d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 				DocumentIDs: d.ExtraWorks, ProseOnly: true, MaxPerDocument: search.MaxPerDocumentUnlimited,
+				Kinds: job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
 			if xerr == nil {
 				seenHit := make(map[int64]bool, len(resp.Hits))
@@ -362,6 +370,8 @@ func harvestOne(ctx context.Context, job store.ResearchJob, plan Plan, sub SubQu
 			resp, gerr = d.Retriever.Search(ctx, search.SearchRequest{
 				Query: query, Limit: candidates, SkipRerank: d.SkipRerank,
 				ProseOnly: true,
+				Kinds:     job.Scope.Kinds, ExcludeNews: !job.Scope.IncludeJournalism,
+				PublishedAfter: job.Scope.PublishedAfter, PublishedBefore: job.Scope.PublishedBefore,
 			})
 			if gerr != nil {
 				return kept, dropped, gerr

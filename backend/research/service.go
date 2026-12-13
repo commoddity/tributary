@@ -165,6 +165,37 @@ func (s *Service) extraWorks(ctx context.Context, plan Plan) []int64 {
 	return out
 }
 
+func (s *Service) resolvePins(ctx context.Context, resolver titleResolver, plan Plan) Plan {
+	titles := make([]string, 0, len(plan.SubQuestions))
+	for _, sub := range plan.SubQuestions {
+		titles = append(titles, sub.PinnedWorks...)
+	}
+	if len(titles) == 0 {
+		return plan
+	}
+	found, err := resolver.ResolveDocumentTitles(ctx, titles)
+	if err != nil {
+		return plan
+	}
+	for i, sub := range plan.SubQuestions {
+		if len(sub.PinnedWorks) == 0 {
+			continue
+		}
+		ids := make([]int64, 0, len(sub.PinnedWorks))
+		seen := make(map[int64]bool, len(sub.PinnedWorks))
+		for _, title := range sub.PinnedWorks {
+			doc, ok := found[title]
+			if !ok || seen[doc.ID] {
+				continue
+			}
+			seen[doc.ID] = true
+			ids = append(ids, doc.ID)
+		}
+		plan.SubQuestions[i].PinnedIDs = ids
+	}
+	return plan
+}
+
 // isWorkKind reports whether a concept kind names a work rather than an idea.
 func isWorkKind(kind string) bool {
 	switch strings.ToLower(strings.TrimSpace(kind)) {
@@ -273,21 +304,47 @@ type Service struct {
 	lastUnansweredJob uuid.UUID
 }
 
-// methodLookup returns a resolver for the method body and glossary.
-func (s *Service) methodLookup() func(string) (string, map[string]string) {
+func (s *Service) methodSections() func(string) skills.Sections {
 	if s.Methods == nil {
 		return nil
 	}
-	return func(name string) (string, map[string]string) {
+	return func(name string) skills.Sections {
 		if m, err := s.Methods.Get(name); err == nil {
-			return m.Body, m.Glossary
+			sections := m.Sections
+			sections.Glossary = m.Glossary
+			return sections
 		}
-		return "", nil
+		return skills.Sections{}
 	}
 }
 
 func (s *Service) Start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string) (View, error) {
-	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false)
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, nil, false, store.DefaultScope())
+}
+
+// StartScoped creates a first question with the reader's scope already resolved
+// and the works they named carried onto the job.
+func (s *Service) StartScoped(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, focusWorks []string, scope store.JobScope) (View, error) {
+	return s.start(ctx, owner, conversationID, attach, question, method, uuid.Nil, focusWorks, false, scope)
+}
+
+// ResolveJobScopeRequest turns a create's request into the ceiling the job will
+// store. It reads the held kinds so an omitted list resolves to what the library
+// actually has, rather than to a list compiled into the binary.
+func (s *Service) ResolveJobScopeRequest(ctx context.Context, req JobScopeRequest) (store.JobScope, error) {
+	facets := s.Facets
+	if s.Ground != nil {
+		if got, err := s.Ground.ListFacets(ctx); err == nil {
+			facets = got
+		}
+	}
+	return ResolveJobScope(req, facets)
+}
+
+// CheckScopeRequirement refuses a create whose scope cannot satisfy its method's
+// declaration, before any job exists.
+func (s *Service) CheckScopeRequirement(method string, scope store.JobScope) error {
+	return RequireScope(method, s.MethodRequirements(), scope)
 }
 
 // FollowUp is one request to continue a finished report.
@@ -323,7 +380,7 @@ func (s *Service) StartFollowUp(ctx context.Context, owner string, req FollowUp)
 	if hasConv {
 		convPtr = &conversation
 	}
-	return s.start(ctx, owner, convPtr, hasConv, question, method, parentID, focusWorks, focusOnly)
+	return s.start(ctx, owner, convPtr, hasConv, question, method, parentID, focusWorks, focusOnly, parent.Scope)
 }
 
 // jobConversation is the thread a job writes into, when it has one.
@@ -334,7 +391,16 @@ func (s *Service) jobConversation(ctx context.Context, id uuid.UUID) (uuid.UUID,
 	return s.Conversations.ResearchJobConversation(ctx, id)
 }
 
-func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, followUpOf uuid.UUID, focusWorks []string, focusOnly bool) (View, error) {
+// sectionsOf resolves one method's per-stage instructions, empty when the method
+// is not loaded.
+func (s *Service) sectionsOf(name string) skills.Sections {
+	if resolver := s.methodSections(); resolver != nil {
+		return resolver(name)
+	}
+	return skills.Sections{}
+}
+
+func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.UUID, attach bool, question, method string, followUpOf uuid.UUID, focusWorks []string, focusOnly bool, scope store.JobScope) (View, error) {
 	if method == "" {
 		method = "literature-review"
 	}
@@ -352,6 +418,11 @@ func (s *Service) start(ctx context.Context, owner string, conversationID *uuid.
 	if err != nil {
 		return View{}, err
 	}
+	if err := s.Engine.Backend.SetScope(ctx, job.ID, scope); err != nil {
+		_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
+		return View{}, err
+	}
+	job.Scope = scope
 	if focusOnly {
 		if err := s.setFocusOnly(ctx, job.ID); err != nil {
 			_ = s.Engine.Cancel(context.WithoutCancel(ctx), job.ID, "start")
@@ -693,11 +764,12 @@ func (s *Service) harvestStep(ctx context.Context, job store.ResearchJob) (StepR
 		deps.Gaps = s.nextGaps
 		s.nextGaps = nil
 	}
-	deps.Method = s.methodLookup()
+	deps.Method = s.methodSections()
 	if resolver, ok := s.Harvest.Store.(titleResolver); ok {
 		if scope := s.resolveScope(ctx, resolver, plan); scope != nil {
 			deps.Scope = scope
 		}
+		plan = s.resolvePins(ctx, resolver, plan)
 	}
 	deps.ExtraWorks = s.extraWorks(ctx, plan)
 	if parent := s.parentReport(ctx, job); parent != nil {
@@ -756,8 +828,9 @@ func (s *Service) planStep(ctx context.Context, job store.ResearchJob) (StepResu
 			facets = got
 		}
 	}
-	plan, err := DraftPlan(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
-		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job))
+	plan, err := DraftPlanScoped(ctx, s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Planning), Kind: "plan"}, s.Model),
+		s.Loader, facets, job.Question, job.Method, s.MethodNames, job.FocusWorks, s.parentReport(ctx, job), job.Scope,
+		s.sectionsOf(job.Method))
 	if err != nil {
 		s.Trace.record(ctx, s.Log, job.ID, TraceEvent{
 			Stage: string(Planning), Kind: "plan_rejected", Payload: map[string]any{"error": err.Error()},
@@ -850,9 +923,41 @@ func (s *Service) MethodSummaries() []map[string]string {
 				if method.WhenToUse != "" {
 					entry["when_to_use"] = method.WhenToUse
 				}
+				if method.WorksMode != "" {
+					entry["works_mode"] = method.WorksMode
+				}
+				if !method.Requires.Empty() {
+					entry["requirement"] = requirementSummary(method.Requires)
+				}
 			}
 		}
 		out = append(out, entry)
+	}
+	return out
+}
+
+func requirementSummary(req skills.Requirements) string {
+	var parts []string
+	if req.MinWorks > 0 {
+		parts = append(parts, fmt.Sprintf("At least %d works", req.MinWorks))
+	}
+	if req.StatedRange {
+		parts = append(parts, "A stated period or all time")
+	}
+	return strings.Join(parts, ". ")
+}
+
+// MethodRequirements is the declaration each loaded method carries, keyed by name,
+// so the create and plan paths check the same text the panel renders.
+func (s *Service) MethodRequirements() map[string]skills.Requirements {
+	out := map[string]skills.Requirements{}
+	if s.Methods == nil {
+		return skills.ShippedRequirements()
+	}
+	for _, name := range s.MethodNames {
+		if method, err := s.Methods.Get(name); err == nil && !method.Requires.Empty() {
+			out[name] = method.Requires
+		}
 	}
 	return out
 }
@@ -867,6 +972,16 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	}
 	if job.Owner != owner {
 		return View{}, ErrNotFound
+	}
+	var stored Plan
+	if len(job.Plan) > 0 {
+		if err := json.Unmarshal(job.Plan, &stored); err != nil {
+			return View{}, err
+		}
+	}
+	plan, err = applyEdits(ctx, s.Model, s.Loader, stored, plan)
+	if err != nil {
+		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
 	if err := Validate(plan, s.MethodNames); err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)

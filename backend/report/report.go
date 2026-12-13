@@ -84,20 +84,25 @@ type Continuation struct {
 	Summary string
 }
 
-// Preamble is the sentence that marks this report as a continuation, or empty.
+// Preamble is the sentence that marks this report as a continuation, followed by
+// the scope line, or empty when it has neither.
 func (r Report) Preamble() string {
-	if r.Continues == nil || strings.TrimSpace(r.Continues.Question) == "" {
-		return ""
+	var parts []string
+	if r.Continues != nil && strings.TrimSpace(r.Continues.Question) != "" {
+		var b strings.Builder
+		b.WriteString("This report continues an earlier one on: ")
+		b.WriteString(strings.TrimSpace(r.Continues.Question))
+		b.WriteString(". ")
+		if summary := stripMarkers(strings.TrimSpace(r.Continues.Summary)); summary != "" {
+			b.WriteString("That report concluded: ")
+			b.WriteString(clip(summary, 400))
+		}
+		parts = append(parts, strings.TrimSpace(b.String()))
 	}
-	var b strings.Builder
-	b.WriteString("This report continues an earlier one on: ")
-	b.WriteString(strings.TrimSpace(r.Continues.Question))
-	b.WriteString(". ")
-	if summary := stripMarkers(strings.TrimSpace(r.Continues.Summary)); summary != "" {
-		b.WriteString("That report concluded: ")
-		b.WriteString(clip(summary, 400))
+	if line := r.ScopeLine(); line != "" {
+		parts = append(parts, line)
 	}
-	return strings.TrimSpace(b.String())
+	return strings.Join(parts, " ")
 }
 
 // continuationMarker matches a citation marker carried over from a parent report.
@@ -135,6 +140,75 @@ type Report struct {
 	// narrower question than the one that was asked.
 	Unanswered  []string
 	GeneratedAt time.Time
+	Scope       *Scope
+}
+
+// Scope is a report's statement of what was asked for, not what was measured.
+// The method comes first because it is the strongest fact about the request.
+type Scope struct {
+	Method       string
+	Works        []string
+	Kinds        []string
+	NewsExcluded bool
+	After        *time.Time
+	Before       *time.Time
+}
+
+// ScopeLine is the one-sentence provenance line, or empty when the report carries
+// no scope. It states intent, never a dropped-document count: a count invites
+// reading coverage into a filter, and an unmarked library would make it read as
+// a no-op.
+func (r Report) ScopeLine() string {
+	if r.Scope == nil {
+		return ""
+	}
+	var b strings.Builder
+	scope := r.Scope
+	switch {
+	case scope.Method == "compare-sources" && len(scope.Works) >= 2:
+		b.WriteString("Compared ")
+		b.WriteString(joinAnd(scope.Works))
+	case scope.Method == "build-a-timeline":
+		b.WriteString("Ordered by the periods the sources state")
+	default:
+		b.WriteString("Surveyed the range of positions the corpus holds")
+	}
+	var rests []string
+	if len(scope.Kinds) > 0 {
+		rests = append(rests, strings.Join(scope.Kinds, " and ")+" only")
+	}
+	if scope.NewsExcluded {
+		rests = append(rests, "news outlets excluded")
+	}
+	if scope.After != nil || scope.Before != nil {
+		bounds := ""
+		if scope.After != nil {
+			bounds = scope.After.UTC().Format("2006")
+		}
+		if scope.Before != nil {
+			if bounds != "" {
+				bounds += "–"
+			}
+			bounds += scope.Before.UTC().Format("2006")
+		}
+		rests = append(rests, bounds)
+	}
+	if len(rests) > 0 {
+		b.WriteString("; ")
+		b.WriteString(strings.Join(rests, "; "))
+	}
+	b.WriteString(".")
+	return b.String()
+}
+
+func joinAnd(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
 }
 
 // FootnoteOf returns the source for a footnote number, or false.
@@ -159,6 +233,9 @@ func citedClaim(claim string, n int) string {
 	trimmed := strings.TrimRight(claim, ".!?")
 	if trimmed == "" {
 		trimmed = claim
+	}
+	if continuationMarker.MatchString(trimmed) {
+		return trimmed + "."
 	}
 	return fmt.Sprintf("%s [%d].", trimmed, n)
 }

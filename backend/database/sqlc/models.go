@@ -35,6 +35,7 @@ type Chunk struct {
 	FilterSource      string
 	FilterProvider    string
 	FilterTopics      []string
+	FilterJournalism  bool
 }
 
 type ChunkEmbedding struct {
@@ -48,6 +49,7 @@ type ChunkEmbedding struct {
 	FilterSource      string
 	FilterProvider    string
 	FilterTopics      []string
+	FilterJournalism  bool
 }
 
 type Conversation struct {
@@ -76,6 +78,7 @@ type Document struct {
 	Summary        pgtype.Text
 	EmbeddingState string
 	CreatedAt      pgtype.Timestamptz
+	IsJournalism   bool
 }
 
 type DocumentTopic struct {
@@ -215,11 +218,16 @@ type ResearchJob struct {
 	// Consecutive failures of the current step. Reset by a successful step.
 	Attempts int32
 	// The state `attempts` counts. Empty when the last step succeeded.
-	AttemptState string
-	PlanRevision int32
-	FollowUpOf   pgtype.UUID
-	FocusWorks   []string
-	FocusOnly    bool
+	AttemptState      string
+	PlanRevision      int32
+	FollowUpOf        pgtype.UUID
+	FocusWorks        []string
+	FocusOnly         bool
+	IncludeJournalism bool
+	Kinds             []string
+	PublishedAfter    pgtype.Timestamptz
+	PublishedBefore   pgtype.Timestamptz
+	RangeStated       bool
 }
 
 type ResearchReport struct {

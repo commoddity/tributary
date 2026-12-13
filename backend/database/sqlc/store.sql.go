@@ -255,6 +255,7 @@ const getDocumentMeta = `-- name: GetDocumentMeta :one
 SELECT
   d.kind, d.content_kind, d.title, d.authors, d.published_at, d.updated_at,
   d.language, d.canonical_url, d.media_url, d.duration_s, d.summary, d.embedding_state,
+  d.is_journalism,
   s.external_id, s.name, s.url
 FROM documents d
 JOIN sources s ON s.id = d.source_id
@@ -274,6 +275,7 @@ type GetDocumentMetaRow struct {
 	DurationS      pgtype.Int4
 	Summary        pgtype.Text
 	EmbeddingState string
+	IsJournalism   bool
 	ExternalID     string
 	Name           string
 	Url            string
@@ -295,6 +297,7 @@ func (q *Queries) GetDocumentMeta(ctx context.Context, id int64) (GetDocumentMet
 		&i.DurationS,
 		&i.Summary,
 		&i.EmbeddingState,
+		&i.IsJournalism,
 		&i.ExternalID,
 		&i.Name,
 		&i.Url,
@@ -379,10 +382,11 @@ INSERT INTO chunks (
   document_id, ordinal, header, text, search_text, token_count, content_hash,
   chunker_version, section_path, section_index, start_char, end_char,
   start_ms, end_ms, segment_start, segment_end,
-  filter_kind, filter_published_at, filter_language, filter_source, filter_provider, filter_topics
+  filter_kind, filter_published_at, filter_language, filter_source, filter_provider, filter_topics,
+  filter_journalism
 ) VALUES (
   $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
-  $17, $18, $19, $20, $21, $22
+  $17, $18, $19, $20, $21, $22, $23
 )
 RETURNING id
 `
@@ -410,6 +414,7 @@ type InsertChunkParams struct {
 	FilterSource      string
 	FilterProvider    string
 	FilterTopics      []string
+	FilterJournalism  bool
 }
 
 func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64, error) {
@@ -436,6 +441,7 @@ func (q *Queries) InsertChunk(ctx context.Context, arg InsertChunkParams) (int64
 		arg.FilterSource,
 		arg.FilterProvider,
 		arg.FilterTopics,
+		arg.FilterJournalism,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -446,11 +452,11 @@ const insertChunkEmbedding = `-- name: InsertChunkEmbedding :execrows
 INSERT INTO chunk_embeddings (
   chunk_id, embedding_set_id, embedding, document_id,
   filter_kind, filter_published_at, filter_language,
-  filter_source, filter_provider, filter_topics
+  filter_source, filter_provider, filter_topics, filter_journalism
 )
 SELECT $1, $2, $3::halfvec(1024), c.document_id,
   c.filter_kind, c.filter_published_at, c.filter_language,
-  c.filter_source, c.filter_provider, c.filter_topics
+  c.filter_source, c.filter_provider, c.filter_topics, c.filter_journalism
 FROM chunks c
 WHERE c.id = $1
 `
@@ -473,9 +479,9 @@ const insertDocument = `-- name: InsertDocument :one
 INSERT INTO documents (
   provider_id, external_id, kind, content_kind, title, authors, source_id,
   published_at, updated_at, language, canonical_url, media_url, duration_s,
-  summary, embedding_state
+  summary, embedding_state, is_journalism
 ) VALUES (
-  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
+  $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
 )
 RETURNING id
 `
@@ -496,6 +502,7 @@ type InsertDocumentParams struct {
 	DurationS      pgtype.Int4
 	Summary        pgtype.Text
 	EmbeddingState string
+	IsJournalism   bool
 }
 
 func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) (int64, error) {
@@ -515,6 +522,7 @@ func (q *Queries) InsertDocument(ctx context.Context, arg InsertDocumentParams) 
 		arg.DurationS,
 		arg.Summary,
 		arg.EmbeddingState,
+		arg.IsJournalism,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -979,6 +987,7 @@ UPDATE chunks c SET
   filter_language = COALESCE(d.language, ''),
   filter_source = s.external_id,
   filter_provider = p.slug,
+  filter_journalism = d.is_journalism,
   filter_topics = COALESCE((
     SELECT array_agg(t.slug ORDER BY t.slug)
     FROM document_topics dt
@@ -1010,7 +1019,8 @@ UPDATE documents SET
   media_url = $11,
   duration_s = $12,
   summary = $13,
-  embedding_state = $14
+  embedding_state = $14,
+  is_journalism = $15
 WHERE id = $1
 `
 
@@ -1029,6 +1039,7 @@ type UpdateDocumentParams struct {
 	DurationS      pgtype.Int4
 	Summary        pgtype.Text
 	EmbeddingState string
+	IsJournalism   bool
 }
 
 func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) error {
@@ -1047,6 +1058,7 @@ func (q *Queries) UpdateDocument(ctx context.Context, arg UpdateDocumentParams) 
 		arg.DurationS,
 		arg.Summary,
 		arg.EmbeddingState,
+		arg.IsJournalism,
 	)
 	return err
 }
@@ -1059,7 +1071,8 @@ UPDATE chunk_embeddings e SET
   filter_language = c.filter_language,
   filter_source = c.filter_source,
   filter_provider = c.filter_provider,
-  filter_topics = c.filter_topics
+  filter_topics = c.filter_topics,
+  filter_journalism = c.filter_journalism
 FROM chunks c
 WHERE e.chunk_id = c.id AND c.document_id = $1
 `

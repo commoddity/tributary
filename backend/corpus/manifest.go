@@ -59,7 +59,8 @@ type Item struct {
 	// what a future transcription adapter reads.
 	MediaURL string
 	// DurationS is the media length in whole seconds, when known.
-	DurationS *int
+	DurationS    *int
+	IsJournalism bool
 }
 
 // Source is the optional source override.

@@ -61,6 +61,42 @@ func TestResearchCreateAndRead(t *testing.T) {
 	}
 }
 
+func TestResearchCreateCarriesTheScope(t *testing.T) {
+	fake := &researchFake{view: research.View{ID: uuid.New(), State: "awaiting_review", Method: "compare-sources"}}
+	srv := researchServer(fake)
+	body := strings.NewReader(`{"question":"Compare these","method":"compare-sources",` +
+		`"focus_works":["A","B"],"kinds":["book"],"include_journalism":false,` +
+		`"published_after":"2010-01-01T00:00:00Z","range_stated":true}`)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", body)
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
+	}
+	if len(fake.scopeWorks) != 2 || fake.scopeWorks[0] != "A" {
+		t.Fatalf("focus_works = %v, want [A B] carried to the runner", fake.scopeWorks)
+	}
+	if fake.scope.IncludeJournalism {
+		t.Fatal("an explicit exclude did not reach the runner")
+	}
+}
+
+func TestResearchCreateRefusesABadScope(t *testing.T) {
+	fake := &researchFake{view: research.View{ID: uuid.New()}, scopeErr: research.ErrScopeEmptyKinds}
+	srv := researchServer(fake)
+	req := httptest.NewRequest(http.MethodPost, "/v1/research", strings.NewReader(`{"question":"q","kinds":[]}`))
+	req.Header.Set("Authorization", "Bearer research")
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("create %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "invalid_scope") {
+		t.Fatalf("body %s does not name the scope code", rec.Body.String())
+	}
+}
+
 func TestResearchFollowUpUsesTheParent(t *testing.T) {
 	parentID := uuid.MustParse("22222222-2222-2222-2222-222222222222")
 	fake := &researchFake{view: research.View{
@@ -268,11 +304,27 @@ type researchFake struct {
 	followUp uuid.UUID
 	asked    string
 	// compiled records that the thread's reports were merged into one turn.
-	compiled bool
+	compiled   bool
+	scope      store.JobScope
+	scopeErr   error
+	scopeWorks []string
 }
 
 func (f *researchFake) Start(context.Context, string, *uuid.UUID, bool, string, string) (research.View, error) {
 	return f.view, f.err
+}
+
+func (f *researchFake) StartScoped(_ context.Context, _ string, _ *uuid.UUID, _ bool, question, _ string, focusWorks []string, scope store.JobScope) (research.View, error) {
+	f.scope, f.scopeWorks, f.asked = scope, focusWorks, question
+	return f.view, f.err
+}
+
+func (f *researchFake) ResolveJobScopeRequest(context.Context, research.JobScopeRequest) (store.JobScope, error) {
+	return f.scope, f.scopeErr
+}
+
+func (f *researchFake) CheckScopeRequirement(string, store.JobScope) error {
+	return f.scopeErr
 }
 
 func (f *researchFake) StartFollowUp(_ context.Context, _ string, req research.FollowUp) (research.View, error) {

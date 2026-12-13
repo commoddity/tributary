@@ -2,6 +2,7 @@ package stack
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -19,10 +20,16 @@ import (
 	"github.com/commoddity/tributary/backend/skills"
 )
 
-// NewResearchService wires the research job engine the API and eval share.
-func NewResearchService(cfg config.Config, st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) *research.Service {
+// NewResearchService wires the research job engine the API and eval share. A
+// method directory that fails to load is an error rather than a silent fall back
+// to the three built-in names, so an operator's typo fails in every binary that
+// can run research, not only in `serve`.
+func NewResearchService(cfg config.Config, st *store.Store, retriever search.Retriever, chain *model.Chain, handler slog.Handler) (*research.Service, error) {
 	methods := []string{"build-a-timeline", "compare-sources", "literature-review"}
-	catalog, _ := skills.Load(cfg.ResearchMethodDirs)
+	catalog, err := skills.Load(cfg.ResearchMethodDirs)
+	if err != nil {
+		return nil, fmt.Errorf("stack: research methods: %w", err)
+	}
 	if names := catalog.List(); len(names) > 0 {
 		methods = methods[:0]
 		for _, item := range names {
@@ -84,5 +91,5 @@ func NewResearchService(cfg config.Config, st *store.Store, retriever search.Ret
 		}
 		svc.Clarifier = research.CorpusClarifier{Store: st, Engine: engine, Prompts: prompts.Loader{}}
 	}
-	return svc
+	return svc, nil
 }

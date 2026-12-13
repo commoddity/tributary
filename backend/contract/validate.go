@@ -81,7 +81,7 @@ func (v *validator) invalid(path string) { v.add(CodeInvalidValue, path, "invali
 func (v *validator) document(obj object) Document {
 	v.unknown("", obj, "provider", "external_id", "kind", "title", "authors", "source", "published_at",
 		"language", "canonical_url", "media_url", "duration_s", "topics", "summary", "updated_at", "sections", "segments",
-		"translator", "edition")
+		"translator", "edition", "is_journalism")
 
 	var doc Document
 	if s, ok := v.requiredString(obj, "", "provider"); ok {
@@ -152,6 +152,11 @@ func (v *validator) document(obj object) Document {
 	}
 	if s, ok := v.optionalString(obj, "edition"); ok {
 		doc.Edition = &s
+	}
+	if raw, ok := obj["is_journalism"]; ok && !isNull(raw) {
+		if b, ok := v.boolean("/is_journalism", raw); ok {
+			doc.IsJournalism = b
+		}
 	}
 	if doc.Kind != KindBook && doc.Kind != "" {
 		if doc.Translator != nil {
@@ -492,6 +497,15 @@ func (v *validator) array(path string, raw json.RawMessage) ([]json.RawMessage, 
 		return nil, false
 	}
 	return items, true
+}
+
+func (v *validator) boolean(path string, raw json.RawMessage) (bool, bool) {
+	var b bool
+	if jsonType(raw) != 'b' || json.Unmarshal(raw, &b) != nil {
+		v.add(CodeInvalidType, path, "invalid type at "+path)
+		return false, false
+	}
+	return b, true
 }
 
 func (v *validator) object(path string, raw json.RawMessage) (object, bool) {

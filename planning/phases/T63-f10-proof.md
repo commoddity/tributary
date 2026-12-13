@@ -17,14 +17,14 @@ sample corpus and scripted models, and re-checks the F10 quality bar. It comes l
 because it needs the panel and the clarification (T60), research further (T61) and
 the aiming controls (T62) in place.
 
-Web search is F16 and is not proved here.
+Web search is F14 and is not proved here.
 
 ## Status History
 
 | Timestamp | Event | From | To | Details | User |
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-06 | created | — | Pending | stub from the F10 intent | |
-| 2026-12-11 | revised | Pending | Pending | Web leg moved to F16; paths narrowed to the two follow-up actions | |
+| 2026-12-11 | revised | Pending | Pending | Web leg moved to F14; paths narrowed to the two follow-up actions | |
 | 2026-12-11 | completed | InProgress | Done | Both paths proved against real retrieval and a real report | operator |
 
 ## Execution plan

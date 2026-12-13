@@ -19,7 +19,10 @@ func TestNewResearchService_wiresTheClarifier(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	chain := &model.Chain{}
-	svc := NewResearchService(config.Config{SearchKeep: 12}, st, nil, chain, slog.DiscardHandler)
+	svc, svcErr := NewResearchService(config.Config{SearchKeep: 12}, st, nil, chain, slog.DiscardHandler)
+	if svcErr != nil {
+		t.Fatalf("wire the service: %v", svcErr)
+	}
 
 	if svc.Clarifier.Store == nil {
 		t.Fatal("clarifier has no store, so every clarification reports no report")
@@ -43,8 +46,11 @@ func TestNewResearchService_capturesATraceOnlyWhenTheFlagIsOn(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			svc := NewResearchService(config.Config{SearchKeep: 12, DebugResearchExport: tt.debug},
+			svc, svcErr := NewResearchService(config.Config{SearchKeep: 12, DebugResearchExport: tt.debug},
 				st, nil, &model.Chain{}, slog.DiscardHandler)
+			if svcErr != nil {
+				t.Fatalf("wire the service: %v", svcErr)
+			}
 			if tt.debug && svc.Trace == nil {
 				t.Fatal("the flag is on and nothing is recorded, so a bundle would have no trace")
 			}

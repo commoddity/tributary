@@ -31,7 +31,7 @@ Response: `results[]` with `chunk_id`, `document_id`, `title`, `kind`, `source`,
 
 ## POST /v1/search
 
-Same filters as GET, in one JSON object: `q`, `limit`, `kinds`, `topics`, `sources`, `document_ids`, `language`, `provider`, `published_after`, `published_before`. The response matches GET.
+Same filters as GET, in one JSON object: `q`, `limit`, `kinds`, `topics`, `sources`, `document_ids`, `language`, `provider`, `published_after`, `published_before`. `exclude_news` (a boolean, default `false`) drops documents the provider marked as journalism; omitting it keeps them, so an existing caller is unaffected. The response matches GET.
 
 ## GET /v1/documents/{id}
 

@@ -41,6 +41,10 @@ const plan = {
   relations: [
     { from: 'c1', to: 'c2', relation: 'expresses', sentence: 'A. Writer expresses underdevelopment.' },
   ],
+  methods: [
+    { name: 'literature-review', description: 'Survey the range of positions.' },
+    { name: 'compare-sources', description: 'Set sources beside each other.' },
+  ],
   editable: true,
 }
 
@@ -280,7 +284,7 @@ describe('ResearchModifyPlan', () => {
     expect(wrapper.get('[data-testid="research-plan-method"]').exists()).toBe(true)
   })
 
-  it('warns that Compare Sources needs a second work, before the server refuses it', async () => {
+  it('states the requirement the server sends for the chosen method', async () => {
     const wrapper = mount(ResearchModifyPlan, {
       props: {
         method: 'literature-review',
@@ -288,31 +292,32 @@ describe('ResearchModifyPlan', () => {
         subQuestions: [],
         methods: [
           { name: 'literature-review', description: 'Survey the corpus.' },
-          { name: 'compare-sources', description: 'Set sources beside each other.' },
+          {
+            name: 'compare-sources',
+            description: 'Set sources beside each other.',
+            requirement: 'At least 2 works',
+          },
         ],
         works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       },
     })
-    expect(wrapper.find('[data-testid="research-plan-compare-warning"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="method-requirement"]').exists()).toBe(false)
     await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    expect(wrapper.get('[data-testid="research-plan-compare-warning"]').text()).toContain('at least two works')
+    expect(wrapper.get('[data-testid="method-requirement"]').text()).toContain('At least 2 works')
   })
 
-  it('does not warn when Compare Sources has two works', async () => {
+  it('holds no compare-sources rule of its own', async () => {
     const wrapper = mount(ResearchModifyPlan, {
       props: {
         method: 'literature-review',
         concepts: [],
         subQuestions: [],
         methods: [{ name: 'compare-sources', description: 'Set sources beside each other.' }],
-        works: [
-          { title: 'A Study of Uneven Growth', in_corpus: true },
-          { title: 'Economic Development', in_corpus: true },
-        ],
+        works: [{ title: 'A Study of Uneven Growth', in_corpus: true }],
       },
     })
     await wrapper.get('[data-testid="research-plan-method"] select').setValue('compare-sources')
-    expect(wrapper.find('[data-testid="research-plan-compare-warning"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="method-requirement"]').exists()).toBe(false)
   })
 
   it('says a missing work can be searched for from here', () => {

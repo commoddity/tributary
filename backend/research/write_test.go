@@ -12,6 +12,7 @@ import (
 	"github.com/commoddity/tributary/backend/model"
 	"github.com/commoddity/tributary/backend/prompts"
 	"github.com/commoddity/tributary/backend/report"
+	"github.com/commoddity/tributary/backend/skills"
 )
 
 func TestAssembleDropsUncitedClaimsAndUnpairedContradictions(t *testing.T) {
@@ -156,8 +157,8 @@ func TestWriteStoresOneReport(t *testing.T) {
 	plan := samplePlan()
 	rep, err := Write(context.Background(), store.ResearchJob{ID: uuidMust(t), Question: "How did it change?", Method: "literature-review"}, plan, 1, WriteDeps{
 		Model: fake, Loader: prompts.Loader{}, Store: mem,
-		Method: func(string) (string, map[string]string) {
-			return "Read the section.", map[string]string{"value": "a relation"}
+		Method: func(string) skills.Sections {
+			return skills.Sections{Write: "Read the section.", Glossary: map[string]string{"value": "a relation"}}
 		},
 	})
 	if err != nil {

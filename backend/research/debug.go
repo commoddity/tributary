@@ -222,6 +222,42 @@ func (s *Service) DebugBundle(ctx context.Context, owner string, conversationID 
 	return out, nil
 }
 
+// DebugJobBundle assembles the debug export for one job, without needing the
+// thread it sits in. An eval run has a job id and no conversation, and it wants
+// the same evidence, prompts and trace the conversation bundle carries.
+func (s *Service) DebugJobBundle(ctx context.Context, jobID uuid.UUID) (Bundle, error) {
+	db, ok := s.Store.(DebugStore)
+	if !ok {
+		return Bundle{}, ErrDebugUnavailable
+	}
+	job, err := s.Engine.Backend.Get(ctx, jobID)
+	if err != nil {
+		return Bundle{}, err
+	}
+	harvest := s.Harvest.Config
+	if harvest.MaxToolCalls <= 0 {
+		harvest = DefaultHarvest()
+	}
+	out := Bundle{
+		Meta: BundleMeta{
+			Version: buildinfo.Version(), GeneratedAt: time.Now().UTC(),
+			Conversation: jobID.String(), Owner: job.Owner,
+			Knobs: BundleKnobs{
+				JobBudgetUSD: s.Engine.BudgetUSD, LeaseTTLSeconds: s.Engine.Lease.Seconds(),
+				Harvest: harvest, SkipRerank: s.Harvest.SkipRerank,
+				Temperature: s.Temperature, Methods: s.MethodNames,
+			},
+		},
+		Prompts: promptCopies(),
+	}
+	bundled, err := bundleJob(ctx, db, job)
+	if err != nil {
+		return Bundle{}, err
+	}
+	out.Jobs = append(out.Jobs, bundled)
+	return out, nil
+}
+
 func bundleJob(ctx context.Context, db DebugStore, job store.ResearchJob) (BundleJob, error) {
 	out := BundleJob{
 		ID: job.ID, Question: job.Question, State: job.State, Method: job.Method,
