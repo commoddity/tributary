@@ -119,7 +119,6 @@ type Engine struct {
 	OnFailed        func(ctx context.Context, job store.ResearchJob, reason string)
 }
 
-// Create starts a job in planning.
 // Create starts a first question. FocusWorks travel with it: a reader who pins a book
 // to the question gets a plan that names it, exactly as a follow-up does.
 func (e *Engine) Create(ctx context.Context, owner, question, method string, focusWorks []string) (store.ResearchJob, error) {
