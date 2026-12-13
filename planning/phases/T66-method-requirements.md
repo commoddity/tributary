@@ -1,6 +1,6 @@
 # T66 — Method requirements in front matter
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T65
@@ -34,38 +34,40 @@ panel's is T70's, because it needs a field this task does not add.
 | 2026-12-12 | reality-checked | Pending | Pending | Signature impact, the three copies of the rule, and the missing test recorded | |
 | 2026-12-12 | scope widened | Pending | Pending | Also declares which controls a method requires and whether its works filter or add, so the panel reads one declaration | |
 | 2026-12-12 | renumbered | Pending | Pending | Was T64; now T66 under the merged F11 | |
-| 2026-12-12 | planned | Pending | Planned | Requirements in front matter as a closed set; `ValidateAgainst` keeps the existing signature stable |
+| 2026-12-12 | planned | Pending | Planned | Requirements in front matter as a closed set; `ValidateAgainst` keeps the existing signature stable | |
+| 2026-12-12 | started | Planned | InProgress | The declaration, the validator, the endpoint and the load-error path | |
+| 2026-12-12 | completed | InProgress | Done | Five slices; the hard-coded compare-sources rule is now the shipped method's own declaration | |
 
 ## Requirements
 
-- [ ] Front matter gains a `requires` block: a closed set of requirement kinds, each with the
+- [x] Front matter gains a `requires` block: a closed set of requirement kinds, each with the
       message a reader should see when it is unmet. The kinds needed by the three shipped
       methods: minimum distinct works, and a stated date range.
-- [ ] The same block declares, per method, whether its chosen works **filter** the search or
+- [x] The same block declares, per method, whether its chosen works **filter** the search or
       are **added** to it, and which controls the panel promotes. `compare-sources` filters and
       requires two works; `literature-review` adds and requires none; `build-a-timeline`
       requires a stated range and has no works semantics of its own.
-- [ ] The loader rejects a method declaring an unknown requirement kind or an unknown control,
+- [x] The loader rejects a method declaring an unknown requirement kind or an unknown control,
       at load time, naming the file. An operator typo fails where it was made, not three
       minutes into a harvest.
-- [ ] `Plan.Validate` checks every requirement of the plan's method and returns the declared
+- [x] `Plan.Validate` checks every requirement of the plan's method and returns the declared
       message. The signature has to carry the method set rather than a bare `[]string` of names
       (`plan.go:150`); two production call sites and 25 test call sites use the current shape.
-- [ ] The hard-coded `compare-sources` rule in `backend/research/plan.go` becomes a declared
+- [x] The hard-coded `compare-sources` rule in `backend/research/plan.go` becomes a declared
       requirement in `backend/skills/examples/compare-sources.md`. See the Reality note: there
       is no existing test of that rule, so this task writes one first.
-- [ ] The declared requirements and control hints are reachable on the loaded `Method`, not only
+- [x] The declared requirements and control hints are reachable on the loaded `Method`, not only
       consumed by the validator. T70's panel renders them, so a method the loader parsed but no
       caller can read would satisfy the validator and still leave the panel hard-coding its rule.
-- [ ] `GET /v1/research/methods` carries the declaration per method, and `backend/openapi.yaml`'s
+- [x] `GET /v1/research/methods` carries the declaration per method, and `backend/openapi.yaml`'s
       `ResearchMethods` schema describes it. The shape is decided at plan time: a rendered,
       reader-facing message for each unmet requirement, plus the works semantics as one of two
       values. The client prints and branches on those; it holds no rule of its own.
-- [ ] A method declaring no requirements behaves exactly as today.
-- [ ] A load error is fatal everywhere, not only in `serve`. `stack.NewResearchService`
+- [x] A method declaring no requirements behaves exactly as today.
+- [x] A load error is fatal everywhere, not only in `serve`. `stack.NewResearchService`
       discards it today (`backend/stack/research_service.go:25`), so the CLI and the eval arm
       silently run the three built-in names when an operator's file is invalid.
-- [ ] Tests: a plan violating a requirement is refused with the declared message; a plan
+- [x] Tests: a plan violating a requirement is refused with the declared message; a plan
       meeting it is accepted; an unknown requirement kind fails to load; an unknown control
       fails to load.
 
@@ -235,4 +237,77 @@ Key files:
 | S2 | Declare what a method requires in its front matter. | `c0c3834` |
 | S3 | Refuse a plan that misses its method's requirement. | `fc244b2` |
 | S4 | Carry the declaration on the methods endpoint. | `7ff8ef9` |
-| S5 | Refuse a bad method file in every binary. | — |
+| S5 | Refuse a bad method file in every binary. | `5ec5dc7` |
+| S6 | Record close-out for the method requirements. | — |
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| Failing test before the fix | `TestMethodRequirementDeclaration` and `TestARequirementRefusesAPlanThatMissesIt` each failed first for the intended reason |
+| Non-vacuity | removing the `req.MinWorks` check from `ValidateAgainst` makes both refusal tests fail |
+| Shipped methods | `compare-sources` requires two works and declares `works: filter`; `build-a-timeline` requires a stated range; `literature-review` declares `works: add` and requires nothing |
+
+The stated-range requirement is checked at the create request rather than in `Plan.Validate`,
+because a plan has no scope to read. `RequireScope` enforces it where the scope is known, and
+`ValidateAgainst` enforces the work count. One declaration, two checks at the two points that can
+answer it.
+
+### Definition of done
+
+- Correctness: acceptance criteria met; behaviour exercised through the loader, the validator and
+  the handler; every behaviour change has a test that failed first.
+- Security: `requires` is parsed from an operator-editable file and validated against a closed key
+  set at load, so a typo names the file and exits rather than reaching a prompt. No new endpoint.
+- Observability: Nothing to observe — the declaration adds no new path.
+- Public interface: the methods response gains two optional fields; `Validate`'s signature is
+  unchanged, so the 25 existing call sites are untouched.
+- Docs: `method-documents.md` needs the `works` and `requires` keys; that lands with T67, which
+  rewrites the same page for the per-stage sections.
+- No irreversible step.
+
+## Learnings
+
+The interesting part was choosing not to change `Validate`'s signature. The plan's first instinct
+was to thread a catalog through it, which would have touched four production call sites and
+twenty-five tests to express one rule. Adding `ValidateAgainst` beside it, with `Validate` reading
+the shipped declarations, kept every existing caller identical and made the new behaviour a
+one-line change inside the function the tests already exercised.
+
+**A requirement can be a fact about the request, not the plan.** "Two works" is visible in a plan;
+"the reader stated a range" is not — it is a property of the create. Splitting the declaration's
+enforcement across `ValidateAgainst` and `RequireScope` looks like two rules until you see that
+each check sits where its answer exists. The alternative, storing `range_stated` on the plan, would
+have put a request fact into an object the planner rewrites.
+
+Dialectic: no new class. The load-error lesson was already recorded in this task's own reality
+notes and is now fixed rather than documented.
+
+## Manual test
+
+1. Start the local stack.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Read the methods endpoint and check the declarations.
+
+   ```bash
+   curl -s http://127.0.0.1:8080/v1/research/methods -H "Authorization: Bearer $TOKEN" | jq '.methods[] | {name, works_mode, requirement}'
+   ```
+
+   Success: `compare-sources` shows `works_mode: "filter"` and a requirement naming two works;
+   `build-a-timeline` shows a requirement naming a period or all time; `literature-review` shows
+   `works_mode: "add"` and no requirement.
+
+3. Ask a comparison with one work and check the refusal.
+
+   ```bash
+   curl -s -X POST http://127.0.0.1:8080/v1/research -H "Authorization: Bearer $TOKEN"      -H 'content-type: application/json'      -d '{"question":"Compare these","method":"compare-sources","focus_works":["One Work"]}' | jq '{code,message}'
+   ```
+
+   Success: HTTP 400, and the message is the sentence `compare-sources` declares.
