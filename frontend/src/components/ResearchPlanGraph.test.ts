@@ -286,6 +286,46 @@ describe('a plan whose arrows form a cycle', () => {
       at('coercive_repression').position.y,
     )
   })
+
+  it('lays out a loop nothing outside it points at', () => {
+    const ring = [
+      { id: 'a', term: 'surplus drain' },
+      { id: 'b', term: 'dependency' },
+      { id: 'c', term: 'underdevelopment' },
+    ]
+    const ringRelations = [
+      { from: 'a', to: 'b', relation: 'determines' },
+      { from: 'b', to: 'c', relation: 'reproduces' },
+      { from: 'c', to: 'a', relation: 'presupposes' },
+    ]
+    const graph = buildGraph(ring, ringRelations)
+    expect(graph.nodes).toHaveLength(3)
+    expect(new Set(graph.nodes.map((n) => n.position.y)).size).toBeGreaterThan(1)
+  })
+
+  it('draws an arrow an idea draws to itself without hanging', () => {
+    const selfLoop = [{ id: 'a', term: 'expansionism' }, { id: 'b', term: 'dependency' }]
+    const graph = buildGraph(selfLoop, [
+      { from: 'a', to: 'a', relation: 'reproduces' },
+      { from: 'a', to: 'b', relation: 'determines' },
+      { from: 'b', to: 'a', relation: 'presupposes' },
+    ])
+    expect(graph.edges).toHaveLength(3)
+    expect(graph.nodes).toHaveLength(2)
+  })
+
+  it('keeps a two-way pair apart rather than stacking it', () => {
+    const pair = buildGraph(
+      [{ id: 'a', term: 'expansionism' }, { id: 'b', term: 'dependency' }],
+      [
+        { from: 'a', to: 'b', relation: 'determines' },
+        { from: 'b', to: 'a', relation: 'presupposes' },
+      ],
+    )
+    const [first, second] = pair.nodes
+    expect(first!.position.y).not.toBe(second!.position.y)
+    expect(pair.edges).toHaveLength(2)
+  })
 })
 
 describe('segmentHitsBox', () => {
