@@ -108,13 +108,17 @@ Each sub-question that finishes is recorded, so a restarted harvest runs only wh
 
 ## Report
 
-`GET /v1/research/{id}/report` returns the stored report: a summary, one section per sub-question, a synthesis, contradictions with a citation on each side, open questions, and the sources.
+`GET /v1/research/{id}/report` returns the stored report: a summary, its sections, a synthesis, contradictions with a citation on each side, open questions, and the sources.
+
+The sections follow the method the plan chose. `literature-review` writes one section per sub-question, in the writer's order. `compare-sources` writes one section per named work, because a comparison that answers the sub-questions instead never states what each work holds against the others; a draft organised the other way is repaired once and then rejected. `build-a-timeline` writes one section per period the plan declares, and code puts them in the plan's period order rather than asking the model to sort what it cannot date. A section whose paragraphs all cite nothing is dropped rather than printed empty.
 
 The model writes each evidence id into the paragraph, immediately after the claim it supports, and code rewrites those ids to dense footnote numbers in reading order: `[1]` is the first passage the report cites and nothing is skipped, so a reader following the markers meets them in sequence. A marker stays where the writer put it — the renderers no longer append a cluster at the end of the paragraph, which is what made a three-claim paragraph read `…in the contemporary sense. [1] [3] [4] [6]`.
 
 Each definition is rendered from the stored evidence row — author, title, date, section path, deep link and the quoted span. Evidence the report never cites holds no number and does not reach the sources list. A paragraph that carried no marker falls back to the paragraph's own evidence array, appended after its last sentence; a report written mostly that way is rejected and the writer is asked once more, because guessed attribution is worse than a retry. A paragraph whose citations do not resolve to this job's evidence is dropped, and so is a contradiction that lacks a valid citation on one side. A footnote whose section was supplied in part says so.
 
 After writing, a reviewer lists unsupported claims and gaps. Gaps send the job back to `harvesting` with that list, which runs a targeted search for them; a job makes at most two such rounds, and stops early when the budget is gone. A report written after the budget ran out is marked partial.
+
+The reviewer is also given the plan's concepts and relations, because the argument it checks is the one the reader approved. Separately, and in code rather than in a model's judgement, a relation whose two terms never appear in the report's prose is a gap: the report has not addressed a claim the plan makes. Whether the report *made* the argument is the reviewer's question; whether it named the things the argument is made of is a string comparison.
 
 ## Exports
 
