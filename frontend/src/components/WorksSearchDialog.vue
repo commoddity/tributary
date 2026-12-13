@@ -53,34 +53,39 @@ const offerable = computed(() => props.kinds.filter((k) => k.kind !== 'other' &&
 
 const query = ref('')
 
-/** DEBOUNCE_MS keeps a typed word from becoming one request per keystroke. */
-const DEBOUNCE_MS = 250
-let timer: ReturnType<typeof setTimeout> | null = null
+/** searched is the query whose results are on screen, empty before the first search.
+ * Typing is not asking: a list that redraws under the cursor makes a mistyped word
+ * look like an empty library. */
+const searched = ref('')
+
+/** searchedKinds is the media-type choice the results were fetched under, so a pill
+ * changed afterwards can say the list is stale instead of silently misrepresenting it. */
+const searchedKinds = ref<string[]>([])
+
+const staleKinds = computed(
+  () =>
+    searched.value !== '' &&
+    (searchedKinds.value.length !== props.selectedKinds.length ||
+      searchedKinds.value.some((kind) => !props.selectedKinds.includes(kind))),
+)
 
 function runSearch() {
   const trimmed = query.value.trim()
   if (trimmed === '') {
     return
   }
+  searched.value = trimmed
+  searchedKinds.value = [...props.selectedKinds]
   emit('search', trimmed)
 }
-
-watch(query, () => {
-  if (timer !== null) {
-    clearTimeout(timer)
-  }
-  timer = setTimeout(runSearch, DEBOUNCE_MS)
-})
 
 watch(
   () => props.open,
   (open) => {
     if (open) return
     query.value = ''
-    if (timer !== null) {
-      clearTimeout(timer)
-      timer = null
-    }
+    searched.value = ''
+    searchedKinds.value = []
   },
 )
 
@@ -90,11 +95,6 @@ function toggleKind(kind: string) {
     ? props.selectedKinds.filter((k) => k !== kind)
     : [...props.selectedKinds, kind]
   emit('update:selectedKinds', next)
-  if (query.value.trim() !== '') {
-    // The results on screen were filtered by the previous choice, so they are
-    // asked for again rather than shown against a filter they never matched.
-    emit('search', query.value.trim())
-  }
 }
 /** selectable are the hits the reader has not already chosen. */
 const selectable = computed(() => props.sourceResults.filter((s) => !props.works.includes(s.title)))
@@ -148,11 +148,21 @@ function close() {
               v-model="query"
               type="search"
               class="border-input focus-visible:border-ring w-full rounded-md border bg-transparent py-2 pr-2 pl-8 text-sm"
-              placeholder="Search works by title…"
-              aria-label="Search works by title"
+              placeholder="Search by title, author or subject…"
+              aria-label="Search works by title, author or subject"
               data-testid="works-dialog-search"
+              @keydown.enter.prevent="runSearch"
             />
           </div>
+          <Button
+            type="button"
+            size="sm"
+            :disabled="query.trim() === '' || searching === true"
+            data-testid="works-dialog-search-button"
+            @click="runSearch"
+          >
+            Search
+          </Button>
           <span class="text-muted-foreground shrink-0 text-xs tabular-nums" data-testid="works-dialog-count">
             {{ works.length }} chosen
           </span>
@@ -200,23 +210,38 @@ function close() {
       </div>
 
       <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-2">
+        <p
+          v-if="staleKinds"
+          class="text-muted-foreground border-border mb-2 border-b pb-2 text-xs italic"
+          data-testid="works-dialog-stale-kinds"
+        >
+          The media types changed since this search, so press Search again to see what the library
+          now returns.
+        </p>
         <p v-if="noneHeld" class="text-muted-foreground py-6 text-center text-sm" data-testid="works-dialog-no-kinds">
           Turn on a media type above to search.
         </p>
         <p v-else-if="searching" class="text-muted-foreground py-6 text-center text-sm">Searching…</p>
         <p
-          v-else-if="query.trim() !== '' && selectable.length === 0"
+          v-else-if="searched === ''"
+          class="text-muted-foreground py-6 text-center text-sm"
+          data-testid="works-dialog-hint"
+        >
+          Search by title, author or subject.
+        </p>
+        <p
+          v-else-if="sourceResults.length === 0"
           class="text-muted-foreground py-6 text-center text-sm"
           data-testid="works-dialog-empty"
         >
-          No work in this library matches that.
+          No work in this library matches “{{ searched }}”. It searches titles, authors and subjects.
         </p>
         <p
           v-else-if="selectable.length === 0"
           class="text-muted-foreground py-6 text-center text-sm"
-          data-testid="works-dialog-hint"
+          data-testid="works-dialog-all-chosen"
         >
-          Type a title above.
+          Every work matching “{{ searched }}” is already chosen.
         </p>
         <ul v-else class="flex flex-col gap-0.5" data-testid="works-dialog-results">
           <li v-for="option in selectable" :key="option.id">

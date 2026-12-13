@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import WorksSearchDialog from './WorksSearchDialog.vue'
 
@@ -45,6 +45,13 @@ async function type(text: string) {
   await flushPromises()
 }
 
+/** search types a query and presses the Search button, which is the only thing that asks. */
+async function search(text: string) {
+  await type(text)
+  ;(body('works-dialog-search-button') as HTMLElement).click()
+  await flushPromises()
+}
+
 describe('WorksSearchDialog', () => {
   it('names the works control by the label the caller gives it', async () => {
     const compare = await mountDialog({ required: true })
@@ -77,35 +84,31 @@ describe('WorksSearchDialog', () => {
     survey.unmount()
   })
 
-  it('searches as the reader types, once the pause is long enough', async () => {
-    vi.useFakeTimers()
+  it('asks only when the reader presses Search, not on every keystroke', async () => {
     const wrapper = await mountDialog()
-    const input = body('works-dialog-search') as HTMLInputElement
-    input.value = 'growth'
-    input.dispatchEvent(new Event('input'))
-    await flushPromises()
+    await type('growth')
     expect(wrapper.emitted('search')).toBeUndefined()
 
-    vi.advanceTimersByTime(300)
+    ;(body('works-dialog-search-button') as HTMLElement).click()
+    await flushPromises()
+    expect(wrapper.emitted('search')).toHaveLength(1)
     expect(wrapper.emitted('search')?.[0]).toEqual(['growth'])
-    vi.useRealTimers()
     wrapper.unmount()
   })
 
-  it('asks once for a typed word rather than once per keystroke', async () => {
-    vi.useFakeTimers()
+  it('will not search an empty query', async () => {
     const wrapper = await mountDialog()
+    expect((body('works-dialog-search-button') as HTMLElement).hasAttribute('disabled')).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('searches on Enter as well as the button, so a typed question submits', async () => {
+    const wrapper = await mountDialog()
+    await type('growth')
     const input = body('works-dialog-search') as HTMLInputElement
-    for (const text of ['g', 'gr', 'gro', 'grow', 'growth']) {
-      input.value = text
-      input.dispatchEvent(new Event('input'))
-      await flushPromises()
-      vi.advanceTimersByTime(100)
-    }
-    vi.advanceTimersByTime(300)
-    expect(wrapper.emitted('search')).toHaveLength(1)
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await flushPromises()
     expect(wrapper.emitted('search')?.[0]).toEqual(['growth'])
-    vi.useRealTimers()
     wrapper.unmount()
   })
 
@@ -120,8 +123,7 @@ describe('WorksSearchDialog', () => {
         kind: 'article',
       }],
     })
-    await type('development')
-    vi.useRealTimers()
+    await search('development')
     const result = body('works-dialog-result')
     expect(result?.textContent).toContain('A. Writer')
     expect(result?.textContent).toContain('Monthly Review')
@@ -132,7 +134,7 @@ describe('WorksSearchDialog', () => {
 
   it('adds a work when a result is picked', async () => {
     const wrapper = await mountDialog({ sourceResults: [{ id: 7, title: 'Economic Development', kind: 'book' }] })
-    await type('development')
+    await search('development')
     ;(body('works-dialog-result') as HTMLElement).click()
     expect(wrapper.emitted('add-work')?.[0]).toEqual([
       { id: 7, title: 'Economic Development', kind: 'book' },
@@ -162,17 +164,19 @@ describe('WorksSearchDialog', () => {
     wrapper.unmount()
   })
 
-  it('asks again when the filter changes under results it already shows', async () => {
+  it('says the list is stale when the filter changes under results it already shows', async () => {
     const wrapper = await mountDialog({ sourceResults: [{ id: 7, title: 'A Book' }] })
-    await type('book')
-    await flushPromises()
-    await new Promise((r) => setTimeout(r, 300))
+    await search('book')
+    expect(body('works-dialog-stale-kinds')).toBeNull()
     const before = (wrapper.emitted('search') ?? []).length
 
     const books = Array.from(document.querySelectorAll('[data-testid="works-dialog-kind-pill"]'))
       .find((pill) => pill.textContent?.trim() === 'Books') as HTMLElement
     books.click()
-    expect((wrapper.emitted('search') ?? []).length).toBeGreaterThan(before)
+    await wrapper.setProps({ selectedKinds: ['article'] })
+    await flushPromises()
+    expect(body('works-dialog-stale-kinds')?.textContent).toContain('press Search again')
+    expect((wrapper.emitted('search') ?? []).length).toBe(before)
     wrapper.unmount()
   })
 
@@ -184,10 +188,26 @@ describe('WorksSearchDialog', () => {
 
   it('says when nothing matches rather than showing an empty list', async () => {
     const wrapper = await mountDialog()
-    await type('nothing matches this')
-    await new Promise((r) => setTimeout(r, 300))
-    await flushPromises()
-    expect(body('works-dialog-empty')?.textContent).toContain('No work in this library matches that')
+    await search('nothing matches this')
+    expect(body('works-dialog-empty')?.textContent).toContain('No work in this library matches “nothing matches this”')
+    wrapper.unmount()
+  })
+
+  it('says the matches are all already chosen, which is not the same as no match', async () => {
+    const wrapper = await mountDialog({
+      works: ['Economic Development'],
+      sourceResults: [{ id: 7, title: 'Economic Development' }],
+    })
+    await search('development')
+    expect(body('works-dialog-all-chosen')?.textContent).toContain('already chosen')
+    expect(body('works-dialog-empty')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('asks nothing before a search, and says what it searches', async () => {
+    const wrapper = await mountDialog()
+    expect(body('works-dialog-hint')?.textContent).toContain('title, author or subject')
+    expect(wrapper.emitted('search')).toBeUndefined()
     wrapper.unmount()
   })
 
