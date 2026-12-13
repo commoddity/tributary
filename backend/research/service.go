@@ -1269,7 +1269,20 @@ func (s *Service) Export(ctx context.Context, owner string, id uuid.UUID) (repor
 		return report.Report{}, err
 	}
 	rep.Question = job.Question
+	rep.Method = job.Method
+	rep.Scope = storedReportScope(job)
 	return rep, nil
+}
+
+func storedReportScope(job store.ResearchJob) *report.Scope {
+	if len(job.Plan) == 0 {
+		return nil
+	}
+	var plan Plan
+	if err := json.Unmarshal(job.Plan, &plan); err != nil {
+		return nil
+	}
+	return scopeOf(job, plan)
 }
 
 // Report returns the stored report, with the same ownership rule as the job.
