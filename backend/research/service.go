@@ -701,11 +701,16 @@ func (s *Service) reviewStep(ctx context.Context, job store.ResearchJob) (StepRe
 	}
 	reviewDeps := s.Writer
 	reviewDeps.Model = s.Trace.traced(ctx, s.Log, job.ID, TraceEvent{Stage: string(Reviewing), Kind: "review"}, s.Writer.Model)
-	draft, err := Review(ctx, job, rep, reviewDeps)
+	var plan Plan
+	if len(job.Plan) > 0 {
+		_ = json.Unmarshal(job.Plan, &plan)
+	}
+	draft, err := Review(ctx, job, plan, rep, reviewDeps)
 	if err != nil {
 		return s.skipReview(ctx, job, err)
 	}
 	gaps := append([]string{}, draft.Gaps...)
+	gaps = append(gaps, skeletonGaps(plan, rep)...)
 	for _, claim := range draft.Unsupported {
 		if trimmed := strings.TrimSpace(claim); trimmed != "" {
 			gaps = append(gaps, "The evidence does not support this claim; find support or drop it: "+trimmed)

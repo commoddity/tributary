@@ -162,7 +162,7 @@ func TestWriteStoresOneReport(t *testing.T) {
 
 func TestReviewReturnsGaps(t *testing.T) {
 	fake := &scriptModel{repeat: `{"unsupported":["one claim"],"gaps":["what changed in 1867"]}`}
-	draft, err := Review(context.Background(), store.ResearchJob{Question: "q"}, report.Report{Question: "q"}, WriteDeps{
+	draft, err := Review(context.Background(), store.ResearchJob{Question: "q"}, Plan{}, report.Report{Question: "q"}, WriteDeps{
 		Model: fake, Loader: prompts.Loader{},
 	})
 	if err != nil {
@@ -230,7 +230,7 @@ func TestWriterIsAStructuredCaller(t *testing.T) {
 // valid answer `{}` also reads as near-empty to a chat-length guard.
 func TestReviewerIsAStructuredCaller(t *testing.T) {
 	m := &requestModel{text: `{"gaps":[]}`}
-	if _, err := Review(context.Background(), store.ResearchJob{Question: "q"}, report.Report{Question: "q"}, WriteDeps{
+	if _, err := Review(context.Background(), store.ResearchJob{Question: "q"}, Plan{}, report.Report{Question: "q"}, WriteDeps{
 		Model: m, Loader: prompts.Loader{},
 	}); err != nil {
 		t.Fatal(err)

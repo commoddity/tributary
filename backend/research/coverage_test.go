@@ -1,0 +1,55 @@
+package research
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/commoddity/tributary/backend/report"
+)
+
+func reportWithProse(paragraphs ...string) report.Report {
+	blocks := make([]report.Block, 0, len(paragraphs))
+	for _, text := range paragraphs {
+		blocks = append(blocks, report.Block{Text: text})
+	}
+	return report.Report{Sections: []report.Section{{Title: "A section", Blocks: blocks}}}
+}
+
+func TestAReportThatNeverNamesADeclaredRelationsTermsIsAGap(t *testing.T) {
+	gaps := skeletonGaps(samplePlan(), reportWithProse(
+		"The sources disagree about the period and nothing else is settled.",
+	))
+	if len(gaps) == 0 {
+		t.Fatal("a report that named neither of the plan's terms was accepted")
+	}
+	if !strings.Contains(strings.Join(gaps, " "), "labour") {
+		t.Fatalf("the gap does not name the missing term: %+v", gaps)
+	}
+}
+
+func TestAReportThatNamesBothTermsIsNotAGap(t *testing.T) {
+	gaps := skeletonGaps(samplePlan(), reportWithProse(
+		"The evidence joins value to labour only through the harvest.",
+	))
+	if len(gaps) != 0 {
+		t.Fatalf("a report naming both terms was still a gap: %+v", gaps)
+	}
+}
+
+func TestAPlanWithNoRelationsHasNoGaps(t *testing.T) {
+	plan := samplePlan()
+	plan.Relations = nil
+	if gaps := skeletonGaps(plan, reportWithProse("Anything at all.")); len(gaps) != 0 {
+		t.Fatalf("a plan with no relations produced gaps: %+v", gaps)
+	}
+}
+
+func TestTheGapNamesTheRelationAsASentence(t *testing.T) {
+	gaps := skeletonGaps(samplePlan(), reportWithProse("Nothing about either term."))
+	if len(gaps) == 0 {
+		t.Fatal("no gap")
+	}
+	if !strings.Contains(gaps[0], "presupposes") {
+		t.Fatalf("the gap does not name the predicate: %q", gaps[0])
+	}
+}

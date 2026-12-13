@@ -373,7 +373,7 @@ const reviewTokens = 16_000
 
 // Review asks the reviewer which claims the evidence does not support and
 // what is missing. A failed review call is not fatal: the report is done.
-func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d WriteDeps) (ReviewerDraft, error) {
+func Review(ctx context.Context, job store.ResearchJob, plan Plan, rep report.Report, d WriteDeps) (ReviewerDraft, error) {
 	if d.Model == nil {
 		return ReviewerDraft{}, nil
 	}
@@ -385,6 +385,7 @@ func Review(ctx context.Context, job store.ResearchJob, rep report.Report, d Wri
 	b.WriteString(prompt)
 	b.WriteString("\n\nQuestion: ")
 	b.WriteString(job.Question)
+	b.WriteString(skeletonBlock(plan))
 	b.WriteString("\n\nDraft:\n")
 	b.WriteString(rep.Markdown())
 	resp, err := d.Model.Generate(ctx, model.GenerateRequest{
