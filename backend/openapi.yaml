@@ -91,6 +91,21 @@ components:
               year: {type: integer}
               kind: {type: string}
               source_name: {type: string}
+    ResearchSkeleton:
+      type: object
+      required: [concepts, relations]
+      properties:
+        name:
+          type: string
+          description: A few words naming the argument this skeleton makes.
+        concepts:
+          type: array
+          description: The terms the argument turns on, each with an id, term, kind and sense.
+          items: {type: object}
+        relations:
+          type: array
+          description: Links between concept ids, drawn from the seven-predicate enum.
+          items: {type: object}
     ResearchSuggestions:
       type: object
       required: [questions]
@@ -1660,6 +1675,53 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Error"}
+        "401":
+          description: Missing or invalid token.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "403":
+          description: Token lacks research:run.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "404":
+          description: No such job for this caller.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+        "409":
+          description: The job is not awaiting review.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /v1/research/{id}/alternatives:
+    post:
+      summary: Draft other skeletons for a plan awaiting review.
+      description: |
+        Each alternative is a set of concepts and relations — the argument the
+        report will be written against — validated as the plan it would become.
+        A skeleton the validator would refuse, or one identical to the plan's
+        current skeleton, is not returned. Picking one is a normal plan edit:
+        `PATCH /v1/research/{id}/plan` with the revision and the replacement
+        concepts and relations.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: The skeletons to choose from, possibly none.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [alternatives]
+                properties:
+                  alternatives:
+                    type: array
+                    items: {$ref: "#/components/schemas/ResearchSkeleton"}
         "401":
           description: Missing or invalid token.
           content:

@@ -62,6 +62,7 @@ var wantRoutes = map[string]string{
 	"GET /v1/research/{id}/compile.epub":      string(auth.ResearchRun),
 	"PATCH /v1/research/{id}/plan":            string(auth.ResearchRun),
 	"POST /v1/research/{id}/edit":             string(auth.ResearchRun),
+	"POST /v1/research/{id}/alternatives":     string(auth.ResearchRun),
 	"POST /v1/research/{id}/approve":          string(auth.ResearchRun),
 	"POST /v1/research/{id}/cancel":           string(auth.ResearchRun),
 	"PUT /v1/documents":                       string(auth.IngestWrite),

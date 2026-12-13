@@ -986,7 +986,8 @@ func (s *Service) UpdatePlan(ctx context.Context, owner string, id uuid.UUID, re
 	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
-	if err := Validate(plan, s.MethodNames); err != nil {
+	plan, err = Normalize(plan, s.MethodNames)
+	if err != nil {
 		return View{}, fmt.Errorf("%w: %v", ErrPlanInvalid, err)
 	}
 	raw, err := json.Marshal(plan)

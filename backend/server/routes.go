@@ -90,6 +90,7 @@ func Mount(srv *Server, d Deps) {
 		srv.Handle("GET /v1/research/{id}", auth.ResearchRun, h.Get)
 		srv.Handle("PATCH /v1/research/{id}/plan", auth.ResearchRun, h.PatchPlan)
 		srv.Handle("POST /v1/research/{id}/edit", auth.ResearchRun, h.Edit)
+		srv.Handle("POST /v1/research/{id}/alternatives", auth.ResearchRun, h.Alternatives)
 		srv.Handle("POST /v1/research/{id}/approve", auth.ResearchRun, h.Approve)
 		srv.Handle("POST /v1/research/{id}/cancel", auth.ResearchRun, h.Cancel)
 		srv.Handle("GET /v1/research/{id}/events", auth.ResearchRun, h.Events)
