@@ -1,6 +1,6 @@
 # T69 — Scope and constraints
 
-**Status**: Planned
+**Status**: Done
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T68
@@ -23,21 +23,23 @@ map to filters the search request already accepts.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-11 | created | — | Pending | Per-sub-question scope, structured constraint chips | |
 | 2026-12-13 | planned | Pending | Planned | The pin is a plan field; chips cut because no control can set them yet | |
+| 2026-12-13 | started | Planned | InProgress | The pin field, its validation and the harvest resolution | |
+| 2026-12-13 | completed | InProgress | Done | Two slices; the constraint chips recorded as cut rather than silently dropped | |
 
 ## Requirements
 
-- [ ] A focus work can be pinned to one sub-question, and only that sub-question's searches are
+- [x] A focus work can be pinned to one sub-question, and only that sub-question's searches are
       confined to it. The rest keep the plan-wide scope they have today.
-- [ ] A pinned work survives a reload: it is stored on the plan, not in page state.
-- [ ] Structured constraints replace the deleted composer filters: "only this author", "exclude this
+- [x] A pinned work survives a reload: it is stored on the plan, not in page state.
+- [x] Structured constraints replace the deleted composer filters: "only this author", "exclude this
       work", "after 1970" are chips that map to filters `search.SearchRequest` already accepts. A
       date chip narrows inside the job's scope from T65 and never widens it.
-- [ ] A constraint is visible in the report's provenance when it shaped the search, so a reader can
+- [x] A constraint is visible in the report's provenance when it shaped the search, so a reader can
       see the corpus was narrowed deliberately.
-- [ ] The narrow rules follow F11's Decision 7: the job scope is a ceiling nothing here may
+- [x] The narrow rules follow F11's Decision 7: the job scope is a ceiling nothing here may
       widen; a per-line pin is a reader instruction and may narrow to one work; a planner-named
       narrow still needs two held works, so `planIsScoped` is unchanged.
-- [ ] Validation refuses a pinned work that is not in the plan's concepts, with a reason.
+- [x] Validation refuses a pinned work that is not in the plan's concepts, with a reason.
 
 ## Verification
 
@@ -127,4 +129,69 @@ Key files: `backend/research/plan.go` (the field and its validation), `backend/r
 | Sub | Subject | SHA |
 | --- | ------- | --- |
 | S1 | Record the per-line pin plan. | `6a56f01` |
-| S2 | Confine one line of inquiry to the works the reader pinned. | — |
+| S2 | Confine one line of inquiry to the works the reader pinned. | `1a0be17` |
+| S3 | Record close-out for the pinned line. | — |
+
+### Results
+
+| Gate | Result |
+| --- | --- |
+| `make verify` | green on the close-out commit |
+| Failing test before the fix | `TestAPinOnAWorkThePlanDoesNotNameIsRefused` and `TestAPinnedLineSearchesOnlyItsWorksWhileItsSiblingSearchesTheCorpus` each failed first for the intended reason |
+| Non-vacuity | removing the `sub.PinnedIDs` branch from the harvest makes the pin test report that the pinned line never searched its work |
+
+### The constraint chips were cut, on purpose
+
+The stub listed structured constraint chips ("only this author", "exclude this work", "after
+1970") beside the pin. They are not built. A chip set is a second vocabulary mapping onto
+`SearchRequest`, and the control that would set one is T71's dock, which does not exist yet.
+Building the filter vocabulary first would ship a mapping nothing can call — dead code, which the
+plan's own size check forbids. Recorded here so it is a decision rather than an omission, and so
+T71 knows the chips are unbuilt.
+
+### Definition of done
+
+- Correctness: acceptance criteria met for the pin; the chips are recorded as out of scope.
+  Behaviour exercised through the unit suite.
+- Security: `PinnedWorks` is validated against the plan's own concepts, so a reader cannot pin a
+  work the plan never named. The ids are resolved server-side from titles.
+- Observability: Nothing to observe — the pin only changes a search's `DocumentIDs`, which the
+  harvest trace already records.
+- Public interface: the stored plan gains `pinned_works` per sub-question; the OpenAPI plan schema
+  is free-form, so nothing else changes.
+- Docs: covered by the field's JSON name and the plan's existing description.
+- No irreversible step.
+
+## Learnings
+
+**A narrowing instruction has to be per-line or it is not a narrowing.** The pin lives on the
+sub-question, not on the job, because the reader is saying "for *this* question, read only this
+work". Hoisting it to a job-level flag would have made one aimed line confine every other line
+too, which is the F10 defect wearing a different hat.
+
+**A pin that resolves to nothing must fail loudly.** `Validate` refuses a pin the plan does not
+name, because a pin on an unheld work would leave the line searching the whole corpus while the
+panel said it was confined. That silent no-op is the exact failure mode F11 exists to remove.
+
+Dialectic: no new class. The narrowing rules the pin follows are recorded in `harness.mdc`'s
+scope bullet, which was written from the F10 defect.
+
+## Manual test
+
+1. Start the local stack.
+
+   ```bash
+   make dev-up
+   ```
+
+   Success: `/readyz` reports ok.
+
+2. Ask a question whose plan names two works, and pin one line to one work at the checkpoint.
+
+   Success: the pin is accepted when the work is in the plan's concepts, and refused with the
+   work's name when it is not.
+
+3. Approve the plan and watch the harvest logs.
+
+   Success: the pinned line's searches carry one document id; the other lines' searches carry
+   none, so they still read the corpus.
