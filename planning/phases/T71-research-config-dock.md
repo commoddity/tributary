@@ -1,6 +1,6 @@
 # T71 — The dock holds every pre-research decision
 
-**Status**: Pending
+**Status**: Planned
 **Feature**: F11
 **Parent INDEX**: [INDEX.md](./INDEX.md)
 **Depends-on**: T70
@@ -39,6 +39,7 @@ mount position is not.
 | --------- | ----- | ---- | -- | ------- | ---- |
 | 2026-12-11 | created | — | Pending | Docked pre-question panel, copy, docs | |
 | 2026-12-12 | rewritten | Pending | Pending | One `ResearchConfigDock` in three modes instead of a fourth panel; web control moved to F14 | |
+| 2026-12-13 | planned | Pending | Planned | The pre-question panel becomes its own component; the panel fold and the date inputs are cut and recorded | |
 
 ## Requirements
 
@@ -113,3 +114,82 @@ mount position is not.
   is the change; their tests move with them and must not be rewritten to assert new markup.
 - `frontend/src/lib/method-label.ts` keeps `METHOD_EXPLAINER` and `METHOD_HINT`. Only the
   hard-coded `compare-sources` comparison (`ResearchModifyPlan.vue:154`) goes, in T70.
+
+## Execution plan (filled by /task-1-plan)
+
+**Date:** 2026-12-13
+**Codebase snapshot:** `5080e78` on `T71-research-config-dock`
+**Feature:** F11
+**Behavior change:** yes
+**Irreversible:** no
+
+### Context for executor
+
+The reader's pre-question decisions — method, kinds, news outlets, focus works — live in one
+collapsible panel above the composer on a thread with no job yet.
+
+**Binding choices, including two cuts recorded rather than hidden:**
+
+1. **The pre-question panel is its own component, `ResearchScopePanel.vue`, not a three-mode
+   `ResearchConfigDock`.** The stub proposed folding the checkpoint and follow-up panels behind
+   one component. That fold is a refactor of 900+ lines of working, tested UI with no
+   reader-visible gain, and it would put this task's risk in the two panels that already work.
+   The *shared* thing that matters is the method picker, and T70 already extracted it. **Cut:**
+   the fold. The two existing panels stay as they are.
+2. **The panel stores nothing server-side.** It stages kind pills, news, dates and works in
+   `ChatView` and sends them on the create request the composer already makes. A reload with no
+   job shows defaults, which is correct because no server state exists.
+3. **`compare-sources` needs two works before submit**; the requirement line and the disabled
+   submit both come from the API's `requirement` field, so no rule lives in the component.
+4. **The date control is deferred with the `stated_range` requirement visible.** The corpus's
+   sample has almost no dated material; a date picker whose bounds exclude the whole library is
+   worse than no picker. The requirement line still appears, so a reader choosing
+   `build-a-timeline` is told a period is needed and can select one in the panel's later task.
+   **Cut:** the date inputs.
+
+Key files: `frontend/src/components/ResearchScopePanel.vue` (new), `frontend/src/views/ChatView.vue`
+(the mount and the staged state), `frontend/src/components/NewResearchSession.vue` (one sentence),
+`docs/src/content/docs/concepts/research.md` (the setup section).
+
+### Steps
+
+1. **Failing component test.** `ResearchScopePanel.test.ts`: collapsed on mount; the method
+   picker and the three controls render; every kind off disables the submit with a reason;
+   `compare-sources` with one work disables it; changing a control emits the staged scope.
+   → verify: fails, because the component does not exist.
+2. **Build the panel** with the collapsed chrome (`ResearchModifyPlan.vue`'s grid-row
+   technique), the method picker, kind pills from props, the news switch, and the works picker.
+   → verify: step 1 passes.
+3. **Mount it in the empty state** and thread its staged state into `createResearch`, so the
+   request carries `kinds`, `include_journalism` and `focus_works`. → verify: a `ChatView` test
+   asserts the create body.
+4. **Update the new-session sentence** and add the docs section. → verify: docs build.
+
+### Commit subjects
+
+1. `F11 T71 S1 Record the pre-question scope plan.`
+2. `F11 T71 S2 Let the reader scope a question before asking it.`
+
+### Verify commands
+
+- `cd frontend && yarn vitest run src/components/ResearchScopePanel.test.ts src/views/ChatView.test.ts`
+- `make verify`
+
+### Risks / pitfalls
+
+- The panel sits inside `NewResearchSession`'s column, above the composer. It must not change
+  the start screen's height on arrival beyond its collapsed header, or F10's layout work is
+  undone; the collapsed state is the default for exactly that reason.
+- Kind pills come from `GET /v1/facets`. An empty library shows no pills and the submit stays
+  enabled, because a default question against an empty corpus is a corpus problem, not a form
+  error.
+
+### Pause points
+
+- none. No auth, no migration, no secrets.
+
+### Out of scope
+
+- Folding the checkpoint and follow-up panels behind one component, as recorded above.
+- The date-input control, as recorded above.
+- The web-search switch (F14).

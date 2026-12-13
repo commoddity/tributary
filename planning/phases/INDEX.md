@@ -105,7 +105,7 @@ Machine check: `^F[0-9]{2,} T[0-9]{2,} S[1-9][0-9]* [A-Z][^.!?]*\.$`
 | T68 | F11 | [Sub-question editing](./T68-subquestion-editing.md) | ✅ | T67 | T69 | L5 | Path: reader rewrites a line → report follows it. Text edit, server-regenerated queries, reorder |
 | T69 | F11 | [Scope and constraints](./T69-scope-and-constraints.md) | ✅ | T68 | T70 | L5 | Path: reader aims a line. Per-line pinned works, constraint chips, inside the job ceiling |
 | T70 | F11 | [The method shapes the configuration](./T70-method-shaped-config.md) | ✅ | T69 | T71 | L7 | Path: picking a method rearranges the panel. One MethodPicker, three contexts; compare requires two works, timeline requires a range |
-| T71 | F11 | [The dock holds every pre-research decision](./T71-research-config-dock.md) | Pending | T70 | T72 | L7 | Path: the reader decides before asking. One ResearchConfigDock in three modes; copy and docs |
+| T71 | F11 | [The dock holds every pre-research decision](./T71-research-config-dock.md) | Planned | T70 | T72 | L7 | Path: the reader decides before asking. One ResearchConfigDock in three modes; copy and docs |
 | T72 | F12 | [Skeleton alternatives and editing](./T72-skeleton-editing.md) | Pending | T71 | T73 | L5 | Path: reader shapes the argument. Two or three drafts, concepts and relations editable |
 | T73 | F12 | [Skeleton and method shape both bind the writer](./T73-skeleton-and-shape-contract.md) | Pending | T72 | T74 | L5 | The writer answers the skeleton; the reviewer checks coverage; method-shaped sections; one eval dimension |
 | T74 | F12 | [F11 and F12 proof](./T74-f11-f12-proof.md) | Pending | T73 | T75 | L8 | One walk: scope → method → edited plan → shaped report. Three methods, three shapes |
